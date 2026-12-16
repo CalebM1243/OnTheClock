@@ -3,7 +3,13 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
-import type { PracticePlayer, PracticeState, PracticeTeam, RecentPickOut } from "../core/api.gen";
+import type {
+  EspnPracticeLeague,
+  PracticePlayer,
+  PracticeState,
+  PracticeTeam,
+  RecentPickOut,
+} from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -33,6 +39,8 @@ export interface PracticeSettings {
   readonly slot: number | null;
   readonly sleeperLeague?: string;
   readonly team?: string;
+  /** An ESPN league the extension sent from a league page. */
+  readonly espnLeague?: string;
   /** Without a league (a league's own draft says which). */
   readonly draftType: "snake" | "auction";
   /** In an auction: every team's money. */
@@ -56,6 +64,7 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
 export type { PracticePlayer, PracticeState } from "../core/api.gen";
 export type PracticePick = RecentPickOut;
 export type Team = PracticeTeam;
+export type EspnLeague = EspnPracticeLeague;
 
 export type Answer<T> =
   | { readonly ok: true; readonly value: T }
@@ -201,4 +210,9 @@ export function dollars(text: string, most: number): number | null {
   if (!/^\d{1,6}$/.test(cleaned)) return null;
   const value = Number(cleaned);
   return value <= most ? value : null;
+}
+
+/** The ESPN leagues the person's extension sent from league pages. */
+export function espnLeagues(client: Client): Promise<Answer<readonly EspnLeague[]>> {
+  return call<EspnLeague[]>(client, "/espn-leagues");
 }

@@ -1907,6 +1907,53 @@
     "title": "EspnLeagueKept",
     "type": "object"
    },
+   "EspnPracticeLeague": {
+    "additionalProperties": false,
+    "description": "An ESPN league the person's extension sent, to practice in.",
+    "properties": {
+     "draftType": {
+      "title": "Drafttype",
+      "type": "string"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "yourTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteam"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "season",
+     "teams",
+     "draftType",
+     "yourTeam"
+    ],
+    "title": "EspnPracticeLeague",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -5650,6 +5697,50 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/practice": {
+   "post": {
+    "description": "An ESPN league's settings and teams, sent by the extension from a league page,\nfor practice drafts in it (docs/PRACTICE.md). Kept in memory only.",
+    "operationId": "espn_practice_snapshot_api_v1_espn_leagues__league_id__practice_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnPracticeLeague"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Practice Snapshot",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/transactions": {
    "get": {
     "operationId": "espn_transactions_kept_api_v1_espn_leagues__league_id__transactions_get",
@@ -5902,6 +5993,32 @@
      }
     },
     "summary": "Start Practice",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/espn-leagues": {
+   "get": {
+    "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
+    "operationId": "espn_practice_leagues_api_v1_practice_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnPracticeLeague"
+         },
+         "title": "Response Espn Practice Leagues Api V1 Practice Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Practice Leagues",
     "tags": [
      "practice"
     ]

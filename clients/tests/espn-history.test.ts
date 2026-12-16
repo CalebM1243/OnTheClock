@@ -865,7 +865,7 @@ describe("the history in the reader and the worker", () => {
     await reader.check();
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
-    expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
+    expect(sent.map((m) => m.route)).toEqual(["practice", undefined, "transactions"]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
   });
 
@@ -874,6 +874,7 @@ describe("the history in the reader and the worker", () => {
     const { reader } = run(true, { log: (t) => lines.push(t) });
     await reader.check();
     expect(lines).toEqual([
+      "sent", // the practice snapshot (the fake worker answers "sent")
       "sent",
       "history: reading 2 weeks from ESPN (about a minute)",
       HISTORY_SENT,

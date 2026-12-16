@@ -260,6 +260,7 @@ def create_app(
         imports.router,
         espn.channel_router,
         practice.router,
+        practice.espn_router,
         practice.channel_router,
         sheet.router,
     ):
@@ -295,11 +296,25 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
         held = practice()
         return 0 if held is None else held.end_client(caller_key(account_id))
 
+    def leagues_count(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.count(caller_key(account_id))
+
+    def leagues_forget(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.forget(caller_key(account_id))
+
     holders.register(
         "practice-drafts",
         "Practice drafts being held (server memory only)",
         count=practice_count,
         forget=practice_forget,
+    )
+    holders.register(
+        "practice-espn-leagues",
+        "ESPN leagues sent for practice drafts (server memory only)",
+        count=leagues_count,
+        forget=leagues_forget,
     )
 
 

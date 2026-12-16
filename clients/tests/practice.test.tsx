@@ -391,3 +391,71 @@ describe("a practice auction", () => {
     expect(team.textContent).toContain("$52");
   });
 });
+
+describe("practicing an ESPN league", () => {
+  function setupPage(fetch: PracticeFetch): void {
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory()}
+        fetch={fetch}
+        createClient={() => ({
+          start: () => undefined,
+          stop: () => undefined,
+          retry: () => undefined,
+        })}
+      />,
+    );
+  }
+
+  it("lists the leagues the extension sent and starts with the chosen one", async () => {
+    const leagues = [
+      {
+        leagueId: "11",
+        name: "Work league",
+        season: 2026,
+        teams: 10,
+        draftType: "snake",
+        yourTeam: "Tacos",
+      },
+      {
+        leagueId: "22",
+        name: "Family",
+        season: 2026,
+        teams: 12,
+        draftType: "auction",
+        yourTeam: null,
+      },
+    ];
+    const { fetch, seen } = server((one) => {
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: leagues };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      return { status: 201, body: state() };
+    });
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    const choice = await screen.findByLabelText("Which ESPN league?");
+    screen.getByRole("option", { name: "Work league (10 teams, snake, you: Tacos)" });
+    fireEvent.change(choice, { target: { value: "22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    const started = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
+  });
+
+  it("says how to send a league when there is none", async () => {
+    const { fetch } = server(() => ({ status: 200, body: [] }));
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    await screen.findByText(/Open your league on fantasy.espn.com/);
+    const start = screen.getByRole("button", { name: "Start the practice draft" });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says when the leagues can't be read", async () => {
+    const { fetch } = server(() => ({ status: 401, body: {} }));
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    await screen.findByText(/Sign in first/);
+  });
+});

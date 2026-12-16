@@ -89,6 +89,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-waivers",
         "league-imports",
         "practice-drafts",
+        "practice-espn-leagues",
     )
 
 
@@ -115,6 +116,7 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
         {"what": "Practice drafts being held (server memory only)", "count": 0},
+        {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
     ]
     assert answer.headers["Cache-Control"] == "no-store"
 

@@ -60,6 +60,9 @@ class PracticeSettings(DomainModel):
     team: str | None = Field(default=None, max_length=40)
     """With ``sleeper_league``: which team is the person's (a roster id from the
     league's team list)."""
+    espn_league: str | None = Field(default=None, pattern=r"^\d{1,12}$")
+    """An ESPN league the person's extension sent from a league page (see
+    :mod:`ontheclock.practice.espn`): its settings and teams replace the ones above."""
     draft_type: Literal["snake", "auction"] = "snake"
     """Without ``sleeper_league`` (a league's own draft says which)."""
     budget: int = Field(default=200, ge=MIN_BUDGET, le=MAX_BUDGET)
@@ -67,7 +70,10 @@ class PracticeSettings(DomainModel):
 
     @model_validator(mode="after")
     def _slot_fits(self) -> PracticeSettings:
-        if self.slot is not None and self.slot > self.teams and self.sleeper_league is None:
+        if self.sleeper_league is not None and self.espn_league is not None:
+            raise ValueError("one league at a time")
+        league = self.sleeper_league is not None or self.espn_league is not None
+        if self.slot is not None and self.slot > self.teams and not league:
             raise ValueError("slot is past the last team")
         return self
 

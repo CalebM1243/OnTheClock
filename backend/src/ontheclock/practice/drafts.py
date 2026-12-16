@@ -45,6 +45,7 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
+from ontheclock.practice.espn import EspnPracticeLeagues, espn_practice_context
 from ontheclock.practice.league import (
     YOU,
     LeagueNotUsableError,
@@ -606,6 +607,8 @@ class PracticeDrafts:
         self._on_end = on_end
         self._seed = seed
         self._drafts: dict[str, HeldDraft] = {}
+        self.espn_leagues = EspnPracticeLeagues(monotonic)
+        """The ESPN leagues people's extensions sent (memory only)."""
 
     def __len__(self) -> int:
         self._prune()
@@ -673,6 +676,8 @@ class PracticeDrafts:
         season = self._season()
         if settings.sleeper_league is not None:
             context, me = await self._league_context(settings, draft_id, season, rng)
+        elif settings.espn_league is not None:
+            context, me = self._espn_context(settings.espn_league, client, draft_id, season, rng)
         else:
             slot = settings.slot or rng.randint(1, settings.teams)
             context = context_for(settings, draft_id=draft_id, season=season, slot=slot)
@@ -804,6 +809,18 @@ class PracticeDrafts:
         )
         context = context.model_copy(update={"managers": managers})
         return context, context.manager(me.platform_id)
+
+    def _espn_context(
+        self, league_id: str, client: str, draft_id: str, season: str, rng: random.Random
+    ) -> tuple[DraftContext, Manager]:
+        kept = self.espn_leagues.get(client, league_id)
+        if kept is None:
+            raise PracticeError("open this league on ESPN with the extension on, then try again")
+        try:
+            context = espn_practice_context(kept, draft_id=draft_id, season=season, rng=rng)
+        except LeagueNotUsableError as exc:
+            raise PracticeError(str(exc)) from exc
+        return context, context.manager(str(kept.team_id))
 
     async def peek_league(self, league_id: str) -> list[tuple[str, str]]:
         """The league's teams as ``(team id, name)``, for choosing which is yours."""

@@ -348,6 +348,18 @@ export interface EspnLeagueKept {
   readonly teams: number | null;
 }
 
+/**
+ * An ESPN league the person's extension sent, to practice in.
+ */
+export interface EspnPracticeLeague {
+  readonly draftType: string;
+  readonly leagueId: string;
+  readonly name: string;
+  readonly season: number;
+  readonly teams: number;
+  readonly yourTeam: string | null;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;

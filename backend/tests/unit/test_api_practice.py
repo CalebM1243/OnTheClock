@@ -15,6 +15,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import espn_league
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
 PRACTICE = "/api/v1/practice"
@@ -320,3 +321,73 @@ def test_deleting_the_account_ends_its_practice_drafts(
         deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "solo"}, headers=mine)
         assert deleted.status_code == 200, deleted.text
         assert api.app.state.practice_drafts.get(draft_id) is None  # type: ignore[attr-defined]
+
+
+def espn_snapshot(team: int = 3, **league: object) -> dict[str, Any]:
+    return {"season": 2026, "teamId": team, "league": espn_league(**league)}  # type: ignore[arg-type]
+
+
+def test_an_espn_league_sent_by_the_extension_can_be_practiced(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        assert api.get(f"{PRACTICE}/espn-leagues").json() == []
+        refused = api.post(PRACTICE, json={"espnLeague": "424242"})
+        assert refused.status_code == 422
+        assert "open this league on ESPN" in refused.json()["detail"]
+        sent = api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["name"] == "Synthetic League"
+        (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+        assert listed["leagueId"] == "424242"
+        assert listed["teams"] == 10
+        assert listed["draftType"] == "snake"
+        assert listed["yourTeam"]
+        started = api.post(PRACTICE, json={"espnLeague": "424242"})
+        assert started.status_code == 201, started.text
+        state = started.json()
+        assert state["teams"] == 10
+        assert state["slot"] == 6  # team 3 picks sixth in the league's order
+        names = {m["name"] for m in state["leaguemates"]}
+        assert "You" in names
+        assert "424242" not in started.text
+
+
+def test_an_espn_snapshot_must_name_a_team_of_its_league(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        url = "/api/v1/espn/leagues/424242/practice"
+        assert api.post(url, json=espn_snapshot(team=99)).status_code == 422
+        assert api.post(url, json={"season": 2026}).status_code == 422
+        too_big = {"season": 2026, "teamId": 3, "league": {"x": "y" * 500_000}}
+        assert api.post(url, json=too_big).status_code == 413
+        assert (
+            api.post("/api/v1/espn/leagues/abc/practice", json=espn_snapshot()).status_code == 422
+        )
+
+
+def test_an_accounts_espn_leagues_are_its_own_and_go_with_it(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        _, first = store.create("first")
+        _, second = store.create("second")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        mine = {"Authorization": f"Bearer {first}"}
+        theirs = {"Authorization": f"Bearer {second}"}
+        url = "/api/v1/espn/leagues/424242/practice"
+        assert api.post(url, json=espn_snapshot(), headers=mine).status_code == 200
+        assert api.get(f"{PRACTICE}/espn-leagues", headers=theirs).json() == []
+        assert api.post(PRACTICE, json={"espnLeague": "424242"}, headers=theirs).status_code == 422
+        kept = api.get("/api/v1/account", headers=mine).json()["kept"]
+        assert {
+            "what": "ESPN leagues sent for practice drafts (server memory only)",
+            "count": 1,
+        } in kept
+        held = api.app.state.practice_drafts.espn_leagues  # type: ignore[attr-defined]
+        assert held.count("account:1") == 1
+        deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "first"}, headers=mine)
+        assert deleted.status_code == 200, deleted.text
+        assert held.count("account:1") == 0

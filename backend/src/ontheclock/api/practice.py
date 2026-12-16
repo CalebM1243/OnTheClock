@@ -46,6 +46,7 @@ from ontheclock.practice.drafts import (
     PracticeView,
     TooManyPracticeDraftsError,
 )
+from ontheclock.practice.espn import EspnPracticeSnapshot
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 
@@ -54,6 +55,9 @@ log = logging.getLogger(__name__)
 MAX_BODY_BYTES = 4_096
 PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
 SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
+EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+MAX_ESPN_BYTES = 400_000
+"""A 16-team league's settings and teams trim to well under 100 KB."""
 
 router = APIRouter(
     prefix="/api/v1/practice",
@@ -177,6 +181,17 @@ class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
 
 
+class EspnPracticeLeague(DomainModel):
+    """An ESPN league the person's extension sent, to practice in."""
+
+    league_id: str
+    name: str
+    season: int
+    teams: int
+    draft_type: str
+    your_team: str | None
+
+
 def _clock(pick: UpcomingPick | None) -> ClockOut | None:
     if pick is None:
         return None
@@ -249,24 +264,20 @@ def get_practice(request: Request) -> PracticeDrafts:
 Drafts = Annotated[PracticeDrafts, Depends(get_practice)]
 
 
-async def _body(request: Request) -> bytes:
+async def _body(request: Request, most: int = MAX_BODY_BYTES) -> bytes:
     declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdecimal() or int(declared) > MAX_BODY_BYTES):
-        raise HTTPException(
-            status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
-        )
+    if declared is not None and (not declared.isdecimal() or int(declared) > most):
+        raise HTTPException(status_code=413, detail=f"the body may be at most {most} bytes")
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise HTTPException(
-                status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
-            )
+        if len(body) > most:
+            raise HTTPException(status_code=413, detail=f"the body may be at most {most} bytes")
     return bytes(body)
 
 
-async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
-    raw = await _body(request)
+async def _parse[M: DomainModel](request: Request, model: type[M], most: int = MAX_BODY_BYTES) -> M:
+    raw = await _body(request, most)
     try:
         return model.model_validate_json(raw)
     except ValidationError as exc:
@@ -320,6 +331,26 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
+
+
+@router.get("/espn-leagues", response_model=list[EspnPracticeLeague])
+async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
+    """The ESPN leagues this person's extension sent from league pages, most recent
+    first (kept in memory for two weeks)."""
+    out = []
+    for kept in drafts.espn_leagues.leagues(client_address(request)):
+        mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
+        out.append(
+            EspnPracticeLeague(
+                league_id=kept.league_id,
+                name=kept.name,
+                season=kept.season,
+                teams=len(kept.league.teams),
+                draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+                your_team=None if mine is None else mine.display_name,
+            )
+        )
+    return out
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -396,6 +427,34 @@ async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -
 async def practice_end(request: Request, draft_id: PracticeId, drafts: Drafts) -> None:
     _mine(request, drafts, draft_id)
     drafts.end(draft_id)
+
+
+espn_router = APIRouter(
+    prefix="/api/v1/espn",
+    tags=["practice"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+@espn_router.post("/leagues/{league_id}/practice", response_model=EspnPracticeLeague)
+async def espn_practice_snapshot(
+    request: Request, league_id: EspnLeagueId, drafts: Drafts
+) -> EspnPracticeLeague:
+    """An ESPN league's settings and teams, sent by the extension from a league page,
+    for practice drafts in it (docs/PRACTICE.md). Kept in memory only."""
+    snapshot = await _parse(request, EspnPracticeSnapshot, MAX_ESPN_BYTES)
+    if not any(t.id == snapshot.team_id for t in snapshot.league.teams):
+        raise HTTPException(status_code=422, detail="the person's team is not in the league")
+    kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
+    mine = next(t for t in kept.league.teams if t.id == kept.team_id)
+    return EspnPracticeLeague(
+        league_id=league_id,
+        name=kept.name,
+        season=kept.season,
+        teams=len(kept.league.teams),
+        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+        your_team=mine.display_name,
+    )
 
 
 # The channel takes its token in its first message, so it is not under the router's

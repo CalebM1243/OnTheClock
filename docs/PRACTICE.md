@@ -23,6 +23,21 @@
   3.195 and 0.167 on held-out real drafts); with 0.25 it is about as surprised (3.19,
   0.18). 10 teams with 0.25: 3.36, 0.16. Knob: `PracticeLimits.room_shift`.
 
+## ESPN leagues
+
+`practice/espn.py`. A private ESPN league can only be read with its member's own login,
+which only their browser has. So the extension, on any ESPN league page, also sends
+`POST /api/v1/espn/leagues/{id}/practice`: the cut-down league JSON a live ESPN draft
+sends (settings and teams, no account ids or owner keys) and which team is the
+person's. The server keeps it in memory per account for two weeks (10 leagues per
+account); `GET /api/v1/practice/espn-leagues` lists them on the page's "My ESPN league"
+mode, and a draft started with `espnLeague` takes the league's draft type, teams,
+roster, scoring, draft order (random where none is set yet; an offline draft practices
+as a snake) and team names. It is then held like a chosen-settings draft (Sleeper's
+players, no league to read past drafts from), so every computer seat starts from the
+average drafter: past ESPN seasons are not used here yet. Deleting the account forgets
+its leagues. The extension must be rebuilt for the new message.
+
 ## Auctions
 
 `practice/auction.py`. The player pool and its draft positions come from the pick models'
@@ -43,7 +58,7 @@ doesn't predict auctions).
 - **Fitted to real prices.** Paid over what the price model said (on the public board, at
   the moment of sale, players it priced at $10 or more): 25 practice auctions of 12 teams
   give 0.62 / 1.04 / 1.77 at the 5th / 50th / 95th percentiles, against 0.63 and 1.79 at
-  the 5th and 95th over 2,724 real Sleeper rooms (docs of PR 161: rooms on the whole pay a little
+  the 5th and 95th over 2,724 real Sleeper rooms (the room-heat check of PR 161: rooms on the whole pay a little
   over the model, median room heat 1.15). Grid tried: seat spread 0.3 / 0.45 / 0.6, room
   heat 0.15 / 0.25, centre -0.35 / -0.25 / -0.15; chosen 0.45, 0.25, -0.30
   (`VALUE_SPREAD`, `HEAT_SPREAD`, `VALUE_SHIFT`). Without the room's shifted board the
