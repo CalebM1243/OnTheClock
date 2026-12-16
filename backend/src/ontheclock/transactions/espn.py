@@ -72,6 +72,11 @@ class HistoryPlayer(DomainModel):
     default_position_id: int
 
 
+class HistoryTeam(DomainModel):
+    id: Annotated[int, Field(ge=0, le=1000)]
+    name: Annotated[str, Field(max_length=60)]
+
+
 class EspnHistorySnapshot(DomainModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     lineup_slot_counts: Annotated[
@@ -80,6 +85,8 @@ class EspnHistorySnapshot(DomainModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
+    """Team names as ESPN shows them (older extensions send none: "Team 3")."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -87,6 +94,19 @@ class EspnHistorySnapshot(DomainModel):
         if not 1 <= len(starting) <= MAX_SEATS:
             raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
+
+
+def espn_photo(player: str) -> str:
+    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
+    return (
+        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
+        if player.isdecimal()
+        else ""
+    )
+
+
+def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
+    return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
 
 
 def espn_input(
@@ -102,17 +122,19 @@ def espn_input(
     rosters: dict[int, dict[int, frozenset[str]]] = {}
     points: dict[int, dict[str, float]] = {}
     replacement: dict[int, dict[Position, float]] = {}
+    starters: dict[int, dict[int, frozenset[str]]] = {}
     for week in sorted(snapshot.weeks, key=lambda w: w.week):
         played = [t for t in week.teams if t.starters]
         if not played:
             continue
         rosters[week.week] = {t.id: frozenset(str(p) for p in t.players) for t in played}
         points[week.week] = {p: v for t in played for p, v in t.points.items()}
+        starters[week.week] = {t.id: frozenset(str(p) for p in t.starters) for t in played}
         replacement[week.week] = replacement_level(
             ((set(str(p) for p in t.starters), t.points) for t in played), positions
         )
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    data = SeasonData(seats, positions, rosters, points, replacement)
+    data = SeasonData(seats, positions, rosters, points, replacement, starters)
     moves = [
         Move(
             MoveKind(m.kind),

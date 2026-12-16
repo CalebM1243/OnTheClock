@@ -739,6 +739,17 @@
    "CardSideOut": {
     "additionalProperties": false,
     "properties": {
+     "firstWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Firstweek"
+     },
      "gain": {
       "title": "Gain",
       "type": "number"
@@ -750,6 +761,13 @@
       "title": "Gets",
       "type": "array"
      },
+     "getsPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Getsphotos",
+      "type": "array"
+     },
      "gives": {
       "items": {
        "type": "string"
@@ -757,9 +775,30 @@
       "title": "Gives",
       "type": "array"
      },
+     "givesPhotos": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Givesphotos",
+      "type": "array"
+     },
      "team": {
       "title": "Team",
       "type": "integer"
+     },
+     "trail": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Trail",
+      "type": "array"
+     },
+     "trailWeeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Trailweeks",
+      "type": "array"
      },
      "weeks": {
       "title": "Weeks",
@@ -771,7 +810,12 @@
      "gets",
      "gives",
      "gain",
-     "weeks"
+     "weeks",
+     "getsPhotos",
+     "givesPhotos",
+     "firstWeek",
+     "trail",
+     "trailWeeks"
     ],
     "title": "CardSideOut",
     "type": "object"
@@ -1456,6 +1500,25 @@
     "title": "DraftType",
     "type": "string"
    },
+   "DropRegretOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "title": "Player",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     }
+    },
+    "required": [
+     "player",
+     "points"
+    ],
+    "title": "DropRegretOut",
+    "type": "object"
+   },
    "DynastyDraftKind": {
     "enum": [
      "startup",
@@ -2136,6 +2199,93 @@
      "platformId"
     ],
     "title": "Manager",
+    "type": "object"
+   },
+   "ManagerProfileOut": {
+    "additionalProperties": false,
+    "properties": {
+     "badges": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Badges",
+      "type": "array"
+     },
+     "benchPoints": {
+      "title": "Benchpoints",
+      "type": "number"
+     },
+     "dropRegret": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/DropRegretOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hitRate": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hitrate"
+     },
+     "lineupEfficiency": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lineupefficiency"
+     },
+     "pickupHits": {
+      "title": "Pickuphits",
+      "type": "integer"
+     },
+     "pickups": {
+      "title": "Pickups",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "tradeNet": {
+      "title": "Tradenet",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "integer"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "trades",
+     "tradeNet",
+     "pickups",
+     "pickupHits",
+     "hitRate",
+     "dropRegret",
+     "lineupEfficiency",
+     "benchPoints",
+     "weeks",
+     "badges"
+    ],
+    "title": "ManagerProfileOut",
     "type": "object"
    },
    "ManagerStart": {
@@ -3966,6 +4116,13 @@
       "title": "Moves",
       "type": "array"
      },
+     "profiles": {
+      "items": {
+       "$ref": "#/components/schemas/ManagerProfileOut"
+      },
+      "title": "Profiles",
+      "type": "array"
+     },
      "readAt": {
       "anyOf": [
        {
@@ -3977,6 +4134,13 @@
        }
       ],
       "title": "Readat"
+     },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
      },
      "teams": {
       "items": {
