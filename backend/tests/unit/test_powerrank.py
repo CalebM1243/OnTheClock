@@ -254,7 +254,8 @@ def test_the_sleeper_route_ranks_the_league_and_names_the_teams(
         assert body["week"] == 2  # week 3 is all zeros: not played
         teams = {t["team"]: t for t in body["teams"]}
         assert teams[1]["name"] == "Ann's Aces"
-        assert teams[2]["name"] == "Bo"
+        assert teams[2]["name"] == "Team 2"  # no team name: never the username
+        assert "Bo" not in response.text
         assert teams[3]["name"] == "Team 3"
         assert all(t["blurb"] for t in body["teams"])
         assert [t["rank"] for t in body["teams"]] == sorted(t["rank"] for t in body["teams"])
@@ -320,3 +321,109 @@ def test_sleeper_payload_parsing_skips_junk() -> None:
     )  # fmt: skip
     assert league.weekly == {1: {1: 5.0}, 2: {}}
     assert league.names == {}
+
+
+# ------------------------------------------------- edge rules (each one pinned)
+
+
+def test_recent_points_use_the_last_three_weeks_only() -> None:
+    weekly = {w: {1: float(10 * w), 2: 5.0} for w in range(1, 5)}
+    ranking = rank_through(weekly, 4)
+    assert ranking is not None
+    by = {t.team: t for t in ranking.teams}
+    assert by[1].recent_points == pytest.approx((20 + 30 + 40) / 3)
+    assert ranking.league_recent_points == pytest.approx((20 + 30 + 40 + 15) / 6)
+    assert ranking.league_average_points == pytest.approx((100 + 20) / 8)
+
+
+def test_all_play_wins_count_every_other_team() -> None:
+    ranking = rank_through({1: {1: 30.0, 2: 20.0, 3: 10.0}, 2: {1: 30.0, 2: 40.0, 3: 10.0}}, 2)
+    assert ranking is not None
+    by = {t.team: t for t in ranking.teams}
+    assert (by[1].all_play_wins, by[1].all_play_games) == (3.0, 4)
+    assert (by[3].all_play_wins, by[3].all_play_games) == (0.0, 4)
+
+
+def test_the_median_of_an_even_league_is_between_the_middle_two() -> None:
+    # Median of 10, 20, 30, 40 is 25: the 20 team is below, the 30 team above.
+    ranking = rank_through({1: {1: 10.0, 2: 20.0, 3: 30.0, 4: 40.0}}, 1)
+    assert ranking is not None
+    assert {t.team: t.streak for t in ranking.teams} == {1: -1, 2: -1, 3: 1, 4: 1}
+    # Odd league: the middle team sits on the median (no streak either way).
+    odd = rank_through({1: {1: 10.0, 2: 20.0, 3: 30.0}}, 1)
+    assert odd is not None
+    assert {t.team: t.streak for t in odd.teams} == {1: -1, 2: 0, 3: 1}
+
+
+def test_a_streak_stops_at_a_median_week_or_a_turn() -> None:
+    weekly = {
+        1: {1: 30.0, 2: 20.0, 3: 10.0},  # team 1 above
+        2: {1: 20.0, 2: 30.0, 3: 10.0},  # team 1 on the median
+        3: {1: 30.0, 2: 20.0, 3: 10.0},  # above
+        4: {1: 30.0, 2: 10.0, 3: 20.0},  # above; team 2 turns below, team 3 on the median
+    }
+    ranking = rank_through(weekly, 4)
+    assert ranking is not None
+    by = {t.team: t.streak for t in ranking.teams}
+    assert by == {1: 2, 2: -1, 3: 0}
+    turned = rank_through({1: {1: 10.0, 2: 20.0, 3: 30.0}, 2: {1: 30.0, 2: 20.0, 3: 10.0}}, 2)
+    assert turned is not None
+    assert {t.team: t.streak for t in turned.teams} == {1: 1, 2: 0, 3: -1}
+
+
+@pytest.mark.parametrize(
+    ("team", "expect"),
+    [
+        (_team(rank=1, previous_rank=2, recent_points=90.0), "Takes over first place despite "),
+        (_team(rank=1, previous_rank=1, recent_points=90.0), "points a game despite "),
+        (_team(rank=4, streak=3, recent_points=90.0), "median despite "),
+        (_team(rank=4, previous_rank=5, recent_points=90.0), "Climbs 1 spot despite "),
+        (_team(rank=8, previous_rank=4, recent_points=110.0), "Down 4 spots this week despite "),
+        (_team(rank=4, streak=-3, recent_points=110.0), "median despite "),
+        (_team(rank=10, previous_rank=10, recent_points=110.0), "points a game despite "),
+        (_team(rank=6, previous_rank=5, recent_points=110.0), "Slips 1 spot despite "),
+        (_team(rank=2, previous_rank=6, recent_points=90.0), "Up 4 spots this week despite "),
+        (_team(rank=8, previous_rank=4, recent_points=100.8), "Down 4 spots this week despite 0.8"),
+        (_team(rank=2, previous_rank=6, recent_points=99.2), "Up 4 spots this week despite 0.8"),
+    ],
+)
+def test_despite_joins_a_lead_and_form_that_disagree(team: TeamRank, expect: str) -> None:
+    assert expect in blurb(team, _ranking(team))
+
+
+@pytest.mark.parametrize(
+    ("team", "expect"),
+    [
+        (_team(recent_points=88.0), "Holds at 100.0 points a game, 12.0 points a week below"),
+        (_team(recent_points=112.0), "Holds at 100.0 points a game, 12.0 points a week above"),
+        (_team(), "Holds at 100.0 points a game, right at the league average"),
+        (_team(rank=6, previous_rank=5), "Slips 1 spot, right at the league average"),
+        (_team(rank=4, previous_rank=5), "Climbs 1 spot, right at the league average"),
+        (_team(rank=8, previous_rank=4, recent_points=90.0), "Down 4 spots this week, 10.0"),
+        (
+            _team(rank=4, streak=-3, recent_points=90.0),
+            "3 straight weeks below the league median, ",
+        ),
+        (
+            _team(rank=10, previous_rank=10, recent_points=90.0),
+            "Last place at 100.0 points a game, ",
+        ),
+        (_team(recent_points=100.5), "Holds at 100.0 points a game, 0.5 points a week above"),
+        (_team(recent_points=99.6), "Holds at 100.0 points a game, right at the league"),
+    ],
+)
+def test_a_lead_and_form_that_agree_or_are_level_take_a_comma(team: TeamRank, expect: str) -> None:
+    text = blurb(team, _ranking(team))
+    assert text.startswith(expect), text
+    assert "despite" not in text
+
+
+def test_blurb_boundaries() -> None:
+    assert blurb(_team(rank=1, previous_rank=2), _ranking(_team())).startswith("Takes over")
+    assert blurb(_team(rank=3, previous_rank=5), _ranking(_team())).startswith("Climbs 2 spots")
+    assert blurb(_team(rank=7, previous_rank=5), _ranking(_team())).startswith("Slips 2 spots")
+    assert blurb(_team(rank=4, previous_rank=4, streak=2), _ranking(_team())).startswith("Holds")
+    assert blurb(_team(rank=4, previous_rank=4, streak=-2), _ranking(_team())).startswith("Holds")
+    two = _team(rank=2, previous_rank=2)
+    assert blurb(two, _ranking(two, size=2)).startswith("Last place")
+    assert blurb(two, _ranking(two, size=3)).startswith("Holds")

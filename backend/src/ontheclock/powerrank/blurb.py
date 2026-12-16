@@ -21,8 +21,9 @@ def _form(team: TeamRank, ranking: Ranking) -> tuple[str, int]:
     window = "last week" if span == 1 else f"the last {span} weeks"
     if abs(gap) < LEVEL_POINTS:
         return f"right at the league average over {window}", 0
-    side = "above" if gap > 0 else "below"
-    return f"{abs(gap):.1f} points a week {side} average over {window}", 1 if gap > 0 else -1
+    sign = 1 if gap > 0 else -1
+    side = "above" if sign > 0 else "below"
+    return f"{abs(gap):.1f} points a week {side} average over {window}", sign
 
 
 def _join(lead: str, form: tuple[str, int], direction: int) -> str:

@@ -19,6 +19,7 @@ from ontheclock.powerrank.rank import WeeklyPoints
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
+MAX_NAME = 60
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -30,7 +31,8 @@ class PowerNotReadyError(ValueError):
 class LeagueWeeks:
     weekly: WeeklyPoints
     names: Mapping[int, str]
-    """Team number -> the name its manager gave it (missing: "Team N")."""
+    """Team number -> the name its manager gave it (missing: "Team N"; a manager's own
+    name or username is never used)."""
 
 
 def weeks_from_sleeper(matchups: Mapping[int, Any], users: Any, rosters: Any) -> LeagueWeeks:
@@ -45,15 +47,16 @@ def weeks_from_sleeper(matchups: Mapping[int, Any], users: Any, rosters: Any) ->
             if isinstance(roster, int) and isinstance(points, int | float):
                 scores[roster] = float(points)
         weekly[week] = scores
+    # Only the name a manager gave the team, never the manager's own display name
+    # (that is their Sleeper username: the privacy notice promises no manager names).
     owners: dict[str, str] = {}
     for user in users if isinstance(users, list) else []:
-        if not isinstance(user, dict):
+        if not isinstance(user, dict) or not isinstance(user.get("user_id"), str):
             continue
         meta = user.get("metadata")
         team = meta.get("team_name") if isinstance(meta, dict) else None
-        name = team or user.get("display_name")
-        if isinstance(user.get("user_id"), str) and isinstance(name, str) and name.strip():
-            owners[user["user_id"]] = name.strip()[:60]
+        if isinstance(team, str) and team.strip():
+            owners[user["user_id"]] = team.strip()[:MAX_NAME]
     names: dict[int, str] = {}
     for roster in rosters if isinstance(rosters, list) else []:
         if isinstance(roster, dict) and isinstance(roster.get("roster_id"), int):
