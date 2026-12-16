@@ -314,6 +314,24 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN head-to-head records kept per account (rivalry/store.py)."""
+    app.state.espn_rivalries = RivalryStore()
+
+    def rivalry_count(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).count(caller_key(account_id))
+
+    def rivalry_forget(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-rivalries",
+        "ESPN league head-to-head records (server memory only)",
+        count=rivalry_count,
+        forget=rivalry_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -335,20 +353,7 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
-    app.state.espn_rivalries = RivalryStore()
-
-    def rivalry_count(account_id: int) -> int:
-        return rivalries.get_rivalry_store_of(app).count(caller_key(account_id))
-
-    def rivalry_forget(account_id: int) -> int:
-        return rivalries.get_rivalry_store_of(app).forget(caller_key(account_id))
-
-    holders.register(
-        "espn-rivalries",
-        "ESPN league head-to-head records (server memory only)",
-        count=rivalry_count,
-        forget=rivalry_forget,
-    )
+    _register_rivalries(app, holders)
     app.state.power_store = PowerStore()
 
     def power_count(account_id: int) -> int:
