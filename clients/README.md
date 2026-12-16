@@ -11,6 +11,11 @@ The panel shows, for your team in a live draft:
   behind they are, and the chance each one is still there at your next pick.
 - **Who lasts**: every player's chance to still be on the board at your next pick and
   the one after.
+- **Backup cheat sheet** (`/app/cheatsheet/`, from the dashboard's start page): pick a Sleeper
+  draft and your team and print one page: tiers per position, who should still be there at
+  each of your picks (the server's pick predictions for your next three, ADP for the later
+  ones) and, in an auction, the price the room is likely to pay up to the most worth bidding.
+  For when the screen or the connection fails; it is plain black on white in print.
 - **Opponents**: who picks before your next turn, what they have drafted, who is likely
   on autopick, and the likeliest picks of the team on the clock.
 
