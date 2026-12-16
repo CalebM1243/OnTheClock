@@ -102,6 +102,11 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
           </ol>
         )}
         <p class="otl-note">
+          Each number is starting-lineup points a team gained (or lost) from the move over the weeks
+          after it, compared with the same roster had the move never happened. "Apart" is how far
+          apart the two teams' numbers are.
+        </p>
+        <p class="otl-note">
           Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
           lineup with the trade against the same roster without it, so three bad players for one
           star favors the star's team. Open spots count as a replacement-level pickup.
@@ -164,7 +169,7 @@ function TradeItem(props: {
         {move.winner === null ? "Even trade" : `${teamLabel(names, move.winner)} won the trade`} ·
         week {move.week}
       </strong>
-      <span class="otl-gain">{points(move.swing)} swing</span>
+      <span class="otl-gain">{points(move.swing)} pts apart</span>
       {move.sides.map((side) => (
         <span key={side.team} class="otl-why">
           {sideText(side, names)}: {points(side.gain)} pts

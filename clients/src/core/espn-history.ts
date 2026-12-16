@@ -132,6 +132,8 @@ interface Transaction {
   readonly status: string;
   readonly period: number;
   readonly team: number | null;
+  /** An accepted trade's proposal (which lists the exact players), when ESPN gives one. */
+  readonly related: string | null;
   readonly items: { type: string; from: number; to: number; player: number }[];
 }
 
@@ -155,6 +157,7 @@ export function parseTransactions(payload: unknown): Transaction[] {
       status: String(t.status),
       period: int(t.scoringPeriodId) ?? 0,
       team: int(t.teamId),
+      related: typeof t.relatedTransactionId === "string" ? t.relatedTransactionId : null,
       items,
     });
   }
@@ -175,8 +178,25 @@ function pickupOf(t: Transaction): HistoryMove | null {
   };
 }
 
-/** Completed waiver claims and free-agent adds, and (found from who moved between
- * teams in a period that has an accepted trade) completed trades. */
+/** A completed trade as its proposal listed it, or null (no proposal kept, or not two teams). */
+function exactTrade(accept: Transaction, proposal: Transaction | undefined): HistoryMove | null {
+  const items = proposal?.items.filter((i) => i.type === "TRADE") ?? [];
+  const teams = [...new Set(items.flatMap((i) => [i.from, i.to]))].sort((a, b) => a - b);
+  if (items.length === 0 || teams.length !== 2) return null;
+  return {
+    kind: "trade",
+    week: accept.period,
+    sides: teams.map((team) => ({
+      team,
+      gets: items.filter((i) => i.to === team).map((i) => i.player),
+      gives: items.filter((i) => i.from === team).map((i) => i.player),
+    })),
+  };
+}
+
+/** Completed waiver claims and free-agent adds, and completed trades: as the
+ * accepted proposal lists them where ESPN kept it, else (found from who moved between
+ * teams in a period that has an accepted trade) from the roster changes. */
 export function movesOf(
   transactions: readonly Transaction[],
   weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
@@ -185,15 +205,21 @@ export function movesOf(
   const moves: HistoryMove[] = [];
   const bought = new Map<number, Set<number>>();
   const tradePeriods = new Set<number>();
+  const proposals = new Map<string, Transaction>();
+  for (const t of transactions) if (t.type === "TRADE_PROPOSAL") proposals.set(t.id, t);
+  const settled = new Set<string>();
+  const note = (period: number, move: HistoryMove): void => {
+    const set = bought.get(period) ?? new Set<number>();
+    move.sides.forEach((side) => side.gets.forEach((p) => set.add(p)));
+    bought.set(period, set);
+  };
   for (const t of transactions) {
     if (seen.has(t.id)) continue;
     seen.add(t.id);
-    if (t.type === "TRADE_ACCEPT" && t.status === "EXECUTED") tradePeriods.add(t.period);
-    const move = pickupOf(t);
-    if (move === null) continue;
-    const set = bought.get(t.period) ?? new Set<number>();
-    move.sides.forEach((side) => side.gets.forEach((p) => set.add(p)));
-    bought.set(t.period, set);
+    const move = t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled) : pickupOf(t);
+    if (move === "inferred") tradePeriods.add(t.period);
+    if (move === null || move === "inferred" || move === "settled") continue;
+    note(t.period, move);
     moves.push(move);
   }
   for (let i = 1; i < weeks.length; i++) {
@@ -203,6 +229,23 @@ export function movesOf(
     moves.push(...tradesBetween(before, now, bought.get(now.week) ?? new Set()));
   }
   return moves.slice(0, MAX_MOVES);
+}
+
+/** An accepted trade: its exact move, "settled" (already given by another team's accept
+ * of the same proposal), "inferred" (no proposal kept: find it from the rosters) or null
+ * (not an executed accept). */
+function acceptedTrade(
+  accept: Transaction,
+  proposals: ReadonlyMap<string, Transaction>,
+  settled: Set<string>,
+): HistoryMove | "settled" | "inferred" | null {
+  if (accept.status !== "EXECUTED") return null;
+  const id = accept.related;
+  if (id !== null && settled.has(id)) return "settled";
+  const exact = id === null ? null : exactTrade(accept, proposals.get(id));
+  if (exact === null || id === null) return "inferred";
+  settled.add(id);
+  return exact;
 }
 
 function tradesBetween(
@@ -232,6 +275,8 @@ function tradesBetween(
     if (done.has(pair)) continue;
     done.add(pair);
     const back = sent.get(`${to}>${from}`) ?? [];
+    // One team getting nothing is a piece of a bigger swap that can't be told apart here.
+    if (back.length === 0) continue;
     moves.push({
       kind: "trade",
       week: now.week,

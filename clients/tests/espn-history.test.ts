@@ -141,6 +141,72 @@ describe("espn history reading", () => {
     ]);
   });
 
+  it("takes a trade from its proposal when ESPN kept it, once however many teams accepted", () => {
+    const item = (player: number, from: number, to: number) => ({
+      type: "TRADE",
+      fromTeamId: from,
+      toTeamId: to,
+      playerId: player,
+    });
+    const accept = (id: string, team: number, related: string, period = 4) => ({
+      id,
+      type: "TRADE_ACCEPT",
+      status: "EXECUTED",
+      teamId: team,
+      scoringPeriodId: period,
+      relatedTransactionId: related,
+      items: [],
+    });
+    const moves = movesOf(
+      parseTransactions({
+        transactions: [
+          {
+            id: "p1",
+            type: "TRADE_PROPOSAL",
+            status: "PENDING",
+            teamId: 4,
+            scoringPeriodId: 3,
+            items: [item(1, 4, 5), item(2, 4, 5), item(3, 5, 4)],
+          },
+          accept("a1", 4, "p1"),
+          accept("a2", 5, "p1"),
+        ],
+      }),
+      [],
+    );
+    expect(moves).toEqual([
+      {
+        kind: "trade",
+        week: 4,
+        sides: [
+          { team: 4, gets: [3], gives: [1, 2] },
+          { team: 5, gets: [1, 2], gives: [3] },
+        ],
+      },
+    ]);
+  });
+
+  it("leaves out a swap where one team got nothing back, and a three-team proposal", () => {
+    const weeks = [
+      { week: 2, teams: teamWeeks(rosters(2, [10, 11], [20]), 2026, 2, known()) },
+      { week: 3, teams: teamWeeks(rosters(3, [11], [20, 10]), 2026, 3, known()) },
+    ];
+    const accepted = parseTransactions({
+      transactions: [
+        {
+          id: "t",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          relatedTransactionId: "gone",
+          items: [],
+        },
+      ],
+    });
+    expect(movesOf(accepted, weeks)).toEqual([]);
+  });
+
   it("finds a trade from who moved, only where a trade was accepted", () => {
     const weeks = [
       { week: 2, teams: teamWeeks(rosters(2, [10, 11, 12], [20, 21]), 2026, 2, known()) },
