@@ -17,7 +17,7 @@ import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "draft";
+    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft";
   },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;

@@ -3,8 +3,16 @@ import { draftTab } from "./draft-tab";
 import { managersTab, movesTab, recapTab } from "./Moves";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
+import { whatifTab } from "./WhatIfTab";
 
-export const TABS: readonly LeagueTab[] = [waiversTab, movesTab, recapTab, managersTab, draftTab];
+export const TABS: readonly LeagueTab[] = [
+  waiversTab,
+  movesTab,
+  whatifTab,
+  recapTab,
+  managersTab,
+  draftTab,
+];
 
 /** The shared styles followed by every tab's own. */
 export function tabsCss(): string {

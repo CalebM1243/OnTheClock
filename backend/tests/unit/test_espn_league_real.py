@@ -169,3 +169,50 @@ def test_the_capture_holds_no_real_account_ids_or_logos() -> None:
     assert logos == {"https://example.invalid/logo.png"}
     members = {m["displayName"] for m in bundle["requests"][0]["body"]["members"]}
     assert all(re.fullmatch(r"manager\d+", m) for m in members)
+
+
+def _records(whatif: dict[str, Any], undone: set[int]) -> dict[int, tuple[int, int, float]]:
+    """Wins, losses and points for of each team with the ``undone`` trades taken back: the
+    page's arithmetic (clients/src/league/whatif-standings.ts), done again here."""
+    effect: dict[tuple[int, int], float] = {}
+    for cell in whatif["cells"]:
+        mask = sum(1 << bit for bit, t in enumerate(cell["trades"]) if t in undone)
+        extra = sum(
+            e for t, e in zip(cell["extraTrades"], cell["extraEffects"], strict=True) if t in undone
+        )
+        effect[(cell["team"], cell["week"])] = cell["effects"][mask] + extra
+    table = {team: [0, 0, 0.0] for team in whatif["teams"]}
+    for g in whatif["games"]:
+        home = g["homeScore"] + effect.get((g["home"], g["week"]), 0.0)
+        away = g["awayScore"] + effect.get((g["away"], g["week"]), 0.0)
+        table[g["home"]][2] += home
+        table[g["away"]][2] += away
+        winner, loser = (g["home"], g["away"]) if home > away else (g["away"], g["home"])
+        table[winner][0] += 1
+        table[loser][1] += 1
+    return {team: (int(w), int(lost), pf) for team, (w, lost, pf) in table.items()}
+
+
+def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestClient) -> None:
+    _, card = _post_both(api)
+    whatif = card["whatif"]
+    assert whatif is not None
+    assert len(whatif["teams"]) == TEAMS
+    assert len(whatif["games"]) == WEEKS * TEAMS // 2
+    assert (whatif["regularWeeks"], whatif["playoffTeams"]) == (WEEKS, 6)
+    trades = [m for m in card["moves"] if m["kind"] == "trade"]
+    assert len(whatif["trades"]) == len(trades) > 0
+    assert all(c["effects"][0] == 0 for c in whatif["cells"])
+    switchable = {t for c in whatif["cells"] for t in [*c["trades"], *c["extraTrades"]]}
+    assert switchable  # trades made before the last week change some team's lineup
+    # With every trade on, the replay is ESPN's own regular-season record for every team.
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    real = {
+        t["id"]: (t["record"]["overall"]["wins"], t["record"]["overall"]["losses"])
+        for t in league["teams"]
+    }
+    mine = _records(whatif, set())
+    assert {team: (w, lost) for team, (w, lost, _) in mine.items()} == real
+    # And with none, some records change (trades mattered in this league).
+    assert _records(whatif, set(range(len(whatif["trades"])))) != mine

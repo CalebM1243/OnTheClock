@@ -20,6 +20,7 @@ from ontheclock.inseason.seasons import (
     TransactionType,
 )
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
+from ontheclock.transactions.whatif import Schedule, schedule_of_weeks
 from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
 
 MIN_BENCH_SAMPLES = 4
@@ -95,3 +96,15 @@ def _move(t: Transaction) -> Move | None:
     if kind is not MoveKind.TRADE and len(sides) != 1:
         return None
     return Move(kind, t.week, sides)
+
+
+def sleeper_schedule(season: LeagueSeason) -> Schedule:
+    """The games of a Sleeper season (teams sharing a matchup id), split into regular
+    season and playoffs by the league's ``playoff_week_start``."""
+    start = season.settings.get("playoff_week_start")
+    teams = season.settings.get("playoff_teams")
+    return schedule_of_weeks(
+        {w.week: [(t.roster_id, t.matchup_id, t.points) for t in w.teams] for w in season.weeks},
+        regular_weeks=int(start) - 1 if start is not None and start > 1 else None,
+        playoff_teams=int(teams) if teams is not None and teams > 0 else None,
+    )

@@ -19,6 +19,7 @@ export const BENCH_SLOT = 20;
 export const IR_SLOT = 21;
 export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
+const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
   readonly id: number;
@@ -52,6 +53,17 @@ export interface HistorySnapshot {
   /** The league's finished draft, for the draft-vs-reality card (absent: none). */
   readonly draft?: HistoryPick[];
   readonly draftAuction?: boolean;
+  /** Head-to-head games so far, for the what-if standings (absent: none read). */
+  readonly games?: HistoryGame[];
+  readonly regularWeeks?: number;
+  readonly playoffTeams?: number;
+}
+export interface HistoryGame {
+  readonly week: number;
+  readonly home: number;
+  readonly away: number;
+  readonly homeScore: number;
+  readonly awayScore: number;
 }
 
 type Json = Record<string, unknown>;
@@ -121,6 +133,49 @@ function draftPick(p: Json): HistoryPick | null {
     ...(bid !== null && bid > 0 ? { amount: bid } : {}),
     ...(p.keeper === true ? { keeper: true } : {}),
   };
+}
+
+/** The whole season's schedule with each side's score so far (one request). */
+export function scheduleUrl(page: LeaguePage): string {
+  return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` + "?view=mStandings";
+}
+
+/** The games in a schedule payload that have a score for both teams (a bye or an
+ * unplayed week is left out), at most `MAX_WEEKS` weeks. */
+export function parseGames(payload: unknown): HistoryGame[] {
+  const out: HistoryGame[] = [];
+  for (const raw of list(obj(payload).schedule)) {
+    const game = obj(raw);
+    const week = int(game.matchupPeriodId);
+    const home = obj(game.home);
+    const away = obj(game.away);
+    const homeId = int(home.teamId);
+    const awayId = int(away.teamId);
+    const homeScore = home.totalPoints;
+    const awayScore = away.totalPoints;
+    if (
+      week === null ||
+      week < 1 ||
+      week > MAX_WEEKS ||
+      homeId === null ||
+      awayId === null ||
+      typeof homeScore !== "number" ||
+      typeof awayScore !== "number" ||
+      !Number.isFinite(homeScore) ||
+      !Number.isFinite(awayScore) ||
+      (homeScore === 0 && awayScore === 0)
+    ) {
+      continue;
+    }
+    out.push({
+      week,
+      home: homeId,
+      away: awayId,
+      homeScore: Math.round(homeScore * 100) / 100,
+      awayScore: Math.round(awayScore * 100) / 100,
+    });
+  }
+  return out;
 }
 
 /** The league's Recent Activity feed (every trade with its exact players) as the ESPN
@@ -464,6 +519,17 @@ function tradesBetween(
   return moves;
 }
 
+/** How many weeks count toward the standings and how many teams make the playoffs. */
+function seasonSplit(league: unknown): { regularWeeks?: number; playoffTeams?: number } {
+  const schedule = obj(obj(obj(league).settings).scheduleSettings);
+  const regular = int(schedule.matchupPeriodCount);
+  const playoffs = int(schedule.playoffTeamCount);
+  return {
+    ...(regular !== null && regular >= 1 && regular <= MAX_WEEKS ? { regularWeeks: regular } : {}),
+    ...(playoffs !== null && playoffs >= 1 && playoffs <= 32 ? { playoffTeams: playoffs } : {}),
+  };
+}
+
 /** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
 export function teamNames(league: unknown): { id: number; name: string }[] {
   const out: { id: number; name: string }[] = [];
@@ -487,6 +553,7 @@ export function historySnapshot(
   transactions: readonly Transaction[],
   players: Known,
   activity: readonly ActivityTrade[] = [],
+  games: readonly HistoryGame[] = [],
   draft?: { picks: HistoryPick[]; auction: boolean },
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
@@ -509,6 +576,8 @@ export function historySnapshot(
       weeks,
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
+      ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
+      ...seasonSplit(league),
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }

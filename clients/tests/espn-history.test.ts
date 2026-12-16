@@ -7,6 +7,8 @@ import {
   historySnapshot,
   teamNames,
   movesOf,
+  parseGames,
+  scheduleUrl,
   parseActivity,
   parseTransactions,
   rosterUrl,
@@ -765,10 +767,13 @@ describe("the league's draft for the draft-vs-reality card", () => {
     const teams = teamWeeks(rosters(1, [10], [20]), 2026, 1, names);
     const league = { settings: { rosterSettings: { lineupSlotCounts: { "2": 1 } } } };
     const week = [{ period: 1, teams }];
-    const none = historySnapshot(2026, league, week, [], names, [], { picks: [], auction: false });
+    const none = historySnapshot(2026, league, week, [], names, [], [], {
+      picks: [],
+      auction: false,
+    });
     expect("snapshot" in none && "draft" in none.snapshot).toBe(false);
     const drafted = { picks: [{ pick: 1, round: 1, team: 1, player: 10 }], auction: true };
-    const made = historySnapshot(2026, league, week, [], names, [], drafted);
+    const made = historySnapshot(2026, league, week, [], names, [], [], drafted);
     expect("snapshot" in made && made.snapshot.draft).toEqual(drafted.picks);
     expect("snapshot" in made && made.snapshot.draftAuction).toBe(true);
   });
@@ -1065,5 +1070,63 @@ describe("the history in the reader and the worker", () => {
     expect(text).toBe("history: sent this league to OnTheClock");
     expect(snapshotMessage(message)).not.toBeNull();
     expect(snapshotMessage({ ...message, route: "../x" })).toBeNull();
+  });
+});
+
+describe("the schedule", () => {
+  const game = (over: Record<string, unknown> = {}) => ({
+    matchupPeriodId: 3,
+    home: { teamId: 1, totalPoints: 101.234 },
+    away: { teamId: 2, totalPoints: 90 },
+    ...over,
+  });
+
+  it("keeps scored games and drops byes, unplayed weeks and junk", () => {
+    const payload = {
+      schedule: [
+        game(),
+        game({ away: undefined }), // a bye
+        game({ home: { teamId: 1, totalPoints: 0 }, away: { teamId: 2, totalPoints: 0 } }),
+        game({ matchupPeriodId: 99 }),
+        game({ home: { teamId: 1, totalPoints: "9" } }),
+        game({ home: { teamId: 1, totalPoints: Number.NaN } }),
+        "nope",
+      ],
+    };
+    expect(parseGames(payload)).toEqual([
+      { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
+    ]);
+    expect(parseGames(null)).toEqual([]);
+  });
+
+  it("is read from one request and sent with the season split", () => {
+    expect(scheduleUrl(PAGE)).toContain("view=mStandings");
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const games = parseGames({ schedule: [game()] });
+    const made = historySnapshot(2026, league, [{ period: 1, teams }], [], new Map(), [], games);
+    expect("snapshot" in made && made.snapshot).toMatchObject({
+      games: [{ week: 3 }],
+      regularWeeks: 14,
+      playoffTeams: 6,
+    });
+    const bare = historySnapshot(
+      2026,
+      {
+        settings: league.settings.rosterSettings
+          ? { rosterSettings: league.settings.rosterSettings }
+          : {},
+      },
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+    );
+    expect("snapshot" in bare && "games" in bare.snapshot).toBe(false);
+    expect("snapshot" in bare && "regularWeeks" in bare.snapshot).toBe(false);
   });
 });
