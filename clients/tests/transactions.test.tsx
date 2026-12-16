@@ -16,6 +16,34 @@ const CARD: TransactionCard = {
   weeksGraded: 9,
   teamNames: {},
   readAt: null,
+  profiles: [
+    {
+      team: 3,
+      trades: 1,
+      tradeNet: 28,
+      pickups: 2,
+      pickupHits: 1,
+      hitRate: 0.5,
+      dropRegret: { player: "Dropped Dan", points: 41.2 },
+      lineupEfficiency: 0.93,
+      benchPoints: 55.4,
+      weeks: 9,
+      badges: ["trade_shark", "mystery_code"],
+    },
+    {
+      team: 5,
+      trades: 0,
+      tradeNet: 0,
+      pickups: 0,
+      pickupHits: 0,
+      hitRate: null,
+      dropRegret: null,
+      lineupEfficiency: null,
+      benchPoints: 0,
+      weeks: 0,
+      badges: [],
+    },
+  ],
   teams: [
     { team: 3, trades: 28, waivers: 4.5, total: 32.5, moves: 3 },
     { team: 5, trades: -18, waivers: 0, total: -18, moves: 1 },
@@ -158,6 +186,46 @@ describe("transactions", () => {
     expect(screen.getByText("Team 5")).toBeTruthy();
   });
 
+  it("shows a card per manager, with badges and plain words for gaps", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, CARD));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "Team 3" })).toBeTruthy();
+    expect(screen.getByText("Trade shark")).toBeTruthy();
+    expect(screen.queryByText("mystery_code")).toBeNull();
+    expect(screen.getByText("1, +28.0 pts net")).toBeTruthy();
+    expect(screen.getByText("2, 1 added points (50%)")).toBeTruthy();
+    expect(screen.getByText("93% of the best lineup, 55 pts left on the bench")).toBeTruthy();
+    expect(screen.getByText("Dropped Dan, 41 pts for others")).toBeTruthy();
+    expect(screen.getByText("Not known")).toBeTruthy();
+  });
+
+  it("says so when a card has no profiles", async () => {
+    const old = { ...CARD, profiles: undefined };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, old));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="managers"
+      />,
+    );
+    expect(await screen.findByText(/No manager profiles yet/)).toBeTruthy();
+  });
+
   it("words one side and signs points", () => {
     expect(sideText({ team: 2, gets: [], gives: ["A"], gain: 0, weeks: 0 }, { "2": "Rams" })).toBe(
       "Rams got nothing for A",
@@ -198,5 +266,25 @@ describe("transactions", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Trades and pickups" }));
     expect(screen.getByText(/Pick your Sleeper league/)).toBeTruthy();
+  });
+});
+
+describe("Transactions as the season recap", () => {
+  it("shows awards under the team names it was given", async () => {
+    const named = { ...CARD, teamNames: { "3": "Gridiron Gang" } };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="recap"
+      />,
+    );
+    expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
   });
 });
