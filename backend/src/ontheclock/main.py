@@ -29,9 +29,11 @@ from ontheclock.api import (
     admin_models,
     auth,
     channel,
+    draft_report,
     espn,
     imports,
     playoff_odds,
+    powerrank,
     practice,
     sheet,
     sleeper,
@@ -57,6 +59,7 @@ from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey, SealError
@@ -257,6 +260,8 @@ def create_app(
         waivers.router,
         transactions.router,
         playoff_odds.router,
+        powerrank.router,
+        draft_report.router,
         channel.router,
         espn.router,
         imports.router,
@@ -305,6 +310,23 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN leagues' weekly playoff odds, kept in memory per person and league."""
+
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -326,6 +348,20 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    app.state.power_store = PowerStore()
+
+    def power_count(account_id: int) -> int:
+        return powerrank.get_store_of(app).count(caller_key(account_id))
+
+    def power_forget(account_id: int) -> int:
+        return powerrank.get_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-power-rankings",
+        "ESPN league weekly team points for the power rankings (server memory only)",
+        count=power_count,
+        forget=power_forget,
+    )
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",
@@ -333,18 +369,6 @@ def _add_account_data(app: FastAPI) -> None:
         forget=card_forget,
     )
 
-    def odds_count(account_id: int) -> int:
-        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
-
-    def odds_forget(account_id: int) -> int:
-        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
-
-    holders.register(
-        "espn-playoff-odds",
-        "ESPN league playoff odds by week (server memory only)",
-        count=odds_count,
-        forget=odds_forget,
-    )
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",
@@ -365,6 +389,7 @@ def _add_account_data(app: FastAPI) -> None:
         return 0 if live is None else live.end_client(caller_key(account_id))
 
     _add_practice_data(app, holders)
+    _add_odds_data(app, holders)
 
     holders.register(
         "espn-live-drafts",

@@ -33,7 +33,7 @@ export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
 }
 
-type Answer = { status: number; json(): Promise<unknown> };
+export type Answer = { status: number; json(): Promise<unknown> };
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
@@ -137,7 +137,7 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
   );
 }
 
-const SLEEPER_404 = "That league, or your team in it, wasn't found.";
+export const SLEEPER_404 = "That league, or your team in it, wasn't found.";
 const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
@@ -150,7 +150,7 @@ export const ESPN_HISTORY_404 =
   "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
   "npm run build:extension (it reloads itself within about half a minute).";
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status !== 200) return failure(answer.status, token, notFound);

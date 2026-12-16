@@ -145,7 +145,7 @@ export const PANEL_CSS = `
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
 .otc-player-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.otc-player-sub { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-behind { font-size: 13px; color: var(--soft); }
 .otc-chance { display: flex; align-items: center; gap: 7px; }
 .otc-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: #262e39; overflow: hidden; }
