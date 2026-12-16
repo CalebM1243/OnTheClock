@@ -181,3 +181,21 @@ def test_a_refused_history_gives_the_slot_back() -> None:
         url = "/api/v1/espn/leagues/555/transactions"
         assert api.post(url, json=_history() | {"weeks": []}).status_code == 422
         assert api.post(url, json=_history()).status_code == 200
+
+
+def test_a_history_that_is_sent_too_slowly_is_cut_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from ontheclock.api import transactions as module
+
+    async def never(request: Any, limit: int) -> bytes:
+        await asyncio.sleep(60)
+        return b""
+
+    monkeypatch.setattr(module, "_body", never)
+    monkeypatch.setattr(module, "BODY_SECONDS", 0.05)
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=_history()).status_code == 408
+        monkeypatch.undo()
+        assert api.post(url, json=_history()).status_code == 200  # the slot was given back

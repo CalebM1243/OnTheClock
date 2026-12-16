@@ -45,6 +45,7 @@ class TransactionService:
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
         self._lock = asyncio.Lock()
+        self._reading: dict[str, asyncio.Future[Card]] = {}
         self._names: tuple[Mapping[str, str], Mapping[str, Position]] | None = None
         self._names_season = ""
 
@@ -52,7 +53,23 @@ class TransactionService:
         kept = self._kept.get(league_id)
         if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
             return kept.card
-        card = await self._read(league_id)
+        running = self._reading.get(league_id)
+        if running is not None:  # someone is reading this league: share the answer
+            return await asyncio.shield(running)
+        future: asyncio.Future[Card] = asyncio.get_running_loop().create_future()
+        self._reading[league_id] = future
+        try:
+            card = await self._read(league_id)
+        except Exception as exc:
+            future.set_exception(exc)
+            future.exception()  # seen: nobody else may be waiting
+            raise
+        except BaseException:
+            future.cancel()  # the reader was cancelled: waiters must not hang
+            raise
+        finally:
+            del self._reading[league_id]
+        future.set_result(card)
         if len(self._kept) >= MAX_KEPT:
             self._kept.pop(next(iter(self._kept)))
         self._kept[league_id] = _Kept(card, self._monotonic())

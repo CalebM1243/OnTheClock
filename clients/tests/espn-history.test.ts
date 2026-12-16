@@ -10,6 +10,8 @@ import {
   transactionsUrl,
 } from "../src/core/espn-history";
 import {
+  HISTORY_REFRESH_MS,
+  HISTORY_SENT,
   LEAGUE_MESSAGE,
   LeagueReader,
   sendSnapshot,
@@ -209,6 +211,90 @@ describe("espn history reading", () => {
   });
 });
 
+describe("what the reader trusts", () => {
+  const stat = (over: Record<string, unknown>) => ({
+    seasonId: 2026,
+    scoringPeriodId: 3,
+    statSourceId: 0,
+    statSplitTypeId: 1,
+    appliedTotal: 7,
+    ...over,
+  });
+  const one = (stats: unknown[]) => ({
+    teams: [
+      {
+        id: 1,
+        roster: {
+          entries: [
+            {
+              playerId: 5,
+              lineupSlotId: 2,
+              playerPoolEntry: { player: { fullName: "x", defaultPositionId: 2, stats } },
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  it("takes only this season's actual points for this period", () => {
+    const decoys = [
+      stat({ statSourceId: 1, appliedTotal: 90 }), // a projection
+      stat({ statSplitTypeId: 0, appliedTotal: 91 }), // a season total
+      stat({ scoringPeriodId: 2, appliedTotal: 92 }), // another week
+      stat({ seasonId: 2025, appliedTotal: 93 }), // another season
+      stat({ appliedTotal: Number.NaN }),
+    ];
+    const [team] = teamWeeks(one([...decoys, stat({})]), 2026, 3, known());
+    expect(team?.points).toEqual({ "5": 7 });
+    expect(teamWeeks(one(decoys), 2026, 3, known())[0]?.points).toEqual({});
+  });
+
+  it("cuts a long name so the server takes the history", () => {
+    const names = known();
+    const payload = one([stat({})]);
+    (payload.teams[0]?.roster.entries[0]?.playerPoolEntry.player as { fullName: string }).fullName =
+      "n".repeat(200);
+    teamWeeks(payload, 2026, 3, names);
+    expect(names.get(5)?.fullName).toHaveLength(80);
+  });
+
+  it("counts a trade only when it was executed", () => {
+    const weeks = [
+      { week: 2, teams: teamWeeks(rosters(2, [10], [20]), 2026, 2, known()) },
+      { week: 3, teams: teamWeeks(rosters(3, [20], [10]), 2026, 3, known()) },
+    ];
+    const accept = (status: string) =>
+      parseTransactions({
+        transactions: [
+          { id: "t", type: "TRADE_ACCEPT", status, teamId: 1, scoringPeriodId: 3, items: [] },
+        ],
+      });
+    expect(movesOf(accept("EXECUTED"), weeks)).toHaveLength(1);
+    expect(movesOf(accept("PENDING"), weeks)).toEqual([]);
+  });
+
+  it("keeps at most 22 weeks and 800 moves", () => {
+    const names = known();
+    const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
+    const many = Array.from({ length: 30 }, (_, i) => ({ period: i + 1, teams }));
+    const league = { settings: { rosterSettings: { lineupSlotCounts: { "2": 1 } } } };
+    const made = historySnapshot(2026, league, many, [], names);
+    expect("snapshot" in made && made.snapshot.weeks).toHaveLength(22);
+    const claims = parseTransactions({
+      transactions: Array.from({ length: 900 }, (_, i) => ({
+        id: `w${i}`,
+        type: "WAIVER",
+        status: "EXECUTED",
+        teamId: 1,
+        scoringPeriodId: 3,
+        items: [{ type: "ADD", fromTeamId: 0, toTeamId: 1, playerId: 100 + i }],
+      })),
+    });
+    expect(movesOf(claims, [])).toHaveLength(800);
+  });
+});
+
 describe("the history in the reader and the worker", () => {
   const LEAGUE = {
     scoringPeriodId: 3,
@@ -217,11 +303,15 @@ describe("the history in the reader and the worker", () => {
     teams: [{ id: 1, owners: ["{11111111-1111-4111-8111-111111111111}"], roster: { entries: [] } }],
   };
 
-  function run(history: boolean) {
+  function run(history: boolean, opts: { failWeeks?: () => boolean; reply?: () => string } = {}) {
     const urls: string[] = [];
     const sent: SnapshotMessage[] = [];
+    let now = 0;
     const fetch: ReaderFetch = (url) => {
       urls.push(url);
+      if (opts.failWeeks?.() === true && url.includes("mTransactions2")) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve(null) });
+      }
       const body = url.includes("mRoster&scoringPeriodId")
         ? rosters(Number(url.split("scoringPeriodId=")[1]), [10, 11], [20])
         : url.includes("mTransactions2")
@@ -235,17 +325,63 @@ describe("the history in the reader and the worker", () => {
       fetch,
       send: (m) => {
         sent.push(m);
-        return Promise.resolve("sent");
+        return Promise.resolve(
+          m.route === "transactions" ? (opts.reply?.() ?? HISTORY_SENT) : "sent",
+        );
       },
       setTimeout: () => 0,
       clearTimeout: () => undefined,
       setInterval: () => 0,
-      now: () => 0,
+      now: () => now,
       today: () => new Date("2026-12-15T00:00:00Z"),
       history,
     });
-    return { reader, urls, sent };
+    const reads = () => urls.filter((u) => u.includes("mRoster&scoringPeriodId")).length;
+    return { reader, urls, sent, reads, tick: (ms: number) => (now += ms) };
   }
+
+  const HALF_HOUR = 30 * 60_000;
+
+  it("tries a failed week again at the next check, not after six hours", async () => {
+    let failing = true;
+    const { reader, reads, tick, sent } = run(true, { failWeeks: () => failing });
+    await reader.check();
+    expect(reader.historyOutcome).toBe("history: couldn't read a week from ESPN");
+    expect(sent.filter((m) => m.route === "transactions")).toHaveLength(0);
+    failing = false;
+    tick(HALF_HOUR);
+    const before = reads();
+    await reader.check();
+    expect(reads()).toBeGreaterThan(before);
+    expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("tries again when the server did not take the history", async () => {
+    let answer = "history: the server answered 500";
+    const { reader, reads, tick } = run(true, { reply: () => answer });
+    await reader.check();
+    const first = reads();
+    answer = HISTORY_SENT;
+    tick(HALF_HOUR);
+    await reader.check();
+    expect(reads()).toBeGreaterThan(first);
+    expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("sends the kept history again every half hour and reads ESPN again after six hours", async () => {
+    const { reader, reads, sent, tick } = run(true);
+    await reader.check();
+    const first = reads();
+    tick(HALF_HOUR);
+    await reader.check();
+    expect(reads()).toBe(first); // ESPN not asked again
+    const history = sent.filter((m) => m.route === "transactions");
+    expect(history).toHaveLength(2); // but the server was sent it again (it forgets at a deploy)
+    expect(history[1]?.snapshot).toBe(history[0]?.snapshot);
+    tick(HISTORY_REFRESH_MS);
+    await reader.check();
+    expect(reads()).toBeGreaterThan(first);
+  });
 
   it("reads each finished week once and sends the history to the report card", async () => {
     const { reader, urls, sent } = run(true);
@@ -253,7 +389,7 @@ describe("the history in the reader and the worker", () => {
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
     expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
-    expect(reader.historyOutcome).toBe("sent");
+    expect(reader.historyOutcome).toBe(HISTORY_SENT);
   });
 
   it("does not read the history unless asked", async () => {

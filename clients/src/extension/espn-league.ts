@@ -37,6 +37,8 @@ export const REFRESH_MS = 30 * 60_000;
 export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
 /** The season's history changes slowly: read again after this long. */
+/** What the worker says when the server took a history. */
+export const HISTORY_SENT = "history: sent this league to OnTheClock";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 
 export interface SnapshotMessage {
@@ -86,7 +88,7 @@ export function accountId(cookies: string): string | null {
 
 export class LeagueReader {
   private last: { leagueId: string; at: number } | null = null;
-  private lastHistory: { leagueId: string; at: number } | null = null;
+  private history: { leagueId: string; at: number; snapshot: HistorySnapshot } | null = null;
   private busy = false;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
@@ -149,14 +151,17 @@ export class LeagueReader {
   }
 
   /** The season so far (rosters, points, moves) for the transaction report card:
-   * read-only, one request per week for rosters and one for moves, at most every
-   * {@link HISTORY_REFRESH_MS}. */
+   * read-only, one request per week for rosters and one for moves. ESPN is read
+   * again at most every {@link HISTORY_REFRESH_MS} (and again soon after a failure);
+   * in between the last history is sent again, as the server keeps cards in memory
+   * only and forgets them at every deploy. */
   private async readHistory(page: LeaguePage, league: unknown, period: number): Promise<string> {
-    const last = this.lastHistory;
-    if (last !== null && last.leagueId === page.leagueId) {
-      if (this.deps.now() - last.at < HISTORY_REFRESH_MS) return "history: kept";
-    }
-    this.lastHistory = { leagueId: page.leagueId, at: this.deps.now() };
+    const last = this.history;
+    const fresh =
+      last !== null &&
+      last.leagueId === page.leagueId &&
+      this.deps.now() - last.at < HISTORY_REFRESH_MS;
+    if (fresh) return this.sendHistory(page.leagueId, last.snapshot);
     const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
     const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
     const transactions: ReturnType<typeof parseTransactions> = [];
@@ -169,11 +174,20 @@ export class LeagueReader {
     }
     const made = historySnapshot(page.season, league, weeks, transactions, known);
     if ("problem" in made) return `history: ${made.problem}`;
+    const result = await this.sendHistory(page.leagueId, made.snapshot);
+    // Kept (and ESPN not asked again for a while) only once the server took it.
+    if (result === HISTORY_SENT) {
+      this.history = { leagueId: page.leagueId, at: this.deps.now(), snapshot: made.snapshot };
+    }
+    return result;
+  }
+
+  private async sendHistory(leagueId: string, snapshot: HistorySnapshot): Promise<string> {
     try {
       return await this.deps.send({
         kind: LEAGUE_MESSAGE,
-        leagueId: page.leagueId,
-        snapshot: made.snapshot,
+        leagueId,
+        snapshot,
         route: "transactions",
       });
     } catch {
@@ -240,7 +254,9 @@ export async function sendSnapshot(
       signal: controller.signal,
     });
     return reply.status === 200
-      ? `${label}: sent this league to OnTheClock`
+      ? route === "waivers"
+        ? "waivers: sent this league to OnTheClock"
+        : HISTORY_SENT
       : `${label}: the server answered ${reply.status}`;
   } catch {
     return `${label}: couldn't reach the server`;

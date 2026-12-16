@@ -216,3 +216,60 @@ def test_a_league_with_no_season_is_refused() -> None:
     service = _service(_Answers({"/league/1": {"settings": {}}}))
     with pytest.raises(UnexpectedPayloadError):
         asyncio.run(service.report("1"))
+
+
+def test_two_requests_for_one_league_share_one_read() -> None:
+    service = _service(_Client({"season": "2026"}))
+    started = asyncio.Event()
+    release = asyncio.Event()
+    reads: list[str] = []
+
+    async def slow_read(league_id: str) -> Card:
+        reads.append(league_id)
+        started.set()
+        await release.wait()
+        return _card()
+
+    service._read = slow_read  # type: ignore[method-assign]
+
+    async def run() -> None:
+        first = asyncio.create_task(service.report("1"))
+        await started.wait()
+        second = asyncio.create_task(service.report("1"))
+        await asyncio.sleep(0)
+        release.set()
+        assert await first is await second
+        assert reads == ["1"]
+        assert service._reading == {}
+
+    asyncio.run(run())
+
+
+def test_a_failed_shared_read_fails_everyone_and_is_tried_again() -> None:
+    service = _service(_Client({"season": "2026"}))
+    started = asyncio.Event()
+    release = asyncio.Event()
+    calls = [0]
+
+    async def read(league_id: str) -> Card:
+        calls[0] += 1
+        started.set()
+        await release.wait()
+        raise UnexpectedPayloadError("broken")
+
+    service._read = read  # type: ignore[method-assign]
+
+    async def run() -> None:
+        first = asyncio.create_task(service.report("1"))
+        await started.wait()
+        second = asyncio.create_task(service.report("1"))
+        await asyncio.sleep(0)
+        release.set()
+        for task in (first, second):
+            with pytest.raises(UnexpectedPayloadError):
+                await task
+        with pytest.raises(UnexpectedPayloadError):
+            await service.report("1")
+        assert calls[0] == 2  # not remembered as a success
+
+    asyncio.run(run())

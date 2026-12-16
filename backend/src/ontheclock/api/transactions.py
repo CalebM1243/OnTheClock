@@ -37,6 +37,8 @@ router = APIRouter(
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
 MAX_HISTORY_BYTES = 1_500_000
+BODY_SECONDS = 15.0
+"""How long a client may take to send a history: the grading slot is held meanwhile."""
 
 
 class CardSideOut(DomainModel):
@@ -164,7 +166,12 @@ async def espn_transactions_from_history(
         )
     await slot.acquire()  # not locked: takes it at once
     try:
-        snapshot = _parse(EspnHistorySnapshot, await _body(request, MAX_HISTORY_BYTES))
+        try:
+            async with asyncio.timeout(BODY_SECONDS):
+                raw = await _body(request, MAX_HISTORY_BYTES)
+        except TimeoutError:
+            raise HTTPException(status_code=408, detail="the history came too slowly") from None
+        snapshot = _parse(EspnHistorySnapshot, raw)
         read_at = datetime.now(UTC)
         try:
             data, moves, names = espn_input(snapshot)
