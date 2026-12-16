@@ -10,13 +10,27 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 
 **Platforms**
 - Sleeper: `GET /api/v1/sleeper/leagues/{id}/transactions`, read by the server (about 2 calls per week, kept 10 minutes).
-- ESPN: `POST /api/v1/espn/leagues/{id}/transactions` takes a league history (who was on each team each week, points, completed moves; see `transactions/espn.py`), and `GET` returns the kept card. The extension (`espn-league.ts`, `core/espn-history.ts`) reads the history on any ESPN league page, at most every 6 hours: per finished week `?view=mRoster&scoringPeriodId=N` (rosters, slots, actual points) and `?view=mTransactions2&scoringPeriodId=N` (the default view lists only the last two periods). Waivers and free-agent adds come from `WAIVER`/`FREEAGENT` transactions with status `EXECUTED`; a trade shows as `TRADE_ACCEPT` with no items but points (`relatedTransactionId`) at its `TRADE_PROPOSAL`, which lists the exact players. ESPN keeps only some of these (8 of 25 completed trades in the league checked, 16 Dec 2026), so a trade with a kept proposal is taken from it; the rest are found from who moved between teams in a period that has an accepted trade (players picked up on waivers are excluded) and a swap where one team got nothing back is left out, as it is a piece of a bigger one. Team names come from `mTeam` (`name`, else location + nickname) and are sent with the history (never manager names). Shapes checked on a real league, 16 Dec 2026.
+- ESPN: `POST /api/v1/espn/leagues/{id}/transactions` takes a league history (who was on each team each week, points, completed moves; see `transactions/espn.py`), and `GET` returns the kept card. The extension (`espn-league.ts`, `core/espn-history.ts`) reads the history on any ESPN league page, at most every 6 hours: per finished week `?view=mRoster&scoringPeriodId=N` (rosters, slots, actual points) and `?view=mTransactions2&scoringPeriodId=N` (the default view lists only the last two periods). Waivers and free-agent adds come from `WAIVER`/`FREEAGENT` transactions with status `EXECUTED`; a trade shows as `TRADE_ACCEPT` with no items but points (`relatedTransactionId`) at its `TRADE_PROPOSAL`, which lists the exact players. The league's Recent Activity feed (`communication/?view=kona_league_communication` with the page's own `X-Fantasy-Filter`, type-244 messages: one per player moved, with from/to team and player id) lists every trade, and is what the reader uses first; the week is that of the executed accept within a day of the topic (a trade of the still unread current week has none and is left out until that week is read). A trade the feed lacks but whose proposal was kept is added; trades are never guessed from rosters when the feed was read. It gave all 31 trades of the league checked, 16 Dec 2026. If the feed can't be read, trades are taken from proposals: ESPN keeps only some of these (8 of 25 completed trades in the league checked, 16 Dec 2026), so a trade with a kept proposal is taken from it; the rest are found from who moved between teams in a period that has an accepted trade (players picked up on waivers are excluded) and a swap where one team got nothing back is left out, as it is a piece of a bigger one. Team names come from `mTeam` (`name`, else location + nickname) and are sent with the history (never manager names). Shapes checked on a real league, 16 Dec 2026.
 
 **Where to open it**: the League page, `/app/league/` on the server (linked from the dashboard's footer), tab "Trades and pickups".
 
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two inferred trades between the same pair of teams in one week are shown as one trade. Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## The page (12-16 redesign)
+
+The trades tab shows a leaderboard, two charts (net points per team; the running total week
+by week from each side's `trail`) and trade cards with player headshots. Headshots are
+loaded by the visitor's browser from `sleepercdn.com` (Sleeper ids) or `a.espncdn.com` (ESPN
+ids), the only hosts the dashboard's CSP `img-src` allows besides itself; pictures are sent
+with no referrer, are decorative (names are written beside them) and fall back to initials.
+Defenses have no picture. `tests/e2e/trades-fixture.mjs` holds an invented league used by the
+accessibility check.
+
+## Manager profiles
+
+League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Profiles.tsx`): one card per team from the same data the moves are graded on. Trades (count and net lineup points), pickups (waiver and free-agent adds, and the share that added lineup points), biggest drop regret (a dropped player's points for other teams, at least 25), and lineup accuracy (started points over the best lineup the roster allowed each week, from `SeasonData.starters`; like with like: only starters of a known position count, negative points count as 0, capped at 100%; the points left on the bench). Badges (trade machine, trade shark, fleeced, wire hawk, waiver sniper, sharp lineups, lineup slips, drop regret) go only to a clear, untied leader past a minimum (3 trades, 4 pickups, 5 trade points, 25 regret points, a 50% hit rate for the sniper, 2 points of lineup efficiency from the median, which needs at least 4 teams with known lineups). Teams are labelled by team name only; no account or manager names are read or kept. Draft tendencies (PR 147's habits) are not here yet: they need the league's past drafts, which this card does not carry.
 
 ## Season recap (league page, "Season recap" button)
 

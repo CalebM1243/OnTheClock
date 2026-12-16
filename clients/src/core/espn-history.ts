@@ -123,6 +123,105 @@ function draftPick(p: Json): HistoryPick | null {
   };
 }
 
+/** The league's Recent Activity feed (every trade with its exact players) as the ESPN
+ * page asks for it: the page's own filter, up to 500 topics, trades are message type 244. */
+export function activityUrl(page: LeaguePage): string {
+  return (
+    `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
+    `/communication/?view=kona_league_communication`
+  );
+}
+export const ACTIVITY_FILTER = JSON.stringify({
+  topics: {
+    filterType: { value: ["ACTIVITY_TRANSACTIONS"] },
+    limit: 500,
+    limitPerMessageSet: { value: 500 },
+    offset: 0,
+    sortMessageDate: { sortPriority: 1, sortAsc: false },
+    sortFor: { sortPriority: 2, sortAsc: false },
+    filterIncludeMessageTypeIds: { value: [244] },
+  },
+});
+
+export interface ActivityTrade {
+  readonly at: number;
+  readonly items: { from: number; to: number; player: number }[];
+}
+
+/** Each completed trade in the activity feed: a topic of type 244 messages, one per
+ * player moved (`from` and `to` are team numbers, `targetId` the player). */
+export function parseActivity(payload: unknown): ActivityTrade[] {
+  const out: ActivityTrade[] = [];
+  for (const topicRaw of list(obj(payload).topics)) {
+    const topic = obj(topicRaw);
+    const at = int(topic.date);
+    if (at === null || topic.isDeleted === true) continue;
+    const items = list(topic.messages).flatMap((raw) => {
+      const m = obj(raw);
+      const from = int(m.from);
+      const to = int(m.to);
+      const player = int(m.targetId);
+      return m.messageTypeId === 244 && from !== null && to !== null && player !== null
+        ? [{ from, to, player }]
+        : [];
+    });
+    if (items.length > 0) out.push({ at, items });
+  }
+  return out;
+}
+
+/** A trade from the feed: two teams, each getting something, or null. */
+function activityMove(trade: ActivityTrade, week: number): HistoryMove | null {
+  const teams = [...new Set(trade.items.flatMap((i) => [i.from, i.to]))].sort((a, b) => a - b);
+  if (teams.length !== 2) return null;
+  const sides = teams.map((team) => ({
+    team,
+    gets: trade.items.filter((i) => i.to === team).map((i) => i.player),
+    gives: trade.items.filter((i) => i.from === team).map((i) => i.player),
+  }));
+  if (sides.some((side) => side.gets.length === 0 || side.gives.length === 0)) return null;
+  return { kind: "trade", week, sides };
+}
+
+/** Whether a trade has the same players as one from the feed. */
+function inFeed(move: HistoryMove, feed: readonly HistoryMove[]): boolean {
+  const key = (m: HistoryMove): string =>
+    m.sides
+      .flatMap((side) => side.gets)
+      .sort((a, b) => a - b)
+      .join(",");
+  return feed.some((f) => key(f) === key(move));
+}
+
+function feedTrades(
+  transactions: readonly Transaction[],
+  activity: readonly ActivityTrade[],
+): HistoryMove[] {
+  return activity.flatMap((trade) => {
+    const week = weekOfTrade(trade, transactions);
+    const move = week === null ? null : activityMove(trade, week);
+    return move === null ? [] : [move];
+  });
+}
+
+/** The week a feed trade happened in: that of the executed accept closest in time. */
+/** A trade's accept is processed within hours of its feed topic; a farther one is another
+ * trade's (a trade of the current week, not yet read, has none). */
+export const MAX_ACCEPT_GAP_MS = 24 * 3600 * 1000;
+
+function weekOfTrade(trade: ActivityTrade, transactions: readonly Transaction[]): number | null {
+  let best: { gap: number; week: number } | null = null;
+  for (const t of transactions) {
+    // A real league also lists accepts with no status for trades its feed shows as done.
+    const counts = t.status === "EXECUTED" || t.status === null;
+    if (t.type !== "TRADE_ACCEPT" || !counts || t.processed === null) continue;
+    const gap = Math.abs(t.processed - trade.at);
+    if (gap > MAX_ACCEPT_GAP_MS) continue;
+    if (best === null || gap < best.gap) best = { gap, week: t.period };
+  }
+  return best === null ? null : best.week;
+}
+
 type Known = Map<number, { id: number; fullName: string; defaultPositionId: number }>;
 
 /** The player's real points in one period: season, period, source 0 (actual), split 1. */
@@ -185,9 +284,11 @@ export function teamWeeks(
 interface Transaction {
   readonly id: string;
   readonly type: string;
-  readonly status: string;
+  /** null: ESPN gave no status (a real league lists some trade accepts this way). */
+  readonly status: string | null;
   readonly period: number;
   readonly team: number | null;
+  readonly processed: number | null;
   /** An accepted trade's proposal (which lists the exact players), when ESPN gives one. */
   readonly related: string | null;
   readonly items: { type: string; from: number; to: number; player: number }[];
@@ -210,9 +311,12 @@ export function parseTransactions(payload: unknown): Transaction[] {
     out.push({
       id: t.id,
       type: String(t.type),
-      status: String(t.status),
+      status: typeof t.status === "string" ? t.status : null,
       period: int(t.scoringPeriodId) ?? 0,
       team: int(t.teamId),
+      // Most accepts on a real league carry only `proposedDate` (the moment it was
+      // accepted, within a second of its feed topic); `processDate` is often missing.
+      processed: int(t.processDate) ?? int(t.proposedDate),
       related: typeof t.relatedTransactionId === "string" ? t.relatedTransactionId : null,
       items,
     });
@@ -256,7 +360,9 @@ function exactTrade(accept: Transaction, proposal: Transaction | undefined): His
 export function movesOf(
   transactions: readonly Transaction[],
   weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
+  activity: readonly ActivityTrade[] = [],
 ): HistoryMove[] {
+  const fromFeed = feedTrades(transactions, activity);
   const seen = new Set<string>();
   const moves: HistoryMove[] = [];
   const bought = new Map<number, Set<number>>();
@@ -272,19 +378,31 @@ export function movesOf(
   for (const t of transactions) {
     if (seen.has(t.id)) continue;
     seen.add(t.id);
-    const move = t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled) : pickupOf(t);
-    if (move === "inferred") tradePeriods.add(t.period);
+    const move =
+      t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled, fromFeed) : pickupOf(t);
+    if (move === "inferred" && fromFeed.length === 0) tradePeriods.add(t.period);
     if (move === null || move === "inferred" || move === "settled") continue;
     note(t.period, move);
     moves.push(move);
   }
+  moves.push(...fromFeed);
+  moves.push(...inferredTrades(weeks, tradePeriods, bought));
+  return moves.slice(0, MAX_MOVES);
+}
+
+function inferredTrades(
+  weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
+  tradePeriods: ReadonlySet<number>,
+  bought: ReadonlyMap<number, ReadonlySet<number>>,
+): HistoryMove[] {
+  const moves: HistoryMove[] = [];
   for (let i = 1; i < weeks.length; i++) {
     const now = weeks[i] as (typeof weeks)[number];
     const before = weeks[i - 1] as (typeof weeks)[number];
     if (!tradePeriods.has(now.week) && !tradePeriods.has(before.week)) continue;
     moves.push(...tradesBetween(before, now, bought.get(now.week) ?? new Set()));
   }
-  return moves.slice(0, MAX_MOVES);
+  return moves;
 }
 
 /** An accepted trade: its exact move, "settled" (already given by another team's accept
@@ -294,6 +412,7 @@ function acceptedTrade(
   accept: Transaction,
   proposals: ReadonlyMap<string, Transaction>,
   settled: Set<string>,
+  fromFeed: readonly HistoryMove[],
 ): HistoryMove | "settled" | "inferred" | null {
   if (accept.status !== "EXECUTED") return null;
   const id = accept.related;
@@ -301,7 +420,7 @@ function acceptedTrade(
   const exact = id === null ? null : exactTrade(accept, proposals.get(id));
   if (exact === null || id === null) return "inferred";
   settled.add(id);
-  return exact;
+  return inFeed(exact, fromFeed) ? "settled" : exact; // the feed has it already
 }
 
 function tradesBetween(
@@ -367,6 +486,7 @@ export function historySnapshot(
   weekPayloads: readonly { period: number; teams: HistoryTeamWeek[] }[],
   transactions: readonly Transaction[],
   players: Known,
+  activity: readonly ActivityTrade[] = [],
   draft?: { picks: HistoryPick[]; auction: boolean },
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
@@ -387,7 +507,7 @@ export function historySnapshot(
       season,
       lineupSlotCounts,
       weeks,
-      moves: movesOf(transactions, weeks),
+      moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0

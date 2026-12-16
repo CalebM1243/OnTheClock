@@ -16,6 +16,7 @@ notifications.
 | **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
 | **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
+| **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 
 The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
@@ -65,7 +66,8 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 ## How the alert reaches you
 
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
-server, `deploy-alert` for deploys.
+server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft
+(which opens only after a second failure in a row).
 
 - **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
   emails it.
