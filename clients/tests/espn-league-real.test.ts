@@ -1,0 +1,156 @@
+/**
+ * The extension's ESPN league reader on a REAL league (docs/REAL-LEAGUE-TEST.md).
+ *
+ * `backend/tests/fixtures/espn/league/espn-league-fixture.json.gz` is every ESPN answer the
+ * extension and the League page read, captured from a real 12-team league in December
+ * 2026 and sanitized in the page by `scripts/espn-league-capture.mjs` (no team or manager
+ * names, no league id, no account ids). The reader runs against it exactly as it runs on
+ * ESPN (same URLs, same filter headers); what it would send to the server is compared with
+ * `snapshots/*.json`, which the backend's real-league test posts to the real endpoints.
+ *
+ * Changed what the extension sends? Rebuild the snapshots with `npm run fixture:espn-league`
+ * and commit them, so the server is tested with what the extension really sends. Reading a
+ * new ESPN view? Capture the league again with the script (the test names the missing URL).
+ */
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { LeagueReader, type SnapshotMessage } from "../src/extension/espn-league";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DIR = join(HERE, "..", "..", "backend", "tests", "fixtures", "espn", "league");
+const UPDATE = process.env.UPDATE_ESPN_LEAGUE === "1";
+
+interface Captured {
+  readonly path: string;
+  readonly filter: string | null;
+  readonly status: number;
+  readonly body: unknown;
+}
+interface Bundle {
+  readonly season: number;
+  readonly leagueId: string;
+  readonly ownerSwid: string;
+  readonly period: number;
+  readonly requests: Captured[];
+}
+
+const bundle = JSON.parse(
+  gunzipSync(readFileSync(join(DIR, "espn-league-fixture.json.gz"))).toString("utf8"),
+) as Bundle;
+const BASE =
+  "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/" +
+  `${bundle.season}/segments/0/leagues/${bundle.leagueId}`;
+
+/** Run the reader on the captured league; what it sent and any URL the capture lacks. */
+async function readLeague(): Promise<{ sent: SnapshotMessage[]; missing: string[] }> {
+  const sent: SnapshotMessage[] = [];
+  const missing: string[] = [];
+  const reader = new LeagueReader({
+    href: () =>
+      `https://fantasy.espn.com/football/league?leagueId=${bundle.leagueId}&seasonId=${bundle.season}`,
+    cookies: () => `espn_s2=not-a-real-cookie; SWID=${bundle.ownerSwid}`,
+    fetch: (url, init) => {
+      const filter = init.headers["X-Fantasy-Filter"] ?? null;
+      const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
+      const hit = bundle.requests.find((r) => r.path === path && r.filter === filter);
+      if (hit === undefined) missing.push(`${path}${filter === null ? "" : " (with a filter)"}`);
+      return Promise.resolve({
+        ok: hit !== undefined && hit.status === 200,
+        status: hit?.status ?? 404,
+        json: () => Promise.resolve(structuredClone(hit?.body ?? null)),
+      });
+    },
+    send: (message) => {
+      sent.push(message);
+      return Promise.resolve(
+        message.route === "transactions"
+          ? "history: sent this league to OnTheClock"
+          : "waivers: sent this league to OnTheClock",
+      );
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => undefined,
+    setInterval: () => 0,
+    now: () => 0,
+    today: () => new Date("2026-12-16T00:00:00Z"),
+    history: true,
+  });
+  await reader.check();
+  return { sent, missing };
+}
+
+function golden(name: string, value: unknown): void {
+  const file = join(DIR, "snapshots", `${name}.json`);
+  const text = `${JSON.stringify(value, null, 1)}\n`;
+  if (UPDATE) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+    return;
+  }
+  const kept = JSON.parse(readFileSync(file, "utf8")) as unknown;
+  expect(
+    value,
+    `${name}.json is not what the extension sends now: run \`npm run fixture:espn-league\` in clients/ and commit the snapshots`,
+  ).toEqual(kept);
+}
+
+describe("the extension on a real ESPN league", () => {
+  it("reads only views the capture has, and sends both the waivers read and the history", async () => {
+    const { sent, missing } = await readLeague();
+    expect(
+      missing,
+      "the extension asks ESPN for a view the real-league capture lacks: capture it again with scripts/espn-league-capture.mjs",
+    ).toEqual([]);
+    expect(sent.map((m) => m.route ?? "waivers")).toEqual(["waivers", "transactions"]);
+  });
+
+  it("finds the person's own team and the league's free agents", async () => {
+    const { sent } = await readLeague();
+    const waivers = sent[0]?.snapshot as unknown as {
+      period: number;
+      teamId: number;
+      players: unknown[];
+      teams: { players: number[] }[];
+    };
+    expect(waivers.period).toBe(bundle.period);
+    expect(waivers.teamId).toBeGreaterThan(0);
+    expect(waivers.teams).toHaveLength(12);
+    const rostered = waivers.teams.reduce((n, t) => n + t.players.length, 0);
+    // Rostered players plus ESPN's free agents (up to 100).
+    expect(waivers.players.length).toBeGreaterThan(rostered + 50);
+    golden("waivers", waivers);
+  });
+
+  it("sends every played week, every team's lineup and the season's moves", async () => {
+    const { sent } = await readLeague();
+    const history = sent[1]?.snapshot as unknown as {
+      season: number;
+      weeks: { week: number; teams: { starters: number[] }[] }[];
+      moves: { kind: string }[];
+      players: { id: number }[];
+    };
+    expect(history.season).toBe(bundle.season);
+    expect(history.weeks.map((w) => w.week)).toEqual(
+      Array.from({ length: bundle.period - 1 }, (_, i) => i + 1),
+    );
+    for (const week of history.weeks) {
+      expect(week.teams).toHaveLength(12);
+      for (const team of week.teams) expect(team.starters.length).toBeGreaterThan(5);
+    }
+    const kinds = new Set(history.moves.map((m) => m.kind));
+    // Every trade in the league's Recent Activity feed is on the card, none dropped.
+    const feed = bundle.requests.find((r) => r.path.startsWith("/communication/"))?.body as {
+      topics: { messages: { messageTypeId: number }[] }[];
+    };
+    const feedTrades = feed.topics.filter((t) => t.messages.some((m) => m.messageTypeId === 244));
+    expect(feedTrades.length).toBeGreaterThan(20);
+    expect(history.moves.filter((m) => m.kind === "trade")).toHaveLength(feedTrades.length);
+    expect([...kinds].sort()).toEqual(["free_agent", "trade", "waiver"]);
+    // ESPN team defenses have negative ids (PR 290): the real league has them.
+    expect(history.players.some((p) => p.id < 0)).toBe(true);
+    golden("history", history);
+  });
+});

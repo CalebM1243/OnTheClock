@@ -24,7 +24,7 @@ export const LEAGUE_CSS = `
 .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 15px; }
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
-.otl-table th:nth-child(3), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-table th:not(:first-child), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .otl-hurt { color: #ff8a7a; font-weight: 600; }
 .ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
 .otl-platforms { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
