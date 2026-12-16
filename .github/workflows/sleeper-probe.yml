@@ -20,6 +20,6 @@ jobs:
           # Example ids from Sleeper's public API docs.
           DRAFTS: "257270643320426496,289646328508579840"
         run: |
-          npm init -y >/dev/null && npm i playwright-core@1.66.0 >/dev/null
-          npx playwright-core install --with-deps chromium >/dev/null 2>&1
+          npm init -y >/dev/null && npm i --no-audit --no-fund playwright-core@1.66.0 2>&1 | tail -n 5
+          npx playwright-core install --with-deps chromium 2>&1 | tail -n 3
           node sleeper-probe.mjs
