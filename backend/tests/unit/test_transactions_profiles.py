@@ -233,7 +233,10 @@ def test_lineup_badges_use_the_true_median() -> None:
 def test_lineup_accuracy_skips_unknown_weeks_and_empty_rosters() -> None:
     points = {1: {"a": 10.0, "z": 0.0}, 2: {"a": 10.0, "z": 0.0}}
     rosters = {w: {1: {"a"}, 2: {"z"}} for w in (1, 2)}
-    starters = {1: {1: {"a"}, 2: {"z"}}, 2: {1: set()}}  # week 2: team 1 lineup unknown
+    starters: dict[int, dict[int, set[str]]] = {
+        1: {1: {"a"}, 2: {"z"}},
+        2: {1: set()},
+    }  # week 2: team 1 lineup unknown
     team = {p.team: p for p in profiles_of(_data_with(rosters, points, starters), (), {})}
     assert (team[1].lineup_efficiency, team[1].weeks) == (1.0, 1)
     assert team[2].lineup_efficiency is None  # best lineup scored 0: nothing to judge
