@@ -1,0 +1,492 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { DraftPick, DraftSnapshot, KeeperPlanOut, LeagueReadOut } from "../src/core/api.gen";
+import { buildView, keeperQuery } from "../src/core/view";
+import { demoSnapshot } from "../src/demo/scenario";
+import { KeepersApp, readSummary, signed, verdict } from "../src/keepers/KeepersApp";
+import {
+  DEFAULT_FORMAT,
+  findPlayers,
+  formatFrom,
+  formatFromLink,
+  fromRead,
+  keepersFromLink,
+  leagueIdFrom,
+  loadFormat,
+  loadPlan,
+  looksLikePlan,
+  looksLikeRead,
+  parseCost,
+  readLeague,
+  requestBody,
+  resolveLinked,
+  saveFormat,
+  type KeepersFetch,
+} from "../src/keepers/load";
+import { Panel } from "../src/ui/Panel";
+import { demo, demoState, NOW } from "./helpers";
+
+afterEach(cleanup);
+
+const SERVER = "https://otc.example";
+
+function store(): { getItem(k: string): string | null; setItem(k: string, v: string): void } {
+  const map = new Map<string, string>();
+  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v) };
+}
+
+type Option = KeeperPlanOut["options"][0];
+
+function option(id: string, name: string, extra: Partial<Option> = {}): Option {
+  return {
+    playerId: id,
+    name,
+    position: "RB",
+    nflTeam: "KC",
+    round: 8,
+    price: null,
+    points: 250,
+    value: 150,
+    alternative: 60,
+    surplus: 90,
+    chanceThere: 0.02,
+    pickNo: 92,
+    keep: true,
+    gain: 90,
+    ...extra,
+  };
+}
+
+const PLAN: KeeperPlanOut = {
+  unit: "points",
+  options: [
+    option("1", "Ann Back"),
+    option("2", "Bo Tight", { position: "TE", surplus: -20, keep: false, gain: 0, round: 3 }),
+  ],
+  best: { players: ["1"], gain: 90 },
+  others: [{ players: ["1", "2"], gain: 70 }],
+  leftOut: [],
+  season: "2027",
+  source: "madeup",
+  standsInFor: null,
+  research: false,
+  rounds: 15,
+};
+
+type Seen = { url: string; method: string; body: string | undefined; auth: string | undefined };
+
+function fake(answers: Record<string, { status: number; body: unknown }>, seen: Seen[] = []) {
+  const fetchFn: KeepersFetch = (url, init) => {
+    seen.push({
+      url,
+      method: init.method ?? "GET",
+      body: init.body,
+      auth: init.headers.Authorization,
+    });
+    const key = Object.keys(answers).find((k) => url.includes(k));
+    const answer = key === undefined ? { status: 404, body: {} } : answers[key]!;
+    return Promise.resolve({ status: answer.status, json: () => Promise.resolve(answer.body) });
+  };
+  return fetchFn;
+}
+
+describe("the request", () => {
+  it("parses costs by draft type", () => {
+    expect(parseCost("8", "snake")).toBe(8);
+    expect(parseCost("0", "snake")).toBeNull();
+    expect(parseCost("41", "snake")).toBeNull();
+    expect(parseCost("x", "snake")).toBeNull();
+    expect(parseCost("0", "auction")).toBe(0);
+    expect(parseCost("1001", "auction")).toBeNull();
+  });
+
+  it("builds a body only when every candidate has a cost", () => {
+    const c = { playerId: "1", name: "A", position: "RB", team: null, cost: "8" };
+    expect(requestBody(DEFAULT_FORMAT, [])).toBeNull();
+    expect(requestBody(DEFAULT_FORMAT, [{ ...c, cost: "" }])).toBeNull();
+    const snake = requestBody({ ...DEFAULT_FORMAT, slot: 4 }, [c]) as Record<string, unknown>;
+    expect(snake).toEqual({
+      league: {
+        teams: 12, lineup: "1qb", scoring: "ppr", bench: 6, flex: 1, tePremium: 0, kicker: true,
+        draftType: "snake", maxKeepers: 3, slot: 4,
+      },
+      candidates: [{ playerId: "1", round: 8 }],
+    }); // prettier-ignore
+    const auction = requestBody({ ...DEFAULT_FORMAT, draftType: "auction" }, [c]) as {
+      league: Record<string, unknown>;
+      candidates: unknown[];
+    };
+    expect(auction.league.budget).toBe(200);
+    expect(auction.league.slot).toBeUndefined();
+    expect(auction.candidates).toEqual([{ playerId: "1", price: 8 }]);
+    const third = requestBody({ ...DEFAULT_FORMAT, reversalRound: 3 }, [c]) as {
+      league: Record<string, unknown>;
+    };
+    expect(third.league.reversalRound).toBe(3);
+    const linear = requestBody(
+      { ...DEFAULT_FORMAT, draftType: "linear", reversalRound: 3, slot: 2 },
+      [c],
+    ) as { league: Record<string, unknown>; candidates: unknown[] };
+    expect(linear.league).toMatchObject({ draftType: "linear", slot: 2 });
+    expect(linear.league.reversalRound).toBeUndefined();
+    expect(linear.candidates).toEqual([{ playerId: "1", round: 8 }]);
+  });
+
+  it("keeps only sane formats, from storage or a link", () => {
+    expect(formatFrom({ teams: 99, lineup: "x", draftType: "auction" })).toEqual({
+      ...DEFAULT_FORMAT,
+      draftType: "auction",
+    });
+    const s = store();
+    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
+    s.setItem("ontheclock.keepers.format.v1", "{not json");
+    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
+    saveFormat(s, { ...DEFAULT_FORMAT, teams: 10 });
+    expect(loadFormat(s).teams).toBe(10);
+    const linked = formatFromLink(
+      "?teams=10&lineup=sf&type=auction&slot=3&budget=x",
+      DEFAULT_FORMAT,
+    );
+    expect(linked).toMatchObject({ teams: 10, lineup: "sf", draftType: "auction", slot: 3 });
+    expect(linked.budget).toBe(200);
+  });
+
+  it("checks the plan's shape", () => {
+    expect(looksLikePlan(PLAN)).toBe(true);
+    expect(looksLikePlan({ options: [] })).toBe(false);
+    expect(looksLikePlan(null)).toBe(false);
+  });
+});
+
+describe("talking to the server", () => {
+  it("posts the plan with the key and reads the answer", async () => {
+    const seen: Seen[] = [];
+    const loaded = await loadPlan(
+      fake({ "/keepers": { status: 200, body: PLAN } }, seen),
+      SERVER,
+      "k",
+      {},
+    );
+    expect(loaded).toEqual({ kind: "ok", value: PLAN });
+    expect(seen[0]).toMatchObject({ method: "POST", auth: "Bearer k", body: "{}" });
+  });
+
+  it("says why it was refused", async () => {
+    const refused = fake({
+      "/keepers": { status: 422, body: { detail: "no candidate has a cost" } },
+    });
+    expect(await loadPlan(refused, SERVER, "", {})).toEqual({
+      kind: "problem",
+      message: "no candidate has a cost",
+    });
+    const key = fake({ "/keepers": { status: 401, body: {} } });
+    expect(await loadPlan(key, SERVER, "bad", {})).toEqual({ kind: "needs-key", wrongKey: true });
+    const odd = fake({ "/keepers": { status: 200, body: { nope: 1 } } });
+    expect((await loadPlan(odd, SERVER, "", {})).kind).toBe("problem");
+    const down: KeepersFetch = () => Promise.reject(new Error("offline"));
+    expect((await loadPlan(down, SERVER, "", {})).kind).toBe("problem");
+  });
+
+  it("never sends the key to a plain http server", async () => {
+    const seen: Seen[] = [];
+    const answer = await findPlayers(
+      fake({ "/players": { status: 401, body: {} } }, seen),
+      "http://otc.example",
+      "secret",
+      "ann",
+    );
+    expect(seen[0]?.auth).toBeUndefined();
+    expect(answer.kind).toBe("problem");
+  });
+});
+
+describe("the page", () => {
+  it("adds a player, takes his round and shows which to keep", async () => {
+    const seen: Seen[] = [];
+    const fetchFn = fake(
+      {
+        "/keepers/players": {
+          status: 200,
+          body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+        },
+        "/api/v1/keepers": { status: 200, body: PLAN },
+      },
+      seen,
+    );
+    render(<KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} />);
+    const compare = screen.getByRole("button", { name: "Compare my keepers" });
+    expect((compare as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
+    expect((compare as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(compare);
+    await waitFor(() => expect(screen.getByText(/worth about/)).toBeTruthy());
+    expect(screen.getByText("Keep")).toBeTruthy();
+    expect(screen.getByText("Not worth it")).toBeTruthy();
+    expect(screen.getByText(/Next best/).textContent).toContain("Ann Back + Bo Tight (+70)");
+    const posted = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(posted?.body ?? "{}").candidates).toEqual([{ playerId: "1", round: 8 }]);
+  });
+
+  it("asks for a key when the server wants one", async () => {
+    const fetchFn = fake({ "/keepers/players": { status: 401, body: {} } });
+    const s = store();
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    const key = await screen.findByLabelText("Access key");
+    fireEvent.input(key, { target: { value: "new-key" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
+    expect(s.getItem("ontheclock.dashboard.v1")).toContain("new-key");
+  });
+
+  it("starts from the format a link gives", () => {
+    render(
+      <KeepersApp
+        serverUrl={SERVER}
+        storage={store()}
+        fetch={fake({})}
+        search="?type=auction&teams=10"
+      />,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
+    expect(screen.getByLabelText("Budget ($)")).toBeTruthy();
+  });
+});
+
+const READ: LeagueReadOut = {
+  league: {
+    teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
+    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2,
+  },
+  players: [
+    { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },
+    { playerId: "2", name: "Bo Tight", position: "TE", team: null, points: 120, round: null, price: null, drafted: false },
+    { playerId: "3", name: null, position: null, team: null, points: null, round: 2, price: null, drafted: true },
+  ],
+  costSeason: "2026",
+  roundsEarlier: 1,
+}; // prettier-ignore
+
+describe("reading a Sleeper league", () => {
+  it("finds the league id in a link or on its own", () => {
+    expect(leagueIdFrom("https://sleeper.com/leagues/1180000000000000001/team")).toBe(
+      "1180000000000000001",
+    );
+    expect(leagueIdFrom("1180000000000000001")).toBe("1180000000000000001");
+    expect(leagueIdFrom("sleeper.com/leagues/abc")).toBeNull();
+    expect(leagueIdFrom("12")).toBeNull();
+  });
+
+  it("fills the format and the projected players, blank where nothing was read", () => {
+    const filled = fromRead(READ, DEFAULT_FORMAT);
+    expect(filled.format).toMatchObject({
+      teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5,
+      kicker: false, slot: 4, reversalRound: 3, maxKeepers: 2,
+    }); // prettier-ignore
+    expect(filled.candidates.map((c) => [c.playerId, c.cost])).toEqual([
+      ["1", "5"],
+      ["2", ""],
+    ]);
+    expect(readSummary(READ, filled.candidates)).toBe(
+      "Read 2 of your players. Costs are from the 2026 draft, 1 round(s) earlier: change any " +
+        "your league prices differently. 1 weren't drafted then (waiver pickups): give them " +
+        "your league's cost.",
+    );
+    const none = readSummary({ ...READ, costSeason: null }, []);
+    expect(none).toContain("No finished draft was found");
+    expect(looksLikeRead(READ)).toBe(true);
+    expect(looksLikeRead({ players: [] })).toBe(false);
+  });
+
+  it("asks the server with the username and rounds earlier", async () => {
+    const seen: Seen[] = [];
+    const answer = await readLeague(
+      fake({ "/keepers/sleeper/": { status: 200, body: READ } }, seen),
+      SERVER,
+      "k",
+      "118",
+      " me ",
+      1,
+    );
+    expect(answer.kind).toBe("ok");
+    expect(seen[0]?.url).toBe(`${SERVER}/api/v1/keepers/sleeper/118?user=me&roundsEarlier=1`);
+  });
+
+  it("fills the page from the league", async () => {
+    const fetchFn = fake({ "/keepers/sleeper/": { status: 200, body: READ } });
+    const s = store();
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} />);
+    const read = screen.getByRole("button", { name: "Read my league" });
+    expect((read as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.input(screen.getByLabelText("League link or id"), {
+      target: { value: "https://sleeper.com/leagues/1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(read);
+    await waitFor(() => expect(screen.getByText(/Read 2 of your players/)).toBeTruthy());
+    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
+    expect(screen.getByLabelText<HTMLInputElement>("Reversal round (blank: none)").value).toBe("3");
+    expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
+      "5",
+      "",
+    ]);
+    expect(s.getItem("ontheclock.keepers.sleeperUser.v1")).toBe("me");
+  });
+
+  it("says why a league can't be read", async () => {
+    const fetchFn = fake({
+      "/keepers/sleeper/": { status: 404, body: { detail: "you have no team in this league" } },
+    });
+    render(<KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("League link or id"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("you have no team in this league");
+  });
+});
+
+describe("keepers named by the panel's link", () => {
+  it("reads only well-formed entries", () => {
+    expect(keepersFromLink("?k=5|Ann%20Back|1&k=x|Bad&k=3|A&k=7|Bo%20Tight")).toEqual([
+      { cost: "5", name: "Ann Back", playerId: "1" },
+      { cost: "7", name: "Bo Tight", playerId: null },
+    ]);
+  });
+
+  it("uses a Sleeper id as it is and looks a name up", async () => {
+    const asked: string[] = [];
+    const found = await resolveLinked(
+      [
+        { cost: "5", name: "Ann Back", playerId: "1" },
+        { cost: "7", name: "bo tight", playerId: null },
+        { cost: "9", name: "Nobody", playerId: null },
+      ],
+      (name) => {
+        asked.push(name);
+        const players =
+          name === "Nobody"
+            ? []
+            : [
+                { playerId: "8", name: "Bo Tightly", position: "TE", team: null },
+                { playerId: "2", name: "Bo Tight", position: "TE", team: "KC" },
+              ];
+        return Promise.resolve({ kind: "ok", value: players });
+      },
+    );
+    expect(asked).toEqual(["bo tight", "Nobody"]);
+    expect(found.map((c) => [c.playerId, c.cost])).toEqual([
+      ["1", "5"],
+      ["2", "7"],
+    ]);
+  });
+
+  it("lists them on opening", async () => {
+    const fetchFn = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "2", name: "Bo Tight", position: "TE", team: "KC" }],
+      },
+    });
+    render(
+      <KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} search="?k=7|Bo%20Tight" />,
+    );
+    await waitFor(() => expect(screen.getByText("Bo Tight")).toBeTruthy());
+    expect(screen.getByLabelText<HTMLInputElement>("Costs round").value).toBe("7");
+  });
+});
+
+describe("words", () => {
+  it("signs numbers and gives verdicts", () => {
+    expect(signed(12.4)).toBe("+12");
+    expect(signed(-3)).toBe("−3");
+    expect(signed(0)).toBe("0");
+    expect(verdict(option("1", "A", { surplus: -1, keep: false }))).toBe("Not worth it");
+    expect(verdict(option("1", "A", { surplus: 5, keep: false }))).toBe(
+      "Good, but not with the rest",
+    );
+  });
+});
+
+describe("the panel's keeper hint", () => {
+  function keeperSnapshot(status: "pre_draft" | "drafting", kind: "keeper" | "redraft") {
+    const base = demoSnapshot(demo());
+    return {
+      ...base,
+      status,
+      context: { ...base.context, leagueKind: kind, status },
+    } as DraftSnapshot;
+  }
+
+  it("links to the keeper page with the draft's format before a keeper draft", () => {
+    const query = keeperQuery(keeperSnapshot("pre_draft", "keeper"), 7);
+    expect(query).not.toBeNull();
+    const q = new URLSearchParams(query ?? "");
+    expect(q.get("type")).toBe("snake");
+    expect(q.get("slot")).toBe("7");
+    expect(Number(q.get("teams"))).toBeGreaterThan(1);
+    expect(formatFromLink(query ?? "", DEFAULT_FORMAT).slot).toBe(7);
+  });
+
+  it("carries the reversal round, a linear draft and the person's keepers", () => {
+    const base = keeperSnapshot("pre_draft", "keeper");
+    const first = base.picks[0];
+    if (first === undefined) throw new Error("the demo has picks");
+    const kept = (round: number, slot: number, name: string, id: string): DraftPick => ({
+      ...first,
+      round,
+      draftSlot: slot,
+      isKeeper: true,
+      platform: "sleeper",
+      player: { ...first.player, name, platformId: id },
+    });
+    const snapshot = {
+      ...base,
+      context: {
+        ...base.context,
+        settings: { ...base.context.settings, draftType: "snake", reversalRound: 3 },
+      },
+      picks: [kept(5, 7, "Ann Back", "1"), kept(6, 2, "Not Mine", "9"), { ...first }],
+    } as DraftSnapshot;
+    const q = new URLSearchParams(keeperQuery(snapshot, 7) ?? "");
+    expect(q.get("rr")).toBe("3");
+    expect(q.getAll("k")).toEqual(["5|Ann Back|1"]);
+    expect(formatFromLink(`?${q.toString()}`, DEFAULT_FORMAT).reversalRound).toBe(3);
+    const espn = {
+      ...snapshot,
+      picks: [{ ...kept(5, 7, "Ann Back", "4040"), platform: "espn" }],
+    } as DraftSnapshot;
+    expect(new URLSearchParams(keeperQuery(espn, 7) ?? "").getAll("k")).toEqual(["5|Ann Back"]);
+    const linear = {
+      ...snapshot,
+      context: {
+        ...snapshot.context,
+        settings: { ...snapshot.context.settings, draftType: "linear", reversalRound: 0 },
+      },
+    } as DraftSnapshot;
+    const lq = new URLSearchParams(keeperQuery(linear, 7) ?? "");
+    expect([lq.get("type"), lq.get("rr")]).toEqual(["linear", null]);
+  });
+
+  it("says nothing in a redraft or once the draft is on", () => {
+    expect(keeperQuery(keeperSnapshot("pre_draft", "redraft"), 7)).toBeNull();
+    expect(keeperQuery(keeperSnapshot("drafting", "keeper"), 7)).toBeNull();
+  });
+
+  it("shows the hint, with a link where the page is known", () => {
+    const view = { ...buildView(demoState(), 7, NOW), keepers: "?teams=12" };
+    render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} keepersPage="keepers/" />);
+    const link = screen.getByRole("link", { name: "the Keepers page" });
+    expect(link.getAttribute("href")).toBe("keepers/?teams=12");
+    cleanup();
+    render(<Panel view={view} onChooseSlot={() => {}} onRetry={() => {}} />);
+    expect(screen.getByText(/dashboard's Keepers page/)).toBeTruthy();
+  });
+});

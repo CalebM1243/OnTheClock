@@ -55,6 +55,9 @@ export interface PanelProps {
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** The keeper page's address (the dashboard's own); left out, the keeper hint names
+   * the page without a link. */
+  readonly keepersPage?: string;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -802,6 +805,7 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.clock ? <Clock clock={view.clock} /> : null}
 
       <Notices view={view} onRetry={props.onRetry} onCopy={props.onCopyDiagnostics} />
+      <KeeperHint query={view.keepers} page={props.keepersPage} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -931,6 +935,25 @@ function Header(props: {
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** Before a keeper league's draft: where to see which keepers are worth their cost. */
+function KeeperHint(props: { readonly query: string | null; readonly page: string | undefined }) {
+  if (props.query === null) return null;
+  return (
+    <div class="otc-notice" data-kind="info">
+      <span>
+        Keeper league: see which of your players are worth the pick they cost on{" "}
+        {props.page === undefined ? (
+          "the OnTheClock dashboard's Keepers page."
+        ) : (
+          <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
+            the Keepers page
+          </a>
+        )}
+      </span>
+    </div>
   );
 }
 

@@ -797,18 +797,38 @@ class AdviceService:
         return self.espn_places(context)
 
     def _check(self, context: DraftContext) -> None:
+        self._check_ready()
+        check_advisable(context)
+        self._check_season(context.season)
+
+    def _check_ready(self) -> None:
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         if self._projections is None:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
-        check_advisable(context)
+
+    def _check_season(self, season: str) -> None:
         # Before anything is read: which seasons the server reads is not the caller's
         # choice (a draft of any season can be asked about).
         seasons = seasons_with_projections(self._today())
-        if context.season not in seasons:
+        if season not in seasons:
             raise AdviceUnavailableError(
                 f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
             )
+
+    def upcoming_season(self) -> str:
+        """The season whose drafts are being held now (the next one's, or the one being
+        played): what a draft with no draft of its own is advised for."""
+        return seasons_with_projections(self._today())[1]
+
+    async def season_inputs(self, season: str | None = None) -> Inputs:
+        """What advice for a draft of ``season`` (the next season's by default) is
+        worked out from, with no draft: the keeper calculator reads these."""
+        self._check_ready()
+        seasons = seasons_with_projections(self._today())
+        season = season or seasons[1]
+        self._check_season(season)
+        return await self._inputs_of(season, seasons)
 
     async def inputs(self, session: DraftSession) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
@@ -816,10 +836,12 @@ class AdviceService:
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
+        return await self._inputs_of(context.season, seasons_with_projections(self._today()))
+
+    async def _inputs_of(self, season: str, seasons: tuple[str, str]) -> Inputs:
         store = self._projections
-        assert store is not None  # noqa: S101 - _check made sure
-        seasons = seasons_with_projections(self._today())
-        payload = await self._payload_for(store, context.season, seasons)
+        assert store is not None  # noqa: S101 - the caller checked
+        payload = await self._payload_for(store, season, seasons)
         researched = None
         if self._findings is not None:
             # Findings adjust the projections they were made on: the payload's season.

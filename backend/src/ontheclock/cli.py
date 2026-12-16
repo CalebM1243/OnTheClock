@@ -42,6 +42,7 @@ from ontheclock.backtest import cli as backtest_cli
 from ontheclock.dynasty import cli as dynasty_cli
 from ontheclock.jobs import cli as jobs_cli
 from ontheclock.prediction import cli as predict_cli
+from ontheclock.recommend import keepers_cli
 from ontheclock.research import cli as research_cli
 from ontheclock.sanity import cli as sanity_cli
 
@@ -59,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     sanity_cli.add_parser(platforms)
     jobs_cli.add_parser(platforms)
     dynasty_cli.add_parser(platforms)
+    keepers_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -75,6 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         "sanity": sanity_cli.run,
         "jobs": jobs_cli.run,
         "dynasty": dynasty_cli.run,
+        "keepers": keepers_cli.run,
     }
     try:
         return runs[args.platform](args)
