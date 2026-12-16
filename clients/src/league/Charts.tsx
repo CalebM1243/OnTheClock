@@ -2,12 +2,11 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { CHART } from "../site/tokens";
 import { lastWeek, teamSeries } from "./insights";
 
-const GOOD = "#4ade80";
-const BAD = "#ff8a7a";
-// Distinct, colour-blind-friendly line colours; lines are also labelled at their ends.
-const LINES = ["#ffb224", "#5eb6ff", "#c58bff", "#4ade80", "#ff8a7a"];
+const GOOD = CHART.gain;
+const BAD = CHART.loss;
 
 function label(names: Readonly<Partial<Record<string, string>>> | undefined, team: number): string {
   return names?.[String(team)] ?? `Team ${team}`;
@@ -49,14 +48,14 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
           .map((t) => `${label(card.teamNames, t.team)} ${t.total.toFixed(1)}`)
           .join(", ")}.`}
       >
-        <line x1={mid} x2={mid} y1={0} y2={height} stroke="#3a4350" />
+        <line x1={mid} x2={mid} y1={0} y2={height} stroke={CHART.axis} />
         {rows.map((t, i) => {
           const w = (Math.abs(t.total) / max) * half;
           const y = i * rowH + 4;
           const up = t.total >= 0;
           return (
             <g key={t.team}>
-              <text x={left - 8} y={y + 17} text-anchor="end" fill="#cfd6df" font-size="13">
+              <text x={left - 8} y={y + 17} text-anchor="end" fill={CHART.label} font-size="13">
                 {short(label(card.teamNames, t.team))}
               </text>
               <rect
@@ -71,7 +70,7 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
                 x={up ? mid + w + 6 : mid - w - 6}
                 y={y + 16}
                 text-anchor={up ? "start" : "end"}
-                fill="#eef1f5"
+                fill={CHART.label}
                 font-size="13"
               >
                 {`${up ? "+" : ""}${t.total.toFixed(1)}`}
@@ -130,11 +129,18 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
         {series
           .filter((s) => !shown.includes(s))
           .map((s) => (
-            <path key={s.team} d={path(s.values)} fill="none" stroke="#3a4350" stroke-width={1.5} />
+            <path
+              key={s.team}
+              d={path(s.values)}
+              fill="none"
+              stroke={CHART.grid}
+              stroke-width={1.5}
+            />
           ))}
-        {shown.map((s, i) => {
-          const colour = LINES[i % LINES.length] ?? GOOD;
+        {shown.map((s) => {
           const end = s.values[weeks - 1] ?? 0;
+          // The leaders end up (green), the trailers down (red); each is named at its end.
+          const colour = end >= 0 ? GOOD : BAD;
           return (
             <g key={s.team}>
               <path
@@ -145,7 +151,7 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
                 stroke-linejoin="round"
               />
               <circle cx={x(weeks)} cy={y(end)} r={4} fill={colour} />
-              <text x={x(weeks) + 8} y={y(end) + 4} fill={colour} font-size="12">
+              <text x={x(weeks) + 8} y={y(end) + 4} fill={CHART.label} font-size="12">
                 {short(label(card.teamNames, s.team))}
               </text>
             </g>
@@ -154,7 +160,7 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
       </svg>
       <p class="otl-note">
         Each line adds up everything a team's trades and pickups were worth so far. The three best
-        and two worst teams are colored; the rest are gray.
+        and two worst teams are named at the end of their lines; the rest are gray.
       </p>
     </section>
   );
@@ -175,14 +181,14 @@ function Axes(props: {
     <>
       {ticks.map((t) => (
         <g key={t}>
-          <line x1={padL} x2={w} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#5a6573" : "#2a323d"} />
-          <text x={padL - 6} y={y(t) + 4} text-anchor="end" fill="#a7b1bf" font-size="12">
+          <line x1={padL} x2={w} y1={y(t)} y2={y(t)} stroke={t === 0 ? CHART.axis : CHART.grid} />
+          <text x={padL - 6} y={y(t) + 4} text-anchor="end" fill={CHART.label} font-size="12">
             {Math.round(t)}
           </text>
         </g>
       ))}
       {[1, Math.ceil(weeks / 2), weeks].map((wk) => (
-        <text key={wk} x={x(wk)} y={h - 8} text-anchor="middle" fill="#a7b1bf" font-size="12">
+        <text key={wk} x={x(wk)} y={h - 8} text-anchor="middle" fill={CHART.label} font-size="12">
           {`Wk ${wk}`}
         </text>
       ))}
