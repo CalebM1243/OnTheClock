@@ -25,8 +25,6 @@ export interface HistoryTeamWeek {
   readonly players: number[];
   readonly starters: number[];
   readonly points: Record<string, number>;
-  /** Player id -> when ESPN says this team got him by trade (read only; never sent). */
-  readonly tradedAt?: Record<string, number>;
 }
 export interface HistoryMove {
   readonly kind: "trade" | "waiver" | "free_agent";
@@ -85,7 +83,7 @@ export const ACTIVITY_FILTER = JSON.stringify({
     offset: 0,
     sortMessageDate: { sortPriority: 1, sortAsc: false },
     sortFor: { sortPriority: 2, sortAsc: false },
-    filterIncludeMessageTypeIds: { value: [244, 239, 178, 180] },
+    filterIncludeMessageTypeIds: { value: [244] },
   },
 });
 
@@ -129,6 +127,16 @@ function activityMove(trade: ActivityTrade, week: number): HistoryMove | null {
   return { kind: "trade", week, sides };
 }
 
+/** Whether a trade has the same players as one from the feed. */
+function inFeed(move: HistoryMove, feed: readonly HistoryMove[]): boolean {
+  const key = (m: HistoryMove): string =>
+    m.sides
+      .flatMap((side) => side.gets)
+      .sort((a, b) => a - b)
+      .join(",");
+  return feed.some((f) => key(f) === key(move));
+}
+
 function feedTrades(
   transactions: readonly Transaction[],
   activity: readonly ActivityTrade[],
@@ -141,11 +149,16 @@ function feedTrades(
 }
 
 /** The week a feed trade happened in: that of the executed accept closest in time. */
+/** A trade's accept is processed within hours of its feed topic; a farther one is another
+ * trade's (a trade of the current week, not yet read, has none). */
+export const MAX_ACCEPT_GAP_MS = 24 * 3600 * 1000;
+
 function weekOfTrade(trade: ActivityTrade, transactions: readonly Transaction[]): number | null {
   let best: { gap: number; week: number } | null = null;
   for (const t of transactions) {
     if (t.type !== "TRADE_ACCEPT" || t.status !== "EXECUTED" || t.processed === null) continue;
     const gap = Math.abs(t.processed - trade.at);
+    if (gap > MAX_ACCEPT_GAP_MS) continue;
     if (best === null || gap < best.gap) best = { gap, week: t.period };
   }
   return best === null ? null : best.week;
@@ -193,14 +206,11 @@ export function teamWeeks(
     const players: number[] = [];
     const starters: number[] = [];
     const points: Record<string, number> = {};
-    const tradedAt: Record<string, number> = {};
     for (const entryRaw of list(obj(team.roster).entries)) {
       const entry = obj(entryRaw);
       const playerId = int(entry.playerId);
       if (playerId === null) continue;
       players.push(playerId);
-      const when = int(entry.acquisitionDate);
-      if (entry.acquisitionType === "TRADE" && when !== null) tradedAt[String(playerId)] = when;
       const slot = int(entry.lineupSlotId);
       if (slot !== null && slot !== BENCH_SLOT && slot !== IR_SLOT) starters.push(playerId);
       const player = obj(obj(entry.playerPoolEntry).player);
@@ -208,7 +218,7 @@ export function teamWeeks(
       const scored = periodPoints(player, season, period);
       if (scored !== null) points[String(playerId)] = scored;
     }
-    out.push({ id, players, starters, points, tradedAt });
+    out.push({ id, players, starters, points });
   }
   return out;
 }
@@ -307,9 +317,9 @@ export function movesOf(
   for (const t of transactions) {
     if (seen.has(t.id)) continue;
     seen.add(t.id);
-    if (t.type === "TRADE_ACCEPT" && fromFeed.length > 0) continue;
-    const move = t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled) : pickupOf(t);
-    if (move === "inferred") tradePeriods.add(t.period);
+    const move =
+      t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled, fromFeed) : pickupOf(t);
+    if (move === "inferred" && fromFeed.length === 0) tradePeriods.add(t.period);
     if (move === null || move === "inferred" || move === "settled") continue;
     note(t.period, move);
     moves.push(move);
@@ -341,6 +351,7 @@ function acceptedTrade(
   accept: Transaction,
   proposals: ReadonlyMap<string, Transaction>,
   settled: Set<string>,
+  fromFeed: readonly HistoryMove[],
 ): HistoryMove | "settled" | "inferred" | null {
   if (accept.status !== "EXECUTED") return null;
   const id = accept.related;
@@ -348,55 +359,16 @@ function acceptedTrade(
   const exact = id === null ? null : exactTrade(accept, proposals.get(id));
   if (exact === null || id === null) return "inferred";
   settled.add(id);
-  return exact;
-}
-
-/** Trades read from ESPN's own timestamp: players a team got by trade at the same
- * instant belong to one trade, whoever the other team was. Only two-team groups where
- * both sides got something are returned; `covered` is every player in any such group. */
-function tradesByStamp(
-  had: ReadonlyMap<number, ReadonlySet<number>>,
-  now: { teams: HistoryTeamWeek[] },
-  skip: ReadonlySet<number>,
-): { moves: HistoryMove[]; covered: number[] } {
-  const groups = new Map<number, { player: number; from: number; to: number }[]>();
-  for (const team of now.teams) {
-    for (const [key, at] of Object.entries(team.tradedAt ?? {})) {
-      const player = Number(key);
-      if (skip.has(player) || had.get(team.id)?.has(player)) continue;
-      const owners = [...had].filter(([id, set]) => id !== team.id && set.has(player));
-      if (owners.length !== 1) continue;
-      const [from] = owners[0] as [number, unknown];
-      groups.set(at, [...(groups.get(at) ?? []), { player, from, to: team.id }]);
-    }
-  }
-  const moves: HistoryMove[] = [];
-  const covered: number[] = [];
-  for (const items of groups.values()) {
-    const teams = [...new Set(items.flatMap((i) => [i.from, i.to]))].sort((a, b) => a - b);
-    if (teams.length !== 2) continue;
-    const sides = teams.map((team) => ({
-      team,
-      gets: items.filter((i) => i.to === team).map((i) => i.player),
-      gives: items.filter((i) => i.from === team).map((i) => i.player),
-    }));
-    if (sides.some((s) => s.gets.length === 0 || s.gives.length === 0)) continue;
-    moves.push({ kind: "trade", week: 0, sides });
-    covered.push(...items.map((i) => i.player));
-  }
-  return { moves, covered };
+  return inFeed(exact, fromFeed) ? "settled" : exact; // the feed has it already
 }
 
 function tradesBetween(
   before: { week: number; teams: HistoryTeamWeek[] },
   now: { week: number; teams: HistoryTeamWeek[] },
-  pickedUpIn: ReadonlySet<number>,
+  pickedUp: ReadonlySet<number>,
 ): HistoryMove[] {
-  let pickedUp = pickedUpIn;
   const had = new Map<number, Set<number>>();
   for (const team of before.teams) had.set(team.id, new Set(team.players));
-  const stamped = tradesByStamp(had, now, pickedUp);
-  pickedUp = new Set([...pickedUp, ...stamped.covered]);
   const sent = new Map<string, number[]>(); // "from>to" -> players
   for (const team of now.teams) {
     for (const player of team.players) {
@@ -409,7 +381,7 @@ function tradesBetween(
       }
     }
   }
-  const moves: HistoryMove[] = stamped.moves.map((m) => ({ ...m, week: now.week }));
+  const moves: HistoryMove[] = [];
   const done = new Set<string>();
   for (const [key, players] of sent) {
     const [from, to] = key.split(">").map(Number) as [number, number];
@@ -472,15 +444,7 @@ export function historySnapshot(
     snapshot: {
       season,
       lineupSlotCounts,
-      weeks: weeks.map((w) => ({
-        week: w.week,
-        teams: w.teams.map(({ id, players, starters, points }) => ({
-          id,
-          players,
-          starters,
-          points,
-        })),
-      })),
+      weeks,
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       teams: teamNames(league),
