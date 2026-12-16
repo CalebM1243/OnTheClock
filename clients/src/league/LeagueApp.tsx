@@ -55,7 +55,10 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>waivers</span>
         </h1>
-        <a href="../">Open the draft panel</a>
+        <nav class="otb-links" aria-label="Other pages">
+          <a href="../board/">Prep board</a>
+          <a href="../">Draft panel</a>
+        </nav>
       </header>
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (

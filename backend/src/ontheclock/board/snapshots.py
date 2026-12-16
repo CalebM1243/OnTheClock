@@ -1,0 +1,91 @@
+"""Keeps the prep board's ADP history filling in by itself (docs/PREP_BOARD.md).
+
+Once an hour the server looks whether it already holds today's copy of the ADP lists
+for the season the board shows; if not, it takes one from the projections it already
+holds for advice (the :class:`~ontheclock.sessions.advice.ProjectionStore` reads
+Sleeper at most every few hours, so this adds no reads of its own beyond that). So the
+movers fill in every day whether or not anyone opens the board. A failed look is logged
+and tried again next hour; nothing here can stop the server.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator, Callable
+from datetime import UTC, date, datetime
+
+from ontheclock.board.adp_history import AdpHistory
+from ontheclock.sessions.advice import AdviceService
+
+log = logging.getLogger(__name__)
+
+INTERVAL_SECONDS = 3600.0
+FIRST_DELAY_SECONDS = 120.0
+"""After a start, let the server settle (and a deploy's checks pass) first."""
+
+
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
+class AdpSnapshotLoop:
+    def __init__(
+        self,
+        advice: AdviceService,
+        history: Callable[[], AdpHistory | None],
+        *,
+        today: Callable[[], date] = _today,
+        interval_seconds: float = INTERVAL_SECONDS,
+        first_delay_seconds: float = FIRST_DELAY_SECONDS,
+    ) -> None:
+        self._advice = advice
+        self._history = history
+        self._today = today
+        self.interval_seconds = interval_seconds
+        self.first_delay_seconds = first_delay_seconds
+        self.kept = 0
+        """Copies kept so far (for tests and logs)."""
+
+    async def tick(self) -> bool:
+        """Keep today's copy if it is missing; whether one was kept."""
+        history = self._history()
+        if history is None:
+            return False
+        today = self._today()
+        inputs = await self._advice.season_inputs(self._advice.default_season())
+        season = inputs.payload.season
+        if history.has_day(season, today):
+            return False
+        kept = await asyncio.to_thread(history.record, season, inputs.payload.rows, today)
+        if kept:
+            self.kept += 1
+            log.info("kept today's ADP copy for the %s season", season)
+        return kept
+
+    async def run(self) -> None:
+        await asyncio.sleep(self.first_delay_seconds)
+        while True:
+            try:
+                await self.tick()
+            except Exception:  # an outage or a bug must not end the loop
+                log.warning(
+                    "could not keep today's ADP copy; trying again in an hour", exc_info=True
+                )
+            await asyncio.sleep(self.interval_seconds)
+
+
+@contextlib.asynccontextmanager
+async def running(loop: AdpSnapshotLoop | None) -> AsyncIterator[None]:
+    """Runs ``loop`` in the background while open (nothing if it is ``None``)."""
+    if loop is None:
+        yield
+        return
+    task = asyncio.create_task(loop.run(), name="adp-snapshots")
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task

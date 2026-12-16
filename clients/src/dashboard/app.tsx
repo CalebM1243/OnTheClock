@@ -10,6 +10,7 @@
  * draft, the team per draft) is kept in this browser's local storage, on this
  * device only.
  */
+import { tagsById, type PlayerTag } from "../core/tags";
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -58,6 +59,8 @@ export interface AppProps {
   readonly loadAccount?: () => Promise<Account>;
   /** Ends the signed-in session at the server. */
   readonly signOut?: () => Promise<void>;
+  /** Reads the person's prep-board tags (badges in the panel); without it, none. */
+  readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
 
 /** The server's sign-in page, coming back to this page (and draft) after. */
@@ -217,6 +220,7 @@ function Setup(props: {
       )}
       <button type="submit">Follow the draft</button>
       <p class="otd-privacy">
+        <a href="/app/board/">Prep board: tiers, sleepers, my notes</a>
         <a href="/app/league/">Waivers, trades and pickups</a>
         <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>
@@ -355,6 +359,7 @@ export function App(props: AppProps): JSX.Element {
   const opened = useRef(0);
   const draftId = remembered.draftId;
   const slot = draftId === null ? null : (remembered.slots[draftId] ?? null);
+  const tags = useTags(props.loadTags, following ? remembered.token : null);
 
   const update = (next: Remembered): void => {
     setRemembered(next);
@@ -402,6 +407,7 @@ export function App(props: AppProps): JSX.Element {
     <LivePanel
       store={store}
       slot={slot}
+      tags={tags}
       onChooseSlot={(chosen) => {
         if (chosen === slot) return;
         // What is held is another team's (or no team's): drop it now, not a frame later.
@@ -412,15 +418,27 @@ export function App(props: AppProps): JSX.Element {
       }}
       onSayPresence={(team, presence) => {
         const ticket = opened.current;
-        const where = {
-          draftId,
-          token: remembered.token,
-          current: () => opened.current === ticket,
-        };
-        sendPresence(props, store, where, team, presence);
+        const current = (): boolean => opened.current === ticket;
+        sendPresence(props, store, { draftId, token: remembered.token, current }, team, presence);
       }}
       onRetry={() => client?.retry()}
       onOpenSettings={() => setFollowing(false)}
     />
   );
+}
+
+/** The person's prep-board tags, read once per key while a draft is followed. */
+function useTags(load: AppProps["loadTags"], token: string | null): ReadonlyMap<string, PlayerTag> {
+  const [tags, setTags] = useState<ReadonlyMap<string, PlayerTag>>(new Map());
+  useEffect(() => {
+    if (load === undefined || token === null) return undefined;
+    let live = true;
+    void load(token).then((read) => {
+      if (live && read !== null) setTags(tagsById(read));
+    });
+    return () => {
+      live = false;
+    };
+  }, [load, token]);
+  return tags;
 }

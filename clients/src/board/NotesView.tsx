@@ -1,0 +1,62 @@
+/** The person's own tagged players, grouped by tag, newest note first in each group. */
+import type { JSX } from "preact";
+
+import type { BoardOut, BoardPlayer } from "../core/api.gen";
+import { TAG_LABEL, TAGS, type Tag } from "./model";
+import { PlayerRow, type NoteActions } from "./views";
+
+export function NotesView(props: {
+  readonly board: BoardOut;
+  readonly players: ReadonlyMap<string, BoardPlayer>;
+  readonly notes: NoteActions;
+}): JSX.Element {
+  const { board, players, notes } = props;
+  const noted = [...notes.byId.values()];
+  if (noted.length === 0)
+    return (
+      <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+        <h2 id="otb-mine-title">My notes</h2>
+        <p>
+          Nothing tagged yet. Press <strong>Note</strong> on any player to tag them Target, Avoid,
+          My sleeper or Watch, with a line of your own. The draft panel shows your tags next to its
+          picks.
+        </p>
+      </section>
+    );
+  const groups: { tag: Tag | null; label: string }[] = [
+    ...TAGS.map((tag) => ({ tag, label: TAG_LABEL[tag] })),
+    { tag: null, label: "Notes without a tag" },
+  ];
+  const offBoard = noted.filter((n) => !players.has(n.playerId)).length;
+  return (
+    <section class="ots-card otb-section" aria-labelledby="otb-mine-title">
+      <h2 id="otb-mine-title">My notes</h2>
+      {groups.map(({ tag, label }) => {
+        const rows = noted
+          .filter((n) => n.tag === tag)
+          .map((n) => players.get(n.playerId))
+          .filter((p): p is BoardPlayer => p !== undefined)
+          .sort((a, b) => a.valueRank - b.valueRank);
+        if (rows.length === 0) return null;
+        return (
+          <div key={label} class={`otb-group otb-tag-${tag ?? "none"}-group`}>
+            <h3>
+              {label} <span class="otb-tier-size">{rows.length}</span>
+            </h3>
+            <ol class="otb-rows">
+              {rows.map((p) => (
+                <PlayerRow key={p.playerId} player={p} board={board} notes={notes} />
+              ))}
+            </ol>
+          </div>
+        );
+      })}
+      {offBoard > 0 && (
+        <p class="otb-empty">
+          {offBoard} noted player{offBoard === 1 ? " is" : "s are"} not on this board (too deep for
+          this format). Their notes are kept.
+        </p>
+      )}
+    </section>
+  );
+}

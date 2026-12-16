@@ -806,10 +806,27 @@ class AdviceService:
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
-        store = self._projections
-        assert store is not None  # noqa: S101 - _check made sure
+        return await self._season_inputs(context.season)
+
+    async def season_inputs(self, season: str) -> Inputs:
+        """The same inputs for a season with no draft (the prep board): ``season`` must
+        be one advice is given for, and next season stands in the way a draft's does."""
+        if self._closed:
+            raise AdviceBusyError("the server is shutting down")
+        if self._projections is None:
+            raise AdviceNotSetUpError("pick advice is not set up on this server")
         seasons = seasons_with_projections(self._today())
-        payload = await self._payload_for(store, context.season, seasons)
+        if season not in seasons:
+            raise AdviceUnavailableError(
+                f"there is advice for the {seasons[0]} and {seasons[1]} seasons only"
+            )
+        return await self._season_inputs(season)
+
+    async def _season_inputs(self, season: str) -> Inputs:
+        store = self._projections
+        assert store is not None  # noqa: S101 - the callers made sure
+        seasons = seasons_with_projections(self._today())
+        payload = await self._payload_for(store, season, seasons)
         researched = None
         if self._findings is not None:
             # Findings adjust the projections they were made on: the payload's season.
@@ -817,6 +834,11 @@ class AdviceService:
                 payload.season, payload.rows, payload.stamp
             )
         return Inputs(store, payload, researched)
+
+    def default_season(self) -> str:
+        """The season a prep board is for when none is asked: next season once it is
+        the one being drafted (from March on the season being played is this year)."""
+        return seasons_with_projections(self._today())[1]
 
     def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
         """Start the report for the board as it is now, without waiting for it (one at a
