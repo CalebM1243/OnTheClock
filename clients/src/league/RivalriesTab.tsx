@@ -1,15 +1,15 @@
 /** The "Rivalries" tab: your record against each leaguemate over the seasons read. */
 import type { JSX } from "preact";
 
-import { noLeague, useLeagueId } from "./Moves";
+import { NoLeague, useChosenLeague } from "./Moves";
 import { Rivalries } from "./Rivalries";
 import { RIVALRIES_CSS } from "./rivalries.styles";
 import type { LeagueTab, TabProps } from "./types";
 
 function RivalriesPanel(props: TabProps): JSX.Element {
-  const leagueId = useLeagueId(props);
+  const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return noLeague(leagueId, props.platform) as JSX.Element;
+    return <NoLeague leagueId={leagueId} platform={props.platform} />;
   }
   return (
     <Rivalries

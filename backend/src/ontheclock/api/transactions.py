@@ -23,11 +23,16 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.powerrank.espn import weeks_from_espn
+from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
+    espn_draft_names,
+    espn_draft_picks,
     espn_input,
     espn_photo,
     espn_schedule,
@@ -321,12 +326,23 @@ async def espn_transactions_from_history(
             raise HTTPException(status_code=409, detail="no week has been played yet")
         report = await asyncio.to_thread(grade_season, data, moves)
         whatif = await asyncio.to_thread(whatif_of, data, moves, espn_schedule(snapshot), names)
+        drafted = await asyncio.to_thread(
+            grade_draft,
+            data,
+            espn_draft_picks(snapshot),
+            espn_draft_names(snapshot, names),
+            auction=snapshot.draft_auction,
+        )
     finally:
         slot.release()
     card = card_of(
         report, names, len(data.rosters), team_names(snapshot), data, espn_photo, whatif=whatif
     )
-    store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
+    store.put(_caller_key(request), league_id, snapshot.season, card, read_at, drafted)
+    # The power rankings tab reads the same upload (only team points per week are kept).
+    get_power_store_of(request.app).put(
+        _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
+    )
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 

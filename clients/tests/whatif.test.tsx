@@ -151,6 +151,8 @@ describe("the what-if table", () => {
     expect(screen.getByText("In (was out)")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "All trades (real)" }));
     expect(screen.getByText(/1\. Little Lambs/)).toBeTruthy();
+    expect(screen.queryByText(/inferred from roster moves/)).toBeNull();
+    expect(screen.getByText(/estimates rather than reproduces/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "No trades" }));
     expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
   });

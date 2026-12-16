@@ -3,20 +3,18 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import { DraftVsReality } from "./DraftVsReality";
 import { loadChoice, loadEspnLeagues, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
 import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
-import type { LeagueTab } from "./types";
+import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
 
-/** The league the League page's season tabs show: the one chosen on the Waivers tab
- * (Sleeper) or the ESPN league the extension last sent. `undefined` while looking,
- * `null` when there is none. */
-export function useLeagueId(
-  props: PanelProps & { readonly platform: Platform },
-): string | null | undefined {
+/** The league the tabs read: the one chosen on the Waivers tab (Sleeper) or the ESPN
+ * league the extension last sent. `undefined` while ESPN leagues load; `null`: none. */
+export function useChosenLeague(props: TabProps): string | null | undefined {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -35,22 +33,21 @@ export function useLeagueId(
   return platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : espnId;
 }
 
-/** What a season tab shows while its league is looked for or missing; `null` once found. */
-export function noLeague(
-  leagueId: string | null | undefined,
-  platform: Platform,
-): JSX.Element | null {
-  if (leagueId === undefined) return <p class="ots-status">Looking for your ESPN leagues…</p>;
-  if (leagueId === null) {
-    return (
-      <p class="ots-status">
-        {platform === "sleeper"
-          ? "Pick your Sleeper league on the Waivers tab first."
-          : "No ESPN league yet: open your league on ESPN with the extension."}
-      </p>
-    );
+/** What a tab shows while there is no league to read yet. */
+export function NoLeague(props: {
+  readonly leagueId: null | undefined;
+  readonly platform: Platform;
+}): JSX.Element {
+  if (props.leagueId === undefined) {
+    return <p class="ots-status">Looking for your ESPN leagues…</p>;
   }
-  return null;
+  return (
+    <p class="ots-status">
+      {props.platform === "sleeper"
+        ? "Pick your Sleeper league on the Waivers tab first."
+        : "No ESPN league yet: open your league on ESPN with the extension."}
+    </p>
+  );
 }
 
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
@@ -58,25 +55,17 @@ export function noLeague(
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "whatif";
+    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;
-  const leagueId = useLeagueId(props);
+  const leagueId = useChosenLeague(props);
   if (leagueId === undefined || leagueId === null) {
-    return noLeague(leagueId, platform) as JSX.Element;
+    return <NoLeague leagueId={leagueId} platform={platform} />;
   }
-  return (
-    <Transactions
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      onKey={props.onKey}
-      as={props.as}
-    />
-  );
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  if (props.as === "draft") return <DraftVsReality {...shared} />;
+  return <Transactions {...shared} as={props.as} />;
 }
 
 export const movesTab: LeagueTab = {

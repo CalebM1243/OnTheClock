@@ -167,3 +167,18 @@ tool PRs (300-333).
   public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
   per-client limit and the background Sleeper share bound it. Revisit before open
   sign-up.
+
+## Live news checks between picks (money)
+
+When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news
+checks between picks"), every draft a client asks advice for can spend the owner's
+API money.
+
+* **What bounds it.** Per draft $0.25 and 8 checks, per day $2, per month $20 (UTC),
+  enforced before each call is sent; the day's and month's spend survives restarts.
+* **The gap.** The caps are per draft id and per server, not per account. One invited
+  account can open new Sleeper mock drafts and use the whole day's cap in about 8 of
+  them, leaving no checks for anyone else that day. Money stays within the owner's caps,
+  so this is acceptable while access is invite-only.
+* **Before sign-up opens to people who aren't vetted:** add a per-account day cap (the
+  caller's account is known on the channel) next to the per-draft one.

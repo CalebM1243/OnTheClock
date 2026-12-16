@@ -15,6 +15,8 @@
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
 import {
+  draftOf,
+  draftUrl,
   historySnapshot,
   parseTransactions,
   parseGames,
@@ -203,6 +205,8 @@ export class LeagueReader {
     // The feed lists every trade with its players; if it can't be read the trades are
     // worked out from the rosters instead.
     const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
+    // The draft is a bonus: without it the report card still works.
+    const drafted = draftOf(await this.json(draftUrl(page), {}), league);
     const made = historySnapshot(
       page.season,
       league,
@@ -212,6 +216,7 @@ export class LeagueReader {
       feed === null ? [] : parseActivity(feed),
       // The schedule is extra: a failed read only leaves the what-if standings out.
       parseGames(await this.json(scheduleUrl(page), {})),
+      drafted,
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

@@ -2,6 +2,7 @@
 import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
+import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { StatsApp } from "./StatsApp";
 import { STATS_CSS } from "./styles";
 
@@ -9,7 +10,7 @@ const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
   // The dashboard's styles first for its setup form, then the page's own over them.
-  style.textContent = DASHBOARD_CSS + STATS_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS;
   document.head.append(style);
   render(
     <StatsApp

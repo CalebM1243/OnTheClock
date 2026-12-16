@@ -122,7 +122,6 @@ def test_a_free_defense_is_named_by_its_team() -> None:
         {"period": 0},
         {"players": [_player(1, 1, float("nan"), 0)]},
         {"teams": []},
-        {"ownerId": "{GUID}"},  # anything not in the format is refused
         {"lineupSlotCounts": {"0": 99}},
         {"lineupSlotCounts": {"0": MAX_PER_SLOT + 1}},  # too many of one starting slot
         # 4 starting slots of 10 is the most; one seat more is refused
@@ -132,6 +131,19 @@ def test_a_free_defense_is_named_by_its_team() -> None:
 def test_bad_snapshots_are_refused(change: dict[str, Any]) -> None:
     with pytest.raises(ValueError):  # noqa: PT011
         EspnWaiverSnapshot.model_validate(_snapshot(**change))
+
+
+def test_fields_a_newer_extension_adds_are_dropped_not_refused_or_kept() -> None:
+    # The extension and the server update apart: a field this server doesn't know (here
+    # an account id the extension should have stripped) is read past and thrown away,
+    # so nothing of it is kept, and the snapshot still gives advice.
+    raw = _snapshot(ownerId="{GUID}")
+    raw["teams"][0]["logo"] = "https://example.invalid/logo.png"
+    raw["players"][0]["ownership"] = {"percentOwned": 50}
+    snap = EspnWaiverSnapshot.model_validate(raw)
+    assert snap == EspnWaiverSnapshot.model_validate(_snapshot())
+    assert "GUID" not in snap.model_dump_json()
+    assert espn_advice(snap, AT) is not None
 
 
 def test_the_store_keeps_ten_leagues_a_week_per_caller() -> None:

@@ -41,6 +41,13 @@ from ontheclock.research.client import printable
 from ontheclock.research.compare import MAX_LISTED as MAX_COMPARED_LISTED
 from ontheclock.research.compare import compare_findings, describe_comparison
 from ontheclock.research.costs import CENT, LIST_PRICES, PriceList, dollars
+from ontheclock.research.live import (
+    NEWS_VERSION,
+    LiveSettings,
+    NewsTarget,
+    estimate_live,
+    news_prompt,
+)
 from ontheclock.research.plan import (
     CostEstimate,
     Plan,
@@ -127,6 +134,20 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     compare.add_argument("--dir", type=Path, required=True, help="the first research folder")
     compare.add_argument("--other", type=Path, required=True, help="the second research folder")
     compare.add_argument("--json", action="store_true", help="print every difference as JSON")
+    live = commands.add_parser(
+        "live",
+        help="what live news checks between picks would check and cost (calls nothing)",
+    )
+    live.add_argument("--projections", type=Path, required=True, help="a payload saved earlier")
+    live.add_argument("--season", required=True, help="the season drafted, such as 2027")
+    live.add_argument("--adp", choices=ADP_KEYS, default="adp_ppr", help="which draft position")
+    live.add_argument(
+        "--pick", type=int, default=1, help="the user's next pick (players before it are gone)"
+    )
+    live.add_argument("--draft-cap", default="0.25", help="dollars one draft may spend")
+    live.add_argument("--day-cap", default="2", help="dollars one day may spend")
+    live.add_argument("--month-cap", default="20", help="dollars one month may spend")
+
     checks = commands.add_parser(
         "checks",
         help="what did the checker say of each finding in a research folder? (calls nothing)",
@@ -159,6 +180,8 @@ def run(args: argparse.Namespace) -> int:
         return _compare(args)
     if args.command == "checks":
         return _checks(args)
+    if args.command == "live":
+        return _live(args)
     plan, settings, _ = _plan(args)
     cap = _amount(args.cap) if args.cap is not None else None
     print(describe(plan, estimate(plan, LIST_PRICES, settings), LIST_PRICES, cap))
@@ -582,6 +605,58 @@ def _amount(text: str) -> Decimal:
     return amount
 
 
+def _live(args: argparse.Namespace) -> int:
+    """The live news checks' plan for one turn and their cost; calls nothing."""
+    if not 1 <= args.pick <= MAX_TOP - 50:
+        raise SystemExit(f"--pick must be between 1 and {MAX_TOP - 50}")
+    try:
+        settings = LiveSettings(
+            draft_cap=_amount(args.draft_cap),
+            day_cap=_amount(args.day_cap),
+            month_cap=_amount(args.month_cap),
+        )
+    except ValueError as exc:
+        raise SystemExit(f"cannot plan live checks: {exc}") from None
+    args.top = args.pick - 1 + settings.per_turn
+    _, players = _players(args)
+    targets = [
+        NewsTarget(one.player_id, one.name, one.position, one.team, None)
+        for one in players[args.pick - 1 :]
+    ]
+    print(describe_live(settings, LIST_PRICES, targets[: settings.per_turn], _today()))
+    return 0
+
+
+def describe_live(
+    settings: LiveSettings, prices: PriceList, targets: list[NewsTarget], today: date
+) -> str:
+    """What the checks for one turn would ask, and what checks cost, for a person."""
+    cost = estimate_live(settings, prices)
+    lines = [
+        f"live news checks with {settings.model} (prompt {NEWS_VERSION}); "
+        "off on the server unless ONTHECLOCK_LIVE_NEWS is on",
+        f"one turn checks up to {settings.per_turn} players; on the clock they are the "
+        "top of the advice, otherwise the likeliest to be it:",
+        *(
+            f"  {printable(one.name)} ({one.position or '?'}, {one.nfl_team or '-'})"
+            for one in targets
+        ),
+        f"one check: about {dollars(cost.check_expected)}, at most {dollars(cost.check_most)} "
+        f"({settings.limits.searches} web searches, {settings.timeout_seconds:.0f} s timeout)",
+        f"one draft: at most {cost.checks_per_draft} checks, about "
+        f"{dollars(cost.draft_expected)}, at most {dollars(cost.draft_most)} "
+        f"(cap {dollars(settings.draft_cap)})",
+        f"caps: {dollars(settings.day_cap)} a day (about {cost.drafts_per_day} drafts "
+        f"at their most), {dollars(settings.month_cap)} a month; list prices read on "
+        f"{prices.as_of.isoformat()}",
+    ]
+    if targets:
+        prompt = news_prompt(targets[0], today, settings.lookback_days)
+        lines += ["the first check would ask:", f"  {prompt.text}"]
+    lines.append("nothing was called and nothing was spent")
+    return "\n".join(lines)
+
+
 def describe(
     plan: Plan,
     cost: CostEstimate,
@@ -666,4 +741,4 @@ def describe(
     return "\n".join(lines)
 
 
-__all__ = ["add_parser", "describe", "run"]
+__all__ = ["add_parser", "describe", "describe_live", "run"]

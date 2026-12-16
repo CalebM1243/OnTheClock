@@ -29,8 +29,11 @@ from ontheclock.api import (
     admin_models,
     auth,
     channel,
+    draft_report,
     espn,
     imports,
+    keepers,
+    powerrank,
     practice,
     rivalries,
     sheet,
@@ -57,6 +60,7 @@ from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.rivalry.store import RivalryStore
@@ -77,6 +81,7 @@ from ontheclock.sessions.history import (
     PlatformHistory,
     SleeperHistory,
 )
+from ontheclock.sessions.news import checks_from_settings
 from ontheclock.sessions.predictions import (
     ModelStore,
     PredictionLimits,
@@ -258,6 +263,9 @@ def create_app(
         waivers.router,
         transactions.router,
         rivalries.router,
+        keepers.router,
+        powerrank.router,
+        draft_report.router,
         channel.router,
         espn.router,
         imports.router,
@@ -340,6 +348,20 @@ def _add_account_data(app: FastAPI) -> None:
         "ESPN league head-to-head records (server memory only)",
         count=rivalry_count,
         forget=rivalry_forget,
+    )
+    app.state.power_store = PowerStore()
+
+    def power_count(account_id: int) -> int:
+        return powerrank.get_store_of(app).count(caller_key(account_id))
+
+    def power_forget(account_id: int) -> int:
+        return powerrank.get_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-power-rankings",
+        "ESPN league weekly team points for the power rankings (server memory only)",
+        count=power_count,
+        forget=power_forget,
     )
     holders.register(
         "espn-transactions",
@@ -454,9 +476,17 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # Whether managers start from their past drafts (league history and
             # profiles): off when no exclusion list is configured or seasons is 0.
             "history": "on" if _history_on(settings) else "off",
+            # Live news checks between picks (#307): "on" only while they may spend.
+            "liveNews": _live_news(request.app),
             **_captures_health(request.app),
             **_monitor_health(request.app),
         }
+
+
+def _live_news(app: FastAPI) -> str:
+    advice = getattr(app.state, "advice", None)
+    news = advice.news if advice is not None else None
+    return "on" if news is not None and news.on else "off"
 
 
 def _may_see_health_details(request: Request, settings: Settings) -> bool:
@@ -802,6 +832,7 @@ def _advice_service(
         else None,
         players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
         timed=timed,
+        news=checks_from_settings(settings),
     )
 
 

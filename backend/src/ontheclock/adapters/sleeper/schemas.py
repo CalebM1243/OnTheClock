@@ -144,6 +144,9 @@ class SleeperLeagueSettings(SleeperModel):
     """1: each team also plays the league median every week."""
     divisions: LenientInt = None
     """How many divisions the league has (0 or missing: none)."""
+    max_keepers: LenientInt = None
+    """How many players each team may keep (keeper and dynasty leagues; Sleeper's
+    league settings, unverified on a real keeper league)."""
 
 
 class SleeperLeague(SleeperModel):

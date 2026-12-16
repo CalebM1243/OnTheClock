@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import re
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -106,6 +107,21 @@ class Settings(BaseSettings):
     server only reads this folder; it never runs research and never calls a model."""
     research_max_age_days: int = Field(default=21, ge=1, le=366)
     """Findings dated longer ago than this are not used."""
+    live_news: bool = False
+    """Live news checks between picks (issue #307, ``docs/ARCHITECTURE.md``, "Live news
+    checks"). **When on, this costs money**: a cheap model searches the web for news on
+    the players most likely to be the advice at a user's next pick, on the Anthropic
+    account of the ``ANTHROPIC_API_KEY`` variable (the SDK reads it; this program never
+    does). Off by default; it stays off without ``live_news_dir`` or a key."""
+    live_news_dir: Path | None = None
+    """Where the checks keep the day's and month's spend (``spend.json``: a restart must
+    not reset the caps) and the log of every finding (``findings.jsonl``)."""
+    live_news_draft_cap: Decimal = Field(default=Decimal("0.25"), ge=0, le=5)
+    """Dollars one draft's checks may cost at most."""
+    live_news_day_cap: Decimal = Field(default=Decimal("2"), ge=0, le=50)
+    """Dollars all checks on one day (UTC) may cost at most."""
+    live_news_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)
+    """Dollars all checks in one month (UTC) may cost at most."""
     channel_connections: int = Field(default=300, ge=1, le=10_000)
     """Live channels (websockets) open at once, all clients together."""
     channel_connections_per_client: int = Field(default=20, ge=1, le=1000)
@@ -185,9 +201,10 @@ class Settings(BaseSettings):
     """The built phone dashboard (``clients/dist/dashboard``), served at ``/app/``.
     Not set: not served. The Docker image sets it."""
     stats_public: bool = False
-    """Opens ``GET /api/v1/stats`` (the stats page's data, ``/app/stats/``) to callers
-    without a key, so the page can be shown publicly. Off: it needs a key like the
-    rest of the API. Nothing else is opened."""
+    """Opens ``GET /api/v1/stats`` and ``GET /api/v1/strategies`` (the data of the
+    stats page, ``/app/stats/``, and the strategies page, ``/app/strategies/``) to
+    callers without a key, so the pages can be shown publicly. Off: they need a key
+    like the rest of the API. Nothing else is opened."""
     client_ip_header: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{1,64}$")
     """The request header that holds the client's real address, set by the host's own
     proxy (on Railway, ``X-Real-IP``, which its edge always overwrites). When set and
