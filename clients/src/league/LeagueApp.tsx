@@ -45,7 +45,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves" | "trade">("waivers");
+  const [view, setView] = useState<"waivers" | "moves" | "recap" | "trade">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -77,18 +77,15 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
+        <button type="button" aria-pressed={view === "recap"} onClick={() => setView("recap")}>
+          Season recap
+        </button>
         <button type="button" aria-pressed={view === "trade"} onClick={() => setView("trade")}>
           Trade analyzer
         </button>
       </div>
-      {view === "moves" || view === "trade" ? (
-        <MovesPanel
-          {...props}
-          platform={platform}
-          token={token}
-          onKey={useKey}
-          trade={view === "trade"}
-        />
+      {view !== "waivers" ? (
+        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} as={view} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
       ) : (
@@ -98,10 +95,10 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
   );
 }
 
-/** The graded trades and pickups (or, with `trade`, the trade analyzer) of the league
+/** The graded trades and pickups, the season recap or the trade analyzer of the league
  * chosen on the Waivers tab (Sleeper) or the ESPN league the extension last sent. */
 function MovesPanel(
-  props: PanelProps & { readonly platform: Platform; readonly trade?: boolean },
+  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "recap" | "trade" },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
@@ -129,7 +126,7 @@ function MovesPanel(
       </p>
     );
   }
-  if (props.trade === true) {
+  if (props.as === "trade") {
     return (
       <TradeAnalyzer
         serverUrl={serverUrl}
@@ -149,6 +146,7 @@ function MovesPanel(
       platform={platform}
       leagueId={leagueId}
       onKey={props.onKey}
+      as={props.as}
     />
   );
 }
