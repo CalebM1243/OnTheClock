@@ -189,6 +189,7 @@ const tradesShown = {
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
 
 /** axe's findings on `url` (within `selector`, or the whole page), as lines.
  * `prepare(page)` runs before the page loads (to answer its API calls), `act(page)`
@@ -322,6 +323,37 @@ async function main() {
                 const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
                 for (const line of await audit(browser, url, device, null, prepare))
                     problems.push(`dashboard /account/ ${state} ${name}: ${line}`);
+                screens += 1;
+            }
+        // The smallest common phone (360 px): nothing in the panel may stick out past its
+        // right edge, where it is cut off and can't be scrolled to. On the report tab the
+        // first team is opened too, since its lineup table only shows when opened (it
+        // cut off "12th of 12" before the table was let to wrap).
+        for (const state of STATES)
+            for (const tab of tabsOf(state)) {
+                const page = await browser.newPage(SMALL_PHONE);
+                page.setDefaultTimeout(WAIT);
+                try {
+                    await page.goto(
+                        `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&frozen=1`,
+                    );
+                    await page.waitForTimeout(150);
+                    if (tab === "report") {
+                        await page.locator(".otc-report-row").first().click();
+                        await page.locator(".otc-lineup").first().waitFor();
+                    }
+                    const out = await page.evaluate(() =>
+                        [...document.querySelectorAll(".otc-body")]
+                            .filter((body) => body.scrollWidth > body.clientWidth + 1)
+                            .map(
+                                (body) =>
+                                    `the panel is ${body.scrollWidth} px wide in a ${body.clientWidth} px space`,
+                            ),
+                    );
+                    for (const line of out) problems.push(`${state}/${tab}/360px: layout: ${line}`);
+                } finally {
+                    await page.close();
+                }
                 screens += 1;
             }
         // A stale answer says so even when scrolled to the bottom: the "Updating" line

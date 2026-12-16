@@ -31,6 +31,7 @@ const side = (
 const CARD: TransactionCard = {
   weeksGraded: 4,
   teamNames: {},
+  profiles: [],
   readAt: null,
   teams: [
     { team: 1, trades: 10, waivers: 2, total: 12, moves: 2 },

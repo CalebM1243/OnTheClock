@@ -281,7 +281,7 @@ def test_card_carries_headshots_lined_up_with_the_sorted_names_and_the_trail() -
     move = Move(MoveKind.TRADE, 4, (Side(1, frozenset({"20", "10"}), frozenset({"-16001"})),))
     grade = MoveGrade(move, (SideGrade(1, 6.04, 2, 4, (2.0, 6.04), (4, 6)),), 1, 6.04)
     names = {"20": "Zed Z", "10": "Abe A", "-16001": "Rams D/ST"}
-    card = card_of(Report((grade,), (TeamTotal(1),)), names, 5, None, espn_photo)
+    card = card_of(Report((grade,), (TeamTotal(1),)), names, 5, None, photo=espn_photo)
     side = card.moves[0].sides[0]
     assert side.gets == ("Abe A", "Zed Z")
     assert side.gets_photos == (espn_photo("10"), espn_photo("20"))

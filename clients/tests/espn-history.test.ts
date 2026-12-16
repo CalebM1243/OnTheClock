@@ -5,6 +5,7 @@ import {
   historySnapshot,
   teamNames,
   movesOf,
+  parseActivity,
   parseTransactions,
   rosterUrl,
   teamWeeks,
@@ -310,6 +311,232 @@ describe("espn history reading", () => {
     ).toEqual([]);
   });
 
+  it("takes every trade, with its players, from the activity feed", () => {
+    const msg = (from: number, to: number, player: number, type = 244) => ({
+      messageTypeId: type,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [
+        { date: 1000, messages: [msg(1, 2, 10), msg(2, 1, 20), msg(2, 1, 21)] },
+        { date: 2000, messages: [msg(3, 4, 30), msg(4, 5, 31), msg(5, 3, 32)] }, // three teams
+        { date: 3000, messages: [msg(1, 2, 11)] }, // nothing back
+        { date: 4000, isDeleted: true, messages: [msg(1, 2, 12), msg(2, 1, 22)] },
+        { date: 5000, messages: [msg(0, 1, 40, 178)] }, // an add, not a trade
+        { date: 6000, messages: [msg(6, 7, 50), msg(7, 6, 51)] },
+      ],
+    });
+    expect(feed).toHaveLength(4);
+    const accepts = parseTransactions({
+      transactions: [
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 4,
+          processDate: 990,
+          items: [],
+        },
+        {
+          id: "b",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 6,
+          scoringPeriodId: 7,
+          processDate: 6100,
+          items: [],
+        },
+        {
+          id: "c",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 6,
+          scoringPeriodId: 7,
+          processDate: 6100,
+          items: [],
+        },
+      ],
+    });
+    const trades = movesOf(accepts, [], feed);
+    expect(trades.map((m) => m.week)).toEqual([4, 7]);
+    const first = Object.fromEntries((trades[0]?.sides ?? []).map((x) => [x.team, x]));
+    expect(first[1]).toEqual({ team: 1, gets: [20, 21], gives: [10] });
+    expect(first[2]).toEqual({ team: 2, gets: [10], gives: [20, 21] });
+  });
+
+  it("leaves out a feed trade with no accept near it, such as one of the unread week", () => {
+    const feed = parseActivity({
+      topics: [
+        {
+          date: 10_000_000,
+          messages: [
+            { messageTypeId: 244, from: 1, to: 2, targetId: 10 },
+            { messageTypeId: 244, from: 2, to: 1, targetId: 20 },
+          ],
+        },
+      ],
+    });
+    const accept = (processDate: number) =>
+      parseTransactions({
+        transactions: [
+          {
+            id: "a",
+            type: "TRADE_ACCEPT",
+            status: "EXECUTED",
+            teamId: 1,
+            scoringPeriodId: 3,
+            processDate,
+            items: [],
+          },
+        ],
+      });
+    const day = 24 * 3600 * 1000;
+    expect(movesOf(accept(10_000_000 - day - 1), [], feed)).toEqual([]);
+    expect(movesOf(accept(10_000_000 - day), [], feed)).toHaveLength(1);
+    expect(movesOf(accept(10_000_000 + day + 1), [], feed)).toEqual([]);
+  });
+
+  it("with a feed, keeps a kept-proposal trade the feed lacks, once, and guesses nothing from rosters", () => {
+    const item = (from: number, to: number, player: number) => ({
+      type: "TRADE",
+      fromTeamId: from,
+      toTeamId: to,
+      playerId: player,
+    });
+    const accept = (id: string, related: string, processDate: number) => ({
+      id,
+      type: "TRADE_ACCEPT",
+      status: "EXECUTED",
+      teamId: 1,
+      scoringPeriodId: 3,
+      processDate,
+      relatedTransactionId: related,
+      items: [],
+    });
+    const proposal = (id: string, a: number, b: number) => ({
+      id,
+      type: "TRADE_PROPOSAL",
+      status: "EXECUTED",
+      teamId: 1,
+      scoringPeriodId: 3,
+      items: [item(1, 2, a), item(2, 1, b)],
+    });
+    const transactions = parseTransactions({
+      transactions: [
+        accept("a1", "p1", 1000),
+        accept("a2", "p2", 2000),
+        accept("a3", "gone", 3000),
+        proposal("p1", 10, 20),
+        proposal("p2", 11, 21),
+      ],
+    });
+    const feed = parseActivity({
+      topics: [
+        {
+          date: 1000,
+          messages: [
+            { messageTypeId: 244, from: 1, to: 2, targetId: 10 },
+            { messageTypeId: 244, from: 2, to: 1, targetId: 20 },
+          ],
+        },
+      ],
+    });
+    const weeks = [
+      { week: 2, teams: teamWeeks(rosters(2, [10, 11, 12], [20, 21]), 2026, 2, known()) },
+      { week: 3, teams: teamWeeks(rosters(3, [20, 21, 12], [10, 11]), 2026, 3, known()) },
+    ];
+    const trades = movesOf(transactions, weeks, feed);
+    // The feed's trade once (not again from its proposal), the proposal-only one, and
+    // nothing guessed for the accept with neither.
+    expect(
+      trades
+        .map((m) => m.sides.flatMap((x) => x.gets).sort())
+        .sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0)),
+    ).toEqual(
+      [
+        [10, 20],
+        [11, 21],
+      ].map((x) => x),
+    );
+  });
+
+  it("matches a proposal to the feed whatever order each lists the players in", () => {
+    const transactions = parseTransactions({
+      transactions: [
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          processDate: 1000,
+          relatedTransactionId: "p",
+          items: [],
+        },
+        {
+          id: "p",
+          type: "TRADE_PROPOSAL",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          items: [
+            { type: "TRADE", fromTeamId: 2, toTeamId: 1, playerId: 21 },
+            { type: "TRADE", fromTeamId: 1, toTeamId: 2, playerId: 10 },
+            { type: "TRADE", fromTeamId: 2, toTeamId: 1, playerId: 20 },
+          ],
+        },
+      ],
+    });
+    const msg = (from: number, to: number, player: number) => ({
+      messageTypeId: 244,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [{ date: 1000, messages: [msg(2, 1, 20), msg(1, 2, 10), msg(2, 1, 21)] }],
+    });
+    expect(movesOf(transactions, [], feed).filter((m) => m.kind === "trade")).toHaveLength(1);
+  });
+
+  it("takes a feed trade's week only from an executed accept", () => {
+    const msg = (from: number, to: number, player: number) => ({
+      messageTypeId: 244,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [{ date: 1000, messages: [msg(1, 2, 10), msg(2, 1, 20)] }],
+    });
+    const transactions = parseTransactions({
+      transactions: [
+        {
+          id: "x",
+          type: "TRADE_ACCEPT",
+          status: "CANCELED",
+          teamId: 1,
+          scoringPeriodId: 9,
+          processDate: 1000,
+          items: [],
+        },
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          processDate: 5000,
+          items: [],
+        },
+      ],
+    });
+    expect(movesOf(transactions, [], feed).map((m) => m.week)).toEqual([3]);
+  });
+
   it("names the teams as ESPN shows them", () => {
     const league = {
       teams: [
@@ -450,20 +677,43 @@ describe("the history in the reader and the worker", () => {
       reply?: () => string;
       href?: () => string;
       log?: (text: string) => void;
+      feed?: unknown; // the activity feed's reply; null when it fails
     } = {},
   ) {
     const urls: string[] = [];
+    const feedHeaders: Record<string, string>[] = [];
     const sent: SnapshotMessage[] = [];
     let now = 0;
-    const fetch: ReaderFetch = (url) => {
+    const fetch: ReaderFetch = (url, init) => {
       urls.push(url);
+      if (url.includes("kona_league_communication")) {
+        feedHeaders.push(init.headers);
+        const feed = opts.feed ?? null;
+        return Promise.resolve(
+          feed === null
+            ? { ok: false, status: 500, json: () => Promise.resolve(null) }
+            : { ok: true, status: 200, json: () => Promise.resolve(feed) },
+        );
+      }
       if (opts.failWeeks?.() === true && url.includes("mTransactions2")) {
         return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve(null) });
       }
       const body = url.includes("mRoster&scoringPeriodId")
         ? rosters(Number(url.split("scoringPeriodId=")[1]), [10, 11], [20])
         : url.includes("mTransactions2")
-          ? { transactions: [] }
+          ? {
+              transactions: [
+                {
+                  id: "acc",
+                  type: "TRADE_ACCEPT",
+                  status: "EXECUTED",
+                  teamId: 1,
+                  scoringPeriodId: Number(url.split("scoringPeriodId=")[1]) === 2 ? 2 : 0,
+                  processDate: Number(url.split("scoringPeriodId=")[1]) === 2 ? 5000 : 0,
+                  items: [],
+                },
+              ].filter((t) => t.scoringPeriodId === 2),
+            }
           : LEAGUE;
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     };
@@ -486,10 +736,39 @@ describe("the history in the reader and the worker", () => {
       ...(opts.log === undefined ? {} : { log: opts.log }),
     });
     const reads = () => urls.filter((u) => u.includes("mRoster&scoringPeriodId")).length;
-    return { reader, urls, sent, reads, tick: (ms: number) => (now += ms) };
+    return { reader, urls, sent, reads, feedHeaders, tick: (ms: number) => (now += ms) };
   }
 
   const HALF_HOUR = 30 * 60_000;
+
+  it("asks the activity feed with the page's filter and uses its trades", async () => {
+    const msg = (from: number, to: number, player: number) => ({
+      messageTypeId: 244,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = { topics: [{ date: 5000, messages: [msg(1, 2, 10), msg(2, 1, 20)] }] };
+    const { reader, sent, feedHeaders, urls } = run(true, { feed });
+    await reader.check();
+    expect(urls.filter((u) => u.includes("kona_league_communication"))).toHaveLength(1);
+    const filter = JSON.parse(feedHeaders[0]?.["X-Fantasy-Filter"] ?? "null");
+    expect(filter.topics.filterIncludeMessageTypeIds.value).toEqual([244]);
+    const history = sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot;
+    const trades = history.moves.filter((m) => m.kind === "trade");
+    expect(trades).toHaveLength(1);
+    expect(trades[0]?.week).toBe(2);
+    // Nothing of ESPN's raw timestamps goes to the server.
+    expect(JSON.stringify(history)).not.toContain("acquisition");
+  });
+
+  it("still sends the history, without the feed's trades, when the feed can't be read", async () => {
+    const { reader, sent } = run(true, { feed: null });
+    await reader.check();
+    expect(reader.historyOutcome).toBe(HISTORY_SENT);
+    const history = sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot;
+    expect(history.moves.filter((m) => m.kind === "trade")).toEqual([]);
+  });
 
   it("tries a failed week again at the next check, not after six hours", async () => {
     let failing = true;

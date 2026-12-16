@@ -100,6 +100,7 @@ export const TRADES_CARD = {
     moves,
     teams,
     weeksGraded: WEEKS,
+    profiles: [],
     teamNames: Object.fromEntries(NAMES.map((n, i) => [String(i + 1), n])),
     readAt: "2026-12-16T01:00:00Z",
 };

@@ -9,6 +9,7 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { Avatar, Avatars } from "./Avatars";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
+import { Profiles } from "./Profiles";
 import { Recap } from "./Recap";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
@@ -19,8 +20,8 @@ export interface TransactionsProps {
   readonly platform: Platform;
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
-  /** "recap" shows the season awards instead of the graded moves. */
-  readonly as?: "moves" | "recap";
+  /** Which view of the graded card: the moves (default), manager profiles or the recap. */
+  readonly as?: "moves" | "managers" | "recap";
 }
 
 const SHOWN = 8;
@@ -58,6 +59,10 @@ export function Transactions(props: TransactionsProps): JSX.Element {
         </button>
       </div>
     );
+  }
+  if (props.as === "managers") {
+    const names = loaded.card.teamNames;
+    return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
   }
   if (props.as === "recap")
     return (
