@@ -352,15 +352,35 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
   );
 }
 
-function Nominate({ rows }: { readonly rows: readonly AuctionRow[] }) {
-  if (rows.length === 0) return null;
+function Nominate(props: {
+  readonly rows: readonly AuctionRow[];
+  readonly putUp: readonly AuctionRow[];
+}) {
+  if (props.rows.length > 0) {
+    return (
+      <section class="otc-nominate" aria-label="Players to nominate">
+        <span class="otc-label">Nominate: others pay more for them than they're worth to you</span>
+        <div class="otc-chips">
+          {props.rows.map((row) => (
+            <span class="otc-chip num" key={row.playerId} title={row.name}>
+              {row.name} · likely ${row.price}, worth ${row.worth} to you
+            </span>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (props.putUp.length === 0) return null;
+  // Nothing drains the others (they are short of money): put up a player you want.
   return (
     <section class="otc-nominate" aria-label="Players to nominate">
-      <span class="otc-label">Nominate: others pay more for them than they're worth to you</span>
+      <span class="otc-label">
+        Nominate to buy: nobody left to drain, so put up who you want most
+      </span>
       <div class="otc-chips">
-        {rows.map((row) => (
+        {props.putUp.map((row) => (
           <span class="otc-chip num" key={row.playerId} title={row.name}>
-            {row.name} · likely ${row.price}, worth ${row.worth} to you
+            {row.name} · worth ${row.worth} to you, likely ${row.price}
           </span>
         ))}
       </div>
@@ -426,7 +446,7 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       <AuctionRows rows={sheet.rows} />
-      <Nominate rows={sheet.nominate} />
+      <Nominate rows={sheet.nominate} putUp={sheet.putUp} />
       <Notes notes={props.notes} />
     </div>
   );

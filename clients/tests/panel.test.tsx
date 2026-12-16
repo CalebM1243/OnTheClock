@@ -216,6 +216,19 @@ describe("Panel", () => {
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
 
+  it("with nothing to drain, suggests the players worth most to put up and buy", () => {
+    show(auctionState({ nominate: [] }));
+    const nominate = screen.getByLabelText("Players to nominate");
+    expect(within(nominate).getByText(/^Nominate to buy/)).toBeTruthy();
+    expect(within(nominate).getByText("Player a1 · worth $60 to you, likely $48")).toBeTruthy();
+    expect(within(nominate).queryByText(/likely \$35, worth/)).toBeNull();
+  });
+
+  it("shows no nomination section when no player is worth anything to the team", () => {
+    show(auctionState({ nominate: [], options: [auctionOption("a9", 0, 4)] }));
+    expect(screen.queryByLabelText("Players to nominate")).toBeNull();
+  });
+
   it("puts the player on the block first, with how high to go", () => {
     const block = { playerId: "a1", bid: 10, bidderSlot: 7, nominatorSlot: 3, endsAt: NOW + 8_000 };
     show({ ...auctionState(), block: { block: { ...block, bidderSlot: 3 }, at: 1 } });

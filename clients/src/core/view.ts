@@ -166,6 +166,12 @@ export interface AuctionView {
   readonly rows: readonly AuctionRow[];
   /** Players to put up: the room will pay more for them than they are worth here. */
   readonly nominate: readonly AuctionRow[];
+  /** Only when `nominate` is empty (late, when the others are short of money nothing
+   * drains them): the players worth most to the team, to put up and buy. The simulated
+   * auctions' advice seat already nominates this way, and it scored no worse than the
+   * drains (December 2026 nomination test); nominating the biggest bargains instead
+   * cost about 2 points a season of projected strength (issue 350). */
+  readonly putUp: readonly AuctionRow[];
   /** The player up for bids right now, when the draft page has told it. */
   readonly onBlock: OnBlockView | null;
 }
@@ -1137,8 +1143,12 @@ function auctionView(
       othersMaxBid: sheet.othersMaxBid,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map((option) => auctionRow(option, nflTeams, served.dynasty)),
-      nominate: withoutTaken(sheet.nominate, fresh, taken).map((option) =>
-        auctionRow(option, nflTeams, served.dynasty),
+      ...nominations(
+        withoutTaken(sheet.nominate, fresh, taken).map((option) =>
+          auctionRow(option, nflTeams, served.dynasty),
+        ),
+        rows,
+        (option) => auctionRow(option, nflTeams, served.dynasty),
       ),
       onBlock: onBlockView(
         moment.block,
@@ -1150,6 +1160,21 @@ function auctionView(
       ),
     },
   };
+}
+
+/** Players suggested to put up and buy when nothing drains the others. */
+export const PUT_UP = 3;
+
+/** The players to drain the others with, else (none) the ones worth most to the team
+ * (`rows`, most worth first) to put up and buy. */
+function nominations(
+  nominate: readonly AuctionRow[],
+  rows: readonly AuctionOption[],
+  row: (option: AuctionOption) => AuctionRow,
+): { readonly nominate: readonly AuctionRow[]; readonly putUp: readonly AuctionRow[] } {
+  if (nominate.length > 0) return { nominate, putUp: [] };
+  const wanted = rows.filter((option) => option.worth >= 1).slice(0, PUT_UP);
+  return { nominate, putUp: wanted.map(row) };
 }
 
 /** Options with "behind the best" measured from the first of them, which is the
