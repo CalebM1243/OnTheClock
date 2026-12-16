@@ -304,3 +304,21 @@ def test_the_card_counts_points_left_on_the_bench() -> None:
         assert (top["team"], top["regret"], top["winsLost"]) == (1, 2.0, 0)
         assert regret["blunders"][0]["benched"] == ["P3 3.0"]
         assert api.get("/api/v1/espn/leagues/555/transactions").json()["regret"] == regret
+
+
+def test_a_history_from_a_newer_extension_is_graded_the_same() -> None:
+    """The extension and the server update apart. Fields this server doesn't know yet,
+    at the top and deep inside, are read past: the card is the one the known fields give
+    (they once got a 422 and left the trades card empty)."""
+    newer = _history() | {"schemaVersion": 3, "draftOrder": [1, 2]}
+    newer["weeks"][0]["teams"][0]["bench"] = [3]
+    newer["moves"][0]["proposedDate"] = 1765000000000
+    newer["moves"][0]["sides"][0]["faab"] = 12
+    newer["players"][0]["proTeamId"] = 7
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        known = api.post(url, json=_history())
+        response = api.post(url, json=newer)
+        assert response.status_code == 200, response.text
+        assert response.json()["moves"] == known.json()["moves"]
+        assert response.json()["profiles"] == known.json()["profiles"]

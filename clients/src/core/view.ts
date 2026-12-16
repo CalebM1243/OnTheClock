@@ -35,7 +35,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
-import type { LiveMessage } from "./messages";
+import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
 
@@ -81,6 +81,16 @@ export interface FindingView {
   readonly links: readonly { readonly href: string; readonly host: string }[];
 }
 
+/** Fresh news a live check found about a player (between picks), in words. Shown
+ * on him; it does not move his numbers. Text, never markup. */
+export interface NewsView {
+  /** "Injury", "Depth chart", ... */
+  readonly label: string;
+  readonly major: boolean;
+  readonly summary: string;
+  readonly links: readonly { readonly href: string; readonly host: string }[];
+}
+
 export interface OptionRow {
   readonly rank: number;
   readonly playerId: string;
@@ -94,6 +104,8 @@ export interface OptionRow {
   readonly chance: number | null;
   readonly role: string;
   readonly findings: readonly FindingView[];
+  /** News found on him between picks, if any. */
+  readonly news: NewsView | null;
   /** In a dynasty draft: "Age 24 · next 4 seasons 210, 196, 180, 166"; else null. */
   readonly dynastyLine: string | null;
 }
@@ -108,6 +120,7 @@ export interface BestPick {
   readonly role: string;
   readonly reasons: readonly string[];
   readonly findings: readonly FindingView[];
+  readonly news: NewsView | null;
   readonly dynastyLine: string | null;
 }
 
@@ -747,6 +760,30 @@ export function findingViews(option: Option): FindingView[] {
   }));
 }
 
+const NEWS_LABELS: Readonly<Record<NewsFlag["kind"], string>> = {
+  injury: "Injury",
+  depth_chart: "Depth chart",
+  holdout: "Holdout",
+  suspension: "Suspension",
+  trade: "Trade",
+  other: "News",
+};
+
+/** News on a player, in words (null when there is none). Links that are not plain
+ * web addresses are dropped here too. */
+export function newsView(flag: NewsFlag | undefined): NewsView | null {
+  if (flag === undefined) return null;
+  return {
+    label: NEWS_LABELS[flag.kind] ?? "News",
+    major: flag.severity === "major",
+    summary: flag.summary.trim().slice(0, 300),
+    links: flag.links
+      .map(safeLink)
+      .filter((link): link is { href: string; host: string } => link !== null)
+      .slice(0, 3),
+  };
+}
+
 function researchNote(served: ServedAdvice): string | null {
   const research = served.research;
   if (research === null || research === undefined) return null;
@@ -1130,6 +1167,7 @@ function otherRows(
   nflTeams: ReadonlyMap<string, string>,
   openSlots: Parameters<typeof roleOf>[1],
   dynasty: Parameters<typeof dynastyLineFor>[0],
+  news: DraftState["news"],
 ): OptionRow[] {
   return options.map((option, index) => ({
     rank: index + 2,
@@ -1141,6 +1179,7 @@ function otherRows(
     chance: chance(option),
     role: roleOf(option, openSlots),
     findings: findingViews(option),
+    news: newsView(news[option.playerId]),
     dynastyLine: dynastyLineFor(dynasty, option.playerId),
   }));
 }
@@ -1209,9 +1248,17 @@ function adviceView(
         draft.advice.openSlots,
       ),
       findings: findingViews(first),
+      news: newsView(state.news[first.playerId]),
       dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
     },
-    others: otherRows(options.slice(1), chance, nflTeams, draft.advice.openSlots, served.dynasty),
+    others: otherRows(
+      options.slice(1),
+      chance,
+      nflTeams,
+      draft.advice.openSlots,
+      served.dynasty,
+      state.news,
+    ),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
