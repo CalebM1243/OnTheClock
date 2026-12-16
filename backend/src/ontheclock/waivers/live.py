@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.domain.enums import Position
@@ -24,6 +25,9 @@ from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.stats import GAMES_PER_SEASON
+
+if TYPE_CHECKING:
+    from ontheclock.waivers.alerts import LiveAlert
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -196,6 +200,9 @@ class LiveAdvice:
     refresh_seconds: int | None = None
     """How old this week's projections may get before the next ask reads them again
     (``None`` when the server doesn't read them, as for ESPN)."""
+    alerts: tuple[LiveAlert, ...] = ()
+    """News that changes a player's value (:class:`~ontheclock.waivers.alerts.LiveAlert`):
+    biggest first."""
 
 
 def advise(
@@ -235,9 +242,18 @@ def advise(
     ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
     known = tuple(_known(players, p) for p in ordered)
     trends = () if trending is None else _trends(view, trending, players, helper)
+    from ontheclock.waivers.alerts import injury_alerts, ranked, rising_alerts
+    # (imported here: alerts reads this module's types)
+
+    alerts = ranked(
+        [
+            *injury_alerts(view=view, players=players, moves=moves, helper=helper),
+            *rising_alerts(trends),
+        ]
+    )
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
-        None if trending is None else trending.read_at,
+        None if trending is None else trending.read_at, alerts=alerts,
     )  # fmt: skip
 
 

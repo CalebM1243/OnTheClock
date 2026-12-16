@@ -1,0 +1,157 @@
+"""News alerts on the League page: injured roster players and free players rising fast."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+from ontheclock.domain.enums import Position
+from ontheclock.waivers.alerts import (
+    ALERTS_SHOWN,
+    AlertAction,
+    AlertKind,
+    LiveAlert,
+    _cleared,
+    ranked,
+)
+from ontheclock.waivers.live import HELPER, LiveAdvice, LivePlayer, Trending, advise
+
+POSITIONS = ("QB", "RB", "WR", "FLEX", "BN", "BN")
+AT = datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def _player(
+    pid: str, pos: Position, week_pts: float, per_game: float, injury: str | None = None
+) -> LivePlayer:
+    return LivePlayer(pid, f"Player {pid}", pos, "KC", injury, week_pts, per_game)
+
+
+def _advise(
+    players: dict[str, LivePlayer], roster: list[str], week: int = 10, **kw: object
+) -> LiveAdvice:
+    return advise(
+        week=week, roster_positions=POSITIONS, roster=roster,
+        rostered=frozenset(roster), players=players, budget_left=40, projections_at=AT,
+        **kw,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+def _team(injury: str | None = None, bench_rb: float = 3.0) -> dict[str, LivePlayer]:
+    return {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 0.0 if injury == "Out" else 14.0, 14.0, injury),
+        "r2": _player("r2", Position.RB, 10.0, 10.0),
+        "w1": _player("w1", Position.WR, 12.0, 12.0),
+        "w2": _player("w2", Position.WR, 2.0, 2.0),
+        "r3": _player("r3", Position.RB, bench_rb, bench_rb),
+    }
+
+
+ROSTER = ["q1", "r1", "r2", "w1", "w2", "r3"]
+
+
+def test_a_healthy_roster_has_no_alerts() -> None:
+    assert _advise(_team(), ROSTER).alerts == ()
+
+
+def test_an_out_starter_costs_rest_of_season_points_and_is_benched() -> None:
+    advice = _advise(_team("Out"), ROSTER)
+    (alert,) = advice.alerts
+    assert alert.kind is AlertKind.INJURY
+    assert alert.player.player_id == "r1"
+    assert alert.action is AlertAction.SIT  # no free agent to replace him with
+    assert alert.replacement is None
+    # He'd start; ruled out this week, the bench RB (3) fills in for him (14): 11 points
+    # this week, and less each week after as his chance of playing recovers.
+    assert 11.0 < alert.points_at_stake < 11.0 * 8
+    assert "r1" not in advice.starters  # this week's lineup already leaves him out
+    assert alert.in_lineup  # ... but healthy he'd start: a starter lost
+
+
+def test_the_stake_shrinks_with_a_better_backup() -> None:
+    weak = _advise(_team("Out", bench_rb=3.0), ROSTER).alerts[0]
+    strong = _advise(_team("Out", bench_rb=13.0), ROSTER).alerts[0]
+    assert strong.points_at_stake < weak.points_at_stake
+
+
+def test_a_questionable_player_is_watched_and_costs_less_than_out() -> None:
+    q = _advise(_team("Questionable"), ROSTER).alerts[0]
+    out = _advise(_team("Out"), ROSTER).alerts[0]
+    assert q.action is AlertAction.WATCH
+    assert q.in_lineup  # still starts: his projection already weighs the doubt
+    assert 0.0 <= q.points_at_stake < out.points_at_stake
+
+
+def test_an_out_player_with_a_free_replacement_points_to_the_move() -> None:
+    players = _team("Out") | {"fa": _player("fa", Position.RB, 13.0, 13.0)}
+    advice = _advise(players, ROSTER)
+    (alert,) = advice.alerts
+    assert alert.action is AlertAction.REPLACE
+    assert alert.replacement is not None
+    assert alert.replacement.add.player_id == "fa"
+    assert alert.replacement == advice.moves[0]  # the same move the moves card shows
+
+
+def test_an_out_bench_player_is_only_benched() -> None:
+    players = _team() | {
+        "r3": _player("r3", Position.RB, 0.0, 3.0, "Out"),
+        "fa": _player("fa", Position.RB, 13.0, 13.0),
+    }
+    (alert,) = _advise(players, ROSTER).alerts
+    assert alert.player.player_id == "r3"
+    assert not alert.in_lineup
+    assert alert.action is AlertAction.SIT  # no starter lost: the move stands on its own
+    assert alert.replacement is None
+    assert alert.points_at_stake == 0.0
+
+
+def test_cleared_undoes_the_doubt_in_the_weekly_projection() -> None:
+    players = {
+        "q": _player("q", Position.RB, 7.5, 12.0, "Questionable"),
+        "o": _player("o", Position.RB, 0.0, 12.0, "Out"),
+        "d": _player("d", Position.RB, 2.5, 9.0, "Doubtful"),
+    }
+    assert _cleared(players, "q")["q"].this_week == pytest.approx(10.0)
+    assert _cleared(players, "q")["q"].injury is None
+    assert _cleared(players, "o")["o"].this_week == 12.0
+    assert _cleared(players, "d")["d"].this_week == pytest.approx(10.0)
+    assert _cleared(players, "q")["o"] is players["o"]
+
+
+def test_late_season_counts_only_the_weeks_left() -> None:
+    early = _advise(_team("Out"), ROSTER, week=5).alerts[0]
+    late = _advise(_team("Out"), ROSTER, week=17).alerts[0]
+    assert late.points_at_stake == pytest.approx(11.0)  # one week left: this week only
+    assert early.points_at_stake > late.points_at_stake
+    final = _advise(_team("Out"), ROSTER, week=18).alerts[0]
+    assert final.points_at_stake == pytest.approx(11.0)  # never zero weeks
+
+
+def test_rising_free_players_worth_a_claim_are_alerts() -> None:
+    players = _team() | {
+        "hot": _player("hot", Position.RB, 25.0, 25.0),
+        "meh": _player("meh", Position.WR, 1.0, 1.0),
+    }
+    advice = _advise(players, ROSTER, trending=Trending({"hot": 900, "meh": 5_000}, AT))
+    (alert,) = advice.alerts  # "meh" doesn't help this roster
+    assert alert.kind is AlertKind.RISING
+    assert alert.action is AlertAction.CLAIM
+    assert alert.adds == 900
+    assert alert.points_at_stake >= HELPER.min_gain
+
+
+def test_alerts_are_ranked_by_stake_and_capped() -> None:
+    base = _player("x", Position.RB, 1.0, 1.0, "Out")
+    alerts = [
+        LiveAlert(AlertKind.INJURY, replace(base, player_id=f"p{i}"), i % 2 == 0, float(i % 5),
+                  AlertAction.SIT)
+        for i in range(ALERTS_SHOWN + 4)
+    ]  # fmt: skip
+    top = ranked(alerts)
+    assert len(top) == ALERTS_SHOWN
+    stakes = [a.points_at_stake for a in top]
+    assert stakes == sorted(stakes, reverse=True)
+    ties = [a for a in top if a.points_at_stake == 4.0]
+    assert [a.in_lineup for a in ties] == sorted((a.in_lineup for a in ties), reverse=True)

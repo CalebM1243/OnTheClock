@@ -1,0 +1,127 @@
+/**
+ * News alerts on the League page: what the server reports (an injured roster player and
+ * what his status costs in rest-of-season points, or a free player rising fast), plus
+ * what changed since this browser last looked. The server keeps nothing per person, so
+ * "new" is decided here, from the statuses this browser saw last time (kept in its own
+ * storage key, per league, and only player ids with a status).
+ */
+import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
+
+/** Player id -> his status as last seen: an injury designation, or `rising`. */
+export type Seen = Readonly<Record<string, string>>;
+
+const SEEN_KEY = "ontheclock.league.alerts.v1";
+/** Leagues kept: the oldest seen are forgotten past this. */
+export const LEAGUES_KEPT = 10;
+const ID = /^[A-Za-z0-9_:.-]{1,80}$/;
+const STATUS = /^[A-Za-z /-]{1,30}$/;
+
+interface Stored {
+  readonly leagues: Readonly<Record<string, { readonly at: number; readonly seen: Seen }>>;
+}
+
+type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+
+function read(store: Pick<Store, "getItem">): Stored {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store.getItem(SEEN_KEY) ?? "null");
+  } catch {
+    return { leagues: {} };
+  }
+  const leagues = (raw as { leagues?: unknown } | null)?.leagues;
+  if (typeof leagues !== "object" || leagues === null) return { leagues: {} };
+  const out: Record<string, { at: number; seen: Seen }> = {};
+  for (const [key, value] of Object.entries(leagues)) {
+    const entry = value as { at?: unknown; seen?: unknown } | null;
+    if (!ID.test(key) || typeof entry?.at !== "number") continue;
+    const seen = readSeen(entry.seen);
+    if (seen !== null) out[key] = { at: entry.at, seen };
+  }
+  return { leagues: out };
+}
+
+function readSeen(value: unknown): Seen | null {
+  if (typeof value !== "object" || value === null) return null;
+  const seen: Record<string, string> = {};
+  for (const [pid, status] of Object.entries(value)) {
+    if (ID.test(pid) && typeof status === "string" && STATUS.test(status)) seen[pid] = status;
+  }
+  return seen;
+}
+
+/** What this browser saw for a league last time (`null`: never looked here). */
+export function loadSeen(store: Pick<Store, "getItem">, league: string): Seen | null {
+  return read(store).leagues[league]?.seen ?? null;
+}
+
+/** Keep what is shown now, as the next visit's baseline. Never throws. */
+export function saveSeen(store: Store, league: string, seen: Seen, now: number): void {
+  if (!ID.test(league)) return;
+  const leagues = { ...read(store).leagues, [league]: { at: now, seen } };
+  const kept = Object.entries(leagues)
+    .sort((a, b) => b[1].at - a[1].at)
+    .slice(0, LEAGUES_KEPT);
+  try {
+    store.setItem(SEEN_KEY, JSON.stringify({ leagues: Object.fromEntries(kept) }));
+  } catch {
+    // Storage full or off: alerts still show, only "new" can't be told next time.
+  }
+}
+
+/** The statuses behind an answer: injured roster players and rising free players. */
+export function statusesOf(advice: WaiverAdvice): Seen {
+  const seen: Record<string, string> = {};
+  for (const p of advice.roster) if (p.injury !== null) seen[p.playerId] = p.injury;
+  for (const a of advice.alerts) {
+    seen[a.player.playerId] = a.kind === "rising" ? "rising" : (a.player.injury ?? "");
+  }
+  return seen;
+}
+
+/** Whether an alert is news since `before` (everything is, on a first visit: no). */
+export function isNew(alert: WaiverAlert, before: Seen | null): boolean {
+  if (before === null) return false;
+  const now = alert.kind === "rising" ? "rising" : (alert.player.injury ?? "");
+  return before[alert.player.playerId] !== now;
+}
+
+/** Roster players whose status cleared since `before`: back to a full week. */
+export function cleared(advice: WaiverAdvice, before: Seen | null): readonly WaiverPlayer[] {
+  if (before === null) return [];
+  return advice.roster.filter(
+    (p) => p.injury === null && before[p.playerId] !== undefined && before[p.playerId] !== "rising",
+  );
+}
+
+/** The headline number: "-12.4 pts rest of season" or "+9.0 pts rest of season". */
+export function stakeText(alert: WaiverAlert): string {
+  const sign = alert.kind === "rising" ? "+" : "-";
+  return alert.pointsAtStake < 0.05
+    ? "No effect on your lineup"
+    : `${sign}${alert.pointsAtStake.toFixed(1)} pts rest of season`;
+}
+
+/** What to do about it, in a sentence. */
+export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => string): string {
+  switch (alert.action) {
+    case "replace": {
+      const move = alert.replacement;
+      if (move === null) return "Bench him.";
+      const drop = move.drop === null ? "" : `, dropping ${label(move.drop)}`;
+      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks).`;
+    }
+    case "sit":
+      return alert.inLineup
+        ? "Bench him. No free agent beats your bench by enough to claim."
+        : "Keep him on the bench.";
+    case "watch":
+      return alert.inLineup
+        ? "He still starts for now. Check the inactives about 90 minutes before his kickoff."
+        : "Bench player: no change needed.";
+    case "claim": {
+      const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
+      return `Free in your league and rising fast${adds}: worth a claim.`;
+    }
+  }
+}

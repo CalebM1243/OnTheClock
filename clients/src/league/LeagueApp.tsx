@@ -28,6 +28,7 @@ import {
   type LoadedLeagues,
   type Platform,
 } from "./load";
+import { AlertsSection, type SeenStore } from "./NewsAlerts";
 
 export interface LeagueAppProps {
   readonly serverUrl: string;
@@ -188,7 +189,15 @@ function SleeperPanel(props: PanelProps): JSX.Element {
   return (
     <>
       <LeagueForm choice={choice} onChoose={choose} />
-      {choice !== null && <Body loaded={loaded} now={now()} onKey={props.onKey} onRetry={retry} />}
+      {choice !== null && (
+        <Body
+          loaded={loaded}
+          now={now()}
+          onKey={props.onKey}
+          onRetry={retry}
+          seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
+        />
+      )}
     </>
   );
 }
@@ -290,7 +299,13 @@ function EspnPanel(props: PanelProps): JSX.Element {
         ESPN data is as fresh as the last time this league was open on ESPN with the extension
         {ageText(league.readAt, now()) === "" ? "" : ` (${ageText(league.readAt, now())})`}.
       </p>
-      <Body loaded={loaded} now={now()} onKey={props.onKey} onRetry={retry} />
+      <Body
+        loaded={loaded}
+        now={now()}
+        onKey={props.onKey}
+        onRetry={retry}
+        seen={{ storage, key: `espn:${league.leagueId}` }}
+      />
     </>
   );
 }
@@ -349,6 +364,7 @@ function LeagueForm(props: {
 
 function Body(props: {
   readonly loaded: Loaded | null;
+  readonly seen?: SeenStore | undefined;
   readonly now: number;
   readonly onKey: (key: string) => void;
   readonly onRetry: () => void;
@@ -356,7 +372,14 @@ function Body(props: {
   const { loaded } = props;
   if (loaded === null) return <p class="ots-status">Reading your league…</p>;
   if (loaded.kind === "ok")
-    return <AdviceView advice={loaded.advice} now={props.now} onRefresh={props.onRetry} />;
+    return (
+      <AdviceView
+        advice={loaded.advice}
+        now={props.now}
+        onRefresh={props.onRetry}
+        seen={props.seen}
+      />
+    );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   return (
@@ -375,6 +398,7 @@ export function AdviceView(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
   readonly onRefresh: () => void;
+  readonly seen?: SeenStore | undefined;
 }): JSX.Element {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
@@ -382,6 +406,13 @@ export function AdviceView(props: {
   const starters = new Set(advice.starters);
   return (
     <>
+      <AlertsSection
+        key={props.seen?.key}
+        advice={advice}
+        seen={props.seen}
+        now={props.now}
+        label={playerLabel}
+      />
       <section class="ots-card" aria-labelledby="otl-moves-title">
         <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
         <p class="otl-age">

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 
@@ -28,7 +28,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore
-from ontheclock.waivers.live import LiveAdvice, LivePlayer
+from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -73,6 +73,23 @@ class WaiverTrend(DomainModel):
     """Whether the gain clears the helper's floor for a move (the page says so)."""
 
 
+class WaiverAlert(DomainModel):
+    """News that changes a player's value (docs/WAIVERS.md)."""
+
+    kind: Literal["injury", "rising"]
+    """``injury`` (a rostered player's status) or ``rising`` (a free player added fast)."""
+    player: WaiverPlayer
+    in_lineup: bool
+    points_at_stake: float
+    """Rest-of-season points (best lineup, each remaining regular-season week): what
+    the status costs the roster, or what adding the free player brings."""
+    action: Literal["sit", "replace", "watch", "claim"]
+    """``sit``, ``replace``, ``watch`` or ``claim``."""
+    replacement: WaiverMove | None = None
+    adds: int | None = None
+    """Adds across Sleeper leagues in the last day (``rising`` only)."""
+
+
 class WaiverAdvice(DomainModel):
     week: int
     starters: list[str]
@@ -91,6 +108,8 @@ class WaiverAdvice(DomainModel):
     refresh_seconds: int | None = None
     """How old this week's projections may get before the server reads them again:
     the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
+    alerts: list[WaiverAlert]
+    """News that changes player value, biggest first."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -98,15 +117,7 @@ class WaiverAdvice(DomainModel):
             week=advice.week,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
-            moves=[
-                WaiverMove(
-                    add=_player(m.add),
-                    drop=None if m.drop is None else _player(m.drop),
-                    gain=round(m.gain, 1),
-                    bid=m.bid,
-                )
-                for m in advice.moves
-            ],
+            moves=[_move(m) for m in advice.moves],
             budget_left=advice.budget_left,
             projections_at=advice.projections_at,
             trending=[
@@ -122,7 +133,28 @@ class WaiverAdvice(DomainModel):
             trending_at=advice.trending_at,
             news_window=advice.news_window,
             refresh_seconds=advice.refresh_seconds,
+            alerts=[
+                WaiverAlert(
+                    kind=a.kind.value,
+                    player=_player(a.player),
+                    in_lineup=a.in_lineup,
+                    points_at_stake=round(a.points_at_stake, 1),
+                    action=a.action.value,
+                    replacement=None if a.replacement is None else _move(a.replacement),
+                    adds=a.adds,
+                )
+                for a in advice.alerts
+            ],
         )
+
+
+def _move(m: LiveMove) -> WaiverMove:
+    return WaiverMove(
+        add=_player(m.add),
+        drop=None if m.drop is None else _player(m.drop),
+        gain=round(m.gain, 1),
+        bid=m.bid,
+    )
 
 
 def _player(p: LivePlayer) -> WaiverPlayer:
