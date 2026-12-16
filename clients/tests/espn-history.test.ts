@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   type HistorySnapshot,
   historySnapshot,
+  teamNames,
   movesOf,
   parseTransactions,
   rosterUrl,
@@ -140,6 +141,122 @@ describe("espn history reading", () => {
     ]);
   });
 
+  it("takes a trade from its proposal when ESPN kept it, once however many teams accepted", () => {
+    const item = (player: number, from: number, to: number) => ({
+      type: "TRADE",
+      fromTeamId: from,
+      toTeamId: to,
+      playerId: player,
+    });
+    const accept = (id: string, team: number, related: string, period = 4) => ({
+      id,
+      type: "TRADE_ACCEPT",
+      status: "EXECUTED",
+      teamId: team,
+      scoringPeriodId: period,
+      relatedTransactionId: related,
+      items: [],
+    });
+    const moves = movesOf(
+      parseTransactions({
+        transactions: [
+          {
+            id: "p1",
+            type: "TRADE_PROPOSAL",
+            status: "PENDING",
+            teamId: 4,
+            scoringPeriodId: 3,
+            items: [item(1, 4, 5), item(2, 4, 5), item(3, 5, 4)],
+          },
+          accept("a1", 4, "p1"),
+          accept("a2", 5, "p1"),
+        ],
+      }),
+      [],
+    );
+    expect(moves).toEqual([
+      {
+        kind: "trade",
+        week: 4,
+        sides: [
+          { team: 4, gets: [3], gives: [1, 2] },
+          { team: 5, gets: [1, 2], gives: [3] },
+        ],
+      },
+    ]);
+  });
+
+  it("reads only the trade items, lists the lower team first, and skips a three-team proposal", () => {
+    const item = (type: string, player: number, from: number, to: number) => ({
+      type,
+      fromTeamId: from,
+      toTeamId: to,
+      playerId: player,
+    });
+    const run = (items: ReturnType<typeof item>[]) =>
+      movesOf(
+        parseTransactions({
+          transactions: [
+            {
+              id: "p",
+              type: "TRADE_PROPOSAL",
+              status: "PENDING",
+              teamId: 9,
+              scoringPeriodId: 3,
+              items,
+            },
+            {
+              id: "a",
+              type: "TRADE_ACCEPT",
+              status: "EXECUTED",
+              teamId: 9,
+              scoringPeriodId: 4,
+              relatedTransactionId: "p",
+              items: [],
+            },
+          ],
+        }),
+        [],
+      );
+    // First item from the higher team, and a stray ADD that is not part of the trade.
+    expect(run([item("TRADE", 1, 7, 5), item("ADD", 99, 0, 5), item("TRADE", 2, 5, 7)])).toEqual([
+      {
+        kind: "trade",
+        week: 4,
+        sides: [
+          { team: 5, gets: [1], gives: [2] },
+          { team: 7, gets: [2], gives: [1] },
+        ],
+      },
+    ]);
+    // Three teams cannot be told as one swap, and a proposal with no trade items is no trade.
+    expect(run([item("TRADE", 1, 4, 5), item("TRADE", 2, 5, 6), item("TRADE", 3, 6, 4)])).toEqual(
+      [],
+    );
+    expect(run([item("ADD", 1, 0, 5)])).toEqual([]);
+  });
+
+  it("leaves out a swap where one team got nothing back, and a three-team proposal", () => {
+    const weeks = [
+      { week: 2, teams: teamWeeks(rosters(2, [10, 11], [20]), 2026, 2, known()) },
+      { week: 3, teams: teamWeeks(rosters(3, [11], [20, 10]), 2026, 3, known()) },
+    ];
+    const accepted = parseTransactions({
+      transactions: [
+        {
+          id: "t",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          relatedTransactionId: "gone",
+          items: [],
+        },
+      ],
+    });
+    expect(movesOf(accepted, weeks)).toEqual([]);
+  });
+
   it("finds a trade from who moved, only where a trade was accepted", () => {
     const weeks = [
       { week: 2, teams: teamWeeks(rosters(2, [10, 11, 12], [20, 21]), 2026, 2, known()) },
@@ -193,6 +310,28 @@ describe("espn history reading", () => {
     ).toEqual([]);
   });
 
+  it("names the teams as ESPN shows them", () => {
+    const league = {
+      teams: [
+        { id: 1, name: "  Little Lambs " },
+        { id: 2, location: "Austin", nickname: "Armadillos" },
+        { id: 3, name: "x".repeat(90) },
+        { id: 4 },
+        { id: "5", name: "Not a number" },
+        { name: "No id" },
+      ],
+    };
+    expect(teamNames(league)).toEqual([
+      { id: 1, name: "Little Lambs" },
+      { id: 2, name: "Austin Armadillos" },
+      { id: 3, name: "x".repeat(60) },
+    ]);
+    expect(teamNames(null)).toEqual([]);
+    expect(
+      teamNames({ teams: Array.from({ length: 40 }, (_, i) => ({ id: i, name: "T" })) }),
+    ).toHaveLength(32);
+  });
+
   it("makes the snapshot, or says why not", () => {
     const names = known();
     const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
@@ -202,6 +341,7 @@ describe("espn history reading", () => {
     const made = historySnapshot(2026, league, [{ period: 1, teams }], [], names);
     expect("snapshot" in made && made.snapshot.lineupSlotCounts).toEqual({ "2": 1, "20": 6 });
     expect("snapshot" in made && made.snapshot.players).toHaveLength(3);
+    expect("snapshot" in made && made.snapshot.teams).toEqual([]);
     expect(historySnapshot(2026, league, [{ period: 1, teams: [] }], [], names)).toEqual({
       problem: "no week has been played yet",
     });
