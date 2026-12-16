@@ -179,7 +179,7 @@ describe("the Rivalries tab", () => {
     store.setItem("ontheclock.league.rivalry-team.v1", "1");
     const mine = { ...DATA, myTeam: 3 };
     render(<Rivalries {...props(store, () => Promise.resolve(answer(200, mine)))} />);
-    const select = (await screen.findByLabelText("Your team")) as HTMLSelectElement;
+    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
     expect(select.value).toBe("3");
   });
 
