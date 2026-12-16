@@ -298,6 +298,10 @@ def _fake_league(fake: Any, *, week: int = 4, season_type: str = "regular") -> N
         {"roster_id": i + 1, "owner_id": str(i + 1), "settings": {"division": 1 + i % 2}}
         for i in range(teams)
     ]
+    r[f"/league/{LEAGUE}/users"] = [
+        {"user_id": "1", "display_name": "alice", "metadata": {"team_name": " The Aces "}},
+        {"user_id": "2", "display_name": "bob", "metadata": {}},
+    ]
     r["/state/nfl"] = {"season": "2026", "season_type": season_type, "week": week}
     schedule = _schedule(teams, regular)
     for w in range(1, regular + 1):
@@ -334,6 +338,8 @@ def test_the_route_returns_each_teams_odds_by_week(fake_sleeper: Any) -> None:
         assert body["mine"] == 3
         assert body["playoffTeams"] == 2
         assert body["inSeason"] is True
+        # Only names managers gave their teams, never a display name (bob has none).
+        assert body["teamNames"] == {"1": "The Aces"}
         assert [t["team"] for t in body["teams"]] == [1, 2, 3, 4]
         assert all(len(t["playoffs"]) == 3 for t in body["teams"])
         assert sum(t["playoffs"][-1] for t in body["teams"]) == pytest.approx(2, abs=0.01)

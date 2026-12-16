@@ -6,7 +6,7 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,6 +20,7 @@ MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
 MAX_USERS = 1000
+MAX_NAME = 60
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -45,6 +46,8 @@ class OddsReport:
     swings: tuple[tuple[int, int, float], ...]
     """``(team, week, change)``: the biggest one-week moves of any team's playoff odds."""
     read_at: datetime
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Team id -> the name its manager gave it (teams without one are left out)."""
 
 
 def report_of(
@@ -195,6 +198,7 @@ class OddsService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
+        users = await self._client.get_raw(f"/league/{league_id}/users")
         # Every regular week is read: the played ones for points, the rest for who plays whom.
         weeks: dict[int, tuple[Any, Any]] = {}
         for number in range(start, min(playoff_start, MAX_WEEK + 1)):
@@ -215,7 +219,28 @@ class OddsService:
             sims=self._sims,
             now=datetime.now(UTC),
         )
-        return _Kept(report, _owners(rosters), self._monotonic())
+        named = replace(report, team_names=team_names_of(users, rosters))
+        return _Kept(named, _owners(rosters), self._monotonic())
+
+
+def team_names_of(users: object, rosters: list[Any]) -> dict[int, str]:
+    """Roster id -> the team name its owner gave it. Only team names, never a manager's
+    display name (their Sleeper username: the privacy notice promises no manager names)."""
+    given: dict[str, str] = {}
+    for user in users if isinstance(users, list) else []:
+        if not isinstance(user, dict) or not isinstance(user.get("user_id"), str):
+            continue
+        meta = user.get("metadata")
+        name = meta.get("team_name") if isinstance(meta, dict) else None
+        if isinstance(name, str) and name.strip():
+            given[user["user_id"]] = name.strip()[:MAX_NAME]
+    names: dict[int, str] = {}
+    for roster in rosters:
+        if isinstance(roster, dict) and isinstance(roster.get("roster_id"), int):
+            name = given.get(str(roster.get("owner_id")))
+            if name:
+                names[roster["roster_id"]] = name
+    return names
 
 
 def _owners(rosters: list[Any]) -> dict[str, int]:

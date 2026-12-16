@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -28,6 +29,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, espn_games
 from ontheclock.playoffodds.service import (
+    MAX_NAME,
     OddsNotReadyError,
     OddsReport,
     OddsService,
@@ -71,6 +73,8 @@ class PlayoffOdds(DomainModel):
     mine: int | None
     """The named user's team, when found in the league."""
     read_at: datetime
+    team_names: dict[str, str]
+    """Team id -> the name its manager gave it; teams left out have none (show "Team N")."""
 
     @classmethod
     def of(cls, report: OddsReport, mine: int | None) -> PlayoffOdds:
@@ -86,6 +90,7 @@ class PlayoffOdds(DomainModel):
             swings=[OddsSwingOut(team=t, week=w, change=c) for t, w, c in report.swings],
             mine=mine,
             read_at=report.read_at,
+            team_names={str(t): n for t, n in report.team_names.items()},
         )
 
 
@@ -154,10 +159,17 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             regular_weeks=regular,
             playoff_teams=getattr(snapshot, "playoff_teams", None),
         )
-        return report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
+        return replace(report, team_names=_espn_names(snapshot, ids))
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None
+
+
+def _espn_names(snapshot: Any, ids: Sequence[int]) -> dict[int, str]:
+    """The names of the teams in the odds, as the history's team list gives them."""
+    named = {t.id: t.name.strip() for t in getattr(snapshot, "teams", None) or ()}
+    return {i: named[i][:MAX_NAME] for i in ids if named.get(i)}
 
 
 def keep_espn_odds(

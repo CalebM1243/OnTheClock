@@ -22,11 +22,13 @@ from ontheclock.playoffodds.espn import EspnGame, espn_games
 from ontheclock.playoffodds.service import (
     KEEP_SECONDS,
     MAX_KEPT,
+    MAX_NAME,
     OddsNotReadyError,
     OddsService,
     _divisions,
     _owners,
     report_of,
+    team_names_of,
 )
 from ontheclock.playoffodds.weekly import (
     PRIOR_SPREAD,
@@ -205,6 +207,7 @@ class FakeClient:
                  "co_owners": ["99"] if t == 2 else None, "settings": {}}
                 for t in range(teams)
             ],
+            f"/league/{LEAGUE}/users": [],
         }  # fmt: skip
         for w in (1, 2, 3):
             self.responses[f"/league/{LEAGUE}/matchups/{w}"] = [
@@ -514,3 +517,35 @@ def test_no_week_past_eighteen_is_read() -> None:
     _run(_service(client).report(LEAGUE, None))
     weeks = [int(c.rsplit("/", 1)[1]) for c in client.calls if "/matchups/" in c]
     assert weeks == list(range(1, 19))
+
+
+def test_only_names_managers_gave_their_teams_are_kept() -> None:
+    users = [
+        {"user_id": "1", "display_name": "alice", "metadata": {"team_name": " Aces "}},
+        {"user_id": "2", "display_name": "bob", "metadata": {"team_name": "   "}},
+        {"user_id": "3", "display_name": "carol", "metadata": None},
+        {"user_id": "4", "metadata": {"team_name": "y" * 99}},
+        {"user_id": 5, "metadata": {"team_name": "bad id"}},
+        "not a user",
+    ]
+    rosters: list[Any] = [
+        {"roster_id": 1, "owner_id": "1"},
+        {"roster_id": 2, "owner_id": "2"},
+        {"roster_id": 3, "owner_id": "3"},
+        {"roster_id": 4, "owner_id": "4"},
+        {"roster_id": 5, "owner_id": "5"},
+        {"roster_id": "6", "owner_id": "1"},
+        {"roster_id": 7, "owner_id": None},
+        "not a roster",
+    ]
+    assert team_names_of(users, rosters) == {1: "Aces", 4: "y" * MAX_NAME}
+    assert team_names_of({"not": "a list"}, rosters) == {}
+
+
+def test_the_service_names_the_teams() -> None:
+    client = FakeClient()
+    client.responses[f"/league/{LEAGUE}/users"] = [
+        {"user_id": "2", "metadata": {"team_name": "Two"}}
+    ]
+    report, _ = _run(_service(client).report(LEAGUE, None))
+    assert report.team_names == {2: "Two"}

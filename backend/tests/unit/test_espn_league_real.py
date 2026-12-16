@@ -311,6 +311,11 @@ def test_the_real_league_gets_playoff_odds_by_week(api: TestClient) -> None:
     assert odds["weeks"] == list(range(1, WEEKS + 1))
     assert odds["inSeason"] is False  # all 14 regular weeks are played in the capture
     assert odds["mine"] == 1
+    # Every team carries the name the history sends, as every other tab shows it (the
+    # tab showed "Team N" for the real league's named teams before; the fixture's names
+    # are scrubbed to "Team N", so they are the same strings as the card's).
+    assert odds["teamNames"] == {str(t): f"Team {t}" for t in range(1, TEAMS + 1)}
+    assert odds["teamNames"] == _post_both(api)[1]["teamNames"]
     assert sorted(t["team"] for t in odds["teams"]) == list(range(1, TEAMS + 1))
     for i in range(WEEKS):
         playoffs = [t["playoffs"][i] for t in odds["teams"]]

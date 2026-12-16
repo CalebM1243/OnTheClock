@@ -95,6 +95,21 @@ def test_a_history_with_games_makes_odds_by_finished_week() -> None:
     assert sum(t.playoffs[-1] for t in report.teams) == pytest.approx(2, abs=0.01)
 
 
+def test_the_odds_carry_the_names_of_the_teams_in_them() -> None:
+    teams = [
+        SimpleNamespace(id=1, name=" Aces "),
+        SimpleNamespace(id=2, name="  "),
+        SimpleNamespace(id=3, name="x" * 99),
+        SimpleNamespace(id=42, name="Not in the league"),
+    ]
+    report = espn_report(_snapshot(teams=teams), NOW)
+    assert report is not None
+    assert report.team_names == {1: "Aces", 3: "x" * 60}  # blank and unknown teams left out
+    unnamed = espn_report(_snapshot(), NOW)  # a history without a team list
+    assert unnamed is not None
+    assert unnamed.team_names == {}
+
+
 def test_a_history_without_games_or_a_season_makes_none() -> None:
     assert espn_report(_snapshot(games=[]), NOW) is None
     assert espn_report(SimpleNamespace(weeks=[]), NOW) is None
@@ -132,5 +147,6 @@ def test_the_espn_route_returns_the_kept_odds() -> None:
         body = api.get(route, params={"team": 3}).json()
         assert body["weeks"] == [1, 2, 3]
         assert body["mine"] == 3
+        assert body["teamNames"] == {}
         assert api.get(route, params={"team": 99}).json()["mine"] is None
         assert api.get(route, params={"team": -1}).status_code == 422
