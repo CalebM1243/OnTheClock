@@ -194,3 +194,59 @@ describe("Recap copy failures", () => {
     await waitFor(() => expect(screen.getByText(/Couldn't copy/)).toBeTruthy());
   });
 });
+
+describe("recap boundaries", () => {
+  const tradeCard = (a: number, b: number): TransactionCard => ({
+    weeksGraded: 1,
+    readAt: null,
+    teamNames: {},
+    teams: [],
+    moves: [trade(1, 1, a, b)],
+  });
+
+  it("gives no best or worst trade for a zero gain side", () => {
+    expect(buildAwards({ transactions: tradeCard(0, 0) })).toEqual([]);
+    expect(buildAwards({ transactions: tradeCard(0.1, -0.1) }).map((a) => a.id)).toEqual([
+      "best-trade",
+      "worst-trade",
+    ]);
+  });
+
+  it("needs positive bench points and words the wins cost", () => {
+    const bench = (pointsLeft: number, winsCost: number) =>
+      buildAwards({ bench: [{ team: "A", pointsLeft, winsCost }] });
+    expect(bench(0, 0)).toEqual([]);
+    expect(bench(0.1, 0)[0]?.detail).toBe("");
+    expect(bench(5, 1)[0]?.detail).toBe("Cost 1 win.");
+    expect(bench(5, 2)[0]?.detail).toBe("Cost 2 wins.");
+  });
+
+  it("keeps the first team on a tie", () => {
+    const awards = buildAwards({
+      bench: [
+        { team: "First", pointsLeft: 10, winsCost: 0 },
+        { team: "Second", pointsLeft: 10, winsCost: 0 },
+      ],
+    });
+    expect(awards[0]?.winner).toBe("First");
+  });
+
+  it("writes zero without a plus and no trailing space for an empty detail", () => {
+    const awards = buildAwards({
+      transactions: {
+        weeksGraded: 1,
+        readAt: null,
+        teamNames: {},
+        teams: [{ team: 1, trades: 0, waivers: 0, total: 0, moves: 3 }],
+        moves: [],
+      },
+      bench: [{ team: "A", pointsLeft: 0.04, winsCost: 0 }],
+    });
+    const text = recapText(awards);
+    expect(text).toContain("Most points left on the bench: A (0.0 pts)\n".slice(0, -1));
+    expect(text.endsWith("A (0.0 pts)")).toBe(true);
+    expect(text).toContain("Most active manager: Team 1 (3 moves) Never met");
+    const zero = buildAwards({ transactions: tradeCard(0.04, -0.04) });
+    expect(zero[0]?.stat).toBe("+0.0 pts");
+  });
+});
