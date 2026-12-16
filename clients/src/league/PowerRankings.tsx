@@ -8,7 +8,9 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { PowerRankings as Power, PowerTeamOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
+import { NoLeague, useChosenLeague } from "./Moves";
 import { loadPower, type LoadedPower } from "./power-load";
+import type { LeagueTab, TabProps } from "./types";
 
 export interface PowerRankingsProps {
   readonly serverUrl: string;
@@ -166,6 +168,24 @@ export function RankLine(props: {
   );
 }
 
+/** The tab: the league chosen on the Waivers tab (Sleeper) or the ESPN one the
+ * extension last sent. */
+function PowerPanel(props: TabProps): JSX.Element {
+  const leagueId = useChosenLeague(props);
+  if (leagueId === undefined || leagueId === null) {
+    return <NoLeague leagueId={leagueId} platform={props.platform} />;
+  }
+  return (
+    <PowerRankings
+      serverUrl={props.serverUrl}
+      fetch={props.fetch}
+      token={props.token}
+      platform={props.platform}
+      leagueId={leagueId}
+    />
+  );
+}
+
 export const POWER_CSS = `
 .otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; }
@@ -184,3 +204,10 @@ export const POWER_CSS = `
   .otl-power-line { grid-column: 3; }
 }
 `;
+
+export const powerTab: LeagueTab = {
+  id: "power",
+  label: "Power rankings",
+  panel: (props) => <PowerPanel {...props} />,
+  css: POWER_CSS,
+};
