@@ -756,3 +756,83 @@ def test_a_settle_that_cannot_write_is_a_warning_and_the_next_reserve_stops(
     assert budget.spent_today == Decimal("0.01")
     with pytest.raises(SpendFileError):
         budget.reserve("d1", MOST, "news")
+
+
+# ------------------------------------------- the service's guards, pinned (review L1)
+
+
+async def test_close_leaves_every_check_cancelled() -> None:
+    service = checks(Model(delay=30.0))
+    service.observe("d1", advice(option(1, 0.9), option(2, 0.8)))
+    await asyncio.sleep(0)
+    out = set(service._tasks)
+    assert len(out) == 2
+    await service.close()
+    assert all(task.cancelled() for task in out)
+    assert service.out == 0
+
+
+async def test_a_check_costing_exactly_its_reservation_does_not_stop_the_checks() -> None:
+    async def all_of_it(request: ModelRequest) -> ModelReply:
+        return ModelReply(text=reply_text(), usage=request.limits, sources=(LINK,))
+
+    service = checks(Model(all_of_it))
+    service.observe("d1", advice(option(1, 0.9)))
+    await settle(service)
+    assert service._budget is not None
+    assert service._budget.spent_today == MOST
+    assert service.on
+
+
+async def test_the_oldest_draft_s_news_is_forgotten_first() -> None:
+    settings = replace(SETTINGS, max_drafts=2, concurrency=10)
+    service = checks(Model(), settings)
+    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d2", advice(option(2, 0.9)))
+    await settle(service)
+    assert service.flags("d1").version == service.flags("d2").version == 1
+    service.observe("d1", advice(option(3, 0.9)))  # d1 is now the newest
+    service.observe("d3", advice(option(4, 0.9)))  # d2, the oldest, goes
+    await settle(service)
+    assert service.flags("d2") is NO_DRAFT_NEWS
+    assert service.flags("d1").version == 2
+    assert service.flags("d3").version == 1
+
+
+async def test_an_unknown_cost_is_logged_as_the_whole_reservation(tmp_path: Path) -> None:
+    log_file = tmp_path / "findings.jsonl"
+    service = checks(Model(delay=5.0), replace(SETTINGS, timeout_seconds=0.05), log_file=log_file)
+    service.observe("d1", advice(option(1, 0.9)))
+    await settle(service)
+    (line,) = [json.loads(one) for one in log_file.read_text().splitlines()]
+    assert (line["outcome"], line["cost"], line["costKnown"]) == ("timed out", str(MOST), False)
+    assert line["finding"] is None
+
+
+async def test_a_findings_log_right_at_its_limit_is_not_moved(tmp_path: Path) -> None:
+    log_file = tmp_path / "findings.jsonl"
+    log_file.write_text("x" * news_module.MAX_LOG_BYTES, encoding="utf-8")
+    service = checks(Model(), log_file=log_file)
+    service.observe("d1", advice(option(1, 0.9)))
+    await settle(service)
+    assert not (tmp_path / "findings.jsonl.1").exists()
+
+
+async def test_stopping_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    async def greedy(request: ModelRequest) -> ModelReply:
+        return ModelReply(text=reply_text(), usage=Usage(500_000, 500, 2), sources=(LINK,))
+
+    service = checks(Model(greedy))
+    service.observe("d1", advice(option(1, 0.9)))
+    await settle(service)
+    assert "live news: stopped (a check" in caplog.text
+
+
+@pytest.mark.parametrize(("days", "on"), [(45, True), (46, False)])
+def test_the_price_list_may_be_45_days_old_and_no_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, days: int, on: bool
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test-not-a-key")
+    settings = Settings(environment="test", live_news=True, live_news_dir=tmp_path)
+    today = LIST_PRICES.as_of + timedelta(days=days)
+    assert (checks_from_settings(settings, today=today) is not None) is on

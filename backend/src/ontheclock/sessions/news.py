@@ -146,8 +146,7 @@ class NewsChecks:
             self.settings.concurrency - len(self._tasks),
             self._budget.checks_left(key),
         )
-        if room <= 0:
-            return 0
+        # No room (count 0) gives no targets.
         targets = pick_targets(
             advice.advice.options,
             skip=draft.asked,
