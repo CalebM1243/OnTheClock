@@ -289,6 +289,48 @@ class SleeperClient:
             off_loop=True,
         )
 
+    async def get_raw_week_stats(
+        self,
+        season: str,
+        week: int,
+        positions: Sequence[str] = SEASON_POSITIONS,
+        *,
+        fresh: bool = False,
+    ) -> Any:
+        """Every player's real stats for one regular-season week, unparsed: the same row
+        shape as the season stats (``category`` ``stat``, ``week`` set), with a row for
+        each player who played. Used for the in-season form estimate
+        (:mod:`ontheclock.waivers.live_form`). ``fresh`` skips Sleeper's edge cache, for
+        a week whose stat corrections may still come."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/stats/nfl/{season}/{week}?season_type=regular&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+            fresh=fresh,
+        )
+
+    async def get_week_stats(
+        self,
+        season: str,
+        week: int,
+        positions: Sequence[str] = SEASON_POSITIONS,
+        *,
+        fresh: bool = False,
+    ) -> list[SleeperStatRow]:
+        """One regular-season week's real stats, parsed and checked like
+        :meth:`get_season_projections`."""
+        raw = await self.get_raw_week_stats(season, week, positions, fresh=fresh)
+        return await _stat_rows(raw)
+
     async def get_raw_week_projections(
         self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
     ) -> Any:

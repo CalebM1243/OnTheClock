@@ -180,6 +180,12 @@ class Knowledge:
     def _form_chance(self, player_id: str, week: int, now: int) -> float:
         """The :data:`Estimate.FORM` chance he plays ``week`` (his team plays it), from
         his team's games before ``now``."""
+        streak, share = self.history(player_id, now)
+        return chance_to_play(streak, share, week - now)
+
+    def history(self, player_id: str, now: int) -> tuple[int | None, float]:
+        """His team's games before ``now``: how many of the latest he missed in a row
+        (``None`` when no team game is seen yet) and the share of them he played."""
         key = (player_id, now)
         if (history := self._history.get(key)) is None:
             team_games = [w for w in range(1, now) if self.stats.has_game(player_id, w)]
@@ -194,7 +200,7 @@ class Knowledge:
                     streak += 1
                 history = (streak, len(played) / len(team_games))
             self._history[key] = history
-        return chance_to_play(history[0], history[1], week - now)
+        return history
 
     def _snap_trend(self, player_id: str, week: int) -> float:
         """A running back's snap share in his last game before ``week`` less his

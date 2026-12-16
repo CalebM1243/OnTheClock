@@ -272,6 +272,37 @@ was tuned on the old estimate and is worth re-tuning on the tune part. Trade rep
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
 
+### The form estimate on a live league (issue #353, not switched on yet)
+
+The live page still reads Sleeper's weekly projections (`LiveKnowledge`). The form
+estimate above can now be built live, in `waivers/live_form.py`, so the live numbers
+can be made the way they were tested:
+
+- **Weeks played**: `SleeperClient.get_week_stats` reads
+  `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular` (the rows the weekly
+  stats files hold). `WeeklyStatsStore` keeps each week: weeks before the latest are
+  final and read once (about 17 reads a season); the latest is read again every 6
+  hours, past Sleeper's edge cache, for stat corrections. One season is kept.
+- **Prior**: the season projection Sleeper gives now, standing in for a preseason copy,
+  which the server doesn't have for 2026 (captures began 12-14). It already knows part
+  of the season; the measurement must judge it.
+- **`LiveForm`** is an `Outlook` (the same three calls as `LiveKnowledge`, so trades and
+  the waiver helper can swap it in). This week: Sleeper's injury tag is a hard override
+  (Out, IR, PUP, suspended, not active: 0; doubtful 0.25, questionable 0.75); without a
+  tag the fitted chance from the player's run of games decides; a team with no player
+  projected to score this week is on a bye. `sleeper_weight` blends Sleeper's weekly
+  projection in (0 = form only, 1 = `LiveKnowledge`'s number). Later weeks: the fitted
+  chance, with an out tag counted as a missed game.
+- **Backtests**: `live_form(week=..., weekly=..., season=..., players=..., this_week=...)`
+  is pure and reads only weeks before `week`, so it rebuilds the same outlook for a past
+  week from crawl stats plus the captured weekly projections.
+
+With no tags and weight 0 it gives exactly the backtest's form numbers (checked on
+2026 weeks 5-13: same per-game error, 5.485 PPR points, top 200 scorers a week). Build
+cost: under 0.3 s for 12 weeks of stats. Before any feature switches over, issue #353
+piece 4 scores `LiveKnowledge`, `LiveForm` and blends on the late 2026 weeks the server
+captured (weeks 15+, results after 12-22).
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
