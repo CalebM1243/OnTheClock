@@ -143,3 +143,18 @@ def test_unusable_espn_histories_are_refused(change: dict[str, Any]) -> None:
     with _api() as api:
         response = api.post("/api/v1/espn/leagues/555/transactions", json=_history() | change)
         assert response.status_code == 422
+
+
+def test_too_many_moves_are_refused_and_grading_runs_one_at_a_time() -> None:
+    from ontheclock.transactions.espn import MAX_MOVES
+
+    move = _history()["moves"][0]
+    with _api() as api:
+        too_many = _history() | {"moves": [move] * (MAX_MOVES + 1)}
+        assert api.post("/api/v1/espn/leagues/555/transactions", json=too_many).status_code == 422
+        ok = _history() | {"moves": [move] * MAX_MOVES}
+        assert api.post("/api/v1/espn/leagues/555/transactions", json=ok).status_code == 200
+        from ontheclock.api.transactions import grading_slot
+
+        slot = grading_slot(api.app)  # type: ignore[arg-type]
+        assert slot._value == 1  # released after each grading

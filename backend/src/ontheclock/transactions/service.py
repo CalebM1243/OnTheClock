@@ -44,13 +44,12 @@ class TransactionService:
         self._client = client
         self._monotonic = monotonic
         self._kept: dict[str, _Kept] = {}
-        self._locks: dict[str, asyncio.Lock] = {}
+        self._lock = asyncio.Lock()
         self._names: tuple[Mapping[str, str], Mapping[str, Position]] | None = None
         self._names_season = ""
 
     async def report(self, league_id: str) -> Card:
-        lock = self._locks.setdefault(league_id, asyncio.Lock())
-        async with lock:
+        async with self._lock:  # one league read and graded at a time
             kept = self._kept.get(league_id)
             if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
                 return kept.card

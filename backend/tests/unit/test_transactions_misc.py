@@ -1,0 +1,161 @@
+"""Report formatting, the ESPN card store, and the Sleeper service's cache."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.transactions import store as store_module
+from ontheclock.transactions.grade import (
+    Move,
+    MoveGrade,
+    MoveKind,
+    Report,
+    Side,
+    SideGrade,
+    TeamTotal,
+)
+from ontheclock.transactions.report import MAX_NAMES_PER_SIDE, Card, card_of
+from ontheclock.transactions.service import (
+    MAX_KEPT,
+    TransactionService,
+    TransactionsNotReadyError,
+)
+from ontheclock.transactions.store import MAX_CALLERS, MAX_LEAGUES_PER_CALLER, CardStore
+
+
+def _grade(kind: MoveKind, swing: float, week: int, gets: set[str], gain: float) -> MoveGrade:
+    move = Move(kind, week, (Side(1, frozenset(gets), frozenset()),))
+    return MoveGrade(move, (SideGrade(1, gain, 3, week),), None, swing)
+
+
+def test_card_rounds_names_unknown_players_and_orders_by_biggest_swing() -> None:
+    many = {f"p{i}" for i in range(MAX_NAMES_PER_SIDE + 5)}
+    report = Report(
+        (
+            _grade(MoveKind.WAIVER, 2.0, 2, {"a"}, 2.04),
+            _grade(MoveKind.FREE_AGENT, -9.0, 5, many, -9.06),
+            _grade(MoveKind.WAIVER, 5.0, 1, {"zzz"}, 5.0),
+        ),
+        (TeamTotal(1),),
+    )
+    card = card_of(report, {"a": "Ann A"}, 4)
+    assert [m.swing for m in card.moves] == [-9.0, 5.0, 2.0]  # by size, not sign
+    assert card.moves[2].sides[0].gets == ("Ann A",)
+    assert card.moves[1].sides[0].gets == ("Unknown player",)
+    assert len(card.moves[0].sides[0].gets) == MAX_NAMES_PER_SIDE
+    assert card.moves[0].sides[0].gain == -9.1
+    assert card.weeks_graded == 4
+
+
+def test_card_orders_equal_swings_by_week() -> None:
+    report = Report(
+        (_grade(MoveKind.WAIVER, 3.0, 9, set(), 3.0), _grade(MoveKind.WAIVER, 3.0, 2, set(), 3.0))
+    )
+    assert [m.week for m in card_of(report, {}, 1).moves] == [2, 9]
+
+
+def _card() -> Card:
+    return Card((), (), 1)
+
+
+NOW = datetime(2026, 12, 16, tzinfo=UTC)
+
+
+def test_store_keeps_per_caller_and_forgets() -> None:
+    store = CardStore()
+    store.put("a", "1", 2026, _card(), NOW)
+    assert store.get("a", "1") is not None
+    assert store.get("b", "1") is None
+    assert store.count("a") == 1
+    assert store.forget("a") == 1
+    assert store.get("a", "1") is None
+    assert store.forget("a") == 0
+
+
+def test_store_caps_leagues_and_callers() -> None:
+    store = CardStore()
+    for i in range(MAX_LEAGUES_PER_CALLER + 3):
+        store.put("a", str(i), 2026, _card(), NOW)
+    assert store.count("a") == MAX_LEAGUES_PER_CALLER
+    assert store.get("a", "0") is None
+    assert store.get("a", str(MAX_LEAGUES_PER_CALLER + 2)) is not None
+    for i in range(MAX_CALLERS + 2):
+        store.put(f"c{i}", "1", 2026, _card(), NOW)
+    assert store.count("c0") == 0
+    assert store.count(f"c{MAX_CALLERS + 1}") == 1
+
+
+def test_store_expires_old_cards() -> None:
+    clock = [0.0]
+    store = CardStore(monotonic=lambda: clock[0])
+    store.put("a", "1", 2026, _card(), NOW)
+    clock[0] = store_module.KEEP_SECONDS - 1
+    assert store.get("a", "1") is not None
+    clock[0] = store_module.KEEP_SECONDS
+    assert store.get("a", "1") is None
+    assert store.count("a") == 0
+
+
+class _Client:
+    """Just enough of a Sleeper client; ``league`` answers /league/<id>."""
+
+    def __init__(self, league: object, week: int = 1) -> None:
+        self.league = league
+        self.calls = 0
+        self.week = week
+
+    async def get_raw(self, path: str) -> object:
+        self.calls += 1
+        if path.endswith("/rosters"):
+            return {"not": "a list"}
+        return self.league
+
+    async def get_raw_nfl_state(self) -> object:
+        return {"season": "2026", "season_type": "regular", "week": self.week}
+
+
+def _service(client: _Client, clock: list[float] | None = None) -> TransactionService:
+    now = clock if clock is not None else [0.0]
+    return TransactionService(client, monotonic=lambda: now[0])  # type: ignore[arg-type]
+
+
+def test_service_refuses_bad_season_and_bad_rosters() -> None:
+    bad = _service(_Client({"season": "abc"}))
+    with pytest.raises(UnexpectedPayloadError):
+        asyncio.run(bad.report("1"))
+    rosters = _service(_Client({"season": "2026"}))
+    with pytest.raises(UnexpectedPayloadError):
+        asyncio.run(rosters.report("1"))
+
+
+def test_service_keeps_a_card_for_a_while_and_bounds_what_it_keeps() -> None:
+    clock = [0.0]
+    service = _service(_Client({"season": "2026"}), clock)
+
+    async def fake_read(league_id: str) -> Card:
+        fake_read.reads += 1  # type: ignore[attr-defined]
+        return _card()
+
+    fake_read.reads = 0  # type: ignore[attr-defined]
+    service._read = fake_read  # type: ignore[method-assign]
+
+    async def run() -> None:
+        await service.report("1")
+        await service.report("1")
+        assert fake_read.reads == 1  # type: ignore[attr-defined]
+        clock[0] = 10_000.0
+        await service.report("1")
+        assert fake_read.reads == 2  # type: ignore[attr-defined]
+        for i in range(MAX_KEPT + 5):
+            await service.report(f"x{i}")
+        assert len(service._kept) <= MAX_KEPT
+
+    asyncio.run(run())
+
+
+def test_not_ready_error_is_a_value_error() -> None:
+    assert issubclass(TransactionsNotReadyError, ValueError)

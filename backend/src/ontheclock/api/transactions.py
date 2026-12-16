@@ -107,6 +107,14 @@ def get_service(request: Request) -> TransactionService:
     return service
 
 
+def grading_slot(app: FastAPI) -> asyncio.Semaphore:
+    slot: asyncio.Semaphore | None = getattr(app.state, "grading_slot", None)
+    if slot is None:
+        slot = asyncio.Semaphore(1)
+        app.state.grading_slot = slot
+    return slot
+
+
 def get_card_store_of(app: FastAPI) -> CardStore:
     store: CardStore | None = getattr(app.state, "espn_transactions", None)
     if store is None:
@@ -153,7 +161,8 @@ async def espn_transactions_from_history(
         raise HTTPException(status_code=422, detail="unusable league history") from exc
     if not data.rosters:
         raise HTTPException(status_code=409, detail="no week has been played yet")
-    report = await asyncio.to_thread(grade_season, data, moves)
+    async with grading_slot(request.app):  # one history graded at a time
+        report = await asyncio.to_thread(grade_season, data, moves)
     card = card_of(report, names, len(data.rosters))
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))

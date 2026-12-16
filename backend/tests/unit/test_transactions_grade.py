@@ -140,3 +140,116 @@ def test_even_trade_has_no_winner_and_report_totals() -> None:
     report = grade_season(data(rosters, pts), [move, pickup])
     assert report.teams[0].team in (1, 2)
     assert sum(t.moves for t in report.teams) == 3
+
+
+def _flat(rosters: dict[int, dict[int, set[str]]], pts: dict[str, float]) -> SeasonData:
+    return data(rosters, {w: dict(pts) for w in rosters})
+
+
+def test_a_side_that_only_gives_is_dated_by_the_players_leaving() -> None:
+    rosters = {1: {1: {"star", "other"}}, 2: {1: {"other"}}, 3: {1: {"other"}}}
+    move = Move(MoveKind.WAIVER, 2, (Side(1, frozenset(), frozenset({"star"})),))
+    side = grade_move(_flat(rosters, {"star": 15.0, "other": 9.0}), move).sides[0]
+    # He left for weeks 2 and 3: 9 + replacement 4 against 15 + 9 -> -11 a week.
+    assert (side.first_week, side.weeks, side.gain) == (2, 2, -22.0)
+
+
+def test_a_move_filed_a_week_after_it_took_effect_is_still_found() -> None:
+    rosters = {
+        1: {1: {"mid", "other"}},
+        2: {1: {"star", "other"}},
+        3: {1: {"star", "other"}},
+    }
+    pts = {"star": 15.0, "mid": 6.0, "other": 9.0}
+    move = Move(MoveKind.WAIVER, 3, (Side(1, frozenset({"star"}), frozenset({"mid"})),))
+    side = grade_move(_flat(rosters, pts), move).sides[0]
+    assert side.first_week == 2
+
+
+def test_an_earlier_holding_before_the_filing_week_is_not_the_move() -> None:
+    # He was already here in week 1 and again in week 3: only a change after the
+    # week before the filing counts, so a move filed in week 3 finds week 3.
+    rosters = {
+        1: {1: {"star", "other"}},
+        2: {1: {"mid", "other"}},
+        3: {1: {"mid", "star"}},
+    }
+    pts = {"star": 15.0, "mid": 6.0, "other": 9.0}
+    move = Move(MoveKind.FREE_AGENT, 4, (Side(1, frozenset({"star"}), frozenset()),))
+    assert grade_move(_flat(rosters, pts), move).sides[0].first_week == 3
+
+
+def _trade_with_gains(a: float, b: float) -> SeasonData:
+    # Team 1's gain is a, team 2's is b (one week, one slot): 1 gets x for y.
+    return SeasonData(
+        (RosterSlot.RB,),
+        {"x": Position.RB, "y": Position.RB},
+        {
+            1: {1: frozenset({"x"}), 2: frozenset({"y"})},
+            2: {1: frozenset({"x"}), 2: frozenset({"y"})},
+        },
+        {1: {"x": 0.0, "y": 0.0}, 2: {"x": 10.0 + a, "y": 10.0 - b}},
+        {1: {}, 2: {}},
+    )
+
+
+def _xy_trade() -> Move:
+    return Move(
+        MoveKind.TRADE,
+        1,
+        (Side(1, frozenset({"x"}), frozenset({"y"})), Side(2, frozenset({"y"}), frozenset({"x"}))),
+    )
+
+
+def test_trade_winner_boundaries() -> None:
+    # Team 1 starts x (10 + a) instead of y (10 - b); team 2 starts y instead of x.
+    big = grade_move(_trade_with_gains(0.5, 0.5), _xy_trade())
+    assert (big.winner, big.swing) == (1, 2.0)
+    even = grade_move(_trade_with_gains(0.25, 0.25), _xy_trade())
+    assert even.swing == 1.0
+    assert even.winner == 1  # a swing of exactly 1.0 is not "below" the even line
+    below = grade_move(_trade_with_gains(0.2, 0.2), _xy_trade())
+    assert below.winner is None
+
+
+def test_the_second_team_can_win_a_trade() -> None:
+    d = SeasonData(
+        (RosterSlot.RB,),
+        {"x": Position.RB, "y": Position.RB},
+        {
+            1: {1: frozenset({"x"}), 2: frozenset({"y"})},
+            2: {1: frozenset({"y"}), 2: frozenset({"x"})},
+        },
+        {1: {}, 2: {"x": 20.0, "y": 5.0}},
+        {1: {}, 2: {}},
+    )
+    swapped = Move(
+        MoveKind.TRADE,
+        1,
+        (Side(1, frozenset({"y"}), frozenset({"x"})), Side(2, frozenset({"x"}), frozenset({"y"}))),
+    )
+    grade = grade_move(d, swapped)
+    assert grade.winner == 2
+    assert grade.swing == 30.0
+
+
+def test_totals_keep_trades_and_waivers_apart() -> None:
+    d = three_for_one()
+    pickup = Move(MoveKind.WAIVER, 1, (Side(1, frozenset({"star"}), frozenset({"bad1"})),))
+    report = grade_season(d, [trade(1), pickup])
+    totals = {t.team: t for t in report.teams}
+    assert totals[1].trades == 28.0
+    assert totals[2].trades == -28.0
+    assert totals[2].waivers == 0.0
+    assert totals[1].moves == 2
+    assert totals[1].total == totals[1].trades + totals[1].waivers
+    assert report.teams[0].team == 1  # best total first
+
+
+def test_a_flex_seat_gets_its_own_replacement_player() -> None:
+    from ontheclock.transactions.grade import _lineup_points
+
+    seats = (RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
+    d = SeasonData(seats, {}, {1: {}}, {1: {}}, {1: {Position.RB: 4.0}})
+    # The RB seat and the FLEX seat can both take a replacement RB; the WR seat can't.
+    assert _lineup_points(d, 1, frozenset()) == 8.0

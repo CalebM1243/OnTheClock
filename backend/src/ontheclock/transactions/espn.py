@@ -24,7 +24,9 @@ from ontheclock.waivers.replay import lineup_seats
 MAX_TEAMS = 32
 MAX_WEEKS = 22
 MAX_ROSTER = 60
-MAX_MOVES = 3000
+MAX_MOVES = 800
+"""A real season has a few hundred moves in a big league (the cap keeps one request's
+grading time bounded)."""
 MAX_PLAYERS = 4000
 MAX_MOVE_PLAYERS = 30
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]

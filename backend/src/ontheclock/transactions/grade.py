@@ -111,7 +111,8 @@ class Report:
 
 
 def grade_season(data: SeasonData, moves: Sequence[Move]) -> Report:
-    grades = tuple(grade_move(data, move) for move in moves)
+    real: dict[tuple[int, int], float] = {}  # each team's real lineup, worked out once
+    grades = tuple(grade_move(data, move, real) for move in moves)
     totals: dict[int, TeamTotal] = {}
     for grade in grades:
         for side in grade.sides:
@@ -124,8 +125,11 @@ def grade_season(data: SeasonData, moves: Sequence[Move]) -> Report:
     return Report(grades, tuple(sorted(totals.values(), key=lambda t: (-t.total, t.team))))
 
 
-def grade_move(data: SeasonData, move: Move) -> MoveGrade:
-    sides = tuple(_grade_side(data, move, side) for side in move.sides)
+def grade_move(
+    data: SeasonData, move: Move, real: dict[tuple[int, int], float] | None = None
+) -> MoveGrade:
+    real = {} if real is None else real
+    sides = tuple(_grade_side(data, move, side, real) for side in move.sides)
     if move.kind is MoveKind.TRADE and len(sides) == 2:
         a, b = sides
         swing = abs(a.gain - b.gain)
@@ -134,7 +138,9 @@ def grade_move(data: SeasonData, move: Move) -> MoveGrade:
     return MoveGrade(move, sides, None, sum(s.gain for s in sides))
 
 
-def _grade_side(data: SeasonData, move: Move, side: Side) -> SideGrade:
+def _grade_side(
+    data: SeasonData, move: Move, side: Side, real_cache: dict[tuple[int, int], float]
+) -> SideGrade:
     first = _effective_week(data, move, side)
     if first is None:
         return SideGrade(side.team, 0.0, 0, None)
@@ -143,7 +149,10 @@ def _grade_side(data: SeasonData, move: Move, side: Side) -> SideGrade:
         roster = data.rosters[week].get(side.team)
         if week < first or roster is None:
             continue
-        real = _lineup_points(data, week, roster)
+        key = (week, side.team)
+        if key not in real_cache:
+            real_cache[key] = _lineup_points(data, week, roster)
+        real = real_cache[key]
         without = _lineup_points(data, week, (roster - side.gets) | side.gives)
         gain += real - without
         weeks += 1
