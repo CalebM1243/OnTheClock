@@ -4086,6 +4086,13 @@
       ],
       "title": "Readat"
      },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/CardTeamOut"
@@ -4508,6 +4515,20 @@
        "type": "number"
       },
       "title": "Effects",
+      "type": "array"
+     },
+     "extraEffects": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Extraeffects",
+      "type": "array"
+     },
+     "extraTrades": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Extratrades",
       "type": "array"
      },
      "team": {

@@ -5,7 +5,15 @@ import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import { Luck, LuckBars, LuckLines, luckSentence, record, signed } from "../src/league/Luck";
+import {
+  Luck,
+  LuckBars,
+  LuckLines,
+  luckSentence,
+  record,
+  shortName,
+  signed,
+} from "../src/league/Luck";
 
 afterEach(cleanup);
 
@@ -40,6 +48,7 @@ const CARD: TransactionCard = {
   moves: [],
   luck: LUCK,
   whatif: null,
+  teamNames: { "7": "Little Lambs" },
 };
 
 function serving(body: unknown, status = 200): LeagueFetch {
@@ -61,6 +70,8 @@ describe("schedule luck", () => {
     expect(signed(0)).toBe("0.0");
     expect(signed(-1.2)).toBe("-1.2");
     expect(record(5, 4, 0)).toBe("5-4");
+    expect(shortName("Little Lambs")).toBe("Little Lambs");
+    expect(shortName("The Extremely Long Team Name")).toBe("The Extremely L…");
     expect(record(5, 4, 1)).toBe("5-4-1");
     expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
     expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");
@@ -70,15 +81,15 @@ describe("schedule luck", () => {
   it("shows the luckiest and unluckiest teams, both charts and the table", async () => {
     render(<Luck {...props(serving(CARD))} />);
     await screen.findByText("Who the schedule helped and hurt");
-    expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Team 7");
+    expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Little Lambs");
     expect(screen.getByText("Unluckiest").parentElement?.textContent).toContain("Team 4");
     const bars = screen.getByRole("img", { name: /Luck in wins by team/ });
-    expect(bars.getAttribute("aria-label")).toContain("Team 7 +1.6");
+    expect(bars.getAttribute("aria-label")).toContain("Little Lambs +1.6");
     expect(bars.getAttribute("aria-label")).toContain("Team 4 -1.4");
     expect(screen.getByRole("img", { name: /Cumulative luck by week/ })).toBeTruthy();
     const rows = within(screen.getByRole("table")).getAllByRole("row");
     expect(rows).toHaveLength(4);
-    expect(rows[1]?.textContent).toContain("Team 7");
+    expect(rows[1]?.textContent).toContain("Little Lambs");
     expect(rows[1]?.textContent).toContain("+1.6");
     expect(rows[3]?.textContent).toContain("-1.4");
   });

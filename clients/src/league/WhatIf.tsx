@@ -8,6 +8,7 @@ import { useMemo, useState } from "preact/hooks";
 
 import type { WhatIfOut } from "../core/api.gen";
 import {
+  hasApproximate,
   record,
   standings,
   tradeImpact,
@@ -66,6 +67,10 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
         {plural(whatif.games.length, "game")} replayed. Trades are inferred from roster moves, and a
         team's lineup is its best one, so this estimates rather than reproduces what would have
         happened.
+        {hasApproximate(whatif)
+          ? " For a team with more than five trades, switching several off at once adds their " +
+            "effects one by one, so that combination is approximate."
+          : ""}
       </p>
     </section>
   );

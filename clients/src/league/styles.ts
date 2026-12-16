@@ -49,4 +49,5 @@ export const LEAGUE_CSS = `
 .otl-line-lucky { stroke: #ffb224; stroke-width: 3; }
 .otl-line-unlucky { stroke: #8ab8ff; stroke-width: 3; }
 .otl-lucktable td.num, .otl-lucktable th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.otl-lucktable td.num { white-space: nowrap; }
 `;

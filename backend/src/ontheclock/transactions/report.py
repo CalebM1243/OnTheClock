@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ontheclock.luck.compute import LuckTable
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, TeamTotal
@@ -36,6 +36,8 @@ class Card:
     """Biggest swing first."""
     teams: tuple[TeamTotal, ...]
     weeks_graded: int
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Real team names where the platform gave them; others show as "Team N"."""
     luck: LuckTable | None = None
     """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
     whatif: WhatIf | None = None
@@ -46,6 +48,7 @@ def card_of(
     report: Report,
     names: Mapping[str, str],
     weeks_graded: int,
+    team_names: Mapping[int, str] | None = None,
     whatif: WhatIf | None = None,
     *,
     luck: LuckTable | None = None,
@@ -56,7 +59,7 @@ def card_of(
             key=lambda m: (-abs(m.swing), m.week),
         )
     )
-    return Card(moves, report.teams, weeks_graded, luck, whatif)
+    return Card(moves, report.teams, weeks_graded, dict(team_names or {}), luck=luck, whatif=whatif)
 
 
 def _move(grade: MoveGrade, names: Mapping[str, str]) -> CardMove:

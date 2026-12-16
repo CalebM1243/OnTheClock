@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
+from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -26,7 +27,12 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
 from ontheclock.luck.compute import LuckTable, luck_of
-from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, espn_schedule
+from ontheclock.transactions.espn import (
+    EspnHistorySnapshot,
+    espn_input,
+    espn_schedule,
+    team_names,
+)
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -97,6 +103,10 @@ class WhatIfCellOut(DomainModel):
     week: int
     trades: list[int]
     effects: list[float]
+    extra_trades: list[int] = Field(default_factory=list)
+    """With more than five trades in play: the rest, each added on its own."""
+    extra_effects: list[float] = Field(default_factory=list)
+    """Points added for each extra trade switched off (same order as ``extra_trades``)."""
 
 
 class WhatIfOut(DomainModel):
@@ -131,7 +141,8 @@ class WhatIfOut(DomainModel):
             ],
             cells=[
                 WhatIfCellOut(team=c.team, week=c.week, trades=list(c.trades),
-                              effects=list(c.effects))
+                              effects=list(c.effects), extra_trades=list(c.extra_trades),
+                              extra_effects=list(c.extra_effects))
                 for c in w.cells
             ],
             regular_weeks=w.regular_weeks,
@@ -185,6 +196,8 @@ class TransactionCard(DomainModel):
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
     luck: LuckOut | None = None
     """Schedule luck of the regular season; absent when the schedule is not known."""
@@ -215,6 +228,7 @@ class TransactionCard(DomainModel):
                 for t in card.teams
             ],
             weeks_graded=card.weeks_graded,
+            team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
@@ -304,7 +318,14 @@ async def espn_transactions_from_history(
         whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters), whatif, luck=luck_of(schedule))
+    card = card_of(
+        report,
+        names,
+        len(data.rosters),
+        team_names(snapshot),
+        whatif=whatif,
+        luck=luck_of(schedule),
+    )
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
