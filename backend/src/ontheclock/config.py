@@ -114,10 +114,14 @@ class Settings(BaseSettings):
     account of the ``ANTHROPIC_API_KEY`` variable (the SDK reads it; this program never
     does). Off by default; it stays off without ``live_news_dir`` or a key."""
     live_news_dir: Path | None = None
-    """Where the checks keep the day's and month's spend (``spend.json``: a restart must
-    not reset the caps) and the log of every finding (``findings.jsonl``)."""
+    """Where the checks keep the day's, the month's and each account's day spend
+    (``spend.json``: a restart must not reset the caps) and the log of every finding
+    (``findings.jsonl``)."""
     live_news_draft_cap: Decimal = Field(default=Decimal("0.25"), ge=0, le=5)
     """Dollars one draft's checks may cost at most."""
+    live_news_account_day_cap: Decimal = Field(default=Decimal("0.5"), ge=0, le=50)
+    """Dollars one account's checks (a client address's, signed out) may cost on one
+    day (UTC), over all its drafts. Between the draft cap and the day cap."""
     live_news_day_cap: Decimal = Field(default=Decimal("2"), ge=0, le=50)
     """Dollars all checks on one day (UTC) may cost at most."""
     live_news_month_cap: Decimal = Field(default=Decimal("20"), ge=0, le=500)

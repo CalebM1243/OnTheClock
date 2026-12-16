@@ -114,13 +114,15 @@ class NewsChecks:
         """Checks under way."""
         return len(self._tasks)
 
-    def observe(self, key: str, advice: DraftAdvice) -> int:
+    def observe(self, key: str, advice: DraftAdvice, who: str) -> int:
         """Start the checks this advice calls for (``key``: the draft, with its
-        platform). Returns how many were started. Never waits and never raises."""
+        platform; ``who``: the caller's key, an account or a client address, whose
+        day cap the checks count against). Returns how many were started. Never
+        waits and never raises."""
         if not self.on:
             return 0
         try:
-            return self._observe(key, advice)
+            return self._observe(key, advice, who)
         except Exception:  # a fault here must not reach the advice
             log.exception("live news: checks were not started")
             return 0
@@ -138,7 +140,7 @@ class NewsChecks:
 
     # ------------------------------------------------------------------ pieces
 
-    def _observe(self, key: str, advice: DraftAdvice) -> int:
+    def _observe(self, key: str, advice: DraftAdvice, who: str) -> int:
         assert self._budget is not None  # noqa: S101 - observe checked `on`
         draft = self._draft(key)
         room = min(
@@ -155,7 +157,7 @@ class NewsChecks:
         )
         started = 0
         for target in targets:
-            hold = self._reserve(key, target)
+            hold = self._reserve(key, target, who)
             if hold is None:
                 break
             draft.asked.add(target.player_id)
@@ -174,11 +176,11 @@ class NewsChecks:
             self._drafts.popitem(last=False)
         return draft
 
-    def _reserve(self, key: str, target: NewsTarget) -> Hold | None:
+    def _reserve(self, key: str, target: NewsTarget, who: str) -> Hold | None:
         assert self._budget is not None  # noqa: S101
         most = self.prices.ceiling(self.settings.model, self.settings.limits)
         try:
-            return self._budget.reserve(key, most, label_for(target))
+            return self._budget.reserve(key, most, label_for(target), who=who)
         except BudgetExceededError as exc:
             log.info("live news: no check (%s)", exc)
         except SpendFileError as exc:
@@ -303,6 +305,7 @@ def checks_from_settings(settings: Settings, today: date | None = None) -> NewsC
     try:
         live = LiveSettings(
             draft_cap=settings.live_news_draft_cap,
+            account_day_cap=settings.live_news_account_day_cap,
             day_cap=settings.live_news_day_cap,
             month_cap=settings.live_news_month_cap,
         )
@@ -321,8 +324,10 @@ def checks_from_settings(settings: Settings, today: date | None = None) -> NewsC
         ),
     )
     log.warning(
-        "live news is ON: checks cost money (caps %s a draft, %s a day, %s a month)",
+        "live news is ON: checks cost money (caps %s a draft, %s an account a day, "
+        "%s a day, %s a month)",
         dollars(live.draft_cap),
+        dollars(live.account_day_cap),
         dollars(live.day_cap),
         dollars(live.month_cap),
     )

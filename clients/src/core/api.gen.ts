@@ -821,6 +821,43 @@ export interface RecentPickOut {
   readonly team: string;
 }
 
+export interface RegretBlunderOut {
+  readonly benched: readonly string[];
+  readonly lostWin: boolean;
+  readonly regret: number;
+  readonly started: readonly string[];
+  readonly team: number;
+  readonly week: number;
+}
+
+/**
+ * Each team's real starting lineup against its best lineup in hindsight.
+ */
+export interface RegretOut {
+  readonly blunders: readonly RegretBlunderOut[];
+  readonly opponentsKnown: boolean;
+  readonly teams: readonly RegretTeamOut[];
+  readonly weeks: number;
+}
+
+export interface RegretTeamOut {
+  readonly actual: number;
+  readonly best: number;
+  readonly regret: number;
+  readonly team: number;
+  readonly weeks: readonly RegretWeekOut[];
+  readonly winsLost: number;
+}
+
+export interface RegretWeekOut {
+  readonly actual: number;
+  readonly best: number;
+  readonly lostWin: boolean;
+  readonly opponent: number | null;
+  readonly regret: number;
+  readonly week: number;
+}
+
 /**
  * What research is behind an advice, or why none is.
  */
@@ -1178,6 +1215,7 @@ export interface TransactionCard {
   readonly moves: readonly CardMoveOut[];
   readonly profiles: readonly ManagerProfileOut[];
   readonly readAt: string | null;
+  readonly regret: RegretOut | null;
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
