@@ -51,7 +51,8 @@ class Call:
     margin: float
     """Points the lineup loses without him (never below 0)."""
     instead: str | None
-    """Who would start in his place; ``None`` when nobody can (the seat goes empty)."""
+    """Who comes into the lineup if he sits (after a flex shuffle, not always into his
+    own seat); ``None`` when nobody can (the seat goes empty)."""
 
     @property
     def close(self) -> bool:

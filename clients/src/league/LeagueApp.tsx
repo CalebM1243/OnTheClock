@@ -46,7 +46,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "startsit" | "moves">("waivers");
+  const [view, setView] = useState<"waivers" | "startsit" | "moves" | "recap">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -85,6 +85,9 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
+        <button type="button" aria-pressed={view === "recap"} onClick={() => setView("recap")}>
+          Season recap
+        </button>
       </div>
       {view === "startsit" ? (
         <StartSitPanel
@@ -95,8 +98,8 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
           token={token}
           platform={platform}
         />
-      ) : view === "moves" ? (
-        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} />
+      ) : view !== "waivers" ? (
+        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} as={view} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
       ) : (
@@ -108,7 +111,9 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
 
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
  * the ESPN league the extension last sent. */
-function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.Element {
+function MovesPanel(
+  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "recap" },
+): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -143,6 +148,7 @@ function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.El
       platform={platform}
       leagueId={leagueId}
       onKey={props.onKey}
+      as={props.as}
     />
   );
 }

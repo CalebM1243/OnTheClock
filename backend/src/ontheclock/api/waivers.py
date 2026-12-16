@@ -81,7 +81,7 @@ class StartSitCall(DomainModel):
     margin: float
     """Points the lineup loses without him, projected."""
     instead: str | None
-    """Who would start in his place (a roster player's id); ``None``: nobody can."""
+    """Who comes into the lineup if he sits (a roster player's id); ``None``: nobody can."""
     close: bool
     """Whether the margin is within what one week's projection error can flip."""
 

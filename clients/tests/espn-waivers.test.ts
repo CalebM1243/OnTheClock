@@ -161,6 +161,22 @@ describe("ESPN league pages", () => {
     expect(accountId("")).toBeNull();
   });
 
+  it("counts superflex (OP) and FLEX slots as starters, never bench, IR or P/HC", () => {
+    const entries = [
+      entry(espnPlayer(1, 1, 20, 340), 7), // OP
+      entry(espnPlayer(2, 2, 14, 238), 23), // FLEX
+      entry(espnPlayer(3, 2, 9, 150), 20), // bench
+      entry(espnPlayer(4, 2, 0, 0), 21), // IR
+      entry(espnPlayer(5, 2, 1, 10), 18), // P: no seat
+      entry(espnPlayer(6, 2, 1, 10), 19), // HC: no seat
+      entry(espnPlayer(7, 2, 1, 10), 22), // unknown
+    ];
+    const league = { ...LEAGUE, teams: [{ ...LEAGUE.teams[0], roster: { entries } }] };
+    const made = waiverSnapshot(league, FREE_AGENTS, 3, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.teams[0]).toMatchObject({ reserve: [4], starters: [1, 2] });
+  });
+
   it("trims the league to the snapshot, with no names but players'", () => {
     const made = waiverSnapshot(LEAGUE, FREE_AGENTS, 3, 2026);
     if (!("snapshot" in made)) throw new Error(made.problem);

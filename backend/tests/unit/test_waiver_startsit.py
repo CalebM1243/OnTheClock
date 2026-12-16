@@ -258,3 +258,66 @@ def test_the_backtest_report_and_command(
     assert cli.main(args) == 0
     assert "startsit - real" in capsys.readouterr().out
     assert json.loads(out.read_text())["seats"]
+
+
+# ------------------------------------------------------------- boundaries (review)
+
+
+def test_a_change_worth_exactly_the_floor_is_confident() -> None:
+    worth = {"qa": 10.0 + CONFIDENT_GAIN, "qb": 10.0, "ra": 5.0, "wa": 5.0}
+    plan = start_sit((QB, RB, WR), list(worth), POS, worth, ["qb", "ra", "wa"])
+    assert plan.gain == pytest.approx(CONFIDENT_GAIN)
+    assert plan.confident
+    just_under = {**worth, "qa": 10.0 + CONFIDENT_GAIN - 0.01}
+    assert not start_sit((QB, RB, WR), list(worth), POS, just_under, ["qb", "ra", "wa"]).confident
+
+
+def test_a_margin_of_exactly_the_close_line_is_not_close() -> None:
+    worth = {"qa": 10.0 + CLOSE_POINTS, "qb": 10.0}
+    plan = start_sit((QB,), list(worth), POS, worth)
+    assert plan.calls[0].margin == pytest.approx(CLOSE_POINTS)
+    assert not plan.calls[0].close
+    nearer = {"qa": 10.0 + CLOSE_POINTS - 0.01, "qb": 10.0}
+    assert start_sit((QB,), list(nearer), POS, nearer).calls[0].close
+
+
+def test_an_illegal_set_lineup_scoring_more_gains_nothing() -> None:
+    # Two QBs set in one QB seat: they add up to more than any legal lineup.
+    worth = {"qa": 20.0, "qb": 15.0, "ra": 1.0}
+    plan = start_sit((QB, RB), list(worth), POS, worth, ["qa", "qb"])
+    assert plan.set_total == pytest.approx(35.0)
+    assert plan.total == pytest.approx(21.0)
+    assert plan.gain == 0.0
+    assert plan.start == ("ra",)
+    assert plan.sit == ("qb",)
+
+
+def test_a_repeated_id_in_the_set_lineup_counts_once() -> None:
+    plan = start_sit(SEATS, list(POS), POS, WORTH, ["qa", "qa", "ra", "wa", "rb"])
+    assert plan.set_lineup == ("qa", "ra", "wa", "rb")
+    assert plan.set_total == pytest.approx(55.0)
+    assert plan.start == ()
+
+
+def test_a_negative_projection_counts_as_nothing_and_is_never_advised_in() -> None:
+    worth = {"qa": 20.0, "dst": -2.0}
+    positions = {"qa": Position.QB, "dst": Position.DEF}
+    # Set: kept as is (no point telling anyone to empty a seat), totals count him as 0.
+    plan = start_sit((QB, RosterSlot.DEF), list(worth), positions, worth, ["qa", "dst"])
+    assert plan.starters == ("qa", "dst")
+    assert plan.set_total == pytest.approx(20.0)
+    assert plan.total == pytest.approx(20.0)
+    assert plan.start == plan.sit == ()
+    # Not set: the search never starts him.
+    assert start_sit((QB, RosterSlot.DEF), list(worth), positions, worth).starters == ("qa",)
+
+
+def test_margins_never_go_below_zero_when_a_near_tie_is_kept() -> None:
+    # The set flex (rc) is 0.02 behind rb: kept, so sitting another starter can let
+    # the search do better than the kept total; the margin is still at least 0.
+    worth = {**WORTH, "rc": 9.0 - 0.02, "ra": 9.0}
+    plan = start_sit(SEATS, list(POS), POS, worth, ["qa", "ra", "wa", "rc"])
+    assert plan.start == ()
+    calls = {c.player: c for c in plan.calls}
+    assert calls["rc"].margin == 0.0
+    assert all(c.margin >= 0.0 for c in plan.calls)
