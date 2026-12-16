@@ -13,11 +13,11 @@ import {
   NAME_ROOM,
   pickText,
   shortName,
-  textEms,
   recapDraft,
   signed,
   teamName,
 } from "../src/league/DraftVsReality";
+import { textEms } from "../src/league/bar-names";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 

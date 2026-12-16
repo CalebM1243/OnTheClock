@@ -15,6 +15,7 @@ import type {
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
+import { fitName } from "./bar-names";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -241,36 +242,10 @@ export function barLayout(
   };
 }
 
-/** Rough width of a character in ems for the page's sans-serif font, erring wide: a
- * name is cut by estimated width, not by count, so "WWWW..." fits as well as "iiii...". */
-export function charEms(c: string): number {
-  if ("WMmw@%".includes(c)) return 0.95;
-  if ("ijlI.,:;'|! ".includes(c)) return 0.34;
-  if ("frt()[]-".includes(c)) return 0.42;
-  if (c >= "A" && c <= "Z") return 0.72;
-  if (c >= "0" && c <= "9") return 0.6;
-  return 0.58;
-}
-
-export function textEms(text: string): number {
-  let sum = 0;
-  for (const c of text) sum += charEms(c);
-  return sum;
-}
-
-/** The name column's room for text in ems (13 px labels, 8 px gap). */
-const NAME_EMS = (NAME_ROOM - 10) / 13;
-
-/** A team name short enough for the name column (the full name stays in the tooltip
- * and the table). */
+/** A team name short enough for the name column (8 px gap before the bars; the full
+ * name stays in the tooltip and the table). */
 export function shortName(name: string): string {
-  if (textEms(name) <= NAME_EMS) return name;
-  let cut = "";
-  for (const c of name) {
-    if (textEms(cut + c) + charEms("…") > NAME_EMS) break;
-    cut += c;
-  }
-  return `${cut.trimEnd()}…`;
+  return fitName(name, NAME_ROOM - 10);
 }
 
 /** Each team's total over expected, as bars from a zero line (right: better). */
