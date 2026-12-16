@@ -27,3 +27,16 @@ ids), the only hosts the dashboard's CSP `img-src` allows besides itself; pictur
 with no referrer, are decorative (names are written beside them) and fall back to initials.
 Defenses have no picture. `tests/e2e/trades-fixture.mjs` holds an invented league used by the
 accessibility check.
+
+## Season recap (league page, "Season recap" button)
+
+`clients/src/league/recap.ts` turns optional section data into award cards (`buildAwards`),
+and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Each input is optional and an award with no data is skipped:
+
+- `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
+- `bench`: `{team, pointsLeft, winsCost}[]` (most points left on the bench).
+- `luck`: `{team, wins, expectedWins}[]` (luckiest and unluckiest).
+- `draft`: `{team, player, round, surplus}[]` (steal and bust; surplus = points vs slot expectation).
+- `teamName(n)`: display name for a transaction card team number.
+- The recap names teams with the card's own `teamNames` (PR 291), falling back to "Team N". Best and worst trade are the highest and lowest single-side gain across all trades.

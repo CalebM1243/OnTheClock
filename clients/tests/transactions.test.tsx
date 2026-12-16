@@ -268,3 +268,23 @@ describe("transactions", () => {
     expect(screen.getByText(/Pick your Sleeper league/)).toBeTruthy();
   });
 });
+
+describe("Transactions as the season recap", () => {
+  it("shows awards under the team names it was given", async () => {
+    const named = { ...CARD, teamNames: { "3": "Gridiron Gang" } };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, named));
+    render(
+      <Transactions
+        serverUrl="https://example.test"
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        onKey={() => undefined}
+        as="recap"
+      />,
+    );
+    expect((await screen.findAllByText("Gridiron Gang")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Team 5").length).toBeGreaterThan(0);
+  });
+});
