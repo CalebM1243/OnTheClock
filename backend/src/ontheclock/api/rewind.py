@@ -132,9 +132,20 @@ def get_service_of(app: FastAPI) -> RewindService:
             raise HTTPException(
                 status_code=503, detail="Draft rewinds aren't set up on this server."
             )
-        service = RewindService(app.state.sleeper_client, root)
+        service = RewindService(
+            app.state.sleeper_client, root, live_drafts=lambda: drafts_under_way(app)
+        )
         app.state.rewind = service
     return service
+
+
+def drafts_under_way(app: FastAPI) -> int:
+    """Drafts the server follows now, Sleeper and ESPN (as /healthz counts them)."""
+    return sum(
+        channels.drafts_under_way()
+        for name in ("live_channels", "espn_channels")
+        if (channels := getattr(app.state, name, None)) is not None
+    )
 
 
 def close_service(app: FastAPI) -> None:

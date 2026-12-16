@@ -139,13 +139,11 @@ def test_each_pick_shows_the_real_and_the_advised_player() -> None:
         assert pick.advised.advice_value is not None
         if pick.real.advice_value is None:
             assert pick.value_gap is None
-        else:
-            assert pick.value_gap == pytest.approx(
-                pick.advised.advice_value - pick.real.advice_value, abs=0.011
-            )
-            # Its pick was its first option: never rated below the real one... unless
-            # the look ahead preferred it (the score adds later picks); so only check
-            # the arithmetic above.
+        if pick.value_gap is not None:
+            # The advice's own pick is its first option: the real one never scores higher.
+            assert pick.value_gap >= 0
+        if pick.agreed:
+            assert pick.value_gap == 0
         assert pick.real.name.startswith("Player")
         n = int(pick.real.player_id[1:])
         assert pick.real.season_points == pytest.approx(h.actual(n) * _week_share(6), rel=0.7)

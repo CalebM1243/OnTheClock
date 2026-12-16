@@ -238,12 +238,16 @@ describe("the rewind view", () => {
       oddsNote: "no pick model held out this season on the server",
       substitutions: 0,
       totals: { best: totals("best", 0) },
-      picks: [{ ...REWIND.picks[1]!, valueGap: null }],
+      picks: [
+        { ...REWIND.picks[1]!, valueGap: null, real: player("b", 80, null) },
+        { ...REWIND.picks[1]!, pickNo: 40, round: 3, valueGap: null },
+      ],
     };
     render(<RewindView rewind={noOdds} title="Mock draft" />);
     expect(screen.queryByRole("group")).toBeNull();
     expect(screen.getByText(/without odds .*no pick model held out/)).toBeTruthy();
     expect(screen.getByText("Your pick wasn't on its list")).toBeTruthy();
+    expect(screen.getByText("Your pick was well down its list")).toBeTruthy();
   });
 });
 

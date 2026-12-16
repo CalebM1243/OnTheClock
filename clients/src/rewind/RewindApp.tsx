@@ -380,8 +380,9 @@ function Picks(props: { readonly rewind: DraftRewindOut }): JSX.Element {
     <section class="ots-card" aria-labelledby="otw-picks-title">
       <h2 id="otw-picks-title">Pick by pick</h2>
       <p class="otw-hint">
-        "Draft-day edge" is how much more the advice expected its player to add to your team, as it
-        saw things then. Season points are hindsight: nobody knew them on draft day.
+        "Draft-day edge" is how much higher the advice scored its player than yours at that pick, as
+        it saw things then: what he adds to your team plus what your next picks were expected to
+        add. Season points are hindsight: nobody knew them on draft day.
       </p>
       <ol class="otw-picks">
         {props.rewind.picks.map((pick) => (
@@ -398,7 +399,11 @@ function PickItem(props: { readonly pick: RewindPickOut }): JSX.Element {
     <li class={`otw-pick ${pick.agreed ? "otw-same" : ""}`}>
       <p class="otw-when">
         Round {pick.round}, pick {pick.pickNo}
-        {pick.agreed ? <span class="otw-tag">Same pick</span> : <Gap gap={pick.valueGap} />}
+        {pick.agreed ? (
+          <span class="otw-tag">Same pick</span>
+        ) : (
+          <Gap gap={pick.valueGap} listed={pick.real.adviceValue !== null} />
+        )}
       </p>
       <PlayerLine who="You took" player={pick.real} />
       {!pick.agreed && <PlayerLine who="Advice took" player={pick.advised} />}
@@ -406,8 +411,14 @@ function PickItem(props: { readonly pick: RewindPickOut }): JSX.Element {
   );
 }
 
-function Gap(props: { readonly gap: number | null }): JSX.Element {
-  if (props.gap === null) return <span class="otw-tag">Your pick wasn't on its list</span>;
+function Gap(props: { readonly gap: number | null; readonly listed: boolean }): JSX.Element {
+  if (props.gap === null) {
+    return (
+      <span class="otw-tag">
+        {props.listed ? "Your pick was well down its list" : "Your pick wasn't on its list"}
+      </span>
+    );
+  }
   return <span class="otw-tag otw-edge">Draft-day edge {signed(props.gap)}</span>;
 }
 

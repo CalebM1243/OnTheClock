@@ -1,5 +1,7 @@
 # Draft rewind
 
+![The rewind on a phone](images/rewind/rewind-phone.png)
+
 Pick one of your past drafts, and see it replayed with OnTheClock's advice in your seat,
 pick by pick, with both teams scored on how the season really went. Page: `/app/rewind/`.
 
@@ -13,9 +15,10 @@ draft read through the API. On real 2025 drafts the two agree to the cent (Decem
 ## What it shows
 
 * **Per pick:** who you took, who the advice took in the replay, and the advice's
-  "draft-day edge": how much more it expected its player to add to your team than yours
-  (`Option.team_value`, as it saw things at that pick; blank when your player was not on
-  its list). Each player's season points are shown too, labelled as hindsight.
+  "draft-day edge": how much higher it scored its player than yours at that pick
+  (`Option.behind_best`: what he adds to the team plus what the team's following picks
+  were expected to add, as it saw things then; blank when your player was not among the
+  options it scored that far). Each player's season points are shown too, labelled as hindsight.
 * **The season, three ways:** lineups set by preseason projection with waiver fill-ins
   (`wire`, the headline, as in the backtests), by projection alone, and best ball
   (hindsight). A gain only best ball shows is not one to trust, and the page lets the
@@ -45,9 +48,12 @@ The backtest's rules, unchanged:
 * `GET /api/v1/rewind/espn/...` answers 501: ESPN drafts the extension imported come in
   a follow-up.
 
-The replay runs in **one worker process**, one rewind at a time, under a 20 s limit (60 s
-for the first rewind of a season, which reads the season's files into the worker); past
-it the worker is ended and the request answers 504. Up to 4 more may wait; past that, 429.
+The replay runs in **one worker process** at low priority, one rewind at a time, under a
+40 s limit (60 s for the first rewind of a season, which reads the season's files into
+the worker); past it the worker is ended and the request answers 504. Measured on one
+core: under 1 s without pick odds, 9 to 13 s with them for a 12-team, 15-round seat. Up
+to 4 more may wait; past that, 429. **No rewind starts while a live draft is under way**
+on the server (429, "try again later"): a pick must never wait for a rewind.
 Answers are kept in memory (64 in all) per account until the season's files change, are
 listed on the account page and are dropped when the account is deleted. Nothing about the
 person is written to disk: the season files hold only Sleeper's public stats.

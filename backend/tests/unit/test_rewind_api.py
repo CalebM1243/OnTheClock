@@ -642,3 +642,35 @@ def test_the_push_command_uploads_the_pack(
         cli.main(base)
     with pytest.raises(SystemExit, match="must be one of"):
         cli.main([*base, "--season", "2024"])
+
+
+async def test_no_rewind_starts_while_a_live_draft_is_under_way(tmp_path: Path) -> None:
+    from ontheclock.rewind.service import RewindBusyError
+
+    live = [1]
+    ran: list[RewindJob] = []
+
+    def work(job: RewindJob) -> str:
+        ran.append(job)
+        return ""
+
+    service = RewindService(None, tmp_path, InlineRunner(work), live_drafts=lambda: live[0])  # type: ignore[arg-type]
+    with pytest.raises(RewindBusyError, match="live draft is under way"):
+        await service._run(RewindJob(str(tmp_path), "2025", "{}", 1))
+    assert ran == []
+
+
+def test_the_server_counts_its_live_drafts_for_the_rewinds() -> None:
+    from types import SimpleNamespace
+
+    from ontheclock.api.rewind import drafts_under_way
+
+    class Channels:
+        def __init__(self, n: int) -> None:
+            self.n = n
+
+        def drafts_under_way(self) -> int:
+            return self.n
+
+    app = SimpleNamespace(state=SimpleNamespace(live_channels=Channels(2), espn_channels=None))
+    assert drafts_under_way(app) == 2  # type: ignore[arg-type]

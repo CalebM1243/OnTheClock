@@ -118,9 +118,10 @@ class RewindPick(ReportModel):
     """Who the advice took in the replay (the same player when it agreed)."""
     agreed: bool
     value_gap: float | None
-    """``advised.advice_value - real.advice_value``: how much more the advice expected
-    from its player, on draft day. ``None`` when the real pick was not among its
-    options."""
+    """How far the advice's score for the real pick fell below its score for its own
+    (``Option.behind_best``: what he adds to the team plus what the team's following
+    picks are expected to add, on draft day). ``None`` when the real pick was not among
+    the options the advice scored that far (gone, or far down its list)."""
 
 
 class RewindTotals(ReportModel):
@@ -210,18 +211,18 @@ def _picks(
     draft: CorpusDraft,
     seat: int,
     advised: Sequence[str],
-    turns: Sequence[Mapping[str, float]],
+    turns: Sequence[Mapping[str, tuple[float, float | None]]],
     players: Mapping[str, PlayerRef],
     points: Mapping[str, float],
 ) -> tuple[RewindPick, ...]:
     mine = [pick for pick in draft.picks if pick.team == seat]
     out = []
     for pick, chosen, options in zip(mine, advised, turns, strict=True):
-        real_value = options.get(pick.player_id)
-        advised_value = options.get(chosen)
+        real_value, real_behind = options.get(pick.player_id, (None, None))
+        advised_value, advised_behind = options.get(chosen, (None, None))
         gap = None
-        if real_value is not None and advised_value is not None:
-            gap = round(advised_value - real_value, 2)
+        if real_behind is not None and advised_behind is not None:
+            gap = round(real_behind - advised_behind, 2)
         out.append(
             RewindPick(
                 pick_no=pick.pick_no,

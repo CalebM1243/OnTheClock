@@ -1,9 +1,11 @@
 """Rewinding a person's past Sleeper draft on the server (docs/REWIND.md).
 
 The replay is plain number work and takes seconds, so it never runs on the event loop
-or beside the live drafts' threads: it runs in **one worker process**, one rewind at a
-time, under a time limit (:data:`TIME_LIMIT_S`). A rewind past it ends the worker (the
-next one starts a fresh process) instead of running on. A few requests may wait their
+or beside the live drafts' threads: it runs in **one worker process** at low priority,
+one rewind at a time, under a time limit (:data:`TIME_LIMIT_S`), and not at all while a
+live draft is under way on the server (a pick must never wait for a rewind). A rewind
+past the limit ends the worker (the next one starts a fresh process) instead of running
+on. A few requests may wait their
 turn; past :data:`MAX_WAITING` the answer is "busy". Answers are kept in memory per
 caller (:data:`CACHE_SIZE` in all), until the season's files change, and dropped with
 the caller's account.
@@ -15,6 +17,7 @@ import asyncio
 import hashlib
 import logging
 import multiprocessing
+import os
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
@@ -51,9 +54,10 @@ from ontheclock.workers import stop_now
 
 log = logging.getLogger(__name__)
 
-TIME_LIMIT_S = 20.0
-"""The most one rewind may take (the issue's budget). A 15-round seat takes about 3 s
-with pick odds on one core."""
+TIME_LIMIT_S = 40.0
+"""The most one rewind may take. Measured (December 2026, one core): 0.7-0.9 s without
+pick odds, 9-13 s with them for a 12-team, 15-round seat; the limit leaves room for a
+slower host, and the worker runs at low priority."""
 FIRST_TIME_LIMIT_S = 60.0
 """The first rewind of a season also reads its files into the worker (a few seconds
 for 17 weeks of stats); it gets longer."""
@@ -113,6 +117,12 @@ class Runner(Protocol):
     def close(self) -> None: ...
 
 
+def _lower_priority() -> None:
+    """In the worker: let the live drafts' process go first."""
+    if hasattr(os, "nice"):
+        os.nice(10)
+
+
 class ProcessRunner:
     """Runs jobs in one worker process; a job past its time ends the process."""
 
@@ -123,7 +133,9 @@ class ProcessRunner:
 
     async def run(self, job: RewindJob, timeout_s: float) -> str:
         if self._pool is None:
-            self._pool = ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn"))
+            self._pool = ProcessPoolExecutor(
+                1, mp_context=multiprocessing.get_context("spawn"), initializer=_lower_priority
+            )
         pool = self._pool
         limit = timeout_s if job.season in self._warm else max(timeout_s, FIRST_TIME_LIMIT_S)
         future = asyncio.get_running_loop().run_in_executor(pool, self._work, job)
@@ -219,12 +231,16 @@ class RewindService:
         *,
         time_limit_s: float = TIME_LIMIT_S,
         clock: Callable[[], float] = time.time,
+        live_drafts: Callable[[], int] = lambda: 0,
     ) -> None:
+        """``live_drafts``: how many drafts the server is following now; no rewind
+        starts while there are any."""
         self._client = client
         self._root = root
         self._runner: Runner = runner or ProcessRunner()
         self._time_limit_s = time_limit_s
         self._clock = clock
+        self._live_drafts = live_drafts
         self._slot = asyncio.Semaphore(1)
         self._waiting = 0
         self._cache: OrderedDict[tuple[str, Key], tuple[Any, DraftRewind]] = OrderedDict()
@@ -282,6 +298,11 @@ class RewindService:
         return answer
 
     async def _run(self, job: RewindJob) -> DraftRewind:
+        if self._live_drafts() > 0:
+            raise RewindBusyError(
+                "A live draft is under way on the server. Rewinds wait until it is over,"
+                " so they never slow a pick; try again later."
+            )
         if self._waiting >= MAX_WAITING:
             raise RewindBusyError("Other rewinds are running; try again in a minute.")
         self._waiting += 1
