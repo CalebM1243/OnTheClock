@@ -4801,15 +4801,15 @@
       }
      },
      {
+      "description": "4 or 6 points.",
       "in": "query",
       "name": "pass_td",
       "required": false,
       "schema": {
        "default": 4,
-       "enum": [
-        4,
-        6
-       ],
+       "description": "4 or 6 points.",
+       "maximum": 6,
+       "minimum": 4,
        "title": "Pass Td",
        "type": "integer"
       }
