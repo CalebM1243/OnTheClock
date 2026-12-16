@@ -195,6 +195,7 @@ export function transactionsCard(extremes = false) {
         profiles: profiles(extremes, rnd),
         regret: regret(extremes, rnd),
         whatif: whatif(extremes, rnd),
+        luck: luck(extremes, rnd),
     };
 }
 
@@ -443,6 +444,7 @@ export function practiceState() {
     });
     return {
         draftId: `practice-${"ab12".repeat(8)}`,
+        auction: null,
         slot: 4,
         managerId: "m4",
         teams: TEAMS,
@@ -475,5 +477,131 @@ export function practicePlayers() {
             nflTeam: i === 3 ? null : "KC",
             adp: tenth(39 + i * 1.7),
         })),
+    };
+}
+
+/** Each team's record against what its scores earned, week by week. */
+function luck(extremes, rnd) {
+    const weeks = Array.from({ length: WEEKS }, (_, w) => w + 1);
+    return {
+        weeks,
+        teams: Array.from({ length: TEAMS }, (_, i) => {
+            const end = extremes
+                ? ([9.5, -9.5, 0, 0, 0.1][i] ?? tenth(rnd() * 4 - 2))
+                : tenth(rnd() * 5 - 2.5);
+            const wins = Math.max(0, Math.min(WEEKS, Math.round(7 + end / 2 + rnd() * 2)));
+            return {
+                team: i + 1,
+                wins,
+                losses: WEEKS - wins,
+                ties: 0,
+                allPlayWins: Math.round(wins * 11 - end * 11),
+                allPlayLosses: Math.round((WEEKS - wins) * 11 + end * 11),
+                allPlayTies: 0,
+                expectedWins: tenth(wins - end),
+                luck: end,
+                pointsFor: tenth(1500 + rnd() * 400),
+                pointsAgainst: tenth(1500 + rnd() * 400),
+                byWeek: weeks.map((w) => tenth((end * w) / WEEKS)),
+            };
+        }).sort((a, b) => b.luck - a.luck),
+    };
+}
+
+/** Playoff and title odds after each week, with the biggest swings. */
+export function playoffOdds(extremes = false) {
+    const rnd = random(17);
+    const weeks = Array.from({ length: WEEKS }, (_, w) => w + 1);
+    const teams = Array.from({ length: TEAMS }, (_, i) => {
+        const goal = extremes ? (i < 6 ? 1 : 0) : 1 - i / (TEAMS - 1);
+        const playoffs = weeks
+            .map((w) => {
+                const t = w / WEEKS;
+                return (
+                    Math.round((0.5 * (1 - t) + goal * t + (rnd() - 0.5) * 0.1 * (1 - t)) * 1000) /
+                    1000
+                );
+            })
+            .map((p) => Math.min(1, Math.max(0, p)));
+        return {
+            team: i + 1,
+            playoffs,
+            title: playoffs.map(
+                (p) => Math.round(p * (extremes && i === 0 ? 1 : 0.18) * 1000) / 1000,
+            ),
+        };
+    });
+    return {
+        weeks,
+        playoffTeams: 6,
+        regularWeeks: WEEKS,
+        inSeason: true,
+        mine: 4,
+        readAt: "2026-12-16T01:00:00Z",
+        teams,
+        swings: [
+            { team: 4, week: 6, change: extremes ? -0.99 : -0.31 },
+            { team: 2, week: 9, change: 0.27 },
+            { team: 7, week: 3, change: -0.18 },
+        ],
+    };
+}
+
+/** Every team's players for the trade analyzer, and one trade's analysis. */
+export function tradeLeague() {
+    const p = (team, k) => {
+        const [name, position] = PLAYERS[(team * 3 + k) % PLAYERS.length];
+        return {
+            playerId: `${team}-${k}`,
+            name,
+            position,
+            team: k === 4 ? null : "KC",
+            injury: k === 5 ? "IR" : null,
+            rosPoints: tenth(140 - k * 12),
+        };
+    };
+    return {
+        week: 10,
+        weeksCounted: 7,
+        projectionsAt: "2026-12-15T12:00:00Z",
+        maxPlayers: 10,
+        teams: NAMES.map((label, i) => ({
+            teamId: String(i + 1),
+            label,
+            mine: i === 0,
+            record: `${7 - (i % 7)}-${2 + (i % 7)}`,
+            reserve: [`${i + 1}-5`],
+            players: Array.from({ length: 12 }, (_, k) => p(i + 1, k)),
+        })),
+    };
+}
+export function tradeAnalysis(extremes = false) {
+    const league = tradeLeague();
+    const [a, b] = league.teams;
+    const side = (team, gives, gets, delta) => ({
+        teamId: team.teamId,
+        label: team.label,
+        gives,
+        gets,
+        dropped: delta > 0 ? [team.players[11]] : [],
+        pointsGiven: tenth(gives.reduce((n, x) => n + x.rosPoints, 0)),
+        pointsGot: tenth(gets.reduce((n, x) => n + x.rosPoints, 0)),
+        pointsDelta: delta,
+        lineupBefore: 1400,
+        lineupAfter: tenth(1400 + delta),
+        lineupDelta: delta,
+        value: tenth(delta * 1.25),
+    });
+    const big = extremes ? 1234.5 : 30;
+    return {
+        week: 10,
+        weeksCounted: 7,
+        projectionsAt: "2026-12-15T12:00:00Z",
+        sumWeight: 0.25,
+        confidence: { favoured: "2", gap: big * 2.5, bandLow: big, bandHigh: big * 4, rate: 0.65 },
+        sides: [
+            side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
+            side(b, [b.players[0], b.players[1]], [a.players[0]], big),
+        ],
     };
 }

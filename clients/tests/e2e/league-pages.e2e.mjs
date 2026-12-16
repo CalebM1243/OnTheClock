@@ -23,9 +23,12 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    playoffOdds,
     powerRankings,
     practicePlayers,
     practiceState,
+    tradeAnalysis,
+    tradeLeague,
     transactionsCard,
     waiverAdvice,
 } from "./league-fixture.mjs";
@@ -45,10 +48,13 @@ const TABS = [
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
     ["regret", "Lineup regret", "Points left on the bench"],
+    ["luck", "Luck", null],
     ["recap", "Season recap", null],
     ["managers", "Managers", null],
+    ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
     ["power", "Power rankings", null],
+    ["trade", "Trade analyzer", "What this trade changes"],
 ];
 const LEAGUE = "1180208371531350016";
 
@@ -70,6 +76,9 @@ async function answerAll(page, extremes) {
         const path = url.pathname;
         if (path.includes("/sleeper/leagues/")) {
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
+            if (path.endsWith("/trade-league")) return json(route, tradeLeague());
+            if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
             return json(route, waiverAdvice());
@@ -117,7 +126,13 @@ function screens() {
                 extremes,
                 act: async (page) => {
                     await page.getByRole("button", { name: label, exact: true }).click();
-                    if (id === "waivers") {
+                    if (id === "trade") {
+                        // One player from each side, then the analysis.
+                        for (const team of await page.locator(".otl-trade-team").all())
+                            await team.locator(".otl-trade-players label").first().click();
+                        await page.getByRole("button", { name: "Analyze trade" }).click();
+                        await page.getByRole("heading", { name: shown }).waitFor();
+                    } else if (id === "waivers") {
                         await page.getByRole("button", { name: shown }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
