@@ -21,7 +21,7 @@ import numpy as np
 
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
-from ontheclock.waivers.knowledge import Knowledge, News
+from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.replay import (
     ReplayError,
     ReplayLeague,
@@ -57,6 +57,8 @@ class WaiverBacktestConfig:
     the fitted gain, 0 for none."""
     handcuff: float = 0.0
     """:attr:`Knowledge.handcuff` for every strategy (the lead-back-out experiment)."""
+    estimate: Estimate = Estimate.FORM
+    """:attr:`Knowledge.estimate` for every strategy."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -198,7 +200,13 @@ def run_waiver_backtest(
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
             continue
-        knowledge = Knowledge(stats, news=config.news, usage=config.usage, handcuff=config.handcuff)
+        knowledge = Knowledge(
+            stats,
+            news=config.news,
+            estimate=config.estimate,
+            usage=config.usage,
+            handcuff=config.handcuff,
+        )
         seats = [
             t.roster_id for t in season.rosters if t.owner_hash and t.roster_id in league.initial
         ]
