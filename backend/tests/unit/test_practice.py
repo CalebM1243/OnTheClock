@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 
+import numpy as np
 import pytest
 
 from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import ContextLoaded, PickMade, StatusChanged
+from ontheclock.domain.models import DraftContext, Manager
 from ontheclock.practice.drafts import (
     NotYourTurnError,
     PlayerUnavailableError,
@@ -21,6 +23,7 @@ from ontheclock.practice.drafts import (
 from ontheclock.practice.league import PracticeSettings, context_for
 from ontheclock.practice.source import PracticeSource
 from ontheclock.prediction.live import LivePredictor
+from ontheclock.prediction.universe import Universe
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
 from tests.prediction_helpers import follower, make_table
 
@@ -153,11 +156,35 @@ async def test_the_source_follows_picks_made_while_it_is_read() -> None:
 
 
 async def test_time_up_for_the_computer_seats_still_ends_in_a_full_draft() -> None:
+    """Past the cut-off every computer pick is the best player left on the room's
+    board: with the person also taking the best, the board fills in board order."""
     clock = iter(range(0, 10_000_000, 100))
-    held = drafts(limits=PracticeLimits(cpu_seconds=1.0), monotonic=lambda: float(next(clock)))
+    limits = PracticeLimits(cpu_seconds=1.0, room_shift=0, idle_seconds=1e12, max_seconds=1e12)
+    held = PracticeDrafts(
+        PredictionService(lambda _c: LivePredictor(follower(-8.0), make_table(300, key="2027/ppr"),
+                                                  runs=50, max_rounds=None, team_range=None),
+                          PredictionLimits(runs=50, workers=1)),
+        None, season=lambda: "2027", seed=7, limits=limits,
+        monotonic=lambda: float(next(clock)),
+    )  # fmt: skip
     draft = await held.create(SETTINGS, owner=None, client="c")
     await play(draft)
     assert (await draft.view()).complete
+    order = [int(p.player.platform_id.removeprefix("p")) for p in draft.engine.picks]
+    # A model that takes the worst player left, cut off at once: best-by-ADP instead.
+    assert order == sorted(order)
+
+
+async def test_the_computer_seats_draw_from_the_model_before_the_cut_off() -> None:
+    held = PracticeDrafts(
+        PredictionService(lambda _c: LivePredictor(follower(-8.0), make_table(300, key="2027/ppr"),
+                                                  runs=50, max_rounds=None, team_range=None),
+                          PredictionLimits(runs=50, workers=1)),
+        None, season=lambda: "2027", seed=7, limits=PracticeLimits(room_shift=0),
+    )  # fmt: skip
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    (first,) = draft.engine.picks
+    assert int(first.player.platform_id.removeprefix("p")) > 100  # the worst, as drawn
 
 
 async def test_a_client_has_a_few_drafts_and_the_oldest_is_replaced() -> None:
@@ -191,6 +218,32 @@ async def test_an_idle_draft_is_dropped_and_its_source_closed() -> None:
     assert held.get(draft.draft_id) is None
     assert len(held) == 0
     assert [e async for e in draft.source.events()]  # closed: it ends instead of waiting
+
+
+async def test_idle_ends_exactly_at_the_limit_and_use_keeps_a_draft_alive() -> None:
+    now = [0.0]
+    held = drafts(
+        limits=PracticeLimits(idle_seconds=60, max_seconds=1000), monotonic=lambda: now[0]
+    )
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    now[0] = 50
+    await draft.available(limit=1)  # used: the idle clock starts again
+    now[0] = 109.9
+    assert held.get(draft.draft_id) is draft
+    now[0] = 110
+    assert held.get(draft.draft_id) is None
+
+
+async def test_a_draft_in_use_still_ends_after_its_longest_life() -> None:
+    now = [0.0]
+    held = drafts(limits=PracticeLimits(idle_seconds=60, max_seconds=200), monotonic=lambda: now[0])
+    draft = await held.create(SETTINGS, owner=None, client="c")
+    for t in (50.0, 100.0, 150.0, 199.0):
+        now[0] = t
+        await draft.available(limit=1)
+        assert held.get(draft.draft_id) is draft
+    now[0] = 200
+    assert held.get(draft.draft_id) is None
 
 
 async def test_ending_a_clients_drafts_tells_on_end() -> None:
@@ -231,3 +284,58 @@ async def test_the_room_drafts_from_its_own_board_but_the_person_sees_the_public
     assert [p.adp for p in shown] == sorted(p.adp for p in shown)
     room = shifted._live.universe.player_ids
     assert list(room) != sorted(room, key=lambda pid: int(pid.removeprefix("p")))
+
+
+async def test_the_rooms_board_stays_shifted_for_the_whole_draft() -> None:
+    draft = await drafts(limits=PracticeLimits(room_shift=2.0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    board = draft._live.universe
+    await play(draft)
+    assert draft._live.universe is board
+
+
+async def test_no_shift_keeps_the_public_board() -> None:
+    draft = await drafts(limits=PracticeLimits(room_shift=0)).create(
+        SETTINGS, owner=None, client="c"
+    )
+    room = draft._live.universe
+    public = Universe.from_adp(make_table(300, key="2027/ppr"), size=room.size)
+    assert room.player_ids == public.player_ids
+    assert np.array_equal(room.adp, public.adp)
+
+
+async def test_the_persons_own_seat_never_gets_a_computer_prior(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In a league practice the person's own past drafts are not used for their seat:
+    it is not a computer seat."""
+    held = drafts()
+    league = context_for(SETTINGS, draft_id="practice-" + "0" * 32, season="2027", slot=2)
+    league = league.model_copy(update={"league_id": "1180000000000000001"})
+
+    async def league_context(
+        _settings: object, draft_id: str, *_rest: object
+    ) -> tuple[DraftContext, Manager]:
+        mine = league.model_copy(update={"draft_id": draft_id})
+        return mine, mine.manager("m2")
+
+    seen: list[set[str]] = []
+
+    async def styles(_context: DraftContext) -> tuple[dict[str, np.ndarray], str]:
+        return {m.platform_id: np.zeros(1) for m in league.managers}, "every seat's history"
+
+    real_rebuild = LivePredictor.rebuild
+
+    def rebuild(self: LivePredictor, engine: object, priors: object = None, room: object = None):  # type: ignore[no-untyped-def]
+        seen.append(set(priors or {}))  # type: ignore[call-overload]
+        return real_rebuild(self, engine, priors, room)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(held, "_league_context", league_context)
+    monkeypatch.setattr(held._predictions, "starting_styles", styles)
+    monkeypatch.setattr(LivePredictor, "rebuild", rebuild)
+    draft = await held.create(
+        PracticeSettings(sleeper_league="1180000000000000001", team="m2"), owner=None, client="c"
+    )
+    assert seen == [{"m1", "m3", "m4"}]
+    assert "every seat's history" in draft.notes

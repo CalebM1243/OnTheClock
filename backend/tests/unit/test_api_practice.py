@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
@@ -201,6 +202,37 @@ def test_only_the_account_that_started_a_draft_may_use_it(
             ).status_code
             == 404
         )
+        # The live channel too: another account's hello is answered as for no draft.
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"token": second})
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_json()
+            assert closed.value.code == 4404
+        with api.websocket_connect(f"{PRACTICE}/drafts/{draft_id}/channel") as socket:
+            socket.send_json({"token": first, "top": 5})
+            live = until(socket.receive_json, lambda m: m["type"] == "live")
+            assert live["snapshot"]["picks"]
+
+
+def test_accounts_on_one_address_keep_their_own_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The per-person limit counts accounts, not addresses: friends at one draft party
+    don't end each other's drafts."""
+    accounts = tmp_path / "accounts.sqlite3"
+    with AccountStore(accounts) as store:
+        _, first = store.create("first")
+        _, second = store.create("second")
+    with practice_api(tmp_path, accounts_db=accounts, api_token=None) as api:
+        mine = {"Authorization": f"Bearer {first}"}
+        theirs = {"Authorization": f"Bearer {second}"}
+        kept = [
+            api.post(PRACTICE, json={"teams": 8}, headers=mine).json()["draftId"] for _ in range(2)
+        ]
+        for _ in range(3):  # past their own limit of 2: their oldest goes, never mine
+            assert api.post(PRACTICE, json={"teams": 8}, headers=theirs).status_code == 201
+        for draft_id in kept:
+            assert api.get(f"{PRACTICE}/{draft_id}", headers=mine).status_code == 200
 
 
 def test_openapi_lists_the_practice_routes(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
