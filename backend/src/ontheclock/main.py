@@ -33,6 +33,7 @@ from ontheclock.api import (
     espn,
     imports,
     keepers,
+    powerrank,
     practice,
     sheet,
     sleeper,
@@ -58,6 +59,7 @@ from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey, SealError
@@ -258,6 +260,7 @@ def create_app(
         waivers.router,
         transactions.router,
         keepers.router,
+        powerrank.router,
         draft_report.router,
         channel.router,
         espn.router,
@@ -328,6 +331,20 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    app.state.power_store = PowerStore()
+
+    def power_count(account_id: int) -> int:
+        return powerrank.get_store_of(app).count(caller_key(account_id))
+
+    def power_forget(account_id: int) -> int:
+        return powerrank.get_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-power-rankings",
+        "ESPN league weekly team points for the power rankings (server memory only)",
+        count=power_count,
+        forget=power_forget,
+    )
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",

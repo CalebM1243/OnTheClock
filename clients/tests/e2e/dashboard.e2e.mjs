@@ -51,6 +51,16 @@ async function fits(page) {
     );
 }
 
+/** Every player's second line (team and role, such as "Could start at FLEX") is
+ * shown whole: wrapped rather than cut off with an ellipsis. */
+async function uncut(page) {
+    return page.evaluate(() =>
+        [...document.querySelectorAll(".otc-player-sub")].every(
+            (e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1,
+        ),
+    );
+}
+
 /** The shortest of the elements matching `selector` that are shown. */
 async function shortest(page, selector) {
     return page.evaluate((s) => {
@@ -168,6 +178,21 @@ async function main() {
                 (await shortest(page, '[role="tab"], .otc-icon-btn, select')) >= TOUCH,
             "the advice fits and the tabs and buttons are thumb-sized",
         );
+        check(await uncut(page), "every player's team and role line is shown whole");
+        // A live mock (12-16) showed a role line cut off ("NYG · Could start ...") at
+        // 390 wide. On a 360-wide phone it wraps instead.
+        await page.setViewportSize({ width: 360, height: 780 });
+        await page.evaluate(() => {
+            // As laid out once the odds are known: with the "there at" column.
+            const table = document.querySelector('.otc-table[data-cols^="options"]');
+            table.dataset.cols = "options";
+            table.querySelector(".otc-player-sub").textContent = "NYG · Could start at FLEX";
+        });
+        check(
+            (await fits(page)) && (await uncut(page)),
+            "on a 360-wide phone the advice fits and a long role line wraps, not cut off",
+        );
+        await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();
         await page.getByRole("table", { name: "Chance each player is still available" }).waitFor();
