@@ -1,3 +1,4 @@
+/* global fetch, AbortSignal */
 // The nightly ESPN mock draft test (issue #309): the built extension in a real
 // Chromium, in a live ESPN mock draft, against tonight's server code run on this
 // machine. ESPN drafts for the computer teams; on our turns the test checks the panel,

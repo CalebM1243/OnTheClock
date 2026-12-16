@@ -1,3 +1,4 @@
+/* global window */
 // A stand-in ESPN for rehearsing the nightly test without ESPN or an account: the
 // draft room page (the parts of ESPN's layout espn-page.mjs reads), ESPN's read API
 // (league and players) and the room's socket, playing a real recorded mock draft

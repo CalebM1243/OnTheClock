@@ -16,7 +16,7 @@ export default tseslint.config(
             "tests/espn-live/*.mjs",
           ],
           // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 24,
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -86,9 +86,6 @@ export default tseslint.config(
         clearTimeout: "readonly",
         document: "readonly",
         history: "readonly",
-        fetch: "readonly",
-        AbortSignal: "readonly",
-        window: "readonly",
       },
     },
   },
