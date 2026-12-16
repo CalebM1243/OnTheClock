@@ -14,7 +14,7 @@ from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.privacy import ExclusionList
 from ontheclock.scouting.report import ScoutingReport
-from ontheclock.scouting.service import ESPN_EARLY
+from ontheclock.scouting.service import ESPN_EARLY, UNREADABLE
 from ontheclock.scouting.store import KEEP_SECONDS, MAX_LEAGUES_PER_CALLER, ReportStore
 from tests.conftest import FakeSleeperAPI
 from tests.espn_helpers import TEAM_IDS, espn_past_season, owner_key
@@ -120,6 +120,16 @@ def test_without_the_opt_out_list_or_models_the_report_says_why(
         bare = client.post(PATH, json=snapshot("2026")).json()
     assert "No ADP tables on this server: the ADP habit is left out." in bare["notes"]
     assert {m["seasons"] for m in bare["leaguemates"]} == {1}
+
+
+def test_an_unreadable_opt_out_list_shows_nobody(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "exclusions").mkdir()
+    with api(fake_sleeper, tmp_path, models_dir=models_dir) as client:
+        report = client.post(PATH, json=snapshot("2026")).json()
+    assert report["leaguemates"] == []
+    assert report["notes"] == [UNREADABLE]
 
 
 @pytest.mark.parametrize(

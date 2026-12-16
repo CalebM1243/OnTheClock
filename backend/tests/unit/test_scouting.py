@@ -205,6 +205,15 @@ def test_seasons_pair_up_only_within_the_same_league() -> None:
     assert len(pairs.xs["first_k"]) == 4
     # Two seasons of history need three seasons.
     assert pair_up([d for d in drafts if d is not None], seasons=2).league_pairs == 0
+    # With only the other league the season before, nobody is paired: one shared manager
+    # of four is another league (a manager's drafts in two leagues would inflate r).
+    alone = [d for d in (drafts[1], drafts[2]) if d is not None]
+    assert pair_up(alone).league_pairs == 0
+    half = {1: "x1", 2: "x2", 3: "ann", 4: "bob"}
+    with_half = summarise_draft(corpus_draft("2025", half), None, measures.MEASURES)
+    assert with_half is not None
+    assert drafts[1] is not None
+    assert pair_up([drafts[1], with_half]).league_pairs == 1  # half shared: same league
 
 
 def test_the_correlation_resamples_leagues() -> None:
@@ -317,6 +326,13 @@ def test_only_one_draft_a_season_is_read() -> None:
     assert _mate(report.leaguemates, "r1").seasons == 2
 
 
+def test_at_most_three_seasons_are_read_newest_first() -> None:
+    drafts = [corpus_draft(str(season), SEATS) for season in (2022, 2023, 2024, 2025)]
+    report = build_report("sleeper", MATES, drafts, None)
+    assert report.seasons_read == ("2025", "2024", "2023")
+    assert _mate(report.leaguemates, "r1").seasons == 3
+
+
 @pytest.mark.parametrize(
     ("value", "league", "start"),
     [
@@ -329,3 +345,7 @@ def test_habit_wording(value: float, league: float, start: str) -> None:
     assert habit_text("first_k", value, league, 1).endswith("1 draft")
     assert habit_text("adp_gap", -1.0, 0.5, 2).startswith("Lets players fall past ADP")
     assert habit_text("adp_gap", 0.6, 0.5, 2).startswith("Picks close to ADP")
+    # A quarter round (half of SAME) away from the league already reads as a habit.
+    assert habit_text("adp_gap", 0.8, 0.5, 2).startswith("Reaches ahead of ADP")
+    assert habit_text("adp_gap", 0.2, 0.5, 2).startswith("Lets players fall past ADP")
+    assert habit_text("adp_gap", 0.74, 0.5, 2).startswith("Picks close to ADP")

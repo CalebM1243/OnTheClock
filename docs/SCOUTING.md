@@ -44,7 +44,10 @@ Two seasons of history, averaged (281 league pairs, 2,390 managers): First K 0.4
 First D/ST 0.448 and **Rounds ahead of ADP 0.332 [0.265, 0.402]** pass; First QB 0.276
 and everything else stay below the bar. A manager with 2+ seasons is read with this
 table (more seasons only repeat better). The two-season table was added after the
-first run showed one season is short; it uses the same pre-set bar.
+first run showed one season is short; it uses the same pre-set bar, but it is still a
+second look at the data. **Rounds ahead of ADP is the weakest of the three habits
+shown**: it passes only on the two-season table (0.332, interval low 0.265, just over
+the bar), so read it as a lean, not a rule.
 
 Not measurable on the corpus, so not shown: **autopick share** (the corpus keeps no
 autopick flag) and ESPN-only fields.
@@ -73,7 +76,8 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
   no league ids are stored or logged.
 - People on the exclusion list (`ontheclock.privacy`) are never shown and their picks
   don't count toward league averages. Without that list configured, no past drafts
-  are read.
+  are read (team cards show names only). When the list is configured but can't be
+  read, nobody is shown at all: anyone could be on it.
 - Reports are kept in server memory for 30 minutes per league (at most 64): public
   Sleeper data, nothing per account, nothing on disk.
 

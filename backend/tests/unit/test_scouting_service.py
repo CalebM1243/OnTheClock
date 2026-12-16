@@ -12,7 +12,8 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.privacy import ExclusionList
-from ontheclock.scouting.service import Models, ScoutingService
+from ontheclock.scouting.report import ScoutingReport
+from ontheclock.scouting.service import UNREADABLE, Models, ScoutingService
 from ontheclock.sessions.history import HistorySettings
 from ontheclock.sessions.predictions import ModelStore
 from tests.conftest import FakeSleeperAPI, load_sleeper
@@ -90,6 +91,34 @@ async def test_reports_are_kept_and_made_once(
     calls = len(league.calls)
     assert await scouting.sleeper(LEAGUE) is one
     assert len(league.calls) == calls  # kept: Sleeper not read again
+
+
+async def test_at_most_max_kept_reports_are_kept_oldest_dropped(
+    sleeper_client: SleeperClient, tmp_path: Path
+) -> None:
+    scouting = ScoutingService(sleeper_client, None, None, max_kept=2)
+    made: list[str] = []
+
+    async def make(league_id: str) -> ScoutingReport:
+        made.append(league_id)
+        return ScoutingReport(platform="sleeper", seasons_read=(), teams=0, leaguemates=())
+
+    scouting._make = make  # type: ignore[method-assign]
+    for league_id in ("1", "2", "1", "3", "2", "1"):
+        await scouting.sleeper(league_id)
+    # "1" and "2" kept; "3" pushes out "1" (oldest kept), so "1" is made again at the end
+    # while "2" is still kept.
+    assert made == ["1", "2", "3", "1"]
+
+
+async def test_an_unreadable_opt_out_list_shows_nobody(
+    league: FakeSleeperAPI, sleeper_client: SleeperClient, models_dir: Path, tmp_path: Path
+) -> None:
+    (tmp_path / "exclusions").mkdir()  # can't be read as the list
+    report = await service(sleeper_client, models_dir, tmp_path).sleeper(LEAGUE)
+    assert report.leaguemates == ()
+    assert report.seasons_read == ()
+    assert report.notes == (UNREADABLE,)
 
 
 async def test_excluded_people_are_left_out(

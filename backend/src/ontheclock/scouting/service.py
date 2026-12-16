@@ -48,7 +48,10 @@ MAX_KEPT = 64
 EARLY_SECONDS = 30.0
 """Longest the round 1-2 simulation may take; past it the report goes out without."""
 OFF = "Past drafts are turned off on this server."
-UNREADABLE = "Past drafts can't be used right now (the opt-out list is unreadable)."
+UNREADABLE = (
+    "The report can't be shown right now: the list of people who asked not to be "
+    "profiled can't be read."
+)
 ESPN_EARLY = (
     "Predicted picks for ESPN leagues are shown in the draft room's panel, "
     "once the draft order is set."
@@ -175,7 +178,8 @@ class ScoutingService:
                 drafts, notes = [], [f"Past seasons could not be read ({type(exc).__name__})."]
         excluded = await self._excluded(self._history, mates, drafts)
         if excluded is None:
-            return build_report("sleeper", mates, (), None, notes=(UNREADABLE,))
+            # Nobody is shown: anyone could be on the list.
+            return build_report("sleeper", (), (), None, notes=(UNREADABLE,))
         early, early_note = await self._early(context, drafts, excluded)
         if early_note:
             notes.append(early_note)
@@ -202,7 +206,7 @@ class ScoutingService:
             return build_report("espn", mates, (), None, notes=(OFF,))
         excluded = await self._excluded(self._history, mates, drafts)
         if excluded is None:
-            return build_report("espn", mates, (), None, notes=(UNREADABLE,))
+            return build_report("espn", (), (), None, notes=(UNREADABLE,))
         notes = [*notes, ESPN_EARLY]
         book = await self._book(notes)
         return await asyncio.to_thread(
