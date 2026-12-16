@@ -128,7 +128,9 @@ def test_expected_best_counts_the_best_who_is_there() -> None:
     assert expected_best([(100.0, 0.5), (60.0, 1.0)]) == pytest.approx(50 + 30)
     assert expected_best([(100.0, 0.0)]) == 0.0
     assert expected_best([(-5.0, 1.0)]) == 0.0
-    # A player worth nothing adds nothing, however sure he is to be there.
+    # A player worth nothing adds nothing, however sure he is to be there. (Stopping at
+    # value < 0 instead of <= 0 gives the same totals: a 0-value player adds 0 and
+    # everyone after him, best first, is worth 0 or less.)
     assert expected_best([(100.0, 0.5), (0.0, 1.0)]) == pytest.approx(50.0)
 
 
@@ -207,7 +209,7 @@ def test_errors() -> None:
     with pytest.raises(KeeperError):
         _snake([_c("RB3")])
     with pytest.raises(KeeperError):
-        _snake([_c("RB3", 8)], teams=1)
+        _snake([_c("RB3", 8)], teams=1, slot=1)
     with pytest.raises(KeeperError):
         _snake([_c("RB3", 8)], slot=11)
     with pytest.raises(ValueError, match="max_keepers"):
@@ -298,7 +300,7 @@ def test_auction_cheap_stars_have_a_surplus_and_dear_ones_do_not() -> None:
 
 
 def test_auction_set_must_leave_a_dollar_for_every_other_spot() -> None:
-    # 14 roster spots: $200 less 13 is the most one keeper can cost.
+    # 12 roster spots: $200 less 11 is the most one keeper can cost.
     plan = _auction([_c("RB0", price=190), _c("WR0", price=150)])
     assert plan.best.players == ()
     dear = _auction([_c("RB0", price=150)], budget=160)
@@ -318,14 +320,26 @@ def test_auction_second_quarterback_is_worth_less_than_the_first() -> None:
 def test_auction_market_price_shares_the_money_above_a_dollar_a_spot() -> None:
     baselines, places = _league()
     plan = _auction([_c(b.name, price=1) for b in baselines[:16]])
-    # 10 teams x ($200 - 14 spots x $1) is the money above $1 a spot.
+    # 10 teams x ($200 - 12 spots x $1) is the money above $1 a spot.
     spare = 10 * (200 - ROSTER.size)
     assert all(o.alternative is not None and o.alternative >= 1.0 for o in plan.options)
     assert sum((o.alternative or 0) - 1 for o in plan.options) <= spare
     # A player on no ADP list gets the $1 floor.
     unlisted = {k: v for k, v in places.items() if k != "sleeper:TE29"}
-    alone = _auction([_c("TE29", price=1)], places=unlisted).options[0]
+    alone = _auction([_c("TE29", price=3)], places=unlisted).options[0]
     assert alone.alternative == 1.0
+    assert alone.surplus == pytest.approx(1.0 - 3)
+
+
+def test_auction_market_price_is_pinned() -> None:
+    # QB0's share of the room's money above $1 a spot, plus his $1.
+    at_200 = _auction([_c("QB0", price=5)]).options[0].alternative
+    assert at_200 == pytest.approx(73.16, abs=0.01)
+    # With $300 each, the money above $1 a spot (12 spots) grows by (300 - 12) / (200 - 12).
+    spots = ROSTER.size
+    at_300 = _auction([_c("QB0", price=5)], budget=300).options[0].alternative
+    assert spots == 12
+    assert at_300 - 1 == pytest.approx((at_200 - 1) * (300 - spots) / (200 - spots), abs=0.02)
 
 
 def test_auction_needs_prices_and_a_sane_budget() -> None:
