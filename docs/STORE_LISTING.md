@@ -129,8 +129,9 @@ server sends only data.)
   in with Google).
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
-- Website content: **yes** (draft boards, rosters and player lists on Sleeper and ESPN
-  fantasy football pages).
+- Website content: **yes** (draft boards, rosters, weekly lineups and points, trades and
+  pickups, team names and player lists on Sleeper and ESPN fantasy football pages; see
+  docs/DATA_MAP.md for each).
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 

@@ -6,6 +6,10 @@ else access, and whenever someone asks to be removed.
 
 ## What is kept, where
 
+Every piece of user and league data the server receives, feature by feature (where,
+how long, encrypted, deleted with the account, named in the notice): [DATA_MAP.md](DATA_MAP.md).
+The table below is the summary, with the PC-side copies.
+
 | Data | Where | Protection |
 |---|---|---|
 | Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |

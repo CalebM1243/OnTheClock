@@ -66,6 +66,7 @@ from pathlib import Path
 from typing import Literal
 
 from ontheclock.sealing import DataKey, SealError, is_sealed
+from ontheclock.sqlite_erase import erase_deleted, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -298,6 +299,7 @@ class AccountStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
+            erase_deleted(self._db)  # a deleted account leaves no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
@@ -697,6 +699,8 @@ class AccountStore:
             account_id = self._id_of(db, name)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+        with self._lock:
+            erase_log(self._db)
 
     def delete_own(self, account_id: int) -> DeletedAccount:
         """A person deletes their own account: its sessions, the account (name, key
@@ -714,6 +718,8 @@ class AccountStore:
             if rowid is not None:
                 db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+        with self._lock:
+            erase_log(self._db)
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)
 
     # ------------------------------------------------------------ Google sign-in

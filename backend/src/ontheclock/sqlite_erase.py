@@ -1,0 +1,36 @@
+"""Deleted rows leave nothing behind in the server's SQLite files (data audit, Dec 2026).
+
+SQLite's ``DELETE`` only marks a row's space free: the bytes (an account's name and key
+hint, a sealed email, a sealed imported draft and its hashes) stay in the file until
+something overwrites them, and in write-ahead-log mode older copies of the pages also
+stay in the ``-wal`` file. A copy of the volume taken after someone deleted their
+account would still hold them. So the stores that keep people's data:
+
+* turn on ``secure_delete``, which overwrites deleted content with zeros, and
+* after a delete, checkpoint the log and truncate it (:func:`erase_log`), so no older
+  copy of a page survives there either.
+"""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+
+log = logging.getLogger(__name__)
+
+
+def erase_deleted(db: sqlite3.Connection) -> None:
+    """From now on, deleted content is overwritten with zeros (in the file and its log)."""
+    db.execute("PRAGMA secure_delete=ON")
+
+
+def erase_log(db: sqlite3.Connection) -> bool:
+    """Copy the log into the file and truncate it to nothing; outside a transaction.
+    Best effort: another connection still reading an old page holds the log back (it
+    is truncated by the next delete or checkpoint). Says whether it was truncated."""
+    try:
+        busy, _pages, _done = db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    except sqlite3.Error as exc:
+        log.warning("the database log could not be truncated (%s)", type(exc).__name__)
+        return False
+    return not busy

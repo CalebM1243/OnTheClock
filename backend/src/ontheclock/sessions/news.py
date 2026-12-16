@@ -15,15 +15,21 @@ reports more use than its limits stops all checks until the server restarts, as 
 research run stops.
 
 **Each finding is written down** in a log (one JSON line per check, with what it
-cost), so that what the checks said can be read against what happened (#239).
+cost), so that what the checks said can be read against what happened (#239). The
+log names a draft by a tag made with a key this run of the server draws at random
+(:meth:`NewsChecks.draft_tag`): one draft's lines read together, but the log on the
+volume never holds a Sleeper draft id (data audit, December 2026).
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import os
+import secrets
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -99,11 +105,20 @@ class NewsChecks:
         self._budget = budget
         self._log_file = log_file
         self._clock = clock
+        self._tag_key = secrets.token_bytes(32)
         self._drafts: OrderedDict[str, _Draft] = OrderedDict()
         self._tasks: set[asyncio.Task[None]] = set()
         self.halted: str | None = None
         """Why the checks stopped for good (``None``: they have not)."""
         prices.ceiling(settings.model, settings.limits)  # a model without a price: refuse now
+
+    def draft_tag(self, key: str) -> str:
+        """How the findings log names the draft ``key`` (``platform:id``): the platform
+        and a keyed hash of the id under this run's random key, so the log can't be
+        turned back into a draft id, even by trying every one."""
+        platform, _, _draft = key.partition(":")
+        digest = hmac.new(self._tag_key, key.encode(), hashlib.sha256).hexdigest()[:12]
+        return f"{platform}:{digest}"
 
     @property
     def on(self) -> bool:
@@ -257,7 +272,7 @@ class NewsChecks:
     ) -> None:
         line = {
             "at": self._clock().isoformat(),
-            "draft": key,
+            "draft": self.draft_tag(key),
             "player": target.player_id,
             "chance": target.chance,
             "outcome": outcome,
