@@ -3,70 +3,30 @@
  * every team every week (docs/LUCK.md). Luck is real wins minus expected wins.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
-import { teamLabel as nameOf } from "./Transactions";
-import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
-export interface LuckProps {
-  readonly serverUrl: string;
-  readonly fetch: LeagueFetch;
-  readonly token: string;
-  readonly platform: Platform;
-  readonly leagueId: string;
-}
+/** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
+ * read the ESPN schedule. */
+export const NO_LUCK =
+  "No finished games to compare yet. For ESPN, open your league on ESPN with an extension " +
+  "from after 16 Dec 2026 once a week has been played.";
 
-export function Luck(props: LuckProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
-  const [loaded, setLoaded] = useState<LoadedCard | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    setLoaded(null);
-    void loadTransactions(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
-    });
-    return () => {
-      live = false;
-    };
-  }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Working out each team's luck…</p>;
-  if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
-  }
-  if (loaded.kind === "problem") {
-    return (
-      <div class="ots-status">
-        <p class="otd-problem" role="alert">
-          {loaded.message}
-        </p>
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-  const { luck } = loaded.card;
+/** The Luck tab's body, from the graded card's `luck` (null: no schedule known). */
+export function LuckPanel(props: {
+  readonly luck: LuckOut | null | undefined;
+  readonly label: (team: number) => string;
+}): JSX.Element {
+  const { luck } = props;
   if (luck === null || luck === undefined || luck.teams.length === 0) {
-    return (
-      <section class="ots-card">
-        <h2>Schedule luck</h2>
-        <p>
-          No finished games to compare yet. For ESPN, open your league on ESPN with the extension
-          once a week has been played.
-        </p>
-      </section>
-    );
+    return <p class="ots-status">{NO_LUCK}</p>;
   }
-  return <LuckView luck={luck} names={loaded.card.teamNames} />;
+  return <LuckView luck={luck} label={props.label} />;
 }
 
-type Names = Readonly<Partial<Record<string, string>>>;
+type Label = (team: number) => string;
+
+const plain: Label = (team) => `Team ${team}`;
 
 /** "+1.2" / "-0.8" / "0.0": a signed one-decimal number. */
 export function signed(value: number): string {
@@ -89,9 +49,8 @@ export function luckSentence(team: LuckTeamOut): string {
     : `${real}: ${signed(team.luck)} wins fewer than its scores earned (${expected} expected)`;
 }
 
-function LuckView(props: { readonly luck: LuckOut; readonly names: Names }): JSX.Element {
-  const { luck, names } = props;
-  const teamLabel = (team: number): string => nameOf(names, team);
+function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {
+  const { luck, label: teamLabel } = props;
   const first = luck.teams[0] as LuckTeamOut;
   const last = luck.teams[luck.teams.length - 1] as LuckTeamOut;
   return (
@@ -110,7 +69,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly names: Names }): JSX
             <small>{luckSentence(last)}</small>
           </div>
         </div>
-        <LuckBars teams={luck.teams} names={names} />
+        <LuckBars teams={luck.teams} label={teamLabel} />
         <p class="otl-note">
           Luck is a team's real wins minus the wins its scores earned: each week, a team's score
           against every other team's. Right of the line, the schedule gave it wins its scores didn't
@@ -119,7 +78,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly names: Names }): JSX
       </section>
       <section class="ots-card" aria-labelledby="otl-luckweeks-title">
         <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
-        <LuckLines luck={luck} names={names} />
+        <LuckLines luck={luck} label={teamLabel} />
         <p class="otl-note">
           The luckiest and unluckiest teams are highlighted; the others are grey.
         </p>
@@ -176,10 +135,10 @@ const WIDTH = 640;
 /** Horizontal bars of luck per team, zero in the middle. */
 export function LuckBars(props: {
   readonly teams: readonly LuckTeamOut[];
-  readonly names?: Names;
+  readonly label?: Label;
 }): JSX.Element {
   const { teams } = props;
-  const teamLabel = (team: number): string => nameOf(props.names, team);
+  const teamLabel = props.label ?? plain;
   const reach = Math.max(0.5, ...teams.map((t) => Math.abs(t.luck)));
   const zero = LABEL + (WIDTH - LABEL - 40) / 2;
   const scale = (WIDTH - LABEL - 40) / 2 / reach;
@@ -230,9 +189,9 @@ const CH = 260;
 const PAD = { left: 40, right: 16, top: 12, bottom: 28 };
 
 /** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */
-export function LuckLines(props: { readonly luck: LuckOut; readonly names?: Names }): JSX.Element {
+export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {
   const { luck } = props;
-  const teamLabel = (team: number): string => nameOf(props.names, team);
+  const teamLabel = props.label ?? plain;
   const { weeks, teams } = luck;
   const values = teams.flatMap((t) => [0, ...t.byWeek]);
   const top = Math.max(1, ...values);

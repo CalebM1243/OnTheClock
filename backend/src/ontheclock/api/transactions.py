@@ -30,6 +30,7 @@ from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_input,
+    espn_photo,
     espn_schedule,
     team_names,
 )
@@ -57,6 +58,14 @@ class CardSideOut(DomainModel):
     """Starting-lineup points this side gained from the move over the weeks counted
     (negative: lost), against the same team had the move never happened."""
     weeks: int
+    gets_photos: list[str]
+    gives_photos: list[str]
+    """Headshot addresses lined up with gets and gives ("" for none, such as a defense)."""
+    first_week: int | None
+    trail: list[float]
+    """Running total of the gain after each week counted from first_week on (for the chart)."""
+    trail_weeks: list[int]
+    """The week of each trail value: a week not counted (team missing) is skipped."""
 
 
 class CardMoveOut(DomainModel):
@@ -191,11 +200,36 @@ class LuckOut(DomainModel):
         )  # fmt: skip
 
 
+class DropRegretOut(DomainModel):
+    player: str
+    points: float
+    """Points he scored for other teams after being dropped."""
+
+
+class ManagerProfileOut(DomainModel):
+    team: int
+    trades: int
+    trade_net: float
+    """Lineup points the team's trades added (negative: cost) over the weeks counted."""
+    pickups: int
+    pickup_hits: int
+    """Waiver and free-agent adds that added lineup points."""
+    hit_rate: float | None
+    drop_regret: DropRegretOut | None
+    lineup_efficiency: float | None
+    """Points started over the best lineup the roster allowed; ``None`` if unknown."""
+    bench_points: float
+    """Points left on the bench against the best lineup."""
+    weeks: int
+    badges: list[str]
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
+    profiles: list[ManagerProfileOut] = Field(default_factory=list)
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
@@ -214,7 +248,11 @@ class TransactionCard(DomainModel):
                     week=m.week,
                     sides=[
                         CardSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives),
-                                    gain=s.gain, weeks=s.weeks)
+                                    gain=s.gain, weeks=s.weeks,
+                                    gets_photos=list(s.gets_photos),
+                                    gives_photos=list(s.gives_photos),
+                                    first_week=s.first_week, trail=list(s.trail),
+                                    trail_weeks=list(s.trail_weeks))
                         for s in m.sides
                     ],
                     winner=m.winner,
@@ -228,6 +266,19 @@ class TransactionCard(DomainModel):
                 for t in card.teams
             ],
             weeks_graded=card.weeks_graded,
+            profiles=[
+                ManagerProfileOut(
+                    team=p.team, trades=p.trades, trade_net=p.trade_net, pickups=p.pickups,
+                    pickup_hits=p.pickup_hits,
+                    hit_rate=None if p.hit_rate is None else round(p.hit_rate, 3),
+                    drop_regret=None if p.drop_regret is None else DropRegretOut(
+                        player=p.drop_regret.player, points=p.drop_regret.points),
+                    lineup_efficiency=None if p.lineup_efficiency is None
+                    else round(p.lineup_efficiency, 3),
+                    bench_points=p.bench_points, weeks=p.weeks, badges=list(p.badges),
+                )
+                for p in card.profiles
+            ],
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
             luck=None if card.luck is None else LuckOut.of(card.luck),
@@ -323,6 +374,8 @@ async def espn_transactions_from_history(
         names,
         len(data.rosters),
         team_names(snapshot),
+        data,
+        espn_photo,
         whatif=whatif,
         luck=luck_of(schedule),
     )

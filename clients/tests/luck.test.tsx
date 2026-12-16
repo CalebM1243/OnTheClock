@@ -6,14 +6,15 @@ import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
 import {
-  Luck,
   LuckBars,
+  LuckPanel,
   LuckLines,
   luckSentence,
   record,
   shortName,
   signed,
 } from "../src/league/Luck";
+import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
 
@@ -49,6 +50,7 @@ const CARD: TransactionCard = {
   luck: LUCK,
   whatif: null,
   teamNames: { "7": "Little Lambs" },
+  profiles: [],
 };
 
 function serving(body: unknown, status = 200): LeagueFetch {
@@ -61,6 +63,8 @@ const props = (fetch: LeagueFetch) => ({
   token: TOKEN,
   platform: "espn" as const,
   leagueId: "555",
+  onKey: () => undefined,
+  as: "luck" as const,
 });
 
 describe("schedule luck", () => {
@@ -79,7 +83,7 @@ describe("schedule luck", () => {
   });
 
   it("shows the luckiest and unluckiest teams, both charts and the table", async () => {
-    render(<Luck {...props(serving(CARD))} />);
+    render(<Transactions {...props(serving(CARD))} />);
     await screen.findByText("Who the schedule helped and hurt");
     expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Little Lambs");
     expect(screen.getByText("Unluckiest").parentElement?.textContent).toContain("Team 4");
@@ -95,13 +99,16 @@ describe("schedule luck", () => {
   });
 
   it("says so when no games are finished, and explains failures", async () => {
-    render(<Luck {...props(serving({ ...CARD, luck: null }))} />);
+    render(<Transactions {...props(serving({ ...CARD, luck: null }))} />);
     await screen.findByText(/No finished games to compare yet/);
     cleanup();
-    render(<Luck {...props(serving({}, 500))} />);
+    render(<LuckPanel luck={undefined} label={(t) => `T${t}`} />);
+    expect(screen.getByText(/No finished games/)).toBeTruthy();
+    cleanup();
+    render(<Transactions {...props(serving({}, 500))} />);
     await screen.findByRole("alert");
     cleanup();
-    render(<Luck {...props(serving({}, 401))} />);
+    render(<Transactions {...props(serving({}, 401))} />);
     await screen.findByText(/Enter your access key/);
   });
 

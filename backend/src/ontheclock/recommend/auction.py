@@ -507,12 +507,14 @@ def advise_auction(
     adp: Mapping[str, float],
     combining: CombineSettings | None = None,
     team: TeamSettings | None = None,
+    options: int = AUCTION_OPTIONS,
 ) -> tuple[AuctionAdvice, ReplacementLevels, tuple[str, ...], int]:
     """Auction advice for ``manager_id``, with the replacement levels it used, the
     team's players that have no projection (names; counted at their replacement
     level) and how many findings were about players with no baseline. ``adp``: each
     player's draft position on the ADP list for the league's format, by player key
-    (the same keys as the baselines).
+    (the same keys as the baselines). ``options``: how many players to list, most
+    worth first.
 
     Raises ``KeyError`` for a manager not in the draft and
     :class:`AuctionUnavailableError` for a draft that is not an auction or with no
@@ -573,6 +575,7 @@ def advise_auction(
         adp=adp,
         pool=context.settings.teams * context.roster.size,
         prices_missing=missing,
+        options=options,
         roster=context.roster,
         heat=heat,
     )
