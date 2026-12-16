@@ -24,7 +24,9 @@ from ontheclock.waivers.replay import ReplayError
 def sleeper_photo(player: str) -> str:
     """Sleeper's headshot for a player ("" for a defense, whose id is a team code)."""
     return (
-        f"https://sleepercdn.com/content/nfl/players/thumb/{player}.jpg" if player.isdecimal() else ""
+        f"https://sleepercdn.com/content/nfl/players/thumb/{player}.jpg"
+        if player.isdecimal()
+        else ""
     )
 
 
