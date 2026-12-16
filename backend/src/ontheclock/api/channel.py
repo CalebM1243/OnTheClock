@@ -986,7 +986,9 @@ class _Connection:
                 await self.send(AdviceMessage(**fields).model_dump_json())
                 # Checks for the next turn start in the background (never awaited).
                 if self.channels.advice is not None and self.channels.advice.news is not None:
-                    self.channels.advice.news.observe(self._news_key(self.session), served.advice)
+                    self.channels.advice.news.observe(
+                        self._news_key(self.session), served.advice, self.caller.key
+                    )
                 self.advised_board = (self.session, served.advice.engine_version)
                 if self.waiting_since is not None and self.channels.advice is not None:
                     self.channels.advice.waited(now() - self.waiting_since)
