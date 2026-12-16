@@ -821,6 +821,42 @@ export interface RecentPickOut {
   readonly team: string;
 }
 
+export interface RegressionCardOut {
+  readonly buy: readonly RegressionFlagOut[];
+  readonly gap: number;
+  readonly measured: Readonly<Partial<Record<string, RegressionMeasuredOut>>>;
+  readonly pastDeadline: boolean;
+  readonly prior: "preseason" | "current";
+  readonly readAt: string;
+  readonly sell: readonly RegressionFlagOut[];
+  readonly tradeDeadline: number | null;
+  readonly week: number;
+  readonly weeksLeft: number;
+}
+
+export interface RegressionFlagOut {
+  readonly formPerGame: number;
+  readonly games: number;
+  readonly kind: "sell" | "buy";
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly pointsPerGame: number;
+  readonly position: string;
+  readonly restOfSeason: number;
+  readonly team: number;
+  readonly teamName: string;
+}
+
+/**
+ * What acting on a flag of this kind gained in the measurement (issue #315).
+ */
+export interface RegressionMeasuredOut {
+  readonly edgeHigh: number;
+  readonly edgeLow: number;
+  readonly hit: number;
+}
+
 export interface RegretBlunderOut {
   readonly benched: readonly string[];
   readonly lostWin: boolean;

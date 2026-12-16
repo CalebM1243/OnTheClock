@@ -18,6 +18,8 @@ from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_ch
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Estimate, News
 from ontheclock.waivers.projection_check import check_projections
+from ontheclock.waivers.regression import FLAG_GAP
+from ontheclock.waivers.regression_check import check_regression
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
@@ -36,6 +38,7 @@ STRATEGIES: dict[str, Callable[[], Strategy]] = {
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _add_projections_parser(commands)
+    _add_regression_parser(commands)
     waivers = commands.add_parser(
         "waivers", help="replay real league seasons with waiver strategies vs real managers"
     )
@@ -215,6 +218,66 @@ def run_projections(args: argparse.Namespace) -> int:
                 f"  {metric:9s} {error:8.3f}  vs {names[0]} {diff.mean:+.3f}"
                 f" [{diff.low:+.3f}, {diff.high:+.3f}]"
             )
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report.to_json(), indent=2))
+    return 0
+
+
+def _add_regression_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    check = commands.add_parser(
+        "regression",
+        help="do sell-high / buy-low flags beat pricing players on points so far?",
+    )
+    check.add_argument("--season", required=True, help="e.g. 2025")
+    check.add_argument(
+        "--weekly-stats",
+        type=Path,
+        required=True,
+        help="folder of weekly stats payloads named <season>-w01.json ...",
+    )
+    check.add_argument(
+        "--projections", type=Path, required=True, help="preseason season projections payload"
+    )
+    check.add_argument("--ppr", type=float, default=1.0, help="points per reception")
+    check.add_argument("--last-week", type=int, default=17, help="last week scored")
+    check.add_argument(
+        "--cuts", default="6,8,10", help="comma-separated weeks the flags are made after"
+    )
+    check.add_argument(
+        "--gap", type=float, default=FLAG_GAP, help="points per game that make a flag"
+    )
+    check.add_argument("--out", type=Path, help="write the report as JSON")
+
+
+def run_regression(args: argparse.Namespace) -> int:
+    try:
+        cuts = [int(c) for c in args.cuts.split(",") if c.strip()]
+    except ValueError:
+        raise SystemExit("--cuts: whole weeks, comma-separated") from None
+    if not 0.0 <= args.ppr <= 2.0:
+        raise SystemExit("--ppr must be between 0 and 2")
+    if not 2 <= args.last_week <= 18:
+        raise SystemExit("--last-week must be between 2 and 18")
+    if not 0.5 <= args.gap <= 10.0:
+        raise SystemExit("--gap must be between 0.5 and 10")
+    weekly = _weekly(args.weekly_stats, args.season)[: args.last_week]
+    stats = SeasonStats.build(weekly, _payload(args.projections), league_scoring(args.ppr))
+    try:
+        report = check_regression(stats, cuts=cuts, last_week=args.last_week, gap=args.gap)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    print(
+        f"{report.priced} player-cuts, season {args.season}: rest-of-season RMSE"
+        f" points so far {report.rmse_so_far:.2f}, form {report.rmse_form:.2f}"
+    )
+    for kind, edge in report.edges.items():
+        print(
+            f"  {kind.value:4s} edge {edge.mean:+.2f} [{edge.low:+.2f}, {edge.high:+.2f}]"
+            f" pts/game, {edge.players} players, {edge.flags} flags, {edge.hit:.0%} moved"
+        )
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report.to_json(), indent=2))

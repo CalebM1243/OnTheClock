@@ -4354,6 +4354,192 @@
     "title": "RecentPickOut",
     "type": "object"
    },
+   "RegressionCardOut": {
+    "additionalProperties": false,
+    "properties": {
+     "buy": {
+      "items": {
+       "$ref": "#/components/schemas/RegressionFlagOut"
+      },
+      "title": "Buy",
+      "type": "array"
+     },
+     "gap": {
+      "title": "Gap",
+      "type": "number"
+     },
+     "measured": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/RegressionMeasuredOut"
+      },
+      "propertyNames": {
+       "enum": [
+        "sell",
+        "buy"
+       ]
+      },
+      "title": "Measured",
+      "type": "object"
+     },
+     "pastDeadline": {
+      "title": "Pastdeadline",
+      "type": "boolean"
+     },
+     "prior": {
+      "enum": [
+       "preseason",
+       "current"
+      ],
+      "title": "Prior",
+      "type": "string"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "sell": {
+      "items": {
+       "$ref": "#/components/schemas/RegressionFlagOut"
+      },
+      "title": "Sell",
+      "type": "array"
+     },
+     "tradeDeadline": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tradedeadline"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeksLeft": {
+      "title": "Weeksleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeksLeft",
+     "tradeDeadline",
+     "pastDeadline",
+     "prior",
+     "gap",
+     "sell",
+     "buy",
+     "measured",
+     "readAt"
+    ],
+    "title": "RegressionCardOut",
+    "type": "object"
+   },
+   "RegressionFlagOut": {
+    "additionalProperties": false,
+    "properties": {
+     "formPerGame": {
+      "title": "Formpergame",
+      "type": "number"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "kind": {
+      "enum": [
+       "sell",
+       "buy"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "pointsPerGame": {
+      "title": "Pointspergame",
+      "type": "number"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "restOfSeason": {
+      "title": "Restofseason",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "teamName": {
+      "title": "Teamname",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "team",
+     "teamName",
+     "games",
+     "pointsPerGame",
+     "formPerGame",
+     "restOfSeason"
+    ],
+    "title": "RegressionFlagOut",
+    "type": "object"
+   },
+   "RegressionMeasuredOut": {
+    "additionalProperties": false,
+    "description": "What acting on a flag of this kind gained in the measurement (issue #315).",
+    "properties": {
+     "edgeHigh": {
+      "title": "Edgehigh",
+      "type": "number"
+     },
+     "edgeLow": {
+      "title": "Edgelow",
+      "type": "number"
+     },
+     "hit": {
+      "title": "Hit",
+      "type": "number"
+     }
+    },
+    "required": [
+     "edgeLow",
+     "edgeHigh",
+     "hit"
+    ],
+    "title": "RegressionMeasuredOut",
+    "type": "object"
+   },
    "RegretBlunderOut": {
     "additionalProperties": false,
     "properties": {
@@ -8829,6 +9015,61 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/regression": {
+   "get": {
+    "operationId": "league_regression_api_v1_sleeper_leagues__league_id__regression_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username",
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "description": "Sleeper username",
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RegressionCardOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "League Regression",
+    "tags": [
+     "regression"
     ]
    }
   },
