@@ -1,0 +1,191 @@
+name: sleeper mock draft
+
+# The Sleeper twin of espn-mock.yml (issue #309 for ESPN): every night, and on every
+# pull request that touches the pieces involved, the built extension in a real Chromium,
+# against this commit's server run on the runner:
+#
+# 1. Rehearses two real recorded Sleeper drafts (a 10-team snake mock and a 10-team PPR
+#    $200 auction) played by a stand-in Sleeper: its API, its draft page and the page's
+#    socket. Every pick must reach our board quickly and as the same player, the panel
+#    must say when it is our turn and give advice, the extension (not the server) must
+#    read Sleeper and feed the server, its page tap must hear the page's socket, and in
+#    the auction the panel must name the player on the block with bid advice.
+# 2. Checks that three injected breakages make the rehearsal fail with the right lines:
+#    Sleeper's API renames a field, Sleeper's page socket changes, the extension's feed
+#    can't reach the server.
+# 3. Live, with no account: opens a real public Sleeper draft on sleeper.com signed out,
+#    with our server reading Sleeper itself, and checks that Sleeper's API still has the
+#    fields we read, that the panel appears on Sleeper's real draft page, that the
+#    extension still reads Sleeper and feeds the server, and that our board is Sleeper's.
+#    A draft under way can't be joined signed out, so the socket and timings are
+#    rehearsed only (docs/SLEEPER_MOCK_TEST.md).
+#
+# Alerts: one GitHub issue labelled sleeper-mock-alert, opened only after two nightly
+# runs in a row failed, closed by a pass (deploy/server_alert.py sleeper-mock). A pull
+# request runs the live check too, as information only. Free: the repository is public.
+
+on:
+  schedule:
+    # 09:47 UTC: 3:47 AM Central in winter, half an hour after the ESPN test.
+    - cron: "47 9 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/sleeper-mock.yml"
+      - "clients/src/extension/sleeper-tap*.ts"
+      - "clients/src/extension/content.ts"
+      - "clients/src/extension/background.ts"
+      - "clients/src/extension/relay.ts"
+      - "clients/src/extension/manifest.json"
+      - "clients/src/core/sleeper*.ts"
+      - "clients/src/core/auction-block.ts"
+      - "clients/tests/sleeper-live/**"
+      - "clients/tests/espn-live/checks.mjs"
+      - "clients/tests/e2e/panel.mjs"
+      - "backend/src/ontheclock/adapters/sleeper/**"
+      - "backend/src/ontheclock/api/sleeper.py"
+      - "backend/tests/sleeper_live/**"
+      - "backend/tests/fixtures/sleeper/mock_real_10x15/**"
+      - "backend/tests/fixtures/sleeper/auction_real_10x15/**"
+      - "deploy/server_alert.py"
+
+permissions:
+  contents: read
+  issues: write
+  # The alert reads earlier runs' step results to tell a second failure from a first.
+  actions: read
+
+concurrency:
+  group: sleeper-mock-${{ github.event_name == 'pull_request' && github.ref || 'nightly' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mock:
+    name: rehearse two Sleeper drafts, then check Sleeper itself
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      OUT: ${{ github.workspace }}/sleeper-mock-out
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install the server
+        working-directory: backend
+        timeout-minutes: 5
+        run: uv sync --locked
+      - name: Install the clients
+        working-directory: clients
+        timeout-minutes: 5
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: clients
+        timeout-minutes: 6
+        run: |
+          # As in clients.yml: leave out a package source this job needs nothing from.
+          sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d 2>/dev/null \
+            | xargs -r sudo rm -f || true
+          npx playwright-core install --with-deps chromium
+      - name: Build the extension
+        working-directory: clients
+        timeout-minutes: 3
+        run: npm run build:extension
+      - name: Write the rehearsal (two recorded Sleeper drafts)
+        working-directory: backend
+        timeout-minutes: 2
+        run: |
+          mkdir -p "$OUT"
+          uv run python -m tests.sleeper_live.bundle "$RUNNER_TEMP/bundle.json"
+      - name: Rehearsals on a stand-in Sleeper pass (snake, auction)
+        working-directory: clients
+        timeout-minutes: 12
+        env:
+          OTC_BUNDLE: ${{ runner.temp }}/bundle.json
+        run: |
+          # The whole 150-pick snake; the auction's first 40 sales (2.4 s a lot).
+          for run in snake:150 auction:40; do
+            kind="${run%%:*}"
+            OTC_REHEARSAL_PICKS="${run##*:}" OTC_OUT="$OUT/rehearsal-$kind" \
+              node tests/sleeper-live/rehearsal.mjs "$kind"
+            python3 - "$OUT/rehearsal-$kind/result.json" "$kind" <<'EOF'
+          import json, sys
+          result = json.load(open(sys.argv[1]))
+          print(sys.argv[2], json.dumps(result["stats"]))
+          assert result["result"] == "ok", f"the rehearsal must pass: {result['problems']}"
+          EOF
+          done
+      - name: Injected Sleeper breakages make it fail loudly
+        working-directory: clients
+        timeout-minutes: 12
+        env:
+          OTC_BUNDLE: ${{ runner.temp }}/bundle.json
+        run: |
+          # breakage:draft:picks:the line that must say so
+          # "api": Sleeper's API renames player_id; "socket": Sleeper's page socket
+          # changes; "feed": the extension's feed can't reach our server.
+          for run in api:snake:24:Board socket:snake:30:Socket socket:auction:12:Socket feed:snake:30:Feed; do
+            IFS=: read -r name kind picks line <<< "$run"
+            OTC_SLEEPER_BREAK="$name" OTC_REHEARSAL_PICKS="$picks" \
+              OTC_OUT="$OUT/break-$name-$kind" node tests/sleeper-live/rehearsal.mjs "$kind"
+            python3 - "$OUT/break-$name-$kind/result.json" "$line" <<'EOF'
+          import json, sys
+          result = json.load(open(sys.argv[1]))
+          line = sys.argv[2]
+          print(result["problems"][:3])
+          assert result["result"] == "failed", "a Sleeper breakage must fail the test"
+          assert any(p.startswith(line + ":") for p in result["problems"]), f"expected a {line}: line"
+          EOF
+          done
+      - name: The alert script's own tests
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
+      - name: Live check on Sleeper itself (no account)
+        id: live
+        # On a pull request: information only (Sleeper's own hiccups must not block it).
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        working-directory: clients
+        timeout-minutes: 10
+        run: |
+          OTC_OUT="$OUT/live" node tests/sleeper-live/live.mjs
+          result=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"])' "$OUT/live/result.json")
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          python3 - "$OUT/live/result.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"## Live Sleeper check: {r['summary']}\n")
+          for p in r["problems"]:
+              print(f"- {p}")
+          print(f"\n`{json.dumps(r['stats'])}`")
+          EOF
+          if [ "$result" = failed ]; then
+            echo "::warning::The live Sleeper check failed; an issue opens if the next nightly run fails too."
+          fi
+      - name: "Mark: the live mock draft failed"
+        if: github.event_name != 'pull_request' && steps.live.outputs.result == 'failed'
+        run: echo "failed"
+      - name: "Mark: the live mock draft passed"
+        if: github.event_name != 'pull_request' && steps.live.outputs.result == 'ok'
+        run: echo "passed"
+      - name: Open, update or close the alert issue
+        if: always() && github.event_name != 'pull_request' && steps.live.outputs.result != ''
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RESULT: ${{ steps.live.outputs.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 deploy/server_alert.py sleeper-mock "$RESULT" "$RUN_URL" "$OUT/live/problems.txt"
+      - name: Keep what the runs saw (7 days)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sleeper-mock
+          path: ${{ env.OUT }}
+          retention-days: 7
+          if-no-files-found: ignore

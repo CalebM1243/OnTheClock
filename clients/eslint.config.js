@@ -14,6 +14,7 @@ export default tseslint.config(
             "scripts/*.mjs",
             "tests/e2e/*.mjs",
             "tests/espn-live/*.mjs",
+            "tests/sleeper-live/*.mjs",
           ],
           // The default is 8; the scripts and e2e files above are a few more than that.
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,
@@ -74,7 +75,13 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/**/*.mjs", "tests/e2e/*.mjs", "tests/espn-live/*.mjs", "eslint.config.js"],
+    files: [
+      "scripts/**/*.mjs",
+      "tests/e2e/*.mjs",
+      "tests/espn-live/*.mjs",
+      "tests/sleeper-live/*.mjs",
+      "eslint.config.js",
+    ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       globals: {
