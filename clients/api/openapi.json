@@ -1498,6 +1498,52 @@
     "title": "DynastyPlayer",
     "type": "object"
    },
+   "DynastyValuedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "place",
+     "value"
+    ],
+    "title": "DynastyValuedPlayer",
+    "type": "object"
+   },
    "DynastyView": {
     "additionalProperties": false,
     "properties": {
@@ -3043,6 +3089,37 @@
     "title": "Role",
     "type": "string"
    },
+   "RookiePickValue": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "round",
+     "slot",
+     "value"
+    ],
+    "title": "RookiePickValue",
+    "type": "object"
+   },
    "RosterEntry": {
     "additionalProperties": false,
     "description": "One player on a team: a live pick, or a keeper placed before the draft.",
@@ -3930,6 +4007,302 @@
     "title": "TeamState",
     "type": "object"
    },
+   "TradeFormat": {
+    "enum": [
+     "1qb",
+     "sf"
+    ],
+    "title": "TradeFormat",
+    "type": "string"
+   },
+   "TradeIn": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat",
+      "default": "1qb"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/TradeSideIn"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Sides",
+      "type": "array"
+     },
+     "teams": {
+      "default": 12,
+      "maximum": 32.0,
+      "minimum": 2.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sides"
+    ],
+    "title": "TradeIn",
+    "type": "object"
+   },
+   "TradeItemOut": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "label",
+     "value",
+     "playerId"
+    ],
+    "title": "TradeItemOut",
+    "type": "object"
+   },
+   "TradeMargin": {
+    "additionalProperties": false,
+    "properties": {
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "right": {
+      "title": "Right",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "lead",
+     "trades",
+     "right"
+    ],
+    "title": "TradeMargin",
+    "type": "object"
+   },
+   "TradeOut": {
+    "additionalProperties": false,
+    "properties": {
+     "favored": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favored"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "rightShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rightshare"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/TradeSideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "unknown": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unknown",
+      "type": "array"
+     }
+    },
+    "required": [
+     "format",
+     "sides",
+     "favored",
+     "lead",
+     "rightShare",
+     "unknown"
+    ],
+    "title": "TradeOut",
+    "type": "object"
+   },
+   "TradePickIn": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "maximum": 2100.0,
+      "minimum": 2000.0,
+      "title": "Season",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "maximum": 32.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     }
+    },
+    "required": [
+     "season",
+     "round"
+    ],
+    "title": "TradePickIn",
+    "type": "object"
+   },
+   "TradeSideIn": {
+    "additionalProperties": false,
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/TradePickIn"
+      },
+      "maxItems": 12,
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "title": "TradeSideIn",
+    "type": "object"
+   },
+   "TradeSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/TradeItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "TradeSideOut",
+    "type": "object"
+   },
+   "TradeValues": {
+    "additionalProperties": false,
+    "properties": {
+     "evenLead": {
+      "title": "Evenlead",
+      "type": "number"
+     },
+     "fittedOn": {
+      "title": "Fittedon",
+      "type": "string"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "horizon": {
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "margins": {
+      "items": {
+       "$ref": "#/components/schemas/TradeMargin"
+      },
+      "title": "Margins",
+      "type": "array"
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/RookiePickValue"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyValuedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "format",
+     "season",
+     "horizon",
+     "teams",
+     "fittedOn",
+     "players",
+     "picks",
+     "margins",
+     "evenLead"
+    ],
+    "title": "TradeValues",
+    "type": "object"
+   },
    "TradedPick": {
     "additionalProperties": false,
     "description": "A pick that now belongs to a different team than its draft slot's original team.",
@@ -4477,6 +4850,89 @@
     "summary": "Account Data",
     "tags": [
      "account"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-check": {
+   "post": {
+    "operationId": "trade_check_api_v1_dynasty_trade_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Check",
+    "tags": [
+     "dynasty"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-values": {
+   "get": {
+    "operationId": "trade_values_api_v1_dynasty_trade_values_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TradeFormat",
+       "default": "1qb"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeValues"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Values",
+    "tags": [
+     "dynasty"
     ]
    }
   },

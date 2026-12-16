@@ -1,0 +1,309 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { TradeOut, TradeValues } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { DynastyApp } from "../src/dynasty/DynastyApp";
+import {
+  CHECK_PATH,
+  checkTrade,
+  type DynastyFetch,
+  failure,
+  loadValues,
+  looksLikeTrade,
+  looksLikeValues,
+  VALUES_PATH,
+} from "../src/dynasty/load";
+import { detail, headline, matching, pickLabel, pickValue } from "../src/dynasty/TradeBuilder";
+import { filterPlayers } from "../src/dynasty/ValueTables";
+import { NEEDS_HTTPS } from "../src/stats/load";
+
+afterEach(cleanup);
+
+const TOKEN = "dynasty-token-0123456789";
+const POSITIONS = ["QB", "RB", "WR", "TE"];
+
+function values(format: "1qb" | "sf" = "1qb"): TradeValues {
+  const names = ["Bijan Robinson", "Ja'Marr Chase", "Josh Allen", "Brock Bowers", "Puka Nacua"];
+  const players = Array.from({ length: 60 }, (_, i) => ({
+    playerId: `p${i}`,
+    name: names[i] ?? `Player ${i}`,
+    position: POSITIONS[i % 4] ?? "WR",
+    team: i % 7 === 0 ? null : "KC",
+    place: i + 1,
+    value: Math.round(300 * Math.exp(-(i + 1) / 47) * 10) / 10,
+  }));
+  const picks = [1, 2, 3, 4].flatMap((round) =>
+    [null, ...Array.from({ length: 12 }, (_, i) => i + 1)].map((slot) => ({
+      round,
+      slot,
+      value: Math.round((200 / round) * (slot === null ? 0.5 : 1 / slot)),
+    })),
+  );
+  return {
+    format,
+    season: "2027",
+    horizon: 3,
+    teams: 12,
+    fittedOn: "ppr startups 2021-2024",
+    players,
+    picks,
+    margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+    evenLead: 0.1,
+  };
+}
+
+const TRADE: TradeOut = {
+  format: "1qb",
+  sides: [
+    { items: [{ label: "Bijan Robinson", value: 294, playerId: "p0" }], total: 294 },
+    { items: [{ label: "2027 pick 1.03", value: 66, playerId: null }], total: 66 },
+  ],
+  favored: 0,
+  lead: 0.776,
+  rightShare: 0.85,
+  unknown: [],
+};
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+interface Call {
+  url: string;
+  method: string | undefined;
+  auth: string | undefined;
+  body: unknown;
+}
+
+/** A server that wants `TOKEN`, or no key at all when `open`. */
+function server(open = false, trade: TradeOut = TRADE) {
+  const calls: Call[] = [];
+  const fetch: DynastyFetch = (url, init) => {
+    const auth = init.headers.Authorization;
+    const body = init.body === undefined ? undefined : (JSON.parse(init.body) as unknown);
+    calls.push({ url, method: init.method, auth, body });
+    if (!open && auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
+    if (url.includes(CHECK_PATH)) return Promise.resolve(answer(200, trade));
+    const format = url.endsWith("format=sf") ? "sf" : "1qb";
+    return Promise.resolve(answer(200, values(format)));
+  };
+  return { calls, fetch };
+}
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+describe("loading the chart and checking a trade", () => {
+  it("sends the key and reads the values", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadValues(fetch, "https://x.test", TOKEN, "sf");
+    expect(loaded.kind).toBe("ok");
+    expect(calls[0]).toMatchObject({
+      url: `https://x.test${VALUES_PATH}?format=sf`,
+      method: "GET",
+      auth: `Bearer ${TOKEN}`,
+      body: undefined,
+    });
+  });
+
+  it("posts both sides of a trade", async () => {
+    const { calls, fetch } = server();
+    const checked = await checkTrade(fetch, "https://x.test", TOKEN, "1qb", [
+      { players: ["p0"], picks: [] },
+      { players: [], picks: [{ season: 2027, round: 1, slot: null }] },
+    ]);
+    expect(checked).toEqual({ kind: "ok", trade: TRADE });
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.body).toEqual({
+      format: "1qb",
+      sides: [
+        { players: ["p0"], picks: [] },
+        { players: [], picks: [{ season: 2027, round: 1, slot: null }] },
+      ],
+    });
+  });
+
+  it("never sends the key over plain http to another computer", async () => {
+    const { calls, fetch } = server();
+    const loaded = await loadValues(fetch, "http://ontheclock.example", TOKEN, "1qb");
+    expect(calls[0]?.auth).toBeUndefined();
+    expect(loaded).toEqual({ kind: "problem", message: NEEDS_HTTPS });
+  });
+
+  it.each([
+    [401, "", { kind: "needs-key", wrongKey: false }],
+    [401, TOKEN, { kind: "needs-key", wrongKey: true }],
+  ])("asks for a key on %i", (status, token, expected) => {
+    expect(failure(status, token)).toEqual(expected);
+  });
+
+  it.each([
+    [422, "couldn't read"],
+    [429, "Wait a minute"],
+    [503, "can't be read right now"],
+    [500, "answered 500"],
+  ])("explains a %i", async (status, words) => {
+    const loaded = await loadValues(
+      () => Promise.resolve(answer(status)),
+      "https://x.test",
+      "",
+      "1qb",
+    );
+    expect(loaded.kind === "problem" && loaded.message).toContain(words);
+  });
+
+  it("refuses answers of the wrong shape and never throws", async () => {
+    const odd = await loadValues(
+      () => Promise.resolve(answer(200, "<html>")),
+      "https://x.test",
+      "",
+      "1qb",
+    );
+    expect(odd.kind).toBe("problem");
+    const down = await checkTrade(
+      () => Promise.reject(new Error("down")),
+      "https://x.test",
+      "",
+      "1qb",
+      [
+        { players: [], picks: [] },
+        { players: [], picks: [] },
+      ],
+    );
+    expect(down.kind).toBe("problem");
+    expect(looksLikeValues(null)).toBe(false);
+    expect(looksLikeTrade({ sides: [] })).toBe(false);
+    expect(looksLikeTrade(TRADE)).toBe(true);
+  });
+
+  it("gives up after its timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch: DynastyFetch = (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        });
+      const pending = loadValues(fetch, "https://x.test", "", "1qb", 50);
+      await vi.advanceTimersByTimeAsync(60);
+      expect((await pending).kind).toBe("problem");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the page's pieces", () => {
+  it("finds players by every word typed, leaving out the ones already taken", () => {
+    const players = values().players;
+    expect(matching(players, "", new Set())).toEqual([]);
+    expect(matching(players, "jos al", new Set()).map((p) => p.name)).toEqual(["Josh Allen"]);
+    expect(matching(players, "josh", new Set(["p2"]))).toEqual([]);
+    expect(matching(players, "player", new Set())).toHaveLength(6);
+  });
+
+  it("filters the table by name and position", () => {
+    const players = values().players;
+    expect(filterPlayers(players, "", "All")).toHaveLength(60);
+    expect(filterPlayers(players, "", "QB").every((p) => p.position === "QB")).toBe(true);
+    expect(filterPlayers(players, "bowers", "TE").map((p) => p.name)).toEqual(["Brock Bowers"]);
+    expect(filterPlayers(players, "bowers", "QB")).toEqual([]);
+  });
+
+  it("labels and values picks", () => {
+    expect(pickLabel({ season: 2027, round: 1, slot: 3 })).toBe("2027 pick 1.03");
+    expect(pickLabel({ season: 2028, round: 2, slot: null })).toBe("2028 round 2 pick");
+    expect(pickValue(values(), { season: 2027, round: 2, slot: 1 })).toBe(100);
+    expect(pickValue(values(), { season: 2027, round: 2, slot: null })).toBe(50);
+  });
+
+  it("says who gets more, and how sure the chart is", () => {
+    expect(headline(TRADE)).toBe("You give more, by 78%. You give 294, you get 66.");
+    expect(headline({ ...TRADE, favored: 1 })).toContain("You get more");
+    expect(headline({ ...TRADE, favored: null, lead: 0.05 })).toContain("About even");
+    expect(detail(TRADE)).toContain("85% of made-up trades");
+    expect(detail({ ...TRADE, favored: null, rightShare: null })).toContain("coin flip");
+    expect(detail({ ...TRADE, unknown: ["x"] })).toContain(
+      "1 player(s) aren't on the dynasty list",
+    );
+  });
+});
+
+describe("DynastyApp", () => {
+  function app(open = true, fetch = server(open).fetch, storage: TextStore = new Store()) {
+    return render(
+      <DynastyApp serverUrl="https://x.test" storage={storage} fetch={fetch} thisYear={2027} />,
+    );
+  }
+
+  it("shows the chart, builds a trade and checks it", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch);
+    await screen.findByText("Player values");
+    expect(screen.getAllByText("Bijan Robinson").length).toBeGreaterThan(0);
+
+    const [give, get] = screen.getAllByPlaceholderText("Name");
+    fireEvent.input(give!, { target: { value: "bijan" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Bijan Robinson/ }));
+    fireEvent.input(get!, { target: { value: "chase" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Ja'Marr Chase/ }));
+    const addPick = screen.getAllByRole("button", { name: "Add pick" });
+    fireEvent.click(addPick[1]!);
+    expect(screen.getByText("2027 round 1 pick")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check the trade" }));
+    await screen.findByText(/You give more, by 78%/);
+    const posted = calls.find((c) => c.method === "POST");
+    expect(posted?.body).toEqual({
+      format: "1qb",
+      sides: [
+        { players: ["p0"], picks: [] },
+        { players: ["p1"], picks: [{ season: 2027, round: 1, slot: null }] },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Bijan Robinson" }));
+    expect(screen.queryByText(/You give more/)).toBeNull(); // a changed trade drops the old verdict
+  });
+
+  it("reloads for superflex", async () => {
+    const { calls, fetch } = server(true);
+    app(true, fetch);
+    await screen.findByText("Player values");
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("format=sf"))).toBe(true));
+    expect(screen.getByRole("button", { name: "Superflex" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("asks for the key, keeps it, and loads with it", async () => {
+    const storage = new Store();
+    const { fetch } = server(false);
+    app(false, fetch, storage);
+    const input = await screen.findByLabelText("Access key");
+    fireEvent.input(input, { target: { value: TOKEN } });
+    fireEvent.click(screen.getByRole("button", { name: "Show the values" }));
+    await screen.findByText("Player values");
+    expect([...storage.data.values()].join("")).toContain(TOKEN);
+  });
+
+  it("offers a retry when the server can't answer", async () => {
+    let fail = true;
+    const good = server(true).fetch;
+    const fetch: DynastyFetch = (url, init) =>
+      fail ? Promise.resolve(answer(503)) : good(url, init);
+    app(true, fetch);
+    await screen.findByText(/can't be read right now/);
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Player values");
+  });
+});

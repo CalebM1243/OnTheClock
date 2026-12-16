@@ -43,6 +43,7 @@ import re
 from pathlib import Path
 
 from ontheclock.dynasty import calibrate as calibration
+from ontheclock.dynasty import trade_cli as trades
 from ontheclock.dynasty.aging import (
     POSITIONS,
     PlayerSeason,
@@ -88,6 +89,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         "--min-drafts", type=int, default=20, help="fewest drafts a table needs (default 20)"
     )
     calibration.add_parser(commands)
+    trades.add_parser(commands)
 
 
 def _games(values: list[str]) -> dict[int, int]:
@@ -122,6 +124,8 @@ def load_folder(folder: Path, games: dict[int, int]) -> dict[int, dict[str, Play
 def run(args: argparse.Namespace) -> int:
     if args.command == "adp":
         return _adp(args)
+    if args.command == "trade-fit":
+        return trades.run(args, load_folder(args.stats, _games(args.games)))
     if args.command == "calibrate":
         return calibration.run(args, load_folder(args.stats, _games(args.games)))
     return _curves(args)

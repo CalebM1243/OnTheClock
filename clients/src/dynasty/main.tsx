@@ -1,0 +1,29 @@
+/** The dynasty trade page: glue between the browser and `DynastyApp`. */
+import { render } from "preact";
+
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { STATS_CSS } from "../stats/styles";
+import { DynastyApp } from "./DynastyApp";
+import { DYNASTY_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + STATS_CSS + DYNASTY_CSS;
+  document.head.append(style);
+  render(
+    <DynastyApp
+      serverUrl={location.origin}
+      storage={localStorage}
+      fetch={(url, init) => fetch(url, init)}
+      thisYear={nextRookieDraft(new Date())}
+    />,
+    host,
+  );
+}
+
+/** The next rookie draft's season: this year's until its draft is over (rookie drafts
+ * run May to August), next year's after. */
+function nextRookieDraft(today: Date): number {
+  return today.getMonth() >= 8 ? today.getFullYear() + 1 : today.getFullYear();
+}
