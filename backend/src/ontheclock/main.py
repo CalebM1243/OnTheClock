@@ -35,6 +35,7 @@ from ontheclock.api import (
     keepers,
     powerrank,
     practice,
+    rivalries,
     sheet,
     sleeper,
     stats,
@@ -62,6 +63,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.rivalry.store import RivalryStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -260,6 +262,7 @@ def create_app(
         sleeper.router,
         waivers.router,
         transactions.router,
+        rivalries.router,
         keepers.router,
         powerrank.router,
         draft_report.router,
@@ -332,6 +335,20 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    app.state.espn_rivalries = RivalryStore()
+
+    def rivalry_count(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).count(caller_key(account_id))
+
+    def rivalry_forget(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-rivalries",
+        "ESPN league head-to-head records (server memory only)",
+        count=rivalry_count,
+        forget=rivalry_forget,
+    )
     app.state.power_store = PowerStore()
 
     def power_count(account_id: int) -> int:

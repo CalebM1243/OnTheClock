@@ -1,6 +1,7 @@
 /** The league page's tabs, in button order. One line per tab: see `LeagueTab` in types.ts. */
 import { draftTab } from "./draft-tab";
 import { managersTab, movesTab, recapTab } from "./Moves";
+import { rivalriesTab } from "./RivalriesTab";
 import { powerTab } from "./PowerRankings";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
@@ -12,6 +13,7 @@ export const TABS: readonly LeagueTab[] = [
   whatifTab,
   recapTab,
   managersTab,
+  rivalriesTab,
   draftTab,
   powerTab,
 ];

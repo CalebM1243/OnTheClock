@@ -355,6 +355,16 @@ export interface FramesApplied {
   readonly picks: number;
 }
 
+export interface GameOut {
+  readonly margin: number;
+  readonly pointsA: number;
+  readonly pointsB: number;
+  readonly season: number;
+  readonly teamA: number;
+  readonly teamB: number;
+  readonly week: number;
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;
@@ -632,6 +642,17 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface PairOut {
+  readonly pointsA: number;
+  readonly pointsB: number;
+  readonly streak: number;
+  readonly teamA: number;
+  readonly teamB: number;
+  readonly ties: number;
+  readonly winsA: number;
+  readonly winsB: number;
+}
+
 export const Platform_VALUES = ["sleeper", "espn"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
@@ -811,6 +832,18 @@ export interface ResearchUsed {
   readonly players: number;
   readonly reason: string | null;
   readonly used: boolean;
+}
+
+export interface RivalriesOut {
+  readonly blowouts: readonly GameOut[];
+  readonly closest: readonly GameOut[];
+  readonly games: number;
+  readonly leftOut: number;
+  readonly myTeam: number | null;
+  readonly pairs: readonly PairOut[];
+  readonly readAt: string | null;
+  readonly seasons: number;
+  readonly teams: readonly number[];
 }
 
 export const Role_VALUES = ["starter", "bench"] as const;

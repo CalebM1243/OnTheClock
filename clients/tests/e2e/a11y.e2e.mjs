@@ -187,6 +187,70 @@ const tradesShown = {
     },
 };
 
+const RIVALRIES = {
+    teams: [1, 2, 3],
+    pairs: [
+        {
+            teamA: 1,
+            teamB: 2,
+            winsA: 4,
+            winsB: 1,
+            ties: 0,
+            pointsA: 2010.5,
+            pointsB: 1822.25,
+            streak: 3,
+        },
+        {
+            teamA: 1,
+            teamB: 3,
+            winsA: 1,
+            winsB: 3,
+            ties: 1,
+            pointsA: 1500,
+            pointsB: 1650.75,
+            streak: -2,
+        },
+        { teamA: 2, teamB: 3, winsA: 2, winsB: 0, ties: 0, pointsA: 900, pointsB: 800, streak: 2 },
+    ],
+    closest: [
+        { season: 2025, week: 4, teamA: 1, teamB: 2, pointsA: 99, pointsB: 99.5, margin: 0.5 },
+    ],
+    blowouts: [
+        { season: 2026, week: 2, teamA: 3, teamB: 1, pointsA: 150, pointsB: 60, margin: 90 },
+    ],
+    games: 14,
+    seasons: 2,
+    leftOut: 3,
+    myTeam: null,
+    readAt: null,
+};
+/** The Rivalries tab with a league's records on it. */
+const rivalriesShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(RIVALRIES),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Rivalries" }).click();
+        await page.getByRole("heading", { name: "Biggest blowouts" }).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
@@ -322,6 +386,17 @@ async function main() {
             ))
                 problems.push(`dashboard /league/ trades ${name}: ${line}`);
             screens += 2;
+        }
+        // The Rivalries tab with records, the closest games and the blowouts.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = rivalriesShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
+            screens += 1;
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
