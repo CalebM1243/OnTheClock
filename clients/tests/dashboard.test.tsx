@@ -355,6 +355,32 @@ describe("the dashboard", () => {
     }
   });
 
+  it("lets the screen sleep when the person leaves the draft", async () => {
+    const held = new Set<object>();
+    const request = vi.fn(() => {
+      const sentinel = {
+        release: () => {
+          held.delete(sentinel);
+          return Promise.resolve();
+        },
+        addEventListener: () => undefined,
+      };
+      held.add(sentinel);
+      return Promise.resolve(sentinel);
+    });
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    try {
+      show();
+      await follow("123");
+      await waitFor(() => expect(held.size).toBe(1));
+      fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+      await screen.findByRole("button", { name: "Follow the draft" });
+      expect(held.size).toBe(0);
+    } finally {
+      Reflect.deleteProperty(navigator, "wakeLock");
+    }
+  });
+
   it("tries at once when the phone's network comes back", async () => {
     const { last } = show();
     await follow("123");

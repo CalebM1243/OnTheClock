@@ -27,7 +27,15 @@ export function keepScreenOn(
   const ask = (): void => {
     if (stopped || asking || sentinel !== null || doc.visibilityState !== "visible") return;
     asking = true;
-    api.request("screen").then(
+    let pending: Promise<Sentinel>;
+    try {
+      pending = api.request("screen");
+    } catch {
+      // Some browsers (or a permissions policy) throw at once instead of refusing.
+      asking = false;
+      return;
+    }
+    pending.then(
       (made) => {
         asking = false;
         if (stopped) {

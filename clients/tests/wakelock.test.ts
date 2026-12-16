@@ -83,4 +83,39 @@ describe("keepScreenOn", () => {
     await settle();
     expect(f.request).toHaveBeenCalledTimes(2);
   });
+
+  it("asks only once while a request is still pending", async () => {
+    const f = fakes();
+    keepScreenOn(f.nav, f.doc);
+    f.show("visible");
+    f.show("visible");
+    await settle();
+    expect(f.request).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a late release of an older lock", async () => {
+    const f = fakes();
+    keepScreenOn(f.nav, f.doc);
+    await settle();
+    f.show("hidden");
+    f.sentinels[0]!.fire(); // the browser releases lock A
+    f.show("visible");
+    await settle();
+    expect(f.request).toHaveBeenCalledTimes(2); // lock B held
+    f.sentinels[0]!.fire(); // A's release arrives again, late
+    f.show("visible");
+    await settle();
+    expect(f.request).toHaveBeenCalledTimes(2); // B still counts as held
+  });
+
+  it("carries on when the browser throws at once, and asks again later", async () => {
+    const f = fakes();
+    f.request.mockImplementationOnce(() => {
+      throw new Error("policy");
+    });
+    expect(() => keepScreenOn(f.nav, f.doc)).not.toThrow();
+    f.show("visible");
+    await settle();
+    expect(f.request).toHaveBeenCalledTimes(2);
+  });
 });
