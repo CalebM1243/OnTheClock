@@ -1765,14 +1765,18 @@ comes (issue #307): an injury, a depth chart change, a holdout, a suspension, a 
   them, and no pre-draft time-stamped news was saved: the projections payloads carry
   injury fields as of the day they were fetched, after the season), so that waits for
   the 2027 preseason test (#239).
-- **Money.** Each check reserves its ceiling (60K input, 1.5K output, 2 searches: about
-  $0.027 at list prices; about $0.022 expected) under three `Ledger`s before it is sent:
+- **Money.** Each check reserves its ceiling (100K input, 1.5K output, 2 searches: about
+  $0.031 at list prices; about $0.025 expected) under three `Ledger`s before it is sent.
+  A searching call's input is summed over its searches (the research pilot measured
+  15K-22K per search), and 100K is Haiku's long-prompt price step. Read the first real
+  night's `findings.jsonl` costs against these figures. The ledgers:
   per draft ($0.25, and at most 8 checks), per day ($2) and per month ($20), UTC. A
   check whose cost is unknown (timeout, failure without usage, shutdown) is charged its
   whole reservation; one over its limits stops all checks. The day's and month's spend
   is written to `spend.json` counting checks still out as spent, so a restart or a
   crash can't reset it; a spend file that can't be read or written stops the checks.
-  Every check is logged to `findings.jsonl` (outcome, cost, finding).
+  Every check is logged to `findings.jsonl` (outcome, cost, finding). The caps are not
+  per account yet (docs/SECURITY.md, "Live news checks between picks").
 - **Switch.** Off unless `ONTHECLOCK_LIVE_NEWS=true`, `ONTHECLOCK_LIVE_NEWS_DIR` is
   set and `ANTHROPIC_API_KEY` is in the environment (the SDK reads it; the code only
   checks it is there). It also stays off when the price list is over 45 days old.

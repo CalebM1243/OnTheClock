@@ -23,7 +23,7 @@ from ontheclock.recommend.live import DraftAdvice
 from ontheclock.recommend.picks import Advice, Option
 from ontheclock.recommend.team import Role
 from ontheclock.research.client import ModelCallError, ModelReply, ModelRequest, ReplyError
-from ontheclock.research.costs import LIST_PRICES, BudgetExceededError, Usage
+from ontheclock.research.costs import LIST_PRICES, BudgetExceededError, ModelPrice, PriceList, Usage
 from ontheclock.research.live import (
     CHECK_LIMITS,
     LiveBudget,
@@ -577,3 +577,182 @@ def test_caps_that_do_not_grow_keep_it_off(tmp_path: Path, monkeypatch: pytest.M
         live_news_day_cap=Decimal("1"),
     )
     assert checks_from_settings(settings, today=date(2026, 12, 20)) is None
+
+
+# ---------------------------------------------------- the guards, each pinned (review L1)
+
+
+@pytest.mark.parametrize(
+    ("change", "ok"),
+    [
+        ({"per_turn": 1}, True),
+        ({"per_turn": 0}, False),
+        ({"max_checks": 1}, True),
+        ({"max_checks": 0}, False),
+        ({"concurrency": 1}, True),
+        ({"concurrency": 0}, False),
+        ({"min_chance": 0.0}, True),
+        ({"min_chance": -0.01}, False),
+        ({"min_chance": 0.99}, True),
+        ({"min_chance": 1.0}, False),
+        ({"timeout_seconds": 600}, True),
+        ({"timeout_seconds": 600.5}, False),
+        ({"timeout_seconds": 0.001}, True),
+        ({"timeout_seconds": 0}, False),
+        ({"lookback_days": 1}, True),
+        ({"lookback_days": 30}, True),
+        ({"lookback_days": 31}, False),
+        ({"max_drafts": 1}, True),
+        ({"max_drafts": 0}, False),
+        ({"draft_cap": Decimal(0), "day_cap": Decimal(0), "month_cap": Decimal(0)}, True),
+        ({"draft_cap": Decimal(-1)}, False),
+        ({"month_cap": Decimal("NaN")}, False),
+        ({"month_cap": Decimal("Infinity")}, False),
+        ({"draft_cap": Decimal(2), "day_cap": Decimal(2)}, True),  # equal caps grow
+        ({"day_cap": Decimal(20), "month_cap": Decimal(20)}, True),
+        ({"draft_cap": Decimal("2.01")}, False),  # over the day's
+        ({"day_cap": Decimal("20.01")}, False),  # over the month's
+        ({"expected": Usage(100_001, 600, 2)}, False),  # expected past the limits
+    ],
+)
+def test_every_settings_bound(change: dict[str, Any], ok: bool) -> None:
+    if ok:
+        LiveSettings(**change)
+    else:
+        with pytest.raises(ValueError, match=r"must|caps|chance|search"):
+            LiveSettings(**change)
+
+
+def test_eight_checks_at_their_most_fit_the_draft_cap() -> None:
+    # Review M1: two searches can read 35K-70K input, so the limit sits at Haiku's
+    # long-prompt step and the draft cap still holds all eight.
+    found = estimate_live(SETTINGS, LIST_PRICES)
+    assert SETTINGS.limits.input_tokens == 100_000
+    assert found.checks_per_draft == 8
+    assert found.draft_most == Decimal("0.24600")
+
+
+def test_a_check_reading_70k_is_within_its_limits_and_its_reservation() -> None:
+    used = Usage(70_000, 900, 2)
+    assert used.within(SETTINGS.limits)
+    assert LIST_PRICES.cost(SETTINGS.model, used) <= MOST
+
+
+def test_a_chance_right_at_the_least_is_checked() -> None:
+    found = pick_targets((option(1, 0.05), option(2, 0.0499)), skip=(), count=5, min_chance=0.05)
+    assert [one.player_id for one in found] == ["sleeper:1"]
+
+
+@pytest.mark.parametrize(
+    ("evidence", "refused"),
+    [
+        ({"a": LINK}, True),
+        ([LINK] * 50, False),
+        ([LINK] * 51, True),
+    ],
+)
+def test_evidence_must_be_a_short_list(evidence: object, refused: bool) -> None:
+    text = reply_text(evidence=evidence)
+    if refused:
+        with pytest.raises(ReplyError, match="list of links"):
+            parse_news(reply(text), target(), NOW)
+    else:
+        assert parse_news(reply(text), target(), NOW).links == (LINK,)
+
+
+def test_the_reply_length_cap_is_exact() -> None:
+    body = reply_text()
+    fits = " " * (60_000 - len(body)) + body
+    assert parse_news(reply(fits), target(), NOW).flagged
+    with pytest.raises(ReplyError, match="too long"):
+        parse_news(reply(" " + fits), target(), NOW)
+
+
+def test_the_finding_must_sit_in_the_replys_last_4000_characters() -> None:
+    def ending_in_object_of(size: int) -> str:
+        base = reply_text(summary="")
+        pad = size - len(json.dumps(json.loads(base[base.index("{") :])))
+        return reply_text(summary="s" * pad)
+
+    exact = ending_in_object_of(4000)
+    assert len(exact) - exact.index("{") == 4000
+    assert parse_news(reply(exact), target(), NOW).flagged
+    with pytest.raises(ReplyError, match="does not end with a JSON object"):
+        parse_news(reply(ending_in_object_of(4001)), target(), NOW)
+
+
+def test_the_estimate_with_free_checks_does_not_divide_by_nothing() -> None:
+    free = PriceList(
+        models={SETTINGS.model: ModelPrice(input=Decimal(0), output=Decimal(0))},
+        search=Decimal(0),
+        as_of=date(2026, 12, 11),
+        source="made up for tests",
+    )
+    found = estimate_live(SETTINGS, free)
+    assert (found.check_most, found.checks_per_draft, found.drafts_per_day) == (Decimal(0), 8, 0)
+
+
+def test_a_spend_file_that_exists_but_cannot_be_read_stops_everything(tmp_path: Path) -> None:
+    spend = tmp_path / "spend.json"
+    spend.mkdir()  # reading it fails with an error other than "not found"
+    with pytest.raises(SpendFileError, match="can't be read"):
+        LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
+
+
+@pytest.mark.parametrize(
+    ("amount", "refused"),
+    [("-0.01", True), ("NaN", True), ("Infinity", True), ("0", False), ("1.5", False)],
+)
+def test_a_spend_file_amount_must_be_a_plain_amount(
+    tmp_path: Path, amount: str, refused: bool
+) -> None:
+    spend = tmp_path / "spend.json"
+    spend.write_text(json.dumps({"2027-08-20": amount}), encoding="utf-8")
+    if refused:
+        with pytest.raises(SpendFileError):
+            LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
+    else:
+        budget = LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
+        assert budget.spent_today == Decimal(amount)
+
+
+def test_the_oldest_draft_is_forgotten_first_and_only_past_the_limit() -> None:
+    budget = LiveBudget(replace(SETTINGS, max_drafts=2), clock=Clock())
+    budget.reserve("d1", Decimal(0), "news")
+    budget.reserve("d2", Decimal(0), "news")
+    # Two drafts and a limit of two: both remembered.
+    assert (budget.checks_left("d1"), budget.checks_left("d2")) == (7, 7)
+    budget.reserve("d1", Decimal(0), "news")  # d1 is now the newest
+    budget.reserve("d3", Decimal(0), "news")  # d2, the oldest, goes
+    assert budget.checks_left("d2") == 8
+    assert (budget.checks_left("d1"), budget.checks_left("d3")) == (6, 7)
+
+
+def test_a_new_month_starts_its_own_spend(tmp_path: Path) -> None:
+    clock = Clock(datetime(2027, 8, 31, 23, 0, tzinfo=UTC))
+    spend = tmp_path / "spend.json"
+    budget = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    budget.settle(budget.reserve("d1", MOST, "news"), None)
+    assert budget.spent_this_month == MOST
+    clock.now = datetime(2027, 9, 1, 1, 0, tzinfo=UTC)
+    assert (budget.spent_today, budget.spent_this_month) == (Decimal(0), Decimal(0))
+    budget.settle(budget.reserve("d2", MOST, "news"), Decimal("0.01"))
+    saved = json.loads(spend.read_text())
+    assert saved == {"2027-09-01": "0.01", "2027-09": "0.01"}
+    again = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    assert again.spent_this_month == Decimal("0.01")
+
+
+def test_a_settle_that_cannot_write_is_a_warning_and_the_next_reserve_stops(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = tmp_path / "news"
+    folder.mkdir()
+    budget = LiveBudget(SETTINGS, spend_file=folder / "spend.json", clock=Clock())
+    hold = budget.reserve("d1", MOST, "news")
+    folder.rename(tmp_path / "moved")
+    budget.settle(hold, Decimal("0.01"))
+    assert "could not be written down" in caplog.text
+    assert budget.spent_today == Decimal("0.01")
+    with pytest.raises(SpendFileError):
+        budget.reserve("d1", MOST, "news")

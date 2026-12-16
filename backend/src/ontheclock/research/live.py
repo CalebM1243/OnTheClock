@@ -76,8 +76,12 @@ NOT_CHECKED = frozenset({Position.DEF})
 """A team defense's news is not a player's."""
 
 
-CHECK_LIMITS = Usage(input_tokens=60_000, output_tokens=1_500, searches=2)
-CHECK_EXPECTED = Usage(input_tokens=20_000, output_tokens=600, searches=2)
+CHECK_LIMITS = Usage(input_tokens=100_000, output_tokens=1_500, searches=2)
+"""A searching call reads its prompt again with every result, summed: the research
+pilot (12-11) measured 15K to 22K input per search, so two searches come to 35K to
+70K. 100K is Haiku's long-prompt price step: a check never pays the dearer rate
+unnoticed, and eight still fit a $0.25 draft cap."""
+CHECK_EXPECTED = Usage(input_tokens=45_000, output_tokens=600, searches=2)
 
 
 @dataclass(frozen=True)
@@ -95,7 +99,8 @@ class LiveSettings:
     month_cap: Decimal = Decimal("20.00")
     limits: Usage = CHECK_LIMITS
     """One check's limits. Search results are read as input, so the input figure is
-    a planning one: a check over it is paid and stops the checks (see costs.py)."""
+    a planning one: a check over it is paid and stops the checks (see costs.py).
+    Read the first real night's ``findings.jsonl`` costs against it."""
     expected: Usage = CHECK_EXPECTED
     """A first guess at what a check uses, for estimates only."""
     timeout_seconds: float = 90.0
@@ -354,11 +359,15 @@ class LiveBudget:
     spend_file: Path | None = None
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     _drafts: OrderedDict[str, _DraftSpend] = field(default_factory=OrderedDict)
-    _day: _Period | None = None
-    _month: _Period | None = None
+    _day: _Period = field(init=False)
+    _month: _Period = field(init=False)
 
     def __post_init__(self) -> None:
-        self._roll()  # reads the file: one that can't be read stops it here
+        # Reads the file: one that can't be read stops it here.
+        saved = self._read()
+        day_key, month_key = self._keys()
+        self._day = _Period(day_key, Ledger(self.settings.day_cap, _saved(saved, day_key)))
+        self._month = _Period(month_key, Ledger(self.settings.month_cap, _saved(saved, month_key)))
 
     def checks_left(self, draft: str) -> int:
         spend = self._drafts.get(draft)
@@ -418,15 +427,12 @@ class LiveBudget:
             self._drafts.popitem(last=False)
         return spend
 
-    def _roll(self) -> tuple[_Period, _Period]:
+    def _keys(self) -> tuple[str, str]:
         now = self.clock().astimezone(UTC)
-        day_key, month_key = now.date().isoformat(), now.strftime("%Y-%m")
-        if self._day is None or self._month is None:
-            saved = self._read()
-            self._day = _Period(day_key, Ledger(self.settings.day_cap, _saved(saved, day_key)))
-            self._month = _Period(
-                month_key, Ledger(self.settings.month_cap, _saved(saved, month_key))
-            )
+        return now.date().isoformat(), now.strftime("%Y-%m")
+
+    def _roll(self) -> tuple[_Period, _Period]:
+        day_key, month_key = self._keys()
         if self._day.key != day_key:
             self._day = _Period(day_key, Ledger(self.settings.day_cap))
         if self._month.key != month_key:
@@ -454,12 +460,11 @@ class LiveBudget:
         return found
 
     def _write_current(self) -> None:
-        if self._day is not None and self._month is not None:
-            try:
-                self._write(self._day, self._month)
-            except SpendFileError:
-                # The checks stop at the next reserve, which writes too.
-                log.warning("live news: the spend could not be written down")
+        try:
+            self._write(self._day, self._month)
+        except SpendFileError:
+            # The checks stop at the next reserve, which writes too.
+            log.warning("live news: the spend could not be written down")
 
     def _write(self, day: _Period, month: _Period) -> None:
         """Spend so far, counting reservations still open as spent."""
