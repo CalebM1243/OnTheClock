@@ -26,7 +26,11 @@ permissions:
 
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
+  # follows only a completed backend run and waits for every check on the commit, so a
+  # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
+  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
