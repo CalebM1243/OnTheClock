@@ -1,0 +1,282 @@
+{
+ "source": "Sleeper crawl shard of 2026-12-11 (8,826 drafts, seasons 2024-2026)",
+ "min_r": 0.3,
+ "tables": {
+  "1": [
+   {
+    "key": "first_qb",
+    "r": 0.2352,
+    "low": 0.2046,
+    "high": 0.2651,
+    "pairs": 5866,
+    "leagues": 617
+   },
+   {
+    "key": "first_te",
+    "r": 0.1303,
+    "low": 0.1055,
+    "high": 0.1567,
+    "pairs": 7950,
+    "leagues": 870
+   },
+   {
+    "key": "first_k",
+    "r": 0.368,
+    "low": 0.3329,
+    "high": 0.4025,
+    "pairs": 4504,
+    "leagues": 467
+   },
+   {
+    "key": "first_def",
+    "r": 0.3437,
+    "low": 0.3097,
+    "high": 0.3753,
+    "pairs": 4838,
+    "leagues": 500
+   },
+   {
+    "key": "opening_rbs",
+    "r": 0.1271,
+    "low": 0.1017,
+    "high": 0.1556,
+    "pairs": 7389,
+    "leagues": 842
+   },
+   {
+    "key": "opening_wrs",
+    "r": 0.1123,
+    "low": 0.0874,
+    "high": 0.1375,
+    "pairs": 7389,
+    "leagues": 842
+   },
+   {
+    "key": "reach_rate",
+    "r": 0.191,
+    "low": 0.1592,
+    "high": 0.2211,
+    "pairs": 7879,
+    "leagues": 863
+   },
+   {
+    "key": "adp_gap",
+    "r": 0.274,
+    "low": 0.2198,
+    "high": 0.3257,
+    "pairs": 7879,
+    "leagues": 863
+   },
+   {
+    "key": "kept",
+    "r": 0.2192,
+    "low": 0.0583,
+    "high": 0.3809,
+    "pairs": 515,
+    "leagues": 50
+   },
+   {
+    "key": "habit:Takes a QB early",
+    "r": 0.1204,
+    "low": 0.0915,
+    "high": 0.1512,
+    "pairs": 5866,
+    "leagues": 617
+   },
+   {
+    "key": "habit:Waits on QB",
+    "r": 0.1891,
+    "low": 0.1597,
+    "high": 0.2189,
+    "pairs": 5831,
+    "leagues": 612
+   },
+   {
+    "key": "habit:Takes a TE early",
+    "r": 0.0511,
+    "low": 0.0274,
+    "high": 0.0741,
+    "pairs": 7950,
+    "leagues": 870
+   },
+   {
+    "key": "habit:Starts RB-heavy",
+    "r": 0.0929,
+    "low": 0.0644,
+    "high": 0.1254,
+    "pairs": 7389,
+    "leagues": 842
+   },
+   {
+    "key": "habit:Starts WR-heavy",
+    "r": 0.0323,
+    "low": -0.0003,
+    "high": 0.0659,
+    "pairs": 7389,
+    "leagues": 842
+   },
+   {
+    "key": "habit:Reaches for players",
+    "r": 0.1147,
+    "low": 0.0826,
+    "high": 0.1478,
+    "pairs": 7879,
+    "leagues": 863
+   },
+   {
+    "key": "habit:Takes a K or D/ST early",
+    "r": 0.2399,
+    "low": 0.2096,
+    "high": 0.2709,
+    "pairs": 7950,
+    "leagues": 870
+   },
+   {
+    "key": "nfl_teams",
+    "r": 0.0425,
+    "low": 0.0368,
+    "high": 0.0475,
+    "pairs": 253373,
+    "leagues": 870
+   }
+  ],
+  "2": [
+   {
+    "key": "first_qb",
+    "r": 0.2762,
+    "low": 0.2309,
+    "high": 0.3219,
+    "pairs": 1770,
+    "leagues": 202
+   },
+   {
+    "key": "first_te",
+    "r": 0.1631,
+    "low": 0.1253,
+    "high": 0.2067,
+    "pairs": 2390,
+    "leagues": 281
+   },
+   {
+    "key": "first_k",
+    "r": 0.4311,
+    "low": 0.3651,
+    "high": 0.49,
+    "pairs": 1341,
+    "leagues": 149
+   },
+   {
+    "key": "first_def",
+    "r": 0.4484,
+    "low": 0.3926,
+    "high": 0.5008,
+    "pairs": 1463,
+    "leagues": 161
+   },
+   {
+    "key": "opening_rbs",
+    "r": 0.1517,
+    "low": 0.1095,
+    "high": 0.1933,
+    "pairs": 2147,
+    "leagues": 268
+   },
+   {
+    "key": "opening_wrs",
+    "r": 0.2056,
+    "low": 0.1546,
+    "high": 0.2544,
+    "pairs": 2147,
+    "leagues": 268
+   },
+   {
+    "key": "reach_rate",
+    "r": 0.21,
+    "low": 0.1549,
+    "high": 0.2653,
+    "pairs": 2361,
+    "leagues": 278
+   },
+   {
+    "key": "adp_gap",
+    "r": 0.3317,
+    "low": 0.2645,
+    "high": 0.4018,
+    "pairs": 2361,
+    "leagues": 278
+   },
+   {
+    "key": "kept",
+    "r": 0.1461,
+    "low": -0.0483,
+    "high": 0.3741,
+    "pairs": 196,
+    "leagues": 20
+   },
+   {
+    "key": "habit:Takes a QB early",
+    "r": 0.1177,
+    "low": 0.0574,
+    "high": 0.1761,
+    "pairs": 1770,
+    "leagues": 202
+   },
+   {
+    "key": "habit:Waits on QB",
+    "r": 0.2185,
+    "low": 0.1645,
+    "high": 0.2695,
+    "pairs": 1752,
+    "leagues": 199
+   },
+   {
+    "key": "habit:Takes a TE early",
+    "r": 0.051,
+    "low": 0.0074,
+    "high": 0.0952,
+    "pairs": 2390,
+    "leagues": 281
+   },
+   {
+    "key": "habit:Starts RB-heavy",
+    "r": 0.0881,
+    "low": 0.0388,
+    "high": 0.1398,
+    "pairs": 2147,
+    "leagues": 268
+   },
+   {
+    "key": "habit:Starts WR-heavy",
+    "r": 0.0664,
+    "low": 0.0065,
+    "high": 0.1322,
+    "pairs": 2147,
+    "leagues": 268
+   },
+   {
+    "key": "habit:Reaches for players",
+    "r": 0.124,
+    "low": 0.0611,
+    "high": 0.1804,
+    "pairs": 2361,
+    "leagues": 278
+   },
+   {
+    "key": "habit:Takes a K or D/ST early",
+    "r": 0.3137,
+    "low": 0.2632,
+    "high": 0.3648,
+    "pairs": 2390,
+    "leagues": 281
+   },
+   {
+    "key": "nfl_teams",
+    "r": 0.0522,
+    "low": 0.0409,
+    "high": 0.0631,
+    "pairs": 76005,
+    "leagues": 281
+   }
+  ]
+ }
+}

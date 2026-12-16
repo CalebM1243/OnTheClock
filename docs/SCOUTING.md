@@ -1,0 +1,84 @@
+# Scouting report (before the draft)
+
+`/app/scouting/` shows, for a Sleeper league, one card per leaguemate:
+
+- the **draft habits that repeat** from one season to the next, from the league's past
+  drafts (up to 3 seasons), next to the rest of the league's average in the same drafts;
+- the habits that **don't repeat**, named under "No pattern" without values;
+- how much history it rests on ("1 season: low confidence", "2 seasons", ...);
+- once the draft order is set, the **likeliest players for each of their picks in rounds 1-2**.
+
+API: `GET /api/v1/sleeper/leagues/{league_id}/scouting` (token or account, like every
+route). Code: `backend/src/ontheclock/scouting/`. The in-draft habit lines of the panel
+(PR 147) read past drafts through the same function, `sessions/habits.manager_drafts`.
+
+## Which habits are shown
+
+A habit is shown only if a manager's value in one season predicts their value in the
+next season of the same league. Each value is read **against the rest of that draft**
+(a league where everyone waits on QB makes nobody a QB-waiter). The bar was set before
+the first run (issue #311): Pearson r >= 0.3 and the 95% interval's lower end above 0,
+the interval from resampling league pairs.
+
+Measured on the Sleeper crawl shard of 2026-12-11 (8,826 drafts, 5,070 usable, seasons
+2024-2026); `python -m ontheclock.scouting.repeatability --corpus DIR --adp FILE --json
+backend/src/ontheclock/scouting/repeatability.json` remakes the table the code reads.
+
+One season of history (870 league pairs, 7,950 manager pairs):
+
+| Habit | r | 95% interval | Shown |
+|---|---|---|---|
+| First QB (round) | 0.235 | [0.205, 0.265] | no pattern |
+| First TE (round) | 0.130 | [0.105, 0.157] | no pattern |
+| First K (round) | 0.368 | [0.333, 0.402] | **yes** |
+| First D/ST (round) | 0.344 | [0.310, 0.375] | **yes** |
+| RBs in rounds 1-5 | 0.127 | [0.102, 0.156] | no pattern |
+| WRs in rounds 1-5 | 0.112 | [0.087, 0.138] | no pattern |
+| Reach rate (rounds 1-8) | 0.191 | [0.159, 0.221] | no pattern |
+| Rounds ahead of ADP (rounds 1-8) | 0.274 | [0.220, 0.326] | no pattern |
+| Players kept (keeper leagues) | 0.219 | [0.058, 0.381] | no pattern |
+| Favourite NFL teams (share) | 0.043 | [0.037, 0.048] | no pattern |
+| PR 147 lines (QB early, waits on QB, TE early, RB/WR-heavy start, reaches, K/DST early) | 0.03-0.24 | | no pattern |
+
+Two seasons of history, averaged (281 league pairs, 2,390 managers): First K 0.431,
+First D/ST 0.448 and **Rounds ahead of ADP 0.332 [0.265, 0.402]** pass; First QB 0.276
+and everything else stay below the bar. A manager with 2+ seasons is read with this
+table (more seasons only repeat better). The two-season table was added after the
+first run showed one season is short; it uses the same pre-set bar.
+
+Not measurable on the corpus, so not shown: **autopick share** (the corpus keeps no
+autopick flag) and ESPN-only fields.
+
+## Predicted picks in rounds 1-2
+
+`LivePredictor.early_picks` simulates the draft from its first pick with each manager
+started from the league's past drafts (the live predictions' own priors). Checked with
+`python -m ontheclock.scouting.early_check --corpus DIR --models DIR` on the model
+trained through 2025 (test season 2026, the half of drafts not used for ADP, only
+drafts with the same league's 2025 draft): 243 drafts, 5,458 picks, 2,000 runs each.
+
+| Version | Brier per pick | Actual pick among the 3 shown |
+|---|---|---|
+| Pick model + league history (shown) | 0.8774 | 41.1% |
+| Pick model, no history | 0.8792 | 40.5% |
+| ADP only | 0.9227 | 37.8% |
+
+Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
+[-0.0025, -0.0010]. Shown shares are close to what happened (8% -> 8%, 13% -> 13%,
+24% -> 21%, 40% -> 55%, 61% -> 69%, 78% -> 74%).
+
+## Privacy
+
+- People are named by **team name** only (else "Team N"). No account or display names,
+  no league ids are stored or logged.
+- People on the exclusion list (`ontheclock.privacy`) are never shown and their picks
+  don't count toward league averages. Without that list configured, no past drafts
+  are read.
+- Reports are kept in server memory for 30 minutes per league (at most 64): public
+  Sleeper data, nothing per account, nothing on disk.
+
+## Not yet
+
+- **ESPN**: past ESPN drafts reach the server only with a draft feed (PR 144). A
+  follow-up has the extension send them from the league page so the report works
+  before the draft.

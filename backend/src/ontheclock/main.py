@@ -31,6 +31,7 @@ from ontheclock.api import (
     channel,
     espn,
     imports,
+    scouting,
     sleeper,
     stats,
     transactions,
@@ -55,6 +56,8 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.scouting.service import Models as ScoutingModels
+from ontheclock.scouting.service import ScoutingService
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -262,6 +265,7 @@ def create_app(
         channel.router,
         espn.router,
         imports.router,
+        scouting.router,
         espn.channel_router,
     ):
         app.include_router(router)
@@ -484,6 +488,8 @@ async def _predictions(
         app.state.models_status = await _check_models(store, settings.models_dir)
     if store is not None and settings.models_dir is not None and _uploads_on(settings):
         app.state.model_swapper = ModelSwapper(settings.models_dir, store)
+    # The scouting report reads past drafts at the same patient pace, from the same models.
+    app.state.scouting = _scouting_service(settings, reader, store)
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
@@ -534,6 +540,22 @@ def _imports_for_deletion(
     except (sqlite3.Error, RuntimeError) as exc:
         log.error("imported league drafts can't even be deleted (%s)", type(exc).__name__)
         return contextlib.nullcontext()
+
+
+def _scouting_service(
+    settings: Settings, reader: SleeperClient, store: ModelStore | None
+) -> ScoutingService:
+    """Pre-draft scouting reports (docs/SCOUTING.md): past drafts only with the
+    exclusion list, as the predictions' history."""
+    history = None
+    if settings.profile_exclusions_file is not None and settings.history_seasons > 0:
+        history = HistorySettings(
+            exclusions_file=settings.profile_exclusions_file,
+            salt_file=settings.profile_salt_file,
+            seasons=settings.history_seasons,
+        )
+    models = None if store is None else ScoutingModels(store.loaded, store.predictor_for)
+    return ScoutingService(reader, history, models)
 
 
 def _history_on(settings: Settings) -> bool:

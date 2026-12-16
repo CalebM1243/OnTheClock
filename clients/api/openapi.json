@@ -1539,6 +1539,33 @@
     "title": "DynastyView",
     "type": "object"
    },
+   "EarlyPick": {
+    "additionalProperties": false,
+    "properties": {
+     "likely": {
+      "items": {
+       "$ref": "#/components/schemas/LikelyPick"
+      },
+      "title": "Likely",
+      "type": "array"
+     },
+     "pickNo": {
+      "title": "Pickno",
+      "type": "integer"
+     },
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "pickNo",
+     "round",
+     "likely"
+    ],
+    "title": "EarlyPick",
+    "type": "object"
+   },
    "Edge": {
     "additionalProperties": false,
     "properties": {
@@ -1970,6 +1997,81 @@
     ],
     "title": "LeagueKind",
     "type": "string"
+   },
+   "LeaguemateReport": {
+    "additionalProperties": false,
+    "properties": {
+     "confidence": {
+      "enum": [
+       "none",
+       "low",
+       "medium",
+       "high"
+      ],
+      "title": "Confidence",
+      "type": "string"
+     },
+     "confidenceText": {
+      "title": "Confidencetext",
+      "type": "string"
+     },
+     "earlyPicks": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EarlyPick"
+      },
+      "title": "Earlypicks",
+      "type": "array"
+     },
+     "habits": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ShownHabit"
+      },
+      "title": "Habits",
+      "type": "array"
+     },
+     "managerId": {
+      "title": "Managerid",
+      "type": "string"
+     },
+     "noPattern": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Nopattern",
+      "type": "array"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teamName": {
+      "title": "Teamname",
+      "type": "string"
+     },
+     "teamSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teamslot"
+     }
+    },
+    "required": [
+     "managerId",
+     "teamName",
+     "seasons",
+     "confidence",
+     "confidenceText"
+    ],
+    "title": "LeaguemateReport",
+    "type": "object"
    },
    "LikelyPick": {
     "additionalProperties": false,
@@ -3278,6 +3380,59 @@
     "title": "ScoringSettings",
     "type": "object"
    },
+   "ScoutingReport": {
+    "additionalProperties": false,
+    "properties": {
+     "earlyRounds": {
+      "default": 0,
+      "title": "Earlyrounds",
+      "type": "integer"
+     },
+     "leaguemates": {
+      "items": {
+       "$ref": "#/components/schemas/LeaguemateReport"
+      },
+      "title": "Leaguemates",
+      "type": "array"
+     },
+     "method": {
+      "default": "",
+      "title": "Method",
+      "type": "string"
+     },
+     "notes": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "platform": {
+      "title": "Platform",
+      "type": "string"
+     },
+     "seasonsRead": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Seasonsread",
+      "type": "array"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "platform",
+     "seasonsRead",
+     "teams",
+     "leaguemates"
+    ],
+    "title": "ScoutingReport",
+    "type": "object"
+   },
    "SeasonRate": {
     "additionalProperties": false,
     "description": "A head-to-head share for the advice and for the real manager it replaced, with\nthe 95% interval of the difference (advice minus manager, as a share).",
@@ -3564,6 +3719,50 @@
      "expiresAt"
     ],
     "title": "SessionOut",
+    "type": "object"
+   },
+   "ShownHabit": {
+    "additionalProperties": false,
+    "properties": {
+     "drafts": {
+      "title": "Drafts",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "league": {
+      "title": "League",
+      "type": "number"
+     },
+     "r": {
+      "title": "R",
+      "type": "number"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "key",
+     "label",
+     "value",
+     "league",
+     "drafts",
+     "text",
+     "r"
+    ],
+    "title": "ShownHabit",
     "type": "object"
    },
    "SlotStrength": {
@@ -5562,6 +5761,49 @@
     "summary": "League Draft Context",
     "tags": [
      "sleeper"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/scouting": {
+   "get": {
+    "operationId": "sleeper_scouting_api_v1_sleeper_leagues__league_id__scouting_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScoutingReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Scouting",
+    "tags": [
+     "scouting"
     ]
    }
   },

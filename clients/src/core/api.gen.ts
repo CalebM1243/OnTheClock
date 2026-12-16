@@ -284,6 +284,12 @@ export interface DynastyView {
   readonly pool: PlayerPool;
 }
 
+export interface EarlyPick {
+  readonly likely: readonly LikelyPick[];
+  readonly pickNo: number;
+  readonly round: number;
+}
+
 export interface Edge {
   readonly meaning: string;
   readonly notes: readonly string[];
@@ -382,6 +388,18 @@ export interface KeptOut {
 
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
+
+export interface LeaguemateReport {
+  readonly confidence: "none" | "low" | "medium" | "high";
+  readonly confidenceText: string;
+  readonly earlyPicks: readonly EarlyPick[];
+  readonly habits: readonly ShownHabit[];
+  readonly managerId: string;
+  readonly noPattern: readonly string[];
+  readonly seasons: number;
+  readonly teamName: string;
+  readonly teamSlot: number | null;
+}
 
 export interface LikelyPick {
   readonly name: string;
@@ -674,6 +692,16 @@ export interface ScoringSettings {
   readonly teReceptionBonus: number;
 }
 
+export interface ScoutingReport {
+  readonly earlyRounds: number;
+  readonly leaguemates: readonly LeaguemateReport[];
+  readonly method: string;
+  readonly notes: readonly string[];
+  readonly platform: string;
+  readonly seasonsRead: readonly string[];
+  readonly teams: number;
+}
+
 /**
  * A head-to-head share for the advice and for the real manager it replaced, with
  * the 95% interval of the difference (advice minus manager, as a share).
@@ -735,6 +763,16 @@ export interface SessionOut {
   readonly createdAt: string;
   readonly expiresAt: string;
   readonly kind: string;
+}
+
+export interface ShownHabit {
+  readonly drafts: number;
+  readonly key: string;
+  readonly label: string;
+  readonly league: number;
+  readonly r: number;
+  readonly text: string;
+  readonly value: number;
 }
 
 export interface SlotStrength {

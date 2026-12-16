@@ -154,6 +154,29 @@ const leagueShown = {
     },
 };
 
+/** The scouting page with a (synthetic) 12-team report on it. */
+const scoutingShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url)),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem("ontheclock.scouting.v1", "1180208371531350016");
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -250,7 +273,15 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/terms/", "/guide/"])
+        for (const path of [
+            "/",
+            "/stats/",
+            "/league/",
+            "/scouting/",
+            "/privacy/",
+            "/terms/",
+            "/guide/",
+        ])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -269,6 +300,17 @@ async function main() {
             const { prepare, act } = leagueShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ with advice ${name}: ${line}`);
+            screens += 1;
+        }
+        // The scouting page with every leaguemate's card and predicted picks.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/scouting/`;
+            const { prepare, act } = scoutingShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /scouting/ with a report ${name}: ${line}`);
             screens += 1;
         }
         // The account page: signed out, and signed in with what is kept and the delete form.
