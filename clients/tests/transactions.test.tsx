@@ -93,6 +93,13 @@ describe("transactions", () => {
     expect(await read(401)).toMatchObject({ kind: "needs-key" });
     expect(await read(409)).toMatchObject({ kind: "problem", message: /played yet/ });
     expect(await read(404)).toMatchObject({ kind: "problem" });
+    const espn404 = await loadTransactions(give(404), base, TOKEN, "espn", "555");
+    expect(espn404).toMatchObject({
+      kind: "problem",
+      message: expect.stringMatching(/npm run build:extension.*/),
+    });
+    expect((espn404 as { message: string }).message).toContain("after the server restarts");
+    expect((espn404 as { message: string }).message).toContain("built the extension yourself");
     expect(await read(200, { moves: 1 })).toMatchObject({ kind: "problem" });
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadTransactions(offline, base, TOKEN, "sleeper", LEAGUE)).toMatchObject({
