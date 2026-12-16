@@ -131,6 +131,19 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         assert api.get(url).json()["moves"][0]["winner"] == 1
 
 
+def test_an_espn_defense_has_a_negative_id() -> None:
+    history = _history()
+    for week in history["weeks"]:
+        team = week["teams"][0]
+        team["players"].append(-16007)
+        team["starters"].append(-16007)
+        team["points"]["-16007"] = 9.0
+    history["players"].append({"id": -16007, "fullName": "Broncos D/ST", "defaultPositionId": 16})
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=history)
+        assert response.status_code == 200, response.text
+
+
 @pytest.mark.parametrize(
     "change",
     [
