@@ -32,7 +32,7 @@ from numpy.typing import NDArray
 from scipy.optimize import minimize
 
 from ontheclock.prediction.state import BatchState
-from ontheclock.prediction.universe import Universe
+from ontheclock.prediction.universe import G, Universe
 
 if TYPE_CHECKING:
     from ontheclock.prediction.models import LogitMixture
@@ -111,18 +111,60 @@ def stack_features(universe: Universe, state: BatchState, team: int) -> NDArray[
     return out if found and out.any() else None
 
 
+def _holder_tables() -> NDArray[np.bool_]:
+    """(NS, G + 1) whether a rostered player of each group (the last column: none)
+    makes offset ``s`` a stack."""
+    table = np.zeros((NS, G + 1), dtype=bool)
+    for s, groups in enumerate(_HOLDERS):
+        table[s, list(groups)] = True
+    return table
+
+
+_HOLDER_TABLE = _holder_tables()
+
+
 def stack_utility(
     stacks: Stacks | None, universe: Universe, state: BatchState, team: int
 ) -> NDArray[np.float32] | None:
     """(runs, players) what the offsets add to each player's utility for ``team``, or
-    ``None`` when they add nothing."""
+    ``None`` when they add nothing. The same numbers as ``weights`` times
+    :func:`stack_features`, except that players already taken may get an offset too
+    (every caller masks them out); this runs at every simulated pick, so it gathers
+    only the players each offset can apply to."""
     if stacks is None or not stacks.active:
         return None
-    f = stack_features(universe, state, team)
-    if f is None:
+    tidx = universe.nfl_team_index
+    roster = state.roster[:, team, :]
+    held = (roster >= 0) & (tidx[np.maximum(roster, 0)] >= 0)
+    if not held.any():
         return None
-    w = stacks.weights.astype(np.float32)
-    return np.asarray(np.tensordot(w, f.astype(np.float32), axes=(0, 0)))
+    safe = np.maximum(roster, 0)
+    team_of = tidx[safe]
+    group_of = np.where(held, universe.group[safe], G)  # G: nobody, holds nothing
+    teams = int(tidx.max()) + 1
+    out: NDArray[np.float32] | None = None
+    for s in range(NS):
+        weight = float(stacks.weights[s])
+        if weight == 0.0:
+            continue
+        mask = _HOLDER_TABLE[s][group_of]
+        if not mask.any():
+            continue
+        cand = _candidates(universe, s)
+        if cand.size == 0:
+            continue
+        rows, cols = np.nonzero(mask)
+        has = np.zeros((state.runs, teams), dtype=np.float32)
+        has[rows, team_of[rows, cols]] = weight
+        if out is None:
+            out = np.zeros((state.runs, universe.size), dtype=np.float32)
+        out[:, cand] += has[:, tidx[cand]]
+    return out
+
+
+def _candidates(universe: Universe, s: int) -> NDArray[np.int64]:
+    """The players with a known NFL team offset ``s`` can apply to."""
+    return np.flatnonzero(np.isin(universe.group, _CANDIDATES[s]) & (universe.nfl_team_index >= 0))
 
 
 # ------------------------------------------------------------------------ fitting

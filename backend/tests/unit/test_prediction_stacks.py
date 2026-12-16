@@ -389,3 +389,24 @@ def test_the_likelihood_gradient_matches_finite_differences() -> None:
         up = _nll(beta + step, picks, 2)[0].sum()
         down = _nll(beta - step, picks, 2)[0].sum()
         assert g[i] == pytest.approx((up - down) / (2 * eps), rel=1e-4, abs=1e-6)
+
+
+def test_the_fast_utility_equals_the_weighted_features_on_the_board() -> None:
+    universe = _universe()
+    one = _state(universe)
+    _take(one, universe, 0, "qb_kc")
+    _take(one, universe, 1, "wr_buf")
+    many = one.copy(runs=4)
+    many.apply(
+        0,
+        np.array([IDX["rb_kc"], IDX["wr_kc"], -1, IDX["qb_buf"]]),
+        np.array([1, 2, 6, 0]),
+    )
+    stacks = Stacks(np.array([0.7, -0.3, 0.2, 0.9]))
+    f = stack_features(universe, many, 0)
+    assert f is not None
+    u = stack_utility(stacks, universe, many, 0)
+    assert u is not None
+    want = np.tensordot(stacks.weights, f.astype(np.float64), axes=(0, 0))
+    on_board = many.available
+    assert u[on_board] == pytest.approx(want[on_board])
