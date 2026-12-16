@@ -87,6 +87,15 @@ class Settings(BaseSettings):
     its apps use (``sleeper_projections_url``), which is not part of Sleeper's
     published API and can change without notice."""
     sleeper_projections_url: str = "https://api.sleeper.com"
+    advice_consensus: bool = False
+    """Blend Sleeper's projections with FantasyPros' expert consensus ranks (read daily
+    from DynastyProcess' public files; :mod:`ontheclock.valuation.blend`). Won season
+    points in the fair advice backtest (docs/PROJECTION_BLEND.md). Off by default: the
+    ranks are licensed for personal, non-commercial use only, so a public or paid
+    deploy must keep this off until a licence is in place (issue #222). With the
+    source down, advice uses Sleeper's projections alone."""
+    advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
+    """The consensus share of the blend."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
     """How long a season's projections are used before they are read again."""
     advice_workers: int = Field(default=1, ge=0, le=8)

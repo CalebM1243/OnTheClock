@@ -847,6 +847,11 @@ function sourceNotes(served: ServedAdvice): string[] {
     const used = served.projections.season ?? "last season's";
     notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
   }
+  const source = served.projections.source;
+  if (source !== null && source !== undefined && /consensus/i.test(source)) {
+    // Only a blend is named: Sleeper's own projections are the default everyone has.
+    notes.push(`Projections: ${source}.`);
+  }
   const research = researchNote(served);
   if (research !== null) notes.push(research);
   const unknown = served.advice.rosterWithoutProjection.length;

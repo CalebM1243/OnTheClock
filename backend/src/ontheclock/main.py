@@ -57,6 +57,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
+from ontheclock.sessions.consensus import ConsensusSource, blended_fetch, http_fetch
 from ontheclock.sessions.advice import (
     AdviceLimits,
     AdviceService,
@@ -652,7 +653,12 @@ def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionSt
     (``client`` uses the background share)."""
     if settings.advice_projections != "sleeper":
         return None
-    return ProjectionStore(client.get_season_projections, _advice_limits(settings))
+    fetch = client.get_season_projections
+    if settings.advice_consensus:
+        fetch = blended_fetch(
+            fetch, ConsensusSource(http_fetch()), settings.advice_consensus_weight
+        )
+    return ProjectionStore(fetch, _advice_limits(settings))
 
 
 def _prediction_service(

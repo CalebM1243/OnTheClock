@@ -241,6 +241,15 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes[1]).toBe(
       "Using 2026 projections: 2027 projections are not out yet.",
     );
+    // A blended source is named; Sleeper's own (the default) is not.
+    const blended = structuredClone(advice);
+    blended.projections = {
+      ...blended.projections,
+      source: "rotowire + FantasyPros consensus ranks (25%)",
+    };
+    expect(buildView({ ...state, advice: blended }, 7, NOW).advice.notes[1]).toBe(
+      "Projections: rotowire + FantasyPros consensus ranks (25%).",
+    );
     advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
     advice.advice.rosterWithoutProjection = [];
     advice.noOddsBecause = null;
