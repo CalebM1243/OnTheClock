@@ -10,7 +10,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
 from ontheclock.domain.enums import Position
@@ -105,7 +109,7 @@ class TransactionService:
                 await self._client.get_raw(f"/draft/{draft_id}"),
                 await self._client.get_raw(f"/draft/{draft_id}/picks"),
             )
-        except (NotFoundError, UnexpectedPayloadError):
+        except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
             return None, None  # the report card still works without the draft
 
     async def _read(self, league_id: str) -> Card:
@@ -142,17 +146,14 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
+        draft = league_season.draft
+        graded = None
         async with self._lock:  # one league graded at a time (the reads are not held)
             report = await asyncio.to_thread(grade_season, data, moves_in)
-        graded = None
-        if league_season.draft is not None:
-            graded = await asyncio.to_thread(
-                grade_draft,
-                data,
-                picks_of(league_season.draft),
-                names,
-                auction=league_season.draft.type == "auction",
-            )
+            if draft is not None:
+                graded = await asyncio.to_thread(
+                    grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
+                )
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded

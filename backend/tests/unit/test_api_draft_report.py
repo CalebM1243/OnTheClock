@@ -115,3 +115,17 @@ def test_a_bad_espn_draft_is_refused() -> None:
     bad = _history() | {"draft": [{"pick": 0, "round": 1, "team": 1, "player": 1}]}
     with _api() as api:
         assert api.post(url, json=bad).status_code == 422
+
+
+def test_a_sleeper_outage_on_the_draft_read_leaves_the_card_working(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    _add_draft(league)
+    league.broken[f"/league/{LEAGUE}/drafts"] = 503
+    with _api() as api:
+        assert api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/transactions").status_code == 200
+        assert api.get(ROUTE).status_code == 409
+    del league.broken[f"/league/{LEAGUE}/drafts"]
+    league.broken[f"/draft/{DRAFT}/picks"] = 503
+    with _api() as api:
+        assert api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/transactions").status_code == 200

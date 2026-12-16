@@ -174,3 +174,208 @@ def test_equal_drafts_all_get_a_b() -> None:
     card = grade_draft(data, picks, NAMES)
     assert card is not None
     assert {t.grade for t in card.team_drafts} == {"B"}
+
+
+# ---------------------------------------------------------------- set values
+# Every team starts as many RBs as it drafted and replacement is 0, so a pick's value is
+# exactly its points (one week): the rules after the values can be checked by hand.
+
+
+def _board(
+    values: list[float], teams: int, amounts: list[int | None] | None = None
+) -> tuple[SeasonData, list[DraftPick]]:
+    rounds = -(-len(values) // teams)
+    picks = [
+        DraftPick(
+            n,
+            (n - 1) // teams + 1,
+            (n - 1) % teams + 1,
+            f"x{n}",
+            None if amounts is None else amounts[n - 1],
+        )
+        for n in range(1, len(values) + 1)
+    ]
+    players = {f"x{n}": v for n, v in enumerate(values, start=1)}
+    data = SeasonData(
+        (RosterSlot.RB,) * rounds,
+        {p: Position.RB for p in players},
+        {1: {t: frozenset(p.player for p in picks if p.team == t) for t in range(1, teams + 1)}},
+        {1: players},
+        {1: {Position.RB: 0.0}},
+    )
+    return data, picks
+
+
+def _reference_curve(points: list[tuple[int, float]], bandwidth: int, slot: int) -> float:
+    """The documented curve, written out separately: tricube weights over 2 x bandwidth,
+    weighted least-squares line, read at the slot."""
+    ws = [((1 - (abs(s - slot) / (2 * bandwidth)) ** 3) ** 3, s, v) for s, v in points]
+    ws = [w for w in ws if w[0] > 0]
+    total = sum(w for w, _, _ in ws)
+    ms = sum(w * s for w, s, _ in ws) / total
+    mv = sum(w * v for w, _, v in ws) / total
+    slope = sum(w * (s - ms) * (v - mv) for w, s, v in ws) / sum(
+        w * (s - ms) ** 2 for w, s, _ in ws
+    )
+    return mv + slope * (slot - ms)
+
+
+def test_value_is_the_points_on_the_set_board() -> None:
+    data, picks = _board([30.04, 10.06, 5.0], teams=3)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [g.value for g in card.picks] == [30.0, 10.1, 5.0]  # rounded to 0.1
+
+
+def test_the_curve_matches_its_definition_in_the_middle_and_at_the_edges() -> None:
+    values = [50.0, 20.0, 35.0, 5.0, 30.0, 2.0, 12.0, 0.0, 9.0, 1.0, 4.0, 3.0]
+    data, picks = _board(values, teams=2)  # 2 teams: the bandwidth is the floor of 4
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    points = list(enumerate(values, start=1))
+    curve = dict(card.curve)
+    for slot in (1, 5, 8, 12):
+        assert curve[slot] == pytest.approx(max(0.0, _reference_curve(points, 4, slot)))
+    six = next(g for g in card.picks if g.pick_no == 6)
+    assert six.expected == round(curve[6], 1)
+    assert six.over == pytest.approx(six.value - six.expected)
+
+
+def test_the_bandwidth_grows_with_the_league() -> None:
+    values = [float(v) for v in (60, 10, 45, 30, 5, 40, 20, 25, 2, 15, 8, 12, 0, 6)]
+    data, picks = _board(values, teams=7)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    points = list(enumerate(values, start=1))
+    assert dict(card.curve)[3] == pytest.approx(_reference_curve(points, 7, 3))
+
+
+def test_one_pick_is_its_own_expectation() -> None:
+    data, picks = _board([12.0], teams=1)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert card.picks[0].expected == 12.0  # one point: no line, its value
+
+
+def test_a_slot_far_from_every_counted_pick_expects_nothing() -> None:
+    data, picks = _board([20.0, 10.0] + [5.0] * 30, teams=2)
+    kept = [p if p.pick_no <= 2 else DraftPick(p.pick_no, p.round, p.team, p.player, keeper=True)
+            for p in picks]  # fmt: skip
+    card = grade_draft(data, kept, {})
+    assert card is not None
+    assert dict(card.curve)[32] == 0.0  # 30 slots from the two counted picks
+
+
+def test_a_board_on_a_straight_line_has_no_steals_and_no_busts() -> None:
+    data, picks = _board([40.0 - 2 * n for n in range(12)], teams=3)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert {g.over for g in card.picks} == {0.0}
+    assert card.steals == ()
+    assert card.busts == ()
+
+
+def test_steals_and_busts_list_eight_each_biggest_first() -> None:
+    values = [40.0 - 2 * n + (9 if n % 2 else -9) for n in range(20)]
+    data, picks = _board(values, teams=4)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert len(card.steals) == 8
+    assert len(card.busts) == 8
+    assert all(g.over > 0 for g in card.steals)
+    assert all(g.over < 0 for g in card.busts)
+    assert [g.over for g in card.steals] == sorted((g.over for g in card.steals), reverse=True)
+    assert [g.over for g in card.busts] == sorted(g.over for g in card.busts)
+
+
+def test_a_round_tie_goes_to_the_earlier_pick() -> None:
+    data, picks = _board([10.0, 10.0, 10.0, 10.0], teams=2)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [(r.round, r.best.pick_no) for r in card.round_bests] == [(1, 1), (2, 3)]
+
+
+def test_best_and_worst_pick_and_team_order() -> None:
+    # Team 1 drafts picks 1, 3; team 2 picks 2, 4. Equal totals: team 1 ranks first.
+    data, picks = _board([10.0, 10.0, 10.0, 10.0], teams=2)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [(t.team, t.rank) for t in card.team_drafts] == [(1, 1), (2, 2)]
+    one = card.team_drafts[0]
+    assert one.best is not None
+    assert one.worst is not None
+    assert (one.best.pick_no, one.worst.pick_no) == (1, 1)  # all even: the earlier pick
+    data, picks = _board([10.0, 0.0, 30.0, 0.0, 0.0, 0.0], teams=2)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    one = next(t for t in card.team_drafts if t.team == 1)
+    assert one.best is not None
+    assert one.worst is not None
+    assert (one.best.pick_no, one.worst.pick_no) == (3, 5)
+
+
+def test_small_differences_still_spread_the_grades() -> None:
+    data, picks = _board([10.0, 9.6, 10.0, 9.6], teams=2)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [t.grade for t in card.team_drafts] == ["A", "C"]  # two teams: always 1 SD apart
+    assert card.team_drafts[0].over == round(card.team_drafts[0].over, 1)
+
+
+def test_an_auction_ranks_unpriced_picks_last_and_tiers_by_teams() -> None:
+    data, picks = _board([5.0, 5.0, 5.0], teams=1, amounts=[None, 1, 3])
+    card = grade_draft(data, picks, {}, auction=True)
+    assert card is not None
+    assert [(g.pick_no, g.slot, g.round) for g in card.picks] == [(1, 3, 3), (2, 2, 2), (3, 1, 1)]
+    data, picks = _board([5.0] * 4, teams=2, amounts=[2, 2, 9, 1])
+    card = grade_draft(data, picks, {}, auction=True)
+    assert card is not None
+    assert [(g.slot, g.round) for g in card.picks] == [(2, 1), (3, 2), (1, 1), (4, 2)]
+
+
+def test_at_most_600_picks_are_graded() -> None:
+    data, picks = _board([1.0] * 601, teams=12)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert len(card.picks) == 600
+
+
+def test_the_curve_covers_each_slot_once() -> None:
+    data, picks = _board([9.0, 8.0, 7.0], teams=3)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [s for s, _ in card.curve] == [1, 2, 3]
+
+
+def test_a_steal_by_under_a_point_is_still_a_steal() -> None:
+    data, picks = _board([10.0, 10.0, 10.5, 10.0], teams=4)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [g.pick_no for g in card.steals][:1] == [3]
+    assert 0 < card.steals[0].over < 1
+
+
+def test_team_value_is_rounded_and_ties_go_to_the_lower_team_number() -> None:
+    data, picks = _board([0.0] * 5, teams=2)  # team 1 has 3 picks, team 2 has 2
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert [t.team for t in card.team_drafts] == [1, 2]
+    data, picks = _board([30.04, 10.0], teams=2)
+    card = grade_draft(data, picks, {})
+    assert card is not None
+    assert {t.team: t.value for t in card.team_drafts} == {1: 30.0, 2: 10.0}
+
+
+def test_picks_without_a_team_are_left_out() -> None:
+    from ontheclock.inseason.seasons import DraftPickRecord, DraftRecord
+    from ontheclock.transactions.draft import picks_of
+
+    record = DraftRecord(
+        type="snake",
+        rounds=1,
+        picks=(
+            DraftPickRecord(pick_no=1, round=1, roster_id=None, player_id="a"),
+            DraftPickRecord(pick_no=2, round=1, roster_id=3, player_id="b", is_keeper=True),
+        ),
+    )
+    assert picks_of(record) == [DraftPick(2, 1, 3, "b", None, True)]
