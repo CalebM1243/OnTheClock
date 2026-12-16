@@ -34,8 +34,10 @@ class FakeGitHub(sa.GitHub):
         self.comments: dict[int, list[str]] = {}
         self.labels: set[str] = set()
         self.calls: list[tuple[str, str]] = []
-        # Earlier runs of the ESPN mock workflow, newest first: (event, marker step).
+        # Earlier runs of a mock workflow (the ESPN one unless set), newest first:
+        # (event, marker step). Other workflows have no runs.
         self.runs: list[tuple[str, str | None]] = []
+        self.workflow = sa.ESPN_WORKFLOW
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
         self.calls.append((method, path))
@@ -50,7 +52,9 @@ class FakeGitHub(sa.GitHub):
             return [
                 i for i in self.issues.values() if i["state"] == "open" and label in i["labels"]
             ] + [{"number": 999, "pull_request": {}, "state": "open", "labels": [label]}]
-        if method == "GET" and path.startswith(f"/actions/workflows/{sa.ESPN_WORKFLOW}/runs?"):
+        if method == "GET" and path.startswith("/actions/workflows/"):
+            if not path.startswith(f"/actions/workflows/{self.workflow}/runs?"):
+                return {"workflow_runs": []}
             look = int(path.split("per_page=")[1])
             return {
                 "workflow_runs": [
@@ -205,6 +209,28 @@ class OneIssuePerKind(unittest.TestCase):
             sa.sync(Broken(), sa.SERVER, ["Down: x"], "d", NOW)
 
 
+class SleeperMock(unittest.TestCase):
+    PROBLEMS: ClassVar[list[str]] = ["Feed: our server read Sleeper's picks itself 20 times."]
+
+    def test_a_second_failure_in_a_row_opens_its_own_issue(self) -> None:
+        github = FakeGitHub()
+        github.workflow = sa.SLEEPER_WORKFLOW
+        github.runs = [("schedule", "ok")]
+        self.assertIn("first failure", sa.sleeper_mock(github, "failed", "r/1", self.PROBLEMS, NOW))
+        github.runs = [("schedule", "failed")]
+        self.assertEqual(sa.sleeper_mock(github, "failed", "r/2", self.PROBLEMS, NOW), "opened")
+        issue = github.issues[1]
+        self.assertEqual(issue["labels"], ["sleeper-mock-alert"])
+        self.assertEqual(issue["title"], "Sleeper mock alert: Feed")
+        self.assertEqual(sa.sleeper_mock(github, "ok", "r/3", [], NOW), "closed")
+
+    def test_the_espn_runs_do_not_count_for_sleeper(self) -> None:
+        github = FakeGitHub()  # only the ESPN workflow has (failed) runs
+        github.runs = [("schedule", "failed")]
+        self.assertIn("first failure", sa.sleeper_mock(github, "failed", "r", self.PROBLEMS, NOW))
+        self.assertEqual(github.issues, {})
+
+
 class EspnMock(unittest.TestCase):
     PROBLEMS: ClassVar[list[str]] = ["Board: pick 14 is missing from the panel."]
 
@@ -304,6 +330,12 @@ class Commands(unittest.TestCase):
         self.assertIn("https://run/1", github.issues[1]["body"])
         github = self.run_main(["deploy", "ok", "https://run/2"])
         self.assertEqual(github.issues, {})  # a fresh fake: nothing to close
+
+    def test_sleeper_mock_command(self) -> None:
+        github = self.run_main(["sleeper-mock", "skipped", "https://run/1"])
+        self.assertEqual(github.calls, [])
+        github = self.run_main(["sleeper-mock", "ok", "https://run/1"])
+        self.assertEqual(github.issues, {})
 
     def test_espn_mock_command(self) -> None:
         github = self.run_main(["espn-mock", "skipped", "https://run/1"])
