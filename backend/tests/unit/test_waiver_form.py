@@ -24,7 +24,7 @@ from ontheclock.waivers.form import (
     opportunity_points,
     weights,
 )
-from ontheclock.waivers.knowledge import Estimate, Knowledge, News
+from ontheclock.waivers.knowledge import ACTIVE_PLAYED_LAST, Estimate, Knowledge, News
 from ontheclock.waivers.projection_check import cases, check_projections, players_at
 from ontheclock.waivers.stats import SeasonStats
 from tests.waiver_helpers import make_stats
@@ -220,7 +220,8 @@ def test_inactives_news_still_knows_who_plays() -> None:
     stats = make_stats(missing={3: {"w1"}})
     knowledge = Knowledge(stats, News.INACTIVES)
     assert knowledge.plays("w1", 3) == 0.0
-    assert knowledge.plays("r1", 3) == 1.0
+    # On the active list after playing week 2: the inactives-mode chance, not form's.
+    assert knowledge.plays("r1", 3) == ACTIVE_PLAYED_LAST
 
 
 # ------------------------------------------------------------- projection check

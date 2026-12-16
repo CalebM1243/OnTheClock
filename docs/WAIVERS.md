@@ -100,9 +100,16 @@ games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
 
 * `results` (default): the chance to play comes only from games (the run of team
   games he missed, the share he played, how far ahead; 0 on a bye).
-* `inactives`: the strategy knows who plays this week, as if all injury and role news
-  were read at once. Real news is noisier, so `inactives - results` is an upper bound
-  on what reacting fast to news is worth.
+* `inactives`: the strategy knows this week's gameday active list (Sleeper's
+  `gms_active`), as if all injury news were read at once. It does not know who gets
+  snaps: an inactive player won't play, and an active one plays 95.6% if he played
+  his team's last game, 11.4% if he was dressed but unused (a backup), 72.9% if he
+  was inactive (fitted on 2024; script `active_fit.py` in the project files). Seasons
+  whose stats have no active lists are refused in this mode. Before 12-16 this mode
+  read who actually played, which leaked results: the `inactives` numbers in the
+  12-15 sections below (40 test-crawl leagues) predate the fix and overstate the
+  mode. Real news is noisier, so `inactives - results` is an upper bound on what
+  reacting fast to news is worth.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that

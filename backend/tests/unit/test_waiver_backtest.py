@@ -20,6 +20,9 @@ from ontheclock.waivers.backtest import WaiverBacktestConfig, _ByLeague, run_wai
 from ontheclock.waivers.checks import leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import (
+    ACTIVE_BACK,
+    ACTIVE_DRESSED_LAST,
+    ACTIVE_PLAYED_LAST,
     HANDCUFF_PREDICTED_SHARE,
     HANDCUFF_SHARE,
     MISSED_LAST,
@@ -104,7 +107,57 @@ def test_chance_to_play_by_news_mode() -> None:
     assert results.plays("w1", 3) == PLAYED_LAST  # his week-3 absence isn't known yet
     inactives = _simple(stats, news=News.INACTIVES)
     assert inactives.plays("w1", 3) == 0.0
-    assert inactives.plays("r1", 3) == 1.0
+    assert inactives.plays("r1", 3) == ACTIVE_BACK  # missed week 2, active again
+    assert inactives.plays("w1", 2) == ACTIVE_PLAYED_LAST
+    assert inactives.plays("r1", 1) == NO_GAME_YET
+
+
+def test_inactives_mode_reads_the_active_list_not_who_got_snaps() -> None:
+    """A back on the gameday active list who never saw the field counts as active:
+    the inactive list is news before kickoff, the snaps are a result."""
+    stats = make_stats(missing={3: {"w1"}})
+    assert Knowledge(stats, news=News.INACTIVES).plays("w1", 3) == 0.0
+    listed = replace(
+        stats,
+        active=tuple(
+            week | {"w1"} if number == 3 else week
+            for number, week in enumerate(stats.active, start=1)
+        ),
+    )
+    assert listed.is_active("w1", 3)
+    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 3) == ACTIVE_PLAYED_LAST
+    # Dressed in week 3 without playing: in week 4 he is a dressed backup.
+    assert Knowledge(listed, news=News.INACTIVES).plays("w1", 4) == ACTIVE_DRESSED_LAST
+    assert not listed.is_active("w1", 0)
+    assert not listed.is_active("w1", stats.weeks + 1)
+
+
+def test_inactives_mode_refuses_stats_without_active_lists() -> None:
+    """Without ``gms_active`` the only stand-in is who played: the old leak."""
+    stats = make_stats()
+    assert stats.has_active_lists
+    unlisted = replace(stats, active=())
+    assert not unlisted.has_active_lists
+    assert not unlisted.is_active("w1", 1)  # no fall back to who played
+    with pytest.raises(ValueError, match="active list"):
+        Knowledge(unlisted, news=News.INACTIVES)
+    Knowledge(unlisted, news=News.RESULTS)  # results news never reads it
+    one_missing = replace(stats, active=(frozenset(), *stats.active[1:]))
+    assert not one_missing.has_active_lists
+    with pytest.raises(ValueError, match="active list"):
+        Knowledge(one_missing, news=News.INACTIVES)
+    nobody_played = replace(
+        stats,
+        points=(stats.points[0], {}, *stats.points[2:]),
+        active=(stats.active[0], frozenset(), *stats.active[2:]),
+    )
+    assert nobody_played.has_active_lists  # an empty week needs no list
+    config = WaiverBacktestConfig(news=News.INACTIVES)
+    seasons = [s for s in _seasons(4) if not is_sealed(_ByLeague(s.league_hash))]
+    report = run_waiver_backtest(seasons, lambda _: unlisted, [Helper()], config)
+    assert report.leagues == 0
+    assert sum(n for why, n in report.skipped.items() if "active list" in why) == len(seasons)
+    assert len(seasons) >= 2
 
 
 def test_no_game_no_points() -> None:
@@ -115,6 +168,23 @@ def test_no_game_no_points() -> None:
     knowledge = _simple(bye)
     assert knowledge.expected("q1", 3) == 0.0
     assert knowledge.plays("q1", 4) == PLAYED_LAST  # looks back past the bye
+
+
+def test_season_stats_keep_the_gameday_active_list() -> None:
+    def row(pid: str, stats: dict[str, float]) -> dict[str, object]:
+        return {"player_id": pid, "week": 1, "stats": stats,
+                "player": {"position": "RB", "team": "KC"}}  # fmt: skip
+
+    weekly = [STAT_ROWS.validate_python([
+        row("starter", {"pts_std": 12, "gp": 1, "gms_active": 1}),
+        row("dressed", {"gp": 0, "gms_active": 1}),  # active, never on the field
+        row("out", {"gp": 0, "gms_active": 0}),
+    ])]  # fmt: skip
+    stats = SeasonStats.build(weekly, [], league_scoring(0.0))
+    assert stats.active == (frozenset({"starter", "dressed"}),)
+    assert "dressed" not in stats.week_points(1)
+    assert stats.is_active("dressed", 1)
+    assert not stats.is_active("out", 1)
 
 
 def test_season_stats_from_payload_rows() -> None:
@@ -129,6 +199,9 @@ def test_season_stats_from_payload_rows() -> None:
     preseason = STAT_ROWS.validate_python([row("1", "RB", "KC", 170, None)])
     stats = SeasonStats.build(weekly, preseason, league_scoring(0.0))
     assert stats.weeks == 2
+    assert stats.active == (frozenset(), frozenset())  # no gms_active in these rows
+    assert not stats.is_active("1", 1)  # no list: not known active (no fall back)
+    assert not stats.has_active_lists
     assert stats.positions == {"1": Position.RB, "KC": Position.DEF}
     assert stats.week_points(1) == {"1": 10.0, "KC": 5.0}
     assert stats.week_points(9) == {}
@@ -285,15 +358,19 @@ def test_the_second_back_gains_when_the_lead_is_out_that_week() -> None:
     lead = plain.per_game("star", 4)
     assert lead == pytest.approx(30.0)
     assert cuffed.expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + HANDCUFF_SHARE * lead
+        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * HANDCUFF_SHARE * lead
     )
     assert Knowledge(stats, News.INACTIVES, handcuff=2.0).expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + 2 * HANDCUFF_SHARE * lead
+        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * 2 * HANDCUFF_SHARE * lead
     )
     assert cuffed.expected("r2", 4) == plain.expected("r2", 4)  # the third back: nothing
     assert cuffed.expected("star", 4) == 0.0
     assert cuffed.expected("w1", 4) == plain.expected("w1", 4)  # running backs only
     assert cuffed.expected("r1", 3) == plain.expected("r1", 3)  # the lead plays week 3
+    healthy = make_stats()  # the lead is on week 4's active list: nothing for r1
+    assert Knowledge(healthy, News.INACTIVES, handcuff=1.0).expected("r1", 4) == (
+        Knowledge(healthy, News.INACTIVES).expected("r1", 4)
+    )
     assert Knowledge(stats, News.INACTIVES).expected("r1", 4) == plain.expected("r1", 4)
 
 

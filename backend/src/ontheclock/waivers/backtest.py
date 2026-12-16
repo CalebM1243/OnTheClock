@@ -197,16 +197,16 @@ def run_waiver_backtest(
         try:
             stats = stats_for(season)
             league = ReplayLeague.build(season, stats, leg_offset=config.leg_offset)
+            knowledge = Knowledge(
+                stats,
+                news=config.news,
+                estimate=config.estimate,
+                usage=config.usage,
+                handcuff=config.handcuff,
+            )
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
             continue
-        knowledge = Knowledge(
-            stats,
-            news=config.news,
-            estimate=config.estimate,
-            usage=config.usage,
-            handcuff=config.handcuff,
-        )
         seats = [
             t.roster_id for t in season.rosters if t.owner_hash and t.roster_id in league.initial
         ]

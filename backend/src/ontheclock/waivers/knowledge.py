@@ -6,9 +6,13 @@ Fair by construction: every estimate for week ``w`` reads results from weeks bef
 
 * ``results``: news only as games show it. A player who played his last game is very
   likely to play; one who missed it (hurt, benched, inactive) is unlikely to.
-* ``inactives``: the strategy also knows who plays this week, as if every injury and
-  role report were read the moment it came out. Real news is noisier than this, so the
-  gap between the two modes is an upper bound on what reacting fast to news is worth.
+* ``inactives``: the strategy also knows this week's gameday active list (who is
+  dressed, :meth:`SeasonStats.is_active`), as if every injury report were read the
+  moment it came out. Not who gets snaps: an inactive player won't play, and an active
+  one plays by how his team's last game went (:data:`ACTIVE_PLAYED_LAST` ...): a
+  dressed backup who never sees the field stays unlikely. Real news is noisier than
+  this, so the gap between the two modes is an upper bound on what reacting fast to
+  news is worth.
 """
 
 from __future__ import annotations
@@ -56,6 +60,17 @@ MISSED_LAST = 0.25
 """... and for one who missed it."""
 NO_GAME_YET = 0.9
 """Week 1, or no game of his team seen yet: the preseason view."""
+ACTIVE_PLAYED_LAST = 0.956
+"""``inactives`` mode: chance to play for a player on this week's active list who
+played his team's last game. Fitted on 2024 Sleeper weekly stats with these very
+definitions (QB/RB/WR/TE whose team plays; his team's last game before the week):
+0.956, n 4,290; 2025: 0.957, n 4,944."""
+ACTIVE_DRESSED_LAST = 0.114
+"""... who was active for his team's last game but never got on the field (a dressed
+backup: n 1,709; 2025: 0.095, n 2,439)."""
+ACTIVE_BACK = 0.729
+"""... who was not active for his team's last game (back from injury: n 665; 2025:
+0.692, n 897)."""
 RECOVERY_PER_WEEK = 0.15
 """How much a missing player's chance to play grows per week ahead, up to
 :data:`PLAYED_LAST`."""
@@ -122,6 +137,12 @@ class Knowledge:
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
         default_factory=dict, repr=False, compare=False
     )
+
+    def __post_init__(self) -> None:
+        if self.news is News.INACTIVES and not self.stats.has_active_lists:
+            raise ValueError(
+                "inactives news needs the gameday active list (gms_active) for every week"
+            )
 
     def per_game(self, player_id: str, week: int, *, later: bool = False) -> float:
         """Expected points in a game he plays, from the preseason projection and his
@@ -216,13 +237,19 @@ class Knowledge:
         """Chance he plays in ``week``: 0 on a bye; otherwise by the news mode."""
         if not self.stats.has_game(player_id, week):
             return 0.0
-        if self.news is News.INACTIVES:
-            return 1.0 if player_id in self.stats.week_points(week) else 0.0
-        if self.estimate is Estimate.FORM:
+        inactives = self.news is News.INACTIVES
+        if inactives and not self.stats.is_active(player_id, week):
+            return 0.0
+        if not inactives and self.estimate is Estimate.FORM:
             return self._form_chance(player_id, week, week)
         for w in range(week - 1, 0, -1):
             if self.stats.has_game(player_id, w):
-                return PLAYED_LAST if player_id in self.stats.week_points(w) else MISSED_LAST
+                played = player_id in self.stats.week_points(w)
+                if not inactives:
+                    return PLAYED_LAST if played else MISSED_LAST
+                if played:
+                    return ACTIVE_PLAYED_LAST
+                return ACTIVE_DRESSED_LAST if self.stats.is_active(player_id, w) else ACTIVE_BACK
         return NO_GAME_YET
 
     def outlook(self, player_id: str, week: int, now: int) -> float:
@@ -276,7 +303,7 @@ class Knowledge:
             return 0.0
         lead = backs[0]
         if week <= now and self.news is News.INACTIVES:  # known: he plays or he doesn't
-            out = HANDCUFF_SHARE * (1.0 - self.plays(lead, week))
+            out = 0.0 if self.stats.is_active(lead, week) else HANDCUFF_SHARE
         else:
             plays = self.plays(lead, week) if week <= now else self._chance_later(lead, week, now)
             out = HANDCUFF_PREDICTED_SHARE * (1.0 - plays) / (1.0 - MISSED_LAST)
