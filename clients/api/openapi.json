@@ -1830,6 +1830,49 @@
     "title": "FeedTaken",
     "type": "object"
    },
+   "FoundPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team"
+    ],
+    "title": "FoundPlayer",
+    "type": "object"
+   },
    "FramesApplied": {
     "additionalProperties": false,
     "properties": {
@@ -2028,6 +2071,28 @@
     "title": "Interval",
     "type": "object"
    },
+   "KeepSet": {
+    "additionalProperties": false,
+    "properties": {
+     "gain": {
+      "title": "Gain",
+      "type": "number"
+     },
+     "players": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "required": [
+     "players",
+     "gain"
+    ],
+    "title": "KeepSet",
+    "type": "object"
+   },
    "Keeper": {
     "additionalProperties": false,
     "description": "A player a team kept before the draft (removed from the available pool).",
@@ -2060,6 +2125,376 @@
     "title": "Keeper",
     "type": "object"
    },
+   "KeeperCandidate": {
+    "additionalProperties": false,
+    "description": "A player the team may keep, and what keeping him costs.",
+    "properties": {
+     "playerId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Playerid",
+      "type": "string"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "maximum": 40.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     }
+    },
+    "required": [
+     "playerId"
+    ],
+    "title": "KeeperCandidate",
+    "type": "object"
+   },
+   "KeeperLeague": {
+    "additionalProperties": false,
+    "description": "The league's format: enough to read its lineup, scoring and ADP list.",
+    "properties": {
+     "bench": {
+      "default": 6,
+      "maximum": 30.0,
+      "minimum": 0.0,
+      "title": "Bench",
+      "type": "integer"
+     },
+     "budget": {
+      "default": 200,
+      "maximum": 1000.0,
+      "minimum": 1.0,
+      "title": "Budget",
+      "type": "integer"
+     },
+     "draftType": {
+      "default": "snake",
+      "enum": [
+       "snake",
+       "linear",
+       "auction"
+      ],
+      "title": "Drafttype",
+      "type": "string"
+     },
+     "flex": {
+      "default": 1,
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Flex",
+      "type": "integer"
+     },
+     "kicker": {
+      "default": true,
+      "title": "Kicker",
+      "type": "boolean"
+     },
+     "lineup": {
+      "default": "1qb",
+      "enum": [
+       "1qb",
+       "sf",
+       "2qb"
+      ],
+      "title": "Lineup",
+      "type": "string"
+     },
+     "maxKeepers": {
+      "default": 3,
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Maxkeepers",
+      "type": "integer"
+     },
+     "reversalRound": {
+      "default": 0,
+      "maximum": 40.0,
+      "minimum": 0.0,
+      "title": "Reversalround",
+      "type": "integer"
+     },
+     "scoring": {
+      "default": "ppr",
+      "enum": [
+       "ppr",
+       "half",
+       "std"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "maximum": 20.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "tePremium": {
+      "default": 0.0,
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Tepremium",
+      "type": "number"
+     },
+     "teams": {
+      "default": 12,
+      "maximum": 20.0,
+      "minimum": 2.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "title": "KeeperLeague",
+    "type": "object"
+   },
+   "KeeperOption": {
+    "additionalProperties": false,
+    "properties": {
+     "alternative": {
+      "title": "Alternative",
+      "type": "number"
+     },
+     "chanceThere": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chancethere"
+     },
+     "gain": {
+      "default": 0.0,
+      "title": "Gain",
+      "type": "number"
+     },
+     "keep": {
+      "default": false,
+      "title": "Keep",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "pickNo": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pickno"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Position"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     },
+     "surplus": {
+      "title": "Surplus",
+      "type": "number"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "points",
+     "value",
+     "alternative",
+     "surplus"
+    ],
+    "title": "KeeperOption",
+    "type": "object"
+   },
+   "KeeperPlanOut": {
+    "additionalProperties": false,
+    "properties": {
+     "best": {
+      "$ref": "#/components/schemas/KeepSet"
+     },
+     "leftOut": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Leftout",
+      "type": "array"
+     },
+     "options": {
+      "items": {
+       "$ref": "#/components/schemas/KeeperOption"
+      },
+      "title": "Options",
+      "type": "array"
+     },
+     "others": {
+      "items": {
+       "$ref": "#/components/schemas/KeepSet"
+      },
+      "title": "Others",
+      "type": "array"
+     },
+     "research": {
+      "default": false,
+      "title": "Research",
+      "type": "boolean"
+     },
+     "rounds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rounds"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "standsInFor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsinfor"
+     },
+     "unit": {
+      "title": "Unit",
+      "type": "string"
+     }
+    },
+    "required": [
+     "unit",
+     "options",
+     "best",
+     "others",
+     "leftOut",
+     "season"
+    ],
+    "title": "KeeperPlanOut",
+    "type": "object"
+   },
+   "KeeperRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "candidates": {
+      "items": {
+       "$ref": "#/components/schemas/KeeperCandidate"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "title": "Candidates",
+      "type": "array"
+     },
+     "league": {
+      "$ref": "#/components/schemas/KeeperLeague"
+     }
+    },
+    "required": [
+     "candidates"
+    ],
+    "title": "KeeperRequest",
+    "type": "object"
+   },
    "KeptOut": {
     "additionalProperties": false,
     "properties": {
@@ -2079,6 +2514,103 @@
     "title": "KeptOut",
     "type": "object"
    },
+   "LeagueFormat": {
+    "additionalProperties": false,
+    "description": "The calculator's league format, as read (same fields as the page's form).",
+    "properties": {
+     "bench": {
+      "title": "Bench",
+      "type": "integer"
+     },
+     "budget": {
+      "default": 200,
+      "title": "Budget",
+      "type": "integer"
+     },
+     "draftType": {
+      "enum": [
+       "snake",
+       "linear",
+       "auction"
+      ],
+      "title": "Drafttype",
+      "type": "string"
+     },
+     "flex": {
+      "title": "Flex",
+      "type": "integer"
+     },
+     "kicker": {
+      "title": "Kicker",
+      "type": "boolean"
+     },
+     "lineup": {
+      "enum": [
+       "1qb",
+       "sf",
+       "2qb"
+      ],
+      "title": "Lineup",
+      "type": "string"
+     },
+     "maxKeepers": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maxkeepers"
+     },
+     "reversalRound": {
+      "default": 0,
+      "title": "Reversalround",
+      "type": "integer"
+     },
+     "scoring": {
+      "enum": [
+       "ppr",
+       "half",
+       "std"
+      ],
+      "title": "Scoring",
+      "type": "string"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "tePremium": {
+      "title": "Tepremium",
+      "type": "number"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teams",
+     "lineup",
+     "scoring",
+     "bench",
+     "flex",
+     "tePremium",
+     "kicker",
+     "draftType"
+    ],
+    "title": "LeagueFormat",
+    "type": "object"
+   },
    "LeagueKind": {
     "enum": [
      "redraft",
@@ -2088,6 +2620,44 @@
     ],
     "title": "LeagueKind",
     "type": "string"
+   },
+   "LeagueReadOut": {
+    "additionalProperties": false,
+    "properties": {
+     "costSeason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Costseason"
+     },
+     "league": {
+      "$ref": "#/components/schemas/LeagueFormat"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/ReadPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "roundsEarlier": {
+      "title": "Roundsearlier",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "league",
+     "players",
+     "costSeason",
+     "roundsEarlier"
+    ],
+    "title": "LeagueReadOut",
+    "type": "object"
    },
    "LeaguemateOut": {
     "additionalProperties": false,
@@ -3526,6 +4096,96 @@
      "standardStatsUnpaid"
     ],
     "title": "ProjectionsUsed",
+    "type": "object"
+   },
+   "ReadPlayer": {
+    "additionalProperties": false,
+    "description": "One of your players as read from the league, with what he would cost.",
+    "properties": {
+     "drafted": {
+      "title": "Drafted",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Points"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "round": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Round"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points",
+     "drafted"
+    ],
+    "title": "ReadPlayer",
     "type": "object"
    },
    "RecentPickOut": {
@@ -6518,6 +7178,165 @@
     "summary": "Delete Import",
     "tags": [
      "imports"
+    ]
+   }
+  },
+  "/api/v1/keepers": {
+   "post": {
+    "description": "Which of these players to keep: each one's surplus (what he brings over the pick\nor the money he costs) and the best set together. Snake players cost a round,\nauction players a price.",
+    "operationId": "keeper_plan_api_v1_keepers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KeeperRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KeeperPlanOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Keeper Plan",
+    "tags": [
+     "keepers"
+    ]
+   }
+  },
+  "/api/v1/keepers/players": {
+   "get": {
+    "description": "Players whose name has ``q`` in it, the most projected first.",
+    "operationId": "find_players_api_v1_keepers_players_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "minLength": 2,
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/FoundPlayer"
+         },
+         "title": "Response Find Players Api V1 Keepers Players Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Find Players",
+    "tags": [
+     "keepers"
+    ]
+   }
+  },
+  "/api/v1/keepers/sleeper/{league_id}": {
+   "get": {
+    "description": "A Sleeper keeper league read for the calculator: its format, your players and\neach one's cost by the rule most leagues use (last season's round, less\n``roundsEarlier``; last season's price in an auction). Nothing is kept.",
+    "operationId": "read_sleeper_league_api_v1_keepers_sleeper__league_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9]{1,24}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "minLength": 1,
+       "pattern": "^[A-Za-z0-9_]+$",
+       "title": "User",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "roundsEarlier",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 5,
+       "minimum": 0,
+       "title": "Roundsearlier",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueReadOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Read Sleeper League",
+    "tags": [
+     "keepers"
     ]
    }
   },

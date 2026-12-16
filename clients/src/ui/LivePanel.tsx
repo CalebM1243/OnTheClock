@@ -18,6 +18,8 @@ export interface LivePanelProps {
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** The keeper page's address, for the hint before a keeper league's draft. */
+  readonly keepersPage?: string;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
 }
@@ -50,6 +52,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
       {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
       {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
       {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+      {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
     />
   );
 }
