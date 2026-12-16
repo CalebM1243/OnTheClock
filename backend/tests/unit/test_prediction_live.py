@@ -1124,3 +1124,24 @@ def test_an_upcoming_pick_lists_only_players_the_simulation_saw_taken() -> None:
     for one in report.upcoming_picks:
         assert all(p.probability > 0 for p in one.likely)
     assert len(report.upcoming_picks[0].likely) < 3  # a sharp model leaves no doubt
+
+
+def test_early_picks_cover_every_pick_of_the_first_rounds_before_the_draft() -> None:
+    context = context_for()  # four teams, snake
+    early = predictor(follower(8.0)).early_picks(DraftEngine(context), 2, rng=rng())
+    assert [p.pick_no for p in early] == list(range(1, 9))
+    assert [p.team_slot for p in early] == [1, 2, 3, 4, 4, 3, 2, 1]
+    assert [p.manager_id for p in early[:2]] == ["m1", "m2"]
+    # A strong ADP follower takes the best player left: pick 1 is p000.
+    assert early[0].likely[0].player_id == "p000"
+    assert all(len(p.likely) <= 3 for p in early)
+    assert all(0 < p.likely[0].probability <= 1 for p in early)
+
+
+def test_early_picks_leave_out_picks_already_made_and_stop_at_the_board() -> None:
+    context = context_for(rounds=2)
+    engine = engine_with(context, ["p000", "p001", "p002"])
+    early = predictor().early_picks(engine, 5, rng=rng())
+    assert [p.pick_no for p in early] == [4, 5, 6, 7, 8]
+    done = engine_with(context, [f"p{i:03d}" for i in range(8)])
+    assert predictor().early_picks(done, 2, rng=rng()) == ()

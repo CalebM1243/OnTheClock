@@ -686,6 +686,39 @@ class LivePredictor:
             history=history,
         )
 
+    def early_picks(
+        self,
+        engine: DraftEngine,
+        rounds: int,
+        *,
+        priors: Mapping[str, Array] | None = None,
+        rng: np.random.Generator | None = None,
+    ) -> tuple[UpcomingPickOutlook, ...]:
+        """Every pick still to come in the first ``rounds`` rounds, with the players
+        each took most often in the simulation: the scouting report's "who they'll take
+        in rounds 1-2" before the draft (:mod:`ontheclock.scouting`). ``priors`` as in
+        :meth:`predict`."""
+        context = engine.context
+        live = self.rebuild(engine, priors)
+        last = min(rounds * context.settings.teams, context.settings.total_picks)
+        made = {pick.pick_no for pick in engine.picks}
+        ahead = [
+            (live.teams[context.owner_of_pick(n)], n) for n in range(1, last + 1) if n not in made
+        ]
+        if not ahead:
+            return ()
+        result = simulate_availability(
+            live.model,
+            live.universe,
+            live.state,
+            ahead,
+            runs=self.runs,
+            rng=rng,
+            log_posteriors=live.log_posteriors,
+            count_picks=len(ahead),
+        )
+        return _upcoming(live.teams, live.universe, ahead, result.picked)
+
     @staticmethod
     def _held(
         model: PickModel, posteriors: Mapping[int, Array], said: Mapping[int, Presence]

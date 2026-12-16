@@ -1,0 +1,1155 @@
+{
+ "platform": "sleeper",
+ "seasonsRead": [
+  "2026",
+  "2025"
+ ],
+ "teams": 12,
+ "leaguemates": [
+  {
+   "managerId": "1",
+   "teamName": "Gridiron Gang",
+   "teamSlot": 1,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 11.0,
+     "league": 14.6,
+     "drafts": 2,
+     "text": "Takes a kicker earlier than the league: round 11.0 vs round 14.6, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 12.5,
+     "league": 13.9,
+     "drafts": 2,
+     "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": 0.9,
+     "league": 0.2,
+     "drafts": 2,
+     "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 1,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1000",
+       "name": "Bijan Robinson",
+       "position": "RB",
+       "nflTeam": "ATL",
+       "probability": 0.46
+      },
+      {
+       "playerId": "1001",
+       "name": "Ja'Marr Chase",
+       "position": "WR",
+       "nflTeam": "CIN",
+       "probability": 0.21
+      },
+      {
+       "playerId": "1002",
+       "name": "Jahmyr Gibbs",
+       "position": "RB",
+       "nflTeam": "DET",
+       "probability": 0.12
+      }
+     ]
+    },
+    {
+     "pickNo": 24,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1022",
+       "name": "Lamar Jackson",
+       "position": "QB",
+       "nflTeam": "BAL",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1023",
+       "name": "Garrett Wilson",
+       "position": "WR",
+       "nflTeam": "NYJ",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1024",
+       "name": "Kyren Williams",
+       "position": "RB",
+       "nflTeam": "LAR",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "2",
+   "teamName": "Waiverwire Wonders",
+   "teamSlot": 2,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 2,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 2,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": -0.6,
+     "league": 0.3,
+     "drafts": 2,
+     "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 2,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1000",
+       "name": "Bijan Robinson",
+       "position": "RB",
+       "nflTeam": "ATL",
+       "probability": 0.46
+      },
+      {
+       "playerId": "1001",
+       "name": "Ja'Marr Chase",
+       "position": "WR",
+       "nflTeam": "CIN",
+       "probability": 0.21
+      },
+      {
+       "playerId": "1002",
+       "name": "Jahmyr Gibbs",
+       "position": "RB",
+       "nflTeam": "DET",
+       "probability": 0.12
+      }
+     ]
+    },
+    {
+     "pickNo": 23,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1021",
+       "name": "Trey McBride",
+       "position": "TE",
+       "nflTeam": "ARI",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1022",
+       "name": "Lamar Jackson",
+       "position": "QB",
+       "nflTeam": "BAL",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1023",
+       "name": "Garrett Wilson",
+       "position": "WR",
+       "nflTeam": "NYJ",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "3",
+   "teamName": "Taco Tuesday",
+   "teamSlot": 3,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 11.0,
+     "league": 14.6,
+     "drafts": 2,
+     "text": "Takes a kicker earlier than the league: round 11.0 vs round 14.6, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 12.5,
+     "league": 13.9,
+     "drafts": 2,
+     "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": 0.9,
+     "league": 0.2,
+     "drafts": 2,
+     "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 3,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1001",
+       "name": "Ja'Marr Chase",
+       "position": "WR",
+       "nflTeam": "CIN",
+       "probability": 0.46
+      },
+      {
+       "playerId": "1002",
+       "name": "Jahmyr Gibbs",
+       "position": "RB",
+       "nflTeam": "DET",
+       "probability": 0.21
+      },
+      {
+       "playerId": "1003",
+       "name": "CeeDee Lamb",
+       "position": "WR",
+       "nflTeam": "DAL",
+       "probability": 0.12
+      }
+     ]
+    },
+    {
+     "pickNo": 22,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1020",
+       "name": "Jonathan Taylor",
+       "position": "RB",
+       "nflTeam": "IND",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1021",
+       "name": "Trey McBride",
+       "position": "TE",
+       "nflTeam": "ARI",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1022",
+       "name": "Lamar Jackson",
+       "position": "QB",
+       "nflTeam": "BAL",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "4",
+   "teamName": "Fourth and Long",
+   "teamSlot": 4,
+   "seasons": 1,
+   "confidence": "low",
+   "confidenceText": "1 season: low confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 1,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 1 draft",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 1,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)",
+    "Rounds ahead of ADP (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 4,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1002",
+       "name": "Jahmyr Gibbs",
+       "position": "RB",
+       "nflTeam": "DET",
+       "probability": 0.46
+      },
+      {
+       "playerId": "1003",
+       "name": "CeeDee Lamb",
+       "position": "WR",
+       "nflTeam": "DAL",
+       "probability": 0.21
+      },
+      {
+       "playerId": "1004",
+       "name": "Puka Nacua",
+       "position": "WR",
+       "nflTeam": "LAR",
+       "probability": 0.12
+      }
+     ]
+    },
+    {
+     "pickNo": 21,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1019",
+       "name": "Ladd McConkey",
+       "position": "WR",
+       "nflTeam": "LAC",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1020",
+       "name": "Jonathan Taylor",
+       "position": "RB",
+       "nflTeam": "IND",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1021",
+       "name": "Trey McBride",
+       "position": "TE",
+       "nflTeam": "ARI",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "5",
+   "teamName": "PPR Princes",
+   "teamSlot": 5,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 11.0,
+     "league": 14.6,
+     "drafts": 2,
+     "text": "Takes a kicker earlier than the league: round 11.0 vs round 14.6, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 12.5,
+     "league": 13.9,
+     "drafts": 2,
+     "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": 0.9,
+     "league": 0.2,
+     "drafts": 2,
+     "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 5,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1003",
+       "name": "CeeDee Lamb",
+       "position": "WR",
+       "nflTeam": "DAL",
+       "probability": 0.46
+      },
+      {
+       "playerId": "1004",
+       "name": "Puka Nacua",
+       "position": "WR",
+       "nflTeam": "LAR",
+       "probability": 0.21
+      },
+      {
+       "playerId": "1005",
+       "name": "Justin Jefferson",
+       "position": "WR",
+       "nflTeam": "MIN",
+       "probability": 0.12
+      }
+     ]
+    },
+    {
+     "pickNo": 20,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1018",
+       "name": "Josh Allen",
+       "position": "QB",
+       "nflTeam": "BUF",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1019",
+       "name": "Ladd McConkey",
+       "position": "WR",
+       "nflTeam": "LAC",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1020",
+       "name": "Jonathan Taylor",
+       "position": "RB",
+       "nflTeam": "IND",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "6",
+   "teamName": "Bench Mob",
+   "teamSlot": 6,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 2,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 2,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": -0.6,
+     "league": 0.3,
+     "drafts": 2,
+     "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 6,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1004",
+       "name": "Puka Nacua",
+       "position": "WR",
+       "nflTeam": "LAR",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1005",
+       "name": "Justin Jefferson",
+       "position": "WR",
+       "nflTeam": "MIN",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1006",
+       "name": "Saquon Barkley",
+       "position": "RB",
+       "nflTeam": "PHI",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 19,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1017",
+       "name": "A.J. Brown",
+       "position": "WR",
+       "nflTeam": "PHI",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1018",
+       "name": "Josh Allen",
+       "position": "QB",
+       "nflTeam": "BUF",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1019",
+       "name": "Ladd McConkey",
+       "position": "WR",
+       "nflTeam": "LAC",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "7",
+   "teamName": "Sunday Funday",
+   "teamSlot": 7,
+   "seasons": 0,
+   "confidence": "none",
+   "confidenceText": "No past drafts in this league",
+   "habits": [],
+   "noPattern": [],
+   "earlyPicks": [
+    {
+     "pickNo": 7,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1005",
+       "name": "Justin Jefferson",
+       "position": "WR",
+       "nflTeam": "MIN",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1006",
+       "name": "Saquon Barkley",
+       "position": "RB",
+       "nflTeam": "PHI",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1007",
+       "name": "Amon-Ra St. Brown",
+       "position": "WR",
+       "nflTeam": "DET",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 18,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1016",
+       "name": "Drake London",
+       "position": "WR",
+       "nflTeam": "ATL",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1017",
+       "name": "A.J. Brown",
+       "position": "WR",
+       "nflTeam": "PHI",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1018",
+       "name": "Josh Allen",
+       "position": "QB",
+       "nflTeam": "BUF",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "8",
+   "teamName": "Hail Marys",
+   "teamSlot": 8,
+   "seasons": 1,
+   "confidence": "low",
+   "confidenceText": "1 season: low confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 1,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 1 draft",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 1,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)",
+    "Rounds ahead of ADP (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 8,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1006",
+       "name": "Saquon Barkley",
+       "position": "RB",
+       "nflTeam": "PHI",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1007",
+       "name": "Amon-Ra St. Brown",
+       "position": "WR",
+       "nflTeam": "DET",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1008",
+       "name": "Malik Nabers",
+       "position": "WR",
+       "nflTeam": "NYG",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 17,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1015",
+       "name": "Derrick Henry",
+       "position": "RB",
+       "nflTeam": "BAL",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1016",
+       "name": "Drake London",
+       "position": "WR",
+       "nflTeam": "ATL",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1017",
+       "name": "A.J. Brown",
+       "position": "WR",
+       "nflTeam": "PHI",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "9",
+   "teamName": "Red Zone Rats",
+   "teamSlot": 9,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 11.0,
+     "league": 14.6,
+     "drafts": 2,
+     "text": "Takes a kicker earlier than the league: round 11.0 vs round 14.6, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 12.5,
+     "league": 13.9,
+     "drafts": 2,
+     "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": 0.9,
+     "league": 0.2,
+     "drafts": 2,
+     "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 9,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1007",
+       "name": "Amon-Ra St. Brown",
+       "position": "WR",
+       "nflTeam": "DET",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1008",
+       "name": "Malik Nabers",
+       "position": "WR",
+       "nflTeam": "NYG",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1009",
+       "name": "Ashton Jeanty",
+       "position": "RB",
+       "nflTeam": "LV",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 16,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1014",
+       "name": "Brock Bowers",
+       "position": "TE",
+       "nflTeam": "LV",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1015",
+       "name": "Derrick Henry",
+       "position": "RB",
+       "nflTeam": "BAL",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1016",
+       "name": "Drake London",
+       "position": "WR",
+       "nflTeam": "ATL",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "10",
+   "teamName": "Bye Week Blues",
+   "teamSlot": 10,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 2,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 2,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": -0.6,
+     "league": 0.3,
+     "drafts": 2,
+     "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 10,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1008",
+       "name": "Malik Nabers",
+       "position": "WR",
+       "nflTeam": "NYG",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1009",
+       "name": "Ashton Jeanty",
+       "position": "RB",
+       "nflTeam": "LV",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1010",
+       "name": "Brian Thomas Jr.",
+       "position": "WR",
+       "nflTeam": "JAX",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 15,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1013",
+       "name": "Christian McCaffrey",
+       "position": "RB",
+       "nflTeam": "SF",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1014",
+       "name": "Brock Bowers",
+       "position": "TE",
+       "nflTeam": "LV",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1015",
+       "name": "Derrick Henry",
+       "position": "RB",
+       "nflTeam": "BAL",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "11",
+   "teamName": "Goal Line Stand",
+   "teamSlot": 11,
+   "seasons": 2,
+   "confidence": "medium",
+   "confidenceText": "2 seasons: medium confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 11.0,
+     "league": 14.6,
+     "drafts": 2,
+     "text": "Takes a kicker earlier than the league: round 11.0 vs round 14.6, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 12.5,
+     "league": 13.9,
+     "drafts": 2,
+     "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+     "r": 0.43
+    },
+    {
+     "key": "adp_gap",
+     "label": "Rounds ahead of ADP (rounds 1-8)",
+     "value": 0.9,
+     "league": 0.2,
+     "drafts": 2,
+     "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 11,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1009",
+       "name": "Ashton Jeanty",
+       "position": "RB",
+       "nflTeam": "LV",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1010",
+       "name": "Brian Thomas Jr.",
+       "position": "WR",
+       "nflTeam": "JAX",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1011",
+       "name": "De'Von Achane",
+       "position": "RB",
+       "nflTeam": "MIA",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 14,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1012",
+       "name": "Nico Collins",
+       "position": "WR",
+       "nflTeam": "HOU",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1013",
+       "name": "Christian McCaffrey",
+       "position": "RB",
+       "nflTeam": "SF",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1014",
+       "name": "Brock Bowers",
+       "position": "TE",
+       "nflTeam": "LV",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "managerId": "12",
+   "teamName": "Two Minute Drill",
+   "teamSlot": 12,
+   "seasons": 1,
+   "confidence": "low",
+   "confidenceText": "1 season: low confidence",
+   "habits": [
+    {
+     "key": "first_k",
+     "label": "First K (round)",
+     "value": 15.0,
+     "league": 14.3,
+     "drafts": 1,
+     "text": "Takes a kicker later than the league: round 15.0 vs round 14.3, 1 draft",
+     "r": 0.43
+    },
+    {
+     "key": "first_def",
+     "label": "First D/ST (round)",
+     "value": 14.0,
+     "league": 13.8,
+     "drafts": 1,
+     "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+     "r": 0.43
+    }
+   ],
+   "noPattern": [
+    "First QB (round)",
+    "First TE (round)",
+    "RBs in rounds 1-5",
+    "WRs in rounds 1-5",
+    "Reach rate (rounds 1-8)",
+    "Rounds ahead of ADP (rounds 1-8)"
+   ],
+   "earlyPicks": [
+    {
+     "pickNo": 12,
+     "round": 1,
+     "likely": [
+      {
+       "playerId": "1010",
+       "name": "Brian Thomas Jr.",
+       "position": "WR",
+       "nflTeam": "JAX",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1011",
+       "name": "De'Von Achane",
+       "position": "RB",
+       "nflTeam": "MIA",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1012",
+       "name": "Nico Collins",
+       "position": "WR",
+       "nflTeam": "HOU",
+       "probability": 0.13
+      }
+     ]
+    },
+    {
+     "pickNo": 13,
+     "round": 2,
+     "likely": [
+      {
+       "playerId": "1011",
+       "name": "De'Von Achane",
+       "position": "RB",
+       "nflTeam": "MIA",
+       "probability": 0.24
+      },
+      {
+       "playerId": "1012",
+       "name": "Nico Collins",
+       "position": "WR",
+       "nflTeam": "HOU",
+       "probability": 0.17
+      },
+      {
+       "playerId": "1013",
+       "name": "Christian McCaffrey",
+       "position": "RB",
+       "nflTeam": "SF",
+       "probability": 0.13
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "earlyRounds": 2,
+ "notes": [],
+ "method": "Habits are shown only if they repeat from one season to the next in the same league (correlation 0.3 or more on about 870 Sleeper leagues). The rest are listed as no pattern. Predicted picks come from the pick model with each manager's past drafts as a starting point; live picks override them."
+}
