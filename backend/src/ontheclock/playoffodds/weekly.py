@@ -119,7 +119,8 @@ def _wins(
     scored: NDArray[np.float64], opponent: NDArray[np.int64], median_game: bool
 ) -> NDArray[np.float64]:
     """Wins per sim and team over the weeks of ``scored`` (sims, teams, weeks) and
-    ``opponent`` (sims or 1, weeks, teams): a tie is half a win, a bye none; with
+    ``opponent`` (sims or 1, weeks, teams): a tie is half a win; a negative opponent (a
+    bye, or a past week whose pairing was never read) is no game and no win; with
     ``median_game`` a score above the league median is one more."""
     sims, teams, weeks = scored.shape
     wins = np.zeros((sims, teams))
@@ -169,9 +170,6 @@ def odds_after(
         if (games.opponent[w] == -2).any():
             for s in range(sims):
                 opponent[s, w] = round_robin(teams, 1, rng)[0]
-    # Past weeks whose schedule is unknown (not read): no wins from them. They only
-    # happen when a platform gave points but no pairing.
-    opponent[:, :week][opponent[:, :week] == -2] = -1
     made, won = play_out(scored, opponent, fmt)
     return [
         TeamOdds(round(float(made[t]) / sims, 4), round(float(won[t]) / sims, 4))

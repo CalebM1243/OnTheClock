@@ -19,6 +19,7 @@ from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swi
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
 MAX_KEPT = 50
+MAX_USERS = 1000
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -104,7 +105,8 @@ def report_of_games(
 @dataclass(frozen=True)
 class _Kept:
     report: OddsReport
-    mine: dict[str, int | None]
+    owners: Mapping[str, int]
+    """Sleeper user id (owner or co-owner) -> roster id, from the rosters read."""
     at: float
 
 
@@ -120,40 +122,59 @@ class OddsService:
         self._monotonic = monotonic
         self._sims = sims
         self._kept: dict[str, _Kept] = {}
-        self._lock = asyncio.Lock()
+        self._users: dict[str, str | None] = {}
+        """Sleeper username (lower case) -> user id, or ``None`` for no such user."""
+        self._reading: dict[str, asyncio.Future[_Kept]] = {}
+        """Reads in flight, per league: a second asker for the same league shares the
+        answer, and a slow league holds up nobody else."""
 
     async def report(self, league_id: str, user: str | None) -> tuple[OddsReport, int | None]:
         """The league's odds, and the roster id of ``user`` in it (if named and found)."""
-        kept = self._kept.get(league_id)
-        if kept is None or self._monotonic() - kept.at >= KEEP_SECONDS:
-            async with self._lock:  # one league read at a time; a second reader reuses it
-                kept = self._kept.get(league_id)
-                if kept is None or self._monotonic() - kept.at >= KEEP_SECONDS:
-                    kept = await self._read(league_id)
-                    if len(self._kept) >= MAX_KEPT:
-                        self._kept.pop(next(iter(self._kept)))
-                    self._kept[league_id] = kept
+        kept = await self._league(league_id)
         mine = None
         if user:
-            key = user.lower()
-            if key not in kept.mine:
-                kept.mine[key] = await self._roster_of(league_id, user)
-            mine = kept.mine[key]
+            owner = await self._user_id(user)
+            mine = kept.owners.get(owner) if owner is not None else None
         return kept.report, mine
 
-    async def _roster_of(self, league_id: str, user: str) -> int | None:
+    async def _user_id(self, user: str) -> str | None:
+        key = user.lower()
+        if key not in self._users:
+            try:
+                found: str | None = (await self._client.get_user(user)).user_id
+            except NotFoundError:
+                found = None
+            if len(self._users) >= MAX_USERS:
+                self._users.pop(next(iter(self._users)))
+            self._users[key] = found
+        return self._users[key]
+
+    async def _league(self, league_id: str) -> _Kept:
+        kept = self._kept.get(league_id)
+        if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
+            return kept
+        running = self._reading.get(league_id)
+        if running is not None:
+            return await asyncio.shield(running)
+        future: asyncio.Future[_Kept] = asyncio.get_running_loop().create_future()
+        self._reading[league_id] = future
         try:
-            owner = (await self._client.get_user(user)).user_id
-        except NotFoundError:
-            return None
-        rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
-        for roster in rosters if isinstance(rosters, list) else []:
-            if not isinstance(roster, dict):
-                continue
-            owners = [roster.get("owner_id"), *(roster.get("co_owners") or [])]
-            if owner in owners and isinstance(roster.get("roster_id"), int):
-                return int(roster["roster_id"])
-        return None
+            kept = await self._read(league_id)
+        except Exception as exc:
+            future.set_exception(exc)
+            future.exception()  # seen: nobody else may be waiting
+            raise
+        except BaseException:
+            future.cancel()  # the reader was cancelled: waiters must not hang
+            raise
+        finally:
+            del self._reading[league_id]
+        future.set_result(kept)
+        self._kept.pop(league_id, None)
+        if len(self._kept) >= MAX_KEPT:
+            self._kept.pop(next(iter(self._kept)))
+        self._kept[league_id] = kept
+        return kept
 
     async def _read(self, league_id: str) -> _Kept:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
@@ -194,7 +215,20 @@ class OddsService:
             sims=self._sims,
             now=datetime.now(UTC),
         )
-        return _Kept(report, {}, self._monotonic())
+        return _Kept(report, _owners(rosters), self._monotonic())
+
+
+def _owners(rosters: list[Any]) -> dict[str, int]:
+    """Each owner's and co-owner's Sleeper user id -> their roster id."""
+    out: dict[str, int] = {}
+    for roster in rosters:
+        if not isinstance(roster, dict) or not isinstance(roster.get("roster_id"), int):
+            continue
+        co_owners = roster.get("co_owners")
+        for owner in [roster.get("owner_id"), *(co_owners if isinstance(co_owners, list) else [])]:
+            if isinstance(owner, str):
+                out[owner] = int(roster["roster_id"])
+    return out
 
 
 def _divisions(league: Mapping[str, Any], rosters: list[Any]) -> dict[int, int]:
