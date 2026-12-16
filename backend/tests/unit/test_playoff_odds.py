@@ -1,0 +1,355 @@
+"""Weekly playoff and title odds: time-safety, seeding rules, formats, calibration."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+import numpy as np
+import pytest
+
+from ontheclock.backtest.season import SeasonFormat
+from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, TeamRecord, TeamWeek, Week
+from ontheclock.playoffodds.calibrate import calibrate, made_playoffs
+from ontheclock.playoffodds.convert import NotASeasonError, games_of
+from ontheclock.playoffodds.service import OddsNotReadyError, report_of
+from ontheclock.playoffodds.weekly import SeasonGames, odds_after, swing_weeks
+
+
+def _schedule(teams: int, weeks: int) -> np.ndarray[Any, Any]:
+    """Round-robin by the circle method, so every pair meets once before repeating."""
+    ring = list(range(teams))
+    out = np.full((weeks, teams), -1, dtype=np.int64)
+    for w in range(weeks):
+        for a in range(teams // 2):
+            x, y = ring[a], ring[teams - 1 - a]
+            out[w, x], out[w, y] = y, x
+        ring = [ring[0], ring[-1], *ring[1:-1]]
+    return out
+
+
+def _games(points: list[list[float]], regular: int, playoff_teams: int, **fmt: Any) -> SeasonGames:
+    p = np.array(points, dtype=float)
+    teams = p.shape[0]
+    f = SeasonFormat(regular_weeks=regular, playoff_teams=playoff_teams, **fmt)
+    full = np.zeros((teams, f.weeks))
+    cols = min(p.shape[1], f.weeks)
+    full[:, :cols] = p[:, :cols]
+    return SeasonGames(full, _schedule(teams, regular), f)
+
+
+def _random_points(teams: int, weeks: int, seed: int = 1) -> list[list[float]]:
+    rng = np.random.default_rng(seed)
+    strength = rng.normal(100, 10, teams)
+    rows: list[list[float]] = (
+        (strength[:, None] + rng.normal(0, 15, (teams, weeks))).round(1).tolist()
+    )
+    return rows
+
+
+def test_odds_sum_to_the_playoff_field_and_one_title() -> None:
+    games = _games(_random_points(8, 8), regular=6, playoff_teams=4)
+    odds = odds_after(games, 3, sims=200)
+    assert sum(o.playoffs for o in odds) == pytest.approx(4, abs=1e-3)
+    assert sum(o.title for o in odds) == pytest.approx(1, abs=1e-3)
+
+
+@pytest.mark.parametrize("field", [2, 4, 6, 7])
+def test_leagues_with_other_playoff_sizes(field: int) -> None:
+    games = _games(_random_points(10, 10), regular=7, playoff_teams=field)
+    odds = odds_after(games, 4, sims=150)
+    assert sum(o.playoffs for o in odds) == pytest.approx(field, abs=1e-3)
+    assert sum(o.title for o in odds) == pytest.approx(1, abs=1e-3)
+    assert all(o.title <= o.playoffs for o in odds)
+
+
+def test_week_n_ignores_everything_after_week_n() -> None:
+    points = _random_points(6, 9)
+    a = _games(points, regular=6, playoff_teams=4)
+    later = [row[:3] + [9999.0 * (i + 1)] * 6 for i, row in enumerate(points)]
+    b = _games(later, regular=6, playoff_teams=4)
+    assert odds_after(a, 3, sims=100, seed=5) == odds_after(b, 3, sims=100, seed=5)
+    assert odds_after(a, 4, sims=100, seed=5) != odds_after(b, 4, sims=100, seed=5)
+
+
+def test_a_clinched_team_is_certain_and_a_dead_team_is_zero() -> None:
+    # Teams 0 and 1 win every week by a mile, teams 6 and 7 lose every week.
+    points = [
+        [300.0] * 6,
+        [250.0] * 6,
+        *([[100.0 + i] * 6 for i in range(4)]),
+        [1.0] * 6,
+        [2.0] * 6,
+    ]
+    games = _games(points, regular=6, playoff_teams=2)
+    odds = odds_after(games, 5, sims=100)
+    assert odds[0].playoffs == odds[1].playoffs == 1.0
+    assert odds[6].playoffs == odds[7].playoffs == 0.0
+    assert odds[0].title > odds[2].title
+
+
+def test_equal_wins_are_split_on_points_scored() -> None:
+    # One week, three games: teams 0, 1 and 2 all win; two places go to the most points.
+    points = [[100.0], [150.0], [120.0], [60.0], [50.0], [10.0]]
+    games = _games(points, regular=1, playoff_teams=2)
+    odds = odds_after(games, 1, sims=20)
+    assert [o.playoffs for o in odds] == [0.0, 1.0, 1.0, 0.0, 0.0, 0.0]
+
+
+def test_a_bye_week_earns_no_win() -> None:
+    # Five teams: each week one team has no game. The team on a bye can't gain a win.
+    games = _games([[10.0], [20.0], [30.0], [40.0], [50.0]], regular=1, playoff_teams=2)
+    bye = int(np.where(games.opponent[0] == -1)[0][0])
+    odds = odds_after(games, 1, sims=20)
+    assert odds[bye].playoffs == 0.0
+
+
+def test_division_winners_take_the_top_seeds() -> None:
+    # Two divisions of three. Teams 0, 1 (division A) are the best two by record, team 3
+    # leads division B with a worse record than team 1. Two playoff places go to the
+    # division winners, so team 1 misses.
+    points = [
+        [200.0] * 4, [190.0] * 4, [10.0] * 4,
+        [100.0] * 4, [90.0] * 4, [5.0] * 4,
+    ]  # fmt: skip
+    divisions = (0, 0, 0, 1, 1, 1)
+    games = _games(points, regular=4, playoff_teams=2, divisions=divisions)
+    odds = odds_after(games, 4, sims=20)
+    assert [o.playoffs for o in odds] == [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    plain = _games(points, regular=4, playoff_teams=2)
+    assert [o.playoffs for o in odds_after(plain, 4, sims=20)][:2] == [1.0, 1.0]
+
+
+def test_the_median_game_adds_wins() -> None:
+    points = [[100.0, 100.0], [100.0, 100.0], [100.0, 100.0], [10.0, 10.0]]
+    games = _games(points, regular=2, playoff_teams=3, median_game=True)
+    odds = odds_after(games, 2, sims=20)
+    assert odds[3].playoffs == 0.0
+
+
+def test_unknown_schedule_weeks_are_drawn_at_random() -> None:
+    points = _random_points(6, 4)
+    known = _games(points, regular=4, playoff_teams=3)
+    opponent = known.opponent.copy()
+    opponent[2:] = -2
+    blind = SeasonGames(known.points, opponent, known.fmt)
+    odds = odds_after(blind, 2, sims=100)
+    assert sum(o.playoffs for o in odds) == pytest.approx(3, abs=1e-3)
+
+
+def test_input_checks() -> None:
+    games = _games(_random_points(4, 3), regular=3, playoff_teams=2)
+    with pytest.raises(ValueError, match="week must be"):
+        odds_after(games, 0)
+    with pytest.raises(ValueError, match="week must be"):
+        odds_after(games, 99)
+    with pytest.raises(ValueError, match="not enough weeks"):
+        SeasonGames(np.zeros((4, 2)), games.opponent, games.fmt)
+    with pytest.raises(ValueError, match="schedule needs"):
+        SeasonGames(games.points, games.opponent[:2], games.fmt)
+    with pytest.raises(ValueError, match="divisions"):
+        SeasonGames(
+            games.points,
+            games.opponent,
+            SeasonFormat(regular_weeks=3, playoff_teams=2, divisions=(0, 1)),
+        )
+
+
+def test_swing_weeks_names_the_biggest_moves() -> None:
+    curves = [[0.5, 0.52, 0.9, 0.1], [0.5, 0.2, 0.2, 0.19], [0.5, 0.5, 0.5, 0.5]]
+    # One per team: team 0's biggest is the drop into week 4.
+    assert swing_weeks(curves, count=3) == [(0, 4, -0.8), (1, 2, -0.3)]
+    assert swing_weeks([[0.5]]) == []
+
+
+# ------------------------------------------------------------------ from a league season
+
+
+def _season(
+    teams: int = 6, regular: int = 5, scored: int | None = None, **settings: float
+) -> LeagueSeason:
+    rng = np.random.default_rng(3)
+    strength = rng.normal(100, 12, teams)
+    schedule = _schedule(teams, regular)
+    weeks = []
+    played = regular + 2 if scored is None else scored
+    for w in range(regular + 2):
+        row = []
+        for t in range(teams):
+            opp = int(schedule[w, t]) if w < regular else (t ^ 1)
+            pair = min(t, opp) + 1 if opp >= 0 else None
+            pts = float(strength[t] + rng.normal(0, 15)) if w < played else 0.0
+            row.append(TeamWeek(roster_id=t + 1, matchup_id=pair, points=round(pts, 1)))
+        weeks.append(Week(week=w + 1, teams=tuple(row)))
+    return LeagueSeason(
+        league_hash="x",
+        season="2025",
+        kind=LeagueKindCode.REDRAFT,
+        teams=teams,
+        roster_positions=("QB",),
+        scoring={},
+        settings={"playoff_week_start": regular + 1, "playoff_teams": 4, **settings},
+        rosters=tuple(TeamRecord(roster_id=t + 1) for t in range(teams)),
+        weeks=tuple(weeks),
+    )
+
+
+def test_a_league_season_becomes_games() -> None:
+    games, done, ids = games_of(_season())
+    assert (done, ids) == (7, [1, 2, 3, 4, 5, 6])
+    assert games.fmt.regular_weeks == 5
+    assert games.fmt.playoff_teams == 4
+    for w in range(5):  # every game is pairwise
+        for t in range(6):
+            assert games.opponent[w, games.opponent[w, t]] == t
+
+
+def test_weeks_not_played_are_not_counted_and_their_schedule_is_kept() -> None:
+    games, done, _ = games_of(_season(scored=3))
+    assert done == 3
+    assert (games.opponent[3:] >= 0).any()  # the pairings of weeks to come are known
+
+
+def test_a_late_start_shifts_the_weeks() -> None:
+    season = _season(regular=4, start_week=3.0, playoff_week_start=7.0)
+    # The data was built for weeks 1..: move it to start at week 3.
+    shifted = season.model_copy(
+        update={"weeks": tuple(w.model_copy(update={"week": w.week + 2}) for w in season.weeks)}
+    )
+    games, done, _ = games_of(shifted)
+    assert games.fmt.regular_weeks == 4
+    assert done == 6
+
+
+def test_leagues_without_playoffs_or_games_are_refused() -> None:
+    with pytest.raises(NotASeasonError, match="playoffs start"):
+        games_of(_season(playoff_week_start=0.0))
+    with pytest.raises(NotASeasonError, match="no week"):
+        games_of(_season(scored=0))
+    with pytest.raises(NotASeasonError, match="at least two"):
+        games_of(_season(playoff_teams=1.0))
+
+
+def test_report_of_a_live_season() -> None:
+    now = datetime(2026, 10, 1, tzinfo=UTC)
+    report = report_of(_season(scored=3), through=None, divisions=None, sims=60, now=now)
+    assert report.weeks == (1, 2, 3)
+    assert report.in_season
+    assert all(len(t.playoffs) == 3 for t in report.teams)
+    cut = report_of(_season(scored=3), through=2, divisions=None, sims=60, now=now)
+    assert cut.weeks == (1, 2)
+    with pytest.raises(OddsNotReadyError):
+        report_of(_season(scored=3), through=0, divisions=None, sims=60, now=now)
+    with pytest.raises(OddsNotReadyError):
+        report_of(_season(scored=0), through=None, divisions=None, sims=60, now=now)
+
+
+def test_a_finished_season_is_not_in_season() -> None:
+    now = datetime(2026, 12, 30, tzinfo=UTC)
+    report = report_of(_season(), through=None, divisions=None, sims=60, now=now)
+    assert not report.in_season  # the regular season is over
+    assert report.weeks == (1, 2, 3, 4, 5)
+    last = [t.playoffs[-1] for t in report.teams]
+    assert sorted(last) == [0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+
+
+# ------------------------------------------------------------------- calibration
+
+
+def test_calibration_beats_a_naive_guess_on_simulated_leagues() -> None:
+    seasons = [_season(teams=8, regular=10, playoff_week_start=11.0) for _ in range(1)]
+    games, _, _ = games_of(seasons[0])
+    assert sum(made_playoffs(games)) == 4
+    result = calibrate(seasons, sims=60)
+    assert result.seasons == 1
+    late = float(np.mean(result.brier[9]))
+    assert late < float(np.mean(result.naive[9]))
+    assert "odds bin" in result.report()
+
+
+def test_calibration_skips_unfinished_and_unreadable_seasons() -> None:
+    result = calibrate([_season(scored=2), _season(playoff_week_start=0.0)], sims=20)
+    assert result.seasons == 0
+
+
+# --------------------------------------------------------------------------- the route
+
+LEAGUE = "1180000000000000888"
+ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}/playoff-odds"
+
+
+def _fake_league(fake: Any, *, week: int = 4, season_type: str = "regular") -> None:
+    teams, regular = 4, 5
+    r = fake.responses
+    r[f"/league/{LEAGUE}"] = {
+        "league_id": LEAGUE,
+        "season": "2026",
+        "total_rosters": teams,
+        "roster_positions": ["QB"],
+        "scoring_settings": {},
+        "settings": {
+            "type": 0,
+            "playoff_week_start": regular + 1,
+            "playoff_teams": 2,
+            "divisions": 2,
+        },
+    }
+    r[f"/league/{LEAGUE}/rosters"] = [
+        {"roster_id": i + 1, "owner_id": str(i + 1), "settings": {"division": 1 + i % 2}}
+        for i in range(teams)
+    ]
+    r["/state/nfl"] = {"season": "2026", "season_type": season_type, "week": week}
+    schedule = _schedule(teams, regular)
+    for w in range(1, regular + 1):
+        r[f"/league/{LEAGUE}/matchups/{w}"] = [
+            {
+                "roster_id": t + 1,
+                "matchup_id": min(t, int(schedule[w - 1, t])) + 1,
+                "points": 100.0 + 10 * t if w < week else 0.0,
+                "starters": [],
+                "players": [],
+                "players_points": {},
+            }
+            for t in range(teams)
+        ]
+    r["/user/alice"] = {"user_id": "3", "username": "alice"}
+
+
+def _api() -> Any:
+    from fastapi.testclient import TestClient
+
+    from ontheclock.config import Settings
+    from ontheclock.main import create_app
+
+    return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
+
+
+def test_the_route_returns_each_teams_odds_by_week(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    with _api() as api:
+        response = api.get(ROUTE, params={"user": "alice"})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["weeks"] == [1, 2, 3]
+        assert body["mine"] == 3
+        assert body["playoffTeams"] == 2
+        assert body["inSeason"] is True
+        assert [t["team"] for t in body["teams"]] == [1, 2, 3, 4]
+        assert all(len(t["playoffs"]) == 3 for t in body["teams"])
+        assert sum(t["playoffs"][-1] for t in body["teams"]) == pytest.approx(2, abs=0.01)
+        assert api.get(ROUTE, params={"user": "nobody_here"}).json()["mine"] is None
+        assert api.get(ROUTE).json()["mine"] is None
+
+
+def test_the_route_says_when_nothing_is_played_yet(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper, week=1)
+    with _api() as api:
+        assert api.get(ROUTE).status_code == 409
+
+
+def test_a_finished_league_reads_every_week(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper, week=18, season_type="post")
+    with _api() as api:
+        body = api.get(ROUTE).json()
+        assert body["weeks"] == [1, 2, 3, 4, 5]
+        assert body["inSeason"] is False

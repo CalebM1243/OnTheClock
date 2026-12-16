@@ -1,0 +1,138 @@
+"""A live Sleeper league as a :class:`~ontheclock.trades.league.TradeLeague`.
+
+Reads what the waiver helper reads (the league, its rosters and the projections, kept
+by :class:`~ontheclock.waivers.service.WaiverService`) plus the league's users for team
+names. Read-only.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from typing import Any
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.trades.league import (
+    DEFAULT_REGULAR_WEEKS,
+    LAST_NFL_WEEK,
+    TradeLeague,
+    TradeTeam,
+)
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
+from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
+
+MAX_TEAMS = 32
+LABEL_LENGTH = 40
+
+
+class TradeService:
+    """Reads a league for the analyzer, on top of the waiver service's projections."""
+
+    def __init__(self, waivers: WaiverService) -> None:
+        self._waivers = waivers
+
+    async def league(self, league_id: str, username: str | None) -> TradeLeague:
+        client = self._waivers.client
+        league = obj(await client.get_raw(f"/league/{league_id}"))
+        rosters = await client.get_raw(f"/league/{league_id}/rosters")
+        users = await client.get_raw(f"/league/{league_id}/users")
+        state = obj(await client.get_raw_nfl_state())
+        week = state.get("week")
+        season = str(league.get("season") or "")
+        if state.get("season_type") != "regular" or not isinstance(week, int):
+            raise LeagueNotReadyError("trades are analyzed in the regular season")
+        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
+            raise LeagueNotReadyError("this league is not playing this season")
+        user_id = None if username is None else (await client.get_user(username)).user_id
+        players, read_at = await self._waivers.league_players(league, season, week)
+        return sleeper_league(
+            league=league, rosters=rosters, users=users, week=week, players=players,
+            projections_at=read_at, user_id=user_id,
+        )  # fmt: skip
+
+
+def sleeper_league(
+    *,
+    league: Mapping[str, Any],
+    rosters: object,
+    users: object,
+    week: int,
+    players: Mapping[str, LivePlayer],
+    projections_at: datetime | None,
+    user_id: str | None,
+) -> TradeLeague:
+    if not isinstance(rosters, list) or not 2 <= len(rosters) <= MAX_TEAMS:
+        raise UnexpectedPayloadError("rosters are not a list of 2 to 32 teams")
+    positions = [p for p in _list(league.get("roster_positions")) if isinstance(p, str)]
+    try:
+        seats = lineup_seats(positions)
+    except ReplayError as exc:
+        raise UnexpectedPayloadError(f"league lineup: {exc}") from None
+    settings = finite_numbers(league.get("settings"))
+    names = _team_names(users)
+    teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
+    playoff_teams = max(2, int(settings.get("playoff_teams", 6)))
+    start = int(settings.get("playoff_week_start", DEFAULT_REGULAR_WEEKS + 1))
+    regular = start - 1 if 2 <= start <= LAST_NFL_WEEK else DEFAULT_REGULAR_WEEKS
+    rostered = frozenset(p for t in teams for p in t.players)
+    return TradeLeague(
+        week=week,
+        regular_weeks=regular,
+        playoff_teams=playoff_teams,
+        playoff_weeks=math.ceil(math.log2(min(playoff_teams, len(teams)) or 2)),
+        seats=seats,
+        roster_cap=sum(1 for p in positions if p not in NOT_ROSTER),
+        players=players,
+        teams=teams,
+        free=frozenset(players) - rostered,
+        projections_at=projections_at,
+    )
+
+
+def _list(value: object) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _ids(roster: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    return tuple(str(p) for p in _list(roster.get(key)) if isinstance(p, str | int))
+
+
+def _team_names(users: object) -> dict[str, str]:
+    """Each manager's user id -> the team name he gave, else his display name."""
+    names: dict[str, str] = {}
+    for user in _list(users):
+        if not isinstance(user, dict) or not isinstance(user.get("user_id"), str):
+            continue
+        meta = user.get("metadata")
+        team_name = meta.get("team_name") if isinstance(meta, dict) else None
+        name = team_name or user.get("display_name")
+        if isinstance(name, str) and name.strip():
+            names[user["user_id"]] = name.strip()[:LABEL_LENGTH]
+    return names
+
+
+def _team(roster: Mapping[str, Any], names: Mapping[str, str], user_id: str | None) -> TradeTeam:
+    number = roster.get("roster_id")
+    if type(number) is not int:
+        raise UnexpectedPayloadError("a roster has no number")
+    owners = [str(o) for o in (roster.get("owner_id"), *_list(roster.get("co_owners"))) if o]
+    label = next((names[o] for o in owners if o in names), f"Team {number}")
+    stats = finite_numbers(roster.get("settings"))
+    points = stats.get("fpts", 0.0) + stats.get("fpts_decimal", 0.0) / 100
+    return TradeTeam(
+        team_id=str(number),
+        label=label,
+        players=_ids(roster, "players"),
+        reserve=tuple({*_ids(roster, "reserve"), *_ids(roster, "taxi")}),
+        wins=stats.get("wins", 0.0) + 0.5 * stats.get("ties", 0.0),
+        losses=stats.get("losses", 0.0) + 0.5 * stats.get("ties", 0.0),
+        points_for=points,
+        mine=user_id is not None and user_id in owners,
+    )
+
+
+__all__: Sequence[str] = ["TradeService", "sleeper_league"]

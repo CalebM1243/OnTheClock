@@ -46,4 +46,15 @@ export const PRACTICE_CSS = `
 @media (pointer: coarse) { .otp-chips button, .otp-players button { min-height: 44px; } }
 .otp-no { min-width: 40px; color: #a7b1bf; font-size: 13px; font-variant-numeric: tabular-nums; }
 .otp-empty { color: #a7b1bf; }
+.otp-auction { display: flex; flex-direction: column; gap: 10px; }
+.otp-money { margin: 0; color: #cfd6df; }
+.otp-money strong { color: #ffd27a; }
+.otp-block { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #2a2210; border: 1px solid #ffb224; color: #ffe2a6; }
+.otp-block p { margin: 0; }
+.otp-most { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #cfd6df; }
+.otp-most input { height: 44px; max-width: 200px; border-radius: 12px; border: 1px solid #2a323d; background: #171c23; color: #eef1f5; padding: 0 14px; font: inherit; }
+.otp-actions { display: flex; gap: 8px; }
+.otp-actions button[type="submit"] { height: 44px; padding: 0 20px; border-radius: 12px; border: 0; background: #ffb224; color: #1a1304; font: inherit; font-weight: 700; cursor: pointer; }
+.otp-actions button:disabled { opacity: .55; cursor: default; }
+.otp-most input:focus-visible, .otp-actions button:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
 `;
