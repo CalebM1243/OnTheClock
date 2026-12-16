@@ -15,6 +15,8 @@
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
 import {
+  draftOf,
+  draftUrl,
   historySnapshot,
   parseTransactions,
   rosterUrl,
@@ -182,7 +184,9 @@ export class LeagueReader {
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));
     }
-    const made = historySnapshot(page.season, league, weeks, transactions, known);
+    // The draft is a bonus: without it the report card still works.
+    const drafted = draftOf(await this.json(draftUrl(page), {}));
+    const made = historySnapshot(page.season, league, weeks, transactions, known, drafted);
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.

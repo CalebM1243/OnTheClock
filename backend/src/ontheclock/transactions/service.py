@@ -10,11 +10,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
+from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.season import season_input
@@ -48,6 +49,7 @@ class TransactionService:
         self._reading: dict[str, asyncio.Future[Card]] = {}
         self._names: tuple[Mapping[str, str], Mapping[str, Position]] | None = None
         self._names_season = ""
+        self._drafts: dict[str, DraftCard | None] = {}
 
     async def report(self, league_id: str) -> Card:
         kept = self._kept.get(league_id)
@@ -75,6 +77,37 @@ class TransactionService:
         self._kept[league_id] = _Kept(card, self._monotonic())
         return card
 
+    async def draft(self, league_id: str) -> DraftCard | None:
+        """The league's draft graded against its season (read with the report card, so
+        both share one season read). ``None``: no finished draft to grade."""
+        await self.report(league_id)
+        return self._drafts.get(league_id)
+
+    async def _draft_of(self, league_id: str) -> tuple[Any, Any]:
+        """The league's first finished draft and its picks; ``(None, None)`` without."""
+        try:
+            drafts = await self._client.get_raw(f"/league/{league_id}/drafts")
+            done = (
+                [
+                    d
+                    for d in drafts
+                    if isinstance(d, dict) and d.get("status") == "complete" and d.get("draft_id")
+                ]
+                if isinstance(drafts, list)
+                else []
+            )
+            if not done:
+                return None, None
+            draft_id = str(done[0]["draft_id"])
+            if not re.fullmatch(r"\d{1,25}", draft_id):
+                return None, None
+            return (
+                await self._client.get_raw(f"/draft/{draft_id}"),
+                await self._client.get_raw(f"/draft/{draft_id}/picks"),
+            )
+        except (NotFoundError, UnexpectedPayloadError):
+            return None, None  # the report card still works without the draft
+
     async def _read(self, league_id: str) -> Card:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         season = str(league.get("season") or "")
@@ -95,8 +128,11 @@ class TransactionService:
             if not isinstance(matchups, list) or not isinstance(moves, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (matchups, moves)
+        draft, picks = await self._draft_of(league_id)
         try:
-            league_season = to_league_season(league, rosters, weeks, hasher=lambda x: x)
+            league_season = to_league_season(
+                league, rosters, weeks, hasher=lambda x: x, draft=draft, picks=picks
+            )
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
         names, positions = await self._players(season)
@@ -108,6 +144,18 @@ class TransactionService:
             raise TransactionsNotReadyError("no week has been played yet")
         async with self._lock:  # one league graded at a time (the reads are not held)
             report = await asyncio.to_thread(grade_season, data, moves_in)
+        graded = None
+        if league_season.draft is not None:
+            graded = await asyncio.to_thread(
+                grade_draft,
+                data,
+                picks_of(league_season.draft),
+                names,
+                auction=league_season.draft.type == "auction",
+            )
+        if len(self._drafts) >= MAX_KEPT:
+            self._drafts.pop(next(iter(self._drafts)))
+        self._drafts[league_id] = graded
         return card_of(report, names, len(data.rosters))
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:

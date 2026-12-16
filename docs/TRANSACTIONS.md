@@ -17,3 +17,13 @@ Grades every trade, waiver claim and free-agent add in a league by who really be
 A player who left every roster counts with 0 points after he left (free agents are not in a league's matchups). Grading is capped at 800 moves per ESPN history and runs one at a time.
 
 Two trades between the same pair of teams in one week are shown as one trade (ESPN's trade records carry no players, so trades are found from who moved). Past 800 moves the oldest-listed pickups come first and later trades are cut.
+
+## Draft vs reality
+
+League page tab "Draft vs reality" (`GET /api/v1/{sleeper|espn}/leagues/{id}/draft-report`, code `transactions/draft.py`). Grades a finished draft against what the players really scored.
+
+- **A pick's value**: each team's draft class is a roster of its own (open slots filled at replacement level, as above). Each played week the class fields its best lineup by the real points; a pick is worth the sum over weeks of `lineup(class) - lineup(class without him)`. Trades, drops and waivers after the draft don't change who gets the credit. A bench player who never starts is worth 0; a handcuff is worth what he scored while the starter was out.
+- **Expected value**: a local straight-line fit (tricube weights, never below 0) of value against slot across the league's whole draft. A pick's *over expected* is value minus the curve; a team's total is the sum over its picks. Keeper picks sit outside the curve and totals.
+- **Auctions**: the slot is the rank by price (ties by nomination order); "rounds" become tiers of one team's worth of players.
+- **Grades** are relative to the league (z-score of the team totals: A+ from 1.5 SDs up, B at the average, F below -1.5), so an average draft is a B. Hindsight only.
+- **Sleeper**: read by the server with the report card (shares its season read; the finished draft's picks come from `/league/{id}/drafts` and `/draft/{id}/picks`). **ESPN**: the extension adds `draft` (team numbers and player ids, prices for an auction; no member ids) to the history it already sends, read from `?view=mSettings&view=mDraftDetail`. ESPN's draft payload fields (`overallPickNumber`, `roundId`, `teamId`, `playerId`, `bidAmount`, `keeper`, `drafted`) are NOT yet verified on a real league.

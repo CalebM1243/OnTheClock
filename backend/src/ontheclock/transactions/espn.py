@@ -15,6 +15,7 @@ from pydantic import Field, model_validator
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import DomainModel
+from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
 from ontheclock.waivers.espn import roster_positions
@@ -29,6 +30,7 @@ MAX_MOVES = 800
 grading time bounded)."""
 MAX_PLAYERS = 4000
 MAX_MOVE_PLAYERS = 30
+MAX_DRAFT_PICKS = 600
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
 """ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
@@ -72,6 +74,17 @@ class HistoryPlayer(DomainModel):
     default_position_id: int
 
 
+class HistoryPick(DomainModel):
+    pick: Annotated[int, Field(ge=1, le=1000)]
+    """Overall pick number."""
+    round: Annotated[int, Field(ge=1, le=100)]
+    team: Annotated[int, Field(ge=0, le=1000)]
+    player: PlayerId
+    amount: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    """Auction price."""
+    keeper: bool = False
+
+
 class EspnHistorySnapshot(DomainModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     lineup_slot_counts: Annotated[
@@ -80,6 +93,11 @@ class EspnHistorySnapshot(DomainModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
+        default_factory=list
+    )
+    """The league's draft (empty when ESPN gave none or it is not finished)."""
+    draft_auction: bool = False
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -125,3 +143,10 @@ def espn_input(
         for m in snapshot.moves
     ]
     return data, moves, names
+
+
+def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
+    return [
+        DraftPick(p.pick, p.round, p.team, str(p.player), p.amount, p.keeper)
+        for p in snapshot.draft
+    ]
