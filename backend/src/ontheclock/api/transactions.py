@@ -153,16 +153,28 @@ async def espn_transactions_from_history(
     league_id: EspnLeagueId,
     store: Annotated[CardStore, Depends(get_card_store)],
 ) -> TransactionCard:
-    snapshot = _parse(EspnHistorySnapshot, await _body(request, MAX_HISTORY_BYTES))
-    read_at = datetime.now(UTC)
+    # One history is held and graded at a time: a second is turned away before its body
+    # is read, so queued requests can't pile up in memory.
+    slot = grading_slot(request.app)
+    if slot.locked():
+        raise HTTPException(
+            status_code=429,
+            detail="Another league is being graded. Try again in a few seconds.",
+            headers={"Retry-After": "10"},
+        )
+    await slot.acquire()  # not locked: takes it at once
     try:
-        data, moves, names = espn_input(snapshot)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="unusable league history") from exc
-    if not data.rosters:
-        raise HTTPException(status_code=409, detail="no week has been played yet")
-    async with grading_slot(request.app):  # one history graded at a time
+        snapshot = _parse(EspnHistorySnapshot, await _body(request, MAX_HISTORY_BYTES))
+        read_at = datetime.now(UTC)
+        try:
+            data, moves, names = espn_input(snapshot)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="unusable league history") from exc
+        if not data.rosters:
+            raise HTTPException(status_code=409, detail="no week has been played yet")
         report = await asyncio.to_thread(grade_season, data, moves)
+    finally:
+        slot.release()
     card = card_of(report, names, len(data.rosters))
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))

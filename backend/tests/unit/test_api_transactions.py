@@ -158,3 +158,26 @@ def test_too_many_moves_are_refused_and_grading_runs_one_at_a_time() -> None:
 
         slot = grading_slot(api.app)  # type: ignore[arg-type]
         assert slot._value == 1  # released after each grading
+
+
+def test_a_second_history_is_turned_away_while_one_is_graded() -> None:
+    import asyncio
+
+    from ontheclock.api.transactions import grading_slot
+
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        slot = grading_slot(api.app)  # type: ignore[arg-type]
+        asyncio.run(slot.acquire())  # one is being graded
+        busy = api.post(url, json=_history())
+        assert busy.status_code == 429
+        assert busy.headers["Retry-After"] == "10"
+        slot.release()
+        assert api.post(url, json=_history()).status_code == 200
+
+
+def test_a_refused_history_gives_the_slot_back() -> None:
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=_history() | {"weeks": []}).status_code == 422
+        assert api.post(url, json=_history()).status_code == 200

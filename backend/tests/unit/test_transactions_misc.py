@@ -183,3 +183,36 @@ def test_player_names_are_read_again_for_a_new_season() -> None:
         assert Client.reads == 2
 
     asyncio.run(run())
+
+
+class _Answers(_Client):
+    def __init__(self, answers: dict[str, object]) -> None:
+        super().__init__(None)
+        self.answers = answers
+
+    async def get_raw(self, path: str) -> object:
+        return self.answers.get(path)
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        {"/league/1": {"season": "2026"}, "/league/1/rosters": []},  # a week isn't a list
+        {
+            "/league/1": {"season": "2026"},
+            "/league/1/rosters": [],
+            "/league/1/matchups/1": [],
+            "/league/1/transactions/1": {"x": 1},
+        },
+    ],
+)
+def test_a_week_that_is_not_a_list_is_refused(answers: dict[str, object]) -> None:
+    service = _service(_Answers(answers))
+    with pytest.raises(UnexpectedPayloadError):
+        asyncio.run(service.report("1"))
+
+
+def test_a_league_with_no_season_is_refused() -> None:
+    service = _service(_Answers({"/league/1": {"settings": {}}}))
+    with pytest.raises(UnexpectedPayloadError):
+        asyncio.run(service.report("1"))

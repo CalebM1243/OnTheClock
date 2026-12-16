@@ -49,15 +49,14 @@ class TransactionService:
         self._names_season = ""
 
     async def report(self, league_id: str) -> Card:
-        async with self._lock:  # one league read and graded at a time
-            kept = self._kept.get(league_id)
-            if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
-                return kept.card
-            card = await self._read(league_id)
-            if len(self._kept) >= MAX_KEPT:
-                self._kept.pop(next(iter(self._kept)))
-            self._kept[league_id] = _Kept(card, self._monotonic())
-            return card
+        kept = self._kept.get(league_id)
+        if kept is not None and self._monotonic() - kept.at < KEEP_SECONDS:
+            return kept.card
+        card = await self._read(league_id)
+        if len(self._kept) >= MAX_KEPT:
+            self._kept.pop(next(iter(self._kept)))
+        self._kept[league_id] = _Kept(card, self._monotonic())
+        return card
 
     async def _read(self, league_id: str) -> Card:
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
@@ -90,7 +89,8 @@ class TransactionService:
             raise TransactionsNotReadyError(str(exc)) from exc
         if not data.rosters:
             raise TransactionsNotReadyError("no week has been played yet")
-        report = await asyncio.to_thread(grade_season, data, moves_in)
+        async with self._lock:  # one league graded at a time (the reads are not held)
+            report = await asyncio.to_thread(grade_season, data, moves_in)
         return card_of(report, names, len(data.rosters))
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
