@@ -25,11 +25,12 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input
+from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, espn_schedule
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
+from ontheclock.transactions.whatif import WhatIf, whatif_of
 
 router = APIRouter(
     prefix="/api/v1",
@@ -67,12 +68,85 @@ class CardTeamOut(DomainModel):
     moves: int
 
 
+class WhatIfSideOut(DomainModel):
+    team: int
+    gets: list[str]
+    gives: list[str]
+
+
+class WhatIfTradeOut(DomainModel):
+    week: int
+    sides: list[WhatIfSideOut]
+
+
+class WhatIfGameOut(DomainModel):
+    week: int
+    home: int
+    away: int
+    home_score: float
+    away_score: float
+
+
+class WhatIfCellOut(DomainModel):
+    """One team's week touched by trades. ``effects[mask]``: points added to the team's
+    real score when the trades whose bit is set in ``mask`` (bit i is ``trades[i]``,
+    an index into the what-if's trade list) are undone."""
+
+    team: int
+    week: int
+    trades: list[int]
+    effects: list[float]
+
+
+class WhatIfOut(DomainModel):
+    """Everything the page needs to replay the head-to-head season with any set of the
+    league's trades switched off, without asking again (docs/TRANSACTIONS.md)."""
+
+    teams: list[int]
+    trades: list[WhatIfTradeOut]
+    games: list[WhatIfGameOut]
+    cells: list[WhatIfCellOut]
+    regular_weeks: int
+    playoff_teams: int | None
+
+    @classmethod
+    def of(cls, w: WhatIf) -> WhatIfOut:
+        return cls(
+            teams=list(w.teams),
+            trades=[
+                WhatIfTradeOut(
+                    week=t.week,
+                    sides=[
+                        WhatIfSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives))
+                        for s in t.sides
+                    ],
+                )
+                for t in w.trades
+            ],
+            games=[
+                WhatIfGameOut(week=g.week, home=g.home, away=g.away,
+                              home_score=g.home_score, away_score=g.away_score)
+                for g in w.games
+            ],
+            cells=[
+                WhatIfCellOut(team=c.team, week=c.week, trades=list(c.trades),
+                              effects=list(c.effects))
+                for c in w.cells
+            ],
+            regular_weeks=w.regular_weeks,
+            playoff_teams=w.playoff_teams,
+        )  # fmt: skip
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
     read_at: datetime | None = None
+    whatif: WhatIfOut | None = None
+    """The standings with and without each trade; absent when the league has no trades
+    or its schedule is not known."""
 
     @classmethod
     def of(cls, card: Card, read_at: datetime | None = None) -> TransactionCard:
@@ -98,6 +172,7 @@ class TransactionCard(DomainModel):
             ],
             weeks_graded=card.weeks_graded,
             read_at=read_at,
+            whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
         )  # fmt: skip
 
 
@@ -180,9 +255,10 @@ async def espn_transactions_from_history(
         if not data.rosters:
             raise HTTPException(status_code=409, detail="no week has been played yet")
         report = await asyncio.to_thread(grade_season, data, moves)
+        whatif = await asyncio.to_thread(whatif_of, data, moves, espn_schedule(snapshot), names)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters))
+    card = card_of(report, names, len(data.rosters), whatif)
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
