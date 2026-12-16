@@ -61,132 +61,145 @@ function maxBy<T>(items: readonly T[], key: (item: T) => number): T | undefined 
   return best;
 }
 
-function tradeAwards(card: TransactionCard, name: (team: number) => string): Award[] {
-  const out: Award[] = [];
+type Namer = (team: number) => string;
+type Maybe = Award | undefined;
+
+function tradeAwards(card: TransactionCard, name: Namer): Maybe[] {
   const trades = card.moves.filter((m) => m.kind === "trade" && m.winner !== null);
   const big = maxBy(trades, (m) => m.swing);
-  if (big !== undefined && big.winner !== null) {
-    const win = big.sides.find((s) => s.team === big.winner);
-    const lose = big.sides.find((s) => s.team !== big.winner);
-    out.push({
-      id: "best-trade",
-      title: "Best trade",
-      tone: "gold",
-      winner: name(big.winner),
-      stat: signed(win?.gain ?? big.swing, "pts"),
-      detail: `Week ${big.week}: got ${win?.gets.join(", ") ?? "?"} for ${win?.gives.join(", ") ?? "?"}.`,
-    });
-    if (lose !== undefined) {
-      out.push({
-        id: "worst-trade",
-        title: "Worst trade",
-        tone: "red",
-        winner: name(lose.team),
-        stat: signed(lose.gain, "pts"),
-        detail: `Week ${big.week}: got ${lose.gets.join(", ") || "nothing"} for ${lose.gives.join(", ") || "nothing"}.`,
-      });
-    }
-  }
-  const pickups = card.moves.filter((m) => m.kind !== "trade");
-  const pick = maxBy(pickups, (m) => m.swing);
+  const win = big?.sides.find((s) => s.team === big.winner);
+  const lose = big?.sides.find((s) => s.team !== big.winner);
+  return [bestTrade(big?.week, win, name), worstTrade(big?.week, lose, name)];
+}
+
+type Side = TransactionCard["moves"][number]["sides"][number];
+
+function bestTrade(week: number | undefined, side: Side | undefined, name: Namer): Maybe {
+  if (week === undefined || side === undefined) return undefined;
+  return {
+    id: "best-trade",
+    title: "Best trade",
+    tone: "gold",
+    winner: name(side.team),
+    stat: signed(side.gain, "pts"),
+    detail: `Week ${week}: got ${side.gets.join(", ")} for ${side.gives.join(", ")}.`,
+  };
+}
+
+function worstTrade(week: number | undefined, side: Side | undefined, name: Namer): Maybe {
+  if (week === undefined || side === undefined) return undefined;
+  return {
+    id: "worst-trade",
+    title: "Worst trade",
+    tone: "red",
+    winner: name(side.team),
+    stat: signed(side.gain, "pts"),
+    detail: `Week ${week}: got ${side.gets.join(", ") || "nothing"} for ${side.gives.join(", ") || "nothing"}.`,
+  };
+}
+
+function pickupAward(card: TransactionCard, name: Namer): Maybe {
+  const pick = maxBy(
+    card.moves.filter((m) => m.kind !== "trade"),
+    (m) => m.swing,
+  );
   const side = pick?.sides[0];
-  if (pick !== undefined && side !== undefined && pick.swing > 0) {
-    out.push({
-      id: "best-pickup",
-      title: "Best waiver pickup",
-      tone: "green",
-      winner: name(side.team),
-      stat: signed(pick.swing, "pts"),
-      detail: `Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}.`,
-    });
-  }
+  if (pick === undefined || side === undefined || pick.swing <= 0) return undefined;
+  return {
+    id: "best-pickup",
+    title: "Best waiver pickup",
+    tone: "green",
+    winner: name(side.team),
+    stat: signed(pick.swing, "pts"),
+    detail: `Week ${pick.week}: picked up ${side.gets.join(", ") || "a player"}.`,
+  };
+}
+
+function marketAwards(card: TransactionCard, name: Namer): Maybe[] {
   const market = maxBy(card.teams, (t) => t.total);
-  if (market !== undefined && market.total > 0) {
-    out.push({
-      id: "market",
-      title: "Played the market best",
-      tone: "blue",
-      winner: name(market.team),
-      stat: signed(market.total, "pts"),
-      detail: `${market.moves} moves, trades and pickups together.`,
-    });
-  }
   const busy = maxBy(card.teams, (t) => t.moves);
-  if (busy !== undefined && busy.moves >= 3) {
-    out.push({
-      id: "busiest",
-      title: "Most active manager",
-      tone: "violet",
-      winner: name(busy.team),
-      stat: `${busy.moves} moves`,
-      detail: "Never met a roster they didn't want to change.",
-    });
-  }
-  return out;
+  return [
+    market !== undefined && market.total > 0
+      ? {
+          id: "market",
+          title: "Played the market best",
+          tone: "blue",
+          winner: name(market.team),
+          stat: signed(market.total, "pts"),
+          detail: `${market.moves} moves, trades and pickups together.`,
+        }
+      : undefined,
+    busy !== undefined && busy.moves >= 3
+      ? {
+          id: "busiest",
+          title: "Most active manager",
+          tone: "violet",
+          winner: name(busy.team),
+          stat: `${busy.moves} moves`,
+          detail: "Never met a roster they didn't want to change.",
+        }
+      : undefined,
+  ];
+}
+
+function benchAward(bench: readonly BenchRegret[]): Maybe {
+  const worst = maxBy(bench, (b) => b.pointsLeft);
+  if (worst === undefined || worst.pointsLeft <= 0) return undefined;
+  return {
+    id: "bench",
+    title: "Most points left on the bench",
+    tone: "red",
+    winner: worst.team,
+    stat: `${worst.pointsLeft.toFixed(1)} pts`,
+    detail:
+      worst.winsCost > 0 ? `Cost ${worst.winsCost} win${worst.winsCost === 1 ? "" : "s"}.` : "",
+  };
+}
+
+function luckAward(luck: readonly Luck[], sign: 1 | -1): Maybe {
+  const pick = maxBy(luck, (l) => sign * (l.wins - l.expectedWins));
+  if (pick === undefined || sign * (pick.wins - pick.expectedWins) <= 0) return undefined;
+  return {
+    id: sign === 1 ? "luckiest" : "unluckiest",
+    title: sign === 1 ? "Luckiest team" : "Unluckiest team",
+    tone: sign === 1 ? "green" : "blue",
+    winner: pick.team,
+    stat: `${pick.wins} wins, earned ${pick.expectedWins.toFixed(1)}`,
+    detail:
+      sign === 1
+        ? "More wins than their scores earned."
+        : "Record against what their scores deserved.",
+  };
+}
+
+function draftAward(draft: readonly DraftPickResult[], sign: 1 | -1): Maybe {
+  const pick = maxBy(draft, (d) => sign * d.surplus);
+  if (pick === undefined || sign * pick.surplus <= 0) return undefined;
+  return {
+    id: sign === 1 ? "steal" : "bust",
+    title: sign === 1 ? "Draft steal" : "Draft bust",
+    tone: sign === 1 ? "gold" : "red",
+    winner: pick.team,
+    stat: signed(pick.surplus, "pts"),
+    detail: `${pick.player}, round ${pick.round}.`,
+  };
 }
 
 /** The recap's awards, in the order they read best. Empty if nothing has data yet. */
 export function buildAwards(input: RecapInput): Award[] {
-  const out: Award[] = [];
   const name = input.teamName ?? ((team: number): string => `Team ${team}`);
-  if (input.transactions !== undefined) out.push(...tradeAwards(input.transactions, name));
-  const bench = maxBy(input.bench ?? [], (b) => b.pointsLeft);
-  if (bench !== undefined && bench.pointsLeft > 0) {
-    out.push({
-      id: "bench",
-      title: "Most points left on the bench",
-      tone: "red",
-      winner: bench.team,
-      stat: `${bench.pointsLeft.toFixed(1)} pts`,
-      detail:
-        bench.winsCost > 0 ? `Cost ${bench.winsCost} win${bench.winsCost === 1 ? "" : "s"}.` : "",
-    });
-  }
-  const unlucky = maxBy(input.luck ?? [], (l) => l.expectedWins - l.wins);
-  if (unlucky !== undefined && unlucky.expectedWins - unlucky.wins > 0) {
-    out.push({
-      id: "unluckiest",
-      title: "Unluckiest team",
-      tone: "blue",
-      winner: unlucky.team,
-      stat: `${unlucky.wins} wins, earned ${unlucky.expectedWins.toFixed(1)}`,
-      detail: "Record against what their scores deserved.",
-    });
-  }
-  const lucky = maxBy(input.luck ?? [], (l) => l.wins - l.expectedWins);
-  if (lucky !== undefined && lucky.wins - lucky.expectedWins > 0) {
-    out.push({
-      id: "luckiest",
-      title: "Luckiest team",
-      tone: "green",
-      winner: lucky.team,
-      stat: `${lucky.wins} wins, earned ${lucky.expectedWins.toFixed(1)}`,
-      detail: "More wins than their scores earned.",
-    });
-  }
-  const steal = maxBy(input.draft ?? [], (d) => d.surplus);
-  if (steal !== undefined && steal.surplus > 0) {
-    out.push({
-      id: "steal",
-      title: "Draft steal",
-      tone: "gold",
-      winner: steal.team,
-      stat: signed(steal.surplus, "pts"),
-      detail: `${steal.player}, round ${steal.round}.`,
-    });
-  }
-  const bust = maxBy(input.draft ?? [], (d) => -d.surplus);
-  if (bust !== undefined && bust.surplus < 0) {
-    out.push({
-      id: "bust",
-      title: "Draft bust",
-      tone: "red",
-      winner: bust.team,
-      stat: signed(bust.surplus, "pts"),
-      detail: `${bust.player}, round ${bust.round}.`,
-    });
-  }
-  return out;
+  const card = input.transactions;
+  const all: Maybe[] = [
+    ...(card === undefined ? [] : tradeAwards(card, name)),
+    ...(card === undefined ? [] : [pickupAward(card, name)]),
+    ...(card === undefined ? [] : marketAwards(card, name)),
+    benchAward(input.bench ?? []),
+    luckAward(input.luck ?? [], -1),
+    luckAward(input.luck ?? [], 1),
+    draftAward(input.draft ?? [], 1),
+    draftAward(input.draft ?? [], -1),
+  ];
+  return all.filter((a): a is Award => a !== undefined);
 }
 
 /** The awards as plain text for pasting into a group chat. */
