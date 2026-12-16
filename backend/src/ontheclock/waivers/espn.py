@@ -51,6 +51,12 @@ class EspnSnapshotTeam(DomainModel):
     reserve: Annotated[list[int], Field(default_factory=list, max_length=MAX_ROSTER)]
     """Players of ``players`` in an IR slot: still on the team (never free), but
     neither in the lineup nor offered as a drop."""
+    wins: Annotated[int, Field(ge=0, le=30)] | None = None
+    """The team's record so far (the trade analyzer's playoff odds); ``None`` when the
+    extension didn't send it."""
+    losses: Annotated[int, Field(ge=0, le=30)] | None = None
+    ties: Annotated[int, Field(ge=0, le=30)] = 0
+    points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
 
 
 class EspnSnapshotPlayer(DomainModel):
@@ -81,6 +87,10 @@ class EspnWaiverSnapshot(DomainModel):
     faab_budget: Annotated[int, Field(ge=0, le=100_000)] | None = None
     """The league's FAAB budget, ``None`` when it doesn't use one."""
     faab_spent: Annotated[int, Field(ge=0, le=100_000)] = 0
+    regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """Matchup periods in the regular season (the trade analyzer's odds); ``None``: the
+    common 14."""
+    playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""

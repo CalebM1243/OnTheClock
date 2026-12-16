@@ -33,6 +33,7 @@ from ontheclock.api import (
     imports,
     sleeper,
     stats,
+    trades,
     transactions,
     waivers,
     web,
@@ -79,6 +80,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_store import EspnWaiverStore
 
@@ -259,6 +261,7 @@ def create_app(
         sleeper.router,
         waivers.router,
         transactions.router,
+        trades.router,
         channel.router,
         espn.router,
         imports.router,
@@ -294,6 +297,21 @@ def _add_account_data(app: FastAPI) -> None:
 
     def espn_forget(account_id: int) -> int:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
+
+    app.state.espn_trades = TradeLeagueStore()
+
+    def trades_count(account_id: int) -> int:
+        return get_trade_store_of(app).count(caller_key(account_id))
+
+    def trades_forget(account_id: int) -> int:
+        return get_trade_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-trades",
+        "ESPN leagues read for the trade analyzer (server memory only)",
+        count=trades_count,
+        forget=trades_forget,
+    )
 
     app.state.espn_transactions = CardStore()
 

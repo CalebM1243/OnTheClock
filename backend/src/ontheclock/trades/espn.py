@@ -1,0 +1,51 @@
+"""An ESPN league's snapshot (from the extension) as a
+:class:`~ontheclock.trades.league.TradeLeague`.
+
+ESPN needs the person's login, so the server never reads it: the extension sends the
+snapshot the waiver helper already uses (docs/WAIVERS.md), with each team's record and
+the league's season length added. The snapshot carries no team or manager names, so
+teams are ``Team N`` (ESPN's team number) and the person's own is marked.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime
+
+from ontheclock.trades.league import DEFAULT_REGULAR_WEEKS, TradeLeague, TradeTeam
+from ontheclock.waivers.espn import EspnWaiverSnapshot, live_player, roster_positions
+from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
+
+DEFAULT_PLAYOFF_TEAMS = 6
+
+
+def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeLeague:
+    positions = roster_positions(snapshot.lineup_slot_counts)
+    players = {str(p.id): live_player(p) for p in snapshot.players}
+    teams = tuple(
+        TradeTeam(
+            team_id=str(t.id),
+            label=f"Team {t.id}",
+            players=tuple(str(p) for p in t.players),
+            reserve=tuple(str(p) for p in t.reserve),
+            wins=(t.wins or 0) + 0.5 * t.ties,
+            losses=(t.losses or 0) + 0.5 * t.ties,
+            points_for=t.points_for or 0.0,
+            mine=t.id == snapshot.team_id,
+        )
+        for t in snapshot.teams
+    )
+    playoff_teams = snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS
+    rostered = frozenset(p for t in teams for p in t.players)
+    return TradeLeague(
+        week=snapshot.period,
+        regular_weeks=snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
+        playoff_teams=playoff_teams,
+        playoff_weeks=math.ceil(math.log2(min(playoff_teams, len(teams)) or 2)),
+        seats=lineup_seats(positions),
+        roster_cap=sum(1 for p in positions if p not in NOT_ROSTER),
+        players=players,
+        teams=teams,
+        free=frozenset(players) - rostered,
+        projections_at=read_at,
+    )

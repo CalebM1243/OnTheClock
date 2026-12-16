@@ -452,6 +452,11 @@ export interface MarketView {
   readonly unit: "picks" | "dollars";
 }
 
+export interface OddsOut {
+  readonly playoffs: number;
+  readonly title: number;
+}
+
 export interface OpponentOutlook {
   readonly autopickProbability: number | null;
   readonly managerId: string;
@@ -797,6 +802,61 @@ export interface TeamState {
   readonly openStarters: number;
   readonly positionCounts: Readonly<Partial<Record<Position, number>>>;
   readonly rosterSpotsLeft: number;
+}
+
+export interface TradeAnalysisOut {
+  readonly oddsNote: string | null;
+  readonly projectionsAt: string | null;
+  readonly sides: readonly TradeSideOut[];
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradeLeagueOut {
+  readonly maxPlayers: number;
+  readonly projectionsAt: string | null;
+  readonly teams: readonly TradeTeamOut[];
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradePlayerOut {
+  readonly injury: string | null;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly rosPoints: number;
+  readonly team: string | null;
+}
+
+export interface TradeRequest {
+  readonly aGives: readonly string[];
+  readonly bGives: readonly string[];
+  readonly teamA: string;
+  readonly teamB: string;
+}
+
+export interface TradeSideOut {
+  readonly delta: number;
+  readonly dropped: readonly TradePlayerOut[];
+  readonly gets: readonly TradePlayerOut[];
+  readonly gives: readonly TradePlayerOut[];
+  readonly label: string;
+  readonly naiveDelta: number;
+  readonly oddsAfter: OddsOut | null;
+  readonly oddsBefore: OddsOut | null;
+  readonly pointsAfter: number;
+  readonly pointsBefore: number;
+  readonly teamId: string;
+}
+
+export interface TradeTeamOut {
+  readonly label: string;
+  readonly mine: boolean;
+  readonly players: readonly TradePlayerOut[];
+  readonly record: string;
+  readonly reserve: readonly string[];
+  readonly teamId: string;
 }
 
 /**

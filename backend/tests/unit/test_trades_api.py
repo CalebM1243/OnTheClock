@@ -1,0 +1,261 @@
+"""The trade analyzer's routes, the Sleeper and ESPN league readers, and the store."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from ontheclock.trades.espn import espn_trade_league
+from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.trades.store import (
+    KEEP_SECONDS,
+    MAX_CALLERS,
+    MAX_LEAGUES_PER_CALLER,
+    TradeLeagueStore,
+)
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from tests.conftest import FakeSleeperAPI
+from tests.trade_helpers import make_league
+from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
+from tests.unit.test_waiver_espn import _snapshot
+
+LEAGUE = "1180000000000000777"
+ROUTE = f"/api/v1/sleeper/leagues/{LEAGUE}"
+ME = "100000000000000001"
+AT = datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+
+def _row(pid: str, pos: str, pts: float, status: str | None = None) -> dict[str, Any]:
+    return {"player_id": pid, "stats": {"pts_std": pts}, "updated_at": 1_797_000_000_000,
+            "player": {"first_name": "P", "last_name": pid, "position": pos, "team": "KC",
+                       "injury_status": status}}  # fmt: skip
+
+
+PROJECTED = [
+    _row("q1", "QB", 20), _row("r1", "RB", 14), _row("w1", "WR", 12),
+    _row("q2", "QB", 18), _row("r2", "RB", 25), _row("w2", "WR", 9),
+    _row("fa", "RB", 4), _row("fw", "WR", 3), _row("fq", "QB", 7),
+]  # fmt: skip
+
+
+def _roster(rid: int, owner: str, players: list[str], wins: int, **extra: Any) -> dict[str, Any]:
+    return {"roster_id": rid, "owner_id": owner, "players": players,
+            "settings": {"wins": wins, "losses": 8 - wins, "fpts": 900 - 10 * rid,
+                         "fpts_decimal": 50}, **extra}  # fmt: skip
+
+
+@pytest.fixture
+def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
+    fake_sleeper.responses.update({
+        f"/league/{LEAGUE}": {
+            "league_id": LEAGUE, "season": "2026",
+            "roster_positions": ["QB", "RB", "WR", "FLEX", "BN", "BN"],
+            "scoring_settings": {"rec": 1.0},
+            "settings": {"playoff_teams": 2, "playoff_week_start": 15},
+        },
+        f"/league/{LEAGUE}/rosters": [
+            _roster(1, ME, ["q1", "r1", "w1"], 6),
+            _roster(2, "2", ["q2", "r2", "w2"], 5, reserve=["w2"]),
+        ],
+        f"/league/{LEAGUE}/users": [
+            {"user_id": ME, "display_name": "Me", "metadata": {"team_name": "Mine"}},
+            {"user_id": "2", "display_name": "Them"},
+        ],
+        "/state/nfl": {"season": "2026", "season_type": "regular", "week": 9},
+        "/user/me_user": {"user_id": ME, "username": "me_user"},
+    })  # fmt: skip
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=PROJECTED)
+        )
+    return fake_sleeper
+
+
+def _api() -> TestClient:
+    return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
+
+
+def test_the_sleeper_league_lists_teams_players_and_points(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        body = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()
+    assert body["week"] == 9
+    assert body["weeksCounted"] == 6
+    mine, theirs = body["teams"]
+    assert (mine["label"], mine["mine"], mine["record"]) == ("Mine", True, "6-2")
+    assert (theirs["label"], theirs["mine"]) == ("Them", False)
+    assert theirs["reserve"] == ["w2"]
+    assert [p["playerId"] for p in theirs["players"]] == ["r2", "q2", "w2"]  # IR last
+    assert theirs["players"][0]["rosPoints"] > theirs["players"][1]["rosPoints"] > 0
+    assert body["projectionsAt"] is not None
+
+
+def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
+    request = {"teamA": "1", "teamB": "2", "aGives": ["r1"], "bGives": ["r2"]}
+    with _api() as api:
+        response = api.post(f"{ROUTE}/trade-analysis", json=request)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    mine, theirs = body["sides"]
+    assert mine["gets"][0]["playerId"] == "r2"
+    assert mine["delta"] > 0 > theirs["delta"]
+    assert mine["delta"] == pytest.approx(-theirs["delta"], abs=0.2)
+    assert mine["oddsAfter"]["playoffs"] >= mine["oddsBefore"]["playoffs"]
+    assert body["oddsNote"] is None
+    assert body["weeksCounted"] == 6
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"teamA": "1", "teamB": "1", "aGives": ["r1"], "bGives": []}, 422),
+        ({"teamA": "1", "teamB": "2", "aGives": ["r2"], "bGives": []}, 422),
+        ({"teamA": "1", "teamB": "7", "aGives": ["r1"], "bGives": []}, 422),
+        ({"teamA": "1", "teamB": "2", "aGives": [], "bGives": []}, 422),
+        ({"teamA": "x", "teamB": "2", "aGives": ["r1"], "bGives": []}, 422),
+        ({"teamA": "1", "teamB": "2", "aGives": ["r1"], "bGives": [], "extra": 1}, 422),
+    ],
+)
+def test_bad_requests(league: FakeSleeperAPI, body: dict[str, Any], status: int) -> None:
+    with _api() as api:
+        assert api.post(f"{ROUTE}/trade-analysis", json=body).status_code == status
+
+
+@pytest.mark.parametrize(
+    ("change", "status"),
+    [
+        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 409),
+        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 409),
+        ({f"/league/{LEAGUE}/rosters": {"oops": 1}}, 502),
+        ({"/user/me_user": {"user_id": "999", "username": "me_user"}}, 200),
+    ],
+)
+def test_a_league_that_cannot_be_read(
+    league: FakeSleeperAPI, change: dict[str, Any], status: int
+) -> None:
+    league.responses.update(change)
+    with _api() as api:
+        assert api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).status_code == status
+
+
+def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert api.get("/api/v1/sleeper/leagues/abc/trade-league").status_code == 422
+        assert api.get(f"{ROUTE}/trade-league", params={"user": "a b"}).status_code == 422
+    assert league.router.calls.call_count == 0
+
+
+# ---------------------------------------------------------------------------- ESPN
+
+
+def _espn_snapshot() -> dict[str, Any]:
+    snapshot = _snapshot()
+    snapshot["teams"][0] |= {"wins": 6, "losses": 2, "ties": 1, "pointsFor": 1000.5}
+    snapshot["teams"][1] |= {"wins": 3, "losses": 6}
+    return snapshot | {"regularWeeks": 14, "playoffTeams": 4}
+
+
+def test_an_espn_league_is_kept_for_the_analyzer() -> None:
+    waivers = f"/api/v1/espn/leagues/{ESPN_LEAGUE}/waivers"
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.get(f"{route}/trade-league").status_code == 404
+        assert api.post(waivers, content=json.dumps(_espn_snapshot())).status_code == 200
+        body = api.get(f"{route}/trade-league").json()
+        assert [t["label"] for t in body["teams"]] == ["Team 3", "Team 5"]
+        assert body["teams"][0]["mine"] is True
+        assert body["teams"][0]["record"] == "6.5-2.5"
+        names = {p["name"] for p in body["teams"][0]["players"]}
+        assert "Player 2" in names
+        trade = {"teamA": "3", "teamB": "5", "aGives": ["2"], "bGives": ["11"]}
+        done = api.post(f"{route}/trade-analysis", json=trade)
+        assert done.status_code == 200, done.text
+        assert done.json()["sides"][0]["gets"][0]["playerId"] == "11"
+        assert (
+            api.post(f"{route}/trade-analysis", json=trade | {"aGives": ["99"]}).status_code == 422
+        )
+        other = "/api/v1/espn/leagues/999/trade-analysis"
+        assert api.post(other, json=trade).status_code == 404
+
+
+def test_an_espn_snapshot_without_records_still_makes_a_league() -> None:
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot())
+    league = espn_trade_league(snapshot, AT)
+    assert (league.regular_weeks, league.playoff_teams) == (14, 6)
+    assert all(t.wins == 0 for t in league.teams)
+    assert league.week == 14
+    assert league.projections_at == AT
+    assert "10" in league.free
+    assert "11" not in league.free
+
+
+# --------------------------------------------------------------------- the readers
+
+
+def test_sleeper_settings_decide_the_season() -> None:
+    raw = {"roster_positions": ["QB", "RB", "BN"],
+           "settings": {"playoff_teams": 4, "playoff_week_start": 16}}  # fmt: skip
+    rosters = [{"roster_id": 1, "owner_id": "a", "players": ["x"]},
+               {"roster_id": 2, "owner_id": "b", "players": [], "co_owners": ["c"]},
+               {"roster_id": 3, "owner_id": "d", "players": []}]  # fmt: skip
+    league = sleeper_league(
+        league=raw, rosters=rosters, users=[{"user_id": "c", "display_name": "Co"}],
+        week=3, players={}, projections_at=None, user_id="c",
+    )  # fmt: skip
+    assert (league.regular_weeks, league.playoff_teams, league.playoff_weeks) == (15, 4, 2)
+    assert [t.label for t in league.teams] == ["Team 1", "Co", "Team 3"]
+    assert [t.mine for t in league.teams] == [False, True, False]
+    assert league.roster_cap == 3
+    assert league.last_week == 17
+
+
+@pytest.mark.parametrize(
+    ("rosters", "positions"),
+    [
+        ({"not": "a list"}, ["QB"]),
+        ([{"roster_id": 1}], ["QB"]),
+        ([{"roster_id": 1}, {"roster_id": 2}], ["BN"]),
+        ([{"roster_id": 1}, {"roster_id": "2"}], ["QB"]),
+    ],
+)
+def test_odd_sleeper_data_is_refused(rosters: object, positions: list[str]) -> None:
+    with pytest.raises(UnexpectedPayloadError):
+        sleeper_league(
+            league={"roster_positions": positions}, rosters=rosters, users=[], week=3,
+            players={}, projections_at=None, user_id=None,
+        )  # fmt: skip
+
+
+def test_the_store_keeps_expires_and_forgets() -> None:
+    now = [0.0]
+    store = TradeLeagueStore(lambda: now[0])
+    league = make_league()
+    store.put("a", "1", league)
+    assert store.get("a", "1") is league
+    assert store.count("a") == 1
+    assert store.get("a", "2") is None
+    assert store.get("b", "1") is None
+    now[0] = KEEP_SECONDS + 1
+    assert store.get("a", "1") is None
+    assert store.count("a") == 0
+    for n in range(MAX_LEAGUES_PER_CALLER + 2):
+        store.put("a", str(n), league)
+    assert store.count("a") == MAX_LEAGUES_PER_CALLER
+    assert store.get("a", "0") is None  # the oldest went
+    for n in range(MAX_CALLERS + 1):
+        store.put(f"c{n}", "1", league)
+    assert store.get("c0", "1") is None
+    assert store.get(f"c{MAX_CALLERS}", "1") is league
+    assert store.forget(f"c{MAX_CALLERS}") == 1
+    assert store.forget("nobody") == 0
