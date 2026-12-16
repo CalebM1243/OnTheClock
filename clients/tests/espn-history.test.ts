@@ -463,6 +463,80 @@ describe("espn history reading", () => {
     );
   });
 
+  it("matches a proposal to the feed whatever order each lists the players in", () => {
+    const transactions = parseTransactions({
+      transactions: [
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          processDate: 1000,
+          relatedTransactionId: "p",
+          items: [],
+        },
+        {
+          id: "p",
+          type: "TRADE_PROPOSAL",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          items: [
+            { type: "TRADE", fromTeamId: 2, toTeamId: 1, playerId: 21 },
+            { type: "TRADE", fromTeamId: 1, toTeamId: 2, playerId: 10 },
+            { type: "TRADE", fromTeamId: 2, toTeamId: 1, playerId: 20 },
+          ],
+        },
+      ],
+    });
+    const msg = (from: number, to: number, player: number) => ({
+      messageTypeId: 244,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [{ date: 1000, messages: [msg(2, 1, 20), msg(1, 2, 10), msg(2, 1, 21)] }],
+    });
+    expect(movesOf(transactions, [], feed).filter((m) => m.kind === "trade")).toHaveLength(1);
+  });
+
+  it("takes a feed trade's week only from an executed accept", () => {
+    const msg = (from: number, to: number, player: number) => ({
+      messageTypeId: 244,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [{ date: 1000, messages: [msg(1, 2, 10), msg(2, 1, 20)] }],
+    });
+    const transactions = parseTransactions({
+      transactions: [
+        {
+          id: "x",
+          type: "TRADE_ACCEPT",
+          status: "CANCELED",
+          teamId: 1,
+          scoringPeriodId: 9,
+          processDate: 1000,
+          items: [],
+        },
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 3,
+          processDate: 5000,
+          items: [],
+        },
+      ],
+    });
+    expect(movesOf(transactions, [], feed).map((m) => m.week)).toEqual([3]);
+  });
+
   it("names the teams as ESPN shows them", () => {
     const league = {
       teams: [
