@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any
 
 import numpy as np
@@ -69,10 +70,17 @@ class DatasetConfig:
     fewer falls back to the season's table over all formats; with too few for that as
     well, the draft has no ADP and is left out."""
     min_adp_share: float = 0.05
+    adp_week_decay: float = 1.0
+    """How much a week's ADP drafts count, per week of age, against the latest week's:
+    1.0 counts every draft of the season alike (cumulative tables); 0.7 makes a draft
+    from two weeks before count about half, so players whose ADP moves late are placed
+    where rooms take them now. Undated drafts count as the latest week."""
 
     def __post_init__(self) -> None:
         if not 0 < self.adp_share < 1:
             raise ValueError("adp_share must be in (0, 1)")
+        if not 0 < self.adp_week_decay <= 1:
+            raise ValueError("adp_week_decay must be in (0, 1]")
         if self.max_rounds is not None and self.max_rounds < 1:
             raise ValueError("max_rounds must be >= 1 (or None for no limit)")
 
@@ -166,6 +174,16 @@ def is_adp_draft(draft: CorpusDraft, share: float) -> bool:
     return hash_uniform(draft, "adp") < share
 
 
+def weeks_between(earlier: str, later: str) -> int:
+    """Calendar weeks from ISO week ``earlier`` to ``later`` (``"2026-W33"``), at least 0."""
+
+    def monday(week: str) -> date:
+        year, number = week.split("-W")
+        return date.fromisocalendar(int(year), int(number), 1)
+
+    return max((monday(later) - monday(earlier)).days // 7, 0)
+
+
 @dataclass
 class AdpBook:
     """ADP tables per season and scoring bucket, as they stood week by week.
@@ -216,7 +234,11 @@ class AdpBook:
         book = cls(keeper_drafts_skipped=skipped)
         for (season, bucket), by_week in weekly.items():
             running = AdpAccumulator()
+            last: str | None = None
             for week in sorted(w for w in by_week if w is not None):
+                if last is not None:
+                    running.decay(config.adp_week_decay ** weeks_between(last, week))
+                last = week
                 running.absorb(by_week[week])
                 if running.drafts >= config.min_adp_drafts:
                     running.key = cls.key(season, bucket, week)

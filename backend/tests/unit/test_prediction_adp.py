@@ -136,3 +136,43 @@ def test_absorbing_another_accumulator_is_the_same_as_seeing_its_drafts() -> Non
     assert a.drafts == 3
     assert a.table() == everything.table()
     assert b.table() == before  # the absorbed one is unchanged
+
+
+def test_a_decayed_draft_counts_less_and_one_means_no_change() -> None:
+    early = make_draft(_players("x", "y"), teams=12, rounds=1, draft_hash="a")
+    late = make_draft(_players("y", "x"), teams=12, rounds=1, draft_hash="b")
+    acc = AdpAccumulator()
+    acc.add(early)
+    acc.decay(1.0)
+    acc.decay(0.5)
+    acc.add(late)
+    table = acc.table()
+    assert table.drafts == 2  # real drafts, whatever their weight
+    # x: pick 1 at weight 0.5, pick 2 at weight 1.
+    assert _entry(table, "x")[0] == pytest.approx((0.5 * 1 + 2) / 1.5, abs=1e-3)
+    assert _entry(table, "y")[0] == pytest.approx((0.5 * 2 + 1) / 1.5, abs=1e-3)
+    plain = AdpAccumulator()
+    plain.add(early)
+    plain.decay(1.0)
+    plain.add(late)
+    assert _entry(plain.table(), "x")[0] == pytest.approx(1.5)
+
+
+def test_decay_keeps_undrafted_censoring_and_keepers_in_step() -> None:
+    # z is drafted in the old draft only; in the new one it counts at that draft's end
+    # (pick 13 of a one-round, 12-team draft).
+    old = make_draft(_players("x", "z"), teams=12, rounds=1, draft_hash="a")
+    new = make_draft(_players("x", "y"), teams=12, rounds=1, draft_hash="b")
+    acc = AdpAccumulator()
+    acc.add(old)
+    acc.decay(0.25)
+    acc.add(new)
+    z = _entry(acc.table(min_share=0.0), "z")
+    assert z[0] == pytest.approx((0.25 * 2 + 1.0 * 13) / 1.25, abs=1e-3)
+    assert z[2] == pytest.approx(0.25 / 1.25, abs=1e-3)
+
+
+@pytest.mark.parametrize("factor", [0.0, -0.5, 1.5])
+def test_a_decay_factor_must_be_in_range(factor: float) -> None:
+    with pytest.raises(ValueError, match="decay factor"):
+        AdpAccumulator().decay(factor)
