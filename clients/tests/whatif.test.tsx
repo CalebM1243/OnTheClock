@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { WhatIfOut } from "../src/core/api.gen";
 import { WhatIf } from "../src/league/WhatIf";
-import { record, standings, tradeImpact } from "../src/league/whatif-standings";
+import { hasApproximate, record, standings, tradeImpact } from "../src/league/whatif-standings";
 
 afterEach(cleanup);
 
@@ -28,8 +28,8 @@ const WHATIF: WhatIfOut = {
     { week: 2, home: 3, away: 2, homeScore: 80, awayScore: 70 },
   ],
   cells: [
-    { team: 1, week: 2, trades: [0], effects: [0, -14] },
-    { team: 2, week: 2, trades: [0], effects: [0, 14] },
+    { team: 1, week: 2, trades: [0], effects: [0, -14], extraTrades: [], extraEffects: [] },
+    { team: 2, week: 2, trades: [0], effects: [0, 14], extraTrades: [], extraEffects: [] },
   ],
 };
 
@@ -71,11 +71,42 @@ describe("standings", () => {
     const two: WhatIfOut = {
       ...WHATIF,
       games: [{ week: 2, home: 1, away: 2, homeScore: 100, awayScore: 100 }],
-      cells: [{ team: 1, week: 2, trades: [0, 1], effects: [0, -12, -7, -23] }],
+      cells: [
+        {
+          team: 1,
+          week: 2,
+          trades: [0, 1],
+          effects: [0, -12, -7, -23],
+          extraTrades: [],
+          extraEffects: [],
+        },
+      ],
     };
     const pf = (undone: number[]) =>
       standings(two, new Set(undone)).find((r) => r.team === 1)?.pointsFor;
     expect([pf([]), pf([0]), pf([1]), pf([0, 1])]).toEqual([100, 88, 93, 77]);
+  });
+
+  it("adds extra trades past the exact table one by one", () => {
+    const many: WhatIfOut = {
+      ...WHATIF,
+      games: [{ week: 2, home: 1, away: 2, homeScore: 100, awayScore: 100 }],
+      cells: [
+        {
+          team: 1,
+          week: 2,
+          trades: [0],
+          effects: [0, -10],
+          extraTrades: [5, 6],
+          extraEffects: [-3, -4],
+        },
+      ],
+    };
+    const pf = (undone: number[]) =>
+      standings(many, new Set(undone)).find((r) => r.team === 1)?.pointsFor;
+    expect([pf([]), pf([6]), pf([0, 5]), pf([0, 5, 6])]).toEqual([100, 96, 87, 83]);
+    expect(hasApproximate(many)).toBe(true);
+    expect(hasApproximate(WHATIF)).toBe(false);
   });
 
   it("ignores teams a game names but the league lacks", () => {

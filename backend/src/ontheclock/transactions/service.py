@@ -112,7 +112,7 @@ class TransactionService:
         whatif = await asyncio.to_thread(
             whatif_of, data, moves_in, sleeper_schedule(league_season), names
         )
-        return card_of(report, names, len(data.rosters), whatif)
+        return card_of(report, names, len(data.rosters), whatif=whatif)
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
         if self._names is None or self._names_season != season:

@@ -183,6 +183,16 @@ def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
         assert response.status_code == 422
 
 
+def test_espn_team_names_come_back_on_the_card() -> None:
+    history = _history() | {"teams": [{"id": 1, "name": " Little Lambs "}, {"id": 2, "name": ""}]}
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).json()["teamNames"] == {"1": "Little Lambs"}
+        assert api.get(url).json()["teamNames"] == {"1": "Little Lambs"}
+        # An older extension sends no names: the card still works.
+        assert api.post(url, json=_history()).json()["teamNames"] == {}
+
+
 def test_an_espn_defense_has_a_negative_id() -> None:
     history = _history()
     for week in history["weeks"]:

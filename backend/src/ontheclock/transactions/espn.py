@@ -73,6 +73,11 @@ class HistoryPlayer(DomainModel):
     default_position_id: int
 
 
+class HistoryTeam(DomainModel):
+    id: Annotated[int, Field(ge=0, le=1000)]
+    name: Annotated[str, Field(max_length=60)]
+
+
 class HistoryGame(DomainModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     home: Annotated[int, Field(ge=0, le=1000)]
@@ -95,6 +100,8 @@ class EspnHistorySnapshot(DomainModel):
     """Head-to-head games so far (absent from older extensions: no what-if standings)."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
+    teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
+    """Team names as ESPN shows them (older extensions send none: "Team 3")."""
 
     @model_validator(mode="after")
     def _seats(self) -> EspnHistorySnapshot:
@@ -102,6 +109,10 @@ class EspnHistorySnapshot(DomainModel):
         if not 1 <= len(starting) <= MAX_SEATS:
             raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
+
+
+def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
+    return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
 
 
 def espn_input(

@@ -29,7 +29,12 @@ export function standings(whatif: WhatIfOut, undone: Undone): Standing[] {
     cell.trades.forEach((trade, bit) => {
       if (undone.has(trade)) mask |= 1 << bit;
     });
-    cells.set(`${cell.team}:${cell.week}`, cell.effects[mask] ?? 0);
+    // Past five trades in play the rest are added one by one (approximate together).
+    let extra = 0;
+    cell.extraTrades.forEach((trade, i) => {
+      if (undone.has(trade)) extra += cell.extraEffects[i] ?? 0;
+    });
+    cells.set(`${cell.team}:${cell.week}`, (cell.effects[mask] ?? 0) + extra);
   }
   const table = new Map<number, { w: number; l: number; t: number; pf: number }>();
   for (const team of whatif.teams) table.set(team, { w: 0, l: 0, t: 0, pf: 0 });
@@ -91,4 +96,9 @@ export function tradeImpact(whatif: WhatIfOut, index: number): TradeImpact {
 
 export function record(row: Pick<Standing, "wins" | "losses" | "ties">): string {
   return row.ties > 0 ? `${row.wins}-${row.losses}-${row.ties}` : `${row.wins}-${row.losses}`;
+}
+
+/** Whether any team-week had more trades in play than the exact table holds. */
+export function hasApproximate(whatif: WhatIfOut): boolean {
+  return whatif.cells.some((cell) => cell.extraTrades.length > 0);
 }

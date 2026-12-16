@@ -811,6 +811,7 @@ export interface TradedPick {
 export interface TransactionCard {
   readonly moves: readonly CardMoveOut[];
   readonly readAt: string | null;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
   readonly whatif: WhatIfOut | null;
@@ -885,6 +886,8 @@ export interface WaiverTrend {
  */
 export interface WhatIfCellOut {
   readonly effects: readonly number[];
+  readonly extraEffects: readonly number[];
+  readonly extraTrades: readonly number[];
   readonly team: number;
   readonly trades: readonly number[];
   readonly week: number;
