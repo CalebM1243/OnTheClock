@@ -477,3 +477,40 @@ def test_espn_a_team_with_no_game_yet_scores_the_league_average() -> None:
     assert ids == [1, 2, 3]
     assert season.points[2, 0] == pytest.approx(75.0)
     assert season.points[0, 2] == pytest.approx(80.0)  # a week not played: its own average
+
+
+def test_a_league_whose_playoffs_start_before_its_season_is_refused_before_any_week_read() -> None:
+    for start, playoffs in ((1, 1), (5, 3)):
+        client = FakeClient()
+        settings = client.responses[f"/league/{LEAGUE}"]["settings"]
+        settings["start_week"], settings["playoff_week_start"] = start, playoffs
+        with pytest.raises(OddsNotReadyError, match="playoffs start"):
+            _run(_service(client).report(LEAGUE, None))
+        assert client.calls == [f"/league/{LEAGUE}"]
+
+
+def test_usernames_remembered_are_bounded_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(service_module, "MAX_USERS", 2)
+    client = FakeClient()
+    service = _service(client)
+
+    async def go() -> None:
+        for name in ("alice", "bob", "carol", "bob", "alice"):
+            await service.report(LEAGUE, name)
+
+    _run(go())
+    # alice was dropped when carol came in; bob was still kept.
+    assert client.calls.count("user:alice") == 2
+    assert client.calls.count("user:bob") == 1
+
+
+def test_no_week_past_eighteen_is_read() -> None:
+    client = FakeClient(state={"season": "2026", "season_type": "post", "week": 18})
+    client.responses[f"/league/{LEAGUE}"]["settings"]["playoff_week_start"] = 25
+    for w in range(4, 25):
+        client.responses[f"/league/{LEAGUE}/matchups/{w}"] = client.responses[
+            f"/league/{LEAGUE}/matchups/1"
+        ]
+    _run(_service(client).report(LEAGUE, None))
+    weeks = [int(c.rsplit("/", 1)[1]) for c in client.calls if "/matchups/" in c]
+    assert weeks == list(range(1, 19))
