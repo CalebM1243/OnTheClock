@@ -3366,6 +3366,60 @@
     "title": "MarketView",
     "type": "object"
    },
+   "OddsSwingOut": {
+    "additionalProperties": false,
+    "properties": {
+     "change": {
+      "title": "Change",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "week",
+     "change"
+    ],
+    "title": "OddsSwingOut",
+    "type": "object"
+   },
+   "OddsTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "playoffs": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Playoffs",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "title": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Title",
+      "type": "array"
+     }
+    },
+    "required": [
+     "team",
+     "playoffs",
+     "title"
+    ],
+    "title": "OddsTeamOut",
+    "type": "object"
+   },
    "OpponentOutlook": {
     "additionalProperties": false,
     "properties": {
@@ -3773,6 +3827,72 @@
      "nflTeam"
     ],
     "title": "PlayerRef",
+    "type": "object"
+   },
+   "PlayoffOdds": {
+    "additionalProperties": false,
+    "properties": {
+     "inSeason": {
+      "title": "Inseason",
+      "type": "boolean"
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mine"
+     },
+     "playoffTeams": {
+      "title": "Playoffteams",
+      "type": "integer"
+     },
+     "readAt": {
+      "format": "date-time",
+      "title": "Readat",
+      "type": "string"
+     },
+     "regularWeeks": {
+      "title": "Regularweeks",
+      "type": "integer"
+     },
+     "swings": {
+      "items": {
+       "$ref": "#/components/schemas/OddsSwingOut"
+      },
+      "title": "Swings",
+      "type": "array"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/OddsTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "weeks",
+     "teams",
+     "playoffTeams",
+     "regularWeeks",
+     "inSeason",
+     "swings",
+     "mine",
+     "readAt"
+    ],
+    "title": "PlayoffOdds",
     "type": "object"
    },
    "Position": {
@@ -4480,6 +4600,175 @@
      "position"
     ],
     "title": "RecentPickOut",
+    "type": "object"
+   },
+   "RegretBlunderOut": {
+    "additionalProperties": false,
+    "properties": {
+     "benched": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Benched",
+      "type": "array"
+     },
+     "lostWin": {
+      "title": "Lostwin",
+      "type": "boolean"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "started": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Started",
+      "type": "array"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "week",
+     "regret",
+     "benched",
+     "started",
+     "lostWin"
+    ],
+    "title": "RegretBlunderOut",
+    "type": "object"
+   },
+   "RegretOut": {
+    "additionalProperties": false,
+    "description": "Each team's real starting lineup against its best lineup in hindsight.",
+    "properties": {
+     "blunders": {
+      "items": {
+       "$ref": "#/components/schemas/RegretBlunderOut"
+      },
+      "title": "Blunders",
+      "type": "array"
+     },
+     "opponentsKnown": {
+      "title": "Opponentsknown",
+      "type": "boolean"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/RegretTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teams",
+     "blunders",
+     "weeks",
+     "opponentsKnown"
+    ],
+    "title": "RegretOut",
+    "type": "object"
+   },
+   "RegretTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "actual": {
+      "title": "Actual",
+      "type": "number"
+     },
+     "best": {
+      "title": "Best",
+      "type": "number"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "weeks": {
+      "items": {
+       "$ref": "#/components/schemas/RegretWeekOut"
+      },
+      "title": "Weeks",
+      "type": "array"
+     },
+     "winsLost": {
+      "title": "Winslost",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "regret",
+     "actual",
+     "best",
+     "winsLost",
+     "weeks"
+    ],
+    "title": "RegretTeamOut",
+    "type": "object"
+   },
+   "RegretWeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "actual": {
+      "title": "Actual",
+      "type": "number"
+     },
+     "best": {
+      "title": "Best",
+      "type": "number"
+     },
+     "lostWin": {
+      "title": "Lostwin",
+      "type": "boolean"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "regret": {
+      "title": "Regret",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "actual",
+     "best",
+     "regret",
+     "opponent",
+     "lostWin"
+    ],
+    "title": "RegretWeekOut",
     "type": "object"
    },
    "ResearchUsed": {
@@ -6141,6 +6430,16 @@
       ],
       "title": "Readat"
      },
+     "regret": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RegretOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "teamNames": {
       "additionalProperties": {
        "type": "string"
@@ -7148,6 +7447,69 @@
     "summary": "Espn Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/playoff-odds": {
+   "get": {
+    "operationId": "espn_playoff_odds_api_v1_espn_leagues__league_id__playoff_odds_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "your ESPN team id",
+      "in": "query",
+      "name": "team",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "your ESPN team id",
+       "title": "Team"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffOdds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Playoff Odds",
+    "tags": [
+     "playoff-odds"
     ]
    }
   },
@@ -8768,6 +9130,68 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/playoff-odds": {
+   "get": {
+    "operationId": "sleeper_playoff_odds_api_v1_sleeper_leagues__league_id__playoff_odds_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlayoffOdds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Playoff Odds",
+    "tags": [
+     "playoff-odds"
     ]
    }
   },

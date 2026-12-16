@@ -55,7 +55,7 @@ export function NoLeague(props: {
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft";
+    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft" | "regret";
   },
 ): JSX.Element {
   const { serverUrl, fetch, token, platform } = props;

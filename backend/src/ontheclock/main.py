@@ -33,6 +33,7 @@ from ontheclock.api import (
     espn,
     imports,
     keepers,
+    playoff_odds,
     powerrank,
     practice,
     sheet,
@@ -261,6 +262,7 @@ def create_app(
         waivers.router,
         transactions.router,
         keepers.router,
+        playoff_odds.router,
         powerrank.router,
         draft_report.router,
         channel.router,
@@ -326,6 +328,23 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN leagues' weekly playoff odds, kept in memory per person and league."""
+
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -367,6 +386,7 @@ def _add_account_data(app: FastAPI) -> None:
         count=card_count,
         forget=card_forget,
     )
+
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",
@@ -387,6 +407,7 @@ def _add_account_data(app: FastAPI) -> None:
         return 0 if live is None else live.end_client(caller_key(account_id))
 
     _add_practice_data(app, holders)
+    _add_odds_data(app, holders)
 
     holders.register(
         "espn-live-drafts",

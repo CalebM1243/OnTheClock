@@ -17,6 +17,7 @@ const CARD: TransactionCard = {
   weeksGraded: 9,
   teamNames: {},
   readAt: null,
+  regret: null,
   profiles: [
     {
       team: 3,

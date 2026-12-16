@@ -908,6 +908,27 @@ async def test_news_found_between_picks_follows_the_advice(advised: Advised) -> 
     assert quiet.of("news") == []
 
 
+async def test_news_checks_count_against_the_client_who_asked(advised: Advised) -> None:
+    """The checks a client's advice starts are charged to that client's day cap."""
+    model = NewsModel()
+    news = advised.advice.news = news_checks(model)
+    seen: list[str] = []
+    observe = news.observe
+
+    def spy(key: str, advice: Any, who: str) -> int:
+        seen.append(who)
+        return observe(key, advice, who)
+
+    news.observe = spy  # type: ignore[method-assign]
+    socket = advised.connect(HELLO, client="c7")
+    await socket.until(lambda: socket.of("news"))
+    assert seen
+    assert set(seen) == {"c7"}
+    assert news._budget is not None
+    assert news._budget.spent_by("c7") > 0
+    assert news._budget.spent_by("c2") == 0
+
+
 async def test_a_check_that_never_returns_holds_nothing_up(advised: Advised) -> None:
     model = NewsModel(delay=60.0)
     advised.advice.news = news_checks(model)
