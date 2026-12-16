@@ -199,12 +199,15 @@ sealed leagues left out. Points-only = the weekly odds chart's model (PR 321).
 
 * Calibrated: every slope is inside 0.8-1.2. About as accurate as the points-only odds
   (no better): the rosters' value is that a move changes them, not sharper odds.
-* **Move deltas, not proven.** 365 team-weeks with a real roster move: teams the odds
-  said gained 1 point or more beat their odds by +0.021, teams said to lose by +0.011;
-  slope of (outcome - odds) on the predicted change -0.28. Far too few to tell (the
-  changes are a few points; outcomes are 0/1). The page shows the deltas as the
-  model's view, with an interval, not as a proven edge. Re-run on the full 2025 crawl
-  on the PC: `ontheclock backtest waivers --odds --part test ...`.
+* **Move deltas, not proven.** Test half, weeks 4/8/12: 365 team-weeks with a real
+  roster move; teams the odds said gained 1 point or more beat their odds by +0.021,
+  teams said to lose by +0.011 (slope of outcome - odds on the predicted change -0.28).
+  Widened to every week 2-13 on all 29 unsealed leagues (2,787 moves; team-weeks of one
+  team are not independent): said to gain +0.049 (518), said to lose -0.002 (554),
+  slope +0.52; but the odds after the move predict no better than before (Brier 0.1403
+  both, difference +0.00001, 95% CI -0.0009 to +0.0009). Suggestive, not shown. The
+  full 2025 crawl (thousands of leagues, on the PC) decides: `ontheclock backtest
+  waivers --odds --part test ...` (queueable since PR 330).
 * Code: branch claude/project-thread-yhx8il. Script and raw output:
   `/mnt/project-files/playoff-odds/moves-1216/`.
 

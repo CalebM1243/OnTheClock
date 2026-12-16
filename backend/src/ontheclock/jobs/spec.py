@@ -204,6 +204,32 @@ COMMANDS: dict[str, CommandSpec] = {
             "out": PATH_OUT,
         },
     ),
+    "backtest waivers": CommandSpec(
+        # Replays crawled league seasons (read-only), or with ``odds`` checks the
+        # in-season playoff and title odds and real moves' odds deltas (#316).
+        argv=("backtest", "waivers"),
+        required=frozenset({"seasons", "season", "weekly-stats", "projections"}),
+        default_hours=3,
+        max_hours=12,
+        options={
+            "seasons": PATH_IN,
+            "season": SEASON,
+            "weekly-stats": PATH_IN,
+            "projections": PATH_IN,
+            "odds": FLAG,
+            "part": _choice("tune", "test"),
+            "exclude": Opt("path_in", repeat=True),
+            "news": _choice("results", "inactives"),
+            "strategies": _text(r"[a-z]{1,12}(,[a-z]{1,12}){0,5}"),
+            "seats": _int(1, 32),
+            "max-leagues": _int(1, 1_000_000),
+            "leg-offset": _int(0, 1),
+            "seed": SEED,
+            "usage": FLAG,
+            "handcuff": FLAG,
+            "out": PATH_OUT,
+        },
+    ),
     "backtest adp-check": CommandSpec(
         argv=("backtest", "adp-check"),
         required=frozenset({"corpus", "season", "projections"}),

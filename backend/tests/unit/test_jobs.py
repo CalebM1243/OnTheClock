@@ -826,3 +826,25 @@ def test_season_stats_can_be_queued(data: Path) -> None:
     assert p.timeout_s == 0.5 * 3600
     with pytest.raises(JobRejectedError, match="allowed form"):
         planned(data, command="sleeper stats", args={"season": ["15"], "out": "stats"})
+
+
+def test_the_waiver_and_odds_check_can_be_queued(data: Path) -> None:
+    for folder in ("sleeper-seasons", "sleeper-seasons-test2", "weekly-stats"):
+        (data / folder).mkdir()
+    (data / "projections-2025.json").write_text("[]")
+    args: dict[str, Any] = {
+        "seasons": "sleeper-seasons",
+        "season": "2025",
+        "weekly-stats": "weekly-stats",
+        "projections": "projections-2025.json",
+        "odds": True,
+        "part": "test",
+        "exclude": ["sleeper-seasons-test2"],
+        "out": "odds-2025.txt",
+    }
+    p = planned(data, command="backtest waivers", args=args)
+    assert p.argv[:2] == ("backtest", "waivers")
+    assert "--odds" in p.argv
+    assert p.timeout_s == 3 * 3600
+    with pytest.raises(JobRejectedError, match="must be one of"):
+        planned(data, command="backtest waivers", args={**args, "part": "final"})

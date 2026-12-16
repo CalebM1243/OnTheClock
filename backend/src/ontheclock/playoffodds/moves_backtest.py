@@ -32,6 +32,7 @@ from ontheclock.playoffodds.moves import (
     LeagueState,
     Move,
     OddsPlayer,
+    OddsRun,
     RosterChange,
     odds_delta,
     simulate_from_week,
@@ -206,6 +207,9 @@ class MovesCalibration:
     deltas: list[tuple[float, float]] = field(default_factory=list)
     """(predicted change in playoff odds, outcome less week-``w`` odds) per team-week
     with a real move."""
+    paired: list[tuple[float, float]] = field(default_factory=list)
+    """(squared error of the odds before the move, after it) per team-week with a real
+    move: the odds after should be the better guess if the deltas carry information."""
 
     def _add(
         self, table: dict[tuple[str, int], _Scores], kind: str, week: int, p: float, won: bool
@@ -249,6 +253,17 @@ class MovesCalibration:
             f"({_mean(self.lost):+.3f}); slope of (outcome - odds) on predicted change "
             f"{_slope([d for d, _ in self.deltas], [r for _, r in self.deltas]):.2f}"
         )
+        if self.paired:
+            diff = np.array([after - before for before, after in self.paired])
+            half = 1.96 * float(diff.std(ddof=1)) / np.sqrt(len(diff)) if len(diff) > 1 else 0.0
+            before = _mean([b for b, _ in self.paired])
+            after = _mean([a for _, a in self.paired])
+            lines.append(
+                f"moves: Brier of the odds before the move {before:.4f},"
+                f" after {after:.4f} (after - before"
+                f" {float(diff.mean()):+.5f}, 95% CI {float(diff.mean()) - half:+.5f} to"
+                f" {float(diff.mean()) + half:+.5f}; below 0 = the deltas help)"
+            )
         return "\n".join(lines)
 
 
@@ -329,7 +344,7 @@ def _check_moves(
     found: _Season,
     knowledge: Knowledge,
     state: LeagueState,
-    run: object,
+    run: OddsRun,
     week: int,
     made: Sequence[bool],
     talent: float,
@@ -347,11 +362,15 @@ def _check_moves(
             state,
             Move((RosterChange(t, add, drop),)),
             base=run,
-            talent=talent,  # type: ignore[arg-type]
+            talent=talent,
         ).teams[t]
         change = delta.playoffs_change
         residual = (1.0 if made[t] else 0.0) - delta.playoffs[0]
         result.deltas.append((change, residual))
+        outcome = 1.0 if made[t] else 0.0
+        result.paired.append(
+            ((delta.playoffs[0] - outcome) ** 2, (delta.playoffs[1] - outcome) ** 2)
+        )
         if change >= 0.01:
             result.gained.append(residual)
         elif change <= -0.01:

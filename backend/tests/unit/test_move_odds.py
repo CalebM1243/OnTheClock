@@ -369,7 +369,7 @@ def test_a_delta_is_fast_with_the_base_kept() -> None:
 
 def _bad(**changes: Any) -> LeagueState:
     state = _state()
-    fields = {
+    fields: dict[str, Any] = {
         "fmt": state.fmt,
         "played": state.played,
         "points": state.points,
@@ -401,9 +401,7 @@ def test_bad_league_states_are_refused(changes: dict[str, Any], message: str) ->
 def test_more_playoff_teams_than_teams_is_refused() -> None:
     state = _state(4, playoff_teams=2)
     with pytest.raises(ValueError, match="playoff teams"):
-        LeagueState(
-            SeasonFormat(8, 8), 4, state.points, state.opponent, state.rosters, SLOTS, WIRE
-        )
+        LeagueState(SeasonFormat(8, 8), 4, state.points, state.opponent, state.rosters, SLOTS, WIRE)
 
 
 def test_an_empty_roster_plays_the_wire() -> None:
