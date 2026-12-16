@@ -1,0 +1,22 @@
+/** The practice page: glue between the browser and `PracticeApp`. */
+import { render } from "preact";
+
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { PANEL_CSS } from "../ui/styles";
+import { PracticeApp } from "./PracticeApp";
+import { PRACTICE_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + PRACTICE_CSS;
+  document.head.append(style);
+  render(
+    <PracticeApp
+      serverUrl={location.origin}
+      storage={localStorage}
+      fetch={(url, init) => fetch(url, init)}
+    />,
+    host,
+  );
+}

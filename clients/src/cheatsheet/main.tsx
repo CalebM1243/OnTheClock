@@ -1,0 +1,22 @@
+/** The cheat sheet page: glue between the browser and `CheatSheetApp`. */
+import { render } from "preact";
+
+import { DASHBOARD_CSS } from "../dashboard/styles";
+import { STATS_CSS } from "../stats/styles";
+import { CheatSheetApp } from "./CheatSheetApp";
+import { CHEATSHEET_CSS } from "./styles";
+
+const host = document.getElementById("app");
+if (host !== null) {
+  const style = document.createElement("style");
+  style.textContent = DASHBOARD_CSS + STATS_CSS + CHEATSHEET_CSS;
+  document.head.append(style);
+  render(
+    <CheatSheetApp
+      serverUrl={location.origin}
+      storage={localStorage}
+      fetch={(url, init) => fetch(url, init)}
+    />,
+    host,
+  );
+}

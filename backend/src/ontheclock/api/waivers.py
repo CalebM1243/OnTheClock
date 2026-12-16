@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from pydantic import Field
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
@@ -23,11 +24,14 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
-from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
@@ -178,6 +182,32 @@ class EspnLeagueKept(DomainModel):
     season: int
     read_at: datetime
     """When the extension last read the league on ESPN."""
+    teams: int | None = None
+    """How many teams the league has (``None``: not kept, an older read)."""
+    slots: dict[RosterSlot, int] = Field(default_factory=dict)
+    """Its lineup and bench, in our slots (empty: not kept). For the cheat sheet's
+    settings; slots we don't draft for (IR, defensive players) are left out."""
+
+    @classmethod
+    def of(cls, kept: Kept) -> EspnLeagueKept:
+        shape = kept.shape
+        return cls(
+            league_id=kept.league_id,
+            season=kept.season,
+            read_at=kept.read_at,
+            teams=None if shape is None else shape.teams,
+            slots={} if shape is None else sheet_slots(shape),
+        )
+
+
+def sheet_slots(shape: LeagueShape) -> dict[RosterSlot, int]:
+    """An ESPN league's lineup slot counts in our slots, as the cheat sheet takes them."""
+    slots: dict[RosterSlot, int] = {}
+    for slot_id, count in shape.lineup_slot_counts:
+        slot = LINEUP_SLOTS.get(slot_id)
+        if slot in SHEET_SLOTS and count > 0:
+            slots[slot] = slots.get(slot, 0) + count
+    return slots
 
 
 def get_espn_store_of(app: FastAPI) -> EspnWaiverStore:
@@ -217,7 +247,11 @@ async def espn_waivers_from_snapshot(
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
-    store.put(_caller_key(request), league_id, snapshot.season, advice, read_at)
+    shape = LeagueShape(
+        teams=len(snapshot.teams),
+        lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
+    )
+    store.put(_caller_key(request), league_id, snapshot.season, advice, read_at, shape)
     await forget_if_deleted(request.app, _caller_account(request))
     return WaiverAdvice.of(advice)
 
@@ -227,10 +261,7 @@ def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
     """The ESPN leagues the extension sent for this person, most recent first."""
-    return [
-        EspnLeagueKept(league_id=k.league_id, season=k.season, read_at=k.read_at)
-        for k in store.leagues(_caller_key(request))
-    ]
+    return [EspnLeagueKept.of(k) for k in store.leagues(_caller_key(request))]
 
 
 @router.get("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)

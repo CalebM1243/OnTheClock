@@ -1,0 +1,214 @@
+"""Every ESPN league feature, end to end, on a REAL league (docs/REAL-LEAGUE-TEST.md).
+
+``tests/fixtures/espn/league/snapshots/*.json`` are what the extension sends for a real
+12-team ESPN league (captured December 2026, sanitized: teams are "Team N", no league id,
+no account ids). The clients' test ``espn-league-real.test.ts`` builds them by running the
+extension's real reader on the captured ESPN answers, and fails when they go stale, so
+these are the extension's real payloads. Here they go through the real server endpoints,
+and then EVERY ``GET /api/v1/espn/leagues/{league_id}/...`` route the server has must
+answer 200 for the league: a new League page feature is covered the moment it adds a route.
+
+This is the gate that synthetic tests missed (PR 283's trades tab: ESPN's negative D/ST ids
+gave a 422 on the first real league).
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+
+DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
+LEAGUE = "11111111"
+TEAMS = 12
+WEEKS = 14
+LEAGUE_ROUTES = "/api/v1/espn/leagues/{league_id}/"
+EXAMPLE_PARAMS = {"league_id": LEAGUE, "team": "1", "team_id": "1", "week": "1"}
+"""A real value for each path parameter a League page route may have. A new route with
+another parameter fails the sweep below until its real-league value is added here."""
+
+
+def _snapshot(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((DIR / f"{name}.json").read_text(encoding="utf-8"))
+    return data
+
+
+@pytest.fixture
+def api() -> Any:
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app) as client:
+        yield client
+
+
+def _post_both(api: TestClient) -> tuple[dict[str, Any], dict[str, Any]]:
+    waivers = api.post(f"/api/v1/espn/leagues/{LEAGUE}/waivers", json=_snapshot("waivers"))
+    assert waivers.status_code == 200, waivers.text
+    history = api.post(f"/api/v1/espn/leagues/{LEAGUE}/transactions", json=_snapshot("history"))
+    assert history.status_code == 200, history.text
+    return waivers.json(), history.json()
+
+
+def _finite(value: Any) -> bool:
+    """No NaN or infinity anywhere in an answer (they break the page's charts)."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_finite(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_finite(v) for v in value)
+    return True
+
+
+def test_the_real_league_gets_waiver_advice(api: TestClient) -> None:
+    advice, _ = _post_both(api)
+    assert _finite(advice)
+    assert api.get("/api/v1/espn/leagues").json()[0]["leagueId"] == LEAGUE
+
+
+def test_the_real_league_gets_a_full_report_card(api: TestClient) -> None:
+    _, card = _post_both(api)
+    assert _finite(card)
+    assert card["weeksGraded"] == WEEKS
+    assert len(card["teams"]) == TEAMS
+    assert card["teamNames"] == {str(t): f"Team {t}" for t in range(1, TEAMS + 1)}
+    sent_trades = [m for m in _snapshot("history")["moves"] if m["kind"] == "trade"]
+    assert len([m for m in card["moves"] if m["kind"] == "trade"]) == len(sent_trades) == 31
+    # Manager profiles (PR 299): one per team.
+    assert len(card["profiles"]) == TEAMS
+    kinds = {m["kind"] for m in card["moves"]}
+    assert kinds == {"trade", "waiver", "free_agent"}
+    for move in card["moves"]:
+        assert move["sides"], move
+        for side in move["sides"]:
+            assert side["gets"] or side["gives"], move
+            # Players are named, never shown as bare ESPN ids.
+            assert not any(name.lstrip("-").isdigit() for name in side["gets"] + side["gives"])
+
+
+def _league_get_routes(api: TestClient) -> list[str]:
+    """Every GET route under an ESPN league, from the app's own OpenAPI document."""
+    app: Any = api.app
+    paths: dict[str, dict[str, Any]] = app.openapi()["paths"]
+    return sorted(p for p, ops in paths.items() if p.startswith(LEAGUE_ROUTES) and "get" in ops)
+
+
+def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) -> None:
+    routes = _league_get_routes(api)
+    assert LEAGUE_ROUTES + "transactions" in routes
+    assert LEAGUE_ROUTES + "waivers" in routes
+    _post_both(api)
+    broken = {}
+    for route in routes:
+        params = re.findall(r"{(\w+)(?::[^}]*)?}", route)
+        unknown = [p for p in params if p not in EXAMPLE_PARAMS]
+        if unknown:
+            broken[route] = f"add a real value for {unknown} to EXAMPLE_PARAMS"
+            continue
+        url = re.sub(r"{(\w+)(?::[^}]*)?}", lambda m: EXAMPLE_PARAMS[m.group(1)], route)
+        response = api.get(url)
+        if response.status_code != 200 or not _finite(response.json()):
+            broken[route] = f"{response.status_code} {response.text[:300]}"
+    assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"
+
+
+def test_the_capture_holds_no_real_account_ids_or_logos() -> None:
+    """The capture script maps every ESPN account id to a made-up one and replaces logos;
+    a re-capture that skipped the script (or a script change that broke it) fails here."""
+    raw = gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()).decode()
+    guids = re.findall(
+        r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}", raw
+    )
+    assert guids
+    assert all(g.startswith("00000000-0000-4000-8000-") for g in guids)
+    bundle = json.loads(raw)
+    assert bundle["leagueId"] == LEAGUE
+    names = {t["name"] for t in bundle["requests"][0]["body"]["teams"]}
+    assert names == {f"Team {t}" for t in range(1, TEAMS + 1)}
+    logos = {t.get("logo") for t in bundle["requests"][0]["body"]["teams"]}
+    assert logos == {"https://example.invalid/logo.png"}
+    members = {m["displayName"] for m in bundle["requests"][0]["body"]["members"]}
+    assert all(re.fullmatch(r"manager\d+", m) for m in members)
+
+
+def _records(whatif: dict[str, Any], undone: set[int]) -> dict[int, tuple[int, int, float]]:
+    """Wins, losses and points for of each team with the ``undone`` trades taken back: the
+    page's arithmetic (clients/src/league/whatif-standings.ts), done again here."""
+    effect: dict[tuple[int, int], float] = {}
+    for cell in whatif["cells"]:
+        mask = sum(1 << bit for bit, t in enumerate(cell["trades"]) if t in undone)
+        extra = sum(
+            e for t, e in zip(cell["extraTrades"], cell["extraEffects"], strict=True) if t in undone
+        )
+        effect[(cell["team"], cell["week"])] = cell["effects"][mask] + extra
+    table = {team: [0, 0, 0.0] for team in whatif["teams"]}
+    for g in whatif["games"]:
+        home = g["homeScore"] + effect.get((g["home"], g["week"]), 0.0)
+        away = g["awayScore"] + effect.get((g["away"], g["week"]), 0.0)
+        table[g["home"]][2] += home
+        table[g["away"]][2] += away
+        winner, loser = (g["home"], g["away"]) if home > away else (g["away"], g["home"])
+        table[winner][0] += 1
+        table[loser][1] += 1
+    return {team: (int(w), int(lost), pf) for team, (w, lost, pf) in table.items()}
+
+
+def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestClient) -> None:
+    _, card = _post_both(api)
+    whatif = card["whatif"]
+    assert whatif is not None
+    assert len(whatif["teams"]) == TEAMS
+    assert len(whatif["games"]) == WEEKS * TEAMS // 2
+    assert (whatif["regularWeeks"], whatif["playoffTeams"]) == (WEEKS, 6)
+    trades = [m for m in card["moves"] if m["kind"] == "trade"]
+    assert len(whatif["trades"]) == len(trades) > 0
+    assert all(c["effects"][0] == 0 for c in whatif["cells"])
+    switchable = {t for c in whatif["cells"] for t in [*c["trades"], *c["extraTrades"]]}
+    assert switchable  # trades made before the last week change some team's lineup
+    # With every trade on, the replay is ESPN's own regular-season record for every team.
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    real = {
+        t["id"]: (t["record"]["overall"]["wins"], t["record"]["overall"]["losses"])
+        for t in league["teams"]
+    }
+    mine = _records(whatif, set())
+    assert {team: (w, lost) for team, (w, lost, _) in mine.items()} == real
+    # And with none, some records change (trades mattered in this league).
+    assert _records(whatif, set(range(len(whatif["trades"])))) != mine
+
+
+def test_the_real_league_gets_playoff_odds_by_week(api: TestClient) -> None:
+    """The Playoff odds tab (PR 321), from the schedule the extension sends (PR 300)."""
+    _post_both(api)
+    answer = api.get(f"/api/v1/espn/leagues/{LEAGUE}/playoff-odds", params={"team": 1})
+    assert answer.status_code == 200, answer.text
+    odds = answer.json()
+    assert _finite(odds)
+    history = _snapshot("history")
+    assert odds["playoffTeams"] == history["playoffTeams"] == 6
+    assert odds["regularWeeks"] == history["regularWeeks"] == WEEKS
+    assert odds["weeks"] == list(range(1, WEEKS + 1))
+    assert odds["inSeason"] is False  # all 14 regular weeks are played in the capture
+    assert odds["mine"] == 1
+    assert sorted(t["team"] for t in odds["teams"]) == list(range(1, TEAMS + 1))
+    for i in range(WEEKS):
+        playoffs = [t["playoffs"][i] for t in odds["teams"]]
+        titles = [t["title"][i] for t in odds["teams"]]
+        assert all(0.0 <= p <= 1.0 for p in playoffs + titles)
+        assert sum(playoffs) == pytest.approx(6, abs=0.01), i
+        assert sum(titles) == pytest.approx(1, abs=0.01), i
+    # After the last regular week the field is settled, and it is ESPN's own: the
+    # capture's playoffSeed 1-6 are teams 8, 11, 2, 5, 1 and 12.
+    settled = {t["team"]: t["playoffs"][-1] for t in odds["teams"]}
+    assert sorted(settled.values()) == [0.0] * 6 + [1.0] * 6
+    assert {team for team, p in settled.items() if p == 1.0} == {1, 2, 5, 8, 11, 12}
+    assert 1 <= len(odds["swings"]) <= 3
