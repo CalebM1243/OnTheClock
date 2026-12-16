@@ -5,6 +5,7 @@ import {
   historySnapshot,
   teamNames,
   movesOf,
+  parseActivity,
   parseTransactions,
   rosterUrl,
   teamWeeks,
@@ -303,6 +304,62 @@ describe("espn history reading", () => {
     expect(trades.map(key).sort()).toEqual([20, 21]);
     for (const m of trades)
       expect(m.sides.every((s) => s.gets.length === 1 && s.gives.length === 1)).toBe(true);
+  });
+
+  it("takes every trade, with its players, from the activity feed", () => {
+    const msg = (from: number, to: number, player: number, type = 244) => ({
+      messageTypeId: type,
+      from,
+      to,
+      targetId: player,
+    });
+    const feed = parseActivity({
+      topics: [
+        { date: 1000, messages: [msg(1, 2, 10), msg(2, 1, 20), msg(2, 1, 21)] },
+        { date: 2000, messages: [msg(3, 4, 30), msg(4, 5, 31), msg(5, 3, 32)] }, // three teams
+        { date: 3000, messages: [msg(1, 2, 11)] }, // nothing back
+        { date: 4000, isDeleted: true, messages: [msg(1, 2, 12), msg(2, 1, 22)] },
+        { date: 5000, messages: [msg(0, 1, 40, 178)] }, // an add, not a trade
+        { date: 6000, messages: [msg(6, 7, 50), msg(7, 6, 51)] },
+      ],
+    });
+    expect(feed).toHaveLength(4);
+    const accepts = parseTransactions({
+      transactions: [
+        {
+          id: "a",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 1,
+          scoringPeriodId: 4,
+          processDate: 990,
+          items: [],
+        },
+        {
+          id: "b",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 6,
+          scoringPeriodId: 7,
+          processDate: 6100,
+          items: [],
+        },
+        {
+          id: "c",
+          type: "TRADE_ACCEPT",
+          status: "EXECUTED",
+          teamId: 6,
+          scoringPeriodId: 7,
+          processDate: 6100,
+          items: [],
+        },
+      ],
+    });
+    const trades = movesOf(accepts, [], feed);
+    expect(trades.map((m) => m.week)).toEqual([4, 7]);
+    const first = Object.fromEntries((trades[0]?.sides ?? []).map((x) => [x.team, x]));
+    expect(first[1]).toEqual({ team: 1, gets: [20, 21], gives: [10] });
+    expect(first[2]).toEqual({ team: 2, gets: [10], gives: [20, 21] });
   });
 
   it("names the teams as ESPN shows them", () => {

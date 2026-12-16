@@ -19,6 +19,9 @@ import {
   parseTransactions,
   rosterUrl,
   teamWeeks,
+  activityUrl,
+  ACTIVITY_FILTER,
+  parseActivity,
   transactionsUrl,
   type HistorySnapshot,
 } from "../core/espn-history";
@@ -182,7 +185,17 @@ export class LeagueReader {
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));
     }
-    const made = historySnapshot(page.season, league, weeks, transactions, known);
+    // The feed lists every trade with its players; if it can't be read the trades are
+    // worked out from the rosters instead.
+    const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
+    const made = historySnapshot(
+      page.season,
+      league,
+      weeks,
+      transactions,
+      known,
+      feed === null ? [] : parseActivity(feed),
+    );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.
