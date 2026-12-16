@@ -30,7 +30,8 @@ grading time bounded)."""
 MAX_PLAYERS = 4000
 MAX_MOVE_PLAYERS = 30
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
-PlayerId = Annotated[int, Field(ge=0, le=100_000_000)]
+PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
+"""ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
 
 
 class HistoryTeamWeek(DomainModel):
