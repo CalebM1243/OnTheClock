@@ -191,7 +191,7 @@ def test_two_for_one_leaves_the_giver_filling_from_the_wire() -> None:
 
 
 def test_superflex_lets_a_second_quarterback_start() -> None:
-    rosters = {
+    rosters: dict[str, tuple[str, ...]] = {
         "1": ("q1", "r1", "w1"), "2": ("q2", "r2", "w2"),
         "3": ("q3", "r3", "w3"), "4": ("q4", "r4", "w4"),
     }  # fmt: skip
