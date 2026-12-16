@@ -419,3 +419,12 @@ def test_an_espn_league_sent_while_the_account_is_deleted_is_not_kept(
         )
         assert sent.status_code == 401
         assert held.count(f"account:{account.id}") == 0
+
+
+def test_a_newer_extensions_extra_fields_are_ignored(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        body = {**espn_snapshot(), "addedLater": {"x": 1}}
+        sent = api.post("/api/v1/espn/leagues/424242/practice", json=body)
+        assert sent.status_code == 200, sent.text

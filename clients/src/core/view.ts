@@ -10,6 +10,7 @@ import type {
   AuctionAdvice,
   AuctionOption,
   AvailabilityReport,
+  DraftPick,
   DraftSnapshot,
   DynastyView,
   Manager,
@@ -35,7 +36,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
-import type { LiveMessage } from "./messages";
+import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
 
@@ -81,6 +82,16 @@ export interface FindingView {
   readonly links: readonly { readonly href: string; readonly host: string }[];
 }
 
+/** Fresh news a live check found about a player (between picks), in words. Shown
+ * on him; it does not move his numbers. Text, never markup. */
+export interface NewsView {
+  /** "Injury", "Depth chart", ... */
+  readonly label: string;
+  readonly major: boolean;
+  readonly summary: string;
+  readonly links: readonly { readonly href: string; readonly host: string }[];
+}
+
 export interface OptionRow {
   readonly rank: number;
   readonly playerId: string;
@@ -94,6 +105,8 @@ export interface OptionRow {
   readonly chance: number | null;
   readonly role: string;
   readonly findings: readonly FindingView[];
+  /** News found on him between picks, if any. */
+  readonly news: NewsView | null;
   /** In a dynasty draft: "Age 24 · next 4 seasons 210, 196, 180, 166"; else null. */
   readonly dynastyLine: string | null;
 }
@@ -108,6 +121,7 @@ export interface BestPick {
   readonly role: string;
   readonly reasons: readonly string[];
   readonly findings: readonly FindingView[];
+  readonly news: NewsView | null;
   readonly dynastyLine: string | null;
 }
 
@@ -317,6 +331,9 @@ export interface PanelView {
   readonly notices: readonly string[];
   /** Once the draft is over: the draft report (null while the draft is on). */
   readonly report: ReportView | null;
+  /** Before a keeper league's draft: the keeper page's query string for this draft's
+   * format (`?teams=12&lineup=1qb...`), so the panel can link to it; else null. */
+  readonly keepers: string | null;
 }
 
 /** Words shown in more than one place. */
@@ -747,6 +764,30 @@ export function findingViews(option: Option): FindingView[] {
   }));
 }
 
+const NEWS_LABELS: Readonly<Record<NewsFlag["kind"], string>> = {
+  injury: "Injury",
+  depth_chart: "Depth chart",
+  holdout: "Holdout",
+  suspension: "Suspension",
+  trade: "Trade",
+  other: "News",
+};
+
+/** News on a player, in words (null when there is none). Links that are not plain
+ * web addresses are dropped here too. */
+export function newsView(flag: NewsFlag | undefined): NewsView | null {
+  if (flag === undefined) return null;
+  return {
+    label: NEWS_LABELS[flag.kind] ?? "News",
+    major: flag.severity === "major",
+    summary: flag.summary.trim().slice(0, 300),
+    links: flag.links
+      .map(safeLink)
+      .filter((link): link is { href: string; host: string } => link !== null)
+      .slice(0, 3),
+  };
+}
+
 function researchNote(served: ServedAdvice): string | null {
   const research = served.research;
   if (research === null || research === undefined) return null;
@@ -1130,6 +1171,7 @@ function otherRows(
   nflTeams: ReadonlyMap<string, string>,
   openSlots: Parameters<typeof roleOf>[1],
   dynasty: Parameters<typeof dynastyLineFor>[0],
+  news: DraftState["news"],
 ): OptionRow[] {
   return options.map((option, index) => ({
     rank: index + 2,
@@ -1141,6 +1183,7 @@ function otherRows(
     chance: chance(option),
     role: roleOf(option, openSlots),
     findings: findingViews(option),
+    news: newsView(news[option.playerId]),
     dynastyLine: dynastyLineFor(dynasty, option.playerId),
   }));
 }
@@ -1209,9 +1252,17 @@ function adviceView(
         draft.advice.openSlots,
       ),
       findings: findingViews(first),
+      news: newsView(state.news[first.playerId]),
       dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
     },
-    others: otherRows(options.slice(1), chance, nflTeams, draft.advice.openSlots, served.dynasty),
+    others: otherRows(
+      options.slice(1),
+      chance,
+      nflTeams,
+      draft.advice.openSlots,
+      served.dynasty,
+      state.news,
+    ),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
@@ -1481,6 +1532,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     opponents: { rows: [], upcoming: [], note: null, canSay: false, sayProblem: null },
     notices: [],
     report: null,
+    keepers: null,
   };
 }
 
@@ -1567,5 +1619,53 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     ),
     notices: boardNotices(state.live),
     report: reportView(state, slot),
+    keepers: keeperQuery(snapshot, slot),
   };
+}
+
+/** The keeper page's query string for a keeper league's draft that hasn't started:
+ * its teams, lineup, scoring, bench, kind of draft, reversal round, the person's spot
+ * and budget, and the players already set as their keepers on the board (`k`:
+ * `cost|name`, plus `|id` where the id is Sleeper's, which the page compares on). */
+/** Teams, lineup, scoring and bench as the keeper page's query names them. */
+function leagueShape(context: DraftSnapshot["context"]): Record<string, string> {
+  const slots = context.roster.slots;
+  const qbs = slots.QB ?? 0;
+  const ppr = context.scoring.pointsPerReception;
+  return {
+    teams: String(context.settings.teams),
+    lineup: (slots.SUPER_FLEX ?? 0) > 0 ? "sf" : qbs >= 2 ? "2qb" : "1qb",
+    scoring: ppr >= 0.75 ? "ppr" : ppr >= 0.25 ? "half" : "std",
+    bench: String(slots.BN ?? 0),
+  };
+}
+
+/** The person's keepers already on the board, as the keeper page's `k` values. */
+function keptOnBoard(picks: readonly DraftPick[], slot: number | null, auction: boolean): string[] {
+  const out: string[] = [];
+  for (const kept of picks) {
+    if (!kept.isKeeper || slot === null || kept.draftSlot !== slot) continue;
+    const cost = auction ? kept.auctionAmount : kept.round;
+    if (cost === null) continue;
+    const id = kept.platform === "sleeper" ? `|${kept.player.platformId}` : "";
+    out.push(`${cost}|${kept.player.name}${id}`);
+  }
+  return out;
+}
+
+export function keeperQuery(snapshot: DraftSnapshot, slot: number | null): string | null {
+  const { context } = snapshot;
+  if (context.leagueKind !== "keeper" || snapshot.status !== "pre_draft") return null;
+  const kind = context.settings.draftType;
+  const auction = kind === "auction";
+  const query = new URLSearchParams({ ...leagueShape(context), type: kind });
+  if (!auction && slot !== null) query.set("slot", String(slot));
+  if (kind === "snake" && context.settings.reversalRound > 0) {
+    query.set("rr", String(context.settings.reversalRound));
+  }
+  if (auction && context.settings.auctionBudget !== null) {
+    query.set("budget", String(context.settings.auctionBudget));
+  }
+  for (const kept of keptOnBoard(snapshot.picks, slot, auction)) query.append("k", kept);
+  return `?${query.toString()}`;
 }

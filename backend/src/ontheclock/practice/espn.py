@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import build_context
 from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
-from ontheclock.domain.models import DomainModel, DraftContext
+from ontheclock.domain.models import DraftContext, ExtensionModel
 from ontheclock.practice.league import MIN_TEAMS, YOU, LeagueNotUsableError
 
 KEEP_SECONDS = 14 * 24 * 3600.0
@@ -34,7 +34,7 @@ MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = 1000
 
 
-class EspnPracticeSnapshot(DomainModel):
+class EspnPracticeSnapshot(ExtensionModel):
     """What the extension sends from an ESPN league page."""
 
     season: int

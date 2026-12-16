@@ -14,9 +14,11 @@ from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import ExtensionModel
+from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
+from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, Game, Schedule
 from ontheclock.waivers.espn import roster_positions
 from ontheclock.waivers.live import MAX_SEATS
 from ontheclock.waivers.replay import lineup_seats
@@ -29,12 +31,13 @@ MAX_MOVES = 800
 grading time bounded)."""
 MAX_PLAYERS = 4000
 MAX_MOVE_PLAYERS = 30
+MAX_DRAFT_PICKS = 600
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
 """ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
 
 
-class HistoryTeamWeek(DomainModel):
+class HistoryTeamWeek(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     players: Annotated[list[PlayerId], Field(max_length=MAX_ROSTER)]
     """Everyone on the roster that week (lineup, bench and IR)."""
@@ -43,18 +46,18 @@ class HistoryTeamWeek(DomainModel):
     """Player id -> points that week in the league's scoring."""
 
 
-class HistoryWeek(DomainModel):
+class HistoryWeek(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     teams: Annotated[list[HistoryTeamWeek], Field(max_length=MAX_TEAMS)]
 
 
-class HistorySide(DomainModel):
+class HistorySide(ExtensionModel):
     team: Annotated[int, Field(ge=0, le=1000)]
     gets: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
     gives: Annotated[list[PlayerId], Field(max_length=MAX_MOVE_PLAYERS)]
 
 
-class HistoryMove(DomainModel):
+class HistoryMove(ExtensionModel):
     kind: Literal["trade", "waiver", "free_agent"]
     week: Annotated[int, Field(ge=0, le=MAX_WEEKS)]
     sides: Annotated[list[HistorySide], Field(min_length=1, max_length=2)]
@@ -66,18 +69,37 @@ class HistoryMove(DomainModel):
         return self
 
 
-class HistoryPlayer(DomainModel):
+class HistoryPlayer(ExtensionModel):
     id: PlayerId
     full_name: Annotated[str, Field(max_length=80)]
     default_position_id: int
 
 
-class HistoryTeam(DomainModel):
+class HistoryTeam(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     name: Annotated[str, Field(max_length=60)]
 
 
-class EspnHistorySnapshot(DomainModel):
+class HistoryPick(ExtensionModel):
+    pick: Annotated[int, Field(ge=1, le=1000)]
+    """Overall pick number."""
+    round: Annotated[int, Field(ge=1, le=100)]
+    team: Annotated[int, Field(ge=0, le=1000)]
+    player: PlayerId
+    amount: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    """Auction price."""
+    keeper: bool = False
+
+
+class HistoryGame(ExtensionModel):
+    week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
+    home: Annotated[int, Field(ge=0, le=1000)]
+    away: Annotated[int, Field(ge=0, le=1000)]
+    home_score: Points
+    away_score: Points
+
+
+class EspnHistorySnapshot(ExtensionModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     lineup_slot_counts: Annotated[
         dict[int, Annotated[int, Field(ge=0, le=20)]], Field(max_length=40)
@@ -85,6 +107,17 @@ class EspnHistorySnapshot(DomainModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
+        default_factory=list
+    )
+    """The league's draft (empty when ESPN gave none or it is not finished)."""
+    draft_auction: bool = False
+    games: Annotated[list[HistoryGame], Field(max_length=MAX_WEEKS * MAX_TEAMS // 2)] = Field(
+        default_factory=list
+    )
+    """Head-to-head games so far (absent from older extensions: no what-if standings)."""
+    regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
+    playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)
     """Team names as ESPN shows them (older extensions send none: "Team 3")."""
 
@@ -147,3 +180,32 @@ def espn_input(
         for m in snapshot.moves
     ]
     return data, moves, names
+
+
+NEVER_ROSTERED = "Dropped before week 1"
+"""A drafted player on no team's roster in any week sent: ESPN's draft gives only his
+id, and names come from the weekly rosters."""
+
+
+def espn_draft_names(snapshot: EspnHistorySnapshot, names: dict[str, str]) -> dict[str, str]:
+    """Player names for the draft card: drafted players never on a roster get a label."""
+    return {**{str(p.player): NEVER_ROSTERED for p in snapshot.draft}, **names}
+
+
+def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
+    return [
+        DraftPick(p.pick, p.round, p.team, str(p.player), p.amount, p.keeper)
+        for p in snapshot.draft
+    ]
+
+
+def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
+    return Schedule(
+        tuple(
+            Game(g.week, g.home, g.away, g.home_score, g.away_score)
+            for g in snapshot.games
+            if not (g.home_score == 0 and g.away_score == 0)
+        ),
+        snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
+        snapshot.playoff_teams,
+    )
