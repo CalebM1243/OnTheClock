@@ -130,3 +130,37 @@ def test_a_sleeper_schedule_pairs_teams_and_skips_unscored_weeks() -> None:
     )
     assert [(g.week, g.home, g.away) for g in s.games] == [(1, 1, 2), (1, 3, 4), (2, 3, 4)]
     assert (s.regular_weeks, s.playoff_teams) == (14, 4)
+
+
+def test_the_last_regular_week_counts_and_the_next_is_playoffs() -> None:
+    games = (Game(2, 1, 2, 28.0, 14.0), Game(3, 1, 2, 28.0, 14.0))
+    result = whatif_of(three_for_one(), [trade(1)], schedule(*games, regular=2), {})
+    assert result is not None
+    assert [g.week for g in result.games] == [2]
+    assert {c.week for c in result.cells} == {2}
+
+
+def test_a_matchup_of_three_teams_is_skipped() -> None:
+    s = schedule_of_weeks(
+        {1: [(1, 1, 90.0), (2, 1, 80.0), (3, 1, 70.0), (4, 2, 60.0), (5, 2, 50.0)]},
+        regular_weeks=14,
+        playoff_teams=None,
+    )
+    assert [(g.home, g.away) for g in s.games] == [(4, 5)]
+
+
+def test_a_three_team_trade_is_left_out() -> None:
+    three = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset({"star"}), frozenset({"bad1"})),
+            Side(2, frozenset({"bad1"}), frozenset({"bad2"})),
+            Side(3, frozenset({"bad2"}), frozenset({"star"})),
+        ),
+    )
+    games = schedule(Game(2, 1, 2, 28.0, 14.0))
+    assert whatif_of(three_for_one(), [three], games, {}) is None
+    result = whatif_of(three_for_one(), [three, trade(1)], games, {})
+    assert result is not None
+    assert len(result.trades) == 1
