@@ -1,0 +1,288 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { DraftRewindOut, RewindDraftOut, RewindTotalsOut } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { RewindApp, RewindView } from "../src/rewind/RewindApp";
+import {
+  heldOn,
+  loadDrafts,
+  loadRewind,
+  looksLikeDraft,
+  looksLikeRewind,
+  percent,
+  place,
+  signed,
+  validUsername,
+  type RewindFetch,
+} from "../src/rewind/load";
+
+afterEach(cleanup);
+
+const SERVER = "https://otc.example";
+const DRAFT = "1250000000000000001";
+
+function totals(lineups: string, gain: number): RewindTotalsOut {
+  return {
+    lineups,
+    weeks: 17,
+    realPoints: 1500,
+    advisedPoints: 1500 + gain,
+    gain,
+    gainPerWeek: gain / 17,
+    realPlace: 6,
+    advisedPlace: 3,
+    realWinRate: 0.48,
+    advisedWinRate: 0.55,
+    realPlayoffs: 0.4,
+    advisedPlayoffs: 0.61,
+    realTitle: 0.06,
+    advisedTitle: 0.12,
+  };
+}
+
+const player = (id: string, points: number, value: number | null) => ({
+  playerId: id,
+  name: `Player ${id}`,
+  position: "RB" as const,
+  nflTeam: "KC",
+  seasonPoints: points,
+  adviceValue: value,
+});
+
+const REWIND: DraftRewindOut = {
+  season: "2025",
+  week: "2025-W35",
+  teams: 12,
+  rounds: 2,
+  seat: 4,
+  strategy: "advice",
+  oddsNote: null,
+  scoring: "weekly",
+  substitutions: 1,
+  gone: 0,
+  fellBack: 0,
+  totals: {
+    wire: totals("wire", 51),
+    projected: totals("projected", 40),
+    best: totals("best", -17),
+  },
+  picks: [
+    {
+      pickNo: 4,
+      round: 1,
+      real: player("a", 210, 150),
+      advised: player("a", 210, 150),
+      agreed: true,
+      valueGap: 0,
+    },
+    {
+      pickNo: 21,
+      round: 2,
+      real: player("b", 80, 60),
+      advised: player("c", 160, 72.5),
+      agreed: false,
+      valueGap: 12.5,
+    },
+  ],
+};
+
+const DRAFTS: RewindDraftOut[] = [
+  {
+    draftId: DRAFT,
+    season: "2025",
+    name: "Made-up league",
+    startedAt: 1756252800000,
+    week: "2025-W35",
+    draftType: "snake",
+    mock: false,
+    teams: 12,
+    rounds: 15,
+    problem: null,
+  },
+  {
+    draftId: "99",
+    season: "2025",
+    name: null,
+    startedAt: 1754438400000,
+    week: "2025-W32",
+    draftType: "snake",
+    mock: true,
+    teams: 10,
+    rounds: 15,
+    problem: "Held before the projections we have (late August).",
+  },
+];
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answering(
+  routes: Record<string, { status: number; body: unknown }>,
+  seen: string[] = [],
+): RewindFetch {
+  return (url, init) => {
+    seen.push(`${url} ${init.headers.Authorization ?? ""}`);
+    const path = url.replace(SERVER, "").split("?")[0] ?? "";
+    const hit = routes[path] ?? { status: 404, body: { detail: "nope" } };
+    return Promise.resolve({ status: hit.status, json: () => Promise.resolve(hit.body) });
+  };
+}
+
+describe("the rewind's numbers in words", () => {
+  it("signs, places and dates", () => {
+    expect(signed(3.04)).toBe("+3.0");
+    expect(signed(-2.96)).toBe("−3.0");
+    expect(signed(0.01)).toBe("0.0");
+    expect(place(1)).toBe("1st");
+    expect(place(2)).toBe("2nd");
+    expect(place(3)).toBe("3rd");
+    expect(place(11)).toBe("11th");
+    expect(place(22)).toBe("22nd");
+    expect(place(3.5)).toBe("3.5th");
+    expect(percent(null)).toBe("–");
+    expect(percent(0.615)).toBe("62%");
+    expect(heldOn(1756252800000)).toBe("27 Aug 2025");
+    expect(heldOn(null)).toBe("date unknown");
+  });
+
+  it("checks usernames and the server's shapes", () => {
+    expect(validUsername(" caleb_1 ")).toBe(true);
+    expect(validUsername("no spaces")).toBe(false);
+    expect(looksLikeDraft(DRAFTS[0])).toBe(true);
+    expect(looksLikeDraft({ draftId: "x1", season: "2025", problem: null })).toBe(false);
+    expect(looksLikeRewind(REWIND)).toBe(true);
+    expect(looksLikeRewind({ picks: [] })).toBe(false);
+  });
+});
+
+describe("loading", () => {
+  it("sends the key and reads the drafts", async () => {
+    const seen: string[] = [];
+    const fetch = answering(
+      { "/api/v1/rewind/sleeper/drafts": { status: 200, body: DRAFTS } },
+      seen,
+    );
+    const loaded = await loadDrafts(fetch, SERVER, "key-1", "caleb");
+    expect(loaded).toEqual({ kind: "ok", drafts: DRAFTS });
+    expect(seen).toEqual([`${SERVER}/api/v1/rewind/sleeper/drafts?user=caleb Bearer key-1`]);
+  });
+
+  it("passes the server's own words on a refusal", async () => {
+    const fetch = answering({
+      [`/api/v1/rewind/sleeper/${DRAFT}`]: {
+        status: 422,
+        body: { detail: "Rewinds cover 2025 and 2026 drafts only." },
+      },
+    });
+    expect(await loadRewind(fetch, SERVER, "", DRAFT, "caleb")).toEqual({
+      kind: "problem",
+      message: "Rewinds cover 2025 and 2026 drafts only.",
+    });
+  });
+
+  it("asks for a key, says when it is slow, and refuses odd ids", async () => {
+    const path = `/api/v1/rewind/sleeper/${DRAFT}`;
+    const key = answering({ [path]: { status: 401, body: {} } });
+    expect(await loadRewind(key, SERVER, "bad", DRAFT, "c")).toEqual({
+      kind: "needs-key",
+      wrongKey: true,
+    });
+    const slow = answering({ [path]: { status: 504, body: {} } });
+    const loaded = await loadRewind(slow, SERVER, "", DRAFT, "c");
+    expect(loaded.kind === "problem" && loaded.message).toContain("took too long");
+    expect((await loadRewind(slow, SERVER, "", "../x", "c")).kind).toBe("problem");
+    const odd = answering({ [path]: { status: 200, body: { nope: 1 } } });
+    expect((await loadRewind(odd, SERVER, "", DRAFT, "c")).kind).toBe("problem");
+    const broken: RewindFetch = () => Promise.reject(new Error("offline"));
+    const down = await loadDrafts(broken, SERVER, "", "c");
+    expect(down.kind === "problem" && down.message).toContain("Couldn't reach");
+  });
+});
+
+describe("the rewind view", () => {
+  it("leads with the fair scoring and switches between the three", () => {
+    render(<RewindView rewind={REWIND} title="Made-up league" />);
+    expect(screen.getByText("+3.0")).toBeTruthy();
+    expect(screen.getByText(/points a week following the advice/).textContent).toContain(
+      "+51 over 17 weeks",
+    );
+    const best = screen.getByRole("button", { name: "Best ball (hindsight)" });
+    expect(best.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(best);
+    expect(best.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("−1.0")).toBeTruthy();
+    expect(screen.getByRole("table").textContent).toContain("Playoffs40%61%");
+  });
+
+  it("lists each pick, the advice's choice and its draft-day edge", () => {
+    render(<RewindView rewind={REWIND} title="Made-up league" />);
+    expect(screen.getByText("Same pick")).toBeTruthy();
+    expect(screen.getByText("Draft-day edge +12.5")).toBeTruthy();
+    expect(screen.getByText("Player c")).toBeTruthy();
+    expect(screen.getByText("The advice agreed with 1 of your 2 picks.")).toBeTruthy();
+    expect(screen.getByText(/same odds of who lasts/)).toBeTruthy();
+  });
+
+  it("says when it ran without odds and when the real pick was off its list", () => {
+    const noOdds: DraftRewindOut = {
+      ...REWIND,
+      strategy: "advice-no-odds",
+      oddsNote: "no pick model held out this season on the server",
+      substitutions: 0,
+      totals: { best: totals("best", 0) },
+      picks: [{ ...REWIND.picks[1]!, valueGap: null }],
+    };
+    render(<RewindView rewind={noOdds} title="Mock draft" />);
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByText(/without odds .*no pick model held out/)).toBeTruthy();
+    expect(screen.getByText("Your pick wasn't on its list")).toBeTruthy();
+  });
+});
+
+describe("the page", () => {
+  it("finds the drafts, greys out the ones it can't rewind, and rewinds one", async () => {
+    const store = new Store();
+    const fetch = answering({
+      "/api/v1/rewind/sleeper/drafts": { status: 200, body: DRAFTS },
+      [`/api/v1/rewind/sleeper/${DRAFT}`]: { status: 200, body: REWIND },
+    });
+    render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
+    fireEvent.input(screen.getByLabelText("Sleeper username"), { target: { value: "caleb" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my drafts" }));
+    await screen.findByText("Made-up league");
+    const mock = screen.getByRole("button", { name: /Mock draft/ });
+    expect((mock as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Held before the projections we have (late August).")).toBeTruthy();
+    expect(store.getItem("ontheclock.rewind.user.v1")).toBe("caleb");
+    fireEvent.click(screen.getByRole("button", { name: /Made-up league/ }));
+    await screen.findByText("Pick by pick");
+    fireEvent.click(screen.getByRole("button", { name: "← All my drafts" }));
+    await waitFor(() => expect(screen.getByText("Your drafts")).toBeTruthy());
+  });
+
+  it("asks for the key when the server wants one and keeps it", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.rewind.user.v1", "caleb");
+    const fetch = answering({ "/api/v1/rewind/sleeper/drafts": { status: 401, body: {} } });
+    render(<RewindApp serverUrl={SERVER} storage={store} fetch={fetch} />);
+    await screen.findByText(/open to invited users/);
+    fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "k-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show my drafts" }));
+    await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain("k-123"));
+  });
+
+  it("refuses a username Sleeper can't have", () => {
+    render(<RewindApp serverUrl={SERVER} storage={new Store()} fetch={answering({})} />);
+    fireEvent.input(screen.getByLabelText("Sleeper username"), { target: { value: "a b" } });
+    fireEvent.click(screen.getByRole("button", { name: "Find my drafts" }));
+    expect(screen.getByRole("alert").textContent).toBe("Enter your Sleeper username.");
+  });
+});

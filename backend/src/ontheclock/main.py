@@ -31,6 +31,7 @@ from ontheclock.api import (
     channel,
     espn,
     imports,
+    rewind,
     sleeper,
     stats,
     transactions,
@@ -55,6 +56,7 @@ from ontheclock.inseason.store import CaptureStore
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.rewind.service import RewindService
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -216,7 +218,7 @@ def create_app(
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()
-                await _close_advice(advice, reports)
+                await _close_advice(app, advice, reports)
                 await predictions.close()
                 espn_feeds.close()
                 await espn_hub.close()
@@ -259,6 +261,7 @@ def create_app(
         sleeper.router,
         waivers.router,
         transactions.router,
+        rewind.router,
         channel.router,
         espn.router,
         imports.router,
@@ -335,6 +338,8 @@ def _add_account_data(app: FastAPI) -> None:
         forget=drafts_forget,
     )
 
+    _add_rewind_holder(app, holders)
+
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
         return getattr(app.state, "imports", None)
@@ -366,6 +371,28 @@ def _add_account_data(app: FastAPI) -> None:
         forget=imports_forget,
     )
     app.state.account_data = holders
+
+
+def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Draft rewinds asked for (:mod:`ontheclock.rewind`), kept in memory."""
+
+    def rewinds() -> RewindService | None:
+        return getattr(app.state, "rewind", None)
+
+    def rewind_count(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.count(caller_key(account_id))
+
+    def rewind_forget(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.forget(caller_key(account_id))
+
+    holders.register(
+        "draft-rewinds",
+        "Past drafts you rewound against the advice (server memory only)",
+        count=rewind_count,
+        forget=rewind_forget,
+    )
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:
@@ -557,6 +584,10 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         app.include_router(admin.router)
     if _uploads_on(settings):
         app.include_router(admin_models.router)
+    if settings.rewind_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(rewind.admin_router)
     if settings.captures_dir is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -783,9 +814,11 @@ def _advice_parts(
     return advice, reports
 
 
-async def _close_advice(advice: AdviceService, reports: ReportService) -> None:
+async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    """The advice, the draft reports and the draft rewinds' worker process."""
     await reports.close()
     await advice.close()
+    rewind.close_service(app)
 
 
 def _channel_limits(settings: Settings) -> ChannelLimits:
