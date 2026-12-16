@@ -6,13 +6,23 @@ import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.trades.analysis import (
+    CONFIDENCE,
     MAX_TRADE_PLAYERS,
     SUM_WEIGHT,
     TradeError,
     TradeResult,
     analyze_trade,
+    confidence,
+    confidence_band,
 )
-from ontheclock.trades.backtest import SideCheck, TradeBacktest, TradeCheck, pearson, winner_rate
+from ontheclock.trades.backtest import (
+    SideCheck,
+    TradeBacktest,
+    TradeCheck,
+    calibration,
+    pearson,
+    winner_rate,
+)
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
@@ -233,3 +243,88 @@ def test_the_draws_are_the_same_every_time() -> None:
     first = Lineups(PlayerPoints(league)).points({"q1", "r1", "star", "w1"})
     again = Lineups(PlayerPoints(league)).points({"star", "w1", "q1", "r1"})
     assert first == again
+
+
+@pytest.mark.parametrize(
+    ("gap", "rate", "band"),
+    [
+        (0.0, 0.50, (0.0, 10.0)),
+        (9.99, 0.50, (0.0, 10.0)),
+        (10.0, 0.56, (10.0, 25.0)),
+        (-30.0, 0.61, (25.0, 50.0)),
+        (99.9, 0.65, (50.0, 100.0)),
+        (100.0, 0.75, (100.0, None)),
+        (500.0, 0.75, (100.0, None)),
+    ],
+)
+def test_confidence_bands(gap: float, rate: float, band: tuple[float, float | None]) -> None:
+    assert confidence(gap) == rate
+    assert confidence_band(gap) == band
+
+
+def test_the_confidence_rates_rise_with_the_gap() -> None:
+    floors = [f for f, _ in CONFIDENCE]
+    rates = [r for _, r in CONFIDENCE]
+    assert floors == sorted(floors)
+    assert floors[0] == 0.0
+    assert rates == sorted(rates)
+
+
+def test_a_result_names_the_favoured_side_and_its_confidence() -> None:
+    result = _trade(make_league(), ["star"], ["spare"])
+    a, b = result.sides
+    assert result.favoured is b
+    assert result.gap == pytest.approx(b.value - a.value)
+    assert result.confidence == confidence(result.gap)
+
+
+def test_the_backtest_checks_each_confidence_band() -> None:
+    def trade(blend_gap: float, real_gap: float) -> TradeCheck:
+        return TradeCheck((_check(blend_gap, real_gap), _check(0.0, 0.0)))
+
+    trades = [trade(3, 10), trade(3, -10), trade(30, 10), trade(30, 20), trade(30, -9),
+              trade(150, 50), trade(150, 2)]  # fmt: skip
+    bands = {floor: (n, rate) for floor, n, rate in calibration(trades)}
+    assert bands[0.0] == (2, 0.5)
+    assert bands[25.0][0] == 3
+    assert bands[25.0][1] == pytest.approx(2 / 3)
+    assert bands[100.0] == (1, 1.0)  # the 2-point real gap is no clear winner
+    assert bands[10.0] == (0, 0.0)
+    assert "blend favoured side right, by gap: 0+: 50% of 2" in TradeBacktest(trades).summary()
+
+
+def _by_week(points: PlayerPoints, *ids: str) -> float:
+    return sum(sum(points.weekly(p)[i] for p in ids) for i in range(points.window()))
+
+
+def test_the_wire_is_the_best_free_agents() -> None:
+    """Ten 15-point free RBs and five 1-point ones: the replacement RB is the ten best."""
+    good = {f"fa{i}": player(f"fa{i}", Position.RB, 15.0) for i in range(10)}
+    poor = {f"fb{i}": player(f"fb{i}", Position.RB, 1.0) for i in range(5)}
+    points = PlayerPoints(make_league(extra=good | poor))
+    lineups = Lineups(points, draws=0)
+    # QB and WR from the roster; RB and FLEX from the wire at the 15-point level.
+    expected = _by_week(points, "q1", "w1") + 2 * _by_week(points, "fa0")
+    assert lineups.points({"q1", "w1"}) == pytest.approx(expected)
+
+
+def test_no_draws_is_the_plain_expected_points_lineup() -> None:
+    points = PlayerPoints(make_league())
+    lineups = Lineups(points, draws=0)
+    roster = {"q1", "r1", "w1", "r5", "w5"}
+    # QB q1, RB r1, WR w1, FLEX r5 (6 a game beats w5's 5 and the wire's 4).
+    assert lineups.points(roster) == pytest.approx(_by_week(points, "q1", "r1", "w1", "r5"))
+
+
+def test_a_player_worth_nothing_or_less_is_never_drawn_up() -> None:
+    out = LivePlayer("out", "OUT", Position.RB, "KC", "Out", 0.0, 25.0)
+    minus = LivePlayer("minus", "MINUS", Position.DEF, "KC", None, -2.0, -2.0)
+    lineups = Lineups(PlayerPoints(make_league(extra={"out": out, "minus": minus})))
+    assert [lineups._worth("out", 0, d) for d in range(lineups.draws)] == [0.0] * 16
+    assert [lineups._worth("minus", 0, d) for d in range(lineups.draws)] == [-2.0] * 16
+
+
+def test_a_player_projected_above_his_rate_counts_his_projection_every_draw() -> None:
+    hot = LivePlayer("hot", "HOT", Position.WR, "KC", None, 20.0, 12.0)  # week 20, rate 12
+    lineups = Lineups(PlayerPoints(make_league(extra={"hot": hot})))
+    assert [lineups._worth("hot", 0, d) for d in range(lineups.draws)] == [20.0] * 16

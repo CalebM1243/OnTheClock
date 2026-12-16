@@ -119,6 +119,12 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
         mine["lineupAfter"] - mine["lineupBefore"], abs=0.11
     )
     assert not {"oddsBefore", "oddsAfter"} & mine.keys()  # odds stay off
+    sure = body["confidence"]
+    assert sure["favoured"] == mine["teamId"]
+    assert sure["gap"] == pytest.approx(mine["value"] - theirs["value"], abs=0.11)
+    assert sure["bandLow"] <= sure["gap"]
+    assert sure["bandHigh"] is None or sure["gap"] < sure["bandHigh"]
+    assert 0.5 <= sure["rate"] <= 0.75
     assert body["weeksCounted"] == 6
 
 

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
-from ontheclock.trades.analysis import SUM_WEIGHT
+from ontheclock.trades.analysis import CONFIDENCE, SUM_WEIGHT, confidence_band
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
@@ -86,7 +86,29 @@ class TradeBacktest:
                 f"{name:6s} correlation with real {pearson(guess, real):+.3f}, "
                 f"winner right {winner_rate(self.trades, name):.1%}"
             )
+        bands = ", ".join(
+            f"{floor:g}+: {rate:.0%} of {n}" for floor, n, rate in calibration(self.trades)
+        )
+        lines.append(f"blend favoured side right, by gap: {bands}")
         return "\n".join(lines)
+
+
+def calibration(trades: Sequence[TradeCheck]) -> list[tuple[float, int, float]]:
+    """For each :data:`~ontheclock.trades.analysis.CONFIDENCE` band of the gap between
+    the two sides' blends: its floor, the trades with a clear real winner in it, and the
+    share whose real winner the blend favoured (the page's confidence, checked)."""
+    floors = [floor for floor, _rate in CONFIDENCE]
+    right = dict.fromkeys(floors, 0)
+    total = dict.fromkeys(floors, 0)
+    for trade in trades:
+        a, b = trade.sides
+        gap = a.real - b.real
+        if abs(gap) < CLEAR_WINNER:
+            continue
+        floor = confidence_band(a.blend - b.blend)[0]
+        total[floor] += 1
+        right[floor] += (a.blend - b.blend) * gap > 0
+    return [(f, total[f], right[f] / total[f] if total[f] else 0.0) for f in floors]
 
 
 def pearson(xs: Sequence[float], ys: Sequence[float]) -> float:

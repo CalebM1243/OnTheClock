@@ -101,8 +101,10 @@ league; this code reproduces those rows exactly:
 Blend minus sum on test: **+1.6 points [+1.0, +2.2]**. With the older "simple" estimate
 the blend also beats the sum (60.6% -> 61.8%, +1.2 [+0.5, +1.9]), so the gain does not
 hang on one projection method. Lineup alone vs sum: +0.3 [-0.5, +1.2], no clear gain.
-Tune weights: 0.1 +0.5, 0.25 +1.0, 0.5 +1.1, 1.0 +0.9 (points over the sum); 0.25 was
-kept from the earlier small check. One gap: these use projections rebuilt from past
+Tune weights, winner rate over the sum (correlation): 0.1 +0.5 (0.354), 0.25 +1.0
+(0.356), 0.5 +1.1 (0.347), 1.0 +0.9 (0.329). **0.25 was picked as the tune part's
+correlation maximum** (it was also the earlier small check's pick); by winner rate 0.5
+is 0.07 points higher on tune, within noise. Test was not used to choose. One gap: these use projections rebuilt from past
 games, while the live page uses Sleeper's weekly projections and injury tags.
 
 First check, 2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
@@ -136,6 +138,23 @@ What was tried on that small check (tune, then test once):
   tune +0.53 / 74.1%, test +0.17 / 59.7%. The tune gain did not hold.
 * **Injuries.** Missed-game draws (in the saved lineup code) took test from +0.15 / 52% to
   the numbers above; still short of the plain sum.
+
+**How sure to be (confidence bands).** Under the two sides' numbers the page says how
+often real trades this lopsided went the favoured side's way, by the gap between the two
+values (`analysis.CONFIDENCE`, rates fitted on the tune part, checked on test; the
+backtest command prints the same check):
+
+| Gap between the sides | Tune (sets the shown rate) | Test (held out) |
+|---|---|---|
+| under 10 | 50% (1,284) | 52% (1,916) |
+| 10 to 25 | 56% (1,747) | 56% (2,568) |
+| 25 to 50 | 61% (2,129) | 61% (3,109) |
+| 50 to 100 | 65% (2,296) | 67% (3,297) |
+| 100 or more | 75% (1,658) | 76% (2,513) |
+
+The held-out rates are within 2.5 points of the shown ones, so the shown confidence is
+itself measured. A range on the points number was not used: the real gap's spread
+around the forecast is about +/-115 points (10th to 90th percentile), too wide to help.
 
 **Verdict: the blend names the real winner more often than either part alone, so it is
 the page's number** (63% on held-out trades). All three are weak forecasts: real results

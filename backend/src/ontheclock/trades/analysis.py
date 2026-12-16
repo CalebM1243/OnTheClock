@@ -20,6 +20,17 @@ SUM_WEIGHT = 0.25
 """Weight of the players' points added up in a side's value, next to its lineup change.
 Picked on the tune part of the 2025 trade check; held-out test (13,403 trades): 63.2%
 winners named, against 61.7% for the sum alone and 62.0% for the lineup alone."""
+CONFIDENCE: tuple[tuple[float, float], ...] = (
+    (0.0, 0.50),
+    (10.0, 0.56),
+    (25.0, 0.61),
+    (50.0, 0.65),
+    (100.0, 0.75),
+)
+"""How often the side ahead on ``value`` really came out ahead, by how far ahead it is
+(the gap between the two sides' values, from each lower bound up). Measured on the tune
+part of the 2025 trade check; held-out test part: 52%, 56%, 61%, 67%, 76%
+(docs/TRADES.md)."""
 
 
 class TradeError(ValueError):
@@ -61,6 +72,40 @@ class TradeResult:
     week: int
     weeks_counted: int
     sides: tuple[SideResult, SideResult]
+
+    @property
+    def gap(self) -> float:
+        """How far the side ahead on ``value`` is ahead."""
+        a, b = self.sides
+        return abs(a.value - b.value)
+
+    @property
+    def favoured(self) -> SideResult:
+        a, b = self.sides
+        return a if a.value >= b.value else b
+
+    @property
+    def confidence(self) -> float:
+        """How often trades with this :attr:`gap` went the favoured side's way."""
+        return confidence(self.gap)
+
+
+def confidence(gap: float) -> float:
+    """:data:`CONFIDENCE`'s rate for a gap between the two sides' values."""
+    rate = CONFIDENCE[0][1]
+    for floor, share in CONFIDENCE:
+        if abs(gap) >= floor:
+            rate = share
+    return rate
+
+
+def confidence_band(gap: float) -> tuple[float, float | None]:
+    """The :data:`CONFIDENCE` band a gap falls in: its lower bound and the next one
+    (``None`` for the top band)."""
+    floors = [floor for floor, _share in CONFIDENCE]
+    low = max(f for f in floors if abs(gap) >= f)
+    higher = [f for f in floors if f > low]
+    return low, (min(higher) if higher else None)
 
 
 def analyze_trade(

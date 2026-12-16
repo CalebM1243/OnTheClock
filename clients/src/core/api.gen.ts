@@ -158,6 +158,17 @@ export interface ClockOut {
   readonly slot: number;
 }
 
+/**
+ * How often real trades this lopsided went the way the number says.
+ */
+export interface ConfidenceOut {
+  readonly bandHigh: number | null;
+  readonly bandLow: number;
+  readonly favoured: string;
+  readonly gap: number;
+  readonly rate: number;
+}
+
 export interface DeleteRequest {
   readonly confirm: string;
 }
@@ -1030,6 +1041,7 @@ export interface TeamState {
 }
 
 export interface TradeAnalysisOut {
+  readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
   readonly sumWeight: number;

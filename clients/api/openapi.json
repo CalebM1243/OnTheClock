@@ -888,6 +888,48 @@
     "title": "ClockOut",
     "type": "object"
    },
+   "ConfidenceOut": {
+    "additionalProperties": false,
+    "description": "How often real trades this lopsided went the way the number says.",
+    "properties": {
+     "bandHigh": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bandhigh"
+     },
+     "bandLow": {
+      "title": "Bandlow",
+      "type": "number"
+     },
+     "favoured": {
+      "title": "Favoured",
+      "type": "string"
+     },
+     "gap": {
+      "title": "Gap",
+      "type": "number"
+     },
+     "rate": {
+      "title": "Rate",
+      "type": "number"
+     }
+    },
+    "required": [
+     "favoured",
+     "gap",
+     "bandLow",
+     "bandHigh",
+     "rate"
+    ],
+    "title": "ConfidenceOut",
+    "type": "object"
+   },
    "DeleteRequest": {
     "additionalProperties": false,
     "properties": {
@@ -5182,6 +5224,9 @@
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
+     "confidence": {
+      "$ref": "#/components/schemas/ConfidenceOut"
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -5219,7 +5264,8 @@
      "week",
      "weeksCounted",
      "sides",
-     "projectionsAt"
+     "projectionsAt",
+     "confidence"
     ],
     "title": "TradeAnalysisOut",
     "type": "object"

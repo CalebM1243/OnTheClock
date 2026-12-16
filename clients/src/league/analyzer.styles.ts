@@ -21,4 +21,5 @@ export const ANALYZER_CSS = `
 .ots-card .otl-trade-delta { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .otl-up { color: #5fd38d; }
 .otl-down { color: #ff8a7a; }
+.ots-card .otl-trade-confidence { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: #161c23; color: #eef1f5; font-size: 15px; }
 `;

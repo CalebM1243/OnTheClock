@@ -9,7 +9,13 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { TradeLeagueOut, TradePlayerOut, TradeSideOut, TradeTeamOut } from "../core/api.gen";
+import type {
+  TradeAnalysisOut,
+  TradeLeagueOut,
+  TradePlayerOut,
+  TradeSideOut,
+  TradeTeamOut,
+} from "../core/api.gen";
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -255,6 +261,7 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
       <h2 id="otl-trade-result">What this trade changes</h2>
+      <p class="otl-trade-confidence">{confidenceLine(analysis)}</p>
       <div class="otl-trade-cols">
         {analysis.sides.map((side) => (
           <SideView key={side.teamId} side={side} />
@@ -280,6 +287,21 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
 
 function names(players: readonly TradePlayerOut[]): string {
   return players.length === 0 ? "nothing" : players.map((p) => p.name).join(", ");
+}
+
+/** How sure to be: how often real trades this lopsided went the way the number says. */
+export function confidenceLine(analysis: TradeAnalysisOut): string {
+  const { confidence } = analysis;
+  const percent = `${Math.round(confidence.rate * 100)}%`;
+  if (confidence.bandLow === 0) {
+    return `Close to even. Real trades this close went the way the number said only ${percent} of the time: a coin flip.`;
+  }
+  const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
+  const band =
+    confidence.bandHigh === null
+      ? `${confidence.bandLow} points or more`
+      : `${confidence.bandLow} to ${confidence.bandHigh} points`;
+  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number. In real trades with a gap of ${band}, the side ahead came out ahead ${percent} of the time.`;
 }
 
 /** "a quarter" for 0.25, else "0.4 x". */
