@@ -1775,7 +1775,8 @@ comes (issue #307): an injury, a depth chart change, a holdout, a suspension, a 
   and per month ($20), UTC. A
   check whose cost is unknown (timeout, failure without usage, shutdown) is charged its
   whole reservation; one over its limits stops all checks. The day's, the month's and
-  each account's day spend (under a hash of the caller's key) is written to `spend.json`
+  each account's day spend (under an HMAC of the caller's key, keyed by the random
+  `spend.json.salt` beside it) is written to `spend.json`
   counting checks still out as spent, so a restart or a crash can't reset it; a spend
   file that can't be read or written stops the checks. Every check is logged to
   `findings.jsonl` (outcome, cost, finding). See docs/SECURITY.md, "Live news checks

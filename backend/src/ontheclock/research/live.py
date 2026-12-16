@@ -32,11 +32,14 @@ checks.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
@@ -366,8 +369,10 @@ class LiveBudget:
     day spend across restarts; without one (tests) they last as long as the process.
     Not safe across threads: one event loop uses it.
 
-    Accounts are kept in the file by a hash of who they are (:func:`account_tag`), so
-    the file holds no account ids or client addresses."""
+    Accounts are kept in the file under a keyed hash of who they are
+    (:meth:`account_tag`), so the file holds no account ids or client addresses. The key
+    is random, made once and kept in its own file next to it (``spend.json.salt``): the
+    spend file alone can't be reversed to an address by trying them all."""
 
     settings: LiveSettings
     spend_file: Path | None = None
@@ -377,9 +382,11 @@ class LiveBudget:
     _month: _Period = field(init=False)
     _accounts: dict[str, Ledger] = field(init=False)
     """Today's spend by account tag (reset with the day)."""
+    _salt: bytes = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        # Reads the file: one that can't be read stops it here.
+        # Reads the files: one that can't be read stops it here.
+        self._salt = self._read_salt()
         saved = self._read()
         day_key, month_key = self._keys()
         self._day = _Period(day_key, Ledger(self.settings.day_cap, _saved(saved, day_key)))
@@ -405,7 +412,7 @@ class LiveBudget:
         spend = self._draft(draft)
         if spend.checks >= self.settings.max_checks:
             raise BudgetExceededError(f"this draft has had its {self.settings.max_checks} checks")
-        tag = account_tag(who)
+        tag = self.account_tag(who)
         account = self._accounts.get(tag)
         if account is None:
             account = self._accounts[tag] = Ledger(self.settings.account_day_cap)
@@ -435,8 +442,13 @@ class LiveBudget:
     def spent_by(self, who: str) -> Decimal:
         """What ``who`` has spent today, counting checks still out."""
         self._roll()
-        account = self._accounts.get(account_tag(who))
+        account = self._accounts.get(self.account_tag(who))
         return ZERO if account is None else account.spent + account.reserved
+
+    def account_tag(self, who: str) -> str:
+        """The name an account's day spend is kept under: an HMAC of ``who`` with the
+        budget's random key (16 hex digits: a clash only shares a cap)."""
+        return hmac.new(self._salt, who.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     @property
     def spent_today(self) -> Decimal:
@@ -474,6 +486,27 @@ class LiveBudget:
         if self._month.key != month_key:
             self._month = _Period(month_key, Ledger(self.settings.month_cap))
         return self._day, self._month
+
+    def _read_salt(self) -> bytes:
+        if self.spend_file is None:
+            return secrets.token_bytes(SALT_BYTES)
+        path = self.spend_file.with_name(self.spend_file.name + ".salt")
+        try:
+            try:
+                salt = path.read_bytes()
+            except FileNotFoundError:
+                salt = secrets.token_bytes(SALT_BYTES)
+                # Made once; another process making it first wins (read it back).
+                with contextlib.suppress(FileExistsError):
+                    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(handle, "wb") as out:
+                        out.write(salt)
+                salt = path.read_bytes()
+        except OSError as exc:
+            raise SpendFileError(f"the spend key file can't be used ({exc.strerror})") from None
+        if len(salt) != SALT_BYTES:
+            raise SpendFileError("the spend key file is not what it should be")
+        return salt
 
     def _read(self) -> dict[str, Decimal]:
         if self.spend_file is None:
@@ -527,12 +560,7 @@ def _saved(saved: dict[str, Decimal], key: str) -> Decimal:
 
 
 _ACCOUNT_SEP = "/"
-
-
-def account_tag(who: str) -> str:
-    """The name an account's day spend is kept under: a hash, so the spend file holds
-    no account ids or client addresses (16 hex digits: a clash only shares a cap)."""
-    return hashlib.sha256(who.encode("utf-8")).hexdigest()[:16]
+SALT_BYTES = 32
 
 
 _NAME = re.compile(r"[^A-Za-z0-9 .'-]")
@@ -556,7 +584,6 @@ __all__ = [
     "NewsFlag",
     "NewsTarget",
     "SpendFileError",
-    "account_tag",
     "estimate_live",
     "label_for",
     "news_prompt",

@@ -5,6 +5,7 @@ come from a stand-in, and prices are the list's own."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -30,7 +31,6 @@ from ontheclock.research.live import (
     LiveSettings,
     NewsTarget,
     SpendFileError,
-    account_tag,
     estimate_live,
     label_for,
     news_prompt,
@@ -309,8 +309,9 @@ def test_a_spend_file_that_is_not_right_stops_everything(tmp_path: Path, content
 
 
 def test_a_spend_that_cannot_be_written_reserves_nothing(tmp_path: Path) -> None:
-    spend = tmp_path / "gone" / "spend.json"  # its folder does not exist
+    spend = tmp_path / "spend.json"
     budget = LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
+    spend.mkdir()  # a folder where the file goes: it can't be replaced
     with pytest.raises(SpendFileError):
         budget.reserve("d1", MOST, "news", who="u1")
     assert budget.spent_today == 0
@@ -356,9 +357,14 @@ def test_an_accounts_day_survives_a_restart_and_ends_with_the_day(tmp_path: Path
     budget.settle(budget.reserve("d2", MOST, "news", who="account:42"), Decimal("0.01"))
     saved = json.loads(spend.read_text(encoding="utf-8"))
     # Kept under a hash: the file names no account.
-    assert set(saved) == {"2027-08-20", "2027-08", "2027-08-20/" + account_tag("account:42")}
+    tag = budget.account_tag("account:42")
+    assert set(saved) == {"2027-08-20", "2027-08", "2027-08-20/" + tag}
     assert "account" not in json.dumps(saved)
+    # Keyed with a random secret kept beside it: not the plain hash of the key.
+    assert tag != hashlib.sha256(b"account:42").hexdigest()[:16]
+    assert (tmp_path / "spend.json.salt").stat().st_size == 32
     again = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    assert again.account_tag("account:42") == tag  # the same key after a restart
     assert again.spent_by("account:42") == MOST + Decimal("0.01")
     assert again.spent_by("account:7") == 0
     clock.now += timedelta(days=1)
@@ -366,6 +372,31 @@ def test_an_accounts_day_survives_a_restart_and_ends_with_the_day(tmp_path: Path
     again.settle(again.reserve("d3", MOST, "news", who="account:42"), None)
     after = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
     assert after.spent_by("account:42") == MOST  # yesterday's spend is not read back
+
+
+def test_an_accounts_spend_counts_checks_still_out() -> None:
+    budget = LiveBudget(SETTINGS, clock=Clock())
+    first = budget.reserve("d1", MOST, "news", who="account:1")
+    second = budget.reserve("d1", MOST, "news", who="account:1")
+    assert budget.spent_by("account:1") == 2 * MOST  # both out, both counted
+    budget.settle(first, Decimal("0.01"))
+    assert budget.spent_by("account:1") == MOST + Decimal("0.01")
+    budget.settle(second, None)  # unknown cost: its whole reservation
+    assert budget.spent_by("account:1") == Decimal("0.01") + MOST
+
+
+def test_a_spend_folder_that_is_gone_stops_everything(tmp_path: Path) -> None:
+    with pytest.raises(SpendFileError, match="key"):
+        LiveBudget(SETTINGS, spend_file=tmp_path / "gone" / "spend.json", clock=Clock())
+
+
+@pytest.mark.parametrize("content", [b"", b"short", bytes(33)])
+def test_a_spend_key_file_that_is_not_right_stops_everything(
+    tmp_path: Path, content: bytes
+) -> None:
+    (tmp_path / "spend.json.salt").write_bytes(content)
+    with pytest.raises(SpendFileError, match="key"):
+        LiveBudget(SETTINGS, spend_file=tmp_path / "spend.json", clock=Clock())
 
 
 def test_a_check_out_over_midnight_settles_on_its_own_day() -> None:
@@ -835,7 +866,7 @@ def test_a_new_month_starts_its_own_spend(tmp_path: Path) -> None:
     assert saved == {
         "2027-09-01": "0.01",
         "2027-09": "0.01",
-        "2027-09-01/" + account_tag("u1"): "0.01",
+        "2027-09-01/" + budget.account_tag("u1"): "0.01",
     }
     again = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
     assert again.spent_this_month == Decimal("0.01")

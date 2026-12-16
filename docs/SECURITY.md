@@ -181,7 +181,10 @@ API money.
   the caller's key on the channel (`account:<id>`, or the client address for the
   operator's shared token). Opening new mock drafts doesn't help: one account stops at
   $0.50 a day (about two drafts' checks), so it can use at most a quarter of the day's
-  $2. The spend file keeps accounts under a hash of that key, not the id or address.
+  $2. The spend file keeps accounts under an HMAC of that key, not the id or address.
+  Its key is random, made once and kept beside it in `spend.json.salt` (mode 600), so
+  the spend file alone can't be turned back into addresses by trying them all; someone
+  who can read both files can.
 * **What's left.** Five or more busy accounts on one day can still use the whole $2
   between them, so later ones get no checks that day. Money stays within the owner's
   caps either way. Raise `ONTHECLOCK_LIVE_NEWS_DAY_CAP` (or lower
