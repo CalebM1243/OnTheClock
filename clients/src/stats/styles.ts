@@ -36,7 +36,7 @@ summary { cursor: pointer; color: #cfd6df; padding: 2px 0; }
 table { border-collapse: collapse; width: 100%; margin-top: 8px; font-variant-numeric: tabular-nums; display: block; overflow-x: auto; }
 th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid #2a323d; white-space: nowrap; }
 th { color: #a7b1bf; font-weight: 600; }
-.ots-source { display: inline-block; padding: 2px 0; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.ots-source { display: inline-block; padding: 3px 0; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 @media (pointer: coarse) { summary { padding: 12px 0; } .ots-source { padding: 12px 0; } }
 .ots-two { display: grid; grid-template-columns: 1fr; gap: 18px; }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }

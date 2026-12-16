@@ -174,16 +174,19 @@ function whatif(extremes, rnd) {
 /** The graded moves card with every view's data on it. */
 export function transactionsCard(extremes = false) {
     const rnd = random(7);
-    const card = structuredClone(TRADES_CARD);
+    const card = globalThis.structuredClone(TRADES_CARD);
     if (extremes) {
         card.teamNames = Object.fromEntries(LONG_NAMES.map((n, i) => [String(i + 1), n]));
         card.teams = card.teams.map((t, i) => {
-            const total = i === 0 ? 1234.5 : i === 1 ? -987.6 : i === 2 ? 0.1 : i === 3 ? 0 : t.total;
+            const total =
+                i === 0 ? 1234.5 : i === 1 ? -987.6 : i === 2 ? 0.1 : i === 3 ? 0 : t.total;
             return { ...t, total, trades: total, waivers: 0 };
         });
         for (const move of card.moves)
             for (const side of move.sides) {
-                side.trail = side.trail.map((x, i) => (side.team === 1 ? x * 40 : side.team === 2 ? -i * 70 : x));
+                side.trail = side.trail.map((x, i) =>
+                    side.team === 1 ? x * 40 : side.team === 2 ? -i * 70 : x,
+                );
                 side.gain = side.trail[side.trail.length - 1];
             }
     }
@@ -205,7 +208,12 @@ export function draftReport(extremes = false) {
             const slot = round % 2 ? k + 1 : TEAMS - k;
             const pickNo = (round - 1) * TEAMS + k + 1;
             const expected = tenth(Math.max(5, 260 * Math.exp(-pickNo / 45)));
-            const swing = extremes && pickNo === 1 ? 900 : extremes && pickNo === 2 ? -expected : tenth((rnd() - 0.45) * expected * 1.6);
+            const swing =
+                extremes && pickNo === 1
+                    ? 900
+                    : extremes && pickNo === 2
+                      ? -expected
+                      : tenth((rnd() - 0.45) * expected * 1.6);
             const value = tenth(Math.max(0, expected + swing));
             const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
             picks.push({
@@ -237,7 +245,11 @@ export function draftReport(extremes = false) {
         };
     })
         .sort((a, b) => b.over - a.over)
-        .map((t, i) => ({ ...t, rank: i + 1, grade: ["A+", "A", "A-", "B+", "B", "B", "B-", "C+", "C", "C-", "D", "F"][i] }));
+        .map((t, i) => ({
+            ...t,
+            rank: i + 1,
+            grade: ["A+", "A", "A-", "B+", "B", "B", "B-", "C+", "C", "C-", "D", "F"][i],
+        }));
     const byOver = [...picks].sort((a, b) => b.over - a.over);
     return {
         kind: "snake",
@@ -269,7 +281,14 @@ export function powerRankings(extremes = false) {
         readAt: "2026-12-16T01:00:00Z",
         teams: order.map((i, r) => {
             const history = Array.from({ length: WEEKS }, (_, w) =>
-                extremes && i === 0 ? (w % 2 ? 1 : TEAMS) : Math.max(1, Math.min(TEAMS, r + 1 + Math.round((rnd() - 0.5) * 6 * (1 - w / WEEKS)))),
+                extremes && i === 0
+                    ? w % 2
+                        ? 1
+                        : TEAMS
+                    : Math.max(
+                          1,
+                          Math.min(TEAMS, r + 1 + Math.round((rnd() - 0.5) * 6 * (1 - w / WEEKS))),
+                      ),
             );
             history[WEEKS - 1] = r + 1;
             const previous = history[WEEKS - 2];
@@ -284,7 +303,12 @@ export function powerRankings(extremes = false) {
                 allPlayGames: (TEAMS - 1) * WEEKS,
                 averagePoints: extremes && r === 0 ? 1234.5 : tenth(130 - r * 3 + rnd() * 4),
                 recentPoints: extremes && r === TEAMS - 1 ? 0 : tenth(128 - r * 2.5 + rnd() * 10),
-                streak: extremes && r === 0 ? 14 : extremes && r === TEAMS - 1 ? -14 : Math.round((rnd() - 0.5) * 6),
+                streak:
+                    extremes && r === 0
+                        ? 14
+                        : extremes && r === TEAMS - 1
+                          ? -14
+                          : Math.round((rnd() - 0.5) * 6),
                 history,
                 blurb:
                     extremes && r < 2
@@ -315,7 +339,9 @@ export function waiverAdvice() {
         refreshSeconds: 900,
         projectionsAt: "2026-12-15T16:00:00Z",
         starters: ["1", "2", "3", "4", "5"],
-        roster: Array.from({ length: 15 }, (_, i) => player(i, i === 6 ? { injury: "Out", team: null } : {})),
+        roster: Array.from({ length: 15 }, (_, i) =>
+            player(i, i === 6 ? { injury: "Out", team: null } : {}),
+        ),
         moves: [0, 1, 2].map((i) => ({
             add: player(i + 20),
             drop: player(i + 10),

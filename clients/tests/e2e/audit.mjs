@@ -91,9 +91,16 @@ export function chartProblems(page, scope) {
             const frame = svg.getBoundingClientRect();
             if (frame.width === 0 || frame.height === 0) continue;
             const chart = svg.getAttribute("aria-label")?.slice(0, 40) ?? svg.id ?? "a chart";
+            // A label's words, without the <title> tooltip some carry inside them.
+            const words = (text) =>
+                [...text.childNodes]
+                    .filter((node) => node.nodeName.toLowerCase() !== "title")
+                    .map((node) => node.textContent ?? "")
+                    .join("")
+                    .trim();
             const labels = [...svg.querySelectorAll("text")]
-                .filter((text) => (text.textContent ?? "").trim() !== "")
-                .map((text) => ({ text: text.textContent.trim(), box: text.getBoundingClientRect() }))
+                .filter((text) => words(text) !== "")
+                .map((text) => ({ text: words(text), box: text.getBoundingClientRect() }))
                 .filter(({ box }) => box.width > 0);
             for (const { text, box } of labels) {
                 const out = Math.max(
@@ -127,7 +134,11 @@ export function chartProblems(page, scope) {
 export function targetProblems(page, scope, touch) {
     return page.evaluate(
         ({ scope, touch }) =>
-            [...document.querySelectorAll(`${scope ?? "body"} :is(button, a, select, summary, input)`)]
+            [
+                ...document.querySelectorAll(
+                    `${scope ?? "body"} :is(button, a, select, summary, input)`,
+                ),
+            ]
                 // A checkbox or radio inside its label is hit anywhere on the label.
                 .map((element) => [
                     element,

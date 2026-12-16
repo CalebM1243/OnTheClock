@@ -122,7 +122,8 @@ function screens() {
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
-                        if (shown !== null) await page.getByRole("heading", { name: shown }).waitFor();
+                        if (shown !== null)
+                            await page.getByRole("heading", { name: shown }).waitFor();
                     }
                 },
             });
@@ -179,8 +180,6 @@ async function main() {
                     await screen.act(page);
                     await page.waitForTimeout(200);
                     const found = [...errors, ...(await pageProblems(page, null, settings))];
-                    if (process.env.OTC_WIDE && found.some((l) => l.includes("px wide")))
-                        console.log(screen.name, device, JSON.stringify(await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && !e.closest("svg")).slice(0, 6).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().right)}`))));
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
                     if (SHOTS !== null)
                         await page.screenshot({
