@@ -15,6 +15,7 @@ from pydantic import Field, model_validator
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ExtensionModel
+from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
 from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, Game, Schedule
@@ -30,6 +31,7 @@ MAX_MOVES = 800
 grading time bounded)."""
 MAX_PLAYERS = 4000
 MAX_MOVE_PLAYERS = 30
+MAX_DRAFT_PICKS = 600
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 PlayerId = Annotated[int, Field(ge=-100_000_000, le=100_000_000)]
 """ESPN numbers team defenses with negative ids (Denver D/ST is -16007)."""
@@ -78,6 +80,17 @@ class HistoryTeam(ExtensionModel):
     name: Annotated[str, Field(max_length=60)]
 
 
+class HistoryPick(ExtensionModel):
+    pick: Annotated[int, Field(ge=1, le=1000)]
+    """Overall pick number."""
+    round: Annotated[int, Field(ge=1, le=100)]
+    team: Annotated[int, Field(ge=0, le=1000)]
+    player: PlayerId
+    amount: Annotated[int, Field(ge=0, le=100_000)] | None = None
+    """Auction price."""
+    keeper: bool = False
+
+
 class HistoryGame(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     home: Annotated[int, Field(ge=0, le=1000)]
@@ -94,6 +107,11 @@ class EspnHistorySnapshot(ExtensionModel):
     weeks: Annotated[list[HistoryWeek], Field(min_length=1, max_length=MAX_WEEKS)]
     moves: Annotated[list[HistoryMove], Field(max_length=MAX_MOVES)]
     players: Annotated[list[HistoryPlayer], Field(max_length=MAX_PLAYERS)]
+    draft: Annotated[list[HistoryPick], Field(max_length=MAX_DRAFT_PICKS)] = Field(
+        default_factory=list
+    )
+    """The league's draft (empty when ESPN gave none or it is not finished)."""
+    draft_auction: bool = False
     games: Annotated[list[HistoryGame], Field(max_length=MAX_WEEKS * MAX_TEAMS // 2)] = Field(
         default_factory=list
     )
@@ -162,6 +180,23 @@ def espn_input(
         for m in snapshot.moves
     ]
     return data, moves, names
+
+
+NEVER_ROSTERED = "Dropped before week 1"
+"""A drafted player on no team's roster in any week sent: ESPN's draft gives only his
+id, and names come from the weekly rosters."""
+
+
+def espn_draft_names(snapshot: EspnHistorySnapshot, names: dict[str, str]) -> dict[str, str]:
+    """Player names for the draft card: drafted players never on a roster get a label."""
+    return {**{str(p.player): NEVER_ROSTERED for p in snapshot.draft}, **names}
+
+
+def espn_draft_picks(snapshot: EspnHistorySnapshot) -> list[DraftPick]:
+    return [
+        DraftPick(p.pick, p.round, p.team, str(p.player), p.amount, p.keeper)
+        for p in snapshot.draft
+    ]
 
 
 def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:

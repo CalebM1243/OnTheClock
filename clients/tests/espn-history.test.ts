@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   type HistorySnapshot,
+  draftOf,
+  draftUrl,
   historySnapshot,
   teamNames,
   movesOf,
@@ -698,6 +700,85 @@ describe("what the reader trusts", () => {
   });
 });
 
+const detail = (picks: unknown[], drafted = true) => ({ draftDetail: { drafted, picks } });
+const leagueOf = (type: string) => ({ settings: { draftSettings: { type } } });
+const raw = (n: number, extra: object = {}) => ({
+  overallPickNumber: n,
+  roundId: 1,
+  teamId: n,
+  playerId: 100 + n,
+  memberId: "{SECRET}",
+  ...extra,
+});
+
+describe("the league's draft for the draft-vs-reality card", () => {
+  it("reads where the draft comes from", () => {
+    expect(draftUrl(PAGE)).toBe(
+      "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026/segments/0/leagues/1111" +
+        "?view=mDraftDetail",
+    );
+  });
+
+  it("keeps team numbers and player ids only", () => {
+    const got = draftOf(detail([raw(1), raw(2, { keeper: true })]));
+    expect(got).toEqual({
+      picks: [
+        { pick: 1, round: 1, team: 1, player: 101 },
+        { pick: 2, round: 1, team: 2, player: 102, keeper: true },
+      ],
+      auction: false,
+    });
+    expect(JSON.stringify(got)).not.toContain("SECRET");
+  });
+
+  it("gives nothing for a draft that is not finished or not there", () => {
+    expect(draftOf(detail([raw(1)], false)).picks).toEqual([]);
+    expect(draftOf(null).picks).toEqual([]);
+    expect(draftOf({ draftDetail: { drafted: true, picks: "x" } }).picks).toEqual([]);
+  });
+
+  it("skips picks it can't read: no player, no number, a blank slot", () => {
+    const bad = [
+      raw(1, { playerId: -1 }),
+      raw(2, { playerId: 0 }),
+      raw(0),
+      raw(3, { roundId: 0 }),
+      raw(4, { teamId: "x" }),
+      raw(5),
+    ];
+    expect(draftOf(detail(bad)).picks.map((p) => p.pick)).toEqual([5]);
+  });
+
+  it("tells an auction from its type or its prices", () => {
+    expect(draftOf(detail([raw(1)]), leagueOf("AUCTION")).auction).toBe(true);
+    expect(draftOf(detail([raw(1)]), leagueOf("SNAKE")).auction).toBe(false);
+    const priced = draftOf(detail([raw(1, { bidAmount: 45 }), raw(2, { bidAmount: 0 })]));
+    expect(priced.auction).toBe(true);
+    expect(priced.picks.map((p) => p.amount)).toEqual([45, undefined]);
+  });
+
+  it("stops at the server's cap", () => {
+    const many = Array.from({ length: 700 }, (_, i) => raw(i + 1));
+    expect(draftOf(detail(many)).picks).toHaveLength(600);
+  });
+
+  it("adds the draft to the snapshot only when there is one", () => {
+    const names = new Map();
+    const teams = teamWeeks(rosters(1, [10], [20]), 2026, 1, names);
+    const league = { settings: { rosterSettings: { lineupSlotCounts: { "2": 1 } } } };
+    const week = [{ period: 1, teams }];
+    const none = historySnapshot(2026, league, week, [], names, [], [], {
+      picks: [],
+      auction: false,
+    });
+    expect("snapshot" in none && "draft" in none.snapshot).toBe(false);
+    const drafted = { picks: [{ pick: 1, round: 1, team: 1, player: 10 }], auction: true };
+    const made = historySnapshot(2026, league, week, [], names, [], [], drafted);
+    expect("snapshot" in made && made.snapshot.draft).toEqual(drafted.picks);
+    expect("snapshot" in made && made.snapshot.draftAuction).toBe(true);
+  });
+});
+
 describe("the history in the reader and the worker", () => {
   const LEAGUE = {
     scoringPeriodId: 3,
@@ -714,6 +795,7 @@ describe("the history in the reader and the worker", () => {
       href?: () => string;
       log?: (text: string) => void;
       feed?: unknown; // the activity feed's reply; null when it fails
+      draft?: unknown;
     } = {},
   ) {
     const urls: string[] = [];
@@ -733,6 +815,9 @@ describe("the history in the reader and the worker", () => {
       }
       if (opts.failWeeks?.() === true && url.includes("mTransactions2")) {
         return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve(null) });
+      }
+      if (url.includes("mDraftDetail") && "draft" in opts) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.draft) });
       }
       const body = url.includes("mRoster&scoringPeriodId")
         ? rosters(Number(url.split("scoringPeriodId=")[1]), [10, 11], [20])
@@ -869,6 +954,17 @@ describe("the history in the reader and the worker", () => {
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
     expect(sent.map((m) => m.route)).toEqual([undefined, "transactions"]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("sends the draft with the history, and still sends the history without it", async () => {
+    const withDraft = run(true, { draft: detail([raw(1)]) });
+    await withDraft.reader.check();
+    const snapshot = withDraft.sent[1]?.snapshot as HistorySnapshot;
+    expect(snapshot.draft).toHaveLength(1);
+    const failed = run(true, { draft: null });
+    await failed.reader.check();
+    expect((failed.sent[1]?.snapshot as HistorySnapshot).draft).toBeUndefined();
+    expect(failed.reader.historyOutcome).toBe(HISTORY_SENT);
   });
 
   it("says what it is doing, the waivers result first and then the history", async () => {

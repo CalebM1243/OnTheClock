@@ -32,6 +32,16 @@ export interface HistoryMove {
   readonly week: number;
   readonly sides: { team: number; gets: number[]; gives: number[] }[];
 }
+export interface HistoryPick {
+  readonly pick: number;
+  readonly round: number;
+  readonly team: number;
+  readonly player: number;
+  readonly amount?: number;
+  readonly keeper?: boolean;
+}
+export const MAX_DRAFT_PICKS = 600;
+
 export interface HistorySnapshot {
   readonly season: number;
   readonly lineupSlotCounts: Record<string, number>;
@@ -40,6 +50,9 @@ export interface HistorySnapshot {
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser and the server's memory only). */
   readonly teams: { id: number; name: string }[];
+  /** The league's finished draft, for the draft-vs-reality card (absent: none). */
+  readonly draft?: HistoryPick[];
+  readonly draftAuction?: boolean;
   /** Head-to-head games so far, for the what-if standings (absent: none read). */
   readonly games?: HistoryGame[];
   readonly regularWeeks?: number;
@@ -77,6 +90,49 @@ export function transactionsUrl(page: LeaguePage, period: number): string {
     `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
     `?view=mTransactions2&scoringPeriodId=${period}`
   );
+}
+
+/** Where the league's draft is read from (picks, with prices for an auction). */
+export function draftUrl(page: LeaguePage): string {
+  return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}?view=mDraftDetail`;
+}
+
+/** The finished draft's picks (team numbers and player ids only: no member ids), or
+ * none while the draft is not complete. An auction is told by the league's draft type
+ * (`settings.draftSettings.type` of the league read with `mSettings`) or by prices on
+ * the picks. Shapes checked on a real snake league's capture (PR 332). */
+export function draftOf(
+  payload: unknown,
+  league: unknown = {},
+): { picks: HistoryPick[]; auction: boolean } {
+  const detail = obj(obj(payload).draftDetail);
+  const picks: HistoryPick[] = [];
+  if (detail.drafted !== true) return { picks, auction: false };
+  for (const raw of list(detail.picks)) {
+    const pick = draftPick(obj(raw));
+    if (pick !== null) picks.push(pick);
+    if (picks.length >= MAX_DRAFT_PICKS) break;
+  }
+  const kind = obj(obj(obj(league).settings).draftSettings).type;
+  return { picks, auction: kind === "AUCTION" || picks.some((p) => p.amount !== undefined) };
+}
+
+function draftPick(p: Json): HistoryPick | null {
+  const pick = int(p.overallPickNumber);
+  const round = int(p.roundId);
+  const team = int(p.teamId);
+  const player = int(p.playerId);
+  if (pick === null || round === null || team === null || player === null) return null;
+  if (pick < 1 || round < 1 || player === 0 || player === -1) return null;
+  const bid = int(p.bidAmount);
+  return {
+    pick,
+    round,
+    team,
+    player,
+    ...(bid !== null && bid > 0 ? { amount: bid } : {}),
+    ...(p.keeper === true ? { keeper: true } : {}),
+  };
 }
 
 /** The whole season's schedule with each side's score so far (one request). */
@@ -498,6 +554,7 @@ export function historySnapshot(
   players: Known,
   activity: readonly ActivityTrade[] = [],
   games: readonly HistoryGame[] = [],
+  draft?: { picks: HistoryPick[]; auction: boolean },
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
@@ -522,6 +579,9 @@ export function historySnapshot(
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
       ...seasonSplit(league),
       teams: teamNames(league),
+      ...(draft !== undefined && draft.picks.length > 0
+        ? { draft: draft.picks, draftAuction: draft.auction }
+        : {}),
     },
   };
 }
