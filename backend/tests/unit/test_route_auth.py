@@ -20,14 +20,17 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute, APIWebSocketRoute
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, Mount, Route
 from starlette.websockets import WebSocketDisconnect
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 
-# (method, path) -> why it may answer a caller with no key.
+# (method, path) -> why it may answer a caller with no key. Not here on purpose: the
+# stats and strategies data (/api/v1/stats, /api/v1/strategies), which the owner's
+# ONTHECLOCK_STATS_PUBLIC switch opens; off (the default, and here) they need a key.
 PUBLIC: dict[tuple[str, str], str] = {
+    ("GET", "/"): "redirects to the dashboard",
     ("GET", "/healthz"): "liveness; details only with the status token (#225)",
     ("GET", "/auth/google/start"): "starts Sign in with Google",
     ("GET", "/auth/google/callback"): "Google sends the person back here",
@@ -41,6 +44,8 @@ REFUSED = {401, 403}
 WEBSOCKET_CLOSED = {4401}
 # Only the dev server has these (test_web.py checks production has none).
 DEV_DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
+# The built dashboard's static files: public pages; every call they make is an API route.
+STATIC_MOUNTS = {"/app"}
 
 
 def every_feature(tmp_path: Path) -> Settings:
@@ -48,6 +53,9 @@ def every_feature(tmp_path: Path) -> Settings:
     captures, sealed imports)."""
     models = tmp_path / "models"
     models.mkdir()
+    dashboard = tmp_path / "dashboard"
+    dashboard.mkdir()
+    (dashboard / "index.html").write_text("<!doctype html><title>dashboard</title>")
     return Settings(
         environment="test",
         api_token=SecretStr("s3cret-token"),
@@ -64,6 +72,7 @@ def every_feature(tmp_path: Path) -> Settings:
         models_dir=models,
         model_uploads=True,
         captures_dir=tmp_path / "captures",
+        dashboard_dir=dashboard,
     )
 
 
@@ -80,7 +89,19 @@ def walk(routes: list[BaseRoute], prefix: str = "") -> Iterator[tuple[str, BaseR
 
 
 def every_route(app: FastAPI) -> list[tuple[str, BaseRoute]]:
-    found = [(path, route) for path, route in walk(list(app.routes)) if path not in DEV_DOCS]
+    """Every API and websocket route. Anything else must be a known dev docs route or
+    static mount: a new sub-app mount or plain Starlette route fails here, by name."""
+    found: list[tuple[str, BaseRoute]] = []
+    unchecked: list[str] = []
+    for path, route in walk(list(app.routes)):
+        if isinstance(route, APIRoute | APIWebSocketRoute):
+            found.append((path, route))
+        elif not (
+            (path in DEV_DOCS and isinstance(route, Route))
+            or (path in STATIC_MOUNTS and isinstance(route, Mount))
+        ):
+            unchecked.append(f"{path} ({type(route).__name__})")
+    assert unchecked == [], "routes this test can't check: " + "; ".join(unchecked)
     # If FastAPI changes how it keeps routes, fail loudly rather than check nothing.
     assert len(found) >= 60, f"found only {len(found)} routes: has route walking changed?"
     return found
