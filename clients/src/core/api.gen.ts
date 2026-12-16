@@ -401,6 +401,30 @@ export interface LiveDraft {
 }
 
 /**
+ * Schedule luck: each team's real record against what its scores earn against every
+ * team every week (docs/LUCK.md).
+ */
+export interface LuckOut {
+  readonly teams: readonly LuckTeamOut[];
+  readonly weeks: readonly number[];
+}
+
+export interface LuckTeamOut {
+  readonly allPlayLosses: number;
+  readonly allPlayTies: number;
+  readonly allPlayWins: number;
+  readonly byWeek: readonly number[];
+  readonly expectedWins: number;
+  readonly losses: number;
+  readonly luck: number;
+  readonly pointsAgainst: number;
+  readonly pointsFor: number;
+  readonly team: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
+/**
  * A team in the draft.
  *
  * `platform_id` is the stable key for the team *within this draft*: the Sleeper
@@ -809,10 +833,12 @@ export interface TradedPick {
 }
 
 export interface TransactionCard {
+  readonly luck: LuckOut | null;
   readonly moves: readonly CardMoveOut[];
   readonly readAt: string | null;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
+  readonly whatif: WhatIfOut | null;
 }
 
 export interface UpcomingPick {
@@ -875,4 +901,48 @@ export interface WaiverTrend {
   readonly gain: number;
   readonly player: WaiverPlayer;
   readonly worthClaim: boolean;
+}
+
+/**
+ * One team's week touched by trades. `effects[mask]`: points added to the team's
+ * real score when the trades whose bit is set in `mask` (bit i is `trades[i]`,
+ * an index into the what-if's trade list) are undone.
+ */
+export interface WhatIfCellOut {
+  readonly effects: readonly number[];
+  readonly team: number;
+  readonly trades: readonly number[];
+  readonly week: number;
+}
+
+export interface WhatIfGameOut {
+  readonly away: number;
+  readonly awayScore: number;
+  readonly home: number;
+  readonly homeScore: number;
+  readonly week: number;
+}
+
+/**
+ * Everything the page needs to replay the head-to-head season with any set of the
+ * league's trades switched off, without asking again (docs/TRANSACTIONS.md).
+ */
+export interface WhatIfOut {
+  readonly cells: readonly WhatIfCellOut[];
+  readonly games: readonly WhatIfGameOut[];
+  readonly playoffTeams: number | null;
+  readonly regularWeeks: number;
+  readonly teams: readonly number[];
+  readonly trades: readonly WhatIfTradeOut[];
+}
+
+export interface WhatIfSideOut {
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly team: number;
+}
+
+export interface WhatIfTradeOut {
+  readonly sides: readonly WhatIfSideOut[];
+  readonly week: number;
 }
