@@ -8,37 +8,55 @@ name: server health
 #
 # Every 15 minutes, all year: drafts happen in mock season too. Reads only /healthz
 # (with the status token, secret OTC_STATUS_TOKEN, when the server has one). Free: the repository is public, so Actions minutes cost nothing.
+#
+# GitHub's cron alone is not enough: it started 1 of ~78 due runs on 12-15/16 (#355).
+# So each run ends with job "next", which waits in the "health-timer" environment (its
+# wait timer holds no runner) and then starts the next run (deploy/health_chain.py:
+# never without a real wait, and only from the newest run). A finished deploy on main
+# also runs the check, which restarts the chain if it stopped. docs/MONITORING.md.
 
 on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+  workflow_run:
+    workflows: [deploy]
+    types: [completed]
+    branches: [main]
   pull_request:
     paths:
       - ".github/workflows/server-health.yml"
       - "deploy/server_alert.py"
       - "deploy/tests/test_server_alert.py"
+      - "deploy/health_chain.py"
+      - "deploy/tests/test_health_chain.py"
 
 permissions:
   contents: read
-  issues: write
-
-# One at a time, so two runs never open two issues for the same trouble.
-concurrency:
-  group: server-health
-  cancel-in-progress: false
 
 jobs:
   check:
-    name: the live server is well
+    # "monitor:" names are left out of what deploy.yml waits for: a check that is
+    # waiting on its timer (or finds the server down) must not hold back a deploy.
+    name: "monitor: the live server is well"
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    permissions:
+      contents: read
+      issues: write
+    # One at a time, so two runs never open two issues for the same trouble. (Per job,
+    # not per run: a run's "next" job waits 13 minutes and must not hold this.)
+    concurrency:
+      group: server-health
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           sparse-checkout: deploy
       - name: The alert script's own tests
         run: python3 deploy/tests/test_server_alert.py
+      - name: The chain script's own tests
+        run: python3 deploy/tests/test_health_chain.py
       - name: Ask the server, and open, update or close the alert issue
         # A pull request only runs the tests above: it must not open issues.
         if: github.event_name != 'pull_request'
@@ -50,3 +68,29 @@ jobs:
           # once that is set (issue #225, docs/MONITORING.md). Empty: details are public.
           OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
         run: python3 deploy/server_alert.py health "$OTC_URL"
+
+  next:
+    name: "monitor: start the next check after the wait timer"
+    needs: check
+    # After the check, whether it passed or not; never from a pull request.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Its wait timer (13 minutes, set by the owner: docs/MONITORING.md) holds no runner.
+    # Without one, health_chain.py sees the short wait and starts nothing.
+    environment: health-timer
+    permissions:
+      contents: read
+      actions: write
+    concurrency:
+      group: server-health-next
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: deploy
+      - name: Start the next run (only after a real wait, only from the newest run)
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 deploy/health_chain.py next
