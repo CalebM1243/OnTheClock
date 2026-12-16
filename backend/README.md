@@ -28,8 +28,9 @@ uv sync            # creates .venv with runtime + dev dependencies from uv.lock
 | Build the Docker image | `docker build -t ontheclock-backend .` |
 | Run the Docker image | `docker run --rm -p 8000:8000 ontheclock-backend` |
 
-CI runs format, lint, type-check, tests (coverage must stay at 90% or more) and a Docker
-build on every pull request that touches `backend/`.
+CI runs format, lint, type-check, tests (coverage of lines and branches must stay at 95% or
+more), the timed real-draft replays, the sanity grid, the chaos tests and a Docker build on
+every pull request that touches `backend/` (`.github/workflows/backend.yml`).
 
 ## Trying it against a real Sleeper draft
 
@@ -880,15 +881,40 @@ src/ontheclock/
   api/               FastAPI routes; security.py: API token and per-client request limit;
                      espn.py: ESPN feeds, started and fed by the browser extension;
                      channel.py: the websocket that pushes a draft's board, predictions and advice
+  dynasty/           dynasty value over several seasons, startup and rookie drafts
+  practice/          practice drafts against computer leaguemates (docs/PRACTICE.md)
+  report/            the post-draft report: grades, power ranking, season odds
+  backtest/          replaying past drafts with the advice (docs/BACKTEST.md)
+  sanity/            simulated drafts that flag silly advice rosters (docs/SANITY.md)
+  waivers/           the waiver helper and its backtest (docs/WAIVERS.md)
+  inseason/          hourly in-season Sleeper captures (docs/CAPTURES.md)
+  transactions/      League page: trades and pickups graded, what if, lineup regret,
+                     manager profiles, draft vs reality (docs/TRANSACTIONS.md)
+  luck/, playoffodds/, powerrank/
+                     League page: schedule luck, playoff odds, power rankings
+  showcase/          the numbers behind /app/stats/ and /app/strategies/
+  jobs/              the PC job queue (`ontheclock jobs run`)
+  accounts.py, signin.py, account_data.py, imports.py, sealing.py
+                     accounts and keys, Google sign-in, what is kept per account,
+                     imported league drafts, encryption at rest (docs/SECURITY.md)
+  monitor.py         the server's own health alerts (docs/MONITORING.md)
+  model_upload.py    swapping in new models without a deploy (docs/DEPLOY.md)
+  sealed.py          the sealed final-test drafts
+  workers.py         the process pool for advice, the backtest and the sanity check
   privacy.py         the exclusion list: accounts that asked not to be profiled
   main.py            app factory, /healthz
   config.py          settings from ONTHECLOCK_* environment variables
   cli.py             `ontheclock` command: wires in each command group's own module
   sleeper_cli.py     `ontheclock sleeper ...` (watch, record, crawl, predict, projections...)
+  admin_cli.py, models_cli.py
+                     `ontheclock admin ...` (accounts, new-secret, models)
 tests/
   unit/              fast tests, no network (Sleeper is mocked with respx)
   live/              opt-in tests against the real Sleeper API
-  fixtures/sleeper/  Sleeper JSON responses, one folder per scenario
+  espn_live/         the server the nightly ESPN mock draft test runs (docs/ESPN_MOCK_TEST.md)
+  chaos/             server restarts and outages in the middle of a draft (a CI job)
+  load/              how many drafts one server handles (docs/CAPACITY.md)
+  fixtures/          Sleeper JSON responses (one folder per scenario) and ESPN recordings
 ```
 
 ## Configuration
@@ -914,8 +940,9 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE` | `600` | Budget for every Sleeper call the server makes, all users together (at most 900; Sleeper blocks an IP above 1,000). Per process: with several workers or replicas behind one address, divide it by their number |
 | `ONTHECLOCK_SLEEPER_MAX_WAIT_SECONDS` | `5` | A Sleeper call that would wait longer than this for its turn fails (the API answers 503) instead of queueing |
 | `ONTHECLOCK_SLEEPER_BACKGROUND_SHARE` | `0.3` | The part of the Sleeper budget that one-off lookups may use. The rest is kept for following live drafts |
+| `ONTHECLOCK_SLEEPER_TIMEOUT_SECONDS` | `10` | How long one Sleeper call may take |
 | `ONTHECLOCK_SLEEPER_RETRY_BACKOFF_SECONDS` | `0.5` | Wait before the first retry of a failed Sleeper call; doubles per retry |
-| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a followed draft costs about 24 calls a minute) |
+| `ONTHECLOCK_MAX_LIVE_DRAFTS` | `15` | Drafts followed at once. Lowered automatically if the live part of the Sleeper budget can't pay for that many (a draft the server polls costs about 54 calls a minute; one the extension feeds, about 1.4: docs/CAPACITY.md) |
 | `ONTHECLOCK_LIVE_IDLE_SECONDS` | `300` | A followed draft nobody has asked about for this long is dropped |
 | `ONTHECLOCK_LIVE_READY_TIMEOUT_SECONDS` | `15` | How long the first request for a draft waits for the first full read before it is told to come back |
 | `ONTHECLOCK_MODELS_DIR` | none | Folder written by `predict train --out`. Without it the server follows drafts but has no predictions |
@@ -933,6 +960,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
+| `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |
 | `ONTHECLOCK_RESEARCH_DIR` | none | The folder a research run filled. Its findings are applied to pick advice once they pass the check of a researched board; the server only reads it. Without it advice is from the projections alone |
@@ -941,6 +969,26 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one account (or address, with the shared token) may hold; a fifth replaces its oldest. Each feed is also one of the account's live drafts |
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
+| `ONTHECLOCK_LIVE_NEWS` | `false` | Live news checks between picks. **Costs money when on**: a cheap model searches the web for news on the players likely to be advised at a user's next pick, on the account of the `ANTHROPIC_API_KEY` variable. Stays off without `ONTHECLOCK_LIVE_NEWS_DIR` or a key. See `docs/ARCHITECTURE.md` ("Live news checks") and `docs/SECURITY.md` |
+| `ONTHECLOCK_LIVE_NEWS_DIR` | none | Where the checks keep their spend (`spend.json`, so a restart doesn't reset the caps) and findings (`findings.jsonl`) |
+| `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP` | `0.25` | Dollars one draft's checks may cost |
+| `ONTHECLOCK_LIVE_NEWS_ACCOUNT_DAY_CAP` | `0.5` | Dollars one account's checks may cost in a day (UTC) |
+| `ONTHECLOCK_LIVE_NEWS_DAY_CAP` | `2` | Dollars all checks may cost in a day (UTC) |
+| `ONTHECLOCK_LIVE_NEWS_MONTH_CAP` | `20` | Dollars all checks may cost in a month (UTC) |
+| `ONTHECLOCK_MODELS_TOKEN` | none | Lets the operator's PC replace the server's models (`/api/v1/admin/models`, `ontheclock admin models`) and nothing else. Set by `deploy/model-promote-task.ps1 -Action Register`. See `docs/DEPLOY.md` ("New models without a deploy") |
+| `ONTHECLOCK_MODEL_UPLOADS` | `false` | Whether the models folder may be replaced through `/api/v1/admin/models`. The image's entrypoint turns it on when the models are the copy kept on the volume |
+| `ONTHECLOCK_DEPLOYED_COMMIT` | none | The commit `/healthz` reports, set by the image's entrypoint from the deploy bundle; anything but a hex commit id is ignored |
+| `ONTHECLOCK_CAPTURES_DIR` | none (`/data/captures` in the image) | Where the hourly in-season Sleeper captures are kept. Not set: nothing is captured. See `docs/CAPTURES.md` |
+| `ONTHECLOCK_CAPTURES_MAX_MB` | `200` | The most the captures may take on disk |
+| `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
+| `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |
+| `ONTHECLOCK_PUBLIC_URL` | none (`https://` + `RAILWAY_PUBLIC_DOMAIN` if set) | This server's own address: where Google sends people back after sign-in, and the only origin that may use a sign-in cookie |
+| `ONTHECLOCK_GOOGLE_CLIENT_ID` | none | The Google OAuth client's id. With the secret and `ONTHECLOCK_ACCOUNTS_DB` it turns on Sign in with Google (`docs/DEPLOY.md`) |
+| `ONTHECLOCK_GOOGLE_CLIENT_SECRET` | none | The Google OAuth client's secret |
+| `ONTHECLOCK_ADMIN_EMAILS` | none | Comma-separated emails of the operator: they may always sign in, and only they see the admin page (`/admin`), where the invite list is kept |
+| `ONTHECLOCK_EXTENSION_IDS` | the store extension's id | Comma-separated ids of the browser extensions sign-in may hand a session to |
+| `ONTHECLOCK_PRACTICE_MAX_DRAFTS` | `60` | Practice drafts held at once (memory only; no platform calls). See `docs/PRACTICE.md` |
+| `ONTHECLOCK_PRACTICE_PER_CLIENT` | `2` | Practice drafts one account may have; a new one past this replaces its oldest |
 | `PORT` | `8000` | Set by Railway; only read by the Docker image |
 | `FORWARDED_ALLOW_IPS` | `*` in the image | Which proxies may report the client's address. Fine behind Railway; set it to the proxy's address if the port is ever exposed directly |
 | `ONTHECLOCK_CLIENT_IP_HEADER` | `X-Real-IP` in the image, none otherwise | The header the host's own proxy sets to the client's address (Railway's edge always overwrites `X-Real-IP`). The wrong-key and per-address limits count it, not the first `X-Forwarded-For` entry, which the client writes. Elsewhere, set it to your proxy's header, or unset it |

@@ -15,22 +15,32 @@ take now.
 
 ## Status
 
-Early development, used in mock drafts. Built so far:
+In development, used in mock drafts; the server is deployed and updates itself on each
+merge. Built so far:
 
 * the shared draft model and draft engine, and adapters that follow a live draft:
-  **Sleeper** through its public API (league or mock), and **ESPN** through the
-  browser extension, which listens to the draft room (checked end to end in a real ESPN
-  mock draft in December 2026);
+  **Sleeper** through its public API (league or mock, with picks also fed by the
+  extension), and **ESPN** through the browser extension, which listens to the draft
+  room (checked end to end in real ESPN mock drafts, and every night by a CI mock);
 * pick prediction: models trained on finished public Sleeper drafts (a crawler collects
-  them), a live availability report, and starting points for each manager from the
-  league's past drafts and their drafts in other Sleeper leagues (with an opt-out and
-  an exclusion list);
-* pick advice from Sleeper's projections, with paid player research that adjusts them
-  (tried on small runs so far), a backtest on past drafts and a sanity checker that
-  drafts whole simulated leagues;
+  them), a live availability report, autopick detection, and starting points for each
+  manager from the league's past drafts (Sleeper, and private ESPN leagues through the
+  extension) and their drafts in other Sleeper leagues (with an opt-out and an
+  exclusion list);
+* pick advice for snake and auction drafts from Sleeper's projections (ESPN's ranking
+  prices ESPN auctions), with paid player research that adjusts them (tried on small
+  runs so far), optional live news checks between picks (off by default, capped), a
+  backtest on past drafts with a sealed final test, and a sanity checker that drafts
+  whole simulated leagues;
+* dynasty startup and rookie drafts, a keeper calculator, practice drafts against
+  computer leaguemates, a printable backup cheat sheet, and a post-draft report;
 * the panel: in the draft page as a browser extension (Sleeper and ESPN), and as a
   phone page that the server serves at `/app/`;
-* a deployed server (Railway) with invite-only accounts.
+* the League page (`/app/league/`) for Sleeper and ESPN leagues: waivers, trades and
+  pickups graded, what-if standings, lineup regret, schedule luck, season recap,
+  manager profiles, playoff odds week by week, draft vs reality and power rankings;
+* a deployed server (Railway) with invite-only accounts and Google sign-in, automatic
+  deploys after every check passes, and alerts when it is in trouble.
 
 Not checked yet in a real draft room: keepers, and a draft in a private ESPN league
 (its read is checked; auctions are checked in Sleeper and ESPN mock rooms).
@@ -40,15 +50,10 @@ Not checked yet in a real draft room: keepers, and a draft in a private ESPN lea
 | Path | What |
 |---|---|
 | [`backend/`](backend/) | Python / FastAPI service. Setup and commands in [`backend/README.md`](backend/README.md). |
-| [`clients/`](clients/) | TypeScript: the browser extension (the panel in a Sleeper or ESPN draft room) and the phone dashboard. Setup and commands in [`clients/README.md`](clients/README.md). |
-| [`deploy/`](deploy/) | Deploying to Railway from a PC, and the daily projections snapshot task. |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Components, decisions, data model. |
-| [`docs/DEPLOY.md`](docs/DEPLOY.md) | The Railway deploy, accounts and per-account limits. |
-| [`docs/BACKTEST.md`](docs/BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair. |
+| [`clients/`](clients/) | TypeScript: the browser extension (the panel in a Sleeper or ESPN draft room) and the dashboard pages. Setup and commands in [`clients/README.md`](clients/README.md). |
+| [`deploy/`](deploy/) | Deploying to Railway, and the PC's scheduled tasks (job runner, model promote, projections snapshot). |
+| [`docs/`](docs/README.md) | The developer docs, indexed in [`docs/README.md`](docs/README.md). Start with [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). |
 | [`docs/SCOREBOARD.md`](docs/SCOREBOARD.md) | The current numbers: advice edge per season, pick prediction accuracy, advice speed. |
-| [`docs/SANITY.md`](docs/SANITY.md) | The sanity checker: simulated drafts that flag silly advice rosters. |
-| [`docs/SNAPSHOTS.md`](docs/SNAPSHOTS.md) | Keeping dated copies of Sleeper's projections and ADP through draft season. |
-| [`docs/BACKLOG.md`](docs/BACKLOG.md) | How work is planned: backlog items as GitHub Issues, labels, claiming an item. |
 
 ## Quick start
 
@@ -57,4 +62,12 @@ cd backend
 uv sync
 uv run pytest
 uv run ontheclock sleeper watch <sleeper_draft_id>   # follow a real Sleeper draft
+```
+
+Checking the docs (links, repository paths, commands and server paths against the
+code; CI runs it on pull requests):
+
+```bash
+cd backend
+uv run python ../.github/scripts/check_docs.py --backend
 ```

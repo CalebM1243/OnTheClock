@@ -21,11 +21,11 @@ components sit. Status markers: **Built** (in the repo), **Next** (designed, not
 | Shape | Hosted backend + thin clients | Research and prediction are heavy and shared across users; clients should only capture picks and display results. Keeps the door open to a public release. |
 | Backend | Python 3.13, FastAPI, Pydantic v2, uv | Best ecosystem for the modelling and LLM-agent work; async fits polling and websockets. |
 | Live updates | Websockets from backend to clients | Picks and recommendations change every few seconds during a draft. |
-| Storage | No database server: accounts in SQLite on the service's volume, live sessions in memory, and the trained models and checked research findings as files made on the operator's PC and shipped with each deploy (see Deployment) | One process with one volume needs nothing more. The first plan was Postgres (players, research cache, draft history) with Redis optional; it comes back if the service needs several replicas or keeps users' own data. |
+| Storage | No database server: accounts in SQLite on the service's volume, live sessions in memory, imported league drafts and in-season captures as sealed files on the volume, and the trained models and checked research findings as files made on the operator's PC, kept on the volume by a PC deploy or swapped in through the models upload (see Deployment) | One process with one volume needs nothing more. The first plan was Postgres (players, research cache, draft history) with Redis optional; it comes back if the service needs several replicas or keeps users' own data. |
 | Background work | Research runs are a command (`ontheclock research run`) the owner starts on their PC, with a spending cap; the server only reads the checked findings. Simulations and advice run in worker pools inside the server process, off the event loop | Research costs real money, so it runs only when the owner says so; that needs no job queue (the first plan). Live work must not block the request path, which the pools see to. |
 | Clients | TypeScript browser extension with an **in-page overlay** first; **web dashboard** as the fallback (e.g. drafting on a phone). One package, Preact | The overlay puts advice where the draft happens; the dashboard covers devices without extensions. Preact because the panel is injected into someone else's page: the whole content script is about 55 KB. |
-| Hosting | Railway, one service from `backend/Dockerfile`, deployed from the operator's PC, accounts in SQLite on a volume (see Deployment) | Simple managed hosting on the free plan; Docker keeps it portable. |
-| Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty is read but out of scope for v1. |
+| Hosting | Railway, one service from `backend/Dockerfile`, deployed automatically when a merge to main passes every check (code only), and from the operator's PC when the models or findings bundle changes; accounts in SQLite on a volume (see Deployment) | Simple managed hosting on the free plan; Docker keeps it portable. |
+| Draft types | Snake, linear, auction and keeper, with settings read from the platform | Never ask the user to type in league settings. Dynasty startup and rookie drafts are supported too (`dynasty/`). |
 | Research models | Mixed: Haiku 5.5 gathers, Sonnet 5.5 judges, Opus 5.5 escalates hard cases; results cached per player and shared by all users | Keeps per-pass cost low while using strong judgment where it matters. |
 | Prediction | Choice model with manager archetypes trained on crawled Sleeper drafts, updated live; league history matched by account id | See "Pick prediction" below. |
 | v1 scope | Sleeper first (adapter, draft engine, prediction, research, overlay), ESPN second | Sleeper's API is public and easy to test with mock drafts. |
@@ -2462,30 +2462,84 @@ CI regenerates both files from the backend in the same commit and fails when the
 differ, and runs the clients' contract tests on a fresh recording of the channel. A
 response shape can therefore not change without the clients' type-check seeing it.
 
+### Beyond the draft room (Built): the other pages and the League page
+
+The same server and dashboard build serve pages around the draft. Each has its own doc
+where one exists; [README.md](README.md) indexes them all.
+
+| Page | What it does | Code | Doc |
+|---|---|---|---|
+| `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
+| `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
+| `/app/cheatsheet/` | A printable backup cheat sheet for any league | `api/sheet.py` | |
+| `/app/strategies/`, `/app/stats/` | Draft strategies tested on real drafts; the measured numbers as charts | `showcase/` | [STRATEGIES.md](STRATEGIES.md), [SCOREBOARD.md](SCOREBOARD.md) |
+| `/app/account/`, `/app/privacy/`, `/app/terms/`, `/app/guide/` | Delete-my-data, the policy pages, the user guide | `api/account.py`, `account_data.py` | [SECURITY.md](SECURITY.md), [STORE_LISTING.md](STORE_LISTING.md) |
+| `/app/league/` | The League page, for a Sleeper league or an ESPN league the extension read | `clients/src/league/` (one file per tab, listed in `tabs.ts`) | below |
+
+The League page's tabs, in button order, and the code behind each:
+
+| Tab | Code | Doc |
+|---|---|---|
+| Waivers (adds, drops, FAAB bids, trending players, news) | `waivers/`, `api/waivers.py` | [WAIVERS.md](WAIVERS.md) |
+| Trades and pickups (the transaction report card) | `transactions/`, `api/transactions.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
+| What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
+| Lineup regret (points left on the bench) | `transactions/regret.py` | |
+| Luck (schedule luck) | `luck/` | [LUCK.md](LUCK.md) |
+| Season recap (awards, worked out in the page from the other tabs' data) | `clients/src/league/recap.ts` | |
+| Managers (profiles) | `transactions/profiles.py` | |
+| Playoff odds (week by week) | `playoffodds/`, `api/playoff_odds.py` | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) |
+| Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |
+| Power rankings | `powerrank/`, `api/powerrank.py` | [POWER_RANKINGS.md](POWER_RANKINGS.md) |
+| Trade analyzer (a proposed trade's value to both teams) | `trades/`, `api/trades.py` | [TRADES.md](TRADES.md) |
+
+Every ESPN League page feature is checked on a real league's data before merge
+([REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md)), and the hourly in-season captures that
+the waiver backtest needs are in [CAPTURES.md](CAPTURES.md).
+
 ## Repository layout
 
 ```
 backend/            Python service
-  src/ontheclock/   domain/, adapters/, engine/, sessions/, prediction/, valuation/,
-                    research/, recommend/, report/, api/, backtest/, sanity/; main.py, config.py,
-                    accounts.py, privacy.py, workers.py (the process pool the backtest
-                    and sanity check share); cli.py with sleeper_cli.py and admin_cli.py
-  tests/            unit/ (no network), live/ (opt-in), fixtures/ (Sleeper and ESPN;
-                    real mock drafts among them)
+  src/ontheclock/   the draft: domain/, adapters/ (sleeper/, espn/), engine/, sessions/,
+                      prediction/, valuation/, research/, recommend/ (with the keeper
+                      calculator), report/ (the draft report), dynasty/, practice/
+                    the season: waivers/, inseason/ (hourly captures), transactions/,
+                      luck/, playoffodds/, powerrank/
+                    checks: backtest/, sanity/, sealed.py (the sealed final-test drafts)
+                    serving: api/ (one module per area), main.py, config.py, accounts.py,
+                      signin.py (Google), account_data.py, imports.py, sealing.py
+                      (encryption at rest), privacy.py, monitor.py, model_upload.py,
+                      showcase/ (the stats and strategies pages' numbers), workers.py
+                      (the process pool advice, the backtest and the sanity check share)
+                    commands: cli.py with sleeper_cli.py, admin_cli.py, models_cli.py and
+                      each package's cli.py; jobs/ (the PC job queue)
+  tests/            unit/ (no network), live/ (opt-in), espn_live/ (the nightly ESPN
+                    mock's server), chaos/ (server restarts and outages mid-draft),
+                    load/ (drafts per server),
+                    fixtures/ (Sleeper and ESPN; real mock drafts among them)
   Dockerfile
-docs/               this document; DEPLOY.md, SANITY.md, BACKTEST.md, SCOREBOARD.md, SNAPSHOTS.md
-clients/            TypeScript: the browser extension (overlay) and the dashboard page
+docs/               this document and the rest: README.md is the index
+clients/            TypeScript: the browser extension (overlay) and the dashboard pages
   src/              core/ (types, channel, state, view), ui/ (the panel), extension/,
-                    dashboard/, demo/
+                    dashboard/ (phone page, guide, League page pieces), league/,
+                    practice/, keepers/, cheatsheet/, strategies/, stats/, account/,
+                    demo/
   tests/            Vitest; fixtures/ holds messages recorded from the backend's channel
   api/              the backend's OpenAPI document the types are generated from
-deploy/             deploy and snapshot scripts for the operator's PC, smoke test, bundle/
+  store/            the Chrome Web Store upload (docs/STORE_LISTING.md)
+deploy/             PC scripts (deploy, setup, job runner, model promote, snapshots),
+                    the CI deploy and alert scripts, smoke test, bundle/, tests/
 .railway/           Railway settings as code
-.github/workflows/  CI: backend (lint, type-check, tests, real-draft replay on one CPU,
-                    sanity grid, chaos, Docker build and smoke test), deploy-scripts (deploy
-                    and PC scripts, Windows job runner, Railway settings; on pull requests
-                    only when what they test changes) and clients (format, lint,
-                    type-check, tests, build, browser tests, contract with the backend)
+.github/workflows/  CI on pull requests and main: backend (lint, type-check, tests,
+                    real-draft replay on one CPU, sanity grid, chaos, Docker build and
+                    smoke test), clients (format, lint, type-check, tests, build,
+                    browser tests, contract with the backend), deploy-scripts (deploy and
+                    PC scripts, Windows job runner, Railway settings; on pull requests only
+                    when what they test changes), docs (links, paths and commands in the
+                    docs; pull requests only), audit (dependency advisories, also
+                    weekly), webstore (packages the extension; uploads it from main).
+                    After main's checks: deploy. Scheduled: server-health and captures-health
+                    (docs/MONITORING.md), espn-mock (docs/ESPN_MOCK_TEST.md)
 ```
 
 ## Testing strategy
@@ -2514,7 +2568,8 @@ deploy/             deploy and snapshot scripts for the operator's PC, smoke tes
   grid of league settings; fails CI on absurd rosters (a third kicker,
   four quarterbacks in a one-QB league, an empty starting slot) and on odd ones that are
   clearly too common. A test of the value calculation, never a rule inside it.
-* CI enforces formatting, lint, strict mypy, and at least 90% coverage. It runs the tests
+* CI enforces formatting, lint, strict mypy, and coverage: at least 95% of the backend's
+  lines and branches, and 90% of the clients' lines. It runs the tests
   on every core (`pytest -n auto --dist loadfile`: a test file stays on one worker, so
   what a file's tests share is built once). Tests must therefore pass in any order and
   on a busy machine: a wait in a test is for a condition, with a generous bound, never
@@ -2560,17 +2615,25 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   volumes as root) and then runs the server as that user with `no_new_privs`. The
   image runs in production mode: no `/docs` or `/openapi.json`, HSTS, and the API
   closed (503) until accounts or a token are set up.
-* **Deployed from the operator's PC** (`deploy/railway-deploy.ps1`, `railway up`), not
-  from GitHub pushes: the trained models and research findings live on that PC and
-  never go into the public repository. The script uploads one commit (`git archive`)
-  plus a bundle folder (`deploy/bundle/`) that the image copies to `/app/bundle`; the
-  entrypoint points the settings at what the bundle holds unless a variable says
-  otherwise. Railway settings as Infrastructure as Code:
+* **Code deploys itself; models come from the operator's PC.** After a merge to main,
+  `.github/workflows/deploy.yml` (`deploy/ci-deploy.sh`) waits for every check on the
+  commit and for no draft under way, uploads the code with the Railway CLI, reads
+  `/healthz` and rolls back if the new server is not right. Railway's own GitHub builds
+  stay off. The trained models and research findings live on the operator's PC and
+  never go into the public repository: a deploy from the PC
+  (`deploy/railway-deploy.ps1`, `railway up`) uploads one commit (`git archive`) plus a
+  bundle folder (`deploy/bundle/`) that the entrypoint keeps on the volume
+  (`/data/bundle`) for every later code-only deploy, and new models can be swapped in
+  without a deploy through `/api/v1/admin/models` (`model_upload.py`; the PC's model
+  promote task does it). Settings point at what the bundle holds unless a variable says
+  otherwise (docs/DEPLOY.md). Railway settings as Infrastructure as Code:
   `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
   draining, one replica, the volume at `/data`), applied with `railway config apply`; the deploy script
   refuses to upload while the service differs from it. It replaced `railway.json`,
   which Railway stops reading on 2027-01-01.
-* **Accounts are invite only** (`ontheclock/accounts.py`). The operator creates them
+* **Accounts are invite only** (`ontheclock/accounts.py`). People sign in with Google
+  when the email is on the operator's invite list (`signin.py`, `api/auth.py`: `/auth/google/start` and `/auth/google/callback`, a session cookie; docs/DEPLOY.md, "Sign in with Google"), or use a
+  key. The operator creates key accounts
   through the admin API (`/api/v1/admin/accounts`, on only when
   `ONTHECLOCK_ADMIN_TOKEN` is set, left out of the OpenAPI document) with
   `ontheclock admin accounts ...`. A key is `otc_` plus 256 random bits, shown once;

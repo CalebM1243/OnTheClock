@@ -1,0 +1,63 @@
+# Docs index
+
+Every developer doc in this folder, by what you are trying to do. The person-facing user
+guide is a page of the dashboard (`clients/src/dashboard/guide/index.html`, served at
+`/app/guide/`), not a doc here. CI (`.github/workflows/docs.yml`) fails a pull request
+when a doc here is missing from this list, a link or a repository path in any doc is
+broken, or an `ontheclock` command in a doc doesn't match the real command line.
+
+## Start here
+
+| Doc | What it covers |
+|---|---|
+| [../README.md](../README.md) | What OnTheClock is, what is built, quick start |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Components, decisions, data model, every page and where its code is |
+| [../backend/README.md](../backend/README.md) | The Python service: setup, commands, the API and the live channel |
+| [../clients/README.md](../clients/README.md) | The extension and the dashboard pages: setup, build, layout |
+| [BACKLOG.md](BACKLOG.md) | How work is planned: GitHub Issues, labels, claiming an item |
+
+## Running the service
+
+| Doc | What it covers |
+|---|---|
+| [DEPLOY.md](DEPLOY.md) | The Railway deploy, automatic deploys, new models without a deploy, accounts, Google sign-in |
+| [MONITORING.md](MONITORING.md) | Alerts when the live server is in trouble, the status token, the 15-minute checks |
+| [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
+| [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
+| [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
+| [SNAPSHOTS.md](SNAPSHOTS.md) | Dated copies of Sleeper's projections and ADP through draft season |
+| [CAPTURES.md](CAPTURES.md) | Hourly in-season Sleeper captures for fair waiver backtests |
+
+## Measuring the advice
+
+| Doc | What it covers |
+|---|---|
+| [SCOREBOARD.md](SCOREBOARD.md) | The current numbers: advice edge, head to head, auction, pick prediction, speed |
+| [BACKTEST.md](BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair |
+| [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
+| [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
+| [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |
+| [REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md) | Checking every ESPN League page feature on a real league's data |
+
+## Draft features
+
+| Doc | What it covers |
+|---|---|
+| [ROOM_LIST_ADP.md](ROOM_LIST_ADP.md) | How a Sleeper room's list brings the prediction's ADP table up to date |
+| [ESPN_RANKINGS.md](ESPN_RANKINGS.md) | ESPN's own ranking as an ESPN room's list (predictions and auction prices) |
+| [KEEPERS.md](KEEPERS.md) | The keeper calculator (`/app/keepers/`) |
+| [PRACTICE.md](PRACTICE.md) | Practice drafts against computer leaguemates (`/app/practice/`) |
+
+## League page features (`/app/league/`)
+
+| Doc | What it covers |
+|---|---|
+| [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
+| [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
+| [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
+| [LUCK.md](LUCK.md) | Schedule luck |
+| [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |
+| [POWER_RANKINGS.md](POWER_RANKINGS.md) | Weekly power rankings |
+
+Adding a doc: put it in this folder, add a line here in the same pull request, and link
+it from the part of [ARCHITECTURE.md](ARCHITECTURE.md) it belongs to.
