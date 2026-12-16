@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
-import { teamSeries } from "./insights";
+import { lastWeek, teamSeries } from "./insights";
 
 const GOOD = "#4ade80";
 const BAD = "#ff8a7a";
@@ -88,7 +88,7 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
 function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
   const { card } = props;
   const series = teamSeries(card);
-  const weeks = Math.max(1, card.weeksGraded);
+  const weeks = lastWeek(card);
   if (weeks < 2) return null;
   const ranked = [...series].sort(
     (a, b) => (b.values[weeks - 1] ?? 0) - (a.values[weeks - 1] ?? 0),

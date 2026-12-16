@@ -23,7 +23,9 @@ class CardSide:
     """Headshot addresses lined up with gets and gives ("" where there is none)."""
     first_week: int | None = None
     trail: tuple[float, ...] = ()
-    """Running total of the gain after each week from first_week on."""
+    """Running total of the gain after each week counted from first_week on."""
+    trail_weeks: tuple[int, ...] = ()
+    """The week of each ``trail`` value."""
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ def _move(grade: MoveGrade, names: Mapping[str, str], photo: Callable[[str], str
                 gives_photos,
                 graded.first_week,
                 tuple(round(v, 1) for v in graded.trail[:MAX_TRAIL]),
+                graded.trail_weeks[:MAX_TRAIL],
             )
         )
     return CardMove(

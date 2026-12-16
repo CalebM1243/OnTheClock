@@ -47,6 +47,7 @@ const side = (team, gets, gives, first, weeks, perWeek) => {
         weeks: t.length,
         firstWeek: first,
         trail: t,
+        trailWeeks: t.map((_, i) => first + i),
     };
 };
 const WEEKS = 12;

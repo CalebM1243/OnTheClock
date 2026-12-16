@@ -793,6 +793,13 @@
       "title": "Trail",
       "type": "array"
      },
+     "trailWeeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Trailweeks",
+      "type": "array"
+     },
      "weeks": {
       "title": "Weeks",
       "type": "integer"
@@ -807,7 +814,8 @@
      "getsPhotos",
      "givesPhotos",
      "firstWeek",
-     "trail"
+     "trail",
+     "trailWeeks"
     ],
     "title": "CardSideOut",
     "type": "object"

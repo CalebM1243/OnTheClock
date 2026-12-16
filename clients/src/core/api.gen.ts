@@ -138,6 +138,7 @@ export interface CardSideOut {
   readonly givesPhotos: readonly string[];
   readonly team: number;
   readonly trail: readonly number[];
+  readonly trailWeeks: readonly number[];
   readonly weeks: number;
 }
 

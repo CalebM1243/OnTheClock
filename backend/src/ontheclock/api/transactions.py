@@ -55,7 +55,9 @@ class CardSideOut(DomainModel):
     """Headshot addresses lined up with gets and gives ("" for none, such as a defense)."""
     first_week: int | None
     trail: list[float]
-    """Running total of the gain after each week from first_week on (for the chart)."""
+    """Running total of the gain after each week counted from first_week on (for the chart)."""
+    trail_weeks: list[int]
+    """The week of each trail value: a week not counted (team missing) is skipped."""
 
 
 class CardMoveOut(DomainModel):
@@ -95,7 +97,8 @@ class TransactionCard(DomainModel):
                                     gain=s.gain, weeks=s.weeks,
                                     gets_photos=list(s.gets_photos),
                                     gives_photos=list(s.gives_photos),
-                                    first_week=s.first_week, trail=list(s.trail))
+                                    first_week=s.first_week, trail=list(s.trail),
+                                    trail_weeks=list(s.trail_weeks))
                         for s in m.sides
                     ],
                     winner=m.winner,

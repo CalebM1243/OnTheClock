@@ -37,6 +37,7 @@ const CARD: TransactionCard = {
           getsPhotos: [],
           givesPhotos: [],
           trail: [5, 12],
+          trailWeeks: [4, 5],
         },
         {
           team: 5,
@@ -48,6 +49,7 @@ const CARD: TransactionCard = {
           getsPhotos: [],
           givesPhotos: [],
           trail: [5, 12],
+          trailWeeks: [4, 5],
         },
       ],
     },
@@ -67,6 +69,7 @@ const CARD: TransactionCard = {
           getsPhotos: [],
           givesPhotos: [],
           trail: [5, 12],
+          trailWeeks: [4, 5],
         },
       ],
     },
@@ -211,6 +214,7 @@ describe("transactions", () => {
           getsPhotos: [],
           givesPhotos: [],
           trail: [5, 12],
+          trailWeeks: [4, 5],
         },
         { "2": "Rams" },
       ),
@@ -226,6 +230,7 @@ describe("transactions", () => {
         getsPhotos: [],
         givesPhotos: [],
         trail: [5, 12],
+        trailWeeks: [4, 5],
       }),
     ).toBe("Team 2 got nothing for A");
     expect(points(3)).toBe("+3.0");

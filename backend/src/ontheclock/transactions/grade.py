@@ -82,6 +82,8 @@ class SideGrade:
     first_week: int | None
     trail: tuple[float, ...] = ()
     """Running total of the gain after each week counted (for a chart)."""
+    trail_weeks: tuple[int, ...] = ()
+    """The week of each ``trail`` value (weeks not counted are skipped, not zero)."""
 
 
 @dataclass(frozen=True)
@@ -148,6 +150,7 @@ def _grade_side(
         return SideGrade(side.team, 0.0, 0, None)
     gain, weeks = 0.0, 0
     trail: list[float] = []
+    trail_weeks: list[int] = []
     for week in data.weeks:
         roster = data.rosters[week].get(side.team)
         if week < first or roster is None:
@@ -160,7 +163,8 @@ def _grade_side(
         gain += real - without
         weeks += 1
         trail.append(gain)
-    return SideGrade(side.team, gain, weeks, first, tuple(trail))
+        trail_weeks.append(week)
+    return SideGrade(side.team, gain, weeks, first, tuple(trail), tuple(trail_weeks))
 
 
 def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:

@@ -279,7 +279,7 @@ def test_a_failed_shared_read_fails_everyone_and_is_tried_again() -> None:
 
 def test_card_carries_headshots_lined_up_with_the_sorted_names_and_the_trail() -> None:
     move = Move(MoveKind.TRADE, 4, (Side(1, frozenset({"20", "10"}), frozenset({"-16001"})),))
-    grade = MoveGrade(move, (SideGrade(1, 6.04, 2, 4, (2.0, 6.04)),), 1, 6.04)
+    grade = MoveGrade(move, (SideGrade(1, 6.04, 2, 4, (2.0, 6.04), (4, 6)),), 1, 6.04)
     names = {"20": "Zed Z", "10": "Abe A", "-16001": "Rams D/ST"}
     card = card_of(Report((grade,), (TeamTotal(1),)), names, 5, None, espn_photo)
     side = card.moves[0].sides[0]
@@ -288,6 +288,7 @@ def test_card_carries_headshots_lined_up_with_the_sorted_names_and_the_trail() -
     assert side.gives_photos == ("",)  # a defense has no headshot
     assert side.first_week == 4
     assert side.trail == (2.0, 6.0)
+    assert side.trail_weeks == (4, 6)
 
 
 def test_photo_addresses_are_the_two_allowed_hosts_and_empty_for_defenses() -> None:
@@ -300,6 +301,8 @@ def test_photo_addresses_are_the_two_allowed_hosts_and_empty_for_defenses() -> N
 def test_the_trail_is_capped_for_a_long_season() -> None:
     move = Move(MoveKind.WAIVER, 1, (Side(1, frozenset({"1"}), frozenset()),))
     long = tuple(float(i) for i in range(MAX_TRAIL + 8))
-    grade = MoveGrade(move, (SideGrade(1, 1.0, len(long), 1, long),), None, 1.0)
+    weeks = tuple(range(1, len(long) + 1))
+    grade = MoveGrade(move, (SideGrade(1, 1.0, len(long), 1, long, weeks),), None, 1.0)
     card = card_of(Report((grade,), (TeamTotal(1),)), {}, 30)
     assert len(card.moves[0].sides[0].trail) == MAX_TRAIL
+    assert len(card.moves[0].sides[0].trail_weeks) == MAX_TRAIL

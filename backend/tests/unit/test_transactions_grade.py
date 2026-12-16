@@ -261,3 +261,20 @@ def test_the_trail_is_the_running_gain_after_each_week_counted() -> None:
     assert len(a.trail) == a.weeks
     assert a.trail[-1] == a.gain
     assert a.trail == tuple(sorted(a.trail))  # this side gains every week
+
+
+def test_the_trail_names_its_weeks_and_skips_a_week_the_team_is_missing() -> None:
+    pts = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
+    after = ({"star", "other"}, {"bad1", "bad2", "bad3", "other"})
+    season = data(
+        {
+            1: {1: {"bad1", "bad2", "bad3", "other"}, 2: {"star", "other"}},
+            2: {1: after[0], 2: after[1]},
+            3: {2: after[1]},  # team 1 has no roster this week: not counted
+            4: {1: after[0], 2: after[1]},
+        },
+        {w: dict(pts) for w in (1, 2, 3, 4)},
+    )
+    a = grade_move(season, trade(1)).sides[0]
+    assert a.trail_weeks == (2, 4)
+    assert a.trail == (14.0, 28.0)

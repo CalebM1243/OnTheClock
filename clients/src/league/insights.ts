@@ -9,25 +9,48 @@ export interface Series {
   readonly values: readonly number[];
 }
 
-/** Each team's running total of points gained from all its moves, week by week. */
+/** The week of each trail value: as the server sent them, or (an older server that
+ * sent none) one after another from the side's first week. */
+export function trailWeeks(side: Side): readonly number[] {
+  const trail = side.trail ?? [];
+  const sent = side.trailWeeks;
+  if (sent !== undefined && sent.length === trail.length) return sent;
+  const first = side.firstWeek ?? 1;
+  return trail.map((_, i) => first + i);
+}
+
+/** The last week any chart point falls on (at least the weeks graded). */
+export function lastWeek(card: TransactionCard): number {
+  let last = Math.max(1, card.weeksGraded);
+  for (const move of card.moves)
+    for (const side of move.sides) for (const week of trailWeeks(side)) last = Math.max(last, week);
+  return last;
+}
+
+/** Each team's running total of points gained from all its moves, week by week (index 0
+ * is week 1). A week a side's trail skips keeps that side's last value. */
 export function teamSeries(card: TransactionCard): Series[] {
-  const weeks = Math.max(1, card.weeksGraded);
+  const weeks = lastWeek(card);
   const totals = new Map<number, number[]>();
   for (const team of card.teams) totals.set(team.team, new Array<number>(weeks).fill(0));
   for (const move of card.moves) {
     for (const side of move.sides) {
       const row = totals.get(side.team);
-      if (row === undefined || side.firstWeek === null || side.firstWeek === undefined) continue;
-      const start = side.firstWeek - 1;
-      for (let w = Math.max(0, start); w < weeks; w++) {
-        const at = w - start;
-        const last = (side.trail?.length ?? 0) - 1;
-        if (last < 0) break;
-        row[w] = (row[w] ?? 0) + (side.trail[Math.min(at, last)] ?? 0);
-      }
+      if (row === undefined) continue;
+      addSide(row, side);
     }
   }
   return [...totals].map(([team, values]) => ({ team, values }));
+}
+
+function addSide(row: number[], side: Side): void {
+  const trail = side.trail ?? [];
+  const weeks = trailWeeks(side);
+  let at = -1;
+  for (let w = 1; w <= row.length; w++) {
+    while (at + 1 < weeks.length && (weeks[at + 1] ?? Infinity) <= w) at += 1;
+    if (at >= 0) row[w - 1] = (row[w - 1] ?? 0) + (trail[at] ?? 0);
+  }
 }
 
 export interface Highlight {
