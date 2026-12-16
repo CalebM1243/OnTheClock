@@ -18,6 +18,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from ontheclock.domain.enums import Position
+from ontheclock.waivers.form import chance_to_play, weights
 from ontheclock.waivers.stats import SeasonStats
 
 
@@ -30,6 +31,18 @@ class Outlook(Protocol):
     def expected(self, player_id: str, week: int) -> float: ...
 
     def outlook(self, player_id: str, week: int, now: int) -> float: ...
+
+
+class Estimate(StrEnum):
+    """How points per game and the chance to play are estimated."""
+
+    FORM = "form"
+    """The fitted estimate (:mod:`ontheclock.waivers.form`): recent games and usage
+    count more, and the chance to play reads the run of missed games. Lower error than
+    ``simple`` on 2025 and 2026 (docs/WAIVERS.md, "In-season projections")."""
+    SIMPLE = "simple"
+    """The first estimate: projection worth :data:`PRIOR_GAMES` games plus real points,
+    and :data:`PLAYED_LAST` / :data:`MISSED_LAST` by his last game. Kept to compare."""
 
 
 class News(StrEnum):
@@ -92,6 +105,8 @@ class Knowledge:
     stats: SeasonStats
     news: News = News.RESULTS
     prior_games: float = PRIOR_GAMES
+    """The projection's weight in games (``simple`` estimate only)."""
+    estimate: Estimate = Estimate.FORM
     usage: float = 0.0
     """Weight on the running-back snap-share signal: 1 for the fitted gain
     (:func:`rb_snap_gain` in the league's scoring), 0 for none. An experiment, off until
@@ -104,6 +119,9 @@ class Knowledge:
         default_factory=dict, repr=False, compare=False
     )
     _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
+    _history: dict[tuple[str, int], tuple[int | None, float]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
 
     def per_game(self, player_id: str, week: int, *, later: bool = False) -> float:
         """Expected points in a game he plays, from the preseason projection and his
@@ -124,6 +142,8 @@ class Knowledge:
         return rb_snap_gain(self.stats.points_per_reception)
 
     def _base(self, player_id: str, week: int) -> float:
+        if self.estimate is Estimate.FORM:
+            return self._form(player_id, week)
         prior = self.stats.preseason.get(player_id)
         played = [
             pts
@@ -133,6 +153,48 @@ class Knowledge:
         if prior is None:
             return sum(played) / len(played) if played else 0.0
         return (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
+
+    def _form(self, player_id: str, week: int) -> float:
+        """The :data:`Estimate.FORM` points per game: each game before ``week`` worth a
+        mix of his points and his opportunity points, weighted down by age, against the
+        (scaled) projection worth a position's ``prior_games``."""
+        w = weights(self.stats.positions.get(player_id))
+        num = den = 0.0
+        for played in range(1, min(week, self.stats.weeks + 1)):
+            if (pts := self.stats.week_points(played).get(player_id)) is None:
+                continue
+            opportunity = self.stats.opportunity_points(player_id, played)
+            value = (
+                pts
+                if opportunity is None
+                else (w.result_share * pts + (1.0 - w.result_share) * opportunity)
+            )
+            weight = w.recency ** (week - 1 - played)
+            num += weight * value
+            den += weight
+        prior = self.stats.preseason.get(player_id)
+        if prior is None:
+            return num / den if den else 0.0
+        return (w.prior_games * w.prior_scale * prior + num) / (w.prior_games + den)
+
+    def _form_chance(self, player_id: str, week: int, now: int) -> float:
+        """The :data:`Estimate.FORM` chance he plays ``week`` (his team plays it), from
+        his team's games before ``now``."""
+        key = (player_id, now)
+        if (history := self._history.get(key)) is None:
+            team_games = [w for w in range(1, now) if self.stats.has_game(player_id, w)]
+            played = [w for w in team_games if player_id in self.stats.week_points(w)]
+            if not team_games:
+                history = (None, 0.0)
+            else:
+                streak = 0
+                for w in reversed(team_games):
+                    if player_id in self.stats.week_points(w):
+                        break
+                    streak += 1
+                history = (streak, len(played) / len(team_games))
+            self._history[key] = history
+        return chance_to_play(history[0], history[1], week - now)
 
     def _snap_trend(self, player_id: str, week: int) -> float:
         """A running back's snap share in his last game before ``week`` less his
@@ -156,6 +218,8 @@ class Knowledge:
             return 0.0
         if self.news is News.INACTIVES:
             return 1.0 if player_id in self.stats.week_points(week) else 0.0
+        if self.estimate is Estimate.FORM:
+            return self._form_chance(player_id, week, week)
         for w in range(week - 1, 0, -1):
             if self.stats.has_game(player_id, w):
                 return PLAYED_LAST if player_id in self.stats.week_points(w) else MISSED_LAST
@@ -189,10 +253,14 @@ class Knowledge:
             return 0.0
         if team not in self.stats.teams_playing[week - 1]:
             return 0.0
+        if self.estimate is Estimate.FORM and self.news is News.RESULTS:
+            return self._form_chance(player_id, week, now)
         if self.stats.has_game(player_id, now):
             known = self.plays(player_id, now)
         else:  # a bye now: what his last game said
-            known = Knowledge(self.stats, News.RESULTS, self.prior_games).plays(player_id, now + 1)
+            known = Knowledge(
+                self.stats, News.RESULTS, self.prior_games, estimate=Estimate.SIMPLE
+            ).plays(player_id, now + 1)
         return min(PLAYED_LAST, known + RECOVERY_PER_WEEK * (week - now))
 
     def _handcuff(self, player_id: str, week: int, now: int) -> float:

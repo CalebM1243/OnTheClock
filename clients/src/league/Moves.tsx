@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { ANALYZER_CSS } from "./analyzer.styles";
+import { DraftVsReality } from "./DraftVsReality";
 import { loadChoice, loadEspnLeagues, type Platform } from "./load";
 import { PROFILES_CSS } from "./profiles.styles";
 import { RECAP_CSS } from "./recap.styles";
@@ -18,7 +19,7 @@ import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
 export function MovesPanel(
   props: PanelProps & {
     readonly platform: Platform;
-    readonly as: "moves" | "managers" | "recap" | "trade";
+    readonly as: "moves" | "managers" | "recap" | "whatif" | "draft" | "trade";
   },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
@@ -47,29 +48,13 @@ export function MovesPanel(
       </p>
     );
   }
+  const shared = { serverUrl, fetch, token, platform, leagueId, onKey: props.onKey };
+  if (props.as === "draft") return <DraftVsReality {...shared} />;
   if (props.as === "trade") {
-    return (
-      <TradeAnalyzer
-        serverUrl={serverUrl}
-        fetch={fetch}
-        token={token}
-        platform={platform}
-        leagueId={leagueId}
-        username={platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null}
-      />
-    );
+    const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+    return <TradeAnalyzer {...shared} username={username} />;
   }
-  return (
-    <Transactions
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      onKey={props.onKey}
-      as={props.as}
-    />
-  );
+  return <Transactions {...shared} as={props.as} />;
 }
 
 export const movesTab: LeagueTab = {

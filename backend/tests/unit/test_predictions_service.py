@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import cast
 
@@ -1122,27 +1123,50 @@ async def test_reading_past_drafts_is_given_up_after_a_while(
         await service.close()
 
 
+class Turns(Past):
+    """Past drafts that answer one read at a time, each when the test lets it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gates: list[asyncio.Event] = []
+
+    async def __call__(self, context: DraftContext) -> Starts:
+        gate = asyncio.Event()
+        self.gates.append(gate)
+        self.gate = gate
+        return await super().__call__(context)
+
+
 async def test_drafts_take_turns_reading_and_the_time_limit_starts_with_the_turn() -> None:
-    past = Past()
-    past.gate.clear()
-    limits = PredictionLimits(runs=200, timeout_seconds=5.0, history_timeout_seconds=0.3)
+    # Each read is held for 0.6 of the limit, so the third draft waits 1.2 limits for its
+    # turn and must still get its history. The 0.4 s left of each read's 1 s is slack for
+    # a loaded CI machine (it was 0.1 s, and the test failed under load: issue 287).
+    limit, hold = 1.0, 0.6
+    past = Turns()
+    limits = PredictionLimits(runs=200, timeout_seconds=5.0, history_timeout_seconds=limit)
     _workshop, service = with_past(past, limits)
     drafts = [Followed(f"d{n}") for n in range(3)]
     try:
+        started = time.monotonic()
         for draft in drafts:
             await service.availability(draft.session, "m2")
-        await settle()
-        assert past.calls == 1  # the others wait their turn
-        await asyncio.sleep(0.2)  # most of the first one's time
-        past.gate.set()
+        for n in range(3):
+            await settle()
+            assert past.calls == n + 1  # the others wait their turn
+            await asyncio.sleep(hold)  # most of this one's time
+            past.gates[n].set()
+            await history_read(service, drafts[n].draft_id)
+        # The last one waited longer than the limit before its own read began.
+        assert time.monotonic() - started > limit
         for draft in drafts:
-            await history_read(service, draft.draft_id)
             report = await service.availability(draft.session, "m2")
             # Waiting for a turn did not count against the ones behind.
             assert report.history is not None
             assert report.history.drafts_used == 1
         assert (past.calls, past.most_at_once) == (3, 1)
     finally:
+        for gate in past.gates:
+            gate.set()
         await service.close()
 
 
