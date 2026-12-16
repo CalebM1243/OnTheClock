@@ -154,6 +154,67 @@ const leagueShown = {
     },
 };
 
+/** The prep board with players, badges and a note: every view, the note editor open. */
+const boardPlayer = (n, extra = {}) => ({
+    playerId: `sleeper:${n}`,
+    name: `Player ${n}`,
+    position: ["QB", "RB", "WR", "TE", "K", "DEF"][n % 6],
+    team: "KC",
+    points: 300 - n,
+    value: 120 - n * 3,
+    valueRank: n,
+    overallTier: Math.ceil(n / 4),
+    positionTier: 1,
+    adp: n,
+    adpGap: 0,
+    label: null,
+    adpChange: null,
+    ...extra,
+});
+const BOARD = {
+    season: "2027",
+    standsInFor: null,
+    source: "madeup",
+    teams: 12,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: [
+        boardPlayer(1),
+        boardPlayer(2, { label: "sleeper", adpGap: 20, adp: 22, adpChange: 6 }),
+        boardPlayer(3, { label: "overvalued", adpGap: -15, adpChange: -4 }),
+        ...Array.from({ length: 12 }, (_, i) => boardPlayer(i + 4)),
+    ],
+};
+const NOTES = [
+    { playerId: "sleeper:1", tag: "target", note: "my guy", updatedAt: "2026-12-16T00:00:00Z" },
+    { playerId: "sleeper:3", tag: "avoid", note: "", updatedAt: "2026-12-16T00:00:00Z" },
+    { playerId: "sleeper:4", tag: "sleeper", note: "", updatedAt: "2026-12-16T00:00:00Z" },
+    { playerId: "sleeper:5", tag: "watch", note: "", updatedAt: "2026-12-16T00:00:00Z" },
+];
+const json = (body) => ({
+    status: 200,
+    contentType: "application/json",
+    body: JSON.stringify(body),
+});
+const boardShown = (view) => ({
+    prepare: async (page) => {
+        await page.route("**/api/v1/board?**", (route) => route.fulfill(json(BOARD)));
+        await page.route("**/api/v1/board/notes", (route) => route.fulfill(json(NOTES)));
+    },
+    act: async (page) => {
+        await page.locator(".otb-tier").first().waitFor();
+        if (view === "editor")
+            await page.getByRole("button", { name: "Edit note on Player 1" }).click();
+        else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
+    },
+});
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -250,7 +311,15 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/terms/", "/guide/"])
+        for (const path of [
+            "/",
+            "/stats/",
+            "/league/",
+            "/board/",
+            "/privacy/",
+            "/terms/",
+            "/guide/",
+        ])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -271,6 +340,18 @@ async function main() {
                 problems.push(`dashboard /league/ with advice ${name}: ${line}`);
             screens += 1;
         }
+        // The prep board: tiers (note editor open), sleepers, movers and notes.
+        for (const view of ["tiers", "editor", "Sleepers & reaches", "ADP movers", "My notes"])
+            for (const [name, device] of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+            ]) {
+                const url = `http://127.0.0.1:${dashboard.address().port}/board/`;
+                const { prepare, act } = boardShown(view);
+                for (const line of await audit(browser, url, device, null, prepare, act))
+                    problems.push(`dashboard /board/ ${view} ${name}: ${line}`);
+                screens += 1;
+            }
         // The account page: signed out, and signed in with what is kept and the delete form.
         for (const [state, prepare] of Object.entries(ACCOUNT_STATES))
             for (const [name, device] of [

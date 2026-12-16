@@ -3,6 +3,7 @@ export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
 .ots-frame { display: flex; flex-direction: column; gap: 16px; }
 .ots-header { margin-bottom: 0; }
+.otb-links { display: flex; gap: 16px; }
 .ots-card h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.25; }
 .ots-card p { margin: 0 0 12px; }
 .otl-form { display: grid; gap: 10px; grid-template-columns: 1fr 1fr auto; align-items: end; }

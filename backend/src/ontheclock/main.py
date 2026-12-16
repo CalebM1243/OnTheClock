@@ -7,7 +7,7 @@ import contextlib
 import logging
 import secrets
 import sqlite3
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,6 +28,7 @@ from ontheclock.api import (
     admin_captures,
     admin_models,
     auth,
+    board,
     channel,
     espn,
     imports,
@@ -46,6 +47,8 @@ from ontheclock.api.security import (
     bearer,
     may_read_owned,
 )
+from ontheclock.board.adp_history import ADP_FILE, AdpHistory
+from ontheclock.board.notes import NOTES_FILE, NoteStore
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
@@ -121,6 +124,7 @@ def create_app(
                 else contextlib.nullcontext()
             ) as accounts,
             _import_store(settings) as imported,
+            _board_stores(app, settings),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
@@ -259,6 +263,7 @@ def create_app(
         sleeper.router,
         waivers.router,
         transactions.router,
+        board.router,
         channel.router,
         espn.router,
         imports.router,
@@ -282,6 +287,24 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+@contextlib.contextmanager
+def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
+    """The prep board's per-account notes and the public ADP history: files beside the
+    accounts file when there is one (else memory only), open while the server runs."""
+    beside = settings.accounts_db
+    notes = NoteStore(
+        None if beside is None else beside.with_name(NOTES_FILE), key=_data_key(settings)
+    )
+    app.state.notes = notes
+    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    try:
+        yield
+    finally:
+        app.state.notes = None
+        app.state.adp_history = None
+        notes.close()
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -303,6 +326,18 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    def notes_count(account_id: int) -> int:
+        return board.get_notes_of(app).count(caller_key(account_id))
+
+    def notes_forget(account_id: int) -> int:
+        return board.get_notes_of(app).delete_account(caller_key(account_id))
+
+    holders.register(
+        "board-notes",
+        "Your notes and tags on players (prep board)",
+        count=notes_count,
+        forget=notes_forget,
+    )
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",

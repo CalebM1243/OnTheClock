@@ -5,7 +5,11 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { DraftStore } from "../core/state";
 import { buildView } from "../core/view";
+import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
+import { TagsContext } from "./tags";
+
+const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 
 export interface LivePanelProps {
   readonly store: DraftStore;
@@ -18,6 +22,8 @@ export interface LivePanelProps {
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** The person's prep-board tags, shown as badges next to players. */
+  readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
 }
@@ -41,15 +47,17 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     return <Pill view={view} onExpand={() => onCollapse(false)} />;
   }
   return (
-    <Panel
-      view={view}
-      onChooseSlot={props.onChooseSlot}
-      onRetry={props.onRetry}
-      {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
-      {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
-      {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
-      {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
-      {...(props.initialTab ? { initialTab: props.initialTab } : {})}
-    />
+    <TagsContext.Provider value={props.tags ?? NO_TAGS}>
+      <Panel
+        view={view}
+        onChooseSlot={props.onChooseSlot}
+        onRetry={props.onRetry}
+        {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
+        {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
+        {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
+        {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
+        {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+      />
+    </TagsContext.Provider>
   );
 }

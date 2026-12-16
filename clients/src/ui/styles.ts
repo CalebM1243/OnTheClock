@@ -170,6 +170,12 @@ export const PANEL_CSS = `
 .otc-opp-habits { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
 .otc-opp-habits li::before { content: "• "; }
 .otc-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: #262e39; color: var(--soft); }
+.otc-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; vertical-align: 1px; white-space: nowrap; }
+.otc-tag[data-tag="target"] { color: #ffb224; background: #2a2110; }
+.otc-tag[data-tag="avoid"] { color: #ff8a7a; background: #2e1614; }
+.otc-tag[data-tag="sleeper"] { color: #7fe3e0; background: #0f2627; }
+.otc-tag[data-tag="watch"] { color: #c89bff; background: #231a33; }
+.otc-tag[data-tag="note"] { color: #cfd6df; background: #262e39; }
 .otc-badge[data-kind="clock"] { background: var(--accent-bg); color: var(--accent); }
 .otc-seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line-soft); }
 .otc-seg[data-busy="true"] { opacity: 0.6; }
