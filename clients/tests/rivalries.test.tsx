@@ -11,20 +11,29 @@ import {
   type LeagueFetch,
 } from "../src/league/load";
 import { Rivalries, gameText } from "../src/league/Rivalries";
-import { extremes, recordText, versus } from "../src/league/rivalry";
+import { extremes, recordText, streakText, versus } from "../src/league/rivalry";
 
 afterEach(cleanup);
 
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
 
-function pair(a: number, b: number, winsA: number, winsB: number, ties = 0): PairOut {
-  return { teamA: a, teamB: b, winsA, winsB, ties, pointsA: winsA * 100, pointsB: winsB * 100 };
+function pair(a: number, b: number, winsA: number, winsB: number, ties = 0, streak = 0): PairOut {
+  return {
+    teamA: a,
+    teamB: b,
+    winsA,
+    winsB,
+    ties,
+    streak,
+    pointsA: winsA * 100,
+    pointsB: winsB * 100,
+  };
 }
 
 const DATA: RivalriesOut = {
   teams: [1, 2, 3],
-  pairs: [pair(1, 2, 4, 1), pair(1, 3, 1, 3, 1), pair(2, 3, 2, 0)],
+  pairs: [pair(1, 2, 4, 1, 0, 3), pair(1, 3, 1, 3, 1, -2), pair(2, 3, 2, 0)],
   closest: [{ season: 2025, week: 4, teamA: 1, teamB: 2, pointsA: 99, pointsB: 99.5, margin: 0.5 }],
   blowouts: [{ season: 2026, week: 2, teamA: 3, teamB: 1, pointsA: 150, pointsB: 60, margin: 90 }],
   games: 14,
@@ -73,6 +82,14 @@ describe("versus", () => {
   it("writes records", () => {
     expect(recordText({ wins: 5, losses: 2, ties: 0 })).toBe("5-2");
     expect(recordText({ wins: 5, losses: 2, ties: 1 })).toBe("5-2-1");
+  });
+
+  it("reads the streak from the picked team's side", () => {
+    expect(versus(DATA.pairs, 1).map((r) => r.streak)).toEqual([3, -2]);
+    expect(versus(DATA.pairs, 3).find((r) => r.opponent === 1)?.streak).toBe(2);
+    expect(streakText(3)).toBe("W3");
+    expect(streakText(-1)).toBe("L1");
+    expect(streakText(0)).toBe("-");
   });
 
   it("writes a game with the winner first", () => {

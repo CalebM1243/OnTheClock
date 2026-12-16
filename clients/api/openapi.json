@@ -2664,6 +2664,10 @@
       "title": "Pointsb",
       "type": "number"
      },
+     "streak": {
+      "title": "Streak",
+      "type": "integer"
+     },
      "teamA": {
       "title": "Teama",
       "type": "integer"
@@ -2692,7 +2696,8 @@
      "winsB",
      "ties",
      "pointsA",
-     "pointsB"
+     "pointsB",
+     "streak"
     ],
     "title": "PairOut",
     "type": "object"

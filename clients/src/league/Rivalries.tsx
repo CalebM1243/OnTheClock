@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { GameOut, RivalriesOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
-import { extremes, recordText, versus, type VersusRow } from "./rivalry";
+import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
 
 export interface RivalriesProps {
   readonly serverUrl: string;
@@ -133,11 +133,12 @@ function Highlights(props: {
 
 function VersusTable(props: { readonly rows: readonly VersusRow[] }): JSX.Element {
   return (
-    <table class="otl-table">
+    <table class="otl-table otv-table">
       <thead>
         <tr>
           <th scope="col">Opponent</th>
           <th scope="col">Record</th>
+          <th scope="col">Streak</th>
           <th scope="col">Points for</th>
           <th scope="col">Points against</th>
         </tr>
@@ -147,6 +148,7 @@ function VersusTable(props: { readonly rows: readonly VersusRow[] }): JSX.Elemen
           <tr key={row.opponent}>
             <td>Team {row.opponent}</td>
             <td class="num">{recordText(row)}</td>
+            <td class="num">{streakText(row.streak)}</td>
             <td class="num">{row.pointsFor.toFixed(1)}</td>
             <td class="num">{row.pointsAgainst.toFixed(1)}</td>
           </tr>

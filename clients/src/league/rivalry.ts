@@ -10,6 +10,8 @@ export interface VersusRow {
   readonly pointsFor: number;
   readonly pointsAgainst: number;
   readonly games: number;
+  /** Positive: `team` has won that many in a row against this opponent; negative: lost. */
+  readonly streak: number;
   /** Wins plus half the ties, over games. */
   readonly winShare: number;
 }
@@ -32,6 +34,7 @@ export function versus(pairs: readonly PairOut[], team: number): VersusRow[] {
       pointsFor: mine ? pair.pointsA : pair.pointsB,
       pointsAgainst: mine ? pair.pointsB : pair.pointsA,
       games,
+      streak: mine ? pair.streak : -pair.streak,
       winShare: (wins + pair.ties / 2) / games,
     });
   }
@@ -62,4 +65,10 @@ export function extremes(
 export function recordText(row: Pick<VersusRow, "wins" | "losses" | "ties">): string {
   const base = `${row.wins}-${row.losses}`;
   return row.ties > 0 ? `${base}-${row.ties}` : base;
+}
+
+/** "W3" (won the last three), "L1", or "-" after a tie. */
+export function streakText(streak: number): string {
+  if (streak === 0) return "-";
+  return `${streak > 0 ? "W" : "L"}${Math.abs(streak)}`;
 }

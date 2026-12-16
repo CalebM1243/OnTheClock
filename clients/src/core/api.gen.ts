@@ -507,6 +507,7 @@ export interface OptionFinding {
 export interface PairOut {
   readonly pointsA: number;
   readonly pointsB: number;
+  readonly streak: number;
   readonly teamA: number;
   readonly teamB: number;
   readonly ties: number;

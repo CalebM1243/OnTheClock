@@ -37,12 +37,14 @@ class PairOut(DomainModel):
     ties: int
     points_a: float
     points_b: float
+    streak: int
+    """Positive: ``team_a`` won that many in a row; negative: ``team_b`` did."""
 
     @classmethod
     def of(cls, pair: Pair) -> PairOut:
         return cls(
             team_a=pair.team_a, team_b=pair.team_b, wins_a=pair.wins_a, wins_b=pair.wins_b,
-            ties=pair.ties, points_a=pair.points_a, points_b=pair.points_b,
+            ties=pair.ties, points_a=pair.points_a, points_b=pair.points_b, streak=pair.streak,
         )  # fmt: skip
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +24,7 @@ MAX_SEASONS = 6
 MAX_WEEK = 18
 WEEK_READS_AT_ONCE = 6
 _NUMBER = (int, float)
+_SEASON = re.compile(r"[0-9]{4}")
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,7 @@ async def read_games(client: SleeperClient, league_id: str) -> SeasonGames:
             break
         league = raw_league
         season_text = _text(league.get("season")) or ""
-        if not season_text.isdigit() or len(season_text) != 4:
+        if not _SEASON.fullmatch(season_text):
             raise UnexpectedPayloadError("not a season")
         team_owner = owners(rosters)
         if seasons_read == 0:

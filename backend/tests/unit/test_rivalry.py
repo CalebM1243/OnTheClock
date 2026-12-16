@@ -31,6 +31,25 @@ def test_records_split_by_winner_and_ties_count_apart() -> None:
     assert (result.pairs[1].team_a, result.pairs[1].team_b, result.pairs[1].wins_b) == (1, 3, 1)
 
 
+def test_streak_is_the_run_the_latest_games_ended_in_whatever_order_they_come() -> None:
+    games = [
+        Game(2026, 3, 2, 1, 90.0, 80.0),  # team 2 wins
+        Game(2025, 14, 1, 2, 70.0, 60.0),  # team 1 wins (listed first, played first)
+        Game(2025, 15, 1, 2, 70.0, 60.0),  # team 1 wins
+        Game(2026, 1, 1, 2, 70.0, 60.0),  # team 1 wins
+        Game(2026, 2, 2, 1, 70.0, 80.0),  # team 1 wins
+        Game(2026, 4, 1, 3, 10.0, 20.0),  # team 3 wins
+        Game(2026, 5, 1, 3, 20.0, 10.0),  # team 1 wins
+        Game(2026, 6, 1, 3, 20.0, 20.0),  # tie ends any run
+        Game(2026, 7, 2, 3, 20.0, 10.0),
+        Game(2026, 8, 2, 3, 20.0, 10.0),
+    ]
+    streaks = {(p.team_a, p.team_b): p.streak for p in rivalries(games).pairs}
+    assert streaks[(1, 2)] == -1
+    assert streaks[(1, 3)] == 0
+    assert streaks[(2, 3)] == 2
+
+
 def test_closest_skips_ties_and_blowouts_lead_with_the_biggest() -> None:
     games = [
         Game(2025, 1, 1, 2, 100.0, 99.0),
