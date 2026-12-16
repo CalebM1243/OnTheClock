@@ -58,6 +58,7 @@ def test_healthz(api: TestClient) -> None:
     assert response.json()["commit"] == "unknown"
     assert response.json()["models"] == "missing"
     assert response.json()["liveDrafts"] == 0  # nobody is following a draft
+    assert response.json()["liveNews"] == "off"  # paid news checks are off by default
 
 
 STATUS = "s" * 40

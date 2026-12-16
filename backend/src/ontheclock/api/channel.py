@@ -24,6 +24,11 @@ sends:
   the league power-ranked, season odds; see :mod:`ontheclock.report`), right before
   the channel closes with 1000. ``{"type": "reportUnavailable", "detail": "..."}``
   instead when there is none. Beats keep coming while it is worked out;
+* ``{"type": "news", "flags": [...]}``: on a server with live news checks between
+  picks (:mod:`ontheclock.sessions.news`), for a client that asked for advice: every
+  flag found so far in this draft (a player, the kind of news, a short summary and the
+  pages it rests on), whenever a new one comes in. It moves no value; the panel shows
+  it on the player;
 * ``{"type": "beat"}``: nothing new, the connection is alive. Sent whenever the
   connection has had nothing for ``beat_seconds``. A dead network says nothing to a
   browser (no close arrives, the socket looks open for minutes), so the client counts
@@ -104,6 +109,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.research.live import NewsFlag
 from ontheclock.sessions import DraftHub, DraftSession
 from ontheclock.sessions.advice import (
     AdviceBusyError,
@@ -196,6 +202,11 @@ class UnavailableMessage(DomainModel):
 
 class AdviceMessage(ServedAdvice):
     type: Literal["advice"] = "advice"
+
+
+class NewsMessage(DomainModel):
+    type: Literal["news"] = "news"
+    flags: tuple[NewsFlag, ...]
 
 
 class AdviceUnavailableMessage(DomainModel):
@@ -574,6 +585,8 @@ class _Connection:
         self.advised_at_replaced = 0
         """``replaced`` when the advice last asked for was started."""
         self.sent_no_advice: object = None
+        self.sent_news: tuple[DraftSession, int] | None = None
+        """The session and the version of its news last sent."""
         self.advised_board: tuple[DraftSession, int] | None = None
         """The session and board version the advice last sent was for."""
         self.waiting_since: float | None = None
@@ -748,6 +761,7 @@ class _Connection:
             if self.waiting_since is None and self.advised_board != (session, engine.version):
                 self.waiting_since = now()
         await self._show_block(session)
+        await self._show_news(session)
         feed = feed_state(session)
         if feed == "finished":
             await self._send_report(session)
@@ -781,6 +795,20 @@ class _Connection:
         message = BlockMessage(**dict(AuctionBlockNow.of(news)))
         await self.send(message.model_dump_json())
         self.sent_block = (session, news)
+
+    def _news_key(self, session: DraftSession) -> str:
+        return f"{session.engine.context.platform.value}:{self.draft_id}"
+
+    async def _show_news(self, session: DraftSession) -> None:
+        """Send the draft's news flags, if new ones have come in since the last send."""
+        news = self.channels.advice.news if self.channels.advice is not None else None
+        if news is None or not self.advise:
+            return
+        found = news.flags(self._news_key(session))
+        if found.version == 0 or (session, found.version) == self.sent_news:
+            return
+        await self.send(NewsMessage(flags=found.flags).model_dump_json())
+        self.sent_news = (session, found.version)
 
     async def _send_report(self, session: DraftSession) -> None:
         """The draft is over: send the report, if the client asked for one. Beats go on
@@ -956,6 +984,9 @@ class _Connection:
                 self.sent_no_advice = None
                 fields = dict(served.top(self.advice_top))
                 await self.send(AdviceMessage(**fields).model_dump_json())
+                # Checks for the next turn start in the background (never awaited).
+                if self.channels.advice is not None and self.channels.advice.news is not None:
+                    self.channels.advice.news.observe(self._news_key(self.session), served.advice)
                 self.advised_board = (self.session, served.advice.engine_version)
                 if self.waiting_since is not None and self.channels.advice is not None:
                     self.channels.advice.waited(now() - self.waiting_since)

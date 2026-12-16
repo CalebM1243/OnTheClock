@@ -22,6 +22,7 @@ import type {
   ClockView,
   ConnectionView,
   FindingView,
+  NewsView,
   LikelyView,
   MyTeamView,
   OddsView,
@@ -54,6 +55,9 @@ export interface PanelProps {
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** The keeper page's address (the dashboard's own); left out, the keeper hint names
+   * the page without a link. */
+  readonly keepersPage?: string;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -183,6 +187,36 @@ function Findings({ findings }: { readonly findings: readonly FindingView[] }) {
   );
 }
 
+/** Fresh news a check found on a player between picks: a badge that opens to the
+ * summary and the pages it rests on. It moved none of his numbers. */
+function NewsBadge({ news }: { readonly news: NewsView | null }) {
+  if (news === null) return null;
+  return (
+    <details class="otc-news" data-major={news.major ? "true" : "false"}>
+      <summary>
+        <span class="otc-news-badge">News: {news.label}</span>
+      </summary>
+      <span class="otc-news-text">{news.summary}</span>
+      {news.links.length > 0 ? (
+        <span class="otc-finding-links">
+          {news.links.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              referrerpolicy="no-referrer"
+            >
+              {link.host}
+            </a>
+          ))}
+        </span>
+      ) : null}
+      <span class="otc-news-note">Checked between picks; not in the numbers.</span>
+    </details>
+  );
+}
+
 /** An option's findings, folded away until asked for. The best pick's fold names
  * what the research looked at, so the list below it stays in view. */
 function RowFindings({
@@ -241,6 +275,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
               {row.dynastyLine === null ? null : (
                 <span class="otc-dynasty-line num">{row.dynastyLine}</span>
               )}
+              <NewsBadge news={row.news} />
               <RowFindings findings={row.findings} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
@@ -450,6 +485,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             {best.dynastyLine === null ? null : (
               <span class="otc-dynasty-line num">{best.dynastyLine}</span>
             )}
+            <NewsBadge news={best.news} />
           </div>
           <div class="otc-best-value">
             <b class="display num">+{points(best.teamValue)}</b>
@@ -769,6 +805,7 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.clock ? <Clock clock={view.clock} /> : null}
 
       <Notices view={view} onRetry={props.onRetry} onCopy={props.onCopyDiagnostics} />
+      <KeeperHint query={view.keepers} page={props.keepersPage} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -898,6 +935,25 @@ function Header(props: {
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** Before a keeper league's draft: where to see which keepers are worth their cost. */
+function KeeperHint(props: { readonly query: string | null; readonly page: string | undefined }) {
+  if (props.query === null) return null;
+  return (
+    <div class="otc-notice" data-kind="info">
+      <span>
+        Keeper league: see which of your players are worth the pick they cost on{" "}
+        {props.page === undefined ? (
+          "the OnTheClock dashboard's Keepers page."
+        ) : (
+          <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
+            the Keepers page
+          </a>
+        )}
+      </span>
+    </div>
   );
 }
 

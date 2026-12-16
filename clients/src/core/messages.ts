@@ -61,6 +61,23 @@ export interface ReportUnavailableMessage {
 /** In a Sleeper auction: who is up for bids, as the server's feed last read it. */
 export type BlockMessage = AuctionBlockNow & { readonly type: "block" };
 
+/** What a live news check between picks found about a player (servers with the
+ * checks on only). It moves no value: the panel shows it on the player. Plain text. */
+export interface NewsFlag {
+  readonly playerId: string;
+  readonly kind: "injury" | "depth_chart" | "holdout" | "suspension" | "trade" | "other";
+  readonly severity: "minor" | "major";
+  readonly summary: string;
+  readonly links: readonly string[];
+  readonly checkedAt: string;
+}
+
+/** Every flag found so far in this draft (each message replaces the last). */
+export interface NewsMessage {
+  readonly type: "news";
+  readonly flags: readonly NewsFlag[];
+}
+
 /** Nothing new; the connection is alive (see `beatSeconds`). The channel client keeps
  * these to itself. */
 export interface BeatMessage {
@@ -75,7 +92,8 @@ export type ChannelMessage =
   | AdviceUnavailableMessage
   | ReportMessage
   | ReportUnavailableMessage
-  | BlockMessage;
+  | BlockMessage
+  | NewsMessage;
 
 export type ParseResult =
   | { readonly ok: true; readonly message: ChannelMessage | BeatMessage }
@@ -473,6 +491,36 @@ function checkBlock(problems: string[], value: Json): void {
   need(problems, isNullOr(block.endsAt, isTime), "block.endsAt");
 }
 
+const NEWS_KINDS = new Set(["injury", "depth_chart", "holdout", "suspension", "trade", "other"]);
+/** More flags than one draft's checks can find: not ours. */
+export const MAX_NEWS_FLAGS = 100;
+
+function checkNewsFlag(problems: string[], flag: unknown, where: string): void {
+  if (!isObject(flag)) {
+    problems.push(where);
+    return;
+  }
+  need(problems, isText(flag.playerId), `${where}.playerId`);
+  need(problems, typeof flag.kind === "string" && NEWS_KINDS.has(flag.kind), `${where}.kind`);
+  need(problems, flag.severity === "minor" || flag.severity === "major", `${where}.severity`);
+  need(problems, isText(flag.summary) && flag.summary.length <= 600, `${where}.summary`);
+  need(
+    problems,
+    Array.isArray(flag.links) && flag.links.length <= 3 && flag.links.every(isText),
+    `${where}.links`,
+  );
+  need(problems, isTime(flag.checkedAt), `${where}.checkedAt`);
+}
+
+function checkNews(problems: string[], value: Json): void {
+  const flags = value.flags;
+  if (!Array.isArray(flags) || flags.length > MAX_NEWS_FLAGS) {
+    problems.push("flags");
+    return;
+  }
+  flags.forEach((flag, index) => checkNewsFlag(problems, flag, `flags[${index}]`));
+}
+
 function checkLive(problems: string[], value: Json): void {
   need(
     problems,
@@ -511,6 +559,9 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       return true;
     case "block":
       checkBlock(problems, value);
+      return true;
+    case "news":
+      checkNews(problems, value);
       return true;
     case "beat":
       return true;
