@@ -34,6 +34,7 @@ import {
     rosterProblems,
     roomsToTry,
     scrub,
+    secretForms,
     signedOut,
     turnProblems,
     verdict,
@@ -61,7 +62,12 @@ mkdirSync(OUT, { recursive: true });
 const S2 = process.env.ESPN_TEST_S2?.trim() ?? "";
 const SWID = process.env.ESPN_TEST_SWID?.trim() ?? "";
 const TOKEN = randomBytes(24).toString("hex");
-const SECRETS = [S2, SWID, TOKEN, SWID.replace(/[{}]/g, "")];
+const SECRETS = [S2, SWID, TOKEN, SWID.replace(/[{}]/g, "")].flatMap(secretForms);
+/** A live room seats real people: their team and display names are on ESPN's board
+ * and in screenshots, and this repository's artifacts are public. So a live run keeps
+ * only result.json and problems.txt (whose lines never quote a team); the pictures,
+ * boards and page text are kept for rehearsals, whose teams are made up. */
+const KEEP_DETAIL = MODE === "rehearsal";
 const MINUTE = 60_000;
 const HARD_LIMIT = 24 * MINUTE;
 /** Lobby: rooms start every 5 minutes and let people in a minute or so before. */
@@ -114,7 +120,11 @@ function freePort() {
 async function startServer() {
     const port = await freePort();
     const feeds = join(OUT, "feeds.txt");
-    const serverLog = join(OUT, "server.log");
+    // The server's log can name a live room's teams: outside OTC_OUT on live runs.
+    const serverLog = join(
+        KEEP_DETAIL ? OUT : mkdtempSync(join(tmpdir(), "otc-espn-log-")),
+        "server.log",
+    );
     writeFileSync(serverLog, "");
     server = spawn(
         "uv",
@@ -323,8 +333,10 @@ async function watchDraft(page, panel, play) {
                 await page.waitForTimeout(250);
             }
             turns.push({ pickNo, said, best, seconds: (Date.now() - now) / 1000 });
-            log(`our pick ${pickNo}: panel said "${said}", best "${best}"`);
-            if (!screenshotTaken) {
+            log(
+                `our pick ${pickNo}: panel ${said.includes("You're on the clock") ? "said we're on the clock" : "did not say we're on the clock"}, ${best === null ? "no best pick" : "best pick shown"}`,
+            );
+            if (!screenshotTaken && KEEP_DETAIL) {
                 await page
                     .screenshot({ path: join(OUT, "panel-on-the-clock.png") })
                     .catch(() => {});
@@ -357,13 +369,14 @@ function judge(seen) {
     stats.picksSeen = espnPicks.length;
     stats.turns = turns.length;
     stats.watchedSeconds = Math.round(watchedMs / 1000);
-    writeFileSync(
-        join(OUT, "boards.json"),
-        scrub(
-            JSON.stringify({ espn: espnPicks, ours: ours?.picks ?? [], turns }, null, 2),
-            SECRETS,
-        ),
-    );
+    if (KEEP_DETAIL)
+        writeFileSync(
+            join(OUT, "boards.json"),
+            scrub(
+                JSON.stringify({ espn: espnPicks, ours: ours?.picks ?? [], turns }, null, 2),
+                SECRETS,
+            ),
+        );
     if (!panelSeen) found.problems.push("Panel: the panel never appeared on ESPN's draft page.");
     if (room === null || room.cells === 0) {
         found.problems.push(
@@ -404,6 +417,23 @@ function judge(seen) {
     } else {
         found.problems.push("Roster: could not tell which column of ESPN's board is our team.");
     }
+}
+
+/** The room's picture, ESPN's board HTML and the panel's text: for rehearsals only
+ * (KEEP_DETAIL), as a live room shows real people's names. */
+async function saveDetail(page, panelText) {
+    await page.screenshot({ path: join(OUT, "room-at-end.png") }).catch(() => {});
+    // A piece of ESPN's page to look at when its layout is what broke: the board.
+    const boardHtml = await page
+        .evaluate(() => {
+            const board = document.querySelector(".draftBoardGrid__container, .draftBoardGrid");
+            // Read (saved as text for a person to look at), never written into a page.
+            // eslint-disable-next-line no-restricted-properties
+            return board?.outerHTML ?? "";
+        })
+        .catch(() => "");
+    writeFileSync(join(OUT, "espn-board.html.txt"), scrub(boardHtml.slice(0, 300_000), SECRETS));
+    writeFileSync(join(OUT, "panel-at-end.txt"), scrub(panelText, SECRETS));
 }
 
 let feedsFile = "";
@@ -458,19 +488,8 @@ async function main() {
     while (Date.now() < until && (await page.locator("#ontheclock-overlay").count()) === 0)
         await page.waitForTimeout(500);
     const seen = await watchDraft(page, panel, play);
-    await page.screenshot({ path: join(OUT, "room-at-end.png") }).catch(() => {});
-    // A piece of ESPN's page to look at when its layout is what broke: the board.
-    const boardHtml = await page
-        .evaluate(() => {
-            const board = document.querySelector(".draftBoardGrid__container, .draftBoardGrid");
-            // Read (saved as text for a person to look at), never written into a page.
-            // eslint-disable-next-line no-restricted-properties
-            return board?.outerHTML ?? "";
-        })
-        .catch(() => "");
-    writeFileSync(join(OUT, "espn-board.html.txt"), scrub(boardHtml.slice(0, 300_000), SECRETS));
     const panelText = await panel.text().catch(() => "");
-    writeFileSync(join(OUT, "panel-at-end.txt"), scrub(panelText, SECRETS));
+    if (KEEP_DETAIL) await saveDetail(page, panelText);
     if (/server is busy|could not read this league|sign in first/i.test(panelText)) {
         found.problems.push(
             `Panel: it says "${panelText.match(/server is busy|could not read this league|sign in first/i)[0]}".`,

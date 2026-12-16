@@ -41,3 +41,5 @@ export interface LobbyRoom {
 }
 export function roomsToTry<T extends LobbyRoom>(rooms: readonly T[]): T[];
 export function signedOut(rooms: readonly LobbyRoom[]): boolean;
+export function clockWording(said: string): string;
+export function secretForms(secret: string | undefined): string[];

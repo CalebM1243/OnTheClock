@@ -46,12 +46,21 @@ failed too, so one flaky night is quiet (the run shows a warning). The issue lis
 problem lines; a later pass closes it. Two steps of the workflow ("Mark: the live mock
 draft failed / passed") are how the next run knows how the last one went.
 
-Every run keeps what it saw for 7 days (artifact `espn-mock`): `result.json`,
-`boards.json` (ESPN's picks and ours), a screenshot of the panel on our first turn and
-of the room at the end, the HTML of ESPN's board, the panel's text and the server's log.
-The account's cookies, the local server's key and anything shaped like ESPN's account
-id are taken out of everything written (`scrub` in `checks.mjs`); the browser profile
-is not kept.
+Every run keeps what it saw for 7 days (artifact `espn-mock`; the repository is
+public, so anyone signed in to GitHub can download it):
+
+- **live runs** keep only `result.json` and `problems.txt`. A public mock room seats
+  real people, whose team and display names are on ESPN's board, in screenshots and in
+  the server's log, so none of those are kept. No problem line quotes a team: on a
+  missed turn the panel's words are named by kind ("it said another team is picking"),
+  never quoted (`clockWording` in `checks.mjs`);
+- **rehearsals** (made-up teams) also keep `boards.json` (ESPN's picks and ours), a
+  screenshot of the panel on our first turn and of the room at the end, the HTML of
+  the board, the panel's text and the server's log.
+
+The account's cookies (as given, URL-encoded and URL-decoded), the local server's key
+and anything shaped like ESPN's account id are taken out of everything written (`scrub`
+and `secretForms` in `checks.mjs`); the browser profile is never kept.
 
 ## Every pull request: the rehearsal
 

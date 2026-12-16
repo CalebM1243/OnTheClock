@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  clockWording,
   compareBoards,
   lagReport,
   namesMatch,
@@ -11,6 +12,7 @@ import {
   roomsToTry,
   sameName,
   scrub,
+  secretForms,
   signedOut,
   turnProblems,
   verdict,
@@ -139,7 +141,7 @@ describe("turnProblems", () => {
         2,
       ),
     ).toEqual([
-      'Clock: at our pick 4 the panel said "Team 4 is picking", not "You\'re on the clock".',
+      'Clock: at our pick 4 the panel did not say "You\'re on the clock" (it said another team is picking; 1 of 2 turns).',
       "Advice: no best pick on the panel at our pick 13 (1 of 2 turns).",
     ]);
     expect(turnProblems([], 0)).toEqual([]);
@@ -206,5 +208,43 @@ describe("the lobby", () => {
     expect(signedOut([out, out])).toBe(true);
     expect(signedOut([out, room("B", "Snake", "8-Team", "0/8")])).toBe(false);
     expect(signedOut([])).toBe(false);
+  });
+});
+
+describe("nothing that leaves the run names a team", () => {
+  it("never quotes what the panel said instead of our turn", () => {
+    const stranger = "Big Dave's Dynasty";
+    const wordings = [
+      `${stranger} is picking`,
+      "You're up next",
+      "You're up in 7 picks",
+      "Draft paused",
+      "Draft hasn't started",
+      "You have no picks left",
+      "",
+      `Something new from ${stranger}`,
+    ];
+    for (const said of wordings) {
+      const lines = turnProblems([{ pickNo: 4, said, best: null }], 1);
+      expect(lines.join(" ")).not.toContain("Big Dave");
+      expect(lines[0]).toMatch(/^Clock: at our pick 4 the panel did not say/);
+    }
+    expect(clockWording("You're up in 7 picks")).toBe("it said we are up in 7 picks");
+    expect(clockWording("Draft hasn't started")).toBe('it said "Draft hasn\'t started"');
+    expect(clockWording(`${stranger} is picking`)).toBe("it said another team is picking");
+  });
+});
+
+describe("secretForms", () => {
+  it("covers the cookie as given, decoded and encoded", () => {
+    const s2 = "AEB%2Fx%2Bq9Z==";
+    const forms = secretForms(s2);
+    expect(forms).toEqual(expect.arrayContaining([s2, "AEB/x+q9Z==", encodeURIComponent(s2)]));
+    for (const form of forms) {
+      expect(scrub(`seen ${form} here`, forms)).toBe("seen [hidden] here");
+    }
+    expect(secretForms("%E0%A4%A")).toEqual(["%E0%A4%A", "%25E0%25A4%25A"]);
+    expect(secretForms(undefined)).toEqual([]);
+    expect(secretForms("")).toEqual([]);
   });
 });

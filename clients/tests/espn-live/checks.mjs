@@ -123,9 +123,12 @@ export function turnProblems(turns, expected) {
     }
     const missedClock = turns.filter((turn) => !turn.said.includes("You're on the clock"));
     if (missedClock.length > 0) {
+        // What the panel said instead is never quoted: it can name another team
+        // ("<team> is picking"), and these lines go to the run's summary and a public
+        // issue. Only which of the panel's own wordings it was.
         const turn = missedClock[0];
         problems.push(
-            `Clock: at our pick ${turn.pickNo} the panel said "${turn.said.slice(0, 80)}", not "You're on the clock".`,
+            `Clock: at our pick ${turn.pickNo} the panel did not say "You're on the clock" (${clockWording(turn.said)}; ${missedClock.length} of ${turns.length} turns).`,
         );
     }
     const noAdvice = turns.filter((turn) => turn.best === null);
@@ -135,6 +138,20 @@ export function turnProblems(turns, expected) {
         );
     }
     return problems;
+}
+
+/** Which of the panel's clock wordings `said` is, without any name in it. */
+export function clockWording(said) {
+    const text = String(said);
+    if (text.trim() === "") return "it showed no clock";
+    if (/^You're up next/.test(text)) return "it said we are up next";
+    if (/^You're up in \d+ picks/.test(text))
+        return `it said we are up in ${/\d+/.exec(text)[0]} picks`;
+    if (/is picking$/.test(text)) return "it said another team is picking";
+    if (/^Draft (paused|hasn't started|in progress)/.test(text))
+        return `it said "${/^Draft [a-z' ]+/.exec(text)[0]}"`;
+    if (/^You have no picks left/.test(text)) return "it said we have no picks left";
+    return "it showed another wording";
 }
 
 /**
@@ -152,6 +169,19 @@ export function rosterProblems(espnRoster, ours) {
     return [
         `Roster: ESPN lists ${espnRoster.length} players on our team, our board ${ours.length}; not on ours: ${missing.slice(0, 4).join(", ") || "none"}.`,
     ];
+}
+
+/** A secret as it may appear: as given, URL-decoded and URL-encoded (ESPN's espn_s2
+ * cookie is URL-encoded, and pages and logs show it either way). */
+export function secretForms(secret) {
+    if (typeof secret !== "string" || secret === "") return [];
+    const forms = new Set([secret, encodeURIComponent(secret)]);
+    try {
+        forms.add(decodeURIComponent(secret));
+    } catch {
+        // Not valid URL encoding: only the forms above can appear.
+    }
+    return [...forms];
 }
 
 /** Text with the test account's secrets, and anything shaped like ESPN's account id
