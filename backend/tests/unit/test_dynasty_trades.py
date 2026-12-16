@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from ontheclock import cli
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
+from ontheclock.api import dynasty as dynasty_api
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.dynasty.aging import PlayerSeason
@@ -651,3 +652,135 @@ def test_a_chart_file_with_a_bad_pick_curve_or_extra_key_is_refused(tmp_path: Pa
     other.write_text(json.dumps(raw), encoding="utf-8")
     with pytest.raises(ValidationError):
         load_chart_file(other)
+
+
+# ------------------------------------------------------------- request bounds, fallback
+
+
+def _trade(**change: Any) -> dict[str, Any]:
+    side: dict[str, Any] = {"players": ["p0"], "picks": [{"season": 2027, "round": 1}]}
+    trade: dict[str, Any] = {"format": "1qb", "teams": 12, "sides": [side, {"players": ["p1"]}]}
+    trade.update(change)
+    return trade
+
+
+def _with_pick(**pick: Any) -> dict[str, Any]:
+    return _trade(sides=[{"picks": [{"season": 2027, "round": 1} | pick]}, {}])
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        (_trade(), 200),
+        (_with_pick(season=2000), 200),
+        (_with_pick(season=2100), 200),
+        (_with_pick(season=1999), 422),
+        (_with_pick(season=2101), 422),
+        (_with_pick(round=4), 200),
+        (_with_pick(round=0), 422),
+        (_with_pick(round=5), 422),
+        (_with_pick(slot=1), 200),
+        (_with_pick(slot=12), 200),
+        (_with_pick(slot=0), 422),
+        (_with_pick(slot=13), 422),  # past the league's 12 teams
+        (_with_pick(slot=32) | {"teams": 32}, 200),
+        (_with_pick(slot=33) | {"teams": 32}, 422),
+        (_trade(teams=2), 200),
+        (_trade(teams=1), 422),
+        (_trade(teams=33), 422),
+        (_trade(sides=[{}]), 422),
+        (_trade(sides=[{}, {}, {}]), 422),
+        (_trade(sides=[{"players": [""]}, {}]), 422),
+        (_trade(sides=[{"players": ["x" * 40]}, {}]), 200),
+        (_trade(sides=[{"players": ["x" * 41]}, {}]), 422),
+        (_trade(sides=[{"players": [f"p{i}" for i in range(12)]}, {}]), 200),
+        (_trade(sides=[{"players": [f"p{i}" for i in range(13)]}, {}]), 422),
+        (_trade(sides=[{"picks": [{"season": 2027, "round": 1}] * 13}, {}]), 422),
+        # 7 players + 6 picks: each list fits, the side doesn't.
+        (
+            _trade(
+                sides=[
+                    {
+                        "players": [f"p{i}" for i in range(7)],
+                        "picks": [{"season": 2027, "round": 2}] * 6,
+                    },
+                    {},
+                ]
+            ),
+            422,
+        ),
+        (
+            _trade(
+                sides=[
+                    {
+                        "players": [f"p{i}" for i in range(6)],
+                        "picks": [{"season": 2027, "round": 2}] * 6,
+                    },
+                    {},
+                ]
+            ),
+            200,
+        ),
+    ],
+)
+def test_trade_check_request_bounds(
+    listed: FakeSleeperAPI, body: dict[str, Any], status: int
+) -> None:
+    with _api() as api:
+        response = api.post("/api/v1/dynasty/trade-check", json=body)
+        assert response.status_code == status, response.text
+
+
+def _by_season(sizes: dict[str, int]) -> Callable[[httpx.Request], httpx.Response]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        season = request.url.path.rsplit("/", 1)[-1]
+        return httpx.Response(200, json=_rows(sizes.get(season, 0)))
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("sizes", "season"),
+    [
+        ({"2026": 80, "2027": 80}, "2027"),  # next season's payload first
+        ({"2026": 80, "2027": 49}, "2026"),  # too short a list: the other season
+        ({"2026": 50, "2027": 0}, "2026"),  # exactly 50 is enough
+        ({"2026": 49, "2027": 49}, None),  # neither: not ready
+    ],
+)
+def test_the_list_falls_back_to_the_other_season(
+    fake_sleeper: FakeSleeperAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    sizes: dict[str, int],
+    season: str | None,
+) -> None:
+    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        side_effect=_by_season(sizes)
+    )
+    with _api() as api:
+        response = api.get("/api/v1/dynasty/trade-values")
+        if season is None:
+            assert response.status_code == 503
+        else:
+            assert response.status_code == 200, response.text
+            assert response.json()["season"] == season
+
+
+def test_an_unreadable_season_falls_back_too(
+    fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/2027"):
+            return httpx.Response(500)
+        return httpx.Response(200, json=_rows(80))
+
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        side_effect=answer
+    )
+    with _api() as api:
+        response = api.get("/api/v1/dynasty/trade-values")
+        assert response.status_code == 200, response.text
+        assert response.json()["season"] == "2026"
