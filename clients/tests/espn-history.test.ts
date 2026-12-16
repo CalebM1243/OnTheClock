@@ -437,10 +437,8 @@ describe("what the reader trusts", () => {
   });
 });
 
-const detail = (picks: unknown[], drafted = true, type = "SNAKE") => ({
-  settings: { draftSettings: { type } },
-  draftDetail: { drafted, picks },
-});
+const detail = (picks: unknown[], drafted = true) => ({ draftDetail: { drafted, picks } });
+const leagueOf = (type: string) => ({ settings: { draftSettings: { type } } });
 const raw = (n: number, extra: object = {}) => ({
   overallPickNumber: n,
   roundId: 1,
@@ -454,7 +452,7 @@ describe("the league's draft for the draft-vs-reality card", () => {
   it("reads where the draft comes from", () => {
     expect(draftUrl(PAGE)).toBe(
       "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026/segments/0/leagues/1111" +
-        "?view=mSettings&view=mDraftDetail",
+        "?view=mDraftDetail",
     );
   });
 
@@ -489,7 +487,8 @@ describe("the league's draft for the draft-vs-reality card", () => {
   });
 
   it("tells an auction from its type or its prices", () => {
-    expect(draftOf(detail([raw(1)], true, "AUCTION")).auction).toBe(true);
+    expect(draftOf(detail([raw(1)]), leagueOf("AUCTION")).auction).toBe(true);
+    expect(draftOf(detail([raw(1)]), leagueOf("SNAKE")).auction).toBe(false);
     const priced = draftOf(detail([raw(1, { bidAmount: 45 }), raw(2, { bidAmount: 0 })]));
     expect(priced.auction).toBe(true);
     expect(priced.picks.map((p) => p.amount)).toEqual([45, undefined]);

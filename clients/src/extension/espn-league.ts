@@ -185,7 +185,7 @@ export class LeagueReader {
       transactions.push(...parseTransactions(moves));
     }
     // The draft is a bonus: without it the report card still works.
-    const drafted = draftOf(await this.json(draftUrl(page), {}));
+    const drafted = draftOf(await this.json(draftUrl(page), {}), league);
     const made = historySnapshot(page.season, league, weeks, transactions, known, drafted);
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

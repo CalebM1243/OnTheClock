@@ -82,16 +82,17 @@ export function transactionsUrl(page: LeaguePage, period: number): string {
 
 /** Where the league's draft is read from (picks, with prices for an auction). */
 export function draftUrl(page: LeaguePage): string {
-  return (
-    `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
-    "?view=mSettings&view=mDraftDetail"
-  );
+  return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}?view=mDraftDetail`;
 }
 
 /** The finished draft's picks (team numbers and player ids only: no member ids), or
  * none while the draft is not complete. An auction is told by the league's draft type
- * or by prices on the picks. */
-export function draftOf(payload: unknown): { picks: HistoryPick[]; auction: boolean } {
+ * (`settings.draftSettings.type` of the league read with `mSettings`) or by prices on
+ * the picks. Shapes checked on a real snake league's capture (PR 332). */
+export function draftOf(
+  payload: unknown,
+  league: unknown = {},
+): { picks: HistoryPick[]; auction: boolean } {
   const detail = obj(obj(payload).draftDetail);
   const picks: HistoryPick[] = [];
   if (detail.drafted !== true) return { picks, auction: false };
@@ -100,7 +101,7 @@ export function draftOf(payload: unknown): { picks: HistoryPick[]; auction: bool
     if (pick !== null) picks.push(pick);
     if (picks.length >= MAX_DRAFT_PICKS) break;
   }
-  const kind = obj(obj(obj(payload).settings).draftSettings).type;
+  const kind = obj(obj(obj(league).settings).draftSettings).type;
   return { picks, auction: kind === "AUCTION" || picks.some((p) => p.amount !== undefined) };
 }
 
