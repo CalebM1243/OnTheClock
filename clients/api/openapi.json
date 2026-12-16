@@ -4015,6 +4015,13 @@
       ],
       "title": "Readat"
      },
+     "teamNames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Teamnames",
+      "type": "object"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/CardTeamOut"
