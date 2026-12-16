@@ -8,7 +8,8 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
-import type { LeagueFetch } from "./load";
+import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch, Platform } from "./load";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
@@ -27,24 +28,54 @@ export interface PlayoffOddsProps {
   readonly serverUrl: string;
   readonly fetch: LeagueFetch;
   readonly token: string;
+  readonly platform: Platform;
   readonly leagueId: string;
   readonly username: string;
+  /** Remembers the team picked on the chart, per league (ESPN doesn't say which is yours). */
+  readonly storage: TextStore;
+}
+
+const PICKED_KEY = "ontheclock.league.odds-team.v1";
+
+/** The team this browser last picked on the chart of `leagueId`, or `null`. */
+export function loadPicked(storage: TextStore, leagueId: string): number | null {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(PICKED_KEY) ?? "{}");
+    const team = (saved as Record<string, unknown>)[leagueId];
+    return typeof team === "number" && Number.isInteger(team) ? team : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePicked(storage: TextStore, leagueId: string, team: number | null): void {
+  let saved: Record<string, unknown> = {};
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(PICKED_KEY) ?? "{}");
+    if (typeof parsed === "object" && parsed !== null) saved = parsed as Record<string, unknown>;
+  } catch {
+    saved = {};
+  }
+  const kept = Object.fromEntries(Object.entries(saved).filter(([id]) => id !== leagueId));
+  storage.setItem(PICKED_KEY, JSON.stringify(team === null ? kept : { ...kept, [leagueId]: team }));
 }
 
 export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
-  const { serverUrl, fetch, token, leagueId, username } = props;
+  const { serverUrl, fetch, token, platform, leagueId, username, storage } = props;
   const [loaded, setLoaded] = useState<LoadedOdds | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
-    void loadPlayoffOdds(fetch, serverUrl, token, leagueId, username).then((result) => {
-      if (live) setLoaded(result);
-    });
+    void loadPlayoffOdds(fetch, serverUrl, token, { platform, leagueId, username }).then(
+      (result) => {
+        if (live) setLoaded(result);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, leagueId, username, attempt]);
+  }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   if (loaded === null) return <p class="ots-status">Playing out your league's season…</p>;
   if (loaded.kind === "needs-key") {
     return (
@@ -65,13 +96,21 @@ export function PlayoffOdds(props: PlayoffOddsProps): JSX.Element {
       </div>
     );
   }
-  return <OddsView odds={loaded.odds} />;
+  return <OddsView odds={loaded.odds} storage={storage} leagueId={leagueId} />;
 }
 
-function OddsView(props: { readonly odds: Odds }): JSX.Element {
-  const { odds } = props;
+function OddsView(props: {
+  readonly odds: Odds;
+  readonly storage: TextStore;
+  readonly leagueId: string;
+}): JSX.Element {
+  const { odds, storage, leagueId } = props;
   const [metric, setMetric] = useState<Metric>("playoffs");
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPickedState] = useState<number | null>(() => loadPicked(storage, leagueId));
+  const setPicked = (team: number | null): void => {
+    savePicked(storage, leagueId, team);
+    setPickedState(team);
+  };
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">

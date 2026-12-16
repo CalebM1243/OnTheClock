@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
-import { PlayoffOdds } from "../src/league/PlayoffOdds";
+import { loadPicked, PlayoffOdds, savePicked } from "../src/league/PlayoffOdds";
 import { saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
 import {
   CHART,
@@ -103,24 +103,27 @@ describe("loading playoff odds", () => {
       seen.push(`${url} ${init.headers.Authorization}`);
       return Promise.resolve(answer(200, ODDS));
     };
-    const loaded = await loadPlayoffOdds(fetchFn, "https://x.test", TOKEN, LEAGUE, "alice");
+    const sleeper = { platform: "sleeper" as const, leagueId: LEAGUE, username: "alice" };
+    const loaded = await loadPlayoffOdds(fetchFn, "https://x.test", TOKEN, sleeper);
     expect(loaded.kind).toBe("ok");
     expect(seen[0]).toBe(
       `https://x.test/api/v1/sleeper/leagues/${LEAGUE}/playoff-odds?user=alice Bearer ${TOKEN}`,
     );
-    await loadPlayoffOdds(fetchFn, "https://x.test", TOKEN, LEAGUE, "");
+    await loadPlayoffOdds(fetchFn, "https://x.test", TOKEN, { ...sleeper, username: "" });
     expect(seen[1]).toContain("/playoff-odds Bearer");
+    await loadPlayoffOdds(fetchFn, "https://x.test", TOKEN, { ...sleeper, platform: "espn" });
+    expect(seen[2]).toBe(
+      `https://x.test/api/v1/espn/leagues/${LEAGUE}/playoff-odds Bearer ${TOKEN}`,
+    );
   });
 
   it("explains each kind of failure", async () => {
     const at = (status: number, body: unknown = {}) =>
-      loadPlayoffOdds(
-        () => Promise.resolve(answer(status, body)),
-        "https://x.test",
-        TOKEN,
-        LEAGUE,
-        "a",
-      );
+      loadPlayoffOdds(() => Promise.resolve(answer(status, body)), "https://x.test", TOKEN, {
+        platform: "sleeper",
+        leagueId: LEAGUE,
+        username: "a",
+      });
     expect(await at(409)).toEqual({
       kind: "problem",
       message: "No regular-season week of this league has been played yet.",
@@ -137,12 +140,14 @@ describe("loading playoff odds", () => {
 
 describe("the playoff odds view", () => {
   const ok: LeagueFetch = () => Promise.resolve(answer(200, ODDS));
-  const view = (fetchFn: LeagueFetch) =>
+  const view = (fetchFn: LeagueFetch, storage: TextStore = new Store()) =>
     render(
       <PlayoffOdds
         serverUrl="https://x.test"
         fetch={fetchFn}
         token={TOKEN}
+        platform="sleeper"
+        storage={storage}
         leagueId={LEAGUE}
         username="a"
       />,
@@ -173,6 +178,28 @@ describe("the playoff odds view", () => {
     expect(container.querySelectorAll(".otl-picked rect")).toHaveLength(3);
     fireEvent.click(team3);
     expect(container.querySelectorAll(".otl-picked")).toHaveLength(0);
+  });
+
+  it("remembers the picked team for the league", async () => {
+    const store = new Store();
+    view(ok, store);
+    fireEvent.click(await screen.findByRole("button", { name: "Team 4" }));
+    expect(loadPicked(store, LEAGUE)).toBe(4);
+    cleanup();
+    const { container } = view(ok, store);
+    await screen.findByText("Playoff chances, week by week");
+    expect(container.querySelectorAll(".otl-picked rect")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: "Team 4" }));
+    expect(loadPicked(store, LEAGUE)).toBeNull();
+    savePicked(store, "other", 2);
+    expect(loadPicked(store, "other")).toBe(2);
+    store.setItem("ontheclock.league.odds-team.v1", "not json");
+    expect(loadPicked(store, LEAGUE)).toBeNull();
+    savePicked(store, LEAGUE, 1);
+    expect(loadPicked(store, LEAGUE)).toBe(1);
+    store.setItem("ontheclock.league.odds-team.v1", "7");
+    savePicked(store, LEAGUE, 3);
+    expect(loadPicked(store, LEAGUE)).toBe(3);
   });
 
   it("gives the same numbers as a table", async () => {
@@ -214,31 +241,45 @@ describe("the playoff odds view", () => {
 });
 
 describe("the league page's playoff odds tab", () => {
+  const app = (store: Store, fetchFn: LeagueFetch) =>
+    render(<LeagueApp serverUrl="https://x.test" storage={store} fetch={fetchFn} now={() => 0} />);
+
   it("needs a Sleeper league, then shows the chart", async () => {
     const store = new Store();
-    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
-    const app = () =>
-      render(
-        <LeagueApp
-          serverUrl="https://x.test"
-          storage={store}
-          fetch={() => Promise.resolve(answer(200, ODDS))}
-          now={() => 0}
-        />,
-      );
-    app();
+    app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     expect(screen.getByText("Pick your Sleeper league on the Waivers tab first.")).toBeTruthy();
     cleanup();
-    savePlatform(store, "espn");
-    app();
-    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
-    expect(screen.getByText(/ESPN leagues need the extension/)).toBeTruthy();
-    cleanup();
-    savePlatform(store, "sleeper");
     saveChoice(store, { leagueId: LEAGUE, username: "alice" });
-    app();
+    app(store, () => Promise.resolve(answer(200, ODDS)));
     fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
     await waitFor(() => expect(screen.getByText("Playoff chances, week by week")).toBeTruthy());
+  });
+
+  it("shows the ESPN league the extension sent", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    const seen: string[] = [];
+    const fetchFn: LeagueFetch = (url) => {
+      seen.push(url);
+      if (url.endsWith("/api/v1/espn/leagues")) {
+        return Promise.resolve(
+          answer(200, [{ leagueId: "555111", season: 2026, readAt: "2026-12-16T00:00:00Z" }]),
+        );
+      }
+      return Promise.resolve(answer(200, { ...ODDS, mine: null }));
+    };
+    app(store, fetchFn);
+    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    await screen.findByText("Playoff chances, week by week");
+    expect(seen).toContain("https://x.test/api/v1/espn/leagues/555111/playoff-odds");
+  });
+
+  it("says when no ESPN league was sent yet", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    app(store, () => Promise.resolve(answer(200, [])));
+    fireEvent.click(screen.getByRole("button", { name: "Playoff odds" }));
+    await screen.findByText("No ESPN league yet: open your league on ESPN with the extension.");
   });
 });

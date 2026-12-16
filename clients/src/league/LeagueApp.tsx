@@ -135,29 +135,55 @@ function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.El
   );
 }
 
-/** Weekly playoff odds of the Sleeper league chosen on the Waivers tab. */
+/** Weekly playoff odds of the Sleeper league chosen on the Waivers tab, or of the ESPN
+ * league the extension last sent. */
 function OddsPanel(props: PanelProps & { readonly platform: Platform }): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
-  if (platform !== "sleeper") {
+  const espnId = useEspnLeagueId(props, platform);
+  const choice = loadChoice(storage);
+  const leagueId = platform === "sleeper" ? (choice?.leagueId ?? null) : espnId;
+  if (leagueId === undefined) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagueId === null) {
     return (
       <p class="ots-status">
-        Playoff odds for ESPN leagues need the extension to read your schedule. That is not built
-        yet; use a Sleeper league for now.
+        {platform === "sleeper"
+          ? "Pick your Sleeper league on the Waivers tab first."
+          : "No ESPN league yet: open your league on ESPN with the extension."}
       </p>
     );
   }
-  const choice = loadChoice(storage);
-  if (choice === null)
-    return <p class="ots-status">Pick your Sleeper league on the Waivers tab first.</p>;
   return (
     <PlayoffOdds
       serverUrl={serverUrl}
       fetch={fetch}
       token={token}
-      leagueId={choice.leagueId}
-      username={choice.username}
+      platform={platform}
+      leagueId={leagueId}
+      username={platform === "sleeper" ? (choice?.username ?? "") : ""}
+      storage={storage}
     />
   );
+}
+
+/** The ESPN league to show: the one picked last, else the first the extension sent;
+ * `null` when there is none, `undefined` while looking (always `null` for Sleeper). */
+function useEspnLeagueId(props: PanelProps, platform: Platform): string | null | undefined {
+  const { serverUrl, storage, fetch, token } = props;
+  const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (platform !== "espn") return undefined;
+    let live = true;
+    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      if (!live) return;
+      const known = result.kind === "ok" ? result.leagues : [];
+      const kept = storage.getItem(ESPN_CHOICE_KEY);
+      setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, platform, storage]);
+  return platform === "espn" ? espnId : null;
 }
 
 interface PanelProps extends LeagueAppProps {

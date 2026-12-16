@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -14,7 +14,7 @@ from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
-from ontheclock.playoffodds.weekly import TeamOdds, odds_after, swing_weeks
+from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
 
 MAX_WEEK = 18
 KEEP_SECONDS = 600.0
@@ -63,6 +63,20 @@ def report_of(
     start = int(season.settings.get("start_week") or 1)
     if through is not None:
         done = min(done, through - start + 1)
+    return report_of_games(games, done, ids, start=start, sims=sims, now=now)
+
+
+def report_of_games(
+    games: SeasonGames,
+    done: int,
+    ids: Sequence[int],
+    *,
+    start: int,
+    sims: int,
+    now: datetime,
+) -> OddsReport:
+    """The weekly odds of ``games`` after each of its first ``done`` weeks (week numbers
+    count from ``start``); ``ids`` names the teams in row order."""
     shown = min(done, games.fmt.regular_weeks)
     if shown < 1:
         raise OddsNotReadyError("no regular-season week has been played yet")

@@ -311,6 +311,18 @@ def _add_account_data(app: FastAPI) -> None:
         count=card_count,
         forget=card_forget,
     )
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
+    )
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",

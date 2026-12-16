@@ -40,6 +40,7 @@ __all__ = [
     "TeamOdds",
     "odds_after",
     "odds_by_week",
+    "play_out",
     "swing_weeks",
 ]
 
@@ -171,6 +172,26 @@ def odds_after(
     # Past weeks whose schedule is unknown (not read): no wins from them. They only
     # happen when a platform gave points but no pairing.
     opponent[:, :week][opponent[:, :week] == -2] = -1
+    made, won = play_out(scored, opponent, fmt)
+    return [
+        TeamOdds(round(float(made[t]) / sims, 4), round(float(won[t]) / sims, 4))
+        for t in range(teams)
+    ]
+
+
+def play_out(
+    scored: NDArray[np.float64], opponent: NDArray[np.int64], fmt: SeasonFormat
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """Play out simulated seasons: per team, in how many of them it made the playoffs
+    and won the title.
+
+    ``scored``: points by sim, team and week (``fmt.weeks`` weeks, the regular season
+    then the playoffs). ``opponent``: by sim, regular week and team, the opponent's
+    index or -1 for no game (a bye). Seeded by wins, then points, then team index, each
+    division's winner first; the bracket as :func:`~ontheclock.backtest.season.champion`
+    plays it."""
+    sims, teams, _ = scored.shape
+    regular = fmt.regular_weeks
     wins = _wins(scored[:, :, :regular], opponent, fmt.median_game)
     made = np.zeros(teams)
     won = np.zeros(teams)
@@ -183,10 +204,7 @@ def odds_after(
             seeded = division_winners_first(seeded, fmt.divisions)
         made[seeded[: fmt.playoff_teams]] += 1
         won[champion(scored[s], seeded, fmt)] += 1
-    return [
-        TeamOdds(round(float(made[t]) / sims, 4), round(float(won[t]) / sims, 4))
-        for t in range(teams)
-    ]
+    return made, won
 
 
 def odds_by_week(
