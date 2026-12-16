@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { PlayoffOdds } from "./PlayoffOdds";
 import { Transactions } from "./Transactions";
 import {
   ageText,
@@ -44,7 +45,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves">("waivers");
+  const [view, setView] = useState<"waivers" | "moves" | "odds">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -76,8 +77,13 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
+        <button type="button" aria-pressed={view === "odds"} onClick={() => setView("odds")}>
+          Playoff odds
+        </button>
       </div>
-      {view === "moves" ? (
+      {view === "odds" ? (
+        <OddsPanel {...props} platform={platform} token={token} onKey={useKey} />
+      ) : view === "moves" ? (
         <MovesPanel {...props} platform={platform} token={token} onKey={useKey} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
@@ -125,6 +131,31 @@ function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.El
       platform={platform}
       leagueId={leagueId}
       onKey={props.onKey}
+    />
+  );
+}
+
+/** Weekly playoff odds of the Sleeper league chosen on the Waivers tab. */
+function OddsPanel(props: PanelProps & { readonly platform: Platform }): JSX.Element {
+  const { serverUrl, storage, fetch, token, platform } = props;
+  if (platform !== "sleeper") {
+    return (
+      <p class="ots-status">
+        Playoff odds for ESPN leagues need the extension to read your schedule. That is not built
+        yet; use a Sleeper league for now.
+      </p>
+    );
+  }
+  const choice = loadChoice(storage);
+  if (choice === null)
+    return <p class="ots-status">Pick your Sleeper league on the Waivers tab first.</p>;
+  return (
+    <PlayoffOdds
+      serverUrl={serverUrl}
+      fetch={fetch}
+      token={token}
+      leagueId={choice.leagueId}
+      username={choice.username}
     />
   );
 }

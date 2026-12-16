@@ -1,0 +1,199 @@
+"""Playoff odds for a live Sleeper league: read the league, then run the weekly odds."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.sleeper import SleeperClient
+from ontheclock.adapters.sleeper.seasons import obj, to_league_season
+from ontheclock.playoffodds.convert import NotASeasonError, games_of
+from ontheclock.playoffodds.weekly import TeamOdds, odds_after, swing_weeks
+
+MAX_WEEK = 18
+KEEP_SECONDS = 600.0
+MAX_KEPT = 50
+_SEASON = re.compile(r"\d{4}")
+
+
+class OddsNotReadyError(ValueError):
+    """The league has no played regular-season week, or no playoffs to reach."""
+
+
+@dataclass(frozen=True)
+class TeamCurve:
+    team: int
+    playoffs: tuple[float, ...]
+    title: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class OddsReport:
+    weeks: tuple[int, ...]
+    """League week numbers the odds are for (the odds after that week was played)."""
+    teams: tuple[TeamCurve, ...]
+    playoff_teams: int
+    regular_weeks: int
+    in_season: bool
+    swings: tuple[tuple[int, int, float], ...]
+    """``(team, week, change)``: the biggest one-week moves of any team's playoff odds."""
+    read_at: datetime
+
+
+def report_of(
+    season: Any,
+    *,
+    through: int | None,
+    divisions: Mapping[int, int] | None,
+    sims: int,
+    now: datetime,
+) -> OddsReport:
+    """The weekly odds of ``season`` (a LeagueSeason) over the weeks played, up to
+    ``through`` (a league week number) when given."""
+    try:
+        games, done, ids = games_of(season, divisions)
+    except NotASeasonError as exc:
+        raise OddsNotReadyError(str(exc)) from exc
+    start = int(season.settings.get("start_week") or 1)
+    if through is not None:
+        done = min(done, through - start + 1)
+    shown = min(done, games.fmt.regular_weeks)
+    if shown < 1:
+        raise OddsNotReadyError("no regular-season week has been played yet")
+    rows: list[list[TeamOdds]] = [odds_after(games, w, sims=sims) for w in range(1, shown + 1)]
+    teams = tuple(
+        TeamCurve(
+            team=rid,
+            playoffs=tuple(row[i].playoffs for row in rows),
+            title=tuple(row[i].title for row in rows),
+        )
+        for i, rid in enumerate(ids)
+    )
+    swings = swing_weeks([t.playoffs for t in teams])
+    return OddsReport(
+        weeks=tuple(start + i for i in range(shown)),
+        teams=teams,
+        playoff_teams=games.fmt.playoff_teams,
+        regular_weeks=games.fmt.regular_weeks,
+        in_season=done < games.fmt.regular_weeks,
+        swings=tuple((ids[t], start + w - 1, c) for t, w, c in swings),
+        read_at=now,
+    )
+
+
+@dataclass(frozen=True)
+class _Kept:
+    report: OddsReport
+    mine: dict[str, int | None]
+    at: float
+
+
+class OddsService:
+    def __init__(
+        self,
+        client: SleeperClient,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        sims: int = 300,
+    ) -> None:
+        self._client = client
+        self._monotonic = monotonic
+        self._sims = sims
+        self._kept: dict[str, _Kept] = {}
+        self._lock = asyncio.Lock()
+
+    async def report(self, league_id: str, user: str | None) -> tuple[OddsReport, int | None]:
+        """The league's odds, and the roster id of ``user`` in it (if named and found)."""
+        kept = self._kept.get(league_id)
+        if kept is None or self._monotonic() - kept.at >= KEEP_SECONDS:
+            async with self._lock:  # one league read at a time; a second reader reuses it
+                kept = self._kept.get(league_id)
+                if kept is None or self._monotonic() - kept.at >= KEEP_SECONDS:
+                    kept = await self._read(league_id)
+                    if len(self._kept) >= MAX_KEPT:
+                        self._kept.pop(next(iter(self._kept)))
+                    self._kept[league_id] = kept
+        mine = None
+        if user:
+            key = user.lower()
+            if key not in kept.mine:
+                kept.mine[key] = await self._roster_of(league_id, user)
+            mine = kept.mine[key]
+        return kept.report, mine
+
+    async def _roster_of(self, league_id: str, user: str) -> int | None:
+        try:
+            owner = (await self._client.get_user(user)).user_id
+        except NotFoundError:
+            return None
+        rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
+        for roster in rosters if isinstance(rosters, list) else []:
+            if not isinstance(roster, dict):
+                continue
+            owners = [roster.get("owner_id"), *(roster.get("co_owners") or [])]
+            if owner in owners and isinstance(roster.get("roster_id"), int):
+                return int(roster["roster_id"])
+        return None
+
+    async def _read(self, league_id: str) -> _Kept:
+        league = obj(await self._client.get_raw(f"/league/{league_id}"))
+        season = str(league.get("season") or "")
+        if not _SEASON.fullmatch(season):
+            raise UnexpectedPayloadError(f"not a season: {season!r}")
+        settings = obj(league.get("settings"))
+        start = int(settings.get("start_week") or 1)
+        playoff_start = int(settings.get("playoff_week_start") or 0)
+        if playoff_start <= start:
+            raise OddsNotReadyError("the league's settings do not say when its playoffs start")
+        state = obj(await self._client.get_raw_nfl_state())
+        week = state.get("week")
+        through: int | None = None
+        in_regular = str(state.get("season")) == season and state.get("season_type") == "regular"
+        if in_regular and isinstance(week, int):
+            through = week - 1  # this week's games are not finished
+        rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
+        if not isinstance(rosters, list):
+            raise UnexpectedPayloadError("rosters are not a list")
+        # Every regular week is read: the played ones for points, the rest for who plays whom.
+        weeks: dict[int, tuple[Any, Any]] = {}
+        for number in range(start, min(playoff_start, MAX_WEEK + 1)):
+            matchups = await self._client.get_raw(f"/league/{league_id}/matchups/{number}")
+            if not isinstance(matchups, list):
+                raise UnexpectedPayloadError("a week is not a list")
+            weeks[number] = (matchups, [])
+        try:
+            league_season = to_league_season(league, rosters, weeks, hasher=lambda x: x)
+        except ValueError as exc:
+            raise OddsNotReadyError(str(exc)) from exc
+        divisions = _divisions(league, rosters)
+        report = await asyncio.to_thread(
+            report_of,
+            league_season,
+            through=through,
+            divisions=divisions,
+            sims=self._sims,
+            now=datetime.now(UTC),
+        )
+        return _Kept(report, {}, self._monotonic())
+
+
+def _divisions(league: Mapping[str, Any], rosters: list[Any]) -> dict[int, int]:
+    """Each team's division in a league of two or more divisions, else nothing."""
+    count = obj(league.get("settings")).get("divisions")
+    if not isinstance(count, int) or count < 2:
+        return {}
+    out: dict[int, int] = {}
+    for roster in rosters:
+        if not isinstance(roster, dict):
+            continue
+        division = obj(roster.get("settings")).get("division")
+        rid = roster.get("roster_id")
+        if isinstance(rid, int) and isinstance(division, int) and 1 <= division <= count:
+            out[rid] = division
+    return out if len(set(out.values())) >= 2 else {}

@@ -452,6 +452,18 @@ export interface MarketView {
   readonly unit: "picks" | "dollars";
 }
 
+export interface OddsSwingOut {
+  readonly change: number;
+  readonly team: number;
+  readonly week: number;
+}
+
+export interface OddsTeamOut {
+  readonly playoffs: readonly number[];
+  readonly team: number;
+  readonly title: readonly number[];
+}
+
 export interface OpponentOutlook {
   readonly autopickProbability: number | null;
   readonly managerId: string;
@@ -523,6 +535,17 @@ export interface PlayerRef {
   readonly platformId: string;
   readonly playerKey: string;
   readonly position: Position | null;
+}
+
+export interface PlayoffOdds {
+  readonly inSeason: boolean;
+  readonly mine: number | null;
+  readonly playoffTeams: number;
+  readonly readAt: string;
+  readonly regularWeeks: number;
+  readonly swings: readonly OddsSwingOut[];
+  readonly teams: readonly OddsTeamOut[];
+  readonly weeks: readonly number[];
 }
 
 /**

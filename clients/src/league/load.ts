@@ -37,9 +37,9 @@ type Answer = { status: number; json(): Promise<unknown> };
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
-type Failure = Exclude<Loaded, { kind: "ok" }>;
+export type Failure = Exclude<Loaded, { kind: "ok" }>;
 
-async function request<R>(
+export async function request<R>(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
@@ -160,7 +160,7 @@ async function readAnswer(answer: Answer, token: string, notFound: string): Prom
     : { kind: "problem", message: UNEXPECTED };
 }
 
-function failure(status: number, token: string, notFound: string): Failure {
+export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
