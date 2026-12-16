@@ -96,6 +96,15 @@ class EspnHistorySnapshot(DomainModel):
         return self
 
 
+def espn_photo(player: str) -> str:
+    """ESPN's headshot for a player ("" for a defense, whose ids are negative)."""
+    return (
+        f"https://a.espncdn.com/i/headshots/nfl/players/full/{player}.png"
+        if player.isdecimal()
+        else ""
+    )
+
+
 def team_names(snapshot: EspnHistorySnapshot) -> dict[int, str]:
     return {t.id: t.name.strip() for t in snapshot.teams if t.name.strip()}
 

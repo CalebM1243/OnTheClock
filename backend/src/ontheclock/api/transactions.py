@@ -26,7 +26,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, team_names
+from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, espn_photo, team_names
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
@@ -50,6 +50,14 @@ class CardSideOut(DomainModel):
     """Starting-lineup points this side gained from the move over the weeks counted
     (negative: lost), against the same team had the move never happened."""
     weeks: int
+    gets_photos: list[str]
+    gives_photos: list[str]
+    """Headshot addresses lined up with gets and gives ("" for none, such as a defense)."""
+    first_week: int | None
+    trail: list[float]
+    """Running total of the gain after each week counted from first_week on (for the chart)."""
+    trail_weeks: list[int]
+    """The week of each trail value: a week not counted (team missing) is skipped."""
 
 
 class CardMoveOut(DomainModel):
@@ -111,7 +119,11 @@ class TransactionCard(DomainModel):
                     week=m.week,
                     sides=[
                         CardSideOut(team=s.team, gets=list(s.gets), gives=list(s.gives),
-                                    gain=s.gain, weeks=s.weeks)
+                                    gain=s.gain, weeks=s.weeks,
+                                    gets_photos=list(s.gets_photos),
+                                    gives_photos=list(s.gives_photos),
+                                    first_week=s.first_week, trail=list(s.trail),
+                                    trail_weeks=list(s.trail_weeks))
                         for s in m.sides
                     ],
                     winner=m.winner,
@@ -224,7 +236,7 @@ async def espn_transactions_from_history(
         report = await asyncio.to_thread(grade_season, data, moves)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters), team_names(snapshot), data)
+    card = card_of(report, names, len(data.rosters), team_names(snapshot), data, espn_photo)
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)

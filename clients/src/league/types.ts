@@ -1,0 +1,32 @@
+/** The league page's shared props, and the shape of one tab in its registry (tabs.ts). */
+import type { JSX } from "preact";
+
+import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFetch, Platform } from "./load";
+
+export interface LeagueAppProps {
+  readonly serverUrl: string;
+  readonly storage: TextStore;
+  readonly fetch: LeagueFetch;
+  readonly now: () => number;
+}
+
+/** What every tab's panel is given. */
+export interface TabProps extends LeagueAppProps {
+  readonly token: string;
+  readonly onKey: (key: string) => void;
+  readonly platform: Platform;
+}
+
+/** One tab of /app/league/: its button and its panel. Add a tab by writing it in its own
+ * file (with its CSS in its own styles file) and adding one line to `TABS` in tabs.ts. */
+export interface LeagueTab {
+  readonly id: string;
+  /** The button's text. */
+  readonly label: string;
+  /** Called as a function (not mounted as its own component), so two tabs returning
+   * the same component keep its state when switching between them. */
+  readonly panel: (props: TabProps) => JSX.Element;
+  /** The tab's own styles, added to the page after the shared ones. */
+  readonly css?: string;
+}
