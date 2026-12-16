@@ -756,6 +756,7 @@ export interface Strategies {
 }
 
 export interface Strategy {
+  readonly evidence: string | null;
   readonly finding: string;
   readonly id: string;
   readonly name: string;
@@ -839,6 +840,7 @@ export const Verdict_VALUES = [
   "leans-hurts",
   "mixed",
   "noise",
+  "too-small",
   "pending",
 ] as const;
 export type Verdict = (typeof Verdict_VALUES)[number];

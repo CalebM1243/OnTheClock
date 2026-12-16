@@ -50,6 +50,9 @@ class Verdict(StrEnum):
     """Clearly better in one season and clearly worse in another."""
     NOISE = "noise"
     """No season tells it apart from the advice."""
+    TOO_SMALL = "too-small"
+    """Measured another way (see :attr:`Strategy.evidence`): real, but too small to
+    change a draft."""
     PENDING = "pending"
     """Not measured yet."""
 
@@ -109,6 +112,10 @@ class Strategy(DomainModel):
     """The test as run against the advice without pick odds (every strategy has one)."""
     with_odds: tuple[SeasonResult, ...] = ()
     """The same test against the full advice with pick odds, where it was run."""
+    evidence: str | None = Field(default=None, max_length=200)
+    """For a strategy measured some other way than the forced-draft test (no
+    ``results``): where its numbers are, such as an issue. Its verdict is then
+    ``noise`` or ``too-small``, read from that source."""
 
     @model_validator(mode="after")
     def _verdict_is_the_datas(self) -> Strategy:
@@ -117,7 +124,13 @@ class Strategy(DomainModel):
                 raise ValueError(f"{self.id}: a pending strategy has no results yet")
             return self
         if not self.results:
-            raise ValueError(f"{self.id}: a measured strategy needs its results")
+            if self.with_odds or not self.evidence:
+                raise ValueError(f"{self.id}: a measured strategy needs its results or evidence")
+            if self.verdict not in (Verdict.NOISE, Verdict.TOO_SMALL):
+                raise ValueError(f"{self.id}: without results the verdict is noise or too-small")
+            return self
+        if self.verdict is Verdict.TOO_SMALL:
+            raise ValueError(f"{self.id}: with results the verdict comes from the intervals")
         shown = self.with_odds or self.results
         if self.verdict is not verdict_of(shown):
             raise ValueError(
@@ -127,7 +140,7 @@ class Strategy(DomainModel):
 
     @property
     def mean_points(self) -> float:
-        """Mean over seasons of the shown result's points (0 when pending)."""
+        """Mean over seasons of the shown result's points (0 without results)."""
         shown = self.with_odds or self.results
         return sum(r.points.value for r in shown) / len(shown) if shown else 0.0
 

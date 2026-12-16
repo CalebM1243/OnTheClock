@@ -99,8 +99,26 @@ def test_pending_has_no_results_and_measured_has_some() -> None:
             verdict=Verdict.PENDING,
             results=(_season("2025", 1, 2, 3),),
         )
-    with pytest.raises(ValidationError, match="needs its results"):
+    with pytest.raises(ValidationError, match="needs its results or evidence"):
         Strategy(id="x", name="X", rule="r", finding="f", verdict=Verdict.NOISE)
+
+
+def test_a_strategy_measured_elsewhere_names_its_evidence() -> None:
+    elsewhere = Strategy(
+        id="x", name="X", rule="r", finding="f", verdict=Verdict.TOO_SMALL, evidence="Issue #1"
+    )
+    assert elsewhere.mean_points == 0
+    with pytest.raises(ValidationError, match="noise or too-small"):
+        Strategy(id="x", name="X", rule="r", finding="f", verdict=Verdict.HELPS, evidence="#1")
+    with pytest.raises(ValidationError, match="comes from the intervals"):
+        Strategy(
+            id="x",
+            name="X",
+            rule="r",
+            finding="f",
+            verdict=Verdict.TOO_SMALL,
+            results=(_season("2025", -1, 0, 1),),
+        )
 
 
 def test_an_interval_must_hold_its_value() -> None:
@@ -143,7 +161,7 @@ def test_the_doc_table_matches_the_file(page: Strategies) -> None:
         cells = rows[strategy.name]
         assert cells[0] == strategy.verdict.value
         shown = {r.season: r for r in strategy.with_odds or strategy.results}
-        if strategy.verdict is Verdict.PENDING:
+        if not strategy.results:
             assert not any(cells[1:])
             continue
         assert cells[1:] == [

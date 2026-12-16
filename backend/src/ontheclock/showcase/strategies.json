@@ -75,6 +75,36 @@
    ]
   },
   {
+   "id": "bye-weeks",
+   "name": "Avoid bye-week clashes",
+   "rule": "Avoid starters at one position who share a bye week.",
+   "verdict": "too-small",
+   "finding": "Clashing byes cost real teams only 0.7 points a season in 2025 and 1.5 in 2026: the bench or the waiver wire fills the second hole almost as well as the first. Not worth giving up projected points for.",
+   "evidence": "Issue #306: measured on every real roster of the tune drafts",
+   "results": [],
+   "withOdds": []
+  },
+  {
+   "id": "breakout-picks",
+   "name": "Late-round breakout picks",
+   "rule": "In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection.",
+   "verdict": "noise",
+   "finding": "No signal beat plain ADP or the projection in both seasons, and only 12 to 27 players break out a season, too few to learn who will. The advice keeps taking the best projection late.",
+   "evidence": "Issue #314: breakout classifiers, fit on one season and tested on the other",
+   "results": [],
+   "withOdds": []
+  },
+  {
+   "id": "drain-nominations",
+   "name": "Nominate to drain budgets (auction)",
+   "rule": "In an auction, nominate players you do not need so that other teams spend on them.",
+   "verdict": "too-small",
+   "finding": "Drain-type nominations do sell about 2 to 3% above the usual price, but that moves under $1 for your seat over a draft, a point or two a season at most. The advice already drains on most of its nominations.",
+   "evidence": "Issue #313: 2,719 verified auction rooms, 2024 to 2026",
+   "results": [],
+   "withOdds": []
+  },
+  {
    "id": "bench-wr",
    "name": "Extra bench WR",
    "rule": "Spend the fourth-to-last pick on one more wide receiver.",
@@ -119,7 +149,7 @@
    "name": "QB-WR stack",
    "rule": "Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.",
    "verdict": "noise",
-   "finding": "No effect. Stacking a quarterback with his receiver changes how weeks swing together, not how many points the team scores, and it did not move playoff odds either.",
+   "finding": "No effect. A quarterback and his own top receiver do score together (weekly correlation about 0.27), but that only makes weeks swing more; it adds no expected points. For the above-median teams the advice builds, the extra swing is level or slightly negative for playoffs and titles. It helps only in best-ball tournaments, where only a top finish pays (issue #306).",
    "results": [
     {
      "season": "2025",

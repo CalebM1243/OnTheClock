@@ -84,7 +84,7 @@ describe("the data", () => {
 
   it("charts every measured strategy's seasons and leaves pending ones out", () => {
     const rows = chartRows(PAGE.strategies);
-    const measured = PAGE.strategies.filter((s) => s.verdict !== "pending");
+    const measured = PAGE.strategies.filter((s) => s.results.length > 0);
     expect(rows).toHaveLength(measured.reduce((n, s) => n + shown(s).length, 0));
     expect(rows.every((r) => r.low <= r.value && r.value <= r.high)).toBe(true);
   });
@@ -140,6 +140,14 @@ describe("the page", () => {
     if (pending === undefined) return;
     render(<StrategiesPage page={{ ...PAGE, strategies: [pending] }} />);
     expect(screen.getByText("Pending data")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("shows where a strategy measured another way got its numbers, with no table", () => {
+    const elsewhere = PAGE.strategies.find((s) => s.evidence !== null && s.results.length === 0);
+    if (elsewhere === undefined) return;
+    render(<StrategiesPage page={{ ...PAGE, strategies: [elsewhere] }} />);
+    expect(screen.getByText(elsewhere.evidence as string)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 });

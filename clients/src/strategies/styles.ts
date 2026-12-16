@@ -11,7 +11,8 @@ export const STRATEGIES_CSS = `
 .otg-verdict { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
 .otg-helps, .otg-leans-helps { color: #5fd08a; }
 .otg-hurts, .otg-leans-hurts { color: #f08a8a; }
-.otg-mixed, .otg-noise { color: #a7b1bf; }
+.otg-mixed, .otg-noise, .otg-too-small { color: #a7b1bf; }
+.otg-evidence { margin: 4px 0 0; color: #7d8794; font-size: 13px; }
 .otg-pending { color: #8ab8ff; }
 .otg-caption { caption-side: top; text-align: left; color: #a7b1bf; font-size: 13px; padding-bottom: 4px; }
 .otg-weeks { color: #7d8794; font-weight: 400; }

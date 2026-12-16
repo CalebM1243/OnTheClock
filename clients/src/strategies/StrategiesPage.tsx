@@ -17,6 +17,7 @@ export const VERDICT_TEXT: Record<Verdict, string> = {
   "leans-hurts": "Leans hurts",
   mixed: "Mixed",
   noise: "Noise",
+  "too-small": "Too small to matter",
   pending: "Pending data",
 };
 
@@ -34,7 +35,7 @@ export function shown(strategy: Strategy): readonly SeasonResult[] {
 
 export function chartRows(list: readonly Strategy[]): IntervalRow[] {
   return list
-    .filter((s) => s.verdict !== "pending")
+    .filter((s) => s.results.length > 0)
     .flatMap((s) =>
       shown(s).map((r, i) => ({
         label: `${s.name}, ${r.season}`,
@@ -88,7 +89,8 @@ export function StrategyCard({ strategy }: { readonly strategy: Strategy }): JSX
       </div>
       <p class="otg-rule">{strategy.rule}</p>
       <p class="ots-meaning">{strategy.finding}</p>
-      {strategy.verdict !== "pending" && (
+      {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
+      {strategy.results.length > 0 && (
         <ResultTable
           results={shown(strategy)}
           caption={

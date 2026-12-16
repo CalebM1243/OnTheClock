@@ -3635,6 +3635,18 @@
    "Strategy": {
     "additionalProperties": false,
     "properties": {
+     "evidence": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Evidence"
+     },
      "finding": {
       "title": "Finding",
       "type": "string"
@@ -4082,6 +4094,7 @@
      "leans-hurts",
      "mixed",
      "noise",
+     "too-small",
      "pending"
     ],
     "title": "Verdict",

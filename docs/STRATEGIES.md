@@ -29,10 +29,15 @@ Strategy minus advice, per seat, 95% bootstrap intervals. Points are season poin
 playoffs are percentage points of playoff rate. Verdicts: helps or hurts = the points
 interval clears 0 in both seasons; leans = in one season only, same direction in the
 other; mixed = opposite directions; noise = neither; pending = not measured yet.
+Rows without numbers were measured another way (see the rules below): too-small =
+real but too small to change a draft.
 
 | Strategy | Verdict | 2025 points | 2025 playoffs (pp) | 2026 points | 2026 playoffs (pp) |
 | --- | --- | --- | --- | --- | --- |
 | Robust RB | helps | +18.7 [+8.0, +29.8] | +4.2 [+2.1, +6.3] | +12.2 [+3.0, +21.0] | +2.4 [+0.3, +4.7] |
+| Avoid bye-week clashes | too-small | | | | |
+| Late-round breakout picks | noise | | | | |
+| Nominate to drain budgets (auction) | too-small | | | | |
 | Extra bench WR | noise | -0.6 [-1.9, +0.5] | +0.2 [-0.1, +0.7] | -0.0 [-1.1, +1.0] | -0.3 [-0.7, +0.1] |
 | QB-WR stack | noise | -0.9 [-3.2, +1.4] | -0.4 [-1.0, +0.1] | +0.1 [-2.6, +3.0] | -0.2 [-0.9, +0.5] |
 | Early tight end | mixed | +7.1 [+2.4, +12.1] | +0.7 [-0.5, +1.8] | -9.4 [-14.3, -4.5] | -2.6 [-4.0, -1.1] |
@@ -55,6 +60,9 @@ Robust RB without pick odds (the same test as every other row):
 ## The rules
 
 - **Robust RB** (`robust-rb`): Take running backs with two of your first three picks.
+- **Avoid bye-week clashes** (`bye-weeks`): Avoid starters at one position who share a bye week. Measured another way: Issue #306: measured on every real roster of the tune drafts.
+- **Late-round breakout picks** (`breakout-picks`): In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection. Measured another way: Issue #314: breakout classifiers, fit on one season and tested on the other.
+- **Nominate to drain budgets (auction)** (`drain-nominations`): In an auction, nominate players you do not need so that other teams spend on them. Measured another way: Issue #313: 2,719 verified auction rooms, 2024 to 2026.
 - **Extra bench WR** (`bench-wr`): Spend the fourth-to-last pick on one more wide receiver.
 - **QB-WR stack** (`stack`): Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.
 - **Early tight end** (`early-te`): Take a tight end by round 3.
