@@ -244,6 +244,34 @@ def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestCl
     assert _records(whatif, set(range(len(whatif["trades"])))) != mine
 
 
+def test_the_real_league_gets_playoff_odds_by_week(api: TestClient) -> None:
+    """The Playoff odds tab (PR 321), from the schedule the extension sends (PR 300)."""
+    _post_both(api)
+    answer = api.get(f"/api/v1/espn/leagues/{LEAGUE}/playoff-odds", params={"team": 1})
+    assert answer.status_code == 200, answer.text
+    odds = answer.json()
+    assert _finite(odds)
+    history = _snapshot("history")
+    assert odds["playoffTeams"] == history["playoffTeams"] == 6
+    assert odds["regularWeeks"] == history["regularWeeks"] == WEEKS
+    assert odds["weeks"] == list(range(1, WEEKS + 1))
+    assert odds["inSeason"] is False  # all 14 regular weeks are played in the capture
+    assert odds["mine"] == 1
+    assert sorted(t["team"] for t in odds["teams"]) == list(range(1, TEAMS + 1))
+    for i in range(WEEKS):
+        playoffs = [t["playoffs"][i] for t in odds["teams"]]
+        titles = [t["title"][i] for t in odds["teams"]]
+        assert all(0.0 <= p <= 1.0 for p in playoffs + titles)
+        assert sum(playoffs) == pytest.approx(6, abs=0.01), i
+        assert sum(titles) == pytest.approx(1, abs=0.01), i
+    # After the last regular week the field is settled, and it is ESPN's own: the
+    # capture's playoffSeed 1-6 are teams 8, 11, 2, 5, 1 and 12.
+    settled = {t["team"]: t["playoffs"][-1] for t in odds["teams"]}
+    assert sorted(settled.values()) == [0.0] * 6 + [1.0] * 6
+    assert {team for team, p in settled.items() if p == 1.0} == {1, 2, 5, 8, 11, 12}
+    assert 1 <= len(odds["swings"]) <= 3
+
+
 def test_the_real_league_lineup_regret_matches_espn(api: TestClient) -> None:
     """The Lineup regret tab (PR 301) on the real league: each team's started points over
     the regular season are ESPN's own points-for, the best lineup never scores less, and
