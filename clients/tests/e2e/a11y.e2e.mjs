@@ -154,6 +154,64 @@ const leagueShown = {
     },
 };
 
+/** The dynasty trade page with its chart and a checked trade. */
+const DYNASTY_VALUES = {
+    format: "1qb",
+    season: "2027",
+    horizon: 3,
+    teams: 12,
+    fittedOn: "ppr startups 2021-2024",
+    players: Array.from({ length: 40 }, (_, i) => ({
+        playerId: `p${i}`,
+        name: i === 0 ? "Bijan Robinson" : i === 1 ? "Ja'Marr Chase" : `Player Number ${i}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        place: i + 1,
+        value: Math.round(300 * Math.exp(-(i + 1) / 47)),
+    })),
+    picks: [1, 2, 3, 4].flatMap((round) =>
+        [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((slot) => ({
+            round,
+            slot,
+            value: Math.round(100 / round),
+        })),
+    ),
+    margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+    evenLead: 0.1,
+};
+const DYNASTY_TRADE = {
+    format: "1qb",
+    sides: [
+        { items: [{ label: "Bijan Robinson", value: 294, playerId: "p0" }], total: 294 },
+        { items: [{ label: "Ja'Marr Chase", value: 288, playerId: "p1" }], total: 288 },
+    ],
+    favored: null,
+    lead: 0.02,
+    rightShare: null,
+    unknown: [],
+};
+const dynastyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/dynasty/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(
+                    route.request().method() === "POST" ? DYNASTY_TRADE : DYNASTY_VALUES,
+                ),
+            }),
+        ),
+    act: async (page) => {
+        const [give, get] = await page.getByPlaceholder("Name").all();
+        await give.fill("bijan");
+        await page.getByRole("button", { name: /Bijan Robinson/ }).click();
+        await get.fill("chase");
+        await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
+        await page.getByRole("button", { name: "Check the trade" }).click();
+        await page.getByText(/About even/).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -250,7 +308,15 @@ async function main() {
                         problems.push(`${state}/${tab}/${name}: ${line}`);
                     screens += 1;
                 }
-        for (const path of ["/", "/stats/", "/league/", "/privacy/", "/terms/", "/guide/"])
+        for (const path of [
+            "/",
+            "/stats/",
+            "/league/",
+            "/dynasty/",
+            "/privacy/",
+            "/terms/",
+            "/guide/",
+        ])
             for (const [name, device] of [
                 ["desktop", DESKTOP],
                 ["phone", PHONE],
@@ -269,6 +335,17 @@ async function main() {
             const { prepare, act } = leagueShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ with advice ${name}: ${line}`);
+            screens += 1;
+        }
+        // The dynasty trade page with its chart and a checked trade.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
+            const { prepare, act } = dynastyShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /dynasty/ with a trade ${name}: ${line}`);
             screens += 1;
         }
         // The account page: signed out, and signed in with what is kept and the delete form.

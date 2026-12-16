@@ -275,6 +275,15 @@ export interface DynastyPlayer {
   readonly seasons: readonly number[];
 }
 
+export interface DynastyValuedPlayer {
+  readonly name: string;
+  readonly place: number;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
+  readonly value: number;
+}
+
 export interface DynastyView {
   readonly calibrated: boolean;
   readonly firstSeason: number;
@@ -592,6 +601,12 @@ export interface ResearchUsed {
 export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
 
+export interface RookiePickValue {
+  readonly round: number;
+  readonly slot: number | null;
+  readonly value: number;
+}
+
 /**
  * One player on a team: a live pick, or a keeper placed before the draft.
  */
@@ -797,6 +812,64 @@ export interface TeamState {
   readonly openStarters: number;
   readonly positionCounts: Readonly<Partial<Record<Position, number>>>;
   readonly rosterSpotsLeft: number;
+}
+
+export const TradeFormat_VALUES = ["1qb", "sf"] as const;
+export type TradeFormat = (typeof TradeFormat_VALUES)[number];
+
+export interface TradeIn {
+  readonly format: TradeFormat;
+  readonly sides: readonly TradeSideIn[];
+  readonly teams: number;
+}
+
+export interface TradeItemOut {
+  readonly label: string;
+  readonly playerId: string | null;
+  readonly value: number;
+}
+
+export interface TradeMargin {
+  readonly lead: number;
+  readonly right: number;
+  readonly trades: number;
+}
+
+export interface TradeOut {
+  readonly favored: number | null;
+  readonly format: TradeFormat;
+  readonly lead: number;
+  readonly rightShare: number | null;
+  readonly sides: readonly TradeSideOut[];
+  readonly unknown: readonly string[];
+}
+
+export interface TradePickIn {
+  readonly round: number;
+  readonly season: number;
+  readonly slot: number | null;
+}
+
+export interface TradeSideIn {
+  readonly picks: readonly TradePickIn[];
+  readonly players: readonly string[];
+}
+
+export interface TradeSideOut {
+  readonly items: readonly TradeItemOut[];
+  readonly total: number;
+}
+
+export interface TradeValues {
+  readonly evenLead: number;
+  readonly fittedOn: string;
+  readonly format: TradeFormat;
+  readonly horizon: number;
+  readonly margins: readonly TradeMargin[];
+  readonly picks: readonly RookiePickValue[];
+  readonly players: readonly DynastyValuedPlayer[];
+  readonly season: string;
+  readonly teams: number;
 }
 
 /**
