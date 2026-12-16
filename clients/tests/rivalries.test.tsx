@@ -1,0 +1,189 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { PairOut, RivalriesOut } from "../src/core/api.gen";
+import type { TextStore } from "../src/dashboard/remembered";
+import { LeagueApp } from "../src/league/LeagueApp";
+import {
+  loadRivalries,
+  looksLikeRivalries,
+  saveChoice,
+  type LeagueFetch,
+} from "../src/league/load";
+import { Rivalries, gameText } from "../src/league/Rivalries";
+import { extremes, recordText, versus } from "../src/league/rivalry";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+
+function pair(a: number, b: number, winsA: number, winsB: number, ties = 0): PairOut {
+  return { teamA: a, teamB: b, winsA, winsB, ties, pointsA: winsA * 100, pointsB: winsB * 100 };
+}
+
+const DATA: RivalriesOut = {
+  teams: [1, 2, 3],
+  pairs: [pair(1, 2, 4, 1), pair(1, 3, 1, 3, 1), pair(2, 3, 2, 0)],
+  closest: [{ season: 2025, week: 4, teamA: 1, teamB: 2, pointsA: 99, pointsB: 99.5, margin: 0.5 }],
+  blowouts: [{ season: 2026, week: 2, teamA: 3, teamB: 1, pointsA: 150, pointsB: 60, margin: 90 }],
+  games: 14,
+  seasons: 2,
+  leftOut: 3,
+};
+
+class Store implements TextStore {
+  readonly data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, value);
+  }
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+describe("versus", () => {
+  it("reads a pair from either side", () => {
+    const one = versus(DATA.pairs, 1);
+    expect(one.map((r) => [r.opponent, r.wins, r.losses, r.ties])).toEqual([
+      [2, 4, 1, 0],
+      [3, 1, 3, 1],
+    ]);
+    const three = versus(DATA.pairs, 3);
+    expect(three.find((r) => r.opponent === 1)).toMatchObject({ wins: 3, losses: 1, ties: 1 });
+    expect(three.find((r) => r.opponent === 1)?.pointsFor).toBe(300);
+  });
+
+  it("skips pairs with no games and other teams' pairs", () => {
+    expect(versus([pair(1, 2, 0, 0), pair(2, 3, 1, 0)], 1)).toEqual([]);
+  });
+
+  it("names a nemesis and a victim only from enough games and a real edge", () => {
+    const { nemesis, victim } = extremes(versus(DATA.pairs, 1));
+    expect(nemesis?.opponent).toBe(3);
+    expect(victim?.opponent).toBe(2);
+    expect(extremes(versus([pair(1, 2, 1, 0)], 1))).toEqual({ nemesis: null, victim: null });
+    expect(extremes(versus([pair(1, 2, 2, 2)], 1))).toEqual({ nemesis: null, victim: null });
+  });
+
+  it("writes records", () => {
+    expect(recordText({ wins: 5, losses: 2, ties: 0 })).toBe("5-2");
+    expect(recordText({ wins: 5, losses: 2, ties: 1 })).toBe("5-2-1");
+  });
+
+  it("writes a game with the winner first", () => {
+    expect(gameText(DATA.blowouts[0] as never)).toBe("Team 3 150.0, Team 1 60.0");
+  });
+});
+
+describe("loadRivalries", () => {
+  it("asks the right route for each platform, with the key", async () => {
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      urls.push(`${url} ${init.headers.Authorization}`);
+      return Promise.resolve(answer(200, DATA));
+    };
+    const base = "https://example.test";
+    expect((await loadRivalries(fetch, base, TOKEN, "sleeper", LEAGUE)).kind).toBe("ok");
+    expect((await loadRivalries(fetch, base, TOKEN, "espn", "555")).kind).toBe("ok");
+    expect(urls).toEqual([
+      `${base}/api/v1/sleeper/leagues/${LEAGUE}/rivalries Bearer ${TOKEN}`,
+      `${base}/api/v1/espn/leagues/555/rivalries Bearer ${TOKEN}`,
+    ]);
+  });
+
+  it("turns each failure into a message", async () => {
+    const run = (status: number, body: unknown = {}) =>
+      loadRivalries(
+        () => Promise.resolve(answer(status, body)),
+        "https://example.test",
+        TOKEN,
+        "espn",
+        "5",
+      );
+    expect(await run(401)).toMatchObject({ kind: "needs-key" });
+    expect(await run(404)).toMatchObject({ kind: "problem" });
+    expect(await run(409)).toMatchObject({
+      kind: "problem",
+      message: expect.stringMatching(/played/),
+    });
+    expect(await run(200, { nope: 1 })).toMatchObject({ kind: "problem" });
+    expect(await run(500)).toMatchObject({ kind: "problem" });
+    const down = await loadRivalries(
+      () => Promise.reject(new Error("x")),
+      "https://example.test",
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+    );
+    expect(down.kind).toBe("problem");
+  });
+
+  it("recognizes the server's shape", () => {
+    expect(looksLikeRivalries(DATA)).toBe(true);
+    expect(looksLikeRivalries(null)).toBe(false);
+    expect(looksLikeRivalries({ ...DATA, pairs: "x" })).toBe(false);
+  });
+});
+
+describe("the Rivalries tab", () => {
+  const props = (store: Store, fetch: LeagueFetch) => ({
+    serverUrl: "https://example.test",
+    fetch,
+    token: TOKEN,
+    platform: "sleeper" as const,
+    leagueId: LEAGUE,
+    storage: store,
+  });
+
+  it("shows records for the first team, then for the one picked, and remembers it", async () => {
+    const store = new Store();
+    render(<Rivalries {...props(store, () => Promise.resolve(answer(200, DATA)))} />);
+    await waitFor(() =>
+      expect(screen.getByText("Your record against each leaguemate")).toBeTruthy(),
+    );
+    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Team 3 (1-3-1)");
+    expect(screen.getByText(/3 games with managers/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Your team"), { target: { value: "3" } });
+    await waitFor(() => expect(screen.getByText(/Favorite victim:/)).toBeTruthy());
+    expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe("3");
+    expect(screen.getByText("Closest games")).toBeTruthy();
+    expect(screen.getByText("Biggest blowouts")).toBeTruthy();
+  });
+
+  it("offers a retry after a problem", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(calls === 1 ? answer(500) : answer(200, DATA));
+    };
+    render(<Rivalries {...props(new Store(), fetch)} />);
+    fireEvent.click(await screen.findByText("Try again"));
+    await waitFor(() => expect(screen.getByText("Closest games")).toBeTruthy());
+  });
+
+  it("asks for the key when the server wants one", async () => {
+    render(<Rivalries {...props(new Store(), () => Promise.resolve(answer(401)))} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("is a tab of the League page", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return Promise.resolve(answer(200, DATA));
+    };
+    render(
+      <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
+    );
+    fireEvent.click(screen.getByText("Rivalries"));
+    await waitFor(() => expect(screen.getByText("Biggest blowouts")).toBeTruthy());
+    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/rivalries`))).toBe(true);
+  });
+});

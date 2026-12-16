@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { Rivalries } from "./Rivalries";
 import { Transactions } from "./Transactions";
 import {
   ageText,
@@ -44,7 +45,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves" | "recap">("waivers");
+  const [view, setView] = useState<"waivers" | "moves" | "recap" | "rivalries">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -79,6 +80,13 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "recap"} onClick={() => setView("recap")}>
           Season recap
         </button>
+        <button
+          type="button"
+          aria-pressed={view === "rivalries"}
+          onClick={() => setView("rivalries")}
+        >
+          Rivalries
+        </button>
       </div>
       {view !== "waivers" ? (
         <MovesPanel {...props} platform={platform} token={token} onKey={useKey} as={view} />
@@ -94,7 +102,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
  * the ESPN league the extension last sent. */
 function MovesPanel(
-  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "recap" },
+  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "recap" | "rivalries" },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
@@ -120,6 +128,18 @@ function MovesPanel(
           ? "Pick your Sleeper league on the Waivers tab first."
           : "No ESPN league yet: open your league on ESPN with the extension."}
       </p>
+    );
+  }
+  if (props.as === "rivalries") {
+    return (
+      <Rivalries
+        serverUrl={serverUrl}
+        fetch={fetch}
+        token={token}
+        platform={platform}
+        leagueId={leagueId}
+        storage={storage}
+      />
     );
   }
   return (
