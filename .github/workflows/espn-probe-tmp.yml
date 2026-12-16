@@ -1,0 +1,33 @@
+name: espn probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-uay8b0]
+    paths: [".github/workflows/espn-probe-tmp.yml", "clients/tests/espn-live/probe.mjs"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 4
+      - run: npx playwright-core install --with-deps chromium
+        timeout-minutes: 5
+      - run: node tests/espn-live/probe.mjs
+        timeout-minutes: 9
+        env:
+          OUT: ${{ runner.temp }}/probe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: probe
+          path: ${{ runner.temp }}/probe
+          retention-days: 3
