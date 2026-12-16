@@ -143,7 +143,7 @@ def grade_move(
 def _grade_side(
     data: SeasonData, move: Move, side: Side, real_cache: dict[tuple[int, int], float]
 ) -> SideGrade:
-    first = _effective_week(data, move, side)
+    first = effective_week(data, move, side)
     if first is None:
         return SideGrade(side.team, 0.0, 0, None)
     gain, weeks = 0.0, 0
@@ -161,7 +161,7 @@ def _grade_side(
     return SideGrade(side.team, gain, weeks, first)
 
 
-def _effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
+def effective_week(data: SeasonData, move: Move, side: Side) -> int | None:
     """The first week the move shows in the team's roster, found from the real
     rosters (platforms file a move under different weeks than its first game)."""
     weeks = data.weeks

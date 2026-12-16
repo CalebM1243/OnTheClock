@@ -7,6 +7,8 @@ from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side, grad
 from ontheclock.transactions.profiles import (
     BADGE_SHARP,
     BADGE_SLOPPY,
+    BADGE_SNIPER,
+    BADGE_TRADER,
     BADGE_WIRE_HAWK,
     profiles_of,
 )
@@ -131,3 +133,163 @@ def test_a_pickup_that_adds_points_is_a_hit_and_earns_sniper() -> None:
     moves = [Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"x"}), frozenset()),))]
     out = _profiles(_data(rosters, pts), moves)
     assert (out[1].pickups, out[1].pickup_hits, out[1].hit_rate) == (1, 1, 1.0)
+
+
+def _pos_for(points: dict[int, dict[str, float]], unknown: frozenset[str] = frozenset()):  # type: ignore[no-untyped-def]
+    return {p: Position.RB for week in points.values() for p in week if p not in unknown}
+
+
+def _data_with(
+    rosters: dict[int, dict[int, set[str]]],
+    points: dict[int, dict[str, float]],
+    starters: dict[int, dict[int, set[str]]] | None = None,
+    unknown: frozenset[str] = frozenset(),
+) -> SeasonData:
+    return SeasonData(
+        SEATS,
+        _pos_for(points, unknown),
+        {w: {t: frozenset(p) for t, p in r.items()} for w, r in rosters.items()},
+        points,
+        {w: {Position.RB: 0.0} for w in rosters},
+        {w: {t: frozenset(p) for t, p in r.items()} for w, r in (starters or {}).items()},
+    )
+
+
+def _regret_league() -> SeasonData:
+    # Team 1 drops c and d in week 2 (after getting b), then drops b in week 3.
+    # Later points: c 25.0 exactly, d 30.5, b 33.33 (b's 50 in week 1, for team 2
+    # before team 1 ever had him, must not count).
+    rosters = {
+        1: {1: {"a", "c", "d"}, 2: {"b", "e"}, 3: {"x"}},
+        2: {1: {"a", "b"}, 2: {"e", "c"}, 3: {"x", "d"}},
+        3: {1: {"a"}, 2: {"e", "c"}, 3: {"x", "d", "b"}},
+        4: {1: {"a"}, 2: {"e", "c"}, 3: {"x", "d", "b"}},
+    }
+    points = {
+        1: {"a": 1.0, "b": 50.0, "c": 0.0, "d": 0.0, "e": 1.0, "x": 1.0},
+        2: {"a": 1.0, "b": 0.0, "c": 10.0, "d": 10.0, "e": 1.0, "x": 1.0},
+        3: {"a": 1.0, "b": 16.66, "c": 10.0, "d": 10.0, "e": 1.0, "x": 1.0},
+        4: {"a": 1.0, "b": 16.67, "c": 5.0, "d": 10.5, "e": 1.0, "x": 1.0},
+    }
+    return _data_with(rosters, points)
+
+
+GOT_B = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"b"}), frozenset({"c", "d"})),))
+DROP_B = Move(MoveKind.FREE_AGENT, 3, (Side(1, frozenset(), frozenset({"b"})),))
+NAMED = {"b": "Bo", "c": "Cy", "d": "Di"}
+
+
+def test_drop_regret_keeps_the_biggest_and_counts_only_after_the_drop() -> None:
+    data = _regret_league()
+    team = {p.team: p for p in profiles_of(data, grade_season(data, [GOT_B, DROP_B]).grades, NAMED)}
+    assert team[1].drop_regret is not None
+    assert (team[1].drop_regret.player, team[1].drop_regret.points) == ("Bo", 33.3)
+    alone = profiles_of(data, grade_season(data, [GOT_B]).grades, NAMED)[0]
+    assert alone.drop_regret is not None
+    assert (alone.drop_regret.player, alone.drop_regret.points) == ("Di", 30.5)
+    assert team[2].drop_regret is None
+
+
+def test_a_drop_regret_of_exactly_the_minimum_counts() -> None:
+    data = _regret_league()
+    only_c = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"b"}), frozenset({"c"})),))
+    profile = profiles_of(data, grade_season(data, [only_c]).grades, NAMED)[0]
+    assert profile.drop_regret is not None
+    assert (profile.drop_regret.player, profile.drop_regret.points) == ("Cy", 25.0)
+
+
+def test_a_pickup_that_adds_nothing_is_a_miss() -> None:
+    points = {w: {"a": 6.0, "x": 0.0} for w in (1, 2)}
+    rosters = {1: {1: {"a"}}, 2: {1: {"a", "x"}}}
+    move = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"x"}), frozenset()),))
+    data = _data_with(rosters, points)
+    profile = profiles_of(data, grade_season(data, [move]).grades, {})[0]
+    assert (profile.pickups, profile.pickup_hits, profile.hit_rate) == (1, 0, 0.0)
+
+
+def _four_teams(weak: dict[int, float]) -> SeasonData:
+    # Each team has a 20-point player and a weaker one, and starts the weaker one
+    # where ``weak`` names it.
+    points = {
+        1: {f"s{t}": 20.0 for t in range(1, 5)} | {f"w{t}": weak.get(t, 1.0) for t in range(1, 5)}
+    }
+    rosters = {1: {t: {f"s{t}", f"w{t}"} for t in range(1, 5)}}
+    starters = {1: {t: {f"w{t}"} if t in weak else {f"s{t}"} for t in range(1, 5)}}
+    return _data_with(rosters, points, starters)
+
+
+def test_lineup_badges_use_the_true_median() -> None:
+    # Efficiencies 0.96, 0.95, 0.90, 0.502: the median is 0.925, so team 1 leads it by
+    # 0.035 (a badge); against the upper-middle value 0.95 it would lead by only 0.01.
+    data = _four_teams({1: 19.2, 2: 19.0, 3: 18.0, 4: 10.04})
+    team = {p.team: p for p in profiles_of(data, (), {})}
+    assert [team[t].lineup_efficiency for t in (1, 2, 3, 4)] == [0.96, 0.95, 0.9, 0.502]
+    assert team[4].bench_points == 10.0  # 9.96 rounded
+    assert BADGE_SHARP in team[1].badges  # 0.96 - 0.925 >= 0.02; 0.96 - 0.95 would not be
+    assert BADGE_SLOPPY in team[4].badges
+    assert team[2].badges == team[3].badges == ()
+
+
+def test_lineup_accuracy_skips_unknown_weeks_and_empty_rosters() -> None:
+    points = {1: {"a": 10.0, "z": 0.0}, 2: {"a": 10.0, "z": 0.0}}
+    rosters = {w: {1: {"a"}, 2: {"z"}} for w in (1, 2)}
+    starters = {1: {1: {"a"}, 2: {"z"}}, 2: {1: set()}}  # week 2: team 1 lineup unknown
+    team = {p.team: p for p in profiles_of(_data_with(rosters, points, starters), (), {})}
+    assert (team[1].lineup_efficiency, team[1].weeks) == (1.0, 1)
+    assert team[2].lineup_efficiency is None  # best lineup scored 0: nothing to judge
+
+
+def test_lineup_accuracy_compares_like_with_like() -> None:
+    # An unmapped starter (IDP) and a negative D/ST can't lift or sink the score past
+    # what the best lineup could do; too many starters never pass 100%.
+    points = {1: {"a": 10.0, "u": 30.0, "n": -3.0, "b": 5.0}}
+    unknown = _data_with({1: {1: {"a", "u"}}}, points, {1: {1: {"u"}}}, frozenset({"u"}))
+    assert profiles_of(unknown, (), {})[0].lineup_efficiency == 0.0
+    negative = _data_with({1: {1: {"n", "b"}}}, points, {1: {1: {"n"}}})
+    assert profiles_of(negative, (), {})[0].lineup_efficiency == 0.0
+    assert profiles_of(negative, (), {})[0].bench_points == 5.0
+    crowded = _data_with({1: {1: {"a", "b"}}}, points, {1: {1: {"a", "b"}}})
+    over = profiles_of(crowded, (), {})[0]
+    assert (over.lineup_efficiency, over.bench_points) == (1.0, 0.0)
+
+
+def _pickups(team: int, n: int, hits: int) -> list[Move]:
+    return [
+        Move(MoveKind.WAIVER, 1, (Side(team, frozenset({f"h{team}" if i < hits else f"m{team}"}),
+                                       frozenset()),))
+        for i in range(n)
+    ]  # fmt: skip
+
+
+def test_sniper_needs_enough_pickups() -> None:
+    # Team 1: 3 pickups, all hits; team 2: 4 pickups, 2 hits. Only team 2 qualifies.
+    points = {1: {"h1": 9.0, "m1": 0.0, "h2": 9.0, "m2": 0.0, "q": 0.0}}
+    rosters = {1: {1: {"h1", "m1"}, 2: {"h2", "m2"}, 3: {"q"}, 4: {"q"}}}
+    data = _data_with(rosters, points)
+    moves = _pickups(1, 3, 3) + _pickups(2, 4, 2)
+    team = {p.team: p for p in profiles_of(data, grade_season(data, moves).grades, {})}
+    assert (team[1].pickups, team[1].pickup_hits) == (3, 3)
+    assert (team[2].pickups, team[2].pickup_hits) == (4, 2)
+    assert BADGE_SNIPER not in team[1].badges
+    assert BADGE_SNIPER in team[2].badges
+
+
+def test_three_trades_make_a_trade_machine_and_net_is_rounded() -> None:
+    points = {w: {"a": 20.04, "b": 2.0, "c": 0.0} for w in (1, 2)}
+    rosters = {1: {1: {"b"}, 2: {"a"}, 3: {"c"}}, 2: {1: {"a"}, 2: {"b"}, 3: {"c"}}}
+    swap = Move(MoveKind.TRADE, 1, (Side(1, frozenset({"a"}), frozenset({"b"})),
+                                    Side(2, frozenset({"b"}), frozenset({"a"}))))  # fmt: skip
+    data = _data_with(rosters, points)
+    # A third trade with team 3 (c for nothing): team 1 has 3 trades, team 2 has 2.
+    side_c = Move(
+        MoveKind.TRADE,
+        1,
+        (Side(1, frozenset({"c"}), frozenset()), Side(3, frozenset(), frozenset({"c"}))),
+    )
+    moves = [swap, swap, side_c]
+    team = {p.team: p for p in profiles_of(data, grade_season(data, moves).grades, {})}
+    assert (team[1].trades, team[2].trades) == (3, 2)
+    assert team[1].trade_net == 36.1  # 2 x 18.04, plus 0 for c
+    assert BADGE_TRADER in team[1].badges
+    two = {p.team: p for p in profiles_of(data, grade_season(data, [swap, side_c]).grades, {})}
+    assert BADGE_TRADER not in two[1].badges

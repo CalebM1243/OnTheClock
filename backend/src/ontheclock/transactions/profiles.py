@@ -18,6 +18,7 @@ Badges are given only for a clear lead over the league, so a quiet league has fe
 
 from __future__ import annotations
 
+import statistics
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -25,18 +26,20 @@ from ontheclock.transactions.grade import (
     MoveGrade,
     MoveKind,
     SeasonData,
-    _effective_week,
     best_lineup_points,
+    effective_week,
 )
 
 MIN_TRADES_FOR_BADGE = 3
 MIN_PICKUPS_FOR_BADGE = 4
 MIN_REGRET_POINTS = 25.0
 """A dropped player must have scored this much elsewhere to be called a regret."""
+MIN_TEAMS_FOR_LINEUP_BADGES = 4
 MIN_EFFICIENCY_GAP = 0.02
 """A lineup badge needs this much more (or less) efficiency than the league's median."""
 MIN_TRADE_EDGE = 5.0
-MIN_HIT_RATE_EDGE = 0.15
+MIN_SNIPER_HIT_RATE = 0.5
+"""The waiver sniper's hit rate must be at least this (among teams with enough pickups)."""
 
 BADGE_TRADER = "trader"
 BADGE_TRADE_SHARK = "trade_shark"
@@ -118,7 +121,7 @@ def _regret(
     data: SeasonData, grade: MoveGrade, team: int, names: Mapping[str, str]
 ) -> DropRegret | None:
     side = next(s for s in grade.move.sides if s.team == team)
-    first = _effective_week(data, grade.move, side)
+    first = effective_week(data, grade.move, side)
     best: DropRegret | None = None
     if first is None:
         return None
@@ -143,12 +146,16 @@ def _lineups(
         points = data.points.get(week, {})
         for team, roster in data.rosters[week].items():
             lineup = data.starters.get(week, {}).get(team)
-            if lineup is None or not lineup:
+            if not lineup:
                 continue
-            started[team] += sum(points.get(p, 0.0) for p in lineup)
-            best[team] += max(best_lineup_points(data, week, roster), 0.0)
+            # Like with like: the best lineup can only start players of a known
+            # position and never counts negative points, so neither does this.
+            started[team] += sum(
+                max(points.get(p, 0.0), 0.0) for p in lineup if p in data.positions
+            )
+            best[team] += best_lineup_points(data, week, roster)
             weeks[team] += 1
-    efficiency = {t: started[t] / best[t] for t in teams if weeks[t] and best[t] > 0}
+    efficiency = {t: min(started[t] / best[t], 1.0) for t in teams if best[t] > 0}
     bench = {t: max(best[t] - started[t], 0.0) for t in teams}
     return efficiency, bench, weeks
 
@@ -171,17 +178,15 @@ def _badges(rows: list[Profile]) -> dict[int, tuple[str, ...]]:
     lead(
         BADGE_SNIPER,
         [p for p in rows if p.pickups >= MIN_PICKUPS_FOR_BADGE],
-        lambda p: p.hit_rate or 0.0,
-        MIN_HIT_RATE_EDGE,
+        lambda p: p.pickup_hits / p.pickups,
+        MIN_SNIPER_HIT_RATE,
     )
     lead(BADGE_REGRET, rows, lambda p: p.drop_regret.points if p.drop_regret else 0.0,
          MIN_REGRET_POINTS)  # fmt: skip
-    with_lineups = [p for p in rows if p.lineup_efficiency is not None]
-    if len(with_lineups) >= 4:
-        ranked = sorted(p.lineup_efficiency or 0.0 for p in with_lineups)
-        median = ranked[len(ranked) // 2]
-        lead(BADGE_SHARP, with_lineups, lambda p: (p.lineup_efficiency or 0.0) - median,
-             MIN_EFFICIENCY_GAP)  # fmt: skip
-        lead(BADGE_SLOPPY, with_lineups, lambda p: median - (p.lineup_efficiency or 0.0),
-             MIN_EFFICIENCY_GAP)  # fmt: skip
+    known = {p.team: p.lineup_efficiency for p in rows if p.lineup_efficiency is not None}
+    if len(known) >= MIN_TEAMS_FOR_LINEUP_BADGES:
+        median = statistics.median(known.values())
+        pool = [p for p in rows if p.team in known]
+        lead(BADGE_SHARP, pool, lambda p: known[p.team] - median, MIN_EFFICIENCY_GAP)
+        lead(BADGE_SLOPPY, pool, lambda p: median - known[p.team], MIN_EFFICIENCY_GAP)
     return {team: tuple(codes) for team, codes in out.items()}
