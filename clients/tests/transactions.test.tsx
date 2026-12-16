@@ -13,6 +13,7 @@ const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
 
 const CARD: TransactionCard = {
+  whatif: null,
   weeksGraded: 9,
   teamNames: {},
   readAt: null,

@@ -8,6 +8,7 @@ import { buildAwards, recapText } from "../src/league/recap";
 afterEach(cleanup);
 
 const CARD: TransactionCard = {
+  whatif: null,
   weeksGraded: 9,
   readAt: null,
   teamNames: {},
@@ -163,6 +164,7 @@ const trade = (week: number, winner: number | null, a: number, b: number) => ({
 describe("trade award picking", () => {
   it("picks the worst side across all trades, not the biggest swing's loser", () => {
     const card: TransactionCard = {
+      whatif: null,
       weeksGraded: 5,
       readAt: null,
       teamNames: {},
@@ -178,6 +180,7 @@ describe("trade award picking", () => {
 
   it("skips ties and trades where nobody lost or won", () => {
     const card: TransactionCard = {
+      whatif: null,
       weeksGraded: 5,
       readAt: null,
       teamNames: {},
@@ -195,6 +198,7 @@ describe("award thresholds", () => {
   const ids = (teams: TransactionCard["teams"], swing = 0): string[] =>
     buildAwards({
       transactions: {
+        whatif: null,
         weeksGraded: 1,
         readAt: null,
         teamNames: {},
@@ -247,6 +251,7 @@ describe("Recap copy failures", () => {
 
 describe("recap boundaries", () => {
   const tradeCard = (a: number, b: number): TransactionCard => ({
+    whatif: null,
     weeksGraded: 1,
     readAt: null,
     teamNames: {},
@@ -285,6 +290,7 @@ describe("recap boundaries", () => {
   it("writes zero without a plus and no trailing space for an empty detail", () => {
     const awards = buildAwards({
       transactions: {
+        whatif: null,
         weeksGraded: 1,
         readAt: null,
         teamNames: {},

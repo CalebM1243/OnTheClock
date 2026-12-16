@@ -943,6 +943,7 @@ export interface TransactionCard {
   readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly CardTeamOut[];
   readonly weeksGraded: number;
+  readonly whatif: WhatIfOut | null;
 }
 
 export interface UpcomingPick {
@@ -1005,4 +1006,50 @@ export interface WaiverTrend {
   readonly gain: number;
   readonly player: WaiverPlayer;
   readonly worthClaim: boolean;
+}
+
+/**
+ * One team's week touched by trades. `effects[mask]`: points added to the team's
+ * real score when the trades whose bit is set in `mask` (bit i is `trades[i]`,
+ * an index into the what-if's trade list) are undone.
+ */
+export interface WhatIfCellOut {
+  readonly effects: readonly number[];
+  readonly extraEffects: readonly number[];
+  readonly extraTrades: readonly number[];
+  readonly team: number;
+  readonly trades: readonly number[];
+  readonly week: number;
+}
+
+export interface WhatIfGameOut {
+  readonly away: number;
+  readonly awayScore: number;
+  readonly home: number;
+  readonly homeScore: number;
+  readonly week: number;
+}
+
+/**
+ * Everything the page needs to replay the head-to-head season with any set of the
+ * league's trades switched off, without asking again (docs/TRANSACTIONS.md).
+ */
+export interface WhatIfOut {
+  readonly cells: readonly WhatIfCellOut[];
+  readonly games: readonly WhatIfGameOut[];
+  readonly playoffTeams: number | null;
+  readonly regularWeeks: number;
+  readonly teams: readonly number[];
+  readonly trades: readonly WhatIfTradeOut[];
+}
+
+export interface WhatIfSideOut {
+  readonly gets: readonly string[];
+  readonly gives: readonly string[];
+  readonly team: number;
+}
+
+export interface WhatIfTradeOut {
+  readonly sides: readonly WhatIfSideOut[];
+  readonly week: number;
 }

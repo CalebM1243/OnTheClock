@@ -17,7 +17,9 @@
 import {
   historySnapshot,
   parseTransactions,
+  parseGames,
   rosterUrl,
+  scheduleUrl,
   teamWeeks,
   activityUrl,
   ACTIVITY_FILTER,
@@ -195,6 +197,8 @@ export class LeagueReader {
       transactions,
       known,
       feed === null ? [] : parseActivity(feed),
+      // The schedule is extra: a failed read only leaves the what-if standings out.
+      parseGames(await this.json(scheduleUrl(page), {})),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

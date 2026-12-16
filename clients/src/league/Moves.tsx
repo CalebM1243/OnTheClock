@@ -14,7 +14,10 @@ import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
  * the ESPN league the extension last sent. */
 export function MovesPanel(
-  props: PanelProps & { readonly platform: Platform; readonly as: "moves" | "managers" | "recap" },
+  props: PanelProps & {
+    readonly platform: Platform;
+    readonly as: "moves" | "managers" | "recap" | "whatif";
+  },
 ): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);

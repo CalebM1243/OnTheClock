@@ -11,6 +11,7 @@ import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
 import { Profiles } from "./Profiles";
 import { Recap } from "./Recap";
+import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
 export interface TransactionsProps {
@@ -21,10 +22,16 @@ export interface TransactionsProps {
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap";
+  readonly as?: "moves" | "managers" | "recap" | "whatif";
 }
 
 const SHOWN = 8;
+
+/** Why the what-if tab is empty: no trades, no games yet, or an extension too old to read
+ * the ESPN schedule. */
+export const NO_WHATIF =
+  "No what-if standings yet: the league needs at least one trade and one played head-to-head " +
+  "week. For ESPN, the extension must be from after 16 Dec 2026 (npm run build:extension).";
 
 export function Transactions(props: TransactionsProps): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
@@ -63,6 +70,14 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (props.as === "managers") {
     const names = loaded.card.teamNames;
     return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
+  }
+  if (props.as === "whatif") {
+    const whatif = loaded.card.whatif;
+    return whatif === null || whatif === undefined ? (
+      <p class="ots-status">{NO_WHATIF}</p>
+    ) : (
+      <WhatIf whatif={whatif} names={loaded.card.teamNames} />
+    );
   }
   if (props.as === "recap")
     return (

@@ -1,0 +1,241 @@
+"""What-if standings: each team's head-to-head record with and without the league's trades.
+
+The schedule and the real weekly scores come from the platform. A trade's effect on one
+team in one week is a number of points: the team's best legal lineup from its roster
+with the trade undone, minus its best lineup from the real roster (the same lineup
+method as :mod:`ontheclock.transactions.grade`, replacement-level fill included). A
+team's what-if score is its real score plus those numbers, so with every trade on it is
+exactly the real score, and the real record falls out as a check.
+
+Everything the page needs to switch trades on and off without asking the server again
+is sent: the real games, and for every team-week touched by trades a table of effects
+for each combination of undone trades (an exact answer, not a sum of one-trade effects,
+since two trades can compete for one lineup slot). A team-week with more than
+:data:`MAX_TRADES_PER_WEEK` trades in play (every trade the team made up to that week
+counts, since an undone trade still changes the roster) gets the exact table for the
+ones that move its lineup most and each other trade's own effect, added to the table
+when switched off: every trade can still be switched, the combination is approximate.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from ontheclock.transactions.grade import (
+    Move,
+    MoveKind,
+    SeasonData,
+    Side,
+    _lineup_points,
+    effective_week,
+)
+
+MAX_TRADES_PER_WEEK = 5
+"""One team-week's exact table covers up to this many trades (2**5 entries)."""
+DEFAULT_REGULAR_WEEKS = 14
+
+
+@dataclass(frozen=True)
+class Game:
+    week: int
+    home: int
+    away: int
+    home_score: float
+    away_score: float
+
+
+@dataclass(frozen=True)
+class Schedule:
+    """The head-to-head games played so far and how the season is split."""
+
+    games: tuple[Game, ...]
+    regular_weeks: int
+    """Weeks 1 to this count toward the standings; later weeks are playoffs."""
+    playoff_teams: int | None
+
+
+@dataclass(frozen=True)
+class WhatIfSide:
+    team: int
+    gets: tuple[str, ...]
+    gives: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class WhatIfTrade:
+    week: int
+    sides: tuple[WhatIfSide, WhatIfSide]
+
+
+@dataclass(frozen=True)
+class Cell:
+    """One team's week touched by trades: ``effects[mask]`` is the points added to the
+    team's score when the trades whose bit is set in ``mask`` (bit i: ``trades[i]``)
+    are undone."""
+
+    team: int
+    week: int
+    trades: tuple[int, ...]
+    effects: tuple[float, ...]
+    extra_trades: tuple[int, ...] = ()
+    """Trades past the exact table (more than :data:`MAX_TRADES_PER_WEEK` in play)."""
+    extra_effects: tuple[float, ...] = ()
+    """Each extra trade's own effect, added when it is switched off."""
+
+
+@dataclass(frozen=True)
+class WhatIf:
+    teams: tuple[int, ...]
+    trades: tuple[WhatIfTrade, ...]
+    games: tuple[Game, ...]
+    cells: tuple[Cell, ...]
+    regular_weeks: int
+    playoff_teams: int | None
+
+
+def whatif_of(
+    data: SeasonData,
+    moves: Sequence[Move],
+    schedule: Schedule,
+    names: Mapping[str, str],
+) -> WhatIf | None:
+    """``None`` when there is nothing to show: no trades, or no scored games."""
+    trades = [m for m in moves if m.kind is MoveKind.TRADE and len(m.sides) == 2]
+    games = tuple(g for g in schedule.games if g.week <= schedule.regular_weeks)
+    if not trades or not games:
+        return None
+    real: dict[tuple[int, int], float] = {}
+    first: dict[tuple[int, int], int | None] = {}
+    cells: list[Cell] = []
+    teams = sorted({t for g in games for t in (g.home, g.away)})
+    for week in sorted({g.week for g in games}):
+        if week not in data.rosters:
+            continue
+        for team in teams:
+            roster = data.rosters[week].get(team)
+            if roster is None:
+                continue
+            active = _active(data, trades, first, team, week)
+            if not active:
+                continue
+            if (week, team) not in real:
+                real[(week, team)] = _lineup_points(data, week, roster)
+            cells.append(_cell(data, trades, team, week, roster, active, real[(week, team)]))
+    return WhatIf(
+        tuple(teams),
+        tuple(_trade(t, names) for t in trades),
+        games,
+        tuple(cells),
+        schedule.regular_weeks,
+        schedule.playoff_teams,
+    )
+
+
+def _cell(
+    data: SeasonData,
+    trades: Sequence[Move],
+    team: int,
+    week: int,
+    roster: frozenset[str],
+    active: Sequence[int],
+    real: float,
+) -> Cell:
+    def effect(chosen: Sequence[int], mask: int) -> float:
+        alt = _undo(roster, [trades[i].sides for i in chosen], team, mask)
+        return round(_lineup_points(data, week, alt) - real, 2)
+
+    exact = list(active)
+    extra: list[tuple[int, float]] = []
+    if len(active) > MAX_TRADES_PER_WEEK:
+        alone = {i: effect([i], 1) for i in active}
+        # The trades that move this week's lineup most get the exact table; the newest
+        # first among equals.
+        ranked = sorted(active, key=lambda i: (-abs(alone[i]), -i))
+        exact = sorted(ranked[:MAX_TRADES_PER_WEEK])
+        extra = [(i, alone[i]) for i in sorted(ranked[MAX_TRADES_PER_WEEK:])]
+    effects = tuple(effect(exact, mask) for mask in range(1 << len(exact)))
+    return Cell(
+        team,
+        week,
+        tuple(exact),
+        effects,
+        tuple(i for i, _ in extra),
+        tuple(v for _, v in extra),
+    )
+
+
+def _active(
+    data: SeasonData,
+    trades: Sequence[Move],
+    first: dict[tuple[int, int], int | None],
+    team: int,
+    week: int,
+) -> list[int]:
+    out = []
+    for index, trade in enumerate(trades):
+        side = next((s for s in trade.sides if s.team == team), None)
+        if side is None:
+            continue
+        key = (index, team)
+        if key not in first:
+            first[key] = effective_week(data, trade, side)
+        start = first[key]
+        if start is not None and start <= week:
+            out.append(index)
+    return out
+
+
+def _undo(
+    roster: frozenset[str], sides: Sequence[tuple[Side, ...]], team: int, mask: int
+) -> frozenset[str]:
+    out = set(roster)
+    for bit, pair in enumerate(sides):
+        if mask >> bit & 1:
+            side = next(s for s in pair if s.team == team)
+            out -= side.gets
+            out |= side.gives
+    return frozenset(out)
+
+
+def _trade(move: Move, names: Mapping[str, str]) -> WhatIfTrade:
+    a, b = (
+        WhatIfSide(
+            s.team,
+            tuple(sorted(names.get(p, "Unknown player") for p in s.gets))[:12],
+            tuple(sorted(names.get(p, "Unknown player") for p in s.gives))[:12],
+        )
+        for s in move.sides
+    )
+    return WhatIfTrade(move.week, (a, b))
+
+
+def schedule_of_weeks(
+    weeks: Mapping[int, Sequence[tuple[int, int | None, float | None]]],
+    *,
+    regular_weeks: int | None,
+    playoff_teams: int | None,
+) -> Schedule:
+    """From each week's ``(team, matchup id, points)`` rows: teams sharing a matchup id
+    played each other. Weeks with a missing score are left out whole."""
+    games: list[Game] = []
+    for week in sorted(weeks):
+        by_id: dict[int, list[tuple[int, float | None]]] = {}
+        for team, matchup, points in weeks[week]:
+            if matchup is not None:
+                by_id.setdefault(matchup, []).append((team, points))
+        for pair in by_id.values():
+            if len(pair) != 2:
+                continue
+            (a, pa), (b, pb) = sorted(pair)
+            if pa is None or pb is None or (pa == 0 and pb == 0):
+                continue
+            games.append(Game(week, a, b, pa, pb))
+    return Schedule(
+        tuple(games),
+        DEFAULT_REGULAR_WEEKS if regular_weeks is None else regular_weeks,
+        playoff_teams,
+    )
+
+
+__all__ = ["Cell", "Game", "Schedule", "WhatIf", "schedule_of_weeks", "whatif_of"]
