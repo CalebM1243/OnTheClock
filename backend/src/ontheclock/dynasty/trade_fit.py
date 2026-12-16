@@ -156,6 +156,12 @@ def fit_players(rows: Sequence[Followed]) -> PlayerCurve:
     return best[1]
 
 
+def decay_pairs() -> list[tuple[float, float]]:
+    """(fast, slow) decays to try: the slow one always slower, or the two terms would be
+    the same curve and the fit could split one drop between them any way."""
+    return [(fast, slow) for fast in FAST_DECAYS for slow in SLOW_DECAYS if slow > fast]
+
+
 def fit_picks(rows: Sequence[Followed]) -> PickCurve:
     """Least-squares sum of two decays (a fast one for the top picks, a slow one for the
     rest), the two scales nonnegative."""
@@ -163,22 +169,19 @@ def fit_picks(rows: Sequence[Followed]) -> PickCurve:
         raise ValueError("too few followed rookies to fit a curve")
     places, values = _arrays(rows)
     best: tuple[float, PickCurve] | None = None
-    for fast in FAST_DECAYS:
-        for slow in SLOW_DECAYS:
-            if slow <= fast:
-                continue
-            design = np.column_stack([np.exp(-places / fast), np.exp(-places / slow)])
-            scales, residual = nnls(design, values)
-            if best is None or residual < best[0]:
-                best = (
-                    float(residual),
-                    PickCurve(
-                        fast_scale=round(float(scales[0]), 2),
-                        fast_decay=fast,
-                        slow_scale=round(float(scales[1]), 2),
-                        slow_decay=slow,
-                    ),
-                )
+    for fast, slow in decay_pairs():
+        design = np.column_stack([np.exp(-places / fast), np.exp(-places / slow)])
+        scales, residual = nnls(design, values)
+        if best is None or residual < best[0]:
+            best = (
+                float(residual),
+                PickCurve(
+                    fast_scale=round(float(scales[0]), 2),
+                    fast_decay=fast,
+                    slow_scale=round(float(scales[1]), 2),
+                    slow_decay=slow,
+                ),
+            )
     if best is None:
         raise ValueError("no curve fitted")
     return best[1]
@@ -245,6 +248,38 @@ class PackageCheck:
     margin being the favored side's lead as a share of its value."""
 
 
+@dataclass(frozen=True, slots=True)
+class ScoredTrade:
+    right: bool
+    """The side the chart favors really scored more (a chart tie favors ``theirs``)."""
+    edge: float
+    """The margin bucket (:data:`MARGIN_BUCKETS`) of the chart's lead."""
+    disagrees: bool
+    """A straight-line chart (value falls the same amount per place) favors the other
+    side; a straight-line tie is no disagreement."""
+
+
+def score_trade(
+    chart: Callable[[float], float], mine: Sequence[Followed], theirs: Sequence[Followed]
+) -> ScoredTrade | None:
+    """One made-up trade; ``None`` when both sides really scored the same (no answer)."""
+    real_mine = sum(r.value for r in mine)
+    real_theirs = sum(r.value for r in theirs)
+    if real_mine == real_theirs:
+        return None
+    chart_mine = sum(chart(r.place) for r in mine)
+    chart_theirs = sum(chart(r.place) for r in theirs)
+    chart_says = chart_mine > chart_theirs
+    truth = real_mine > real_theirs
+    bigger = max(chart_mine, chart_theirs)
+    margin = abs(chart_mine - chart_theirs) / bigger if bigger > 0 else 0.0
+    edge = max(e for e in MARGIN_BUCKETS if margin >= e)
+    line_mine = sum(151 - r.place for r in mine)
+    line_theirs = sum(151 - r.place for r in theirs)
+    disagrees = line_mine != line_theirs and (line_mine > line_theirs) != chart_says
+    return ScoredTrade(right=chart_says == truth, edge=edge, disagrees=disagrees)
+
+
 def package_check(
     by_season: Mapping[int, Sequence[Followed]], test: int, *, trades: int = 20_000, seed: int = 7
 ) -> PackageCheck:
@@ -260,25 +295,15 @@ def package_check(
         mine = rng.sample(pool, rng.choice((1, 2)))
         rest = [r for r in pool if r not in mine]
         theirs = rng.sample(rest, rng.choice((1, 2, 3)))
-        real_mine = sum(r.value for r in mine)
-        real_theirs = sum(r.value for r in theirs)
-        if real_mine == real_theirs:
+        scored = score_trade(curve.at, mine, theirs)
+        if scored is None:
             continue
         made += 1
-        chart_mine = sum(curve.at(r.place) for r in mine)
-        chart_theirs = sum(curve.at(r.place) for r in theirs)
-        chart_says = chart_mine > chart_theirs
-        truth = real_mine > real_theirs
-        bigger = max(chart_mine, chart_theirs)
-        margin = abs(chart_mine - chart_theirs) / bigger if bigger > 0 else 0.0
-        edge = max(e for e in MARGIN_BUCKETS if margin >= e)
-        buckets[edge][0] += 1
-        buckets[edge][1] += chart_says == truth
-        line_mine = sum(151 - r.place for r in mine)
-        line_theirs = sum(151 - r.place for r in theirs)
-        if (line_mine > line_theirs) != chart_says and line_mine != line_theirs:
+        buckets[scored.edge][0] += 1
+        buckets[scored.edge][1] += scored.right
+        if scored.disagrees:
             disagree += 1
-            right += chart_says == truth
+            right += scored.right
     return PackageCheck(
         season=test,
         trades=made,

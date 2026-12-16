@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from ontheclock import cli
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
@@ -19,10 +21,14 @@ from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.dynasty.aging import PlayerSeason
 from ontheclock.dynasty.trade_fit import (
+    FAST_DECAYS,
     HORIZON,
+    SLOW_DECAYS,
     STARTERS,
     Followed,
+    ScoredTrade,
     bars,
+    decay_pairs,
     fair_tests,
     fair_training,
     fit_picks,
@@ -32,12 +38,15 @@ from ontheclock.dynasty.trade_fit import (
     horizon_value,
     package_check,
     picks_left_out,
+    score_trade,
 )
 from ontheclock.dynasty.trade_value import (
     CHART_FILE,
     EVEN_LEAD,
     MAX_SIDE_ITEMS,
+    Chart,
     ChartFile,
+    ChartPlayer,
     FormatCurves,
     MarginRow,
     PickAsset,
@@ -438,3 +447,207 @@ def test_the_trade_fit_command(tmp_path: Path, capsys: pytest.CaptureFixture[str
         path.unlink()
     with pytest.raises(SystemExit, match="too few seasons"):
         cli.main([*args, "--out", str(out_file)])
+
+
+# ------------------------------------------------------- pinned details (mutation review)
+
+
+def _f(place: int, value: float) -> Followed:
+    return Followed(place, f"x{place}-{value}", "WR", 2024, value)
+
+
+def _values(table: dict[int, float]) -> Callable[[float], float]:
+    return lambda place: table[int(place)]
+
+
+def test_score_trade_right_and_wrong() -> None:
+    chart = _values({1: 100.0, 2: 50.0})
+    right = score_trade(chart, [_f(1, 300.0)], [_f(2, 100.0)])
+    wrong = score_trade(chart, [_f(1, 100.0)], [_f(2, 300.0)])
+    assert right is not None
+    assert right.right
+    assert wrong is not None
+    assert not wrong.right
+    # The other way round: the chart favors theirs.
+    assert score_trade(chart, [_f(2, 100.0)], [_f(1, 300.0)]) == ScoredTrade(True, 0.5, False)
+    assert score_trade(chart, [_f(2, 300.0)], [_f(1, 100.0)]) == ScoredTrade(False, 0.5, False)
+
+
+def test_score_trade_ties() -> None:
+    chart = _values({1: 100.0, 2: 100.0, 3: 10.0})
+    assert score_trade(chart, [_f(1, 50.0)], [_f(3, 50.0)]) is None  # real tie: no answer
+    # A chart tie favors theirs: right only when theirs really scored more.
+    theirs_more = score_trade(chart, [_f(1, 10.0)], [_f(2, 20.0)])
+    mine_more = score_trade(chart, [_f(1, 20.0)], [_f(2, 10.0)])
+    assert theirs_more is not None
+    assert theirs_more.right
+    assert mine_more is not None
+    assert not mine_more.right
+    assert mine_more.edge == 0.0
+
+
+def test_score_trade_margin_bucket_edges() -> None:
+    def edge(mine: float, theirs: float) -> float:
+        scored = score_trade(_values({1: mine, 2: theirs}), [_f(1, 1.0)], [_f(2, 2.0)])
+        assert scored is not None
+        return scored.edge
+
+    assert edge(100.0, 90.0) == 0.1  # exactly 10% lands in the 10% bucket
+    assert edge(100.0, 90.01) == 0.0
+    assert edge(100.0, 75.0) == 0.25
+    assert edge(100.0, 50.0) == 0.5
+    assert edge(100.0, 50.01) == 0.25
+    assert edge(0.0, 0.0) == 0.0  # nothing on either side
+
+
+def test_score_trade_disagreement_with_the_straight_line() -> None:
+    star = {1: 300.0, 40: 60.0, 41: 59.0, 10: 200.0, 20: 150.0, 141: 0.0}
+    chart = _values(star)
+    # The straight line prefers two middling players (110 + 109 vs 150); the chart the star.
+    split = score_trade(chart, [_f(1, 10.0)], [_f(40, 1.0), _f(41, 1.0)])
+    assert split is not None
+    assert split.disagrees
+    # Both prefer the star: no disagreement.
+    agree = score_trade(chart, [_f(1, 10.0)], [_f(40, 1.0)])
+    assert agree is not None
+    assert not agree.disagrees
+    # A straight-line tie (141 vs 131 + 10) is no disagreement, whatever the chart says.
+    tie = score_trade(chart, [_f(10, 1.0)], [_f(20, 1.0), _f(141, 2.0)])
+    assert tie is not None
+    assert not tie.disagrees
+
+
+def test_bars_with_exactly_the_starters_and_one_short() -> None:
+    exact = _season({f"T{i}": ("TE", 100.0 - i) for i in range(12)})
+    assert bars(exact, superflex=False)["TE"] == 89.0
+    short = _season({f"T{i}": ("TE", 100.0 - i) for i in range(11)})
+    assert bars(short, superflex=False)["TE"] == 0.0
+
+
+def test_decay_pairs_are_always_ordered() -> None:
+    pairs = decay_pairs()
+    assert pairs
+    assert all(slow > fast for fast, slow in pairs)
+    shared = set(FAST_DECAYS) & set(SLOW_DECAYS)
+    assert shared  # the two grids overlap, so the skip is what keeps equal pairs out
+    assert not any(fast == slow for fast, slow in pairs)
+
+
+def test_rookie_rounds_are_chunked_by_twelve() -> None:
+    curve = PickCurve(fast_scale=0.0, fast_decay=3.0, slow_scale=0.0, slow_decay=30.0)
+    rows = {y: [Followed(p, f"{y}-{p}", "WR", y, float(p)) for p in range(1, 49)] for y in (1, 2)}
+    checks = picks_left_out(rows)
+    assert [c.real for c in checks] == [(6.5, 18.5, 30.5, 42.5)] * 2
+    assert curve.at(1) == 0.0
+
+
+def test_too_few_rows_are_refused_or_skipped() -> None:
+    nine = _followed(300.0, 40.0, n=9)
+    ten = _followed(300.0, 40.0, n=10)
+    with pytest.raises(ValueError, match="too few followed players"):
+        fit_players(nine)
+    fit_players(ten)
+    picks = [Followed(p, f"r{p}", "WR", 2022, 100.0 / p) for p in range(1, 11)]
+    with pytest.raises(ValueError, match="too few followed rookies"):
+        fit_picks(picks[:9])
+    fit_picks(picks)
+    by_season = {2019: _followed(300.0, 40.0, season=2019), 2023: _followed(300.0, 40.0, 2023, 9)}
+    with pytest.raises(ValueError, match="not enough players"):
+        package_check(by_season, 2023, trades=10)  # nine players to trade
+    overlapping = {y: _followed(300.0, 40.0, season=y) for y in (2022, 2023)}
+    with pytest.raises(ValueError, match="not enough players"):
+        package_check(overlapping, 2023, trades=10)  # nothing fair to train on
+    with pytest.raises(ValueError, match="no draft whose horizon"):
+        held_out_players({2023: _followed(300.0, 40.0, season=2023)}, 2023)
+    # A class with too few others to fit on, or with nobody in it, is skipped.
+    assert [c.season for c in picks_left_out({2021: picks, 2022: picks[:9]})] == [2022]
+    assert [c.season for c in picks_left_out({2021: picks, 2022: picks, 2023: []})] == [
+        2021,
+        2022,
+    ]
+
+
+def _fixed_chart(*values: float) -> Chart:
+    players = tuple(
+        ChartPlayer(f"v{i}", f"V{i}", "WR", "KC", i + 1, value) for i, value in enumerate(values)
+    )
+    return Chart(format=TradeFormat.ONE_QB, players=players, curves=CURVES)
+
+
+def test_the_even_boundary_is_exactly_ten_percent() -> None:
+    chart = _fixed_chart(100.0, 90.0, 90.1)
+    at_ten = check_trade(chart, [(["v0"], []), (["v1"], [])])
+    assert at_ten.lead == 0.1
+    assert at_ten.favored == 0
+    assert at_ten.right_share == 0.77
+    under = check_trade(chart, [(["v0"], []), (["v2"], [])])
+    assert under.favored is None
+    assert under.right_share is None
+    second = check_trade(chart, [(["v1"], []), (["v0"], [])])
+    assert second.favored == 1
+
+
+def test_right_share_row_choice() -> None:
+    rows = (
+        MarginRow(lead=0.0, trades=100, right=0.6),
+        MarginRow(lead=0.1, trades=100, right=0.7),
+        MarginRow(lead=0.25, trades=0, right=0.99),  # no trades: never used
+        MarginRow(lead=0.5, trades=10, right=0.9),
+    )
+    assert right_share(rows, 0.1) == 0.7  # a row exactly at the lead counts
+    assert right_share(rows, 0.0999) == 0.6
+    assert right_share(rows, 0.3) == 0.7
+    assert right_share(rows, 0.5) == 0.9
+    assert right_share(rows[2:3], 0.3) is None
+
+
+def test_the_side_cap_is_twelve_items() -> None:
+    chart = _chart()
+    picks = [PickAsset(2027, 1)] * 2
+    check_trade(chart, [([f"p{i}" for i in range(10)], picks), ([], [])])
+    with pytest.raises(ValueError, match="at most 12"):
+        check_trade(chart, [([f"p{i}" for i in range(11)], picks), ([], [])])
+    with pytest.raises(ValueError, match="at most 12"):
+        check_trade(chart, [([], []), ([], [PickAsset(2027, 1)] * 13)])
+
+
+def test_pick_value_range_boundaries() -> None:
+    chart = _chart()
+    assert chart.pick_value(4, 12) == pytest.approx(CURVES.picks.at(48))
+    assert chart.pick_value(1, 32, teams=32) == pytest.approx(CURVES.picks.at(32))
+    assert chart.pick_value(1, 2, teams=2) == pytest.approx(CURVES.picks.at(2))
+    for round_, slot, teams in ((0, 1, 12), (5, 1, 12), (1, 0, 12), (1, 13, 12), (1, 1, 33)):
+        with pytest.raises(ValueError, match="must be"):
+            chart.pick_value(round_, slot, teams=teams)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"scale": -1.0},
+        {"decay": 0.0},
+        {"extra": 1},
+    ],
+)
+def test_a_bad_chart_file_is_refused(tmp_path: Path, change: dict[str, float]) -> None:
+    raw = json.loads(CHART_FILE.read_text(encoding="utf-8"))
+    raw["formats"]["1qb"]["players"].update(change)
+    path = tmp_path / "chart.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_chart_file(path)
+
+
+def test_a_chart_file_with_a_bad_pick_curve_or_extra_key_is_refused(tmp_path: Path) -> None:
+    raw = json.loads(CHART_FILE.read_text(encoding="utf-8"))
+    raw["formats"]["sf"]["picks"]["fast_decay"] = -1
+    path = tmp_path / "picks.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_chart_file(path)
+    raw = json.loads(CHART_FILE.read_text(encoding="utf-8"))
+    raw["surprise"] = True
+    other = tmp_path / "extra.json"
+    other.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_chart_file(other)
