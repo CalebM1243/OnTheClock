@@ -65,17 +65,20 @@ type Namer = (team: number) => string;
 type Maybe = Award | undefined;
 
 function tradeAwards(card: TransactionCard, name: Namer): Maybe[] {
-  const trades = card.moves.filter((m) => m.kind === "trade" && m.winner !== null);
-  const big = maxBy(trades, (m) => m.swing);
-  const win = big?.sides.find((s) => s.team === big.winner);
-  const lose = big?.sides.find((s) => s.team !== big.winner);
-  return [bestTrade(big?.week, win, name), worstTrade(big?.week, lose, name)];
+  const sides: { week: number; side: Side }[] = [];
+  for (const move of card.moves) {
+    if (move.kind !== "trade" || move.winner === null) continue;
+    for (const side of move.sides) sides.push({ week: move.week, side });
+  }
+  const best = maxBy(sides, (e) => e.side.gain);
+  const worst = maxBy(sides, (e) => -e.side.gain);
+  return [bestTrade(best?.week, best?.side, name), worstTrade(worst?.week, worst?.side, name)];
 }
 
 type Side = TransactionCard["moves"][number]["sides"][number];
 
 function bestTrade(week: number | undefined, side: Side | undefined, name: Namer): Maybe {
-  if (week === undefined || side === undefined) return undefined;
+  if (week === undefined || side === undefined || side.gain <= 0) return undefined;
   return {
     id: "best-trade",
     title: "Best trade",
@@ -87,7 +90,7 @@ function bestTrade(week: number | undefined, side: Side | undefined, name: Namer
 }
 
 function worstTrade(week: number | undefined, side: Side | undefined, name: Namer): Maybe {
-  if (week === undefined || side === undefined) return undefined;
+  if (week === undefined || side === undefined || side.gain >= 0) return undefined;
   return {
     id: "worst-trade",
     title: "Worst trade",

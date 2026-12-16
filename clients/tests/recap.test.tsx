@@ -102,3 +102,91 @@ describe("Recap", () => {
     expect(writeText.mock.calls[0]?.[0]).toContain("Best trade");
   });
 });
+
+const side = (team: number, gain: number) => ({ team, gets: ["X"], gives: ["Y"], gain, weeks: 5 });
+const trade = (week: number, winner: number | null, a: number, b: number) => ({
+  kind: "trade" as const,
+  week,
+  winner,
+  swing: Math.abs(a - b),
+  sides: [side(1, a), side(2, b)],
+});
+
+describe("trade award picking", () => {
+  it("picks the worst side across all trades, not the biggest swing's loser", () => {
+    const card: TransactionCard = {
+      weeksGraded: 5,
+      readAt: null,
+      teams: [],
+      moves: [trade(2, 1, 50, -5), trade(3, 2, 2, -30)],
+    };
+    const by = Object.fromEntries(buildAwards({ transactions: card }).map((a) => [a.id, a]));
+    expect(by["best-trade"]?.stat).toBe("+50.0 pts");
+    expect(by["worst-trade"]?.stat).toBe("-30.0 pts");
+    expect(by["worst-trade"]?.detail).toContain("Week 3");
+  });
+
+  it("skips ties and trades where nobody lost or won", () => {
+    const card: TransactionCard = {
+      weeksGraded: 5,
+      readAt: null,
+      teams: [],
+      moves: [trade(2, null, 40, -40), trade(3, 1, 4, 3)],
+    };
+    const ids = buildAwards({ transactions: card }).map((a) => a.id);
+    expect(ids).toEqual(["best-trade"]);
+  });
+});
+
+describe("award thresholds", () => {
+  const team = (moves: number, total: number) => ({ team: 1, trades: 0, waivers: 0, total, moves });
+  const ids = (teams: TransactionCard["teams"], swing = 0): string[] =>
+    buildAwards({
+      transactions: {
+        weeksGraded: 1,
+        readAt: null,
+        teams,
+        moves: [{ kind: "waiver", week: 1, winner: null, swing, sides: [side(1, swing)] }],
+      },
+    }).map((a) => a.id);
+
+  it("needs 3 moves for busiest and a positive total for market", () => {
+    expect(ids([team(2, 0)])).toEqual([]);
+    expect(ids([team(3, 0)])).toEqual(["busiest"]);
+    expect(ids([team(2, 0.1)])).toEqual(["market"]);
+  });
+
+  it("needs a positive swing for best pickup", () => {
+    expect(ids([], 0)).toEqual([]);
+    expect(ids([], 0.1)).toEqual(["best-pickup"]);
+  });
+});
+
+describe("team names", () => {
+  it("uses display names for transactions and raw names for other sections", () => {
+    const awards = buildAwards({
+      transactions: CARD,
+      teamName: (t) => `Name${t}`,
+      bench: [{ team: "Raw Bench", pointsLeft: 5, winsCost: 0 }],
+    });
+    expect(awards.find((a) => a.id === "best-trade")?.winner).toBe("Name3");
+    expect(awards.find((a) => a.id === "bench")?.winner).toBe("Raw Bench");
+  });
+});
+
+describe("Recap copy failures", () => {
+  it("says so when there is no clipboard", () => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    render(<Recap input={{ transactions: CARD }} />);
+    fireEvent.click(screen.getByText("Copy as text"));
+    expect(screen.getByText("Copying isn't available here.")).toBeTruthy();
+  });
+
+  it("says so when the browser refuses", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("no"));
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    render(<Recap input={{ transactions: CARD }} />);
+    fireEvent.click(screen.getByText("Copy as text"));
+    await waitFor(() => expect(screen.getByText(/Couldn't copy/)).toBeTruthy());
+  });
+});

@@ -18,6 +18,8 @@ export interface TransactionsProps {
   readonly onKey: (key: string) => void;
   /** "recap" shows the season awards instead of the graded moves. */
   readonly as?: "moves" | "recap";
+  /** Display names by team number, when the server has them. */
+  readonly teamNames?: Readonly<Record<number, string>>;
 }
 
 const SHOWN = 8;
@@ -56,7 +58,15 @@ export function Transactions(props: TransactionsProps): JSX.Element {
       </div>
     );
   }
-  if (props.as === "recap") return <Recap input={{ transactions: loaded.card }} />;
+  if (props.as === "recap")
+    return (
+      <Recap
+        input={{
+          transactions: loaded.card,
+          teamName: (team) => props.teamNames?.[team] ?? `Team ${team}`,
+        }}
+      />
+    );
   return <CardView card={loaded.card} />;
 }
 

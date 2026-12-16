@@ -29,3 +29,4 @@ Each input is optional and an award with no data is skipped:
 - `luck`: `{team, wins, expectedWins}[]` (luckiest and unluckiest).
 - `draft`: `{team, player, round, surplus}[]` (steal and bust; surplus = points vs slot expectation).
 - `teamName(n)`: display name for a transaction card team number.
+- `Transactions` takes an optional `teamNames` (team number to display name) and passes it as `teamName`; the page wires real names in once the server sends them (PR 291). Best and worst trade are the highest and lowest single-side gain across all trades.
