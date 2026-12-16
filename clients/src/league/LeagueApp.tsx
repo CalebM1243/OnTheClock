@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { Luck } from "./Luck";
 import { Transactions } from "./Transactions";
 import {
   ageText,
@@ -44,7 +45,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const [view, setView] = useState<"waivers" | "moves">("waivers");
+  const [view, setView] = useState<"waivers" | "moves" | "luck">("waivers");
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -76,9 +77,12 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         <button type="button" aria-pressed={view === "moves"} onClick={() => setView("moves")}>
           Trades and pickups
         </button>
+        <button type="button" aria-pressed={view === "luck"} onClick={() => setView("luck")}>
+          Luck
+        </button>
       </div>
-      {view === "moves" ? (
-        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} />
+      {view === "moves" || view === "luck" ? (
+        <MovesPanel {...props} platform={platform} token={token} onKey={useKey} section={view} />
       ) : platform === "sleeper" ? (
         <SleeperPanel {...props} token={token} onKey={useKey} />
       ) : (
@@ -90,7 +94,9 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
 
 /** The graded trades and pickups of the league chosen on the Waivers tab (Sleeper) or
  * the ESPN league the extension last sent. */
-function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.Element {
+function MovesPanel(
+  props: PanelProps & { readonly platform: Platform; readonly section: "moves" | "luck" },
+): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const [espnId, setEspnId] = useState<string | null | undefined>(undefined);
   useEffect(() => {
@@ -115,6 +121,17 @@ function MovesPanel(props: PanelProps & { readonly platform: Platform }): JSX.El
           ? "Pick your Sleeper league on the Waivers tab first."
           : "No ESPN league yet: open your league on ESPN with the extension."}
       </p>
+    );
+  }
+  if (props.section === "luck") {
+    return (
+      <Luck
+        serverUrl={serverUrl}
+        fetch={fetch}
+        token={token}
+        platform={platform}
+        leagueId={leagueId}
+      />
     );
   }
   return (

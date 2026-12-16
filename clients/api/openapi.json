@@ -2054,6 +2054,104 @@
     "title": "LiveDraft",
     "type": "object"
    },
+   "LuckOut": {
+    "additionalProperties": false,
+    "description": "Schedule luck: each team's real record against what its scores earn against every\nteam every week (docs/LUCK.md).",
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/LuckTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "weeks",
+     "teams"
+    ],
+    "title": "LuckOut",
+    "type": "object"
+   },
+   "LuckTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "allPlayLosses": {
+      "title": "Allplaylosses",
+      "type": "integer"
+     },
+     "allPlayTies": {
+      "title": "Allplayties",
+      "type": "integer"
+     },
+     "allPlayWins": {
+      "title": "Allplaywins",
+      "type": "integer"
+     },
+     "byWeek": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Byweek",
+      "type": "array"
+     },
+     "expectedWins": {
+      "title": "Expectedwins",
+      "type": "number"
+     },
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "luck": {
+      "title": "Luck",
+      "type": "number"
+     },
+     "pointsAgainst": {
+      "title": "Pointsagainst",
+      "type": "number"
+     },
+     "pointsFor": {
+      "title": "Pointsfor",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "wins",
+     "losses",
+     "ties",
+     "allPlayWins",
+     "allPlayLosses",
+     "allPlayTies",
+     "expectedWins",
+     "luck",
+     "pointsFor",
+     "pointsAgainst",
+     "byWeek"
+    ],
+    "title": "LuckTeamOut",
+    "type": "object"
+   },
    "Manager": {
     "additionalProperties": false,
     "description": "A team in the draft.\n\n``platform_id`` is the stable key for the team *within this draft*: the Sleeper\n``roster_id`` (or the draft slot for a mock draft with no rosters), or the ESPN team\nid. ``user_id`` is the person's platform account id, used to match the same manager\nacross seasons and leagues; it can be missing (empty team, mock CPU drafter).",
@@ -3959,6 +4057,16 @@
    "TransactionCard": {
     "additionalProperties": false,
     "properties": {
+     "luck": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LuckOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/CardMoveOut"

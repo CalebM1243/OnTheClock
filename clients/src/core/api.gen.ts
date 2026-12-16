@@ -401,6 +401,30 @@ export interface LiveDraft {
 }
 
 /**
+ * Schedule luck: each team's real record against what its scores earn against every
+ * team every week (docs/LUCK.md).
+ */
+export interface LuckOut {
+  readonly teams: readonly LuckTeamOut[];
+  readonly weeks: readonly number[];
+}
+
+export interface LuckTeamOut {
+  readonly allPlayLosses: number;
+  readonly allPlayTies: number;
+  readonly allPlayWins: number;
+  readonly byWeek: readonly number[];
+  readonly expectedWins: number;
+  readonly losses: number;
+  readonly luck: number;
+  readonly pointsAgainst: number;
+  readonly pointsFor: number;
+  readonly team: number;
+  readonly ties: number;
+  readonly wins: number;
+}
+
+/**
  * A team in the draft.
  *
  * `platform_id` is the stable key for the team *within this draft*: the Sleeper
@@ -809,6 +833,7 @@ export interface TradedPick {
 }
 
 export interface TransactionCard {
+  readonly luck: LuckOut | null;
   readonly moves: readonly CardMoveOut[];
   readonly readAt: string | null;
   readonly teams: readonly CardTeamOut[];

@@ -25,6 +25,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.transactions.espn import EspnHistorySnapshot, espn_input, espn_schedule
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.report import Card, card_of
@@ -138,12 +139,55 @@ class WhatIfOut(DomainModel):
         )  # fmt: skip
 
 
+class LuckTeamOut(DomainModel):
+    team: int
+    wins: int
+    losses: int
+    ties: int
+    all_play_wins: int
+    all_play_losses: int
+    all_play_ties: int
+    expected_wins: float
+    luck: float
+    """Real wins (a tie is half) minus expected wins; luckiest team first in the list."""
+    points_for: float
+    points_against: float
+    by_week: list[float]
+    """Cumulative luck after each week in :attr:`LuckOut.weeks`."""
+
+
+class LuckOut(DomainModel):
+    """Schedule luck: each team's real record against what its scores earn against every
+    team every week (docs/LUCK.md)."""
+
+    weeks: list[int]
+    teams: list[LuckTeamOut]
+
+    @classmethod
+    def of(cls, table: LuckTable) -> LuckOut:
+        return cls(
+            weeks=list(table.weeks),
+            teams=[
+                LuckTeamOut(
+                    team=t.team, wins=t.wins, losses=t.losses, ties=t.ties,
+                    all_play_wins=t.all_play_wins, all_play_losses=t.all_play_losses,
+                    all_play_ties=t.all_play_ties, expected_wins=t.expected_wins,
+                    luck=t.luck, points_for=t.points_for, points_against=t.points_against,
+                    by_week=list(t.by_week),
+                )
+                for t in table.teams
+            ],
+        )  # fmt: skip
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
     teams: list[CardTeamOut]
     weeks_graded: int
     read_at: datetime | None = None
+    luck: LuckOut | None = None
+    """Schedule luck of the regular season; absent when the schedule is not known."""
     whatif: WhatIfOut | None = None
     """The standings with and without each trade; absent when the league has no trades
     or its schedule is not known."""
@@ -172,6 +216,7 @@ class TransactionCard(DomainModel):
             ],
             weeks_graded=card.weeks_graded,
             read_at=read_at,
+            luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
         )  # fmt: skip
 
@@ -255,10 +300,11 @@ async def espn_transactions_from_history(
         if not data.rosters:
             raise HTTPException(status_code=409, detail="no week has been played yet")
         report = await asyncio.to_thread(grade_season, data, moves)
-        whatif = await asyncio.to_thread(whatif_of, data, moves, espn_schedule(snapshot), names)
+        schedule = espn_schedule(snapshot)
+        whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
     finally:
         slot.release()
-    card = card_of(report, names, len(data.rosters), whatif)
+    card = card_of(report, names, len(data.rosters), whatif, luck=luck_of(schedule))
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)

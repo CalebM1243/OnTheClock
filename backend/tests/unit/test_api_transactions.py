@@ -183,6 +183,28 @@ def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
         assert response.status_code == 422
 
 
+def test_the_espn_history_carries_schedule_luck() -> None:
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 30, "awayScore": 20},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 10, "awayScore": 15},
+            {"week": 3, "home": 1, "away": 2, "homeScore": 99, "awayScore": 1},
+        ],
+        "regularWeeks": 2,
+    }
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).status_code == 200
+        luck = api.get(url).json()["luck"]
+        assert luck["weeks"] == [1, 2]  # the playoff week 3 is left out
+        assert {t["team"]: (t["wins"], t["expectedWins"], t["luck"]) for t in luck["teams"]} == {
+            1: (1, 1.0, 0.0),
+            2: (1, 1.0, 0.0),
+        }
+        assert luck["teams"][0]["byWeek"] == [0.0, 0.0]
+        assert api.post(url, json=_history()).json()["luck"] is None  # no schedule sent
+
+
 def test_an_espn_defense_has_a_negative_id() -> None:
     history = _history()
     for week in history["weeks"]:
