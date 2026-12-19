@@ -1759,6 +1759,340 @@
     "title": "DynastyPlayer",
     "type": "object"
    },
+   "DynastyTradeIn": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat",
+      "default": "1qb"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeSideIn"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Sides",
+      "type": "array"
+     },
+     "teams": {
+      "default": 12,
+      "maximum": 32.0,
+      "minimum": 2.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sides"
+    ],
+    "title": "DynastyTradeIn",
+    "type": "object"
+   },
+   "DynastyTradeItemOut": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "label",
+     "value",
+     "playerId"
+    ],
+    "title": "DynastyTradeItemOut",
+    "type": "object"
+   },
+   "DynastyTradeMargin": {
+    "additionalProperties": false,
+    "properties": {
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "right": {
+      "title": "Right",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "lead",
+     "trades",
+     "right"
+    ],
+    "title": "DynastyTradeMargin",
+    "type": "object"
+   },
+   "DynastyTradeOut": {
+    "additionalProperties": false,
+    "properties": {
+     "favored": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favored"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "rightShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rightshare"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeSideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "unknown": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unknown",
+      "type": "array"
+     }
+    },
+    "required": [
+     "format",
+     "sides",
+     "favored",
+     "lead",
+     "rightShare",
+     "unknown"
+    ],
+    "title": "DynastyTradeOut",
+    "type": "object"
+   },
+   "DynastyTradePickIn": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "maximum": 2100.0,
+      "minimum": 2000.0,
+      "title": "Season",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "maximum": 32.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     }
+    },
+    "required": [
+     "season",
+     "round"
+    ],
+    "title": "DynastyTradePickIn",
+    "type": "object"
+   },
+   "DynastyTradeSideIn": {
+    "additionalProperties": false,
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradePickIn"
+      },
+      "maxItems": 12,
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "title": "DynastyTradeSideIn",
+    "type": "object"
+   },
+   "DynastyTradeSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "DynastyTradeSideOut",
+    "type": "object"
+   },
+   "DynastyTradeValues": {
+    "additionalProperties": false,
+    "properties": {
+     "evenLead": {
+      "title": "Evenlead",
+      "type": "number"
+     },
+     "fittedOn": {
+      "title": "Fittedon",
+      "type": "string"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "horizon": {
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "margins": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeMargin"
+      },
+      "title": "Margins",
+      "type": "array"
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/RookiePickValue"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyValuedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "format",
+     "season",
+     "horizon",
+     "teams",
+     "fittedOn",
+     "players",
+     "picks",
+     "margins",
+     "evenLead"
+    ],
+    "title": "DynastyTradeValues",
+    "type": "object"
+   },
+   "DynastyValuedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "place",
+     "value"
+    ],
+    "title": "DynastyValuedPlayer",
+    "type": "object"
+   },
    "DynastyView": {
     "additionalProperties": false,
     "properties": {
@@ -2114,6 +2448,50 @@
      "complete"
     ],
     "title": "FramesApplied",
+    "type": "object"
+   },
+   "GameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "margin": {
+      "title": "Margin",
+      "type": "number"
+     },
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "teamA",
+     "teamB",
+     "pointsA",
+     "pointsB",
+     "margin"
+    ],
+    "title": "GameOut",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -3824,6 +4202,55 @@
     "title": "OptionFinding",
     "type": "object"
    },
+   "PairOut": {
+    "additionalProperties": false,
+    "properties": {
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "streak": {
+      "title": "Streak",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "winsA": {
+      "title": "Winsa",
+      "type": "integer"
+     },
+     "winsB": {
+      "title": "Winsb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teamA",
+     "teamB",
+     "winsA",
+     "winsB",
+     "ties",
+     "pointsA",
+     "pointsB",
+     "streak"
+    ],
+    "title": "PairOut",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -4980,6 +5407,62 @@
     "title": "ResearchUsed",
     "type": "object"
    },
+   "RivalriesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "blowouts": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Blowouts",
+      "type": "array"
+     },
+     "closest": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Closest",
+      "type": "array"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "integer"
+     },
+     "pairs": {
+      "items": {
+       "$ref": "#/components/schemas/PairOut"
+      },
+      "title": "Pairs",
+      "type": "array"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams",
+     "pairs",
+     "closest",
+     "blowouts",
+     "games",
+     "seasons",
+     "leftOut"
+    ],
+    "title": "RivalriesOut",
+    "type": "object"
+   },
    "Role": {
     "enum": [
      "starter",
@@ -4987,6 +5470,37 @@
     ],
     "title": "Role",
     "type": "string"
+   },
+   "RookiePickValue": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "round",
+     "slot",
+     "value"
+    ],
+    "title": "RookiePickValue",
+    "type": "object"
    },
    "RosterEntry": {
     "additionalProperties": false,
@@ -6564,6 +7078,14 @@
     "title": "TradeAnalysisOut",
     "type": "object"
    },
+   "TradeFormat": {
+    "enum": [
+     "1qb",
+     "sf"
+    ],
+    "title": "TradeFormat",
+    "type": "string"
+   },
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
@@ -7704,6 +8226,89 @@
     "summary": "Account Data",
     "tags": [
      "account"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-check": {
+   "post": {
+    "operationId": "trade_check_api_v1_dynasty_trade_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DynastyTradeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyTradeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Check",
+    "tags": [
+     "dynasty"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-values": {
+   "get": {
+    "operationId": "trade_values_api_v1_dynasty_trade_values_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TradeFormat",
+       "default": "1qb"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyTradeValues"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Values",
+    "tags": [
+     "dynasty"
     ]
    }
   },
@@ -9877,6 +10482,49 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "sleeper_rivalries_api_v1_sleeper_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Rivalries",
+    "tags": [
+     "rivalries"
     ]
    }
   },

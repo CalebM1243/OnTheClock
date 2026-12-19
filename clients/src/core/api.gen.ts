@@ -322,6 +322,70 @@ export interface DynastyPlayer {
   readonly seasons: readonly number[];
 }
 
+export interface DynastyTradeIn {
+  readonly format: TradeFormat;
+  readonly sides: readonly DynastyTradeSideIn[];
+  readonly teams: number;
+}
+
+export interface DynastyTradeItemOut {
+  readonly label: string;
+  readonly playerId: string | null;
+  readonly value: number;
+}
+
+export interface DynastyTradeMargin {
+  readonly lead: number;
+  readonly right: number;
+  readonly trades: number;
+}
+
+export interface DynastyTradeOut {
+  readonly favored: number | null;
+  readonly format: TradeFormat;
+  readonly lead: number;
+  readonly rightShare: number | null;
+  readonly sides: readonly DynastyTradeSideOut[];
+  readonly unknown: readonly string[];
+}
+
+export interface DynastyTradePickIn {
+  readonly round: number;
+  readonly season: number;
+  readonly slot: number | null;
+}
+
+export interface DynastyTradeSideIn {
+  readonly picks: readonly DynastyTradePickIn[];
+  readonly players: readonly string[];
+}
+
+export interface DynastyTradeSideOut {
+  readonly items: readonly DynastyTradeItemOut[];
+  readonly total: number;
+}
+
+export interface DynastyTradeValues {
+  readonly evenLead: number;
+  readonly fittedOn: string;
+  readonly format: TradeFormat;
+  readonly horizon: number;
+  readonly margins: readonly DynastyTradeMargin[];
+  readonly picks: readonly RookiePickValue[];
+  readonly players: readonly DynastyValuedPlayer[];
+  readonly season: string;
+  readonly teams: number;
+}
+
+export interface DynastyValuedPlayer {
+  readonly name: string;
+  readonly place: number;
+  readonly playerId: string;
+  readonly position: string;
+  readonly team: string | null;
+  readonly value: number;
+}
+
 export interface DynastyView {
   readonly calibrated: boolean;
   readonly firstSeason: number;
@@ -394,6 +458,16 @@ export interface FramesApplied {
   readonly lines: number;
   readonly missing: readonly number[];
   readonly picks: number;
+}
+
+export interface GameOut {
+  readonly margin: number;
+  readonly pointsA: number;
+  readonly pointsB: number;
+  readonly season: number;
+  readonly teamA: number;
+  readonly teamB: number;
+  readonly week: number;
 }
 
 export interface Highlight {
@@ -718,6 +792,17 @@ export interface OptionFinding {
   readonly summary: string;
 }
 
+export interface PairOut {
+  readonly pointsA: number;
+  readonly pointsB: number;
+  readonly streak: number;
+  readonly teamA: number;
+  readonly teamB: number;
+  readonly ties: number;
+  readonly winsA: number;
+  readonly winsB: number;
+}
+
 export const Platform_VALUES = ["sleeper", "espn"] as const;
 export type Platform = (typeof Platform_VALUES)[number];
 
@@ -949,8 +1034,24 @@ export interface ResearchUsed {
   readonly used: boolean;
 }
 
+export interface RivalriesOut {
+  readonly blowouts: readonly GameOut[];
+  readonly closest: readonly GameOut[];
+  readonly games: number;
+  readonly leftOut: number;
+  readonly pairs: readonly PairOut[];
+  readonly seasons: number;
+  readonly teams: readonly number[];
+}
+
 export const Role_VALUES = ["starter", "bench"] as const;
 export type Role = (typeof Role_VALUES)[number];
+
+export interface RookiePickValue {
+  readonly round: number;
+  readonly slot: number | null;
+  readonly value: number;
+}
 
 /**
  * One player on a team: a live pick, or a keeper placed before the draft.
@@ -1286,6 +1387,9 @@ export interface TradeAnalysisOut {
   readonly week: number;
   readonly weeksCounted: number;
 }
+
+export const TradeFormat_VALUES = ["1qb", "sf"] as const;
+export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
 export interface TradeLeagueOut {
   readonly maxPlayers: number;

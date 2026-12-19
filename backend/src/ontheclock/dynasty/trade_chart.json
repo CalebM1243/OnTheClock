@@ -1,0 +1,74 @@
+{
+ "horizon": 3,
+ "fitted_on": "ppr startups 2021-2024, rookie classes 2021-2024; ppr-sf startups 2021-2024, rookie classes 2021-2024",
+ "formats": {
+  "1qb": {
+   "players": {
+    "scale": 304.17,
+    "decay": 47.0
+   },
+   "picks": {
+    "fast_scale": 299.65,
+    "fast_decay": 3.0,
+    "slow_scale": 40.29,
+    "slow_decay": 34.0
+   },
+   "margins": [
+    {
+     "lead": 0.0,
+     "trades": 19520,
+     "right": 0.743
+    },
+    {
+     "lead": 0.1,
+     "trades": 18263,
+     "right": 0.757
+    },
+    {
+     "lead": 0.25,
+     "trades": 16204,
+     "right": 0.783
+    },
+    {
+     "lead": 0.5,
+     "trades": 11871,
+     "right": 0.83
+    }
+   ]
+  },
+  "sf": {
+   "players": {
+    "scale": 366.87,
+    "decay": 52.0
+   },
+   "picks": {
+    "fast_scale": 248.4,
+    "fast_decay": 6.5,
+    "slow_scale": 18.14,
+    "slow_decay": 142.0
+   },
+   "margins": [
+    {
+     "lead": 0.0,
+     "trades": 19644,
+     "right": 0.763
+    },
+    {
+     "lead": 0.1,
+     "trades": 18286,
+     "right": 0.781
+    },
+    {
+     "lead": 0.25,
+     "trades": 16114,
+     "right": 0.805
+    },
+    {
+     "lead": 0.5,
+     "trades": 11465,
+     "right": 0.859
+    }
+   ]
+  }
+ }
+}

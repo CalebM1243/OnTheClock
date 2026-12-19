@@ -30,12 +30,14 @@ from ontheclock.api import (
     auth,
     channel,
     draft_report,
+    dynasty,
     espn,
     imports,
     keepers,
     playoff_odds,
     powerrank,
     practice,
+    rivalries,
     sheet,
     sleeper,
     stats,
@@ -261,8 +263,10 @@ def create_app(
     web.add_security_headers(app, hsts=production)
     for router in (
         sleeper.router,
+        dynasty.router,
         waivers.router,
         transactions.router,
+        rivalries.router,
         keepers.router,
         playoff_odds.router,
         powerrank.router,
@@ -888,9 +892,11 @@ def _advice_parts(
     timed: Callable[[float], None] | None = None,
 ) -> tuple[AdviceService, ReportService]:
     """The advice service and the draft reports worked out from its numbers, both
-    kept on the app. ``timed`` is told how long each piece of advice took."""
+    kept on the app (with the projections, which the dynasty trade chart reads too).
+    ``timed`` is told how long each piece of advice took."""
     advice = _advice_service(settings, projections, predictions, client, timed)
     reports = ReportService(advice)
+    app.state.projections = projections
     app.state.advice = advice
     app.state.reports = reports
     return advice, reports
