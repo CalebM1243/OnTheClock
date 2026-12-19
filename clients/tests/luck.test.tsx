@@ -3,19 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
-import { fitName, textEms } from "../src/league/bar-names";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import {
-  LABEL,
-  LuckBars,
-  LuckPanel,
-  LuckLines,
-  luckSentence,
-  record,
-  shortName,
-  signed,
-} from "../src/league/Luck";
+import { LuckBars, LuckPanel, LuckLines, luckSentence, record, signed } from "../src/league/Luck";
 import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
@@ -70,33 +60,24 @@ const props = (fetch: LeagueFetch) => ({
   as: "luck" as const,
 });
 
-describe("luck bar names and labels", () => {
-  it("cuts names by width so wide letters and emoji fit the name column", () => {
-    for (const name of [
-      "W".repeat(30),
-      "Bench Warmers Anonymous",
-      "Kicker Club 😭😭😭😭😭😭😭😭",
-    ]) {
-      const cut = shortName(name);
-      expect(textEms(cut) * 13).toBeLessThanOrEqual(LABEL - 10);
-      expect(cut.endsWith("…")).toBe(true);
-    }
-    expect(fitName("Bench Warmers", 400)).toBe("Bench Warmers");
-  });
-
-  it("keeps the longest negative bar's value label clear of the names", () => {
+describe("luck bars", () => {
+  it("shows names whole, emoji too, and keeps every value beside its bar", () => {
+    const names: Record<number, string> = {
+      1: "W".repeat(30),
+      2: "Kicker Club \u{1F62D}\u{1F62D}\u{1F62D}",
+    };
     const teams = [
       { ...LUCK.teams[0]!, team: 1, luck: 3.2 },
       { ...LUCK.teams[0]!, team: 2, luck: -12.3 },
     ];
-    const { container } = render(<LuckBars teams={teams} />);
-    const values = [...container.querySelectorAll("text.otl-value")];
-    const worst = values.find((t) => t.textContent === "-12.3")!;
-    // End-anchored: its left edge is x minus its width (~5 chars at 12 px).
-    const left = Number(worst.getAttribute("x")) - 5 * 0.62 * 12;
-    expect(left).toBeGreaterThan(LABEL);
-    const rects = [...container.querySelectorAll("rect")];
-    for (const r of rects) expect(Number(r.getAttribute("x"))).toBeGreaterThanOrEqual(LABEL + 30);
+    const { container } = render(<LuckBars teams={teams} label={(t) => names[t]!} />);
+    expect(container.textContent).toContain(names[1]);
+    expect(container.textContent).toContain(names[2]);
+    expect(container.textContent).not.toContain("\u2026");
+    expect([...container.querySelectorAll(".otc-val")].map((v) => v.textContent)).toEqual([
+      "+3.2",
+      "-12.3",
+    ]);
   });
 });
 
@@ -107,9 +88,6 @@ describe("schedule luck", () => {
     expect(signed(0)).toBe("0.0");
     expect(signed(-1.2)).toBe("-1.2");
     expect(record(5, 4, 0)).toBe("5-4");
-    expect(shortName("Little Lambs")).toBe("Little Lambs");
-    expect(shortName("Fourth and Forever FC")).toBe("Fourth and Forever FC");
-    expect(shortName("The Extremely Long Team Name Indeed")).toMatch(/^The Extremely Long.*…$/);
     expect(record(5, 4, 1)).toBe("5-4-1");
     expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
     expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");
@@ -121,7 +99,7 @@ describe("schedule luck", () => {
     await screen.findByText("Who the schedule helped and hurt");
     expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Little Lambs");
     expect(screen.getByText("Unluckiest").parentElement?.textContent).toContain("Team 4");
-    const bars = screen.getByRole("img", { name: /Luck in wins by team/ });
+    const bars = screen.getByRole("list", { name: /Luck in wins by team/ });
     expect(bars.getAttribute("aria-label")).toContain("Little Lambs +1.6");
     expect(bars.getAttribute("aria-label")).toContain("Team 4 -1.4");
     expect(screen.getByRole("img", { name: /Cumulative luck by week/ })).toBeTruthy();
@@ -154,7 +132,8 @@ describe("schedule luck", () => {
         <LuckLines luck={one} />
       </>,
     );
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(container.querySelectorAll(".otc-row")).toHaveLength(1);
     expect(container.textContent).not.toContain("NaN");
     for (const element of container.querySelectorAll("[d], [x], [y], [width]")) {
       for (const attribute of Array.from(element.attributes)) {

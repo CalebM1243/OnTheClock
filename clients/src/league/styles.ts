@@ -25,9 +25,14 @@ export const LEAGUE_CSS = `
 .otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
 .otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
 .otl-table th:not(:first-child), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .otl-table { font-size: 13px; }
+  .otl-table th, .otl-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .otl-table td.num { overflow-wrap: normal; white-space: nowrap; }
+}
 .otl-hurt { color: #ff8a7a; font-weight: 600; }
 .ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
-.otl-platforms { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
+.otl-platforms { display: inline-flex; flex-wrap: wrap; max-width: 100%; box-sizing: border-box; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
 .otl-platforms button { min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 9px; border: 0; background: transparent; color: #cfd6df; font: inherit; cursor: pointer; }
 .otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
 .otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }

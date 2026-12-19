@@ -12,10 +12,10 @@ import type {
   SeasonDraftReport,
   SeasonDraftTeam,
 } from "../core/api.gen";
+import { DivergingBars } from "./DivergingBars";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
-import { fitName } from "./bar-names";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -220,34 +220,6 @@ function PickList(props: {
 
 const WIDTH = 640;
 
-/** Where the team bars go: team names in the first {@link NAME_ROOM} px, then room for a
- * value label on each side of the bars ({@link VALUE_ROOM}), so the longest bar's label
- * never runs into a name or off the chart. */
-export const NAME_ROOM = 150;
-export const VALUE_ROOM = 60;
-const MID = NAME_ROOM + VALUE_ROOM + (WIDTH - NAME_ROOM - 2 * VALUE_ROOM) / 2;
-const HALF = (WIDTH - NAME_ROOM - 2 * VALUE_ROOM) / 2;
-
-export function barLayout(
-  over: number,
-  biggest: number,
-): { x: number; width: number; labelX: number; anchor: "start" | "end" } {
-  const length = (Math.abs(over) / Math.max(biggest, 1)) * HALF;
-  const good = over >= 0;
-  return {
-    x: good ? MID : MID - length,
-    width: Math.max(length, 1),
-    labelX: good ? MID + length + 6 : MID - length - 6,
-    anchor: good ? "start" : "end",
-  };
-}
-
-/** A team name short enough for the name column (8 px gap before the bars; the full
- * name stays in the tooltip and the table). */
-export function shortName(name: string): string {
-  return fitName(name, NAME_ROOM - 10);
-}
-
 /** Each team's total over expected, as bars from a zero line (right: better). */
 export function TeamBars(props: {
   readonly teams: readonly SeasonDraftTeam[];
@@ -255,46 +227,19 @@ export function TeamBars(props: {
 }): JSX.Element | null {
   const { teams, names } = props;
   if (teams.length === 0) return null;
-  const biggest = Math.max(1, ...teams.map((t) => Math.abs(t.over)));
-  const row = 26;
-  const height = teams.length * row + 8;
-  const summary = `Draft points over expected, best first: ${teams
-    .map((t) => `${teamName(names, t.team)} ${signed(t.over)}`)
-    .join(", ")}.`;
   return (
-    <svg
-      class="otv-chart"
-      viewBox={`0 0 ${WIDTH} ${height}`}
-      role="img"
-      aria-label={summary}
-      preserveAspectRatio="xMinYMin meet"
-    >
-      <line x1={MID} x2={MID} y1={0} y2={height} class="otv-axis" />
-      {teams.map((team, index) => {
-        const bar = barLayout(team.over, biggest);
-        const y = 4 + index * row;
-        const name = teamName(names, team.team);
-        return (
-          <g key={team.team}>
-            <text x={NAME_ROOM - 8} y={y + 15} text-anchor="end" class="otv-label">
-              <title>{name}</title>
-              {shortName(name)}
-            </text>
-            <rect
-              x={bar.x}
-              y={y + 2}
-              width={bar.width}
-              height={row - 8}
-              rx={3}
-              class={team.over >= 0 ? "otv-good" : "otv-bad"}
-            />
-            <text x={bar.labelX} y={y + 15} text-anchor={bar.anchor} class="otv-value">
-              {signed(team.over)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <DivergingBars
+      tone="luck"
+      summary={`Draft points over expected, best first: ${teams
+        .map((t) => `${teamName(names, t.team)} ${signed(t.over)}`)
+        .join(", ")}.`}
+      rows={teams.map((t) => ({
+        key: t.team,
+        name: teamName(names, t.team),
+        value: t.over,
+        text: signed(t.over),
+      }))}
+    />
   );
 }
 
