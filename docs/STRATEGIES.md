@@ -38,6 +38,7 @@ real but too small to change a draft.
 | Avoid bye-week clashes | too-small | | | | |
 | Late-round breakout picks | noise | | | | |
 | Nominate to drain budgets (auction) | too-small | | | | |
+| Waiver handcuff | noise | +0.0 [-0.3, +0.3] | +0.1 [+0.0, +0.3] | | |
 | Extra bench WR | noise | -0.6 [-1.9, +0.6] | +0.2 [-0.1, +0.6] | -0.0 [-1.0, +1.0] | -0.3 [-0.7, +0.1] |
 | QB-WR stack | noise | -0.9 [-3.2, +1.4] | -0.4 [-1.0, +0.1] | +0.1 [-2.7, +2.8] | -0.2 [-0.9, +0.5] |
 | Early tight end | mixed | +7.1 [+2.3, +12.0] | +0.7 [-0.5, +1.8] | -9.4 [-14.4, -4.4] | -2.6 [-4.0, -1.2] |
@@ -49,7 +50,6 @@ real but too small to change a draft.
 | Late tight end | leans-hurts | -26.7 [-36.6, -17.1] | -5.8 [-7.9, -3.7] | -2.4 [-10.6, +5.9] | -1.6 [-3.6, +0.5] |
 | Early quarterback | hurts | -62.2 [-71.9, -52.6] | -9.5 [-11.7, -7.4] | -40.6 [-47.6, -33.6] | -10.1 [-12.1, -8.2] |
 | Zero RB | hurts | -100.5 [-113.0, -88.4] | -19.6 [-22.2, -17.1] | -26.2 [-34.0, -18.6] | -6.1 [-8.0, -4.2] |
-| Waiver handcuff | pending | | | | |
 
 Robust RB without pick odds (the same test as every other row):
 
@@ -74,7 +74,7 @@ Robust RB without pick odds (the same test as every other row):
 - **Late tight end** (`late-te`): No tight end before round 8.
 - **Early quarterback** (`early-qb`): Take a quarterback by round 3.
 - **Zero RB** (`zero-rb`): No running back in rounds 1 to 4.
-- **Waiver handcuff** (`waiver-handcuff`): Pick up your starting running back's backup off waivers instead of the usual best pickup.
+- **Waiver handcuff** (`waiver-handcuff`): Add your starting running back's backup off waivers: the waiver helper raises a backup's estimate by about a quarter of the starter's points per game when the starter may be out. Measured on the 2025 in-season crawl only (766 leagues, 3,017 seats, tune part, news as a midweek run sees it): +0.0 points over the season, so no effect. Numbers: `/mnt/project-files/waivers/full-crawl-1216/` (`sweep-form.txt`).
 
 ## What changes the advice
 
