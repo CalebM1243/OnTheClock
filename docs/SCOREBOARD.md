@@ -199,9 +199,9 @@ still there at my next pick" after calibration.
 ## Advice speed
 
 Timed replays of real mock drafts through the server, pinned to one CPU as on Railway
-(the CI job "real draft replay, timed" runs them on every backend change; its budgets
-are 3 s to the first advice and 5 s to advice on the board's own odds, and 6 s and
-12 s when the replays run among the other tests).
+(the CI job "real draft replay, timed" runs them on every backend change; budgets 6 s to the
+first advice, 12 s to advice on the board's own odds, which the job itself tightens to
+3 s and 5 s).
 
 | Replay | Turns | Slowest advice | Slowest on its own odds |
 | --- | ---: | ---: | ---: |

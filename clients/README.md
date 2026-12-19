@@ -230,14 +230,14 @@ The same build serves the rest of the site, each page in its own folder of `src/
 `src/dashboard/` (the full list is in `vite.dashboard.config.ts`, and what each does is
 mapped in `docs/ARCHITECTURE.md`, "Beyond the draft room"):
 
-| Page | Code | Doc |
-|---|---|---|
-| `/app/league/`: the League page, one file per tab listed in `src/league/tabs.ts` | `src/league/` | `docs/WAIVERS.md`, `docs/TRANSACTIONS.md` and the other League page docs |
-| `/app/practice/`: a draft against computer leaguemates | `src/practice/` | `docs/PRACTICE.md` |
-| `/app/keepers/`: the keeper calculator | `src/keepers/` | `docs/KEEPERS.md` |
-| `/app/cheatsheet/`: the printable backup cheat sheet | `src/cheatsheet/` | |
-| `/app/strategies/`: draft strategies tested on real drafts | `src/strategies/` | `docs/STRATEGIES.md` |
-| `/app/guide/`: the user guide (no script; pictures from `scripts/guide-screenshots.mjs`) | `src/dashboard/guide/` | |
+| Page                                                                                     | Code                   | Doc                                                                      |
+| ---------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
+| `/app/league/`: the League page, one file per tab listed in `src/league/tabs.ts`         | `src/league/`          | `docs/WAIVERS.md`, `docs/TRANSACTIONS.md` and the other League page docs |
+| `/app/practice/`: a draft against computer leaguemates                                   | `src/practice/`        | `docs/PRACTICE.md`                                                       |
+| `/app/keepers/`: the keeper calculator                                                   | `src/keepers/`         | `docs/KEEPERS.md`                                                        |
+| `/app/cheatsheet/`: the printable backup cheat sheet                                     | `src/cheatsheet/`      |                                                                          |
+| `/app/strategies/`: draft strategies tested on real drafts                               | `src/strategies/`      | `docs/STRATEGIES.md`                                                     |
+| `/app/guide/`: the user guide (no script; pictures from `scripts/guide-screenshots.mjs`) | `src/dashboard/guide/` |                                                                          |
 
 ## Publishing to the Chrome Web Store
 
