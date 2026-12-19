@@ -55,6 +55,9 @@ export interface PanelProps {
   readonly onCollapse?: () => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  /** The keeper page's address (the dashboard's own); left out, the keeper hint names
+   * the page without a link. */
+  readonly keepersPage?: string;
 }
 
 /** How many rows a list shows before "Show more". */
@@ -349,15 +352,34 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
   );
 }
 
-function Nominate({ rows }: { readonly rows: readonly AuctionRow[] }) {
-  if (rows.length === 0) return null;
+function Nominate(props: {
+  readonly rows: readonly AuctionRow[];
+  readonly putUp: readonly AuctionRow[];
+}) {
+  if (props.rows.length > 0) {
+    return (
+      <section class="otc-nominate" aria-label="Players to nominate">
+        <span class="otc-label">Nominate: others pay more for them than they're worth to you</span>
+        <div class="otc-chips">
+          {props.rows.map((row) => (
+            <span class="otc-chip num" key={row.playerId} title={row.name}>
+              {row.name} · likely ${row.price}, worth ${row.worth} to you
+            </span>
+          ))}
+        </div>
+      </section>
+    );
+  }
+  if (props.putUp.length === 0) return null;
+  // Nothing drains the others (they are short of money): put up a player you want.
   return (
     <section class="otc-nominate" aria-label="Players to nominate">
-      <span class="otc-label">Nominate: others pay more for them than they're worth to you</span>
+      <span class="otc-label">Nominate: nobody left to drain, so put up who you want most</span>
       <div class="otc-chips">
-        {rows.map((row) => (
+        {props.putUp.map((row) => (
           <span class="otc-chip num" key={row.playerId} title={row.name}>
-            {row.name} · likely ${row.price}, worth ${row.worth} to you
+            {row.name} · worth ${row.worth} to you, likely ${row.price}
+            {row.price > row.bidUpTo ? " (likely over your bid)" : ""}
           </span>
         ))}
       </div>
@@ -423,7 +445,7 @@ function AuctionSheet(props: { readonly sheet: AuctionView; readonly notes: read
         {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
       </section>
       <AuctionRows rows={sheet.rows} />
-      <Nominate rows={sheet.nominate} />
+      <Nominate rows={sheet.nominate} putUp={sheet.putUp} />
       <Notes notes={props.notes} />
     </div>
   );
@@ -802,6 +824,7 @@ export function Panel(props: PanelProps): JSX.Element {
       {view.clock ? <Clock clock={view.clock} /> : null}
 
       <Notices view={view} onRetry={props.onRetry} onCopy={props.onCopyDiagnostics} />
+      <KeeperHint query={view.keepers} page={props.keepersPage} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
@@ -931,6 +954,25 @@ function Header(props: {
         ) : null}
       </div>
     </header>
+  );
+}
+
+/** Before a keeper league's draft: where to see which keepers are worth their cost. */
+function KeeperHint(props: { readonly query: string | null; readonly page: string | undefined }) {
+  if (props.query === null) return null;
+  return (
+    <div class="otc-notice" data-kind="info">
+      <span>
+        Keeper league: see which of your players are worth the pick they cost on{" "}
+        {props.page === undefined ? (
+          "the OnTheClock dashboard's Keepers page."
+        ) : (
+          <a href={`${props.page}${props.query}`} target="_blank" rel="noopener noreferrer">
+            the Keepers page
+          </a>
+        )}
+      </span>
+    </div>
   );
 }
 

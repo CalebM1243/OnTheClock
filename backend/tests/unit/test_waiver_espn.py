@@ -284,3 +284,17 @@ def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyP
         route = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
         assert api.post(route, content=json.dumps(_snapshot())).status_code == 200
     assert seen == [False]  # in a worker thread, not holding up other requests
+
+
+def test_the_regular_season_length_sets_the_alert_weeks() -> None:
+    # Period 14; player 7 is Out on the bench of the person's team.
+    def weeks(**changes: Any) -> set[int]:
+        advice = espn_advice(EspnWaiverSnapshot.model_validate(_snapshot(**changes)), AT)
+        assert advice.alerts, "the Out player gives an alert"
+        return {a.weeks for a in advice.alerts}
+
+    assert weeks() == {1}  # not sent: ESPN's default 14-week regular season, week 14
+    assert weeks(regularWeeks=17) == {4}
+    assert weeks(regularWeeks=13) == {1}  # the playoffs: this week alone
+    with pytest.raises(ValidationError):
+        EspnWaiverSnapshot.model_validate(_snapshot(regularWeeks=19))

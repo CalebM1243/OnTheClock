@@ -45,8 +45,14 @@ const BASE =
   `${bundle.season}/segments/0/leagues/${bundle.leagueId}`;
 
 /** Run the reader on the captured league; what it sent and any URL the capture lacks. */
-async function readLeague(): Promise<{ sent: SnapshotMessage[]; missing: string[] }> {
+async function readLeague(): Promise<{
+  sent: SnapshotMessage[];
+  practice: SnapshotMessage[];
+  missing: string[];
+}> {
+  /** The waivers and history snapshots; the practice one is kept apart. */
   const sent: SnapshotMessage[] = [];
+  const practice: SnapshotMessage[] = [];
   const missing: string[] = [];
   const reader = new LeagueReader({
     href: () =>
@@ -64,7 +70,7 @@ async function readLeague(): Promise<{ sent: SnapshotMessage[]; missing: string[
       });
     },
     send: (message) => {
-      sent.push(message);
+      (message.route === "practice" ? practice : sent).push(message);
       return Promise.resolve(
         message.route === "transactions"
           ? "history: sent this league to OnTheClock"
@@ -79,7 +85,7 @@ async function readLeague(): Promise<{ sent: SnapshotMessage[]; missing: string[
     history: true,
   });
   await reader.check();
-  return { sent, missing };
+  return { sent, practice, missing };
 }
 
 function golden(name: string, value: unknown): void {
@@ -98,6 +104,19 @@ function golden(name: string, value: unknown): void {
 }
 
 describe("the extension on a real ESPN league", () => {
+  it("sends the real league to practice drafts, with no account ids", async () => {
+    const { practice } = await readLeague();
+    expect(practice).toHaveLength(1);
+    const snapshot = practice[0]?.snapshot as unknown as {
+      teamId: number;
+      league: { teams: unknown[]; settings: object };
+    };
+    expect(snapshot.teamId).toBeGreaterThan(0);
+    expect(snapshot.league.teams).toHaveLength(12);
+    expect(JSON.stringify(snapshot)).not.toContain(bundle.ownerSwid.replace(/[{}]/g, ""));
+    expect(JSON.stringify(snapshot)).not.toMatch(/"owners"|"members"|"primaryOwner"/);
+  });
+
   it("reads only views the capture has, and sends both the waivers read and the history", async () => {
     const { sent, missing } = await readLeague();
     expect(

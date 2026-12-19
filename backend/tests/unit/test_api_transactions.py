@@ -190,6 +190,28 @@ def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
         assert response.status_code == 422
 
 
+def test_the_espn_history_carries_schedule_luck() -> None:
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 30, "awayScore": 20},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 10, "awayScore": 15},
+            {"week": 3, "home": 1, "away": 2, "homeScore": 99, "awayScore": 1},
+        ],
+        "regularWeeks": 2,
+    }
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).status_code == 200
+        luck = api.get(url).json()["luck"]
+        assert luck["weeks"] == [1, 2]  # the playoff week 3 is left out
+        assert {t["team"]: (t["wins"], t["expectedWins"], t["luck"]) for t in luck["teams"]} == {
+            1: (1, 1.0, 0.0),
+            2: (1, 1.0, 0.0),
+        }
+        assert luck["teams"][0]["byWeek"] == [0.0, 0.0]
+        assert api.post(url, json=_history()).json()["luck"] is None  # no schedule sent
+
+
 def test_espn_team_names_come_back_on_the_card() -> None:
     history = _history() | {"teams": [{"id": 1, "name": " Little Lambs "}, {"id": 2, "name": ""}]}
     with _api() as api:
@@ -281,6 +303,29 @@ def test_a_history_that_is_sent_too_slowly_is_cut_off(monkeypatch: pytest.Monkey
         assert api.post(url, json=_history()).status_code == 408
         monkeypatch.undo()
         assert api.post(url, json=_history()).status_code == 200  # the slot was given back
+
+
+def test_the_card_counts_points_left_on_the_bench() -> None:
+    history = _history()
+    # Week 1, team 2 holds only player 20 (starts him): no regret. Team 1 holds 1, 2, 3 and
+    # starts the best two (3, 2): none. Week 2, team 1 starts 20 and 3 (best); team 2 starts
+    # 1 and 2 (best). Force a bad lineup: team 1 starts 1 and 2 in week 1.
+    history["weeks"][0]["teams"][0]["starters"] = [1, 2]
+    history["games"] = [
+        {"week": 1, "home": 1, "away": 2, "homeScore": 3.0, "awayScore": 4.0},
+        {"week": 2, "home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0},
+    ]
+    history["regularWeeks"] = 2
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=history)
+        assert response.status_code == 200, response.text
+        regret = response.json()["regret"]
+        assert regret["opponentsKnown"] is True
+        assert regret["weeks"] == 2
+        top = regret["teams"][0]
+        assert (top["team"], top["regret"], top["winsLost"]) == (1, 2.0, 0)
+        assert regret["blunders"][0]["benched"] == ["P3 3.0"]
+        assert api.get("/api/v1/espn/leagues/555/transactions").json()["regret"] == regret
 
 
 def test_a_history_from_a_newer_extension_is_graded_the_same() -> None:

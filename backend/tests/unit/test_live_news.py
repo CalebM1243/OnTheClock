@@ -5,6 +5,7 @@ come from a stand-in, and prices are the list's own."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -239,7 +240,7 @@ def test_a_draft_cannot_spend_past_its_cap_or_its_count() -> None:
     holds = []
     for _ in range(20):
         try:
-            holds.append(budget.reserve("d1", MOST, "news"))
+            holds.append(budget.reserve("d1", MOST, "news", who="u1"))
         except BudgetExceededError:
             break
     assert len(holds) == estimate_live(SETTINGS, LIST_PRICES).checks_per_draft
@@ -248,22 +249,26 @@ def test_a_draft_cannot_spend_past_its_cap_or_its_count() -> None:
     for hold in holds:
         budget.settle(hold, Decimal("0"))
     roomy = LiveBudget(replace(SETTINGS, max_checks=2))
-    roomy.reserve("d2", Decimal("0"), "news")
-    roomy.reserve("d2", Decimal("0"), "news")
+    roomy.reserve("d2", Decimal("0"), "news", who="u1")
+    roomy.reserve("d2", Decimal("0"), "news", who="u1")
     with pytest.raises(BudgetExceededError, match="its 2 checks"):
-        roomy.reserve("d2", Decimal("0"), "news")
+        roomy.reserve("d2", Decimal("0"), "news", who="u1")
 
 
 def test_the_days_cap_holds_across_drafts_and_the_month_across_days(tmp_path: Path) -> None:
     clock = Clock()
     caps = replace(
-        SETTINGS, draft_cap=Decimal("0.05"), day_cap=Decimal("0.10"), month_cap=Decimal("0.15")
+        SETTINGS,
+        draft_cap=Decimal("0.05"),
+        account_day_cap=Decimal("0.10"),
+        day_cap=Decimal("0.10"),
+        month_cap=Decimal("0.15"),
     )
     budget = LiveBudget(caps, spend_file=tmp_path / "spend.json", clock=clock)
     spent = Decimal(0)
     for draft in range(20):
         try:
-            hold = budget.reserve(f"d{draft}", MOST, "news")
+            hold = budget.reserve(f"d{draft}", MOST, "news", who="u1")
         except BudgetExceededError:
             continue
         budget.settle(hold, None)  # unknown cost: charged in full
@@ -275,7 +280,7 @@ def test_the_days_cap_holds_across_drafts_and_the_month_across_days(tmp_path: Pa
     month = spent
     for draft in range(20):
         try:
-            budget.settle(budget.reserve(f"e{draft}", MOST, "news"), None)
+            budget.settle(budget.reserve(f"e{draft}", MOST, "news", who="u1"), None)
             month += MOST
         except BudgetExceededError:
             pass
@@ -286,8 +291,8 @@ def test_the_days_cap_holds_across_drafts_and_the_month_across_days(tmp_path: Pa
 def test_a_restart_or_a_crash_does_not_reset_the_spend(tmp_path: Path) -> None:
     spend = tmp_path / "spend.json"
     budget = LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
-    budget.reserve("d1", MOST, "news")  # out when the process dies
-    settled = budget.reserve("d2", MOST, "news")
+    budget.reserve("d1", MOST, "news", who="u1")  # out when the process dies
+    settled = budget.reserve("d2", MOST, "news", who="u1")
     budget.settle(settled, Decimal("0.01"))
     again = LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
     # The call that was out counts in full; the settled one at what it cost.
@@ -304,12 +309,119 @@ def test_a_spend_file_that_is_not_right_stops_everything(tmp_path: Path, content
 
 
 def test_a_spend_that_cannot_be_written_reserves_nothing(tmp_path: Path) -> None:
-    spend = tmp_path / "gone" / "spend.json"  # its folder does not exist
+    spend = tmp_path / "spend.json"
     budget = LiveBudget(SETTINGS, spend_file=spend, clock=Clock())
+    spend.mkdir()  # a folder where the file goes: it can't be replaced
     with pytest.raises(SpendFileError):
-        budget.reserve("d1", MOST, "news")
+        budget.reserve("d1", MOST, "news", who="u1")
     assert budget.spent_today == 0
     assert budget.checks_left("d1") == SETTINGS.max_checks
+
+
+def test_one_account_cannot_use_the_whole_day() -> None:
+    """Draft after draft, one account stops at its own day cap; another account still
+    gets checks that day, and all of them together stay under the day's cap."""
+    budget = LiveBudget(SETTINGS, clock=Clock())
+    mine = Decimal(0)
+    for draft in range(40):
+        try:
+            budget.settle(budget.reserve(f"d{draft}", MOST, "news", who="account:1"), None)
+        except BudgetExceededError:
+            continue
+        mine += MOST
+    assert mine <= SETTINGS.account_day_cap
+    assert mine > SETTINGS.account_day_cap - MOST  # it got to use its share
+    assert budget.spent_by("account:1") == mine
+    # Another account (or a signed-out address) still has its own share.
+    budget.settle(budget.reserve("other", MOST, "news", who="account:2"), None)
+    budget.settle(budget.reserve("anon", MOST, "news", who="203.0.113.7"), None)
+    assert budget.spent_by("account:2") == MOST
+    assert budget.spent_today == mine + 2 * MOST <= SETTINGS.day_cap
+
+
+def test_a_refused_account_reserves_nothing_anywhere() -> None:
+    caps = replace(SETTINGS, draft_cap=MOST, account_day_cap=MOST)
+    budget = LiveBudget(caps, clock=Clock())
+    budget.reserve("d1", MOST, "news", who="account:1")
+    with pytest.raises(BudgetExceededError):
+        budget.reserve("d2", MOST, "news", who="account:1")
+    assert budget.spent_today == MOST  # the refused check holds no day money
+    assert budget.checks_left("d2") == caps.max_checks  # nor one of the draft's checks
+
+
+def test_an_accounts_day_survives_a_restart_and_ends_with_the_day(tmp_path: Path) -> None:
+    spend = tmp_path / "spend.json"
+    clock = Clock()
+    budget = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    budget.reserve("d1", MOST, "news", who="account:42")  # out when the process dies
+    budget.settle(budget.reserve("d2", MOST, "news", who="account:42"), Decimal("0.01"))
+    saved = json.loads(spend.read_text(encoding="utf-8"))
+    # Kept under a hash: the file names no account.
+    tag = budget.account_tag("account:42")
+    assert set(saved) == {"2027-08-20", "2027-08", "2027-08-20/" + tag}
+    assert "account" not in json.dumps(saved)
+    # Keyed with a random secret kept beside it: not the plain hash of the key.
+    assert tag != hashlib.sha256(b"account:42").hexdigest()[:16]
+    assert (tmp_path / "spend.json.salt").stat().st_size == 32
+    again = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    assert again.account_tag("account:42") == tag  # the same key after a restart
+    assert again.spent_by("account:42") == MOST + Decimal("0.01")
+    assert again.spent_by("account:7") == 0
+    clock.now += timedelta(days=1)
+    assert again.spent_by("account:42") == 0
+    again.settle(again.reserve("d3", MOST, "news", who="account:42"), None)
+    after = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
+    assert after.spent_by("account:42") == MOST  # yesterday's spend is not read back
+
+
+def test_an_accounts_spend_counts_checks_still_out() -> None:
+    budget = LiveBudget(SETTINGS, clock=Clock())
+    first = budget.reserve("d1", MOST, "news", who="account:1")
+    second = budget.reserve("d1", MOST, "news", who="account:1")
+    assert budget.spent_by("account:1") == 2 * MOST  # both out, both counted
+    budget.settle(first, Decimal("0.01"))
+    assert budget.spent_by("account:1") == MOST + Decimal("0.01")
+    budget.settle(second, None)  # unknown cost: its whole reservation
+    assert budget.spent_by("account:1") == Decimal("0.01") + MOST
+
+
+def test_a_spend_folder_that_is_gone_stops_everything(tmp_path: Path) -> None:
+    with pytest.raises(SpendFileError, match="key"):
+        LiveBudget(SETTINGS, spend_file=tmp_path / "gone" / "spend.json", clock=Clock())
+
+
+@pytest.mark.parametrize("content", [b"", b"short", bytes(33)])
+def test_a_spend_key_file_that_is_not_right_stops_everything(
+    tmp_path: Path, content: bytes
+) -> None:
+    (tmp_path / "spend.json.salt").write_bytes(content)
+    with pytest.raises(SpendFileError, match="key"):
+        LiveBudget(SETTINGS, spend_file=tmp_path / "spend.json", clock=Clock())
+
+
+def test_a_check_out_over_midnight_settles_on_its_own_day() -> None:
+    clock = Clock()
+    budget = LiveBudget(SETTINGS, clock=clock)
+    hold = budget.reserve("d1", MOST, "news", who="account:1")
+    clock.now += timedelta(days=1)
+    budget.settle(hold, None)
+    assert budget.spent_by("account:1") == 0
+
+
+@pytest.mark.parametrize(
+    ("draft", "account", "day"),
+    [("0.60", "0.50", "2"), ("0.25", "3", "2"), ("0.25", "-1", "2")],
+)
+def test_the_account_cap_sits_between_the_draft_and_the_day(
+    draft: str, account: str, day: str
+) -> None:
+    with pytest.raises(ValueError, match="caps"):
+        replace(
+            SETTINGS,
+            draft_cap=Decimal(draft),
+            account_day_cap=Decimal(account),
+            day_cap=Decimal(day),
+        )
 
 
 def test_no_mix_of_outcomes_passes_a_cap() -> None:
@@ -323,7 +435,7 @@ def test_no_mix_of_outcomes_passes_a_cap() -> None:
         for _ in range(300):
             draft = f"d{rng.randrange(12)}"
             try:
-                hold = budget.reserve(draft, MOST, "news")
+                hold = budget.reserve(draft, MOST, "news", who="u1")
             except BudgetExceededError:
                 continue
             roll = rng.random()
@@ -372,7 +484,7 @@ async def settle(service: NewsChecks) -> None:
 async def test_a_check_finds_news_and_says_so(tmp_path: Path) -> None:
     model = Model()
     service = checks(model, log_file=tmp_path / "findings.jsonl")
-    started = service.observe("sleeper:d1", advice(option(1, 0.6), option(2, 0.3)))
+    started = service.observe("sleeper:d1", advice(option(1, 0.6), option(2, 0.3)), "u1")
     assert started == 2
     await settle(service)
     found = service.flags("sleeper:d1")
@@ -385,7 +497,7 @@ async def test_a_check_finds_news_and_says_so(tmp_path: Path) -> None:
     assert all(line["costKnown"] for line in lines)
     assert lines[0]["finding"]["kind"] == "injury"
     # The same players are not checked again in this draft.
-    assert service.observe("sleeper:d1", advice(option(1, 0.6), option(2, 0.3))) == 0
+    assert service.observe("sleeper:d1", advice(option(1, 0.6), option(2, 0.3)), "u1") == 0
 
 
 async def test_advice_never_waits_for_a_slow_check() -> None:
@@ -394,7 +506,7 @@ async def test_advice_never_waits_for_a_slow_check() -> None:
     loop = asyncio.get_running_loop()
     began = loop.time()
     for turn in range(5):
-        service.observe("d1", advice(option(turn * 2 + 1, 0.5), option(turn * 2 + 2, 0.4)))
+        service.observe("d1", advice(option(turn * 2 + 1, 0.5), option(turn * 2 + 2, 0.4)), "u1")
     assert loop.time() - began < 0.05
     assert service.out == SETTINGS.concurrency  # no more out at once than allowed
     await service.close()
@@ -403,7 +515,7 @@ async def test_advice_never_waits_for_a_slow_check() -> None:
 async def test_a_check_that_times_out_is_dropped_and_charged_in_full() -> None:
     settings = replace(SETTINGS, timeout_seconds=0.05)
     service = checks(Model(delay=5.0), settings)
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert service.flags("d1") is NO_DRAFT_NEWS
     assert service._budget is not None
@@ -412,7 +524,7 @@ async def test_a_check_that_times_out_is_dropped_and_charged_in_full() -> None:
 
 async def test_shutting_down_charges_checks_out_in_full() -> None:
     service = checks(Model(delay=5.0))
-    service.observe("d1", advice(option(1, 0.9), option(2, 0.8)))
+    service.observe("d1", advice(option(1, 0.9), option(2, 0.8)), "u1")
     await asyncio.sleep(0)
     await service.close()
     assert service._budget is not None
@@ -438,7 +550,7 @@ async def test_a_failed_check_is_charged_what_it_may_have_cost(
         raise error
 
     service = checks(Model(fail))
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert service._budget is not None
     assert service._budget.spent_today == charged
@@ -450,7 +562,7 @@ async def test_an_unusable_reply_is_paid_for_and_flags_nothing() -> None:
         return reply(reply_text(evidence=["https://not-searched.example/"]))
 
     service = checks(Model(bad))
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert service.flags("d1") is NO_DRAFT_NEWS
     assert service._budget is not None
@@ -462,22 +574,22 @@ async def test_a_check_over_its_limits_stops_all_checks() -> None:
         return ModelReply(text=reply_text(), usage=Usage(500_000, 500, 2), sources=(LINK,))
 
     service = checks(Model(greedy))
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert not service.on
     assert service.halted is not None
-    assert service.observe("d2", advice(option(3, 0.9))) == 0
+    assert service.observe("d2", advice(option(3, 0.9)), "u1") == 0
 
 
 async def test_the_caps_stop_checks_without_stopping_the_service() -> None:
     settings = replace(SETTINGS, max_checks=3, per_turn=3, concurrency=10)
     model = Model()
     service = checks(model, settings)
-    service.observe("d1", advice(*(option(n, 0.5 - n / 100) for n in range(1, 9))))
+    service.observe("d1", advice(*(option(n, 0.5 - n / 100) for n in range(1, 9))), "u1")
     await settle(service)
     assert len(model.asked) == 3
-    assert service.observe("d1", advice(option(20, 0.9))) == 0
-    assert service.observe("d2", advice(option(20, 0.9))) == 1
+    assert service.observe("d1", advice(option(20, 0.9)), "u1") == 0
+    assert service.observe("d2", advice(option(20, 0.9)), "u1") == 1
     assert service.on
     await settle(service)
 
@@ -485,9 +597,9 @@ async def test_the_caps_stop_checks_without_stopping_the_service() -> None:
 async def test_off_without_a_model_and_never_raises() -> None:
     off = NewsChecks(None, SETTINGS, None, LIST_PRICES)
     assert not off.on
-    assert off.observe("d1", advice(option(1, 0.9))) == 0
+    assert off.observe("d1", advice(option(1, 0.9)), "u1") == 0
     service = checks(Model())
-    assert service.observe("d1", object()) == 0  # type: ignore[arg-type]
+    assert service.observe("d1", object(), "u1") == 0  # type: ignore[arg-type]
 
 
 async def test_a_spend_file_that_breaks_stops_the_checks(tmp_path: Path) -> None:
@@ -496,7 +608,7 @@ async def test_a_spend_file_that_breaks_stops_the_checks(tmp_path: Path) -> None
     budget = LiveBudget(SETTINGS, spend_file=folder / "spend.json", clock=Clock())
     service = NewsChecks(Model(), SETTINGS, budget, LIST_PRICES, clock=Clock())
     folder.rename(tmp_path / "moved")  # the file can't be written any more
-    assert service.observe("d1", advice(option(1, 0.9))) == 0
+    assert service.observe("d1", advice(option(1, 0.9)), "u1") == 0
     assert service.halted is not None
 
 
@@ -504,7 +616,7 @@ async def test_a_findings_log_that_cannot_be_written_is_only_a_warning(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     service = checks(Model(), log_file=tmp_path / "missing" / "findings.jsonl")
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert service.flags("d1").version == 1
     assert "findings log could not be written" in caplog.text
@@ -514,7 +626,7 @@ async def test_a_large_findings_log_is_moved_aside(tmp_path: Path) -> None:
     log_file = tmp_path / "findings.jsonl"
     log_file.write_text("x" * (news_module.MAX_LOG_BYTES + 1), encoding="utf-8")
     service = checks(Model(), log_file=log_file)
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert (tmp_path / "findings.jsonl.1").exists()
     assert len(log_file.read_text().splitlines()) == 1
@@ -557,12 +669,14 @@ def test_on_with_both_and_the_key_is_never_logged(
         live_news=True,
         live_news_dir=tmp_path / "news",
         live_news_draft_cap=Decimal("0.10"),
+        live_news_account_day_cap=Decimal("0.30"),
     )
     assert checks_from_settings(settings, today=date(2027, 8, 1)) is None  # stale prices
     service = checks_from_settings(settings, today=date(2026, 12, 20))
     assert service is not None
     assert service.on
     assert service.settings.draft_cap == Decimal("0.10")
+    assert service.settings.account_day_cap == Decimal("0.30")
     assert "ON" in caplog.text
     assert secret not in caplog.text
 
@@ -604,11 +718,22 @@ def test_caps_that_do_not_grow_keep_it_off(tmp_path: Path, monkeypatch: pytest.M
         ({"lookback_days": 31}, False),
         ({"max_drafts": 1}, True),
         ({"max_drafts": 0}, False),
-        ({"draft_cap": Decimal(0), "day_cap": Decimal(0), "month_cap": Decimal(0)}, True),
+        (
+            {
+                "draft_cap": Decimal(0),
+                "account_day_cap": Decimal(0),
+                "day_cap": Decimal(0),
+                "month_cap": Decimal(0),
+            },
+            True,
+        ),
         ({"draft_cap": Decimal(-1)}, False),
         ({"month_cap": Decimal("NaN")}, False),
         ({"month_cap": Decimal("Infinity")}, False),
-        ({"draft_cap": Decimal(2), "day_cap": Decimal(2)}, True),  # equal caps grow
+        ({"draft_cap": Decimal(2), "account_day_cap": Decimal(2), "day_cap": Decimal(2)}, True),
+        ({"account_day_cap": Decimal("0.25")}, True),  # equal caps grow
+        ({"account_day_cap": Decimal("0.24")}, False),  # under a draft's
+        ({"account_day_cap": Decimal("2.01")}, False),  # over the day's
         ({"day_cap": Decimal(20), "month_cap": Decimal(20)}, True),
         ({"draft_cap": Decimal("2.01")}, False),  # over the day's
         ({"day_cap": Decimal("20.01")}, False),  # over the month's
@@ -718,12 +843,12 @@ def test_a_spend_file_amount_must_be_a_plain_amount(
 
 def test_the_oldest_draft_is_forgotten_first_and_only_past_the_limit() -> None:
     budget = LiveBudget(replace(SETTINGS, max_drafts=2), clock=Clock())
-    budget.reserve("d1", Decimal(0), "news")
-    budget.reserve("d2", Decimal(0), "news")
+    budget.reserve("d1", Decimal(0), "news", who="u1")
+    budget.reserve("d2", Decimal(0), "news", who="u1")
     # Two drafts and a limit of two: both remembered.
     assert (budget.checks_left("d1"), budget.checks_left("d2")) == (7, 7)
-    budget.reserve("d1", Decimal(0), "news")  # d1 is now the newest
-    budget.reserve("d3", Decimal(0), "news")  # d2, the oldest, goes
+    budget.reserve("d1", Decimal(0), "news", who="u1")  # d1 is now the newest
+    budget.reserve("d3", Decimal(0), "news", who="u1")  # d2, the oldest, goes
     assert budget.checks_left("d2") == 8
     assert (budget.checks_left("d1"), budget.checks_left("d3")) == (6, 7)
 
@@ -732,13 +857,17 @@ def test_a_new_month_starts_its_own_spend(tmp_path: Path) -> None:
     clock = Clock(datetime(2027, 8, 31, 23, 0, tzinfo=UTC))
     spend = tmp_path / "spend.json"
     budget = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
-    budget.settle(budget.reserve("d1", MOST, "news"), None)
+    budget.settle(budget.reserve("d1", MOST, "news", who="u1"), None)
     assert budget.spent_this_month == MOST
     clock.now = datetime(2027, 9, 1, 1, 0, tzinfo=UTC)
     assert (budget.spent_today, budget.spent_this_month) == (Decimal(0), Decimal(0))
-    budget.settle(budget.reserve("d2", MOST, "news"), Decimal("0.01"))
+    budget.settle(budget.reserve("d2", MOST, "news", who="u1"), Decimal("0.01"))
     saved = json.loads(spend.read_text())
-    assert saved == {"2027-09-01": "0.01", "2027-09": "0.01"}
+    assert saved == {
+        "2027-09-01": "0.01",
+        "2027-09": "0.01",
+        "2027-09-01/" + budget.account_tag("u1"): "0.01",
+    }
     again = LiveBudget(SETTINGS, spend_file=spend, clock=clock)
     assert again.spent_this_month == Decimal("0.01")
 
@@ -749,13 +878,13 @@ def test_a_settle_that_cannot_write_is_a_warning_and_the_next_reserve_stops(
     folder = tmp_path / "news"
     folder.mkdir()
     budget = LiveBudget(SETTINGS, spend_file=folder / "spend.json", clock=Clock())
-    hold = budget.reserve("d1", MOST, "news")
+    hold = budget.reserve("d1", MOST, "news", who="u1")
     folder.rename(tmp_path / "moved")
     budget.settle(hold, Decimal("0.01"))
     assert "could not be written down" in caplog.text
     assert budget.spent_today == Decimal("0.01")
     with pytest.raises(SpendFileError):
-        budget.reserve("d1", MOST, "news")
+        budget.reserve("d1", MOST, "news", who="u1")
 
 
 # ------------------------------------------- the service's guards, pinned (review L1)
@@ -763,7 +892,7 @@ def test_a_settle_that_cannot_write_is_a_warning_and_the_next_reserve_stops(
 
 async def test_close_leaves_every_check_cancelled() -> None:
     service = checks(Model(delay=30.0))
-    service.observe("d1", advice(option(1, 0.9), option(2, 0.8)))
+    service.observe("d1", advice(option(1, 0.9), option(2, 0.8)), "u1")
     await asyncio.sleep(0)
     out = set(service._tasks)
     assert len(out) == 2
@@ -777,7 +906,7 @@ async def test_a_check_costing_exactly_its_reservation_does_not_stop_the_checks(
         return ModelReply(text=reply_text(), usage=request.limits, sources=(LINK,))
 
     service = checks(Model(all_of_it))
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert service._budget is not None
     assert service._budget.spent_today == MOST
@@ -787,12 +916,12 @@ async def test_a_check_costing_exactly_its_reservation_does_not_stop_the_checks(
 async def test_the_oldest_draft_s_news_is_forgotten_first() -> None:
     settings = replace(SETTINGS, max_drafts=2, concurrency=10)
     service = checks(Model(), settings)
-    service.observe("d1", advice(option(1, 0.9)))
-    service.observe("d2", advice(option(2, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
+    service.observe("d2", advice(option(2, 0.9)), "u1")
     await settle(service)
     assert service.flags("d1").version == service.flags("d2").version == 1
-    service.observe("d1", advice(option(3, 0.9)))  # d1 is now the newest
-    service.observe("d3", advice(option(4, 0.9)))  # d2, the oldest, goes
+    service.observe("d1", advice(option(3, 0.9)), "u1")  # d1 is now the newest
+    service.observe("d3", advice(option(4, 0.9)), "u1")  # d2, the oldest, goes
     await settle(service)
     assert service.flags("d2") is NO_DRAFT_NEWS
     assert service.flags("d1").version == 2
@@ -802,7 +931,7 @@ async def test_the_oldest_draft_s_news_is_forgotten_first() -> None:
 async def test_an_unknown_cost_is_logged_as_the_whole_reservation(tmp_path: Path) -> None:
     log_file = tmp_path / "findings.jsonl"
     service = checks(Model(delay=5.0), replace(SETTINGS, timeout_seconds=0.05), log_file=log_file)
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     (line,) = [json.loads(one) for one in log_file.read_text().splitlines()]
     assert (line["outcome"], line["cost"], line["costKnown"]) == ("timed out", str(MOST), False)
@@ -813,7 +942,7 @@ async def test_a_findings_log_right_at_its_limit_is_not_moved(tmp_path: Path) ->
     log_file = tmp_path / "findings.jsonl"
     log_file.write_text("x" * news_module.MAX_LOG_BYTES, encoding="utf-8")
     service = checks(Model(), log_file=log_file)
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert not (tmp_path / "findings.jsonl.1").exists()
 
@@ -823,7 +952,7 @@ async def test_stopping_says_so(caplog: pytest.LogCaptureFixture) -> None:
         return ModelReply(text=reply_text(), usage=Usage(500_000, 500, 2), sources=(LINK,))
 
     service = checks(Model(greedy))
-    service.observe("d1", advice(option(1, 0.9)))
+    service.observe("d1", advice(option(1, 0.9)), "u1")
     await settle(service)
     assert "live news: stopped (a check" in caplog.text
 
