@@ -27,6 +27,7 @@ from ontheclock.waivers.knowledge import (
     NO_GAME_YET,
     PLAYED_LAST,
     RB_SNAP_LATER,
+    RECOVERY_PER_WEEK,
     Estimate,
     Knowledge,
     News,
@@ -156,6 +157,105 @@ def test_inactives_mode_refuses_stats_without_active_lists() -> None:
     assert report.leagues == 0
     assert sum(n for why, n in report.skipped.items() if "active list" in why) == len(seasons)
     assert len(seasons) >= 2
+
+
+def _changed(stats: SeasonStats, week: int, player: str, points: float | None) -> SeasonStats:
+    """``stats`` with one player's points in ``week`` replaced (None: he did not play)."""
+    weeks = list(stats.points)
+    this = dict(weeks[week - 1])
+    if points is None:
+        this.pop(player, None)
+    else:
+        this[player] = points
+    weeks[week - 1] = this
+    return replace(stats, points=tuple(weeks))
+
+
+def test_the_chance_to_play_follows_the_last_game_not_the_week_itself() -> None:
+    """Deciding week 3 reads week 2 and never week 3's own result (the leak)."""
+    played_then_out = replace(
+        make_stats(missing={3: {"w1"}}),
+        active=tuple(
+            week | {"w1"} if number == 3 else week
+            for number, week in enumerate(make_stats().active, start=1)
+        ),
+    )
+    out_then_played = make_stats(missing={2: {"w1"}})
+    for estimate in (Estimate.SIMPLE, Estimate.FORM):
+        inactives = News.INACTIVES
+        # Played week 2, active but unused in week 3: the week-2 result decides.
+        assert Knowledge(played_then_out, inactives, estimate=estimate).plays("w1", 3) == (
+            ACTIVE_PLAYED_LAST
+        )
+        # Missed week 2, played week 3: still "back from missing a game".
+        assert Knowledge(out_then_played, inactives, estimate=estimate).plays("w1", 3) == (
+            ACTIVE_BACK
+        )
+    results = Knowledge(make_stats(missing={3: {"w1"}}), estimate=Estimate.SIMPLE)
+    assert results.plays("w1", 3) == PLAYED_LAST  # his week-3 absence isn't known yet
+    results = Knowledge(out_then_played, estimate=Estimate.SIMPLE)
+    assert results.plays("w1", 3) == MISSED_LAST  # his week-3 game isn't known yet
+
+
+def test_no_points_estimate_reads_the_week_it_is_for() -> None:
+    """Week W's own result moves nothing about week W's estimate (both estimates), and
+    week 4's result does move the estimate for week 5 (the season's last week counts)."""
+    base = make_stats()
+    for estimate in (Estimate.SIMPLE, Estimate.FORM):
+        before = Knowledge(base, estimate=estimate)
+        for week in (2, 3, 4):
+            other = Knowledge(_changed(base, week, "r5", 99.0), estimate=estimate)
+            assert other.per_game("r5", week) == before.per_game("r5", week)
+            assert other.expected("r5", week) == before.expected("r5", week)
+            assert other.per_game("r5", week + 1) != before.per_game("r5", week + 1)
+    # Missing the last week lowers next week's chance to play, and not week 4's own.
+    left = Knowledge(_changed(base, 4, "r5", None), estimate=Estimate.SIMPLE)
+    assert left.plays("r5", 4) == PLAYED_LAST
+    assert left.plays("r5", WEEKS + 1) == 0.0  # past the season: no game
+
+
+def test_a_snap_share_in_the_deciding_week_does_not_move_the_trend() -> None:
+    stats = _with_snaps({"r5": [0.2, 0.2, 0.2, 0.95]})
+    plain, usage = Knowledge(stats), Knowledge(stats, usage=1.0)
+    assert usage.per_game("r5", 4) == plain.per_game("r5", 4)  # week 4's 0.95 is unseen
+    assert usage.per_game("r5", 5) > plain.per_game("r5", 5)  # seen a week later
+    # His last game's share counts but not twice: earlier is weeks before it only.
+    stats = _with_snaps({"r5": [0.2, 0.2, 0.8, 0.2]})
+    gain = rb_snap_gain(0.0)
+    lift = Knowledge(stats, usage=1.0).per_game("r5", 4) - Knowledge(stats).per_game("r5", 4)
+    assert lift == pytest.approx(gain * (0.8 - 0.2))
+
+
+def test_outlook_bounds_and_the_deciding_week() -> None:
+    stats = make_stats(missing={2: {"w1"}})
+    knowledge = _simple(stats, News.RESULTS)
+    # The deciding week itself is the plain estimate, not a later-week chance.
+    assert knowledge.outlook("w1", 3, 3) == knowledge.expected("w1", 3)
+    assert knowledge.expected("w1", 3) == pytest.approx(MISSED_LAST * knowledge.per_game("w1", 3))
+    assert knowledge.outlook("w1", 2, 3) == knowledge.expected("w1", 3)  # earlier: same
+    # A later week: he comes back step by step, capped at the usual chance.
+    later = min(PLAYED_LAST, MISSED_LAST + RECOVERY_PER_WEEK)
+    assert knowledge.outlook("w1", 4, 3) == pytest.approx(
+        later * knowledge.per_game("w1", 3, later=True)
+    )
+    # With the snap trend on, the deciding week keeps the full next-game gain (not the
+    # halved gain of later games).
+    snaps = _with_snaps({"r5": [0.2, 0.2, 0.6]})
+    trending = _simple(snaps, News.RESULTS, usage=1.0)
+    assert trending.outlook("r5", 4, 4) == trending.expected("r5", 4)
+    assert trending.outlook("r5", 4, 4) > trending.outlook("r5", 5, 4)
+    # Bounds: the season's last week counts, week 0 and the week after the season don't.
+    assert knowledge._chance_later("r1", WEEKS, 2) > 0.0
+    assert knowledge._chance_later("r1", WEEKS + 1, 2) == 0.0
+    assert knowledge._chance_later("r1", 0, 2) == 0.0
+    assert knowledge.outlook("r1", WEEKS + 1, 2) == 0.0
+    assert knowledge.outlook("r1", WEEKS, 2) > 0.0
+    # Nothing from the deciding week on is read: week 3's result leaves week 4's outlook.
+    for estimate in (Estimate.SIMPLE, Estimate.FORM):
+        for news in (News.RESULTS, News.INACTIVES):
+            a = Knowledge(stats, news, estimate=estimate)
+            b = Knowledge(_changed(stats, 3, "r5", None), news, estimate=estimate)
+            assert a.outlook("r5", 4, 3) == b.outlook("r5", 4, 3)
 
 
 def test_no_game_no_points() -> None:
