@@ -38,6 +38,7 @@ from ontheclock.api import (
     playoff_odds,
     powerrank,
     practice,
+    rewind,
     rivalries,
     sheet,
     sleeper,
@@ -70,6 +71,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
@@ -272,6 +274,7 @@ def create_app(
         dynasty.router,
         waivers.router,
         transactions.router,
+        rewind.router,
         rivalries.router,
         keepers.router,
         playoff_odds.router,
@@ -506,6 +509,8 @@ def _add_account_data(app: FastAPI) -> None:
         forget=drafts_forget,
     )
 
+    _add_rewind_holder(app, holders)
+
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
         return getattr(app.state, "imports", None)
@@ -537,6 +542,28 @@ def _add_account_data(app: FastAPI) -> None:
         forget=imports_forget,
     )
     app.state.account_data = holders
+
+
+def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Draft rewinds asked for (:mod:`ontheclock.rewind`), kept in memory."""
+
+    def rewinds() -> RewindService | None:
+        return getattr(app.state, "rewind", None)
+
+    def rewind_count(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.count(caller_key(account_id))
+
+    def rewind_forget(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.forget(caller_key(account_id))
+
+    holders.register(
+        "draft-rewinds",
+        "Past drafts you rewound against the advice (server memory only)",
+        count=rewind_count,
+        forget=rewind_forget,
+    )
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:
@@ -736,6 +763,10 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         app.include_router(admin.router)
     if _uploads_on(settings):
         app.include_router(admin_models.router)
+    if settings.rewind_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(rewind.admin_router)
     if settings.captures_dir is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -975,6 +1006,7 @@ def _advice_parts(
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    """The advice, the draft reports and the draft rewinds' worker process."""
     task: asyncio.Task[None] | None = getattr(app.state, "adp_snapshots", None)
     if task is not None:
         task.cancel()
@@ -984,6 +1016,7 @@ async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportServ
     await sheet.get_sheet_sessions_of(app).close()
     await reports.close()
     await advice.close()
+    rewind.close_service(app)
 
 
 def _channel_limits(settings: Settings) -> ChannelLimits:

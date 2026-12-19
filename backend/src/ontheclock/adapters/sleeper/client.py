@@ -289,6 +289,27 @@ class SleeperClient:
             off_loop=True,
         )
 
+    async def get_raw_week_stats(
+        self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
+    ) -> Any:
+        """Every player's real stats for one regular-season week, unparsed: the row
+        shape of :meth:`get_raw_season_stats`, with ``week`` set (the draft rewind and
+        the backtests score teams week by week on these)."""
+        if not _SEASON.fullmatch(season):
+            raise ValueError(f"not a season: {season!r}")
+        if not 1 <= week <= 18:
+            raise ValueError(f"not a regular-season week: {week!r}")
+        unknown = [position for position in positions if position not in SEASON_POSITIONS]
+        if unknown or not positions:
+            raise ValueError(f"positions must be among {', '.join(SEASON_POSITIONS)}")
+        asked = "&".join(f"position[]={position}" for position in positions)
+        return await self._get_json(
+            f"/stats/nfl/{season}/{week}?season_type=regular&{asked}",
+            base_url=self._projections_url,
+            max_bytes=MAX_PROJECTION_BYTES,
+            off_loop=True,
+        )
+
     async def get_raw_week_projections(
         self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
     ) -> Any:

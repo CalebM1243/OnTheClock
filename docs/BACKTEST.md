@@ -5,7 +5,8 @@ by taking the best player available by ADP?** The backtest answers it on real dr
 past seasons, scored on what the players really did.
 
 Code: `backend/src/ontheclock/backtest/`. Command: `ontheclock backtest run` (and
-`ontheclock backtest adp-check`, below).
+`ontheclock backtest adp-check`, below). The draft rewind page replays one person's own
+draft the same way, for one seat (docs/REWIND.md).
 
 ## How it works
 
