@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from ontheclock.backtest.replay import player_key
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
@@ -36,6 +36,7 @@ from ontheclock.recommend.auction import (
     advise_auction_team,
     money_shares,
     price_decay,
+    price_range,
     room_heat,
     spare,
     spend_down_rate,
@@ -702,8 +703,36 @@ def test_advise_draft_answers_an_auction_with_its_sheet_and_no_pick() -> None:
     sent = result.model_dump(mode="json")
     assert set(sent["auction"]) >= {"budgetLeft", "maxBid", "options", "nominate", "pricesMissing"}
     assert set(sent["auction"]["options"][0]) == {
-        "playerId", "name", "position", "nflTeam", "points", "gain", "worth", "price", "bidUpTo"
+        "playerId", "name", "position", "nflTeam", "points", "gain", "worth", "price", "bidUpTo",
+            "priceLow", "priceHigh"
     }  # fmt: skip
     # Without an ADP list there is nothing to price the players by.
     with pytest.raises(AdviceUnavailableError, match="no ADP list"):
         advise_draft(engine, "m1", BASELINES)
+
+
+def test_a_price_has_a_range_the_room_pays_within_80_percent_of_the_time() -> None:
+    # One-QB, $200 each: $15 falls in the $10 to $20 band (0.60 to 1.59 of the price).
+    assert price_range(15, 200, False, 150) == {"price_low": 9, "price_high": 24}
+    # Superflex: the same price spreads wider on the cheap side's top.
+    assert price_range(15, 200, True, 150) == {"price_low": 10, "price_high": 24}
+    # The band is of a $200 budget: $7 of $100 is $14.
+    assert price_range(7, 100, False, 70) == {"price_low": 4, "price_high": 11}
+    # A cheap player has no range; a $1 floor and the most any team can bid cap it.
+    assert price_range(2, 200, False, 150) == {}
+    assert price_range(4, 200, False, 5) == {"price_low": 1, "price_high": 5}
+    assert price_range(15, 0, False, 150) == {}
+
+
+def test_options_carry_their_range_in_sleeper_rooms_only() -> None:
+    engine = sold(auction(), ("q1", "m1", 20))
+    advice, *_ = advise_auction(engine, "m1", BASELINES, adp=ADP)
+    ranged = [o for o in advice.options if o.price_low is not None]
+    assert ranged
+    for option in ranged:
+        assert option.price_high is not None
+        assert 1 <= option.price_low <= option.price <= option.price_high <= advice.others_max_bid
+    assert all(o.price_low is None for o in advice.options if o.price * 2 < 3)
+    espn = sold(auction(platform=Platform.ESPN), ("q1", "m1", 20))
+    advice, *_ = advise_auction(espn, "m1", BASELINES, adp=ADP)
+    assert all(o.price_low is None and o.price_high is None for o in advice.options)

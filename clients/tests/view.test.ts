@@ -785,6 +785,16 @@ describe("buildView: an auction", () => {
     expect(view.advice.notes.join(" ")).not.toMatch(/today's value/);
   });
 
+  it("turns a price range into text, and none into null", () => {
+    const options = [
+      { ...auctionOption("a1", 60, 48), priceLow: 31, priceHigh: 77 },
+      auctionOption("a2", 30, 35),
+      { ...auctionOption("a3", 5, 1), priceLow: 1, priceHigh: 1 },
+    ];
+    const sheet = buildView(auctionState({ options }), 7, NOW).advice.auction!;
+    expect(sheet.rows.map((row) => row.priceRange)).toEqual(["$31–77", null, null]);
+  });
+
   it("with nothing to drain, puts up the players worth most to the team", () => {
     const options = [
       auctionOption("a1", 60, 48),

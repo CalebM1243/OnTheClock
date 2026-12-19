@@ -146,6 +146,8 @@ export interface AuctionRow {
   readonly price: number;
   /** The most to bid: his worth, no more than the team can bid. */
   readonly bidUpTo: number;
+  /** What the room pays him 80% of the time ("$9–24"), when the server gave a range. */
+  readonly priceRange: string | null;
   /** He is worth more to the team than he is likely to go for. */
   readonly bargain: boolean;
   /** In a dynasty auction: his age and next seasons (see `OptionRow.dynastyLine`). */
@@ -936,9 +938,19 @@ function auctionRow(
     worth: option.worth,
     price: option.price,
     bidUpTo: option.bidUpTo,
+    priceRange: priceRangeText(option),
     bargain: option.worth > option.price,
     dynastyLine: dynastyLineFor(dynasty, option.playerId),
   };
+}
+
+/** "$9–24" for a likely price with a range, else null (a cheap player, another
+ * platform, or a server from before the range). */
+function priceRangeText(option: AuctionOption): string | null {
+  const { priceLow, priceHigh } = option;
+  if (typeof priceLow !== "number" || typeof priceHigh !== "number") return null;
+  if (priceHigh <= priceLow) return null;
+  return `$${priceLow}–${priceHigh}`;
 }
 
 /** Everyone already drafted, under both names the server uses for a player: our key
