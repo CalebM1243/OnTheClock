@@ -47,6 +47,11 @@ from tests.prediction_helpers import (
     small_world,
 )
 
+# Every test here runs whole (small) pipeline fits or history checks: 8 to 19 s each
+# with coverage on 4 busy workers (12-16), and CI machines run up to 1.5 times slower,
+# which put several past the default 30 s limit (issue 287). Still a hang guard.
+pytestmark = pytest.mark.timeout(120)
+
 FAST = FAST_PIPELINE
 
 

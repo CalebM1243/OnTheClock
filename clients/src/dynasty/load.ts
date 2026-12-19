@@ -4,7 +4,7 @@
  * (`POST /api/v1/dynasty/trade-check`). No browser globals here: the page passes its
  * own `fetch`. Neither ever throws, and each gives up after a timeout.
  */
-import type { TradeFormat, TradeOut, TradeValues } from "../core/api.gen";
+import type { TradeFormat, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
@@ -23,8 +23,8 @@ type Failure =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
-export type LoadedValues = { readonly kind: "ok"; readonly values: TradeValues } | Failure;
-export type Checked = { readonly kind: "ok"; readonly trade: TradeOut } | Failure;
+export type LoadedValues = { readonly kind: "ok"; readonly values: DynastyTradeValues } | Failure;
+export type Checked = { readonly kind: "ok"; readonly trade: DynastyTradeOut } | Failure;
 
 export const VALUES_PATH = "/api/v1/dynasty/trade-values";
 export const CHECK_PATH = "/api/v1/dynasty/trade-check";
@@ -165,7 +165,7 @@ export function checkTrade(
   );
 }
 
-export function looksLikeValues(body: unknown): body is TradeValues {
+export function looksLikeValues(body: unknown): body is DynastyTradeValues {
   if (typeof body !== "object" || body === null) return false;
   const value = body as Record<string, unknown>;
   return (
@@ -176,7 +176,7 @@ export function looksLikeValues(body: unknown): body is TradeValues {
   );
 }
 
-export function looksLikeTrade(body: unknown): body is TradeOut {
+export function looksLikeTrade(body: unknown): body is DynastyTradeOut {
   if (typeof body !== "object" || body === null) return false;
   const value = body as Record<string, unknown>;
   return (

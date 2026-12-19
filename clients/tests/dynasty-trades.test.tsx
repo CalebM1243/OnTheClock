@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { TradeOut, TradeValues } from "../src/core/api.gen";
+import type { DynastyTradeOut, DynastyTradeValues } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { DynastyApp } from "../src/dynasty/DynastyApp";
 import {
@@ -23,7 +23,7 @@ afterEach(cleanup);
 const TOKEN = "dynasty-token-0123456789";
 const POSITIONS = ["QB", "RB", "WR", "TE"];
 
-function values(format: "1qb" | "sf" = "1qb"): TradeValues {
+function values(format: "1qb" | "sf" = "1qb"): DynastyTradeValues {
   const names = ["Bijan Robinson", "Ja'Marr Chase", "Josh Allen", "Brock Bowers", "Puka Nacua"];
   const players = Array.from({ length: 60 }, (_, i) => ({
     playerId: `p${i}`,
@@ -53,7 +53,7 @@ function values(format: "1qb" | "sf" = "1qb"): TradeValues {
   };
 }
 
-const TRADE: TradeOut = {
+const TRADE: DynastyTradeOut = {
   format: "1qb",
   sides: [
     { items: [{ label: "Bijan Robinson", value: 294, playerId: "p0" }], total: 294 },
@@ -77,7 +77,7 @@ interface Call {
 }
 
 /** A server that wants `TOKEN`, or no key at all when `open`. */
-function server(open = false, trade: TradeOut = TRADE) {
+function server(open = false, trade: DynastyTradeOut = TRADE) {
   const calls: Call[] = [];
   const fetch: DynastyFetch = (url, init) => {
     const auth = init.headers.Authorization;

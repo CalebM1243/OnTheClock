@@ -5,7 +5,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { DynastyValuedPlayer, TradeValues } from "../core/api.gen";
+import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
 
 export const SHOWN = 150;
 const POSITIONS = ["All", "QB", "RB", "WR", "TE"] as const;
@@ -24,7 +24,7 @@ export function filterPlayers(
     .slice(0, limit);
 }
 
-export function ValueTables(props: { readonly values: TradeValues }): JSX.Element {
+export function ValueTables(props: { readonly values: DynastyTradeValues }): JSX.Element {
   return (
     <div class="ots-two">
       <PlayerTable players={props.values.players} />
@@ -92,7 +92,7 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
   );
 }
 
-function PickTable(props: { readonly values: TradeValues }): JSX.Element {
+function PickTable(props: { readonly values: DynastyTradeValues }): JSX.Element {
   const { picks } = props.values;
   const value = (round: number, slot: number | null): string =>
     (picks.find((p) => p.round === round && p.slot === slot)?.value ?? 0).toFixed(0);

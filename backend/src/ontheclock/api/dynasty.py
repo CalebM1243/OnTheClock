@@ -65,13 +65,13 @@ class RookiePickValue(DomainModel):
     value: float
 
 
-class TradeMargin(DomainModel):
+class DynastyTradeMargin(DomainModel):
     lead: float
     trades: int
     right: float
 
 
-class TradeValues(DomainModel):
+class DynastyTradeValues(DomainModel):
     format: TradeFormat
     season: str
     """The season whose projections payload carried the list."""
@@ -80,45 +80,45 @@ class TradeValues(DomainModel):
     fitted_on: str
     players: list[DynastyValuedPlayer]
     picks: list[RookiePickValue]
-    margins: list[TradeMargin]
+    margins: list[DynastyTradeMargin]
     """How often the favored side of a made-up trade really scored more, by its lead,
     on seasons the curves never saw."""
     even_lead: float
 
 
-class TradePickIn(DomainModel):
+class DynastyTradePickIn(DomainModel):
     season: int = Field(ge=2000, le=2100)
     round: int = Field(ge=1, le=ROUNDS)
     slot: int | None = Field(default=None, ge=1, le=32)
 
 
-class TradeSideIn(DomainModel):
+class DynastyTradeSideIn(DomainModel):
     players: list[Annotated[str, Field(min_length=1, max_length=40)]] = Field(
         default_factory=list, max_length=MAX_SIDE_ITEMS
     )
-    picks: list[TradePickIn] = Field(default_factory=list, max_length=MAX_SIDE_ITEMS)
+    picks: list[DynastyTradePickIn] = Field(default_factory=list, max_length=MAX_SIDE_ITEMS)
 
 
-class TradeIn(DomainModel):
+class DynastyTradeIn(DomainModel):
     format: TradeFormat = TradeFormat.ONE_QB
     teams: int = Field(default=TEAMS, ge=2, le=32)
-    sides: list[TradeSideIn] = Field(min_length=2, max_length=2)
+    sides: list[DynastyTradeSideIn] = Field(min_length=2, max_length=2)
 
 
-class TradeItemOut(DomainModel):
+class DynastyTradeItemOut(DomainModel):
     label: str
     value: float
     player_id: str | None
 
 
-class TradeSideOut(DomainModel):
-    items: list[TradeItemOut]
+class DynastyTradeSideOut(DomainModel):
+    items: list[DynastyTradeItemOut]
     total: float
 
 
-class TradeOut(DomainModel):
+class DynastyTradeOut(DomainModel):
     format: TradeFormat
-    sides: list[TradeSideOut]
+    sides: list[DynastyTradeSideOut]
     favored: int | None
     """0 or 1, the side that gets more; ``None``: about even."""
     lead: float
@@ -144,10 +144,10 @@ async def _chart(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     raise HTTPException(503, NOT_READY)
 
 
-@router.get("/trade-values", response_model=TradeValues)
+@router.get("/trade-values", response_model=DynastyTradeValues)
 async def trade_values(
     request: Request, format: Annotated[TradeFormat, Query()] = TradeFormat.ONE_QB
-) -> TradeValues:
+) -> DynastyTradeValues:
     chart, season = await _chart(request, format)
     file = load_chart_file()
     picks = [
@@ -155,7 +155,7 @@ async def trade_values(
         for r in range(1, ROUNDS + 1)
         for s in (None, *range(1, TEAMS + 1))
     ]
-    return TradeValues(
+    return DynastyTradeValues(
         format=format,
         season=season,
         horizon=file.horizon,
@@ -173,13 +173,13 @@ async def trade_values(
             for p in chart.players
         ],
         picks=picks,
-        margins=[TradeMargin(**m.model_dump()) for m in chart.curves.margins],
+        margins=[DynastyTradeMargin(**m.model_dump()) for m in chart.curves.margins],
         even_lead=EVEN_LEAD,
     )
 
 
-@router.post("/trade-check", response_model=TradeOut)
-async def trade_check(request: Request, trade: TradeIn) -> TradeOut:
+@router.post("/trade-check", response_model=DynastyTradeOut)
+async def trade_check(request: Request, trade: DynastyTradeIn) -> DynastyTradeOut:
     for side in trade.sides:
         if len(side.players) + len(side.picks) > MAX_SIDE_ITEMS:
             raise HTTPException(422, f"at most {MAX_SIDE_ITEMS} players and picks a side")
@@ -195,12 +195,12 @@ async def trade_check(request: Request, trade: TradeIn) -> TradeOut:
         ],
         teams=trade.teams,
     )
-    return TradeOut(
+    return DynastyTradeOut(
         format=trade.format,
         sides=[
-            TradeSideOut(
+            DynastyTradeSideOut(
                 items=[
-                    TradeItemOut(label=i.label, value=i.value, player_id=i.player_id)
+                    DynastyTradeItemOut(label=i.label, value=i.value, player_id=i.player_id)
                     for i in side.items
                 ],
                 total=side.total,

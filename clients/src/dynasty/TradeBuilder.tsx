@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
-import type { DynastyValuedPlayer, TradeOut, TradeValues } from "../core/api.gen";
+import type { DynastyValuedPlayer, DynastyTradeOut, DynastyTradeValues } from "../core/api.gen";
 import {
   type Checked,
   checkTrade,
@@ -27,7 +27,7 @@ interface Side {
 const EMPTY: Side = { players: [], picks: [] };
 
 export interface TradeBuilderProps {
-  readonly values: TradeValues;
+  readonly values: DynastyTradeValues;
   readonly serverUrl: string;
   readonly token: string;
   readonly fetch: DynastyFetch;
@@ -82,7 +82,7 @@ function choice(side: Side): SideChoice {
 function SideEditor(props: {
   readonly name: string;
   readonly side: Side;
-  readonly values: TradeValues;
+  readonly values: DynastyTradeValues;
   readonly thisYear: number;
   readonly onChange: (side: Side) => void;
 }): JSX.Element {
@@ -267,7 +267,7 @@ export function pickLabel(pick: PickChoice): string {
     : `${pick.season} pick ${pick.round}.${String(pick.slot).padStart(2, "0")}`;
 }
 
-export function pickValue(values: TradeValues, pick: PickChoice): number {
+export function pickValue(values: DynastyTradeValues, pick: PickChoice): number {
   const row = values.picks.find((p) => p.round === pick.round && p.slot === pick.slot);
   return row?.value ?? 0;
 }
@@ -288,7 +288,7 @@ function Verdict(props: { readonly checked: Checked }): JSX.Element {
   );
 }
 
-export function headline(trade: TradeOut): string {
+export function headline(trade: DynastyTradeOut): string {
   const [give, get] = trade.sides.map((s) => s.total.toFixed(0));
   const totals = `You give ${give}, you get ${get}.`;
   if (trade.favored === null) return `About even. ${totals}`;
@@ -298,7 +298,7 @@ export function headline(trade: TradeOut): string {
     : `You give more, by ${pct}%. ${totals}`;
 }
 
-export function detail(trade: TradeOut): string {
+export function detail(trade: DynastyTradeOut): string {
   const parts: string[] = [];
   if (trade.favored === null)
     parts.push(

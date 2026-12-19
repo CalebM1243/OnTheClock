@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TradeFormat } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { ValueTables } from "./ValueTables";
@@ -56,7 +57,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>dynasty trade values</span>
         </h1>
-        <a href="../">Open the draft panel</a>
+        <SiteNav current="dynasty" />
       </header>
       <div class="otdy-formats" role="group" aria-label="League format">
         {FORMATS.map((f) => (

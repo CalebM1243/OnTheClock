@@ -93,12 +93,13 @@ really filed), which favours the seat. Which week's games a run comes before is 
 
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
-(which teams play). Its expected points for a player are the projection per game
-blended with his games so far (the projection counts as 4 games), times his chance to
-play. Two news modes:
+(which teams play). Its expected points for a player are his points per game times
+his chance to play, both from the fitted in-season estimate (`form`, see "In-season
+projections" below; `--estimate simple` replays the first one: the projection worth 4
+games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
 
-* `results` (default): the chance to play comes only from games (0.92 if he played
-  his team's last game, 0.25 if he missed it, 0 on a bye).
+* `results` (default): the chance to play comes only from games (the run of team
+  games he missed, the share he played, how far ahead; 0 on a bye).
 * `inactives`: the strategy knows who plays this week, as if all injury and role news
   were read at once. Real news is noisier, so `inactives - results` is an upper bound
   on what reacting fast to news is worth.
@@ -197,6 +198,80 @@ and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
 
+## In-season projections
+
+Trades, start/sit and waivers all rank players by the same in-season estimate
+(`waivers/knowledge.py` `Knowledge`, `waivers/form.py`): points per game when he plays,
+times his chance to play. The trade analyzer showed it is the bottleneck: with real
+points its lineup math picks the trade winner 95.5% of the time, with estimates 55%.
+Most of that gap is the week-to-week noise no estimate can see; the part an estimate
+can fix is measured here.
+
+```powershell
+ontheclock backtest projections --season 2025 --weekly-stats weekly-stats `
+    --projections 4-com-projections-2025-season.body.json [--ppr 1] [--last-week 17] `
+    [--ahead 6] [--estimates simple,form] [--out report.json]
+```
+
+For each deciding week from 2 on and each position's top players then (36 QB, 90 RB,
+110 WR, 40 TE by preseason projection or points so far), each estimate predicts the
+next `--ahead` weeks his team plays from games before the deciding week only (`results`
+news). Errors: `per_game` (squared, games he played), `chance` (Brier), `expected`
+(chance x points; a missed game scores 0), `rest` (his average over the coming weeks:
+the trade view). Differences against the first estimate carry 95% intervals from
+resampling players.
+
+**The `form` estimate (default since 16 December 2026).**
+
+* *Chance to play*: a logistic fit on 2020-2024 weekly stats (all clean for this:
+  results, not projections) by team games missed in a row (0, 1, 2, 3+), weeks ahead,
+  and the share of team games played. The first estimate was far off both ways: a
+  player who played last week plays the next 82-88% of the time (not 92%), one who
+  missed one game plays 66% (not 25%), and four or more in a row 19-31%.
+* *Points per game*: each game counts as a mix of his real points and his
+  opportunity points (targets, air yards, carries, red-zone looks and passes, priced by
+  a least-squares fit on 2021-2024: standard points plus expected catches times the
+  league's reception points; leagues with their own table are scaled per position by
+  what their table pays on the preseason projections). Recent games count more, and the
+  preseason projection per game is scaled up (projections spread a season over more
+  games than are played). Weights per position (`FORM_WEIGHTS`): QB 2 games for the
+  projection / 0.8 per week of age / 25% real points / x1.1; RB 1.5 / 0.8 / 25% / x1.2;
+  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate.
+* *Tried and dropped*: the opponent's points allowed to the position so far (every
+  weight tried raised the error in both seasons: early-season defence numbers are
+  noise).
+
+**Results (PPR; only 2025 and 2026 have clean preseason projections).**
+
+| season | metric | simple | form | form - simple [95%] |
+|---|---|---|---|---|
+| 2025 (wk 2-17) | chance (Brier) | 0.185 | 0.163 | -0.022 [-0.027, -0.018] |
+| | per game | 48.46 | 47.11 | -1.35 [-2.05, -0.67] |
+| | expected | 55.22 | 52.78 | -2.44 [-3.23, -1.69] |
+| | rest of season | 19.20 | 17.69 | -1.51 [-2.22, -0.80] |
+| 2026 (wk 2-13) | chance (Brier) | 0.187 | 0.168 | -0.019 [-0.025, -0.014] |
+| | per game | 46.69 | 45.80 | -0.89 [-1.66, -0.24] |
+| | expected | 50.84 | 49.59 | -1.25 [-2.03, -0.43] |
+| | rest of season | 18.19 | 17.45 | -0.74 [-1.58, +0.04] |
+
+The chance fit and the opportunity prices never saw 2025 or 2026. The per-position
+weights were tuned on 2025 and 2026 together; fitted on one season only and scored on
+the other (fully out of sample), expected-points error still falls: 2026 -1.04 [-1.88,
+-0.12], 2025 -2.09 [-2.87, -1.30] (per game -0.44 [-1.23, +0.33] and -0.89 [-1.62,
+-0.21]).
+Standard and half-PPR scoring and a six-point passing touchdown table gain about the
+same.
+
+**Downstream (2025, test part, results news).** Waiver replay, 60 leagues / 679 seats:
+doing nothing (best lineup each week) +1.94 points a week [+1.71, +2.19] and playoffs
++3.1 pp [+1.2, +5.1]; the helper +1.70 [+1.23, +2.10] and playoffs +4.9 pp [+2.4,
++7.3] (helper - real managers: -15.2 -> -13.5). With weights fitted on 2026 only (no
+2025 tuning at all): nothing +1.62 [+1.41, +1.86], helper +1.45 [+1.04, +1.81]. Raw
+outputs and commands: `/mnt/project-files/waivers/projections-344/`. The helper's claim floor (10 points)
+was tuned on the old estimate and is worth re-tuning on the tune part. Trade replay (76
+test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
+58.2%; too few trades to call.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
@@ -243,6 +318,43 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+**News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
+page; Sleeper and ESPN alike). Free data only: the injury status in this week's
+projections (or ESPN's snapshot) and Sleeper's trending adds.
+
+* *Injury*: every active roster player whose status keeps him from a full week. Points
+  at stake = the best lineup the roster can field, summed over each regular-season week
+  left (undiscounted; the league's last regular week is Sleeper's `playoff_week_start`
+  less one, ESPN's `regularWeeks` when the extension sends it, else 14; in the playoffs
+  this week alone; the answer's `weeks` says how many), with him healthy minus as he is (his chance of
+  playing recovers week by week as in the helper's outlook, so an Out player costs the
+  next few weeks, not the season; IR is treated the same and understated). Action: Out
+  and he'd start healthy, with a helper move at his position: *replace* (that move,
+  the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
+  inactives about 90 minutes before kickoff).
+* *Rising*: a trending free player whose move clears the helper's claim floor. His
+  stake is what adding him (best drop) brings over the same weeks, so both kinds rank
+  on one scale.
+
+Up to eight, biggest stake first. "New" is decided in the browser: the page keeps
+the statuses it showed per league (player ids and statuses only, ten leagues at most,
+key `ontheclock.league.alerts.v1`) and marks alerts whose status changed since the
+visit before, plus roster players whose status cleared. The server keeps nothing per
+person. It can't see depth-chart or role changes (Sleeper's projections carry none):
+those show only as a rising add count.
+
+*What is measured.* The alert itself is not yet scored: no past injury statuses exist
+for a replay (the hourly captures keep them from December 2026 on, so the 2027 season
+can score it). What exists: the backtest's same-week vs week-old news (above: about 1.3
+points a week), and how often alerts would fire and get acted on late. On the 40
+crawled 2025 leagues, a regular starter (QB/RB/WR/TE, started the two weeks before)
+missed two or more straight weeks while rostered 770 times (about 19 per league
+season). By the week he first missed, his manager had added a player at his position
+56% of the time; 13% added only a week later, and those teams' weekly points over the
+next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adders and
+0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
+says). Descriptive, not causal: the groups differ in more than timing.
+
 ## ESPN leagues
 
 ESPN needs the person's own login for a private league, so the server never reads ESPN
@@ -261,8 +373,10 @@ what the server made of it.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
-  team, injury status, this period's and the season's projection. No account ids, no
-  team or manager names, no league name.
+  team, injury status, this period's and the season's projection; for the trade
+  analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
+  the league's regular-season length and playoff teams. No account ids, no manager
+  names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
   season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the

@@ -3,13 +3,14 @@ import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
+import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { DynastyApp } from "./DynastyApp";
 import { DYNASTY_CSS } from "./styles";
 
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + DYNASTY_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + DYNASTY_CSS;
   document.head.append(style);
   render(
     <DynastyApp

@@ -168,6 +168,67 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     expect(clients).toHaveLength(1);
   });
 
+  it("stops feeding once the channel has stopped for good, and feeds again when it starts again", async () => {
+    const { relay, timers, urls, clients } = fed();
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    const posted = () => urls.filter((u) => u.endsWith("/api/v1/sleeper/drafts/123/feed")).length;
+    const client = clients[0]!;
+    client.options.onStatus({ phase: "open" });
+    // The draft is over: the server said so and closed the channel.
+    client.options.onStatus({ phase: "stopped", reason: "finished", detail: "" });
+    const before = posted();
+    const sleeperReads = urls.length;
+    timers.advance(10 * 60_000);
+    await settle();
+    expect(posted()).toBe(before);
+    expect(urls).toHaveLength(sleeperReads);
+    expect(timers.waiting).toBe(0);
+    expect(page.got.at(-1)).toEqual({
+      kind: "status",
+      status: { phase: "stopped", reason: "finished", detail: "" },
+    });
+    // The person pressed Retry and the channel is back: so is the feed, at once.
+    relay.received(page, { kind: "retry" });
+    expect(client.retried).toBe(1);
+    client.options.onStatus({ phase: "connecting", attempt: 1 });
+    await settle();
+    expect(posted()).toBe(before + 1);
+    timers.advance(10_000);
+    await settle();
+    expect(posted()).toBe(before + 2);
+    // Only one feeder: a second "connecting" (a reconnect) makes no other.
+    client.options.onStatus({ phase: "connecting", attempt: 2 });
+    await settle();
+    timers.advance(10_000);
+    await settle();
+    expect(posted()).toBe(before + 3);
+    relay.disconnected(page);
+    timers.advance(60_000);
+    await settle();
+    expect(posted()).toBe(before + 3);
+    expect(timers.waiting).toBe(0);
+  });
+
+  it("makes no feeder for a channel's word that comes after its page went", async () => {
+    const { relay, timers, urls, clients } = fed();
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    const client = clients[0]!;
+    client.options.onStatus({ phase: "stopped", reason: "gaveUp", detail: "" });
+    relay.disconnected(page);
+    urls.length = 0;
+    client.options.onStatus({ phase: "connecting", attempt: 1 });
+    timers.advance(60_000);
+    await settle();
+    expect(urls).toEqual([]);
+    expect(timers.waiting).toBe(0);
+  });
+
   it("starts over, with no old feeder left, when the page asks for another draft", async () => {
     const { relay, timers, urls } = fed();
     const page = new Page();
@@ -289,6 +350,58 @@ describe("DraftRelay", () => {
     expect(relay.size).toBe(0);
     expect(sockets).toHaveLength(1);
     expect(timers.waiting).toBe(0);
+  });
+
+  it("does not tell the page the old channel stopped when the person picks another team", async () => {
+    const timers = new FakeTimers();
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: vi.fn(),
+      createClient: (options) =>
+        new ChannelClient({ ...options, timers, createSocket: (url) => new FakeSocket(url) }),
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    page.got.length = 0;
+    relay.received(page, { kind: "watch", draftId: "123", slot: 2 });
+    await settle();
+    // The old channel's "stopped" would show the panel as stopped until the new one
+    // says something; only the new channel speaks.
+    expect(page.got).toEqual([{ kind: "status", status: { phase: "connecting", attempt: 1 } }]);
+    relay.disconnected(page);
+  });
+
+  it("drops a failed settings read for a request the page has since replaced", async () => {
+    let calls = 0;
+    let failFirst: (error: Error) => void = () => undefined;
+    const clients: Client[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => {
+        calls += 1;
+        if (calls === 1)
+          return new Promise<ServerSettings>((_resolve, reject) => {
+            failFirst = reject;
+          });
+        return Promise.resolve({ serverUrl: "https://example.test", token: "t" });
+      },
+      openSettings: vi.fn(),
+      createClient: (options) => {
+        const client = new Client(options);
+        clients.push(client);
+        return client;
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    relay.received(page, { kind: "watch", draftId: "123", slot: 2 });
+    await settle();
+    clients[0]!.options.onStatus({ phase: "open" });
+    failFirst(new Error("storage"));
+    await settle();
+    expect(page.got).toEqual([{ kind: "status", status: { phase: "open" } }]);
   });
 
   it("says the extension is not set up instead of connecting nowhere", async () => {

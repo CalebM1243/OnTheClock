@@ -1,0 +1,181 @@
+name: deploy scripts
+
+# The deploy and PC scripts' own tests, split out of "backend" (12-16) so that a pull
+# request that changes none of what they test doesn't hold three runners (one of them
+# Windows, about four minutes) while every other pull request waits for one. On main
+# they run for every change that "backend" runs for, and the automatic deploy waits for
+# every check on the commit (deploy.yml), these included.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "clients/**"
+      - "deploy/**"
+      - ".railway/**"
+      - ".dockerignore"
+      - ".github/workflows/deploy-scripts.yml"
+      - ".github/workflows/deploy.yml"
+  pull_request:
+    paths:
+      # What these tests run: the scripts themselves and the Railway settings,
+      - "deploy/**"
+      - ".railway/**"
+      - ".github/workflows/deploy-scripts.yml"
+      - ".github/workflows/deploy.yml"
+      # and what the Windows job runner test installs and runs: the backend's
+      # dependencies, the jobs command, and the extension build it makes.
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/src/ontheclock/cli.py"
+      - "backend/src/ontheclock/jobs/**"
+      - "clients/package.json"
+      - "clients/package-lock.json"
+      - "clients/scripts/**"
+      - "clients/*.config.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-scripts-${{ github.ref }}
+  # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
+  # follows only a completed backend run and waits for every check on the commit, so a
+  # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
+  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  scripts:
+    name: deploy and PC scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: The automatic deploy deploys, checks and rolls back
+        timeout-minutes: 3
+        run: deploy/tests/ci-deploy.tests.sh
+      - name: The server alert opens, updates and closes one issue
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_server_alert.py
+      - name: The deploy picks the newest commit on main whose checks passed
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_deploy_target.py
+      - name: The health check starts its next run only after a real wait
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_health_chain.py
+      - name: The deploy script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/railway-deploy.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The deploy script deploys only with matching Railway settings
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/railway-deploy.tests.ps1
+      - name: The model promote task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/model-promote-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The model promote task keeps the token out of sight and stops on time
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/model-promote-task.tests.ps1
+      - name: The PC setup script runs every task setup in order and stops on failure
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/setup-pc.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+          ./deploy/tests/setup-pc.tests.ps1
+      - name: The snapshot task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/snapshot-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The snapshot task script shows before it changes anything
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/snapshot-task.tests.ps1
+      - name: Scheduled tasks start through the hidden launcher
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/hidden-launch.tests.ps1
+      - name: The job runner task script parses
+        shell: pwsh
+        run: |
+          foreach ($file in "deploy/job-runner-task.ps1", "deploy/tests/job-runner-task.windows.tests.ps1") {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $file), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors; exit 1 }
+          }
+      - name: The job runner task script shows before it changes anything
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/job-runner-task.tests.ps1
+
+  job-runner-windows:
+    # The PC job queue's scheduled task, for real, under Windows PowerShell 5.1 (what
+    # the task runs): runner copy, backend install, one queued job, a busy queue left
+    # alone, and the task registered and removed.
+    name: PC job runner task on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - name: Set up the runner, run a job, stand aside, register and remove the task
+        # github.sha is the commit this job checked out (on a PR, the merge with main),
+        # so the runner copy holds the code that would land, not an older PR head.
+        shell: powershell
+        timeout-minutes: 15
+        run: .\deploy\tests\job-runner-task.windows.tests.ps1 -Ref "${{ github.sha }}"
+      - name: The job runner task script's own checks, under Windows PowerShell
+        # The same checks as on Linux, plus those only Windows can make (a log another
+        # program holds for appending is noticed before Register needs it).
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\job-runner-task.tests.ps1
+      - name: The hidden launcher, for real
+        shell: powershell
+        timeout-minutes: 3
+        run: .\deploy\tests\hidden-launch.windows.tests.ps1
+
+  railway-config:
+    name: Railway settings (.railway/railway.ts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .railway
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .railway/package-lock.json
+      - name: Install the pinned SDK
+        run: npm ci --no-audit --no-fund
+      - name: Type-check against the SDK
+        timeout-minutes: 2
+        run: npm run typecheck
+      - name: Test
+        timeout-minutes: 2
+        run: npm test

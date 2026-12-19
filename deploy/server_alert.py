@@ -5,13 +5,19 @@ emails the repository's watchers and shows it in its phone app; nothing is paid 
     server_alert.py health URL       # .github/workflows/server-health.yml, every 15 min
     server_alert.py deploy failed RUN_URL   # .github/workflows/deploy.yml, on failure
     server_alert.py deploy ok RUN_URL       # .github/workflows/deploy.yml, after a deploy
+    server_alert.py espn-mock failed|ok|skipped RUN_URL [PROBLEMS_FILE]
+                                            # .github/workflows/espn-mock.yml, nightly
 
 ``health`` asks the server's public /healthz (three tries over two minutes: a deploy
 restarts it) and finds what is wrong: no answer, a status that isn't "ok", models that
 aren't there, or the server's own alerts (``ontheclock.monitor``: errors logged, slow
 advice). ``deploy`` reports a deploy that failed (or rolled back), or one that worked.
+``espn-mock`` reports the nightly live ESPN mock draft (clients/tests/espn-live): a
+failure opens the issue only when the last run that drafted failed too (ESPN's own page
+is flaky now and then), a pass closes it, and a skipped night changes nothing.
 
-Each kind of alert keeps ONE open issue (label ``server-alert`` or ``deploy-alert``):
+Each kind of alert keeps ONE open issue (label ``server-alert``, ``deploy-alert`` or
+``espn-mock-alert``):
 opened when trouble starts, commented on only when what is wrong changes (so an outage
 is a handful of emails, not one every 15 minutes), and closed with a comment once all
 is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
@@ -56,6 +62,17 @@ class Kind:
 
 SERVER = Kind("server-alert", "Server alert", "d73a4a", "The live server is in trouble")
 DEPLOY = Kind("deploy-alert", "Deploy alert", "e99695", "An automatic deploy failed")
+ESPN_MOCK = Kind(
+    "espn-mock-alert", "ESPN mock alert", "fbca04", "The nightly ESPN mock draft test failed"
+)
+
+# The steps espn-mock.yml runs to say how the live draft went. A later run reads them
+# back (the jobs API gives each step's conclusion) to tell a second failure in a row
+# from a first one. Keep these names and the workflow's in step.
+ESPN_WORKFLOW = "espn-mock.yml"
+MARK_FAILED = "Mark: the live mock draft failed"
+MARK_PASSED = "Mark: the live mock draft passed"
+MAX_PROBLEMS = 12
 
 
 # ----------------------------------------------------------------- what is wrong
@@ -217,6 +234,59 @@ def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: date
     return "updated"
 
 
+# ----------------------------------------------------------------- the ESPN mock
+
+
+def previous_live_result(github: GitHub, look_back: int = 7) -> str | None:
+    """How the last finished run of the nightly ESPN mock that drafted went: "failed",
+    "ok", or None when none of the last ``look_back`` runs drafted (skipped nights,
+    pull request checks and runs that broke before drafting are passed over)."""
+    found = github.call(
+        "GET", f"/actions/workflows/{ESPN_WORKFLOW}/runs?status=completed&per_page={look_back}"
+    )
+    for run in (found or {}).get("workflow_runs", [])[:look_back]:
+        if run.get("event") == "pull_request":
+            continue
+        jobs = github.call("GET", f"/actions/runs/{int(run['id'])}/jobs?per_page=20")
+        for job in (jobs or {}).get("jobs", []):
+            for step in job.get("steps") or []:
+                if step.get("conclusion") != "success":
+                    continue
+                if step.get("name") == MARK_FAILED:
+                    return "failed"
+                if step.get("name") == MARK_PASSED:
+                    return "ok"
+    return None
+
+
+def read_problems(path: str | None) -> list[str]:
+    """The live test's problem lines (one per line of its file), capped; at least one."""
+    lines: list[str] = []
+    if path:
+        try:
+            with open(path, encoding="utf-8") as file:
+                text = file.read(20_000)
+            lines = [line.strip()[:300] for line in text.splitlines() if line.strip()]
+        except OSError:
+            pass
+    if not lines:
+        return ["Failed: the live mock draft failed without saying why (see the run's log)."]
+    if len(lines) > MAX_PROBLEMS:
+        lines = [*lines[:MAX_PROBLEMS], f"And {len(lines) - MAX_PROBLEMS} more (see the run)."]
+    return lines
+
+
+def espn_mock(github: GitHub, result: str, run: str, problems: list[str], now: datetime) -> str:
+    """Make the ESPN mock issue say how tonight went. Returns what was done."""
+    if result == "skipped":
+        return "skipped: nothing changes"
+    if result == "ok":
+        return sync(github, ESPN_MOCK, [], f"Run: {run}", now)
+    if previous_live_result(github) != "failed" and not open_issues(github, ESPN_MOCK):
+        return "first failure: an issue opens if the next drafting run fails too"
+    return sync(github, ESPN_MOCK, problems, f"Failed two runs in a row. Run: {run}", now)
+
+
 # ----------------------------------------------------------------- the commands
 
 
@@ -243,6 +313,9 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
             else []
         )
         done = sync(github, DEPLOY, problems, f"Run: {run}", now)
+    elif 3 <= len(argv) <= 4 and argv[0] == "espn-mock" and argv[1] in ("failed", "ok", "skipped"):
+        problems = read_problems(argv[3] if len(argv) == 4 else None) if argv[1] == "failed" else []
+        done = espn_mock(github, argv[1], argv[2], problems, now)
     else:
         print(__doc__, file=sys.stderr)
         return 2

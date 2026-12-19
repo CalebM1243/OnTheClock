@@ -26,7 +26,8 @@ def _row(pid: str) -> dict[str, Any]:
 
 def _matchup(roster_id: int, players: list[str]) -> dict[str, Any]:
     by = sorted(players, key=lambda p: -POINTS[p])
-    return {"roster_id": roster_id, "matchup_id": 1, "points": 0.0, "starters": by[:2],
+    total = sum(POINTS[p] for p in by[:2])
+    return {"roster_id": roster_id, "matchup_id": 1, "points": total, "starters": by[:2],
             "players": players, "players_points": {p: POINTS[p] for p in players}}  # fmt: skip
 
 
@@ -45,7 +46,7 @@ def league(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
     r[f"/league/{LEAGUE}"] = {
         "league_id": LEAGUE, "season": "2026", "total_rosters": 2,
         "roster_positions": ["RB", "RB", "BN"], "scoring_settings": {},
-        "settings": {"type": 0},
+        "settings": {"type": 0, "playoff_week_start": 15, "playoff_teams": 1},
     }  # fmt: skip
     r[f"/league/{LEAGUE}/rosters"] = [
         {"roster_id": 1, "owner_id": "1", "players": after[0], "settings": {}},
@@ -81,6 +82,16 @@ def test_the_sleeper_three_for_one_is_graded_for_the_star(league: FakeSleeperAPI
         # Team 1: star 20 + other 8 against other 8 + bad1 6 = +14 a week for 2 weeks.
         # Team 2: bad1 6 + bad2 5 against star 20 alone = -9 a week.
         assert (sides[1]["gain"], sides[2]["gain"]) == (28.0, -18.0)
+        what = body["whatif"]
+        assert what["playoffTeams"] == 1
+        assert what["regularWeeks"] == 14
+        assert [(g["week"], g["homeScore"], g["awayScore"]) for g in what["games"]] == [
+            (1, 14.0, 20.0),
+            (2, 28.0, 11.0),
+            (3, 28.0, 11.0),
+        ]
+        cell = next(c for c in what["cells"] if (c["team"], c["week"]) == (1, 2))
+        assert cell["effects"] == [0.0, -14.0]
         calls = len(league.calls)
         assert api.get(ROUTE).status_code == 200
         assert len(league.calls) == calls  # kept for a few minutes
@@ -129,6 +140,76 @@ def test_the_espn_history_is_graded_and_kept(monkeypatch: pytest.MonkeyPatch) ->
         assert trade["winner"] == 1
         assert {s["team"]: s["gain"] for s in trade["sides"]} == {1: 18.0, 2: -17.0}
         assert api.get(url).json()["moves"][0]["winner"] == 1
+        # Each team's profile: the trade counts for both, and lineups were known.
+        profiles = {p["team"]: p for p in response.json()["profiles"]}
+        assert profiles[1]["trades"] == profiles[2]["trades"] == 1
+        assert profiles[1]["tradeNet"] == 18.0
+        assert profiles[2]["tradeNet"] == -17.0
+        assert profiles[1]["lineupEfficiency"] is not None
+        assert profiles[1]["dropRegret"] is None
+
+
+def test_the_espn_history_carries_the_what_if_schedule() -> None:
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 10.0, "awayScore": 20.0},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0},
+        ],
+        "regularWeeks": 14,
+        "playoffTeams": 1,
+    }
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.get(url).status_code == 404
+        card = api.post(url, json=history).json()
+        what = card["whatif"]
+        assert what["teams"] == [1, 2]
+        assert what["playoffTeams"] == 1
+        assert len(what["games"]) == 2
+        assert len(what["trades"]) == 1
+        # Week 2, team 1: real lineup 20 + 3 = 23, without the trade 3 + 2 = 5 (-18).
+        cell = next(c for c in what["cells"] if (c["team"], c["week"]) == (1, 2))
+        assert cell["effects"] == [0.0, -18.0]
+        assert api.get(url).json()["whatif"]["games"][0]["homeScore"] == 10.0
+        # An older extension sends no schedule: the card has no what-if.
+        assert api.post(url, json=_history()).json()["whatif"] is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"regularWeeks": 0},
+        {"playoffTeams": 99},
+        {"games": [{"week": 1, "home": 1, "away": 2, "homeScore": 1e9, "awayScore": 1}]},
+        {"games": [{"week": 99, "home": 1, "away": 2, "homeScore": 1, "awayScore": 1}]},
+    ],
+)
+def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=_history() | change)
+        assert response.status_code == 422
+
+
+def test_the_espn_history_carries_schedule_luck() -> None:
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 30, "awayScore": 20},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 10, "awayScore": 15},
+            {"week": 3, "home": 1, "away": 2, "homeScore": 99, "awayScore": 1},
+        ],
+        "regularWeeks": 2,
+    }
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).status_code == 200
+        luck = api.get(url).json()["luck"]
+        assert luck["weeks"] == [1, 2]  # the playoff week 3 is left out
+        assert {t["team"]: (t["wins"], t["expectedWins"], t["luck"]) for t in luck["teams"]} == {
+            1: (1, 1.0, 0.0),
+            2: (1, 1.0, 0.0),
+        }
+        assert luck["teams"][0]["byWeek"] == [0.0, 0.0]
+        assert api.post(url, json=_history()).json()["luck"] is None  # no schedule sent
 
 
 def test_espn_team_names_come_back_on_the_card() -> None:
@@ -222,3 +303,44 @@ def test_a_history_that_is_sent_too_slowly_is_cut_off(monkeypatch: pytest.Monkey
         assert api.post(url, json=_history()).status_code == 408
         monkeypatch.undo()
         assert api.post(url, json=_history()).status_code == 200  # the slot was given back
+
+
+def test_the_card_counts_points_left_on_the_bench() -> None:
+    history = _history()
+    # Week 1, team 2 holds only player 20 (starts him): no regret. Team 1 holds 1, 2, 3 and
+    # starts the best two (3, 2): none. Week 2, team 1 starts 20 and 3 (best); team 2 starts
+    # 1 and 2 (best). Force a bad lineup: team 1 starts 1 and 2 in week 1.
+    history["weeks"][0]["teams"][0]["starters"] = [1, 2]
+    history["games"] = [
+        {"week": 1, "home": 1, "away": 2, "homeScore": 3.0, "awayScore": 4.0},
+        {"week": 2, "home": 1, "away": 2, "homeScore": 23.0, "awayScore": 3.0},
+    ]
+    history["regularWeeks"] = 2
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=history)
+        assert response.status_code == 200, response.text
+        regret = response.json()["regret"]
+        assert regret["opponentsKnown"] is True
+        assert regret["weeks"] == 2
+        top = regret["teams"][0]
+        assert (top["team"], top["regret"], top["winsLost"]) == (1, 2.0, 0)
+        assert regret["blunders"][0]["benched"] == ["P3 3.0"]
+        assert api.get("/api/v1/espn/leagues/555/transactions").json()["regret"] == regret
+
+
+def test_a_history_from_a_newer_extension_is_graded_the_same() -> None:
+    """The extension and the server update apart. Fields this server doesn't know yet,
+    at the top and deep inside, are read past: the card is the one the known fields give
+    (they once got a 422 and left the trades card empty)."""
+    newer = _history() | {"schemaVersion": 3, "draftOrder": [1, 2]}
+    newer["weeks"][0]["teams"][0]["bench"] = [3]
+    newer["moves"][0]["proposedDate"] = 1765000000000
+    newer["moves"][0]["sides"][0]["faab"] = 12
+    newer["players"][0]["proTeamId"] = 7
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        known = api.post(url, json=_history())
+        response = api.post(url, json=newer)
+        assert response.status_code == 200, response.text
+        assert response.json()["moves"] == known.json()["moves"]
+        assert response.json()["profiles"] == known.json()["profiles"]
