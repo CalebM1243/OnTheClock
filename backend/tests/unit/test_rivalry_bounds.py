@@ -247,3 +247,9 @@ def test_forget_counts_and_drops_only_that_person() -> None:
     assert store.count("me") == 0
     assert store.get("you", "L") is not None
     assert store.get("nobody", "L") is None
+
+
+def test_fields_a_newer_extension_adds_are_ignored_not_refused() -> None:
+    body = _body(extra=1, seasons=[{"season": 2026, "extra": 2, "games": [_game(extra=3)]}])
+    assert espn_rivalries(_ok(body)).rivalries.games == 1
+    _bad(_body(teams="nope"))

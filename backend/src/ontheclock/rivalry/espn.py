@@ -13,7 +13,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import ExtensionModel
 from ontheclock.rivalry.compute import Game, rivalries
 from ontheclock.rivalry.service import LeagueRivalries
 from ontheclock.rivalry.sleeper import MAX_SEASONS
@@ -25,7 +25,7 @@ TeamId = Annotated[int, Field(ge=0, le=1000)]
 Score = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 
 
-class RivalryGame(DomainModel):
+class RivalryGame(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     home: TeamId
     away: TeamId
@@ -33,12 +33,12 @@ class RivalryGame(DomainModel):
     away_score: Score
 
 
-class RivalrySeason(DomainModel):
+class RivalrySeason(ExtensionModel):
     season: Annotated[int, Field(ge=2000, le=2100)]
     games: Annotated[list[RivalryGame], Field(max_length=MAX_GAMES)]
 
 
-class EspnRivalrySnapshot(DomainModel):
+class EspnRivalrySnapshot(ExtensionModel):
     teams: Annotated[list[TeamId], Field(min_length=1, max_length=MAX_TEAMS)]
     """This season's team numbers."""
     my_team: TeamId | None = None

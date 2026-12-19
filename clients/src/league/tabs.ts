@@ -6,7 +6,6 @@ import { oddsTab } from "./Odds";
 import { regretTab } from "./RegretTab";
 import { rivalriesTab } from "./RivalriesTab";
 import { powerTab } from "./PowerRankings";
-import { rivalriesTab } from "./RivalriesTab";
 import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
