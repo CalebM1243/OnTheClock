@@ -29,7 +29,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import ExtensionModel
 from ontheclock.scouting.report import Leaguemate, ScoutingReport
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
@@ -69,14 +69,14 @@ MAX_SCOUTING_BYTES = 2_000_000
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 
 
-class EspnScoutingTeam(DomainModel):
+class EspnScoutingTeam(ExtensionModel):
     id: int = Field(ge=0, le=10_000)
     name: str = Field(min_length=1, max_length=80)
     owner_key: OwnerKey = None
     """The owner key the extension made (a raw ESPN id is dropped)."""
 
 
-class EspnScoutingSnapshot(DomainModel):
+class EspnScoutingSnapshot(ExtensionModel):
     season: int = Field(ge=2000, le=2100)
     """The season of the league page (its draft counts once it is done)."""
     teams: list[EspnScoutingTeam] = Field(max_length=32)

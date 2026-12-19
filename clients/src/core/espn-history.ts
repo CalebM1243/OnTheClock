@@ -13,12 +13,15 @@
  * `?view=mRoster&scoringPeriodId=N` gives each team's roster and slot that period, with
  * the player's actual points in `stats` (season, period, source 0, split 1).
  */
-import { READS, type LeaguePage } from "./espn-waivers";
+import { READS, teamNames, type LeaguePage } from "./espn-waivers";
+
+export { teamNames };
 
 export const BENCH_SLOT = 20;
 export const IR_SLOT = 21;
 export const MAX_MOVES = 800;
 export const MAX_WEEKS = 22;
+const MAX_GAMES = 352; // 22 weeks of 16 games (the server's limit)
 
 export interface HistoryTeamWeek {
   readonly id: number;
@@ -31,6 +34,16 @@ export interface HistoryMove {
   readonly week: number;
   readonly sides: { team: number; gets: number[]; gives: number[] }[];
 }
+export interface HistoryPick {
+  readonly pick: number;
+  readonly round: number;
+  readonly team: number;
+  readonly player: number;
+  readonly amount?: number;
+  readonly keeper?: boolean;
+}
+export const MAX_DRAFT_PICKS = 600;
+
 export interface HistorySnapshot {
   readonly season: number;
   readonly lineupSlotCounts: Record<string, number>;
@@ -39,6 +52,20 @@ export interface HistorySnapshot {
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
   /** Team names as ESPN shows them (kept in the browser and the server's memory only). */
   readonly teams: { id: number; name: string }[];
+  /** The league's finished draft, for the draft-vs-reality card (absent: none). */
+  readonly draft?: HistoryPick[];
+  readonly draftAuction?: boolean;
+  /** Head-to-head games so far, for the what-if standings (absent: none read). */
+  readonly games?: HistoryGame[];
+  readonly regularWeeks?: number;
+  readonly playoffTeams?: number;
+}
+export interface HistoryGame {
+  readonly week: number;
+  readonly home: number;
+  readonly away: number;
+  readonly homeScore: number;
+  readonly awayScore: number;
 }
 
 type Json = Record<string, unknown>;
@@ -65,6 +92,191 @@ export function transactionsUrl(page: LeaguePage, period: number): string {
     `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
     `?view=mTransactions2&scoringPeriodId=${period}`
   );
+}
+
+/** Where the league's draft is read from (picks, with prices for an auction). */
+export function draftUrl(page: LeaguePage): string {
+  return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}?view=mDraftDetail`;
+}
+
+/** The finished draft's picks (team numbers and player ids only: no member ids), or
+ * none while the draft is not complete. An auction is told by the league's draft type
+ * (`settings.draftSettings.type` of the league read with `mSettings`) or by prices on
+ * the picks. Shapes checked on a real snake league's capture (PR 332). */
+export function draftOf(
+  payload: unknown,
+  league: unknown = {},
+): { picks: HistoryPick[]; auction: boolean } {
+  const detail = obj(obj(payload).draftDetail);
+  const picks: HistoryPick[] = [];
+  if (detail.drafted !== true) return { picks, auction: false };
+  for (const raw of list(detail.picks)) {
+    const pick = draftPick(obj(raw));
+    if (pick !== null) picks.push(pick);
+    if (picks.length >= MAX_DRAFT_PICKS) break;
+  }
+  const kind = obj(obj(obj(league).settings).draftSettings).type;
+  return { picks, auction: kind === "AUCTION" || picks.some((p) => p.amount !== undefined) };
+}
+
+function draftPick(p: Json): HistoryPick | null {
+  const pick = int(p.overallPickNumber);
+  const round = int(p.roundId);
+  const team = int(p.teamId);
+  const player = int(p.playerId);
+  if (pick === null || round === null || team === null || player === null) return null;
+  if (pick < 1 || round < 1 || player === 0 || player === -1) return null;
+  const bid = int(p.bidAmount);
+  return {
+    pick,
+    round,
+    team,
+    player,
+    ...(bid !== null && bid > 0 ? { amount: bid } : {}),
+    ...(p.keeper === true ? { keeper: true } : {}),
+  };
+}
+
+/** The whole season's schedule with each side's score so far (one request). */
+export function scheduleUrl(page: LeaguePage): string {
+  return `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` + "?view=mStandings";
+}
+
+/** The games in a schedule payload that have a score for both teams (a bye or an
+ * unplayed week is left out), at most `MAX_WEEKS` weeks. */
+export function parseGames(payload: unknown): HistoryGame[] {
+  const out: HistoryGame[] = [];
+  for (const raw of list(obj(payload).schedule)) {
+    const game = obj(raw);
+    const week = int(game.matchupPeriodId);
+    const home = obj(game.home);
+    const away = obj(game.away);
+    const homeId = int(home.teamId);
+    const awayId = int(away.teamId);
+    const homeScore = home.totalPoints;
+    const awayScore = away.totalPoints;
+    if (
+      week === null ||
+      week < 1 ||
+      week > MAX_WEEKS ||
+      homeId === null ||
+      awayId === null ||
+      typeof homeScore !== "number" ||
+      typeof awayScore !== "number" ||
+      !Number.isFinite(homeScore) ||
+      !Number.isFinite(awayScore) ||
+      (homeScore === 0 && awayScore === 0)
+    ) {
+      continue;
+    }
+    out.push({
+      week,
+      home: homeId,
+      away: awayId,
+      homeScore: Math.round(homeScore * 100) / 100,
+      awayScore: Math.round(awayScore * 100) / 100,
+    });
+  }
+  return out;
+}
+
+/** The league's Recent Activity feed (every trade with its exact players) as the ESPN
+ * page asks for it: the page's own filter, up to 500 topics, trades are message type 244. */
+export function activityUrl(page: LeaguePage): string {
+  return (
+    `${READS}/${page.season}/segments/0/leagues/${page.leagueId}` +
+    `/communication/?view=kona_league_communication`
+  );
+}
+export const ACTIVITY_FILTER = JSON.stringify({
+  topics: {
+    filterType: { value: ["ACTIVITY_TRANSACTIONS"] },
+    limit: 500,
+    limitPerMessageSet: { value: 500 },
+    offset: 0,
+    sortMessageDate: { sortPriority: 1, sortAsc: false },
+    sortFor: { sortPriority: 2, sortAsc: false },
+    filterIncludeMessageTypeIds: { value: [244] },
+  },
+});
+
+export interface ActivityTrade {
+  readonly at: number;
+  readonly items: { from: number; to: number; player: number }[];
+}
+
+/** Each completed trade in the activity feed: a topic of type 244 messages, one per
+ * player moved (`from` and `to` are team numbers, `targetId` the player). */
+export function parseActivity(payload: unknown): ActivityTrade[] {
+  const out: ActivityTrade[] = [];
+  for (const topicRaw of list(obj(payload).topics)) {
+    const topic = obj(topicRaw);
+    const at = int(topic.date);
+    if (at === null || topic.isDeleted === true) continue;
+    const items = list(topic.messages).flatMap((raw) => {
+      const m = obj(raw);
+      const from = int(m.from);
+      const to = int(m.to);
+      const player = int(m.targetId);
+      return m.messageTypeId === 244 && from !== null && to !== null && player !== null
+        ? [{ from, to, player }]
+        : [];
+    });
+    if (items.length > 0) out.push({ at, items });
+  }
+  return out;
+}
+
+/** A trade from the feed: two teams, each getting something, or null. */
+function activityMove(trade: ActivityTrade, week: number): HistoryMove | null {
+  const teams = [...new Set(trade.items.flatMap((i) => [i.from, i.to]))].sort((a, b) => a - b);
+  if (teams.length !== 2) return null;
+  const sides = teams.map((team) => ({
+    team,
+    gets: trade.items.filter((i) => i.to === team).map((i) => i.player),
+    gives: trade.items.filter((i) => i.from === team).map((i) => i.player),
+  }));
+  if (sides.some((side) => side.gets.length === 0 || side.gives.length === 0)) return null;
+  return { kind: "trade", week, sides };
+}
+
+/** Whether a trade has the same players as one from the feed. */
+function inFeed(move: HistoryMove, feed: readonly HistoryMove[]): boolean {
+  const key = (m: HistoryMove): string =>
+    m.sides
+      .flatMap((side) => side.gets)
+      .sort((a, b) => a - b)
+      .join(",");
+  return feed.some((f) => key(f) === key(move));
+}
+
+function feedTrades(
+  transactions: readonly Transaction[],
+  activity: readonly ActivityTrade[],
+): HistoryMove[] {
+  return activity.flatMap((trade) => {
+    const week = weekOfTrade(trade, transactions);
+    const move = week === null ? null : activityMove(trade, week);
+    return move === null ? [] : [move];
+  });
+}
+
+/** The week a feed trade happened in: that of the executed accept closest in time. */
+/** A trade's accept is processed within hours of its feed topic; a farther one is another
+ * trade's (a trade of the current week, not yet read, has none). */
+export const MAX_ACCEPT_GAP_MS = 24 * 3600 * 1000;
+
+function weekOfTrade(trade: ActivityTrade, transactions: readonly Transaction[]): number | null {
+  let best: { gap: number; week: number } | null = null;
+  for (const t of transactions) {
+    // A real league also lists accepts with no status for trades its feed shows as done.
+    const counts = t.status === "EXECUTED" || t.status === null;
+    if (t.type !== "TRADE_ACCEPT" || !counts || t.processed === null) continue;
+    const gap = Math.abs(t.processed - trade.at);
+    if (gap > MAX_ACCEPT_GAP_MS) continue;
+    if (best === null || gap < best.gap) best = { gap, week: t.period };
+  }
+  return best === null ? null : best.week;
 }
 
 type Known = Map<number, { id: number; fullName: string; defaultPositionId: number }>;
@@ -129,9 +341,11 @@ export function teamWeeks(
 interface Transaction {
   readonly id: string;
   readonly type: string;
-  readonly status: string;
+  /** null: ESPN gave no status (a real league lists some trade accepts this way). */
+  readonly status: string | null;
   readonly period: number;
   readonly team: number | null;
+  readonly processed: number | null;
   /** An accepted trade's proposal (which lists the exact players), when ESPN gives one. */
   readonly related: string | null;
   readonly items: { type: string; from: number; to: number; player: number }[];
@@ -154,9 +368,12 @@ export function parseTransactions(payload: unknown): Transaction[] {
     out.push({
       id: t.id,
       type: String(t.type),
-      status: String(t.status),
+      status: typeof t.status === "string" ? t.status : null,
       period: int(t.scoringPeriodId) ?? 0,
       team: int(t.teamId),
+      // Most accepts on a real league carry only `proposedDate` (the moment it was
+      // accepted, within a second of its feed topic); `processDate` is often missing.
+      processed: int(t.processDate) ?? int(t.proposedDate),
       related: typeof t.relatedTransactionId === "string" ? t.relatedTransactionId : null,
       items,
     });
@@ -200,7 +417,9 @@ function exactTrade(accept: Transaction, proposal: Transaction | undefined): His
 export function movesOf(
   transactions: readonly Transaction[],
   weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
+  activity: readonly ActivityTrade[] = [],
 ): HistoryMove[] {
+  const fromFeed = feedTrades(transactions, activity);
   const seen = new Set<string>();
   const moves: HistoryMove[] = [];
   const bought = new Map<number, Set<number>>();
@@ -216,19 +435,31 @@ export function movesOf(
   for (const t of transactions) {
     if (seen.has(t.id)) continue;
     seen.add(t.id);
-    const move = t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled) : pickupOf(t);
-    if (move === "inferred") tradePeriods.add(t.period);
+    const move =
+      t.type === "TRADE_ACCEPT" ? acceptedTrade(t, proposals, settled, fromFeed) : pickupOf(t);
+    if (move === "inferred" && fromFeed.length === 0) tradePeriods.add(t.period);
     if (move === null || move === "inferred" || move === "settled") continue;
     note(t.period, move);
     moves.push(move);
   }
+  moves.push(...fromFeed);
+  moves.push(...inferredTrades(weeks, tradePeriods, bought));
+  return moves.slice(0, MAX_MOVES);
+}
+
+function inferredTrades(
+  weeks: readonly { week: number; teams: HistoryTeamWeek[] }[],
+  tradePeriods: ReadonlySet<number>,
+  bought: ReadonlyMap<number, ReadonlySet<number>>,
+): HistoryMove[] {
+  const moves: HistoryMove[] = [];
   for (let i = 1; i < weeks.length; i++) {
     const now = weeks[i] as (typeof weeks)[number];
     const before = weeks[i - 1] as (typeof weeks)[number];
     if (!tradePeriods.has(now.week) && !tradePeriods.has(before.week)) continue;
     moves.push(...tradesBetween(before, now, bought.get(now.week) ?? new Set()));
   }
-  return moves.slice(0, MAX_MOVES);
+  return moves;
 }
 
 /** An accepted trade: its exact move, "settled" (already given by another team's accept
@@ -238,6 +469,7 @@ function acceptedTrade(
   accept: Transaction,
   proposals: ReadonlyMap<string, Transaction>,
   settled: Set<string>,
+  fromFeed: readonly HistoryMove[],
 ): HistoryMove | "settled" | "inferred" | null {
   if (accept.status !== "EXECUTED") return null;
   const id = accept.related;
@@ -245,7 +477,7 @@ function acceptedTrade(
   const exact = id === null ? null : exactTrade(accept, proposals.get(id));
   if (exact === null || id === null) return "inferred";
   settled.add(id);
-  return exact;
+  return inFeed(exact, fromFeed) ? "settled" : exact; // the feed has it already
 }
 
 function tradesBetween(
@@ -289,20 +521,15 @@ function tradesBetween(
   return moves;
 }
 
-/** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
-export function teamNames(league: unknown): { id: number; name: string }[] {
-  const out: { id: number; name: string }[] = [];
-  for (const raw of list(obj(league).teams).slice(0, 32)) {
-    const team = obj(raw);
-    const id = int(team.id);
-    if (id === null) continue;
-    const given = typeof team.name === "string" ? team.name.trim() : "";
-    const place = typeof team.location === "string" ? team.location.trim() : "";
-    const nick = typeof team.nickname === "string" ? team.nickname.trim() : "";
-    const name = (given !== "" ? given : `${place} ${nick}`.trim()).slice(0, 60);
-    if (name !== "") out.push({ id, name });
-  }
-  return out;
+/** How many weeks count toward the standings and how many teams make the playoffs. */
+function seasonSplit(league: unknown): { regularWeeks?: number; playoffTeams?: number } {
+  const schedule = obj(obj(obj(league).settings).scheduleSettings);
+  const regular = int(schedule.matchupPeriodCount);
+  const playoffs = int(schedule.playoffTeamCount);
+  return {
+    ...(regular !== null && regular >= 1 && regular <= MAX_WEEKS ? { regularWeeks: regular } : {}),
+    ...(playoffs !== null && playoffs >= 1 && playoffs <= 32 ? { playoffTeams: playoffs } : {}),
+  };
 }
 
 export function historySnapshot(
@@ -311,6 +538,9 @@ export function historySnapshot(
   weekPayloads: readonly { period: number; teams: HistoryTeamWeek[] }[],
   transactions: readonly Transaction[],
   players: Known,
+  activity: readonly ActivityTrade[] = [],
+  games: readonly HistoryGame[] = [],
+  draft?: { picks: HistoryPick[]; auction: boolean },
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
@@ -330,9 +560,14 @@ export function historySnapshot(
       season,
       lineupSlotCounts,
       weeks,
-      moves: movesOf(transactions, weeks),
+      moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
+      ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
+      ...seasonSplit(league),
       teams: teamNames(league),
+      ...(draft !== undefined && draft.picks.length > 0
+        ? { draft: draft.picks, draftAuction: draft.auction }
+        : {}),
     },
   };
 }

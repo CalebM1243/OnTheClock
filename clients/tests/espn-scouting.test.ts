@@ -133,7 +133,7 @@ describe("the reader sends past drafts to the scouting report", () => {
       history: true,
       digest,
     });
-    const espnReads = () => urls.filter((u) => u.includes("mDraftDetail")).length;
+    const espnReads = () => urls.filter((u) => u.includes("view=mTeam&view=mDraftDetail")).length;
     return { reader, sent, espnReads, tick: (ms: number) => (now += ms) };
   }
 

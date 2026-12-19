@@ -1,0 +1,105 @@
+/** Numbers for the trades page's leaderboard and charts, worked out from the graded card. */
+import type { CardMoveOut, TransactionCard } from "../core/api.gen";
+
+type Side = CardMoveOut["sides"][number];
+
+export interface Series {
+  readonly team: number;
+  /** Running net points after each week, weeks 1..N (index 0 is week 1). */
+  readonly values: readonly number[];
+}
+
+/** The week of each trail value: as the server sent them, or (an older server that
+ * sent none) one after another from the side's first week. */
+export function trailWeeks(side: Side): readonly number[] {
+  const trail = side.trail ?? [];
+  const sent = side.trailWeeks;
+  if (sent !== undefined && sent.length === trail.length) return sent;
+  const first = side.firstWeek ?? 1;
+  return trail.map((_, i) => first + i);
+}
+
+/** The last week any chart point falls on (at least the weeks graded). */
+export function lastWeek(card: TransactionCard): number {
+  let last = Math.max(1, card.weeksGraded);
+  for (const move of card.moves)
+    for (const side of move.sides) for (const week of trailWeeks(side)) last = Math.max(last, week);
+  return last;
+}
+
+/** Each team's running total of points gained from all its moves, week by week (index 0
+ * is week 1). A week a side's trail skips keeps that side's last value. */
+export function teamSeries(card: TransactionCard): Series[] {
+  const weeks = lastWeek(card);
+  const totals = new Map<number, number[]>();
+  for (const team of card.teams) totals.set(team.team, new Array<number>(weeks).fill(0));
+  for (const move of card.moves) {
+    for (const side of move.sides) {
+      const row = totals.get(side.team);
+      if (row === undefined) continue;
+      addSide(row, side);
+    }
+  }
+  return [...totals].map(([team, values]) => ({ team, values }));
+}
+
+function addSide(row: number[], side: Side): void {
+  const trail = side.trail ?? [];
+  const weeks = trailWeeks(side);
+  let at = -1;
+  for (let w = 1; w <= row.length; w++) {
+    while (at + 1 < weeks.length && (weeks[at + 1] ?? Infinity) <= w) at += 1;
+    if (at >= 0) row[w - 1] = (row[w - 1] ?? 0) + (trail[at] ?? 0);
+  }
+}
+
+export interface Highlight {
+  readonly move: CardMoveOut;
+  readonly side: Side;
+}
+
+function sidesOf(card: TransactionCard, kind: "trade" | "pickup"): Highlight[] {
+  const out: Highlight[] = [];
+  for (const move of card.moves) {
+    if ((move.kind === "trade") !== (kind === "trade")) continue;
+    for (const side of move.sides) out.push({ move, side });
+  }
+  return out;
+}
+
+export interface Leaderboard {
+  readonly bestTrader: { readonly team: number; readonly points: number } | null;
+  readonly worstTrader: { readonly team: number; readonly points: number } | null;
+  readonly bestPickup: Highlight | null;
+  readonly biggestTrade: CardMoveOut | null;
+}
+
+export function leaderboard(card: TransactionCard): Leaderboard {
+  const traders = card.teams.filter((t) => t.moves > 0);
+  const byTrades = [...traders].sort((a, b) => b.trades - a.trades);
+  const best = byTrades[0];
+  const worst = byTrades[byTrades.length - 1];
+  const pickups = sidesOf(card, "pickup").sort((a, b) => b.side.gain - a.side.gain);
+  const trades = card.moves.filter((m) => m.kind === "trade");
+  const biggest = [...trades].sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))[0];
+  return {
+    bestTrader: best && best.trades > 0 ? { team: best.team, points: best.trades } : null,
+    worstTrader:
+      worst && worst !== best && worst.trades < 0
+        ? { team: worst.team, points: worst.trades }
+        : null,
+    bestPickup: pickups[0] && pickups[0].side.gain > 0 ? pickups[0] : null,
+    biggestTrade: biggest ?? null,
+  };
+}
+
+/** Up to two letters for a player with no picture. */
+export function initials(name: string): string {
+  const parts = name
+    .replace(/[^\p{L}\s]/gu, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  const first = parts[0]?.[0] ?? "?";
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return (first + last).toUpperCase();
+}

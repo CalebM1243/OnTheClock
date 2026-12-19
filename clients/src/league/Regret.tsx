@@ -1,0 +1,196 @@
+/**
+ * Lineup regret: the points each team left on its bench, week by week. A team's best
+ * lineup in hindsight (the same players it held, started to the real league's slots)
+ * against the lineup it really started, plus the wins that gap cost.
+ */
+import type { JSX } from "preact";
+
+import type { RegretBlunderOut, RegretOut, RegretTeamOut } from "../core/api.gen";
+
+/** The tab's panel, given the graded card's regret (``null``: nothing scored yet). */
+export function RegretPanel(props: {
+  readonly regret: RegretOut | null | undefined;
+  /** A team's name as the page shows it. */
+  readonly label: Label;
+}): JSX.Element {
+  const { regret } = props;
+  if (regret === null || regret === undefined || regret.teams.length === 0) {
+    return <p class="ots-status">No lineups to compare yet: no week has been scored.</p>;
+  }
+  return <RegretView regret={regret} label={props.label} />;
+}
+
+type Label = (team: number) => string;
+
+/** The share of the best lineup's points the team really scored, as a whole percent. */
+export function efficiency(team: Pick<RegretTeamOut, "actual" | "best">): number {
+  return team.best <= 0 ? 100 : Math.round((team.actual / team.best) * 100);
+}
+
+export function perWeek(team: RegretTeamOut): number {
+  return team.weeks.length === 0 ? 0 : team.regret / team.weeks.length;
+}
+
+/** 0 for no regret up to 1 for the league's worst team-week: the heat of a cell. */
+export function heat(value: number, worst: number): number {
+  return worst <= 0 ? 0 : Math.min(1, Math.max(0, value / worst));
+}
+
+function RegretView(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
+  return (
+    <>
+      <Leaderboard regret={regret} label={label} />
+      <WeekGrid regret={regret} label={label} />
+      <section class="ots-card" aria-labelledby="otb-blunders-title">
+        <h2 id="otb-blunders-title">Costliest weeks</h2>
+        {regret.blunders.length === 0 ? (
+          <p>Every lineup was the best one. Nothing to show.</p>
+        ) : (
+          <ol class="otl-moves">
+            {regret.blunders.map((b, index) => (
+              <BlunderItem key={index} blunder={b} label={label} />
+            ))}
+          </ol>
+        )}
+        <p class="otl-note">
+          Hindsight, and generous: it ignores that a game locks at kickoff and that nobody knows who
+          will score. Weeks before the playoffs only.
+        </p>
+      </section>
+    </>
+  );
+}
+
+function lead(regret: RegretOut, label: Label): string {
+  const worst = regret.teams[0] as RegretTeamOut;
+  const head = `${label(worst.team)} left the most on its bench: ${worst.regret.toFixed(1)} points over ${regret.weeks} weeks.`;
+  if (!regret.opponentsKnown) return head;
+  const lost = regret.teams.reduce((n, t) => n + t.winsLost, 0);
+  if (lost === 0) return `${head} No team lost a game it could have won with its best lineup.`;
+  const what = lost === 1 ? "loss would have been a win" : "losses would have been wins";
+  return `${head} Across the league, ${lost} ${what} with the best lineup.`;
+}
+
+function Leaderboard(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
+  const most = Math.max(...regret.teams.map((t) => t.regret), 1);
+  return (
+    <section class="ots-card" aria-labelledby="otb-title">
+      <h2 id="otb-title">Points left on the bench</h2>
+      <p class="otb-lead">{lead(regret, label)}</p>
+      <ol class="otb-board">
+        {regret.teams.map((team) => (
+          <li key={team.team} class="otb-row">
+            <span class="otb-name">{label(team.team)}</span>
+            <span class="otb-bar" aria-hidden="true">
+              <span class="otb-fill" style={{ width: `${(team.regret / most) * 100}%` }} />
+            </span>
+            <span class="otb-num">{team.regret.toFixed(1)} pts</span>
+            <span class="otb-sub">
+              {efficiency(team)}% of its best lineup · {perWeek(team).toFixed(1)} a week
+              {regret.opponentsKnown
+                ? ` · ${team.winsLost} lost ${team.winsLost === 1 ? "win" : "wins"}`
+                : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function WeekGrid(props: { readonly regret: RegretOut; readonly label: Label }): JSX.Element {
+  const { regret, label } = props;
+  const teams = regret.teams;
+  const weeks = [...new Set(teams.flatMap((t) => t.weeks.map((w) => w.week)))].sort(
+    (a, b) => a - b,
+  );
+  const worstCell = Math.max(...teams.flatMap((t) => t.weeks.map((w) => w.regret)), 1);
+  return (
+    <section class="ots-card" aria-labelledby="otb-weeks-title">
+      <h2 id="otb-weeks-title">Week by week</h2>
+      <div
+        class="otb-scroll"
+        // Wider than a phone: a keyboard user must be able to focus it to scroll it.
+        tabIndex={0}
+        role="region"
+        aria-label="Points left on the bench, by team and week"
+      >
+        <table class="otb-grid">
+          <thead>
+            <tr>
+              <th scope="col">Team</th>
+              {weeks.map((w) => (
+                <th key={w} scope="col">
+                  {w}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {teams.map((team) => (
+              <GridRow key={team.team} team={team} weeks={weeks} worst={worstCell} label={label} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="otl-note">
+        Darker is more points left on the bench that week.
+        {regret.opponentsKnown
+          ? " A white outline marks a week the best lineup would have won."
+          : ""}
+      </p>
+    </section>
+  );
+}
+
+function GridRow(props: {
+  readonly team: RegretTeamOut;
+  readonly weeks: readonly number[];
+  readonly worst: number;
+  readonly label: Label;
+}): JSX.Element {
+  const { team, weeks, worst, label } = props;
+  const byWeek = new Map(team.weeks.map((w) => [w.week, w]));
+  return (
+    <tr>
+      <th scope="row">{label(team.team)}</th>
+      {weeks.map((w) => {
+        const cell = byWeek.get(w);
+        if (cell === undefined) return <td key={w} class="otb-empty" />;
+        // At most 60% orange, so the white numbers keep 4.5:1 contrast on the darkest cell.
+        const shade = (0.08 + 0.52 * heat(cell.regret, worst)).toFixed(2);
+        const note = cell.lostWin ? ", cost a win" : "";
+        return (
+          <td
+            key={w}
+            class={cell.lostWin ? "otb-cell otb-lost" : "otb-cell"}
+            style={{ backgroundColor: `rgba(214, 140, 26, ${shade})` }}
+            title={`${label(team.team)}, week ${w}: ${cell.regret.toFixed(1)} left on the bench (${cell.actual.toFixed(1)} of ${cell.best.toFixed(1)})${note}`}
+          >
+            {cell.regret < 0.5 ? "·" : Math.round(cell.regret)}
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
+
+function BlunderItem(props: {
+  readonly blunder: RegretBlunderOut;
+  readonly label: Label;
+}): JSX.Element {
+  const { blunder, label } = props;
+  return (
+    <li class="otl-move">
+      <strong>
+        {label(blunder.team)} · week {blunder.week}
+        {blunder.lostWin ? " · cost a win" : ""}
+      </strong>
+      <span class="otl-gain">{blunder.regret.toFixed(1)} pts</span>
+      <span class="otl-why">Sat: {blunder.benched.join(", ")}</span>
+      <span class="otl-why">Started instead: {blunder.started.join(", ") || "nobody"}</span>
+    </li>
+  );
+}

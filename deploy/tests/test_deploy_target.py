@@ -1,0 +1,323 @@
+"""Tests for deploy/deploy_target.py: which commit the automatic deploy deploys while main
+keeps moving. Nothing here reaches GitHub; git is not run.
+
+    python3 deploy/tests/test_deploy_target.py
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import deploy_target as dt
+import server_alert as sa
+
+READY = dt.State("ready")
+PENDING = dt.State("pending", "still running: lint")
+BAD = dt.State("bad", "lint: failure")
+NO_CI = dt.State("no-ci")
+
+# main, newest first: e (docs only), d, c, b, a.
+MAIN = ["e" * 40, "d" * 40, "c" * 40, "b" * 40, "a" * 40]
+E, D, C, B, A = MAIN
+
+
+def states(**by_letter: dt.State) -> Any:
+    table = {letter * 40: state for letter, state in by_letter.items()}
+    return lambda commit: table.get(commit, READY)
+
+
+def backend(status: str = "completed", conclusion: str | None = "success") -> dict[str, Any]:
+    return {"status": status, "conclusion": conclusion}
+
+
+def check(name: str, status: str = "completed", conclusion: str | None = "success") -> dict:
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+class Classify(unittest.TestCase):
+    def test_no_backend_run_is_no_ci(self) -> None:
+        self.assertEqual(dt.classify([], [check("lint")]).status, "no-ci")
+
+    def test_backend_running_is_pending(self) -> None:
+        self.assertEqual(dt.classify([backend("in_progress", None)], []).status, "pending")
+
+    def test_backend_failed_is_bad(self) -> None:
+        state = dt.classify([backend(conclusion="failure")], [])
+        self.assertEqual(state.status, "bad")
+        self.assertIn("failure", state.detail)
+
+    def test_newest_backend_run_counts(self) -> None:
+        # A re-run that passed after a failure: the newest is first.
+        runs = [backend(), backend(conclusion="failure")]
+        self.assertEqual(dt.classify(runs, [check("lint")]).status, "ready")
+
+    def test_all_checks_passed_is_ready(self) -> None:
+        checks = [
+            check("lint"),
+            check("store", conclusion="skipped"),
+            check("x", "completed", "neutral"),
+        ]
+        self.assertEqual(dt.classify([backend()], checks).status, "ready")
+
+    def test_a_failed_check_is_bad_and_named(self) -> None:
+        state = dt.classify([backend()], [check("lint"), check("replay", conclusion="failure")])
+        self.assertEqual(state.status, "bad")
+        self.assertIn("replay: failure", state.detail)
+
+    def test_a_running_check_is_pending(self) -> None:
+        state = dt.classify([backend()], [check("chaos", "in_progress", None)])
+        self.assertEqual(state.status, "pending")
+        self.assertIn("chaos", state.detail)
+
+    def test_deploy_and_monitor_checks_are_not_waited_for(self) -> None:
+        checks = [
+            check("lint"),
+            check("deploy: Railway", "in_progress", None),
+            check("monitor: start the next check after the wait timer", "waiting", None),
+            check("monitor: the live server is well", conclusion="failure"),
+        ]
+        self.assertEqual(dt.classify([backend()], checks).status, "ready")
+
+
+class Decide(unittest.TestCase):
+    def test_the_runs_own_commit_when_it_is_newest_ready(self) -> None:
+        # The 12-16 starvation: main moved on to d and e while c's checks ran. c is
+        # ready and nothing newer is: deploy c (before: "its own run deploys it").
+        self.assertEqual(dt.decide(MAIN, C, states(e=NO_CI, d=PENDING)), ("deploy", C))
+
+    def test_a_newer_ready_commit_wins(self) -> None:
+        self.assertEqual(dt.decide(MAIN, B, states(e=NO_CI)), ("deploy", D))
+
+    def test_never_older_than_the_anchor(self) -> None:
+        # c still running, b and a ready: wait for c, don't go back to b.
+        verdict, what = dt.decide(MAIN, C, states(e=NO_CI, d=PENDING, c=PENDING))
+        self.assertEqual(verdict, "wait")
+        self.assertIn(C[:12], what)
+
+    def test_bad_anchor_fails_even_with_newer_commits(self) -> None:
+        # A check failed on main: red, and the deploy-alert issue says so.
+        verdict, what = dt.decide(MAIN, C, states(e=NO_CI, d=PENDING, c=BAD))
+        self.assertEqual(verdict, "fail")
+        self.assertIn("lint: failure", what)
+
+    def test_bad_anchor_but_a_newer_commit_ready_deploys_it(self) -> None:
+        self.assertEqual(dt.decide(MAIN, C, states(e=NO_CI, c=BAD)), ("deploy", D))
+
+    def test_by_hand_on_a_docs_only_head_anchors_on_the_newest_with_checks(self) -> None:
+        self.assertEqual(dt.decide(MAIN, E, states(e=NO_CI, d=PENDING))[0], "wait")
+        self.assertEqual(dt.decide(MAIN, E, states(e=NO_CI)), ("deploy", D))
+
+    def test_nothing_with_checks_fails(self) -> None:
+        verdict, _ = dt.decide(MAIN, B, lambda _: NO_CI)
+        self.assertEqual(verdict, "fail")
+
+    def test_a_commit_not_on_main_is_its_own_anchor(self) -> None:
+        other = "f" * 40
+        self.assertEqual(dt.decide(MAIN, other, states(e=NO_CI)), ("deploy", other))
+
+
+class Pick(unittest.TestCase):
+    def test_waits_then_deploys_when_checks_finish(self) -> None:
+        looks: list[dt.State] = [PENDING, PENDING, READY]
+        slept: list[float] = []
+
+        def state_of(commit: str) -> dt.State:
+            return looks[0] if commit == C else (NO_CI if commit in (E, D) else READY)
+
+        def sleep(seconds: float) -> None:
+            slept.append(seconds)
+            looks.pop(0)
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            result = dt.pick(C, lambda: MAIN, state_of, sleep=sleep, clock=lambda: 0.0)
+        self.assertEqual(result, ("deploy", C))
+        self.assertEqual(slept, [dt.POLL, dt.POLL])
+
+    def test_gives_up_after_the_wait(self) -> None:
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            now[0] += seconds
+
+        with redirect_stdout(io.StringIO()):
+            verdict, what = dt.pick(
+                C,
+                lambda: MAIN,
+                states(e=NO_CI, d=PENDING, c=PENDING),
+                wait=100,
+                poll=30,
+                sleep=sleep,
+                clock=lambda: now[0],
+            )
+        self.assertEqual(verdict, "fail")
+        self.assertIn("still running", what)
+        self.assertLessEqual(now[0], 130)
+
+    def test_main_is_read_again_each_look(self) -> None:
+        # A new commit lands while waiting, and it is ready first.
+        heads = [MAIN[1:], MAIN]
+        looks = {"n": 0}
+
+        def commits() -> list[str]:
+            return heads[min(looks["n"], 1)]
+
+        def sleep(_: float) -> None:
+            looks["n"] += 1
+
+        with redirect_stdout(io.StringIO()):
+            result = dt.pick(
+                C, commits, states(d=PENDING, c=PENDING, e=READY), sleep=sleep, clock=lambda: 0.0
+            )
+        self.assertEqual(result, ("deploy", E))
+
+
+class FakeGitHub(sa.GitHub):
+    def __init__(self, answers: dict[str, Any]) -> None:
+        super().__init__("owner/repo", "token")
+        self.answers = answers
+        self.calls: list[str] = []
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.calls.append(path)
+        for key, answer in self.answers.items():
+            if key in path:
+                return answer
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+class FromGitHub(unittest.TestCase):
+    def test_settled_states_are_remembered_pending_ones_asked_again(self) -> None:
+        github = FakeGitHub(
+            {
+                f"head_sha={A}": {"workflow_runs": [backend()]},
+                f"commits/{A}/check-runs": {"check_runs": [check("lint")]},
+                f"head_sha={B}": {"workflow_runs": [backend("in_progress", None)]},
+                f"commits/{B}/check-runs": {"check_runs": []},
+                f"head_sha={C}": {"workflow_runs": []},
+            }
+        )
+        state_of = dt.state_from_github(github)
+        for _ in range(3):
+            self.assertEqual(state_of(A).status, "ready")
+            self.assertEqual(state_of(B).status, "pending")
+            self.assertEqual(state_of(C).status, "no-ci")
+        self.assertEqual(sum(A in c for c in github.calls), 2)  # once
+        self.assertEqual(sum(B in c for c in github.calls), 6)  # every look
+        self.assertEqual(sum(C in c for c in github.calls), 1)  # no checks asked
+
+
+class MainCommitsFromGit(unittest.TestCase):
+    """main_commits against a real repository: only main's own line of merges, not the
+    commits of the branches merged into it (a PR branch's commits never ran main's
+    checks, so they must never be deployed)."""
+
+    def git(self, cwd: Path, *args: str) -> str:
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        }
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+
+    def test_follows_main_and_skips_branch_commits(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            origin, work, clone = root / "origin.git", root / "work", root / "clone"
+            self.git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+            self.git(root, "clone", "-q", str(origin), str(work))
+            self.git(work, "checkout", "-q", "-b", "main")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "first")
+            first = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "checkout", "-q", "-b", "feature")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "branch one")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "branch two")
+            branch = self.git(work, "rev-list", f"{first}..feature").split()
+            self.git(work, "checkout", "-q", "main")
+            self.git(work, "commit", "-q", "--allow-empty", "-m", "on main meanwhile")
+            meanwhile = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "merge", "-q", "--no-ff", "--no-edit", "feature")
+            merge = self.git(work, "rev-parse", "HEAD")
+            self.git(work, "push", "-q", "origin", "main")
+            self.git(root, "clone", "-q", str(origin), str(clone))
+
+            here = os.getcwd()
+            os.chdir(clone)
+            try:
+                commits = dt.main_commits()
+                limited = dt.main_commits(limit=2)
+            finally:
+                os.chdir(here)
+        self.assertEqual(commits, [merge, meanwhile, first])
+        self.assertFalse(set(branch) & set(commits))
+        self.assertEqual(limited, [merge, meanwhile])
+
+
+class Main(unittest.TestCase):
+    def test_writes_the_target_and_a_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            output, summary = Path(folder, "out"), Path(folder, "summary")
+            env = {
+                "GITHUB_REPOSITORY": "o/r",
+                "GITHUB_TOKEN": "t",
+                "GITHUB_OUTPUT": str(output),
+                "GITHUB_STEP_SUMMARY": str(summary),
+            }
+            original = dt.pick
+            dt.pick = lambda *a, **k: ("deploy", D)  # type: ignore[assignment]
+            try:
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(dt.main([C], env=env), 0)
+            finally:
+                dt.pick = original  # type: ignore[assignment]
+            self.assertEqual(output.read_text(), f"target={D}\n")
+            self.assertIn("newest commit on main whose checks passed", summary.read_text())
+            self.assertIn(C[:12], summary.read_text())
+
+    def test_failure_is_an_error_and_no_target(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, "out")
+            env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "t", "GITHUB_OUTPUT": str(output)}
+            original = dt.pick
+            dt.pick = lambda *a, **k: ("fail", "a check did not pass")  # type: ignore[assignment]
+            try:
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    self.assertEqual(dt.main([C], env=env), 1)
+            finally:
+                dt.pick = original  # type: ignore[assignment]
+            self.assertIn("::error::", out.getvalue())
+            self.assertFalse(output.exists())
+
+    def test_bad_arguments(self) -> None:
+        err = io.StringIO()
+        old, sys.stderr = sys.stderr, err
+        try:
+            self.assertEqual(dt.main([], env={}), 2)
+            self.assertEqual(dt.main(["abc;rm"], env={}), 2)
+        finally:
+            sys.stderr = old
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -22,6 +22,7 @@ import {
   type Platform,
 } from "../league/load";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import { loadScouting, shareText, type Scouted } from "./load";
 
 export interface ScoutingAppProps {
@@ -59,10 +60,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>scouting report</span>
         </h1>
-        <nav class="osc-links" aria-label="Other pages">
-          <a href="../league/">League page</a>
-          <a href="../">Draft panel</a>
-        </nav>
+        <SiteNav current="scouting" />
       </header>
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (

@@ -1,6 +1,5 @@
 /** The scouting page's styles, over the league page's frame, form and tables. */
 export const SCOUTING_CSS = `
-.osc-links { display: flex; gap: 16px; flex-wrap: wrap; }
 .osc-form { grid-template-columns: 1fr auto; }
 @media (max-width: 640px) { .osc-form { grid-template-columns: 1fr; } }
 .osc-notes { margin: 0; padding-left: 20px; color: #cfd6df; font-size: 14px; }
