@@ -219,6 +219,41 @@ class Overdue(unittest.TestCase):
         self.assertIn(("POST", "/actions/workflows/espn-mock.yml/dispatches"), calls)
         self.assertEqual(sum(m == "POST" for m, _ in calls), 1)
 
+    def test_pull_request_traffic_does_not_hide_a_cron_run(self) -> None:
+        # 25 pull request runs newer than the cron run: a fake that honors branch and
+        # per_page like GitHub's list, newest first. Without branch=main the cron run
+        # falls off the page and the workflow looks missed.
+        now = datetime(2026, 12, 16, 10, 5, tzinfo=UTC)
+        cron = {**started("schedule", datetime(2026, 12, 16, 9, 20, tzinfo=UTC))}
+        pull_requests = [
+            {
+                "event": "pull_request",
+                "created_at": iso(datetime(2026, 12, 16, 9, 30, tzinfo=UTC) + timedelta(minutes=n)),
+                "head_branch": f"claude/branch-{n}",
+            }
+            for n in range(25)
+        ]
+        everything = sorted([cron, *pull_requests], key=lambda run: run["created_at"], reverse=True)
+        posts: list[str] = []
+
+        class Fake(sa.GitHub):
+            def call(self, method: str, path: str, body: Any = None) -> Any:
+                if method == "POST":
+                    posts.append(path)
+                    return None
+                query = dict(part.split("=") for part in path.split("?")[1].split("&"))
+                runs = [
+                    run
+                    for run in everything
+                    if "branch" not in query or run["head_branch"] == query["branch"]
+                ]
+                return {"workflow_runs": runs[: int(query["per_page"])]}
+
+        # Only the ESPN mock is due at 09:17 within the window checked here.
+        started_now = hc.start_overdue(Fake("o/r", "t"), now)
+        self.assertNotIn("espn-mock.yml", started_now)
+        self.assertFalse([path for path in posts if "espn-mock" in path])
+
 
 class Main(unittest.TestCase):
     def test_wrong_arguments_print_usage(self) -> None:

@@ -137,7 +137,7 @@ How it is kept safe:
   late). Each link of the chain starts the nightly ESPN mock, the daily captures check
   or the weekly dependency audit once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
-  equal to each workflow's `cron:` line).
+  equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 

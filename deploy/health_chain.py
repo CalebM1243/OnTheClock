@@ -105,7 +105,14 @@ def is_overdue(job: Scheduled, runs: list[dict[str, Any]], now: datetime) -> boo
 def start_overdue(github: GitHub, now: datetime) -> list[str]:
     started = []
     for job in DAILY:
-        found = github.call("GET", f"/actions/workflows/{job.workflow}/runs?per_page=20") or {}
+        # branch=main: a pull request run's head_branch is its own branch, and a busy
+        # night of them would push the cron run off the page (review of PR 387).
+        found = (
+            github.call(
+                "GET", f"/actions/workflows/{job.workflow}/runs?branch={BRANCH}&per_page=20"
+            )
+            or {}
+        )
         if is_overdue(job, list(found.get("workflow_runs") or []), now):
             github.call("POST", f"/actions/workflows/{job.workflow}/dispatches", {"ref": BRANCH})
             started.append(job.workflow)
