@@ -12,7 +12,7 @@ import type {
   SeasonDraftReport,
   SeasonDraftTeam,
 } from "../core/api.gen";
-import { ChartBox, ChartHead, niceTicks, tickText } from "./chartkit";
+import { ChartBox, ChartHead, niceTicks, tickText, Note } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
@@ -179,14 +179,14 @@ function TeamsCard(props: {
           ))}
         </tbody>
       </table>
-      <p class="otl-note">
+      <Note>
         Graded on {report.weeksGraded} played weeks. A pick's value is the starting-lineup points
         his team's draft class lost without him (open spots count as a waiver pickup), whatever
         happened to him after the draft. "Over expected" is that value minus what the same draft
         slot returned across this whole league; the grade compares teams with each other, so an
         average draft is a B. Keepers aren't counted. Hindsight, not a judgment of the pick when it
         was made.
-      </p>
+      </Note>
     </section>
   );
 }
@@ -278,6 +278,12 @@ export function TeamBars(props: {
         name: teamName(names, t.team),
         value: t.over,
         text: signed(t.over),
+        detail: [
+          { label: "Grade", value: t.grade },
+          { label: "Points over expected", value: signed(t.over) },
+          { label: "Starting-lineup points", value: t.value.toFixed(1) },
+          { label: "Picks", value: String(t.picks) },
+        ],
       }))}
     />
   );
@@ -348,11 +354,11 @@ export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.
         )}
       </ChartBox>
       <p class="otc-axis-title">{auction ? "Price rank (1 = most expensive)" : "Overall pick"}</p>
-      <p class="otl-note">
+      <Note>
         Amber dots beat what their slot usually returns; hollow blue dots fell short
         {counted.some((p) => p.keeper) ? "; grey dots are keepers" : ""}. The line is that
         expectation across this league. Point at the chart to read a pick.
-      </p>
+      </Note>
     </>
   );
 }

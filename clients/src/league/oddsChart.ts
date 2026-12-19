@@ -2,6 +2,7 @@
  * Geometry and wording for the playoff-odds chart: pure functions, so the picture can
  * be tested without a browser.
  */
+import type { Readout } from "./chartkit";
 import type { OddsSwingOut, OddsTeamOut, PlayoffOdds } from "../core/api.gen";
 
 export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
@@ -84,4 +85,27 @@ export function chartSummary(odds: PlayoffOdds, metric: Metric): string {
     `Line chart of each team's ${what} chances after each of ${odds.weeks.length} weeks.` +
     (lead ? ` Highest now: Team ${lead.team} at ${percent(lead.value)}.` : "")
   );
+}
+
+/** What pointing at `px` shows: the week nearest it and every team's chance that week,
+ * best first, with your team and the picked team in their chart colours. */
+export function oddsReadout(
+  odds: PlayoffOdds,
+  metric: Metric,
+  picked: number | null,
+  px: number,
+): Readout | null {
+  const count = odds.weeks.length;
+  const span = CHART.width - CHART.left - CHART.right;
+  const i = count <= 1 ? 0 : Math.round(((px - CHART.left) / span) * (count - 1));
+  if (i < 0 || i >= count) return null;
+  const rows = odds.teams
+    .map((t) => ({ team: t.team, value: curveOf(t, metric)[i] ?? 0 }))
+    .sort((a, b) => b.value - a.value || a.team - b.team)
+    .map((r) => ({
+      colour: r.team === odds.mine ? "#ffb224" : r.team === picked ? "#4d8ff0" : "#6b7585",
+      name: r.team === odds.mine ? `Team ${r.team} (you)` : `Team ${r.team}`,
+      value: percent(r.value),
+    }));
+  return { x: xAt(i, count), title: `After week ${odds.weeks[i]}`, rows };
 }

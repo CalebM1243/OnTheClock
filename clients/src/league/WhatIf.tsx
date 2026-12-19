@@ -3,6 +3,7 @@
  * real one), with none, or with any trades switched off one by one. The server sends
  * the games and each trade's weekly effect, so toggling is instant.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
@@ -44,11 +45,11 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
   return (
     <section class="ots-card" aria-labelledby="otl-whatif-title">
       <h2 id="otl-whatif-title">What if the trades never happened?</h2>
-      <p class="otl-note">
+      <Note>
         Each week's score is the team's real score, plus or minus what its best lineup would have
         scored without the trades you switch off. Regular season only
         {whatif.playoffTeams === null ? "" : `, top ${whatif.playoffTeams} make the playoffs`}.
-      </p>
+      </Note>
       <div class="otl-platforms" role="group" aria-label="Trades to count">
         <button type="button" aria-pressed={undone.size === 0} onClick={() => setUndone(new Set())}>
           All trades (real)
@@ -63,7 +64,7 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
       </div>
       <TradeList whatif={whatif} names={names} undone={undone} onToggle={toggle} />
       <StandingsTable whatif={whatif} names={names} now={now} real={real} />
-      <p class="otl-note">
+      <Note>
         {plural(whatif.games.length, "game")} replayed. A team's score without a trade uses its best
         lineup from the roster it would have had, so this estimates rather than reproduces what
         would have happened.
@@ -71,7 +72,7 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
           ? " For a team with more than five trades, switching several off at once adds their " +
             "effects one by one, so that combination is approximate."
           : ""}
-      </p>
+      </Note>
     </section>
   );
 }

@@ -2,6 +2,7 @@
  * Rivalries: one team's record against every leaguemate over the seasons the server
  * could read, plus the league's closest games and biggest blowouts.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -98,13 +99,13 @@ function RivalryView(props: {
         </label>
         <Highlights nemesis={nemesis} victim={victim} />
         {rows.length === 0 ? <p>No games played yet.</p> : <VersusTable rows={rows} />}
-        <p class="otl-note">
+        <Note>
           Regular-season games over {data.seasons} {data.seasons === 1 ? "season" : "seasons"} (
           {data.games} games in the league). A rivalry follows the manager, not the team number.
           {data.leftOut > 0
             ? ` ${data.leftOut} games with managers who have left the league are not counted.`
             : ""}
-        </p>
+        </Note>
       </section>
       <GameList id="otv-close" title="Closest games" games={data.closest} />
       <GameList id="otv-blow" title="Biggest blowouts" games={data.blowouts} />

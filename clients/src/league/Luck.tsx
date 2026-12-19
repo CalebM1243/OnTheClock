@@ -5,7 +5,15 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
-import { ChartBox, ChartHead, type Readout, LineLegend, niceTicks, tickText } from "./chartkit";
+import {
+  ChartBox,
+  ChartHead,
+  type Readout,
+  LineLegend,
+  niceTicks,
+  tickText,
+  Note,
+} from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
@@ -60,11 +68,11 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
           sub="Wins gained or lost to the schedule, against what each team's scores earned."
         />
         <LuckBars teams={luck.teams} label={teamLabel} />
-        <p class="otl-note">
+        <Note>
           Luck is a team's real wins minus the wins its scores earned: each week, a team's score
           against every other team's. Right of the line, the schedule gave it wins its scores didn't
           earn; left, it took losses they shouldn't have been.
-        </p>
+        </Note>
       </section>
       <section class="ots-card" aria-labelledby="otl-luckweeks-title">
         <ChartHead
@@ -138,6 +146,16 @@ export function LuckBars(props: {
         name: teamLabel(t.team),
         value: t.luck,
         text: signed(t.luck),
+        detail: [
+          { label: "Record", value: record(t.wins, t.losses, t.ties) },
+          { label: "Expected wins", value: t.expectedWins.toFixed(1) },
+          { label: "All-play", value: record(t.allPlayWins, t.allPlayLosses, t.allPlayTies) },
+          { label: "Luck", value: `${signed(t.luck)} wins` },
+          {
+            label: "Points for / against",
+            value: `${t.pointsFor.toFixed(1)} / ${t.pointsAgainst.toFixed(1)}`,
+          },
+        ],
       }))}
     />
   );

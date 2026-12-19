@@ -151,8 +151,8 @@ describe("draft vs reality page", () => {
       />,
     );
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
-    expect(screen.getByText("A")).toBeTruthy();
-    expect(screen.getByText("D")).toBeTruthy();
+    expect(screen.getAllByText("A").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("D").length).toBeGreaterThan(0);
     expect(screen.getAllByText("+40.0").length).toBeGreaterThan(0);
     expect(screen.getAllByText("-60.0").length).toBeGreaterThan(0);
     expect(screen.getByText("Biggest steals")).toBeTruthy();

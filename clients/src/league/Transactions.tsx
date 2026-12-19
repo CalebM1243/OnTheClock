@@ -2,6 +2,7 @@
  * The season's trades and pickups, graded by who really benefited: each side's real
  * starting lineup points against the same team had the move never happened.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -208,11 +209,11 @@ function TradesSection(props: {
           )}
         </ShowAll>
       )}
-      <p class="otl-note">
+      <Note>
         Graded on {card.weeksGraded} played weeks. A trade is judged by each team's best starting
         lineup with the trade against the same roster without it, so three bad players for one star
         favors the star's team. Open spots count as a replacement-level pickup.
-      </p>
+      </Note>
     </section>
   );
 }

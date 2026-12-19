@@ -33,6 +33,30 @@ export interface Readout {
   }[];
 }
 
+function Tip(props: { readonly spot: Readout; readonly width: number }): JSX.Element {
+  const { spot, width } = props;
+  const flip = spot.x > width * 0.6;
+  return (
+    <div
+      class="otc-tip"
+      aria-hidden="true"
+      style={{
+        left: `${(spot.x / width) * 100}%`,
+        transform: `translateX(${flip ? "calc(-100% - 12px)" : "12px"})`,
+      }}
+    >
+      <strong>{spot.title}</strong>
+      {spot.rows.map((row) => (
+        <span key={row.name} class="otc-tip-row">
+          <i style={{ background: row.colour }} />
+          <span>{row.name}</span>
+          <b>{row.value}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Draws at the size the screen gives it, so text keeps its size on a phone instead of
  * shrinking with the picture. With `readout`, pointing at the chart (or touching it) draws
  * a crosshair and a small card of the values at that spot. */
@@ -43,13 +67,17 @@ export function ChartBox(props: {
   readonly readout?: (x: number, width: number) => Readout | null;
   readonly top?: number;
   readonly bottom?: number;
+  /** Draw at this width and scale down to fit (the chart's geometry is fixed). */
+  readonly fixedWidth?: number;
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
+  const [measured, setWidth] = useState(640);
+  const width = props.fixedWidth ?? measured;
   const [spot, setSpot] = useState<Readout | null>(null);
   useEffect(() => {
     const node = ref.current;
-    if (node === null || typeof ResizeObserver === "undefined") return undefined;
+    if (node === null || typeof ResizeObserver === "undefined" || props.fixedWidth !== undefined)
+      return undefined;
     const read = (): void => {
       const next = Math.round(node.getBoundingClientRect().width);
       if (next >= 240) setWidth(next);
@@ -62,10 +90,10 @@ export function ChartBox(props: {
   const point = (event: PointerEvent): void => {
     const node = ref.current;
     if (node === null || props.readout === undefined) return;
-    const left = node.getBoundingClientRect().left;
-    setSpot(props.readout(event.clientX - left, width));
+    const box = node.getBoundingClientRect();
+    const scale = box.width > 0 ? width / box.width : 1;
+    setSpot(props.readout((event.clientX - box.left) * scale, width));
   };
-  const flip = spot !== null && spot.x > width * 0.6;
   return (
     <div
       ref={ref}
@@ -77,6 +105,7 @@ export function ChartBox(props: {
       <svg
         width={width}
         height={props.height}
+        style={props.fixedWidth === undefined ? undefined : { width: "100%", minWidth: "600px" }}
         viewBox={`0 0 ${width} ${props.height}`}
         role="img"
         aria-label={props.label}
@@ -92,25 +121,7 @@ export function ChartBox(props: {
           />
         )}
       </svg>
-      {spot === null ? null : (
-        <div
-          class="otc-tip"
-          aria-hidden="true"
-          style={{
-            left: `${spot.x}px`,
-            transform: `translateX(${flip ? "calc(-100% - 12px)" : "12px"})`,
-          }}
-        >
-          <strong>{spot.title}</strong>
-          {spot.rows.map((row) => (
-            <span key={row.name} class="otc-tip-row">
-              <i style={{ background: row.colour }} />
-              <span>{row.name}</span>
-              <b>{row.value}</b>
-            </span>
-          ))}
-        </div>
-      )}
+      {spot === null ? null : <Tip spot={spot} width={width} />}
     </div>
   );
 }
@@ -131,6 +142,17 @@ export function ChartHead(props: {
       <p class="otc-headline">{props.headline}</p>
       {props.sub === undefined ? null : <p class="otc-sub">{props.sub}</p>}
     </header>
+  );
+}
+
+/** Long explanations fold away under a plain summary line, so the numbers come first and
+ * the page isn't a wall of small print. */
+export function Note(props: { readonly children: ComponentChildren }): JSX.Element {
+  return (
+    <details class="otc-how">
+      <summary>How this is figured</summary>
+      <p>{props.children}</p>
+    </details>
   );
 }
 
@@ -157,6 +179,11 @@ export function LineLegend(props: { readonly items: readonly LegendItem[] }): JS
 }
 
 export const CHARTKIT_CSS = `
+.otc-how { margin: 14px 0 0; font-size: 13px; color: #a7b1bf; }
+.otc-how summary { cursor: pointer; display: inline-flex; align-items: center; min-height: 32px; color: #8a95a5; font-size: 12px; letter-spacing: 0.04em; }
+.otc-how summary:hover { color: #cfd6df; }
+.otc-how summary:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
+.ots-card .otc-how p { margin: 6px 0 0; line-height: 1.5; max-width: 70ch; }
 .otc-head { margin: 0 0 14px; }
 .ots-card h2.otc-kicker { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ffb224; }
 .otc-headline { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: #f4f6f9; text-wrap: balance; }

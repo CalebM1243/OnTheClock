@@ -1,3 +1,4 @@
+import { fireEvent, render } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 
 import { niceTicks, tickText } from "../src/league/chartkit";
@@ -10,8 +11,10 @@ import type {
 import { movesHeadline, signed } from "../src/league/Charts";
 import { draftHeadline } from "../src/league/DraftVsReality";
 import { oddsHeadline } from "../src/league/PlayoffOdds";
-import { powerHeadline } from "../src/league/PowerRankings";
-import { barFraction, labelReserve } from "../src/league/DivergingBars";
+import { RankLine, powerHeadline } from "../src/league/PowerRankings";
+import { DivergingBars, barFraction, labelReserve } from "../src/league/DivergingBars";
+import { xAt } from "../src/league/oddsChart";
+import { oddsReadout } from "../src/league/oddsChart";
 
 describe("niceTicks", () => {
   it("picks round steps and includes zero", () => {
@@ -108,5 +111,64 @@ describe("powerHeadline", () => {
     expect(powerHeadline({ teams: [team(1, 5)] } as unknown as PowerRankings)).toBe(
       "T1 lead the league",
     );
+  });
+});
+
+describe("exact values on hover and tap", () => {
+  const odds = {
+    mine: 1,
+    weeks: [1, 2, 3],
+    teams: [
+      { team: 1, playoffs: [0.5, 0.6, 0.73], title: [0.1, 0.1, 0.2] },
+      { team: 2, playoffs: [0.5, 0.7, 0.9], title: [0.1, 0.3, 0.4] },
+    ],
+  } as unknown as PlayoffOdds;
+
+  it("odds readout lists every team for the week nearest the pointer, best first", () => {
+    const left = oddsReadout(odds, "playoffs", null, xAt(0, 3));
+    expect(left?.title).toBe("After week 1");
+    const last = oddsReadout(odds, "playoffs", null, xAt(2, 3) + 3);
+    expect(last?.title).toBe("After week 3");
+    expect(last?.rows.map((r) => `${r.name} ${r.value}`)).toEqual([
+      "Team 2 90%",
+      "Team 1 (you) 73%",
+    ]);
+    expect(oddsReadout(odds, "title", 2, xAt(1, 3))?.rows[0]?.value).toBe("30%");
+    expect(oddsReadout(odds, "playoffs", null, -500)).toBeNull();
+    expect(oddsReadout(odds, "playoffs", null, 5000)).toBeNull();
+  });
+
+  it("a bar row with figures is focusable and carries its card", () => {
+    const { container } = render(
+      <DivergingBars
+        summary="x"
+        rows={[
+          {
+            key: 1,
+            name: "Team 1",
+            value: 2,
+            text: "+2.0",
+            detail: [{ label: "Record", value: "9-5" }],
+          },
+          { key: 2, name: "Team 2", value: -1, text: "-1.0" },
+        ]}
+      />,
+    );
+    const rows = container.querySelectorAll(".otc-row");
+    expect(rows[0]?.getAttribute("tabindex")).toBe("0");
+    expect(rows[0]?.querySelector(".otc-detail")?.textContent).toContain("Record9-5");
+    expect(rows[1]?.getAttribute("tabindex")).toBeNull();
+    expect(rows[1]?.querySelector(".otc-detail")).toBeNull();
+  });
+
+  it("the rank line reads the week under the pointer", () => {
+    const { container } = render(<RankLine history={[5, 3, 1]} teams={12} lastWeek={9} />);
+    expect(container.querySelector(".otl-power-spark-text")?.textContent).toBe("Wk 9 #1");
+    const svg = container.querySelector("svg") as SVGElement;
+    svg.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+    fireEvent.pointerMove(svg, { clientX: 0 });
+    expect(container.querySelector(".otl-power-spark-text")?.textContent).toBe("Wk 7 #5");
+    fireEvent.pointerLeave(svg);
+    expect(container.querySelector(".otl-power-spark-text")?.textContent).toBe("Wk 9 #1");
   });
 });

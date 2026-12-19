@@ -11,6 +11,8 @@ export interface BarRow {
   readonly value: number;
   /** The text at the bar's end, with its sign. */
   readonly text: string;
+  /** Exact figures for the hover / tap card (the row is focusable when there are some). */
+  readonly detail?: readonly { readonly label: string; readonly value: string }[];
 }
 
 /** Fraction (0..1) of the available length for a value; a bar never vanishes. */
@@ -23,6 +25,24 @@ export function barFraction(value: number, biggest: number): number {
  * character, plus a gap. */
 export function labelReserve(texts: readonly string[]): number {
   return Math.max(3, ...texts.map((t) => t.length)) * 0.62 + 0.8;
+}
+
+/** The card a row shows when pointed at, focused or tapped: exact figures. */
+export function DetailCard(props: {
+  readonly title: string;
+  readonly detail: readonly { readonly label: string; readonly value: string }[];
+}): JSX.Element {
+  return (
+    <span class="otc-detail" aria-hidden="true">
+      <strong>{props.title}</strong>
+      {props.detail.map((d) => (
+        <span key={d.label} class="otc-detail-row">
+          <span>{d.label}</span>
+          <b>{d.value}</b>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function DivergingBars(props: {
@@ -52,7 +72,7 @@ export function DivergingBars(props: {
         );
         const value = <span class="otc-val">{row.text}</span>;
         return (
-          <li key={row.key} class="otc-row">
+          <li key={row.key} class="otc-row" tabindex={row.detail === undefined ? undefined : 0}>
             <span class="otc-name">{row.name}</span>
             <span class="otc-track">
               <span class="otc-half otc-left">
@@ -64,6 +84,7 @@ export function DivergingBars(props: {
                 {up ? value : null}
               </span>
             </span>
+            {row.detail === undefined ? null : <DetailCard title={row.name} detail={row.detail} />}
           </li>
         );
       })}
@@ -76,7 +97,14 @@ export const BARS_CSS = `${CHARTKIT_CSS}
 .otc-bars.otc-luck { --otc-pos: #ffb224; --otc-neg: #4d8ff0; }
 .otc-row { display: grid; grid-template-columns: minmax(6.5em, 30%) 1fr; align-items: center; gap: 12px; min-height: 30px; padding: 2px 6px; margin: 0 -6px; border-radius: 4px; border-top: 1px solid #1c232c; }
 .otc-row:first-child { border-top: 0; }
-.otc-row:hover { background: #161d26; }
+.otc-row { position: relative; }
+.otc-row:hover, .otc-row:focus-within { background: #161d26; }
+.otc-row:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 1px; }
+.otc-detail { display: none; position: absolute; z-index: 3; left: 50%; top: 100%; transform: translateX(-50%); min-width: 190px; max-width: 280px; padding: 9px 11px; border-radius: 6px; background: #1b222b; border: 1px solid #3a4452; box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: 12px; color: #cfd6df; flex-direction: column; gap: 3px; pointer-events: none; }
+.otc-row:hover .otc-detail, .otc-row:focus .otc-detail { display: flex; }
+.otc-detail strong { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #a7b1bf; margin-bottom: 2px; }
+.otc-detail-row { display: flex; justify-content: space-between; gap: 16px; }
+.otc-detail-row b { color: #fff; font-variant-numeric: tabular-nums; }
 .otc-name { color: #cfd6df; font-size: 13.5px; line-height: 1.25; text-align: right; overflow-wrap: anywhere; }
 .otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }
 .otc-half { display: flex; align-items: center; gap: 7px; min-width: 0; }

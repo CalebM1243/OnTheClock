@@ -68,6 +68,12 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
           name: label(card.teamNames, t.team),
           value: t.total,
           text: signed(t.total),
+          detail: [
+            { label: "Trades", value: signed(t.trades) },
+            { label: "Pickups", value: signed(t.waivers) },
+            { label: "Total", value: `${signed(t.total)} pts` },
+            { label: "Moves made", value: String(t.moves) },
+          ],
         }))}
       />
     </section>

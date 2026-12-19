@@ -3,6 +3,7 @@
  * the waiver wire and the lineup this season. Read from the same graded card as the
  * Trades tab; teams are labelled by their team name, never by an account.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 
 import type { ManagerProfileOut } from "../core/api.gen";
@@ -90,11 +91,11 @@ export function Profiles(props: ProfilesProps): JSX.Element {
           </li>
         ))}
       </ul>
-      <p class="otl-note">
+      <Note>
         A pickup counts as added points when the team's best lineup scored more with him than
         without. Badges go only to a clear leader; a tie earns none. Lineup accuracy is points
         started over the points of the best lineup the roster allowed that week.
-      </p>
+      </Note>
     </>
   );
 }

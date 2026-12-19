@@ -6,6 +6,7 @@
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -267,20 +268,20 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
           <SideView key={side.teamId} side={side} />
         ))}
       </div>
-      <p class="otl-note">
+      <Note>
         Estimate, not a promise, and not advice on whether to accept. Each team's number is the
         change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
         {analysis.week + analysis.weeksCounted - 1}, plus {fraction(analysis.sumWeight)} of the
         projected points of the players it gets minus those it gives. The lineup counts players
         missing games as often as their projections say and fills open spots from the waiver wire.
         Byes after next week are not in the numbers, and playoff odds are not shown.
-      </p>
-      <p class="otl-note">
+      </Note>
+      <Note>
         How far to trust it: on 13,403 real 2025 Sleeper trades it was not tuned on, judged by what
         they really did over the rest of the season, this number named the side that gained more 63%
         of the time (adding up the players' points alone: 62%). It's far from a sure call: injuries
         and the managers' later moves change a lot.
-      </p>
+      </Note>
     </section>
   );
 }

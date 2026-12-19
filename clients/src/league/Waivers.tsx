@@ -3,6 +3,7 @@
  * extension sent), then see this week's best adds (with the drop and a FAAB bid), your
  * expected lineup, and how old the projections behind it are. Read-only.
  */
+import { Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -327,11 +328,11 @@ export function AdviceView(props: {
             ))}
           </ol>
         )}
-        <p class="otl-note">
+        <Note>
           Moves come from projected points over the next few weeks. They are still being tested
           against real managers' waiver moves, and this page never makes a claim for you. Check the
           news before you claim: a role can change overnight.
-        </p>
+        </Note>
       </section>
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">

@@ -3,7 +3,7 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
-import { CHARTKIT_CSS, ChartHead } from "./chartkit";
+import { CHARTKIT_CSS, ChartHead, Note } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -114,21 +114,25 @@ function PowerView(props: { readonly power: Power }): JSX.Element {
       />
       <ol class="otl-power">
         {power.teams.map((team) => (
-          <PowerRow key={team.team} team={team} teams={teams} />
+          <PowerRow key={team.team} team={team} teams={teams} lastWeek={power.week} />
         ))}
       </ol>
-      <p class="otl-note">
+      <Note>
         All-play is how many of the other teams each team would have beaten each week; a week's
         weight halves every 6 weeks, and ties go to points per game. On 40 real Sleeper seasons this
         predicted the rest of the regular season better than the win-loss record did. League
         average: {power.leagueAveragePoints.toFixed(1)} points a game.
-      </p>
+      </Note>
     </section>
   );
 }
 
-function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }): JSX.Element {
-  const { team, teams } = props;
+function PowerRow(props: {
+  readonly team: PowerTeamOut;
+  readonly teams: number;
+  readonly lastWeek: number;
+}): JSX.Element {
+  const { team, teams, lastWeek } = props;
   const move = movementText(team.movement, team.previousRank);
   return (
     <li class="otl-power-row">
@@ -160,7 +164,7 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
           <dd>{team.recentPoints.toFixed(1)}</dd>
         </div>
       </dl>
-      <RankLine history={team.history} teams={teams} />
+      <RankLine history={team.history} teams={teams} lastWeek={lastWeek} />
     </li>
   );
 }
@@ -168,36 +172,60 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
 const LINE_W = 120;
 const LINE_H = 36;
 
-/** Rank by week as a small line (1 at the top). */
+/** Rank by week as a small line (1 at the top). Pointing at or touching it reads the
+ * week and rank under the pointer. `lastWeek` is the week of the final point. */
 export function RankLine(props: {
   readonly history: readonly number[];
   readonly teams: number;
+  readonly lastWeek?: number;
 }): JSX.Element | null {
   const { history, teams } = props;
+  const [at, setAt] = useState<number | null>(null);
   if (history.length < 2) return null;
   const step = LINE_W / (history.length - 1);
   const y = (rank: number): number =>
     teams <= 1 ? LINE_H / 2 : 3 + ((rank - 1) / (teams - 1)) * (LINE_H - 6);
   const points = history.map((rank, i) => `${(i * step).toFixed(1)},${y(rank).toFixed(1)}`);
-  const last = history[history.length - 1] as number;
+  const shown = at ?? history.length - 1;
+  const week = props.lastWeek === undefined ? null : props.lastWeek - (history.length - 1 - shown);
+  const pick = (event: PointerEvent): void => {
+    const box = (event.currentTarget as SVGElement).getBoundingClientRect();
+    const f = (event.clientX - box.left) / Math.max(box.width, 1);
+    setAt(Math.min(history.length - 1, Math.max(0, Math.round(f * (history.length - 1)))));
+  };
   return (
-    <svg
-      class="otl-power-line"
-      width={LINE_W}
-      height={LINE_H}
-      viewBox={`-3 0 ${LINE_W + 6} ${LINE_H}`}
-      role="img"
-      aria-label={`Rank by week: ${history.join(", ")}`}
-    >
-      <polyline
-        points={points.join(" ")}
-        fill="none"
-        stroke="#8a95a5"
-        stroke-width="2"
-        stroke-linejoin="round"
-      />
-      <circle cx={LINE_W} cy={y(last)} r="4" fill="#ffb224" stroke="#161b22" stroke-width="2" />
-    </svg>
+    <span class="otl-power-spark">
+      <svg
+        class="otl-power-line"
+        width={LINE_W}
+        height={LINE_H}
+        viewBox={`-3 0 ${LINE_W + 6} ${LINE_H}`}
+        role="img"
+        aria-label={`Rank by week: ${history.join(", ")}`}
+        onPointerMove={pick}
+        onPointerDown={pick}
+        onPointerLeave={() => setAt(null)}
+      >
+        <polyline
+          points={points.join(" ")}
+          fill="none"
+          stroke="#8a95a5"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <circle
+          cx={shown * step}
+          cy={y(history[shown] as number)}
+          r="4"
+          fill="#ffb224"
+          stroke="#161b22"
+          stroke-width="2"
+        />
+      </svg>
+      <span class="otl-power-spark-text" aria-hidden="true">
+        {week === null ? "Rank" : `Wk ${week}`} #{history[shown]}
+      </span>
+    </span>
   );
 }
 
@@ -233,6 +261,9 @@ export const POWER_CSS = `${CHARTKIT_CSS}
 .otl-power-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .otl-power-main strong { font-size: 16px; letter-spacing: -0.005em; overflow-wrap: anywhere; }
 .otl-power-blurb { color: #a7b1bf; font-size: 13px; }
+.otl-power-spark { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.otl-power-line { touch-action: pan-y; cursor: crosshair; }
+.otl-power-spark-text { font-size: 11px; color: #a7b1bf; font-variant-numeric: tabular-nums; }
 .otl-power-stats { display: flex; gap: 16px; margin: 0; }
 .otl-power-stats div { display: flex; flex-direction: column; align-items: flex-end; }
 .otl-power-stats dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #8a95a5; }
@@ -240,9 +271,11 @@ export const POWER_CSS = `${CHARTKIT_CSS}
 .otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 760px) {
   .otl-power-row { grid-template-columns: 30px 40px minmax(0, 1fr) 96px; }
-  .otl-power-stats { grid-column: 3 / -1; gap: 18px; }
+  .otl-power-main { grid-column: 3; grid-row: 1; }
+  .otl-power-spark { grid-column: 4; grid-row: 1; }
+  .otl-power-line { max-width: 96px; height: auto; }
+  .otl-power-stats { grid-column: 3 / -1; grid-row: 2; gap: 18px; }
   .otl-power-stats div { align-items: flex-start; }
-  .otl-power-line { width: 96px; }
 }
 `;
 

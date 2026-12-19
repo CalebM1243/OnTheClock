@@ -1,11 +1,11 @@
 /** The Season recap tab's own styles (after the league page's shared ones). */
 export const RECAP_CSS = `
-.otr-recap h2 { font-size: 24px; margin: 0 0 14px; }
-.otr-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-.otr-award { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; border: 1px solid var(--tone-line); background: linear-gradient(145deg, var(--tone-bg), #0f1318 75%); }
-.otr-title { color: var(--tone); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.otr-winner { font-size: 24px; line-height: 1.15; color: #fff; }
-.otr-stat { font-size: 18px; font-weight: 700; color: var(--tone); font-variant-numeric: tabular-nums; }
+.otr-recap h2 { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ffb224; margin: 0 0 18px; }
+.otr-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px 28px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.otr-award { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 4px 14px; border-left: 3px solid var(--tone); }
+.otr-title { color: #a7b1bf; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.otr-winner { font-size: 20px; line-height: 1.2; letter-spacing: -0.01em; color: #fff; }
+.otr-stat { font-size: 16px; font-weight: 700; color: var(--tone); font-variant-numeric: tabular-nums; }
 .otr-detail { color: #cfd6df; font-size: 14px; }
 .otr-gold { --tone: #ffb224; --tone-bg: #3a2a08; --tone-line: #6b4d10; }
 .otr-red { --tone: #ff7a6b; --tone-bg: #3a1411; --tone-line: #6b2a24; }

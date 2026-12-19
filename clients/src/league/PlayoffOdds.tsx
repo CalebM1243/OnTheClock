@@ -10,13 +10,14 @@ import { useEffect, useState } from "preact/hooks";
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
-import { ChartHead } from "./chartkit";
+import { ChartBox, ChartHead } from "./chartkit";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
   chartSummary,
   curveOf,
   labelRows,
+  oddsReadout,
   pathOf,
   percent,
   swingText,
@@ -162,6 +163,39 @@ export function oddsHeadline(odds: Odds, metric: Metric, picked: number | null):
   return `Team ${team.team}'s ${what} chances went from ${percent(curve[0] ?? 0)} to ${percent(curve.at(-1) ?? 0)}`;
 }
 
+function OddsAxes(props: { readonly weeks: readonly number[] }): JSX.Element {
+  const count = props.weeks.length;
+  return (
+    <>
+      {TICKS.map((tick) => (
+        <g key={tick}>
+          <line
+            class="otc-grid"
+            x1={CHART.left}
+            x2={CHART.width - CHART.right}
+            y1={yAt(tick)}
+            y2={yAt(tick)}
+          />
+          <text class="otc-tick" x={CHART.left - 6} y={yAt(tick) + 4} text-anchor="end">
+            {Math.round(tick * 100)}%
+          </text>
+        </g>
+      ))}
+      {props.weeks.map((week, i) => (
+        <text
+          key={week}
+          class="otc-tick"
+          x={xAt(i, count)}
+          y={CHART.height - 12}
+          text-anchor="middle"
+        >
+          {week}
+        </text>
+      ))}
+    </>
+  );
+}
+
 function Chart(props: {
   readonly odds: Odds;
   readonly metric: Metric;
@@ -177,62 +211,51 @@ function Chart(props: {
       Number(b.team === odds.mine || b.team === picked),
   );
   return (
-    <svg
-      class="otl-chart"
-      viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-      role="img"
-      aria-label={chartSummary(odds, metric)}
+    <ChartBox
+      height={CHART.height}
+      fixedWidth={CHART.width}
+      top={CHART.top}
+      bottom={CHART.bottom}
+      label={chartSummary(odds, metric)}
+      readout={(px) => oddsReadout(odds, metric, picked, px)}
     >
-      {TICKS.map((tick) => (
-        <g key={tick}>
-          <line
-            class="otc-grid"
-            x1={CHART.left}
-            x2={CHART.width - CHART.right}
-            y1={yAt(tick)}
-            y2={yAt(tick)}
-          />
-          <text class="otc-tick" x={CHART.left - 6} y={yAt(tick) + 4} text-anchor="end">
-            {Math.round(tick * 100)}%
-          </text>
-        </g>
-      ))}
-      {odds.weeks.map((week, i) => (
-        <text
-          key={week}
-          class="otc-tick"
-          x={xAt(i, count)}
-          y={CHART.height - 12}
-          text-anchor="middle"
-        >
-          {week}
-        </text>
-      ))}
-      {order.map((team) => {
-        const curve = curveOf(team, metric);
-        const kind = team.team === odds.mine ? "mine" : team.team === picked ? "picked" : "other";
-        return (
-          <g key={team.team} class={`otl-line otl-${kind}`}>
-            <path d={pathOf(curve)} fill="none" />
-            {kind !== "other" &&
-              curve.map((v, i) => <Marker key={i} kind={kind} x={xAt(i, count)} y={yAt(v)} />)}
-            {metric === "playoffs" &&
-              curve.map((v, i) =>
-                swung.has(`${team.team}:${odds.weeks[i]}`) ? (
-                  <circle key={`s${i}`} class="otl-swing" cx={xAt(i, count)} cy={yAt(v)} r={9} />
-                ) : null,
-              )}
-            <text
-              class="otl-end"
-              x={CHART.width - CHART.right + 6}
-              y={(labels.get(team.team) ?? 0) + 4}
-            >
-              T{team.team}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+      {() => (
+        <>
+          <OddsAxes weeks={odds.weeks} />
+          {order.map((team) => {
+            const curve = curveOf(team, metric);
+            const kind =
+              team.team === odds.mine ? "mine" : team.team === picked ? "picked" : "other";
+            return (
+              <g key={team.team} class={`otl-line otl-${kind}`}>
+                <path d={pathOf(curve)} fill="none" />
+                {kind !== "other" &&
+                  curve.map((v, i) => <Marker key={i} kind={kind} x={xAt(i, count)} y={yAt(v)} />)}
+                {metric === "playoffs" &&
+                  curve.map((v, i) =>
+                    swung.has(`${team.team}:${odds.weeks[i]}`) ? (
+                      <circle
+                        key={`s${i}`}
+                        class="otl-swing"
+                        cx={xAt(i, count)}
+                        cy={yAt(v)}
+                        r={9}
+                      />
+                    ) : null,
+                  )}
+                <text
+                  class="otl-end"
+                  x={CHART.width - CHART.right + 6}
+                  y={(labels.get(team.team) ?? 0) + 4}
+                >
+                  T{team.team}
+                </text>
+              </g>
+            );
+          })}
+        </>
+      )}
+    </ChartBox>
   );
 }
 

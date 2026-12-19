@@ -38,4 +38,22 @@ export const LEAGUE_CSS = `
 .otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
 .otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
 .otl-pick select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
+/* One look for every tab: flat cards, hairline rows instead of boxed lists, quiet tables. */
+.ots-card { border-radius: 8px; border-color: #232b36; }
+.ots-card h2 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.otl-moves { gap: 0; }
+.otl-move { padding: 12px 6px; margin: 0 -6px; border-radius: 4px; background: transparent; border: 0; border-top: 1px solid #232b36; }
+.otl-move:first-child { border-top: 0; }
+.otl-move:hover { background: #161d26; }
+.otl-move strong { font-size: 15px; font-weight: 600; }
+.otl-gain { font-size: 15px; }
+.otl-table { font-size: 14px; }
+.otl-table th { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #8a95a5; border-bottom-color: #3a4452; white-space: nowrap; }
+.otl-table td { border-bottom-color: #1c232c; }
+@media (max-width: 480px) { .otl-table th { white-space: normal; letter-spacing: 0.04em; } }
+.otl-table tbody tr:hover { background: #161d26; }
+.otl-form input, .otl-pick select { border-radius: 6px; }
+.otl-form button, .otl-refresh { border-radius: 6px; }
+.otl-platforms { border-radius: 8px; }
+.otl-platforms button { border-radius: 6px; }
 `;
