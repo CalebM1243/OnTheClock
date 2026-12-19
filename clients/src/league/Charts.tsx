@@ -7,7 +7,7 @@ import { DivergingBars } from "./DivergingBars";
 import { lastWeek, teamSeries } from "./insights";
 
 const GAIN = "#2fb487";
-// Series colours from the shared chart palette (docs/DESIGN-SYSTEM.md); every line is
+// Series colours from the shared chart palette (the chart palette of the shared look); every line is
 // also named, with its final value, in the legend under the chart.
 const LINES = ["#ffb224", "#4d8ff0", "#b58cf0", "#2fb487", "#ee6a5c"];
 
@@ -16,7 +16,9 @@ function label(names: Readonly<Partial<Record<string, string>>> | undefined, tea
 }
 
 function signed(value: number): string {
-  return `${value > 0 ? "+" : value < 0 ? "\u2212" : ""}${Math.abs(value).toFixed(1)}`;
+  const text = Math.abs(value).toFixed(1);
+  if (Number(text) === 0) return text;
+  return `${value > 0 ? "+" : "\u2212"}${text}`;
 }
 
 export function Charts(props: { readonly card: TransactionCard }): JSX.Element | null {
@@ -53,7 +55,7 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
 }
 
 const H = 280;
-const PAD = { left: 52, right: 14, top: 14, bottom: 30 };
+const PAD = { left: 52, right: 26, top: 14, bottom: 30 };
 
 interface Line {
   readonly team: number;

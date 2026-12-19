@@ -26,16 +26,21 @@ export function DivergingBars(props: {
   readonly tone?: "luck" | "gain";
 }): JSX.Element {
   const { rows } = props;
+  const reserve = Math.max(3, ...rows.map((r) => r.text.length));
   const biggest = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
   return (
-    <ul class={`otc-bars${props.tone === "luck" ? " otc-luck" : ""}`} aria-label={props.summary}>
+    <ul
+      class={`otc-bars${props.tone === "luck" ? " otc-luck" : ""}`}
+      aria-label={props.summary}
+      style={{ "--otc-reserve": `${(reserve * 0.62 + 0.8).toFixed(1)}em` }}
+    >
       {rows.map((row) => {
         const up = row.value >= 0;
         const fraction = barFraction(row.value, biggest);
         const bar = (
           <span
             class={`otc-bar ${up ? "otc-pos" : "otc-neg"}`}
-            style={{ width: `calc((100% - 4em) * ${fraction.toFixed(4)})` }}
+            style={{ width: `calc((100% - var(--otc-reserve, 4em)) * ${fraction.toFixed(4)})` }}
             aria-hidden="true"
           />
         );

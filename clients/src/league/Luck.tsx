@@ -154,7 +154,7 @@ export function LuckBars(props: {
 }
 
 const CH = 280;
-const PAD = { left: 48, right: 14, top: 14, bottom: 30 };
+const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
 const LUCKY = "#ffb224";
 const UNLUCKY = "#4d8ff0";
 
