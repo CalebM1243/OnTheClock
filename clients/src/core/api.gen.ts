@@ -139,6 +139,38 @@ export interface BlockOut {
   readonly position: string | null;
 }
 
+export interface BoardOut {
+  readonly adpDays: number | null;
+  readonly historyDays: number;
+  readonly listField: string;
+  readonly passTd: number;
+  readonly players: readonly BoardPlayer[];
+  readonly ppr: number;
+  readonly replacement: Readonly<Partial<Record<string, number>>>;
+  readonly researchUsed: boolean;
+  readonly season: string | null;
+  readonly source: string | null;
+  readonly standsInFor: string | null;
+  readonly superflex: boolean;
+  readonly teams: number;
+}
+
+export interface BoardPlayer {
+  readonly adp: number | null;
+  readonly adpChange: number | null;
+  readonly adpGap: number | null;
+  readonly label: "sleeper" | "overvalued" | null;
+  readonly name: string;
+  readonly overallTier: number;
+  readonly playerId: string;
+  readonly points: number;
+  readonly position: string | null;
+  readonly positionTier: number;
+  readonly team: string | null;
+  readonly value: number;
+  readonly valueRank: number;
+}
+
 export interface CardMoveOut {
   readonly kind: "trade" | "waiver" | "free_agent";
   readonly sides: readonly CardSideOut[];
@@ -736,6 +768,18 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+export interface NoteIn {
+  readonly note: string;
+  readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;
+}
+
+export interface NoteOut {
+  readonly note: string;
+  readonly playerId: string;
+  readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;
+  readonly updatedAt: string;
 }
 
 export interface OddsSwingOut {

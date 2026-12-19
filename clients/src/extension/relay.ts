@@ -12,6 +12,7 @@ import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
+import { fetchTags, type TagsFetch } from "../core/tags";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -39,6 +40,8 @@ export interface RelayDeps {
   /** For handing a Sleeper draft's picks to the server (see `sleeper-feed.ts`): reads
    * them from Sleeper in this browser. Without it the server reads Sleeper itself. */
   readonly feed?: Pick<FeedDeps, "fetch" | "setTimeout" | "clearTimeout" | "now">;
+  /** For the person's prep-board tags (badges in the panel); without it, none. */
+  readonly fetchTags?: TagsFetch;
 }
 
 /** How long the panel's channel waits for the first hand-over to the server, so the
@@ -132,6 +135,21 @@ export class DraftRelay {
     }
   }
 
+  /** Read the person's tags once per watch and pass them on; nothing on a failure. */
+  private async tags(
+    port: PagePort,
+    served: Served,
+    generation: number,
+    baseUrl: string,
+    token: string,
+  ): Promise<void> {
+    if (this.deps.fetchTags === undefined) return;
+    const tags = await fetchTags(this.deps.fetchTags, baseUrl, token);
+    if (tags === null || this.pages.get(port) !== served || served.generation !== generation)
+      return;
+    this.send(port, { kind: "tags", tags });
+  }
+
   private watchAsked(
     port: PagePort,
     served: Served,
@@ -176,6 +194,7 @@ export class DraftRelay {
       this.unconfigured(port, checked.problem);
       return;
     }
+    void this.tags(port, served, generation, checked.url, settings.token);
     const tell = (feed: string): void => {
       if (this.pages.get(port) === served && served.generation === generation)
         this.send(port, { kind: "facts", facts: { server: originOf(checked.url), feed } });

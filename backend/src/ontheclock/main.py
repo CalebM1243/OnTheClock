@@ -7,7 +7,7 @@ import contextlib
 import logging
 import secrets
 import sqlite3
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,6 +28,7 @@ from ontheclock.api import (
     admin_captures,
     admin_models,
     auth,
+    board,
     channel,
     draft_report,
     dynasty,
@@ -55,6 +56,9 @@ from ontheclock.api.security import (
     bearer,
     may_read_owned,
 )
+from ontheclock.board.adp_history import ADP_FILE, AdpHistory
+from ontheclock.board.notes import NOTES_FILE, NoteStore
+from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
@@ -136,6 +140,7 @@ def create_app(
                 else contextlib.nullcontext()
             ) as accounts,
             _import_store(settings) as imported,
+            _board_stores(app, settings),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
@@ -273,6 +278,7 @@ def create_app(
         powerrank.router,
         draft_report.router,
         trades.router,
+        board.router,
         channel.router,
         espn.router,
         imports.router,
@@ -298,6 +304,24 @@ def _data_key(settings: Settings) -> DataKey | None:
     if settings.data_key is None:
         return None
     return DataKey(settings.data_key.get_secret_value())
+
+
+@contextlib.contextmanager
+def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
+    """The prep board's per-account notes and the public ADP history: files beside the
+    accounts file when there is one (else memory only), open while the server runs."""
+    beside = settings.accounts_db
+    notes = NoteStore(
+        None if beside is None else beside.with_name(NOTES_FILE), key=_data_key(settings)
+    )
+    app.state.notes = notes
+    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    try:
+        yield
+    finally:
+        app.state.notes = None
+        app.state.adp_history = None
+        notes.close()
 
 
 def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -389,6 +413,23 @@ def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The prep board's per-account notes (board/notes.py)."""
+
+    def notes_count(account_id: int) -> int:
+        return board.get_notes_of(app).count(caller_key(account_id))
+
+    def notes_forget(account_id: int) -> int:
+        return board.get_notes_of(app).delete_account(caller_key(account_id))
+
+    holders.register(
+        "board-notes",
+        "Your notes and tags on players (prep board)",
+        count=notes_count,
+        forget=notes_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -427,6 +468,8 @@ def _add_account_data(app: FastAPI) -> None:
         count=power_count,
         forget=power_forget,
     )
+
+    _register_board_notes(app, holders)
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",
@@ -919,10 +962,24 @@ def _advice_parts(
     app.state.projections = projections
     app.state.advice = advice
     app.state.reports = reports
+    # The prep board's daily ADP copy, from the projections advice already holds.
+    app.state.adp_snapshots = (
+        None
+        if projections is None
+        else asyncio.create_task(
+            AdpSnapshotLoop(advice, lambda: getattr(app.state, "adp_history", None)).run(),
+            name="adp-snapshots",
+        )
+    )
     return advice, reports
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    task: asyncio.Task[None] | None = getattr(app.state, "adp_snapshots", None)
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     # The cheat sheet's made-up drafts first: they are advised like the others.
     await sheet.get_sheet_sessions_of(app).close()
     await reports.close()

@@ -1,0 +1,36 @@
+# Prep board
+
+The pre-draft page at `/app/board/` (`clients/src/board/`, `backend/src/ontheclock/board/`,
+route `api/board.py`). It answers "who do I want, and when?" before the draft starts.
+
+## What it shows
+
+* **Tiers.** Every projected player valued the way the live advice values him before any
+  pick (`value_board` with `Demand.before_the_draft`: points over replacement, minus risk,
+  plus upside; checked research findings applied when the server has them). A new tier
+  starts where value drops by more than 8% of the list's range (at least 3 points), and a
+  tier holds at most 10 players. Overall tiers when every position shows, a position's own
+  tiers when one is picked. The top 220 players by value, plus anyone the room drafts
+  inside 220 picks however low we value him (so the most overvalued players are on it).
+* **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
+  format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
+  the ADP, so 10 picks counts at pick 30 but not at pick 120.
+* **ADP movers.** The server keeps one dated copy of the list a day (top 400 of each ADP
+  field, 45 days, `adp_history.json` beside the accounts file). A background job
+  (`board/snapshots.py`) checks once an hour and keeps today's copy from the projections
+  advice already holds, so no page visit is needed and no extra Sleeper reads are made;
+  serving a board also keeps one. The board compares the newest copy with the one about a week older. Public data,
+  nothing about any account. Empty until there are two days.
+* **My notes.** A tag (Target, Avoid, My sleeper, Watch) and a line of text per player,
+  per account (`notes.sqlite3`, sealed with the data key when set, at most 400 players,
+  500 characters). Deleted with the account (`board-notes` holder). The live panel
+  (extension and phone page) reads them once when a draft opens and shows the tag next
+  to the player.
+
+## Format, not league
+
+The page asks for the format as plain settings: scoring (PPR, half, standard), one QB
+or superflex, teams (4 to 20), 4 or 6 points per passing touchdown. The lineup is the
+usual QB, 2 RB, 2 WR, TE, FLEX, K, DEF (+ SUPER_FLEX) and 6 bench. No league link, id or
+name is sent or stored. Seasons follow the advice: the season being played or the next,
+and next season stands in with this season's projections until its own are out.
