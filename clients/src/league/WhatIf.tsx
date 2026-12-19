@@ -111,12 +111,12 @@ function TradeList(props: {
         const got = (side: typeof a): string => side.gets.join(", ") || "nothing";
         return (
           <li key={index} class="otl-move">
-            <label>
+            <label class="otw-trade">
               <input
                 type="checkbox"
                 checked={!undone.has(index)}
                 onChange={() => props.onToggle(index)}
-              />{" "}
+              />
               <strong>
                 Week {trade.week}: {label(names, a.team)} and {label(names, b.team)}
               </strong>

@@ -17,6 +17,43 @@ function short(text: string): string {
   return text.length > 14 ? `${text.slice(0, 13)}…` : text;
 }
 
+/** Label positions near `wanted` (in any order) but at least `gap` apart and within
+ * `top`..`bottom`: lines that end close together keep readable labels. */
+export function spreadLabels(
+  wanted: readonly number[],
+  gap: number,
+  top: number,
+  bottom: number,
+): number[] {
+  const order = wanted.map((_, i) => i).sort((a, b) => (wanted[a] ?? 0) - (wanted[b] ?? 0));
+  const placed = new Array<number>(wanted.length).fill(0);
+  let last = -Infinity;
+  for (const i of order) {
+    last = Math.max(wanted[i] ?? 0, last + gap, top);
+    placed[i] = last;
+  }
+  // Pushed past the bottom: shift the bunch back up, keeping the gaps.
+  let next = Infinity;
+  for (const i of [...order].reverse()) {
+    next = Math.min(placed[i] ?? 0, next - gap, bottom);
+    placed[i] = next;
+  }
+  return placed;
+}
+
+/** Axis values whose labels would not overlap: zero first, then the others that are at
+ * least `gap` away from every label kept. */
+export function spacedTicks(
+  values: readonly number[],
+  y: (value: number) => number,
+  gap: number,
+): number[] {
+  const kept: number[] = [];
+  for (const value of [...values].sort((a, b) => Math.abs(a) - Math.abs(b)))
+    if (kept.every((k) => Math.abs(y(k) - y(value)) >= gap)) kept.push(value);
+  return kept;
+}
+
 export function Charts(props: { readonly card: TransactionCard }): JSX.Element | null {
   const { card } = props;
   if (card.teams.length === 0) return null;
@@ -111,7 +148,13 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
     values
       .map((v, i) => `${i === 0 ? "M" : "L"}${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`)
       .join(" ");
-  const ticks = [lo, 0, hi].filter((t, i, a) => a.indexOf(t) === i);
+  const ticks = spacedTicks([lo, 0, hi], y, 14);
+  const labelY = spreadLabels(
+    shown.map((s) => y(s.values[weeks - 1] ?? 0) + 4),
+    14,
+    padT + 4,
+    h - padB,
+  );
   return (
     <section class="ots-card" aria-labelledby="otl-race-title">
       <h2 id="otl-race-title">How the gains built up, week by week</h2>
@@ -145,7 +188,7 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
                 stroke-linejoin="round"
               />
               <circle cx={x(weeks)} cy={y(end)} r={4} fill={colour} />
-              <text x={x(weeks) + 8} y={y(end) + 4} fill={colour} font-size="12">
+              <text x={x(weeks) + 8} y={labelY[i]} fill={colour} font-size="12">
                 {short(label(card.teamNames, s.team))}
               </text>
             </g>
