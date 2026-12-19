@@ -50,7 +50,7 @@ STATIC_MOUNTS = {"/app"}
 
 def every_feature(tmp_path: Path) -> Settings:
     """Settings that turn on every optional router (sign-in, admin, model uploads,
-    captures, sealed imports)."""
+    captures, draft rewinds, sealed imports)."""
     models = tmp_path / "models"
     models.mkdir()
     dashboard = tmp_path / "dashboard"
@@ -72,6 +72,7 @@ def every_feature(tmp_path: Path) -> Settings:
         models_dir=models,
         model_uploads=True,
         captures_dir=tmp_path / "captures",
+        rewind_dir=tmp_path / "rewind",
         dashboard_dir=dashboard,
     )
 
@@ -109,7 +110,16 @@ def every_route(app: FastAPI) -> list[tuple[str, BaseRoute]]:
 
 # Values for path parameters; each parameter gets the first that fits its pattern, so
 # a refusal is the key check, not the path's validation.
-SAMPLES = ("1", "0" * 16, "espn-" + "0" * 32, "practice-" + "0" * 32, "someone", "sleeper:4046")
+SAMPLES = (
+    "1",
+    "0" * 16,
+    "espn-" + "0" * 32,
+    "practice-" + "0" * 32,
+    "someone",
+    "sleeper",
+    "sleeper:4046",
+    "2025",
+)
 
 
 def concrete(path: str, route: BaseRoute) -> str:

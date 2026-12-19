@@ -25,6 +25,12 @@ When the server is past its limit, the boards still come at once (they cost almo
 nothing); only advice slows down. The **slowAdvice** alert (docs/MONITORING.md) fires
 when it does: it did at 20 drafts.
 
+**Draft rewinds** ([REWIND.md](REWIND.md)) add a worker process of up to about 270 MB
+while one runs and for 60 s after. Together with the server that is about 500 MB, so on
+the 512 MB plan keep `ONTHECLOCK_ADVICE_WORKERS` at 1. No rewind starts during a
+live draft, the worker isn't started with less than 300 MB free, and it ends within 5 s
+of a draft starting (a rewind already running finishes first).
+
 ## More than one CPU (issue 272)
 
 Advice used to run on one thread, so a second CPU did nothing for it. It now runs in

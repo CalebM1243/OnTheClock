@@ -306,6 +306,22 @@ export interface DraftReport {
   readonly teams: readonly TeamReport[];
 }
 
+export interface DraftRewindOut {
+  readonly fellBack: number;
+  readonly gone: number;
+  readonly oddsNote: string | null;
+  readonly picks: readonly RewindPickOut[];
+  readonly rounds: number;
+  readonly scoring: string;
+  readonly season: string;
+  readonly seat: number;
+  readonly strategy: string;
+  readonly substitutions: number;
+  readonly teams: number;
+  readonly totals: Readonly<Partial<Record<string, RewindTotalsOut>>>;
+  readonly week: string | null;
+}
+
 export interface DraftSettings {
   readonly auctionBudget: number | null;
   readonly draftType: DraftType;
@@ -1094,6 +1110,54 @@ export interface ResearchUsed {
   readonly players: number;
   readonly reason: string | null;
   readonly used: boolean;
+}
+
+export interface RewindDraftOut {
+  readonly draftId: string;
+  readonly draftType: string | null;
+  readonly mock: boolean;
+  readonly name: string | null;
+  readonly problem: string | null;
+  readonly rounds: number | null;
+  readonly season: string;
+  readonly startedAt: number | null;
+  readonly teams: number | null;
+  readonly week: string | null;
+}
+
+export interface RewindPickOut {
+  readonly advised: RewindPlayerOut;
+  readonly agreed: boolean;
+  readonly pickNo: number;
+  readonly real: RewindPlayerOut;
+  readonly round: number;
+  readonly valueGap: number | null;
+}
+
+export interface RewindPlayerOut {
+  readonly adviceValue: number | null;
+  readonly name: string;
+  readonly nflTeam: string | null;
+  readonly playerId: string;
+  readonly position: Position | null;
+  readonly seasonPoints: number;
+}
+
+export interface RewindTotalsOut {
+  readonly advisedPlace: number;
+  readonly advisedPlayoffs: number | null;
+  readonly advisedPoints: number;
+  readonly advisedTitle: number | null;
+  readonly advisedWinRate: number | null;
+  readonly gain: number;
+  readonly gainPerWeek: number;
+  readonly lineups: string;
+  readonly realPlace: number;
+  readonly realPlayoffs: number | null;
+  readonly realPoints: number;
+  readonly realTitle: number | null;
+  readonly realWinRate: number | null;
+  readonly weeks: number;
 }
 
 export interface RivalriesOut {
