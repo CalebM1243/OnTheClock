@@ -3,6 +3,7 @@ import { draftTab } from "./draft-tab";
 import { managersTab, movesTab, recapTab } from "./Moves";
 import { oddsTab } from "./Odds";
 import { regretTab } from "./RegretTab";
+import { sellHighTab } from "./SellHigh";
 import { powerTab } from "./PowerRankings";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
@@ -18,6 +19,7 @@ export const TABS: readonly LeagueTab[] = [
   oddsTab,
   draftTab,
   powerTab,
+  sellHighTab,
 ];
 
 /** The shared styles followed by every tab's own. */

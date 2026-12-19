@@ -389,3 +389,36 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+## Sell high / buy low (issue #315)
+
+League page tab "Sell high / buy low" (`GET /api/v1/sleeper/leagues/{id}/regression?user=`,
+Sleeper only for now). Code: `waivers/regression.py` (the flag rule),
+`waivers/regression_check.py` (the measurement), `waivers/regression_service.py` and
+`api/regression.py` (the live card), `clients/src/league/SellHigh.tsx`.
+
+**Rule.** A QB/RB/WR/TE with at least 4 games whose form estimate (PR 344) differs from his
+points per game so far by 2 or more: **sell high** on your roster (form below points so
+far), **buy low** on rivals' (form above). The market is assumed to price on points so far.
+
+**Measured** (`ontheclock backtest regression --season Y --weekly-stats DIR --projections
+FILE --last-week N --cuts 6,8,10`; weekly stats 2025 weeks 1-17, 2026 weeks 1-13; each
+season scored with form weights fitted on the other season only). Edge = rest-of-season
+points per game gained against a same-position player priced the same on points so far
+(within 1.5), bootstrap over players:
+
+| | 2025 | 2026 |
+|---|---|---|
+| Rest-of-season RMSE, points so far / form | 3.67 / 3.20 | 3.59 / 3.26 |
+| Sell high edge | +2.56 [+1.55, +3.61], 62 players | +2.64 [+1.15, +4.08], 50 players |
+| Buy low edge | +3.28 [+1.79, +4.83], 39 players | +0.77 [-0.83, +2.28], 33 players |
+
+The page cites the first pass's numbers (`regression.MEASURED`, sells +2.90/+2.18, buys
++2.71/+1.02, same method with the opposite matching order); both runs say sell-high holds
+in both seasons and buy-low is weaker (2026 interval includes zero).
+
+**Prior.** The live card uses the server's captured preseason season projection when there
+is one, else Sleeper's current one, and the page says which. The 2026 season has no
+preseason capture (captures began in week 15), so 2026 leagues show the stand-in notice.
+**Caveat.** Against a reputation-aware price (preseason projection plus games) there are
+few flags and the result is noisy; real trades are not priced on form (PR 329 check).

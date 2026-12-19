@@ -80,8 +80,8 @@ function SellHighView(props: { readonly card: RegressionCardOut }): JSX.Element 
       <h2 id="otl-sellhigh-title">Sell high, buy low · week {card.week}</h2>
       {card.pastDeadline ? (
         <p class="otl-sellhigh-warn" role="note">
-          Your league's trade deadline (week {card.tradeDeadline}) has passed: these are for
-          lineup and waiver decisions now.
+          Your league's trade deadline (week {card.tradeDeadline}) has passed: these are for lineup
+          and waiver decisions now.
         </p>
       ) : null}
       {card.prior === "current" ? (
@@ -118,9 +118,9 @@ function SellHighView(props: { readonly card: RegressionCardOut }): JSX.Element 
       ) : null}
       <p class="otl-note">
         "Likely", not certain. Points so far is what most managers price a player on. The estimate
-        also weighs his preseason projection and how much of his scoring came from targets,
-        carries and passes rather than touchdowns, which repeat less. A flag needs at least 4
-        games and a gap of {card.gap.toFixed(0)} points a game.
+        also weighs his preseason projection and how much of his scoring came from targets, carries
+        and passes rather than touchdowns, which repeat less. A flag needs at least 4 games and a
+        gap of {card.gap.toFixed(0)} points a game.
       </p>
     </section>
   );
