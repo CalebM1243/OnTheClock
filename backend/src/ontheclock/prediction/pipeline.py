@@ -502,14 +502,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
 
     # 3c. Same-team stacks, on the drafts set aside (the styles held as they are).
     # Before the availability correction, which must see the odds as they will run.
-    stacks_info: dict[str, Any] | None = None
-    if config.stacks and calibration_prep:
-        stack_fit = fit_stacks(archetypes, calibration_prep, seed=config.seed)
-        stacks_info = stack_fit.to_dict()
-        log.info("stacks: %s", stacks_info)
-        archetypes.stacks = stack_fit.stacks
-        if fixed is not None:
-            fixed.stacks = stack_fit.stacks
+    stacks_info = _fit_stacks_step(config, archetypes, fixed, calibration_prep)
 
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
@@ -608,6 +601,25 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info, corrections)
+
+
+def _fit_stacks_step(
+    config: PipelineConfig,
+    archetypes: LogitMixture,
+    fixed: LogitMixture | None,
+    calibration_prep: list[Prepared],
+) -> dict[str, Any] | None:
+    """Fit the same-team stack offsets on the set-aside drafts and give them to the
+    archetype models (``None``: not asked for, or no drafts set aside)."""
+    if not (config.stacks and calibration_prep):
+        return None
+    fit = fit_stacks(archetypes, calibration_prep, seed=config.seed)
+    info = fit.to_dict()
+    log.info("stacks: %s", info)
+    archetypes.stacks = fit.stacks
+    if fixed is not None:
+        fixed.stacks = fit.stacks
+    return info
 
 
 def _autopick_extras(
