@@ -1,0 +1,81 @@
+"""A league as the trade analyzer sees it: every team's roster and record, the lineup
+slots, and every player's projections, read once from Sleeper or from an ESPN snapshot.
+
+Both platforms are turned into this one shape, so the analysis (:mod:`points`) never
+knows which platform it is working on. Records, lineup slots and free agents are kept
+for lineup and odds work built on the same league (docs/TRADES.md). Read-only: nothing here ever
+proposes or sends a trade.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.live import LivePlayer
+
+LAST_NFL_WEEK = 18
+DEFAULT_REGULAR_WEEKS = 14
+DEFAULT_PLAYOFF_WEEKS = 3
+"""Where a league that doesn't say plays its playoffs: regular season to week 14, then
+three playoff weeks (the common format)."""
+
+
+@dataclass(frozen=True)
+class TradeTeam:
+    team_id: str
+    """The platform's team number (Sleeper: ``roster_id``)."""
+    label: str
+    """What the page calls the team: the manager's team name when the platform gives
+    one, else ``Team N``."""
+    players: tuple[str, ...]
+    """Everyone on the roster, injured reserve included."""
+    reserve: tuple[str, ...] = ()
+    """Players of ``players`` in an injured-reserve or taxi slot: not in the lineup."""
+    wins: float = 0.0
+    """Wins so far, a tie counting half."""
+    losses: float = 0.0
+    points_for: float = 0.0
+    mine: bool = False
+
+    @property
+    def active(self) -> tuple[str, ...]:
+        away = set(self.reserve)
+        return tuple(p for p in self.players if p not in away)
+
+    @property
+    def record(self) -> str:
+        return f"{_num(self.wins)}-{_num(self.losses)}"
+
+
+def _num(value: float) -> str:
+    return str(int(value)) if value == int(value) else f"{value:.1f}"
+
+
+@dataclass(frozen=True)
+class TradeLeague:
+    week: int
+    """The week being played (or about to be): the first week a trade can still help."""
+    regular_weeks: int
+    """Last week of the regular season."""
+    playoff_teams: int
+    playoff_weeks: int
+    seats: tuple[RosterSlot, ...]
+    roster_cap: int
+    """Players a team may hold (IR and taxi spots not counted)."""
+    players: Mapping[str, LivePlayer]
+    teams: tuple[TradeTeam, ...]
+    free: frozenset[str]
+    """Players on no team (the wire the replacement level is read from)."""
+    projections_at: datetime | None = None
+    """When the projections were read, for the page to show their age."""
+
+    @property
+    def last_week(self) -> int:
+        """The last week of the fantasy season (the playoffs' final)."""
+        return min(LAST_NFL_WEEK, self.regular_weeks + self.playoff_weeks)
+
+    def team(self, team_id: str) -> TradeTeam | None:
+        return next((t for t in self.teams if t.team_id == team_id), None)

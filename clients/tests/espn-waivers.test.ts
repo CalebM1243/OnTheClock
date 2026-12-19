@@ -6,11 +6,16 @@ import {
   leaguePageFromUrl,
   leagueViewsUrl,
   ownTeam,
+  recordOf,
+  seasonShape,
+  teamNames,
   waiverSnapshot,
 } from "../src/core/espn-waivers";
 import {
   accountId,
   LEAGUE_MESSAGE,
+  PRACTICE_SENT,
+  type PracticeSnapshot,
   LeagueReader,
   REFRESH_MS,
   sendSnapshot,
@@ -73,6 +78,7 @@ const LEAGUE = {
     name: "Secret league name",
     acquisitionSettings: { isUsingAcquisitionBudget: true, acquisitionBudget: 1000 },
     rosterSettings: { lineupSlotCounts: { "0": 1, "2": 2, "20": 6, "21": 1, x: 3 } },
+    scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
   },
   teams: [
     {
@@ -81,6 +87,7 @@ const LEAGUE = {
       owners: [ME.toLowerCase()],
       primaryOwner: ME,
       transactionCounter: { acquisitionBudgetSpent: 120 },
+      record: { overall: { wins: 9, losses: 3, ties: 1, pointsFor: 1500.456, streak: 2 } },
       roster: {
         entries: [
           entry(espnPlayer(1, 1, 20.123, 340)),
@@ -161,7 +168,7 @@ describe("ESPN league pages", () => {
     expect(accountId("")).toBeNull();
   });
 
-  it("trims the league to the snapshot, with no names but players'", () => {
+  it("trims the league to the snapshot: player and team names, never a manager's", () => {
     const made = waiverSnapshot(LEAGUE, FREE_AGENTS, 3, 2026);
     if (!("snapshot" in made)) throw new Error(made.problem);
     const snap = made.snapshot;
@@ -173,10 +180,22 @@ describe("ESPN league pages", () => {
       faabBudget: 1000,
       faabSpent: 120,
       teams: [
-        { id: 3, players: [1, 2, 6], reserve: [6] },
+        {
+          id: 3,
+          players: [1, 2, 6],
+          reserve: [6],
+          name: "My team name",
+          wins: 9,
+          losses: 3,
+          ties: 1,
+          pointsFor: 1500.46,
+        },
         { id: 5, players: [11], reserve: [] },
       ],
+      regularWeeks: 14,
+      playoffTeams: 6,
     });
+    expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [] });
     expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);
     expect(snap.players[0]).toEqual({
       id: 1,
@@ -192,7 +211,7 @@ describe("ESPN league pages", () => {
       seasonProjected: null,
     });
     const text = JSON.stringify(snap);
-    for (const secret of ["secret", "Secret", "My team", ME, OTHER, "percentOwned", "1797"]) {
+    for (const secret of ["secret", "Secret", "streak", ME, OTHER, "percentOwned", "1797"]) {
       expect(text).not.toContain(secret);
     }
     const noFaab = waiverSnapshot(
@@ -252,11 +271,53 @@ describe("LeagueReader", () => {
       "view=kona_player_info&scoringPeriodId=14",
     ]);
     expect(calls[1]?.headers["X-Fantasy-Filter"]).toContain("FREEAGENT");
-    expect(sent).toHaveLength(1);
-    expect(sent[0]?.kind).toBe(LEAGUE_MESSAGE);
-    expect(sent[0]?.leagueId).toBe("1249989");
-    expect((sent[0]?.snapshot as { teamId: number }).teamId).toBe(3);
+    expect(sent.map((m) => m.route)).toEqual(["practice", undefined]);
+    const waivers = sent[1];
+    expect(waivers?.kind).toBe(LEAGUE_MESSAGE);
+    expect(waivers?.leagueId).toBe("1249989");
+    expect((waivers?.snapshot as { teamId: number }).teamId).toBe(3);
     expect(r.outcome).toBe("sent");
+  });
+
+  it("sends the league's settings and teams for practice drafts, without account ids", async () => {
+    const { r, sent } = reader(TEAM_PAGE);
+    await r.check();
+    const practice = sent[0];
+    expect(practice?.route).toBe("practice");
+    expect(practice?.leagueId).toBe("1249989");
+    const snapshot = practice?.snapshot as PracticeSnapshot;
+    expect(snapshot.teamId).toBe(3);
+    expect(snapshot.season).toBeGreaterThan(2000);
+    const league = snapshot.league as { settings: object; teams: unknown[] };
+    expect(league.settings).toBeTruthy();
+    expect(league.teams.length).toBeGreaterThan(1);
+    expect(JSON.stringify(snapshot)).not.toMatch(/\{[0-9A-F]{8}-/i);
+    expect(r.practiceOutcome).toBe("sent");
+  });
+
+  it("posts a practice snapshot to the practice route", async () => {
+    const posted: string[] = [];
+    const answer = await sendSnapshot(
+      { ok: true, url: "https://otc.example", token: "k" },
+      {
+        kind: LEAGUE_MESSAGE,
+        leagueId: "42",
+        route: "practice",
+        snapshot: { season: 2026, teamId: 1, league: {} },
+      },
+      (url) => {
+        posted.push(url);
+        return Promise.resolve({ status: 200 });
+      },
+    );
+    expect(posted).toEqual(["https://otc.example/api/v1/espn/leagues/42/practice"]);
+    expect(answer).toBe(PRACTICE_SENT);
+    expect(
+      snapshotMessage({ kind: LEAGUE_MESSAGE, leagueId: "42", route: "practice", snapshot: {} }),
+    ).not.toBeNull();
+    expect(
+      snapshotMessage({ kind: LEAGUE_MESSAGE, leagueId: "42", route: "other", snapshot: {} }),
+    ).toBeNull();
   });
 
   it("reads again only after half an hour, or for another league", async () => {
@@ -335,5 +396,28 @@ describe("the worker's side", () => {
     expect(
       await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, refused),
     ).toContain("422");
+  });
+
+  it("reads records and the season's shape, and skips odd values", () => {
+    expect(recordOf({})).toEqual({});
+    expect(
+      recordOf({ record: { overall: { wins: 3, losses: -1, ties: 1.5, pointsFor: "9" } } }),
+    ).toEqual({
+      wins: 3,
+    });
+    expect(recordOf({ record: { overall: { pointsFor: 1e9 } } })).toEqual({});
+    expect(seasonShape({})).toEqual({ regularWeeks: null, playoffTeams: null });
+    expect(
+      seasonShape({ scheduleSettings: { matchupPeriodCount: 40, playoffTeamCount: 4 } }),
+    ).toEqual({
+      regularWeeks: null,
+      playoffTeams: 4,
+    });
+    expect(
+      teamNames({
+        teams: [{ id: 1, location: "Big", nickname: "Dogs" }, { id: 2 }, { name: "x" }],
+      }),
+    ).toEqual([{ id: 1, name: "Big Dogs" }]);
+    expect(teamNames(null)).toEqual([]);
   });
 });

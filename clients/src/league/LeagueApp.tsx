@@ -32,7 +32,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     <div class="ots-frame">
       <header class="ots-header">
         <h1>
-          <Logo size={26} /> OnTheClock <span>waivers</span>
+          <Logo size={26} /> OnTheClock <span>league</span>
         </h1>
         <SiteNav current="league" />
       </header>

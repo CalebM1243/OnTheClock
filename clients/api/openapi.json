@@ -444,6 +444,73 @@
     "title": "AuctionOption",
     "type": "object"
    },
+   "AuctionOut": {
+    "additionalProperties": false,
+    "properties": {
+     "block": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/BlockOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "budgetLeft": {
+      "title": "Budgetleft",
+      "type": "integer"
+     },
+     "lastSale": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LastSaleOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "maxBid": {
+      "title": "Maxbid",
+      "type": "integer"
+     },
+     "phase": {
+      "anyOf": [
+       {
+        "enum": [
+         "nominate",
+         "bid"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Phase"
+     },
+     "spotsLeft": {
+      "title": "Spotsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "budget",
+     "budgetLeft",
+     "maxBid",
+     "spotsLeft",
+     "phase",
+     "block",
+     "lastSale"
+    ],
+    "title": "AuctionOut",
+    "type": "object"
+   },
    "AuctionRow": {
     "additionalProperties": false,
     "properties": {
@@ -687,6 +754,61 @@
     "title": "AvailabilityReport",
     "type": "object"
    },
+   "BlockOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "nflTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nflteam"
+     },
+     "nominator": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominator"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "nflTeam",
+     "nominator"
+    ],
+    "title": "BlockOut",
+    "type": "object"
+   },
    "CardMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -886,6 +1008,48 @@
      "managerId"
     ],
     "title": "ClockOut",
+    "type": "object"
+   },
+   "ConfidenceOut": {
+    "additionalProperties": false,
+    "description": "How often real trades this lopsided went the way the number says.",
+    "properties": {
+     "bandHigh": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bandhigh"
+     },
+     "bandLow": {
+      "title": "Bandlow",
+      "type": "number"
+     },
+     "favoured": {
+      "title": "Favoured",
+      "type": "string"
+     },
+     "gap": {
+      "title": "Gap",
+      "type": "number"
+     },
+     "rate": {
+      "title": "Rate",
+      "type": "number"
+     }
+    },
+    "required": [
+     "favoured",
+     "gap",
+     "bandLow",
+     "bandHigh",
+     "rate"
+    ],
+    "title": "ConfidenceOut",
     "type": "object"
    },
    "DeleteRequest": {
@@ -1785,6 +1949,53 @@
     "title": "EspnLeagueKept",
     "type": "object"
    },
+   "EspnPracticeLeague": {
+    "additionalProperties": false,
+    "description": "An ESPN league the person's extension sent, to practice in.",
+    "properties": {
+     "draftType": {
+      "title": "Drafttype",
+      "type": "string"
+     },
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     },
+     "yourTeam": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourteam"
+     }
+    },
+    "required": [
+     "leagueId",
+     "name",
+     "season",
+     "teams",
+     "draftType",
+     "yourTeam"
+    ],
+    "title": "EspnPracticeLeague",
+    "type": "object"
+   },
    "FeedStarted": {
     "additionalProperties": false,
     "properties": {
@@ -2514,6 +2725,42 @@
     "title": "KeptOut",
     "type": "object"
    },
+   "LastSaleOut": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "price": {
+      "title": "Price",
+      "type": "integer"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "yourBid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Yourbid"
+     }
+    },
+    "required": [
+     "name",
+     "team",
+     "price",
+     "yourBid"
+    ],
+    "title": "LastSaleOut",
+    "type": "object"
+   },
    "LeagueFormat": {
     "additionalProperties": false,
     "description": "The calculator's league format, as read (same fields as the page's form).",
@@ -2662,6 +2909,17 @@
    "LeaguemateOut": {
     "additionalProperties": false,
     "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
      "name": {
       "title": "Name",
       "type": "string"
@@ -2669,6 +2927,17 @@
      "slot": {
       "title": "Slot",
       "type": "integer"
+     },
+     "spotsLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spotsleft"
      }
     },
     "required": [
@@ -2759,6 +3028,104 @@
      "snapshot"
     ],
     "title": "LiveDraft",
+    "type": "object"
+   },
+   "LuckOut": {
+    "additionalProperties": false,
+    "description": "Schedule luck: each team's real record against what its scores earn against every\nteam every week (docs/LUCK.md).",
+    "properties": {
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/LuckTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "weeks",
+     "teams"
+    ],
+    "title": "LuckOut",
+    "type": "object"
+   },
+   "LuckTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "allPlayLosses": {
+      "title": "Allplaylosses",
+      "type": "integer"
+     },
+     "allPlayTies": {
+      "title": "Allplayties",
+      "type": "integer"
+     },
+     "allPlayWins": {
+      "title": "Allplaywins",
+      "type": "integer"
+     },
+     "byWeek": {
+      "items": {
+       "type": "number"
+      },
+      "title": "Byweek",
+      "type": "array"
+     },
+     "expectedWins": {
+      "title": "Expectedwins",
+      "type": "number"
+     },
+     "losses": {
+      "title": "Losses",
+      "type": "integer"
+     },
+     "luck": {
+      "title": "Luck",
+      "type": "number"
+     },
+     "pointsAgainst": {
+      "title": "Pointsagainst",
+      "type": "number"
+     },
+     "pointsFor": {
+      "title": "Pointsfor",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "wins": {
+      "title": "Wins",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "team",
+     "wins",
+     "losses",
+     "ties",
+     "allPlayWins",
+     "allPlayLosses",
+     "allPlayTies",
+     "expectedWins",
+     "luck",
+     "pointsFor",
+     "pointsAgainst",
+     "byWeek"
+    ],
+    "title": "LuckTeamOut",
     "type": "object"
    },
    "Manager": {
@@ -3880,6 +4247,16 @@
    "PracticeState": {
     "additionalProperties": false,
     "properties": {
+     "auction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "clock": {
       "anyOf": [
        {
@@ -4333,6 +4710,17 @@
        }
       ],
       "title": "Position"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
      },
      "round": {
       "title": "Round",
@@ -6127,6 +6515,324 @@
     "title": "TeamState",
     "type": "object"
    },
+   "TradeAnalysisOut": {
+    "additionalProperties": false,
+    "properties": {
+     "confidence": {
+      "$ref": "#/components/schemas/ConfidenceOut"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/TradeSideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "sumWeight": {
+      "default": 0.25,
+      "title": "Sumweight",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeksCounted": {
+      "title": "Weekscounted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeksCounted",
+     "sides",
+     "projectionsAt",
+     "confidence"
+    ],
+    "title": "TradeAnalysisOut",
+    "type": "object"
+   },
+   "TradeLeagueOut": {
+    "additionalProperties": false,
+    "properties": {
+     "maxPlayers": {
+      "default": 10,
+      "title": "Maxplayers",
+      "type": "integer"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/TradeTeamOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeksCounted": {
+      "title": "Weekscounted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeksCounted",
+     "teams",
+     "projectionsAt"
+    ],
+    "title": "TradeLeagueOut",
+    "type": "object"
+   },
+   "TradePlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "rosPoints": {
+      "title": "Rospoints",
+      "type": "number"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "rosPoints"
+    ],
+    "title": "TradePlayerOut",
+    "type": "object"
+   },
+   "TradeRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "aGives": {
+      "items": {
+       "maxLength": 40,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Agives",
+      "type": "array"
+     },
+     "bGives": {
+      "items": {
+       "maxLength": 40,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Bgives",
+      "type": "array"
+     },
+     "teamA": {
+      "pattern": "^\\d{1,4}$",
+      "title": "Teama",
+      "type": "string"
+     },
+     "teamB": {
+      "pattern": "^\\d{1,4}$",
+      "title": "Teamb",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamA",
+     "teamB",
+     "aGives",
+     "bGives"
+    ],
+    "title": "TradeRequest",
+    "type": "object"
+   },
+   "TradeSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "dropped": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Dropped",
+      "type": "array"
+     },
+     "gets": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gives",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "lineupAfter": {
+      "title": "Lineupafter",
+      "type": "number"
+     },
+     "lineupBefore": {
+      "title": "Lineupbefore",
+      "type": "number"
+     },
+     "lineupDelta": {
+      "title": "Lineupdelta",
+      "type": "number"
+     },
+     "pointsDelta": {
+      "title": "Pointsdelta",
+      "type": "number"
+     },
+     "pointsGiven": {
+      "title": "Pointsgiven",
+      "type": "number"
+     },
+     "pointsGot": {
+      "title": "Pointsgot",
+      "type": "number"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "teamId",
+     "label",
+     "gives",
+     "gets",
+     "dropped",
+     "pointsGiven",
+     "pointsGot",
+     "pointsDelta",
+     "lineupBefore",
+     "lineupAfter",
+     "lineupDelta",
+     "value"
+    ],
+    "title": "TradeSideOut",
+    "type": "object"
+   },
+   "TradeTeamOut": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "record": {
+      "title": "Record",
+      "type": "string"
+     },
+     "reserve": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Reserve",
+      "type": "array"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "teamId",
+     "label",
+     "mine",
+     "record",
+     "players",
+     "reserve"
+    ],
+    "title": "TradeTeamOut",
+    "type": "object"
+   },
    "TradedPick": {
     "additionalProperties": false,
     "description": "A pick that now belongs to a different team than its draft slot's original team.",
@@ -6156,6 +6862,16 @@
    "TransactionCard": {
     "additionalProperties": false,
     "properties": {
+     "luck": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LuckOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/CardMoveOut"
@@ -6365,6 +7081,13 @@
    "WaiverAdvice": {
     "additionalProperties": false,
     "properties": {
+     "alerts": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverAlert"
+      },
+      "title": "Alerts",
+      "type": "array"
+     },
      "budgetLeft": {
       "anyOf": [
        {
@@ -6463,9 +7186,80 @@
      "budgetLeft",
      "projectionsAt",
      "trending",
-     "trendingAt"
+     "trendingAt",
+     "alerts"
     ],
     "title": "WaiverAdvice",
+    "type": "object"
+   },
+   "WaiverAlert": {
+    "additionalProperties": false,
+    "description": "News that changes a player's value (docs/WAIVERS.md).",
+    "properties": {
+     "action": {
+      "enum": [
+       "sit",
+       "replace",
+       "watch",
+       "claim"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "adds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adds"
+     },
+     "inLineup": {
+      "title": "Inlineup",
+      "type": "boolean"
+     },
+     "kind": {
+      "enum": [
+       "injury",
+       "rising"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "pointsAtStake": {
+      "title": "Pointsatstake",
+      "type": "number"
+     },
+     "replacement": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverMove"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "player",
+     "inLineup",
+     "pointsAtStake",
+     "weeks",
+     "action"
+    ],
+    "title": "WaiverAlert",
     "type": "object"
    },
    "WaiverMove": {
@@ -7308,6 +8102,146 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/practice": {
+   "post": {
+    "description": "An ESPN league's settings and teams, sent by the extension from a league page,\nfor practice drafts in it (docs/PRACTICE.md). Kept in memory only.",
+    "operationId": "espn_practice_snapshot_api_v1_espn_leagues__league_id__practice_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EspnPracticeLeague"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Practice Snapshot",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/trade-analysis": {
+   "post": {
+    "operationId": "espn_trade_analysis_api_v1_espn_leagues__league_id__trade_analysis_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeAnalysisOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Trade Analysis",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/trade-league": {
+   "get": {
+    "operationId": "espn_trade_league_api_v1_espn_leagues__league_id__trade_league_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeLeagueOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Trade League",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/transactions": {
    "get": {
     "operationId": "espn_transactions_kept_api_v1_espn_leagues__league_id__transactions_get",
@@ -7724,6 +8658,32 @@
     ]
    }
   },
+  "/api/v1/practice/espn-leagues": {
+   "get": {
+    "description": "The ESPN leagues this person's extension sent from league pages, most recent\nfirst (kept in memory for two weeks).",
+    "operationId": "espn_practice_leagues_api_v1_practice_espn_leagues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnPracticeLeague"
+         },
+         "title": "Response Espn Practice Leagues Api V1 Practice Espn Leagues Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Espn Practice Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",
@@ -7840,6 +8800,94 @@
      }
     },
     "summary": "Practice State",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/bid": {
+   "post": {
+    "description": "In an auction: the most the person will pay for the player up (0 passes). He\ngoes to the highest bid at $1 over the next.",
+    "operationId": "practice_bid_api_v1_practice__draft_id__bid_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Bid",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/nominate": {
+   "post": {
+    "description": "In an auction, on the person's turn to put a player up: whom, and the most they\nwill pay. The room then bids, sells him, and goes on to the next sale that needs\nthe person.",
+    "operationId": "practice_nominate_api_v1_practice__draft_id__nominate_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Nominate",
     "tags": [
      "practice"
     ]
@@ -8829,6 +9877,119 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/trade-analysis": {
+   "post": {
+    "operationId": "sleeper_trade_analysis_api_v1_sleeper_leagues__league_id__trade_analysis_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeAnalysisOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Trade Analysis",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/trade-league": {
+   "get": {
+    "operationId": "sleeper_trade_league_api_v1_sleeper_leagues__league_id__trade_league_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeLeagueOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Trade League",
+    "tags": [
+     "trades"
     ]
    }
   },

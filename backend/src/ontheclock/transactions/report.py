@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
+from ontheclock.luck.compute import LuckTable
 from ontheclock.transactions.grade import MoveGrade, MoveKind, Report, SeasonData, TeamTotal
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
@@ -50,11 +51,12 @@ class Card:
     """Real team names where the platform gave them; others show as "Team N"."""
     profiles: tuple[Profile, ...] = ()
     """One per team: how its manager played the market and set lineups."""
-
     whatif: WhatIf | None = None
     """The standings with and without each trade (:mod:`.whatif`), when the schedule is known."""
     regret: RegretCard | None = None
     """Points left on each team's bench (:mod:`.regret`)."""
+    luck: LuckTable | None = None
+    """Schedule luck of the regular season (:mod:`ontheclock.luck.compute`)."""
 
 
 def card_of(
@@ -66,6 +68,8 @@ def card_of(
     photo: Callable[[str], str] = lambda _player: "",
     whatif: WhatIf | None = None,
     regret: RegretCard | None = None,
+    *,
+    luck: LuckTable | None = None,
 ) -> Card:
     moves = tuple(
         sorted(
@@ -74,7 +78,16 @@ def card_of(
         )
     )
     profiles = () if data is None else profiles_of(data, report.grades, names)
-    return Card(moves, report.teams, weeks_graded, dict(team_names or {}), profiles, whatif, regret)
+    return Card(
+        moves,
+        report.teams,
+        weeks_graded,
+        dict(team_names or {}),
+        profiles,
+        whatif,
+        regret,
+        luck=luck,
+    )
 
 
 def _move(grade: MoveGrade, names: Mapping[str, str], photo: Callable[[str], str]) -> CardMove:
