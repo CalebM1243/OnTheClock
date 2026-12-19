@@ -9,6 +9,8 @@ afterEach(cleanup);
 
 const CARD: TransactionCard = {
   whatif: null,
+  luck: null,
+  regret: null,
   weeksGraded: 9,
   readAt: null,
   teamNames: {},
@@ -165,6 +167,8 @@ describe("trade award picking", () => {
   it("picks the worst side across all trades, not the biggest swing's loser", () => {
     const card: TransactionCard = {
       whatif: null,
+      luck: null,
+      regret: null,
       weeksGraded: 5,
       readAt: null,
       teamNames: {},
@@ -181,6 +185,8 @@ describe("trade award picking", () => {
   it("skips ties and trades where nobody lost or won", () => {
     const card: TransactionCard = {
       whatif: null,
+      luck: null,
+      regret: null,
       weeksGraded: 5,
       readAt: null,
       teamNames: {},
@@ -199,6 +205,8 @@ describe("award thresholds", () => {
     buildAwards({
       transactions: {
         whatif: null,
+        luck: null,
+        regret: null,
         weeksGraded: 1,
         readAt: null,
         teamNames: {},
@@ -252,6 +260,8 @@ describe("Recap copy failures", () => {
 describe("recap boundaries", () => {
   const tradeCard = (a: number, b: number): TransactionCard => ({
     whatif: null,
+    luck: null,
+    regret: null,
     weeksGraded: 1,
     readAt: null,
     teamNames: {},
@@ -291,6 +301,8 @@ describe("recap boundaries", () => {
     const awards = buildAwards({
       transactions: {
         whatif: null,
+        luck: null,
+        regret: null,
         weeksGraded: 1,
         readAt: null,
         teamNames: {},

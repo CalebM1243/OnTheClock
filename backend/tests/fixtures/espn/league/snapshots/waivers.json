@@ -55,7 +55,12 @@
    ],
    "reserve": [
     16800
-   ]
+   ],
+   "wins": 7,
+   "losses": 7,
+   "ties": 0,
+   "pointsFor": 1711.68,
+   "name": "Team 1"
   },
   {
    "id": 2,
@@ -77,7 +82,12 @@
     -16002,
     4427728
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 9,
+   "losses": 5,
+   "ties": 0,
+   "pointsFor": 1741.28,
+   "name": "Team 2"
   },
   {
    "id": 3,
@@ -101,7 +111,12 @@
    ],
    "reserve": [
     4870808
-   ]
+   ],
+   "wins": 5,
+   "losses": 9,
+   "ties": 0,
+   "pointsFor": 1468.64,
+   "name": "Team 3"
   },
   {
    "id": 4,
@@ -123,7 +138,12 @@
     4600981,
     4912274
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 5,
+   "losses": 9,
+   "ties": 0,
+   "pointsFor": 1572.34,
+   "name": "Team 4"
   },
   {
    "id": 5,
@@ -148,7 +168,12 @@
    ],
    "reserve": [
     3916387
-   ]
+   ],
+   "wins": 8,
+   "losses": 6,
+   "ties": 0,
+   "pointsFor": 1533.92,
+   "name": "Team 5"
   },
   {
    "id": 6,
@@ -168,7 +193,12 @@
     4038441,
     4710855
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 6,
+   "losses": 8,
+   "ties": 0,
+   "pointsFor": 1507.54,
+   "name": "Team 6"
   },
   {
    "id": 7,
@@ -190,7 +220,12 @@
     4685504,
     4682745
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 5,
+   "losses": 9,
+   "ties": 0,
+   "pointsFor": 1519.62,
+   "name": "Team 7"
   },
   {
    "id": 8,
@@ -215,7 +250,12 @@
    ],
    "reserve": [
     4360078
-   ]
+   ],
+   "wins": 12,
+   "losses": 2,
+   "ties": 0,
+   "pointsFor": 1730.48,
+   "name": "Team 8"
   },
   {
    "id": 9,
@@ -237,7 +277,12 @@
     -16004,
     5081335
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 4,
+   "losses": 10,
+   "ties": 0,
+   "pointsFor": 1646.46,
+   "name": "Team 9"
   },
   {
    "id": 10,
@@ -254,7 +299,12 @@
     3916148,
     4432665
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 6,
+   "losses": 8,
+   "ties": 0,
+   "pointsFor": 1587.72,
+   "name": "Team 10"
   },
   {
    "id": 11,
@@ -279,7 +329,12 @@
    ],
    "reserve": [
     4685702
-   ]
+   ],
+   "wins": 11,
+   "losses": 3,
+   "ties": 0,
+   "pointsFor": 1821,
+   "name": "Team 11"
   },
   {
    "id": 12,
@@ -299,7 +354,12 @@
     4047650,
     4432762
    ],
-   "reserve": []
+   "reserve": [],
+   "wins": 6,
+   "losses": 8,
+   "ties": 0,
+   "pointsFor": 1630.48,
+   "name": "Team 12"
   }
  ],
  "players": [
@@ -2886,5 +2946,7 @@
    "projected": 13.7,
    "seasonProjected": 55.57
   }
- ]
+ ],
+ "regularWeeks": 14,
+ "playoffTeams": 6
 }

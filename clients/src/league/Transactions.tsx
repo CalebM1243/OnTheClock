@@ -10,8 +10,10 @@ import { Avatar, Avatars } from "./Avatars";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
 import { Profiles } from "./Profiles";
+import { LuckPanel } from "./Luck";
 import { useRecapDraft } from "./DraftVsReality";
 import { Recap } from "./Recap";
+import { RegretPanel } from "./Regret";
 import { WhatIf } from "./WhatIf";
 import { loadTransactions, type LeagueFetch, type LoadedCard, type Platform } from "./load";
 
@@ -23,7 +25,7 @@ export interface TransactionsProps {
   readonly leagueId: string;
   readonly onKey: (key: string) => void;
   /** Which view of the graded card: the moves (default), manager profiles or the recap. */
-  readonly as?: "moves" | "managers" | "recap" | "whatif";
+  readonly as?: "moves" | "managers" | "recap" | "whatif" | "regret" | "luck";
 }
 
 const SHOWN = 8;
@@ -72,6 +74,18 @@ export function Transactions(props: TransactionsProps): JSX.Element {
   if (props.as === "managers") {
     const names = loaded.card.teamNames;
     return <Profiles profiles={loaded.card.profiles ?? []} label={(t) => teamLabel(names, t)} />;
+  }
+  if (props.as === "luck") {
+    const names = loaded.card.teamNames;
+    return <LuckPanel luck={loaded.card.luck} label={(t) => teamLabel(names, t)} />;
+  }
+  if (props.as === "regret") {
+    return (
+      <RegretPanel
+        regret={loaded.card.regret}
+        label={(team) => teamLabel(loaded.card.teamNames, team)}
+      />
+    );
   }
   if (props.as === "whatif") {
     const whatif = loaded.card.whatif;

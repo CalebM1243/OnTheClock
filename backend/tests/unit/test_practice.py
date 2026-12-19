@@ -12,6 +12,7 @@ from ontheclock.domain.enums import DraftStatus
 from ontheclock.domain.events import ContextLoaded, PickMade, StatusChanged
 from ontheclock.domain.models import DraftContext, Manager
 from ontheclock.practice.drafts import (
+    HeldDraft,
     NotYourTurnError,
     PlayerUnavailableError,
     PracticeDraft,
@@ -45,7 +46,7 @@ def drafts(**kwargs: object) -> PracticeDrafts:
     return PracticeDrafts(service(), None, **values)  # type: ignore[arg-type]
 
 
-async def play(draft: PracticeDraft) -> None:
+async def play(draft: HeldDraft) -> None:
     """The person takes the best player left every time they are on the clock."""
     view = await draft.view()
     while not view.complete:
@@ -282,6 +283,7 @@ async def test_the_room_drafts_from_its_own_board_but_the_person_sees_the_public
     shown = await shifted.available(limit=300)
     assert all(public[p.player_id] == p.adp for p in shown if p.player_id in public)
     assert [p.adp for p in shown] == sorted(p.adp for p in shown)
+    assert isinstance(shifted, PracticeDraft)
     room = shifted._live.universe.player_ids
     assert list(room) != sorted(room, key=lambda pid: int(pid.removeprefix("p")))
 
@@ -290,6 +292,7 @@ async def test_the_rooms_board_stays_shifted_for_the_whole_draft() -> None:
     draft = await drafts(limits=PracticeLimits(room_shift=2.0)).create(
         SETTINGS, owner=None, client="c"
     )
+    assert isinstance(draft, PracticeDraft)
     board = draft._live.universe
     await play(draft)
     assert draft._live.universe is board
@@ -299,6 +302,7 @@ async def test_no_shift_keeps_the_public_board() -> None:
     draft = await drafts(limits=PracticeLimits(room_shift=0)).create(
         SETTINGS, owner=None, client="c"
     )
+    assert isinstance(draft, PracticeDraft)
     room = draft._live.universe
     public = Universe.from_adp(make_table(300, key="2027/ppr"), size=room.size)
     assert room.player_ids == public.player_ids

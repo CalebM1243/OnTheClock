@@ -318,6 +318,43 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+**News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
+page; Sleeper and ESPN alike). Free data only: the injury status in this week's
+projections (or ESPN's snapshot) and Sleeper's trending adds.
+
+* *Injury*: every active roster player whose status keeps him from a full week. Points
+  at stake = the best lineup the roster can field, summed over each regular-season week
+  left (undiscounted; the league's last regular week is Sleeper's `playoff_week_start`
+  less one, ESPN's `regularWeeks` when the extension sends it, else 14; in the playoffs
+  this week alone; the answer's `weeks` says how many), with him healthy minus as he is (his chance of
+  playing recovers week by week as in the helper's outlook, so an Out player costs the
+  next few weeks, not the season; IR is treated the same and understated). Action: Out
+  and he'd start healthy, with a helper move at his position: *replace* (that move,
+  the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
+  inactives about 90 minutes before kickoff).
+* *Rising*: a trending free player whose move clears the helper's claim floor. His
+  stake is what adding him (best drop) brings over the same weeks, so both kinds rank
+  on one scale.
+
+Up to eight, biggest stake first. "New" is decided in the browser: the page keeps
+the statuses it showed per league (player ids and statuses only, ten leagues at most,
+key `ontheclock.league.alerts.v1`) and marks alerts whose status changed since the
+visit before, plus roster players whose status cleared. The server keeps nothing per
+person. It can't see depth-chart or role changes (Sleeper's projections carry none):
+those show only as a rising add count.
+
+*What is measured.* The alert itself is not yet scored: no past injury statuses exist
+for a replay (the hourly captures keep them from December 2026 on, so the 2027 season
+can score it). What exists: the backtest's same-week vs week-old news (above: about 1.3
+points a week), and how often alerts would fire and get acted on late. On the 40
+crawled 2025 leagues, a regular starter (QB/RB/WR/TE, started the two weeks before)
+missed two or more straight weeks while rostered 770 times (about 19 per league
+season). By the week he first missed, his manager had added a player at his position
+56% of the time; 13% added only a week later, and those teams' weekly points over the
+next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adders and
+0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
+says). Descriptive, not causal: the groups differ in more than timing.
+
 ## ESPN leagues
 
 ESPN needs the person's own login for a private league, so the server never reads ESPN
@@ -336,8 +373,10 @@ what the server made of it.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
-  team, injury status, this period's and the season's projection. No account ids, no
-  team or manager names, no league name.
+  team, injury status, this period's and the season's projection; for the trade
+  analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
+  the league's regular-season length and playoff teams. No account ids, no manager
+  names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
   season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the

@@ -16,11 +16,12 @@ lives in the server's memory only, ends when it is finished and left alone for a
 from __future__ import annotations
 
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, WebSocket
 from pydantic import Field, ValidationError
 
+from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.security import (
@@ -35,16 +36,18 @@ from ontheclock.api.security import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import UpcomingPick
+from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
+    HeldDraft,
     NotYourTurnError,
     PlayerUnavailableError,
-    PracticeDraft,
     PracticeDrafts,
     PracticeError,
     PracticeView,
     TooManyPracticeDraftsError,
 )
+from ontheclock.practice.espn import EspnPracticeSnapshot
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import PredictionUnavailableError
 
@@ -53,6 +56,9 @@ log = logging.getLogger(__name__)
 MAX_BODY_BYTES = 4_096
 PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
 SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
+EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
+MAX_ESPN_BYTES = 400_000
+"""A 16-team league's settings and teams trim to well under 100 KB."""
 
 router = APIRouter(
     prefix="/api/v1/practice",
@@ -68,11 +74,46 @@ class RecentPickOut(DomainModel):
     is_you: bool
     name: str
     position: str | None
+    price: int | None = None
+    """Auction only: what the team paid."""
 
 
 class LeaguemateOut(DomainModel):
     slot: int
     name: str
+    budget_left: int | None = None
+    """Auction only: the team's money left."""
+    spots_left: int | None = None
+
+
+class BlockOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    nominator: str | None
+    """The team that put him up."""
+
+
+class LastSaleOut(DomainModel):
+    name: str
+    team: str
+    price: int
+    your_bid: int | None
+    """What the person bid on him (``None``: they were not asked)."""
+
+
+class AuctionOut(DomainModel):
+    budget: int
+    budget_left: int
+    max_bid: int
+    """The most the person can bid and still fill every spot at $1."""
+    spots_left: int
+    phase: Literal["nominate", "bid"] | None
+    """What the auction waits for: whom the person puts up, or their most for the
+    player up. ``None``: nothing (the auction is over)."""
+    block: BlockOut | None
+    last_sale: LastSaleOut | None
 
 
 class ClockOut(DomainModel):
@@ -101,6 +142,8 @@ class PracticeState(DomainModel):
     leaguemates: list[LeaguemateOut]
     notes: list[str]
     """What the computer seats were started from (past drafts, or the average)."""
+    auction: AuctionOut | None = None
+    """Auction only: the money and who is up."""
 
 
 class PracticePlayer(DomainModel):
@@ -119,6 +162,17 @@ class PracticePick(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
 
 
+class PracticeNominate(DomainModel):
+    player_id: str = Field(min_length=1, max_length=40)
+    max_bid: int = Field(ge=1, le=100_000)
+    """The most the person will pay for him (they open at $1)."""
+
+
+class PracticeBid(DomainModel):
+    max_bid: int = Field(ge=0, le=100_000)
+    """The most the person will pay for the player up; 0 passes."""
+
+
 class PracticeTeam(DomainModel):
     team_id: str
     name: str
@@ -126,6 +180,17 @@ class PracticeTeam(DomainModel):
 
 class PracticeTeams(DomainModel):
     teams: list[PracticeTeam]
+
+
+class EspnPracticeLeague(DomainModel):
+    """An ESPN league the person's extension sent, to practice in."""
+
+    league_id: str
+    name: str
+    season: int
+    teams: int
+    draft_type: str
+    your_team: str | None
 
 
 def _clock(pick: UpcomingPick | None) -> ClockOut | None:
@@ -137,6 +202,30 @@ def _clock(pick: UpcomingPick | None) -> ClockOut | None:
         round_pick=pick.round_pick,
         slot=pick.slot,
         manager_id=pick.manager_id,
+    )
+
+
+def _auction(view: AuctionView | None) -> AuctionOut | None:
+    if view is None:
+        return None
+    block = view.block
+    sale = view.last_sale
+    return AuctionOut(
+        budget=view.budget,
+        budget_left=view.budget_left,
+        max_bid=view.max_bid,
+        spots_left=view.spots_left,
+        phase=view.phase,
+        block=None
+        if block is None
+        else BlockOut(
+            player_id=block.platform_id,
+            name=block.name,
+            position=block.position.value if block.position else None,
+            nfl_team=block.nfl_team,
+            nominator=view.nominator,
+        ),
+        last_sale=None if sale is None else LastSaleOut.model_validate(sale, from_attributes=True),
     )
 
 
@@ -158,8 +247,11 @@ def _state(view: PracticeView) -> PracticeState:
         clock_team=view.clock_team,
         recent=[recent(p) for p in view.recent],
         mine=[recent(p) for p in view.mine],
-        leaguemates=[LeaguemateOut(slot=m.slot, name=m.name) for m in view.leaguemates],
+        leaguemates=[
+            LeaguemateOut.model_validate(m, from_attributes=True) for m in view.leaguemates
+        ],
         notes=list(view.notes),
+        auction=_auction(view.auction),
     )
 
 
@@ -173,24 +265,20 @@ def get_practice(request: Request) -> PracticeDrafts:
 Drafts = Annotated[PracticeDrafts, Depends(get_practice)]
 
 
-async def _body(request: Request) -> bytes:
+async def _body(request: Request, most: int = MAX_BODY_BYTES) -> bytes:
     declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdecimal() or int(declared) > MAX_BODY_BYTES):
-        raise HTTPException(
-            status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
-        )
+    if declared is not None and (not declared.isdecimal() or int(declared) > most):
+        raise HTTPException(status_code=413, detail=f"the body may be at most {most} bytes")
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise HTTPException(
-                status_code=413, detail=f"the body may be at most {MAX_BODY_BYTES} bytes"
-            )
+        if len(body) > most:
+            raise HTTPException(status_code=413, detail=f"the body may be at most {most} bytes")
     return bytes(body)
 
 
-async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
-    raw = await _body(request)
+async def _parse[M: DomainModel](request: Request, model: type[M], most: int = MAX_BODY_BYTES) -> M:
+    raw = await _body(request, most)
     try:
         return model.model_validate_json(raw)
     except ValidationError as exc:
@@ -199,7 +287,7 @@ async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
         raise HTTPException(status_code=422, detail=f"unreadable request: {shown}") from None
 
 
-def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> PracticeDraft:
+def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
     """The draft, if it exists and the caller may use it; else the same 404 either way."""
     draft = drafts.get(draft_id)
     caller = getattr(request.state, "caller", None)
@@ -211,7 +299,7 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> PracticeDr
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
-    if isinstance(exc, NotYourTurnError | PlayerUnavailableError):
+    if isinstance(exc, NotYourTurnError | PlayerUnavailableError | AuctionTurnError):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
         return HTTPException(status_code=422, detail=str(exc))
@@ -244,6 +332,26 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
     except (PracticeError, AdapterError) as exc:
         raise _refused(exc) from exc
     return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
+
+
+@router.get("/espn-leagues", response_model=list[EspnPracticeLeague])
+async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
+    """The ESPN leagues this person's extension sent from league pages, most recent
+    first (kept in memory for two weeks)."""
+    out = []
+    for kept in drafts.espn_leagues.leagues(client_address(request)):
+        mine = next((t for t in kept.league.teams if t.id == kept.team_id), None)
+        out.append(
+            EspnPracticeLeague(
+                league_id=kept.league_id,
+                name=kept.name,
+                season=kept.season,
+                teams=len(kept.league.teams),
+                draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+                your_team=None if mine is None else mine.display_name,
+            )
+        )
+    return out
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -289,10 +397,69 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
         raise _refused(exc) from exc
 
 
+@router.post("/{draft_id}/nominate", response_model=PracticeState)
+async def practice_nominate(
+    request: Request, draft_id: PracticeId, drafts: Drafts
+) -> PracticeState:
+    """In an auction, on the person's turn to put a player up: whom, and the most they
+    will pay. The room then bids, sells him, and goes on to the next sale that needs
+    the person."""
+    body = await _parse(request, PracticeNominate)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.nominate(body.player_id, body.max_bid))
+    except (PracticeError, AuctionTurnError) as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/bid", response_model=PracticeState)
+async def practice_bid(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """In an auction: the most the person will pay for the player up (0 passes). He
+    goes to the highest bid at $1 over the next."""
+    body = await _parse(request, PracticeBid)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.bid(body.max_bid))
+    except (PracticeError, AuctionTurnError) as exc:
+        raise _refused(exc) from exc
+
+
 @router.delete("/{draft_id}", status_code=204)
 async def practice_end(request: Request, draft_id: PracticeId, drafts: Drafts) -> None:
     _mine(request, drafts, draft_id)
     drafts.end(draft_id)
+
+
+espn_router = APIRouter(
+    prefix="/api/v1/espn",
+    tags=["practice"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+
+@espn_router.post("/leagues/{league_id}/practice", response_model=EspnPracticeLeague)
+async def espn_practice_snapshot(
+    request: Request, league_id: EspnLeagueId, drafts: Drafts
+) -> EspnPracticeLeague:
+    """An ESPN league's settings and teams, sent by the extension from a league page,
+    for practice drafts in it (docs/PRACTICE.md). Kept in memory only."""
+    snapshot = await _parse(request, EspnPracticeSnapshot, MAX_ESPN_BYTES)
+    if not any(t.id == snapshot.team_id for t in snapshot.league.teams):
+        raise HTTPException(status_code=422, detail="the person's team is not in the league")
+    kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
+    caller = getattr(request.state, "caller", None)
+    if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
+        # Deleted while this was sent (issue #226): the snapshot is dropped again.
+        raise HTTPException(status_code=401, detail="This account no longer exists.")
+    mine = next(t for t in kept.league.teams if t.id == kept.team_id)
+    return EspnPracticeLeague(
+        league_id=league_id,
+        name=kept.name,
+        season=kept.season,
+        teams=len(kept.league.teams),
+        draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
+        your_team=mine.display_name,
+    )
 
 
 # The channel takes its token in its first message, so it is not under the router's

@@ -33,12 +33,14 @@ from ontheclock.api import (
     espn,
     imports,
     keepers,
+    playoff_odds,
     powerrank,
     practice,
     rivalries,
     sheet,
     sleeper,
     stats,
+    trades,
     transactions,
     waivers,
     web,
@@ -90,6 +92,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_store import EspnWaiverStore
 
@@ -264,13 +267,16 @@ def create_app(
         transactions.router,
         rivalries.router,
         keepers.router,
+        playoff_odds.router,
         powerrank.router,
         draft_report.router,
+        trades.router,
         channel.router,
         espn.router,
         imports.router,
         espn.channel_router,
         practice.router,
+        practice.espn_router,
         practice.channel_router,
         sheet.router,
     ):
@@ -292,6 +298,24 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN leagues kept for the trade analyzer (docs/TRADES.md)."""
+    app.state.espn_trades = TradeLeagueStore()
+
+    def trades_count(account_id: int) -> int:
+        return get_trade_store_of(app).count(caller_key(account_id))
+
+    def trades_forget(account_id: int) -> int:
+        return get_trade_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-trades",
+        "ESPN leagues read for the trade analyzer (server memory only)",
+        count=trades_count,
+        forget=trades_forget,
+    )
+
+
 def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
     """A practice draft keeps its board (and a league's names) in memory while held."""
 
@@ -306,11 +330,42 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
         held = practice()
         return 0 if held is None else held.end_client(caller_key(account_id))
 
+    def leagues_count(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.count(caller_key(account_id))
+
+    def leagues_forget(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.forget(caller_key(account_id))
+
     holders.register(
         "practice-drafts",
         "Practice drafts being held (server memory only)",
         count=practice_count,
         forget=practice_forget,
+    )
+    holders.register(
+        "practice-espn-leagues",
+        "ESPN leagues sent for practice drafts (server memory only)",
+        count=leagues_count,
+        forget=leagues_forget,
+    )
+
+
+def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN leagues' weekly playoff odds, kept in memory per person and league."""
+
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
     )
 
 
@@ -345,6 +400,8 @@ def _add_account_data(app: FastAPI) -> None:
     def espn_forget(account_id: int) -> int:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
 
+    _add_trade_data(app, holders)
+
     app.state.espn_transactions = CardStore()
 
     def card_count(account_id: int) -> int:
@@ -374,6 +431,7 @@ def _add_account_data(app: FastAPI) -> None:
         count=card_count,
         forget=card_forget,
     )
+
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",
@@ -394,6 +452,7 @@ def _add_account_data(app: FastAPI) -> None:
         return 0 if live is None else live.end_client(caller_key(account_id))
 
     _add_practice_data(app, holders)
+    _add_odds_data(app, holders)
 
     holders.register(
         "espn-live-drafts",

@@ -33,6 +33,7 @@ const STATES = [
     "noadvice",
     "stale",
     "auction",
+    "auctionbuy",
     "noorder",
     "dynasty",
     "rookie",

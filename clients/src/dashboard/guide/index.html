@@ -83,11 +83,13 @@
     <body>
         <main>
             <h1>OnTheClock user guide</h1>
-            <p class="updated">Last updated December 14, 2026.</p>
+            <p class="updated">Last updated December 16, 2026.</p>
             <p>
                 OnTheClock helps you draft in fantasy football on Sleeper and ESPN. While you draft,
                 it guesses who the other managers will take before your next turn, and tells you who
-                to take now. This guide takes about five minutes to read.
+                to take now. Before the draft you can practice, value your keepers and print a
+                backup sheet; during the season the League page looks back at your league's moves.
+                This guide takes about ten minutes to read.
             </p>
             <nav aria-label="On this page">
                 <ol>
@@ -96,6 +98,9 @@
                     <li><a href="#draft">In the draft room</a></li>
                     <li><a href="#panel">Reading the panel</a></li>
                     <li><a href="#phone">On a phone</a></li>
+                    <li><a href="#before">Before the draft</a></li>
+                    <li><a href="#league">The League page, during the season</a></li>
+                    <li><a href="#trust">Which numbers are tested</a></li>
                     <li><a href="#trouble">If something is wrong</a></li>
                 </ol>
             </nav>
@@ -126,6 +131,14 @@
                 The zip also has these steps in HOW-TO-INSTALL.txt. Chrome may warn about "developer
                 mode extensions" when it starts. That is expected for an extension installed this
                 way.
+            </p>
+            <h3 id="update">Updating to a new version</h3>
+            <p>
+                New features in the draft panel need the new extension. When you get a new zip,
+                unzip it, replace the old folder's contents with the new folder's, then on
+                chrome://extensions click the round reload arrow on OnTheClock, and reload any open
+                draft page. You stay signed in. The web pages (League, Practice, Keepers and the
+                rest) update by themselves.
             </p>
 
             <h2 id="sign-in">2. Sign in and check your setup</h2>
@@ -246,12 +259,49 @@
             </figure>
             <p>
                 The teams that pick before your next turn: what they have drafted, who is likely on
-                autopick, and the likeliest picks of the team on the clock.
+                autopick, and the likeliest picks of the team on the clock. If you know a manager is
+                away (or there in person), press <strong>On autopick</strong> or
+                <strong>Here</strong> on their row; <strong>Auto</strong> lets OnTheClock judge from
+                their picks. In a league with past drafts, each manager's habits from those drafts
+                show under their name.
             </p>
             <p>
                 The guesses come from how people draft, and get better as the draft goes on and each
                 manager shows their habits. They are chances, not promises.
             </p>
+            <h3>Report, after the draft</h3>
+            <p>
+                When the board is full, a Report tab opens by itself. Every team gets a grade, a
+                projected season (points, with the range 80% of seasons fall in), and its chance to
+                make the playoffs and win the title, from 2,000 simulated seasons that use your
+                league's own schedule and playoff settings. Grades compare the teams in your league
+                with each other. If you followed the advice, read your own grade as a bit generous:
+                it is judged by the same projections the advice picks by, and the tab says by how
+                much.
+            </p>
+            <h3>Auctions</h3>
+            <p>
+                In an auction draft the Advice tab becomes a price list.
+                <strong>Worth to you</strong> is what a player adds to your team, in dollars.
+                <strong>Likely</strong> is what the room will probably pay, and
+                <strong>Bid up to</strong> is the most worth paying.
+                <strong>On the block</strong> shows the player being bid on with a verdict, and
+                <strong>Nominate</strong> lists players the others will likely pay more for than
+                they are worth to you, so naming them drains rival budgets.
+            </p>
+            <h3>Extra notes in the panel</h3>
+            <ul>
+                <li>
+                    <strong>News</strong> badge: between picks the server may check fresh news on a
+                    player near your pick and show what it found, with links. It does not change any
+                    number. These checks cost money, so they are off unless the server's owner turns
+                    them on.
+                </li>
+                <li>
+                    <strong>Keeper league</strong> note: before a keeper draft, the panel links to
+                    the Keepers page (below).
+                </li>
+            </ul>
 
             <h2 id="phone">5. On a phone</h2>
             <p>
@@ -270,7 +320,143 @@
                 <figcaption>The web page on a phone.</figcaption>
             </figure>
 
-            <h2 id="trouble">6. If something is wrong</h2>
+            <h2 id="before">6. Before the draft</h2>
+            <p>
+                Every page has a menu at the top that links to the others. Pages that use your
+                account ask you to sign in, or for your access key, the first time.
+            </p>
+            <ul>
+                <li>
+                    <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
+                    against computer teams, with the live panel helping you. Pick the settings
+                    yourself, give a Sleeper league's link, or choose an ESPN league you have opened
+                    with the extension. With a Sleeper league, the computer teams draft like your
+                    real leaguemates did in past drafts.
+                </li>
+                <li>
+                    <a href="/app/keepers/">Keepers</a>: list the players you could keep with the
+                    round (or price) each would cost, or fill them in from your Sleeper league. For
+                    each player, <strong>Surplus</strong> is what he adds over the best player you
+                    could expect at that pick, in season points (in an auction: what a room would
+                    pay for him, less his keeper price, in dollars).
+                    <strong>Chance still there</strong>
+                    is the chance he would last to that pick anyway. Players kept together are
+                    weighed together, so the best set can differ from the top surpluses.
+                </li>
+                <li>
+                    <a href="/app/cheatsheet/">Cheat sheet</a>: a one-page printout in case your
+                    screen or connection fails mid-draft: tiers by position, who should still be
+                    there at each of your picks, and in an auction what to pay.
+                </li>
+                <li>
+                    <a href="/app/strategies/">Strategies</a>: popular draft strategies (Robust RB,
+                    late quarterback, early tight end and more), each tested on real drafts against
+                    the advice, with a verdict.
+                </li>
+                <li>
+                    <a href="/app/stats/">Stats</a>: how well the advice and the pick guesses did on
+                    real past drafts.
+                </li>
+            </ul>
+
+            <h2 id="league">7. The League page, during the season</h2>
+            <p>
+                <a href="/app/league/">The League page</a> looks at your league's season. Choose
+                Sleeper or ESPN at the top. For Sleeper, paste your league's link and your Sleeper
+                username on the Waivers tab; the other tabs use that league. For ESPN, open your
+                league on ESPN (your team or the league home) in Chrome with the extension signed
+                in; it sends the league to OnTheClock. Unless it says otherwise, every number is
+                <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
+                open spot filled by a typical waiver pickup.
+            </p>
+            <ul>
+                <li>
+                    <strong>Waivers</strong>: who to add and drop this week, from projected points
+                    over the next few weeks, and the players Sleeper managers are adding fastest. It
+                    never makes a claim for you.
+                </li>
+                <li>
+                    <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
+                    the league's real weeks with and without it. A trade's <strong>gap</strong> is
+                    how far apart the two sides came out.
+                </li>
+                <li>
+                    <strong>What if</strong>: switch trades off to see how the standings would look
+                    without them.
+                </li>
+                <li>
+                    <strong>Lineup regret</strong>: the points each team left on its bench, and the
+                    losses its best lineup would have won.
+                </li>
+                <li>
+                    <strong>Luck</strong>: a team's real wins minus the wins its scores earned,
+                    where each week a team's score is played against every other team's (all-play).
+                    Positive means the schedule handed it wins its scores didn't earn.
+                </li>
+                <li>
+                    <strong>Season recap</strong>: awards such as best and worst trade, best pickup,
+                    most active manager and draft steal, ready to copy as text.
+                </li>
+                <li>
+                    <strong>Managers</strong>: each manager's habits (trades, pickups, lineup
+                    accuracy) and badges for clear leaders. Lineup accuracy is points started over
+                    the points of the best lineup the roster allowed.
+                </li>
+                <li>
+                    <strong>Playoff odds</strong>: each team's chance of making the playoffs and of
+                    winning the title after every week, from the points scored so far and the
+                    league's schedule.
+                </li>
+                <li>
+                    <strong>Draft vs reality</strong>: each team's draft graded on the real season.
+                    <strong>Over expected</strong> is what its picks returned minus what the same
+                    draft slots returned across the league; an average draft is a B.
+                </li>
+                <li>
+                    <strong>Power rankings</strong>: teams ranked by all-play (how many of the other
+                    teams each would have beaten each week), with recent weeks counting more.
+                </li>
+                <li>
+                    <strong>Trade analyzer</strong>: pick the players each team would give and see
+                    what the trade is worth to each team, in projected points over the rest of the
+                    regular season: the change in its best lineup plus a quarter of the points of
+                    the players it gets minus those it gives. Nothing is sent to your league.
+                </li>
+            </ul>
+
+            <h2 id="trust">8. Which numbers are tested</h2>
+            <p>
+                Some numbers were checked against what really happened in past seasons. Others only
+                describe what already happened. Both are useful, but only the first kind is a
+                forecast you can lean on.
+            </p>
+            <ul>
+                <li>
+                    <strong>Tested on real past drafts and seasons:</strong> the pick advice, the
+                    chances in Who lasts and Opponents, the Report tab's playoff odds (they came
+                    true at about the rates they said), the weekly playoff odds, the trade analyzer
+                    (on 13,403 real trades it named the side that gained more 63% of the time, so
+                    far from a sure call), the keeper surplus (it tracked what keeping really gained
+                    clearly better than "round kept minus ADP": correlation 0.50 against 0.23), the
+                    strategy verdicts, and power rankings (they predicted the rest of the season
+                    better than the win-loss record, though no better than total points). The
+                    <a href="/app/stats/">Stats</a> and
+                    <a href="/app/strategies/">Strategies</a>
+                    pages show the numbers.
+                </li>
+                <li>
+                    <strong>Still being tested:</strong> the Waivers tab's add and drop moves. Check
+                    the news before you claim.
+                </li>
+                <li>
+                    <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if, Luck,
+                    Lineup regret, Season recap, Managers and Draft vs reality. They replay what
+                    happened using the best lineup each roster allowed, which nobody could have
+                    known at kickoff, so they judge results, not the decisions when they were made.
+                </li>
+            </ul>
+
+            <h2 id="trouble">9. If something is wrong</h2>
             <ul>
                 <li>
                     <strong>No panel on the page.</strong> Click OnTheClock's toolbar button on that
