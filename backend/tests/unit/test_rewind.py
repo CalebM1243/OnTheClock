@@ -12,6 +12,8 @@ from ontheclock.backtest.rewind import (
     CLEAN_SEASONS,
     DraftRewind,
     RewindRefusedError,
+    _picks,
+    _totals,
     refusal,
     rewind_seat,
 )
@@ -22,9 +24,11 @@ from ontheclock.backtest.run import (
     LINEUPS,
     BacktestConfig,
     SeasonData,
+    _League,
     run_backtest,
 )
 from ontheclock.domain.enums import DraftType, LeagueKind
+from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.pipeline import Split
 from tests import backtest_helpers as h
 from tests.unit.test_backtest import LIGHT, _weekly, season
@@ -268,3 +272,69 @@ def test_no_earlier_adp_or_another_seasons_data_is_refused() -> None:
     other = h.draft(draft_hash="2026", season="2026", week="2026-W35")
     with pytest.raises(RewindRefusedError, match="can't score a 2026 draft"):
         rewind_seat(other, 1, weekly_season())
+
+
+# ------------------------------------- pins found by the mutation pass (12-19)
+
+
+def test_a_rewind_is_in_whole_cents() -> None:
+    """Every number it gives is rounded to the cent, as the page and the cache show it."""
+    rewind = rewind_seat(h.draft(draft_hash="cents"), 2, weekly_season(), config())
+    numbers: list[float | None] = []
+    for total in rewind.totals.values():
+        numbers += [total.real_points, total.advised_points, total.gain, total.gain_per_week]
+    for pick in rewind.picks:
+        numbers += [pick.real.season_points, pick.advised.season_points]
+        numbers += [pick.real.advice_value, pick.advised.advice_value, pick.value_gap]
+    assert len(numbers) > 20
+    for number in numbers:
+        assert number is None or number == round(number, 2)
+
+
+def _stub_league(weeks: dict[int, list[float]]) -> _League:
+    return _League(weeks, None, [])
+
+
+def test_the_gain_is_the_difference_of_the_cents_shown() -> None:
+    # 2.504 shows as 2.5 and 1.496 as 1.5: the gain shown is 1.0, not 1.008 rounded.
+    totals = _totals("wire", 1, _stub_league({1: [1.496], 2: [1.0]}), [2.504])
+    assert (totals.real_points, totals.advised_points, totals.gain) == (1.5, 2.5, 1.0)
+    assert totals.gain_per_week == 1.01  # per week it is the unrounded difference
+    assert totals.weeks == 1
+
+
+def test_a_season_with_no_weeks_played_has_a_per_week_gain_of_the_whole_gap() -> None:
+    totals = _totals("best", 1, _stub_league({1: [3.0], 2: [1.0]}), [])
+    assert totals.weeks == 0
+    assert totals.gain_per_week == -3.0  # over one week, not none and not two
+
+
+def _two_picks_draft() -> tuple[CorpusDraft, list[CorpusPick]]:
+    draft = h.draft(draft_hash="gaps")
+    return draft, [p for p in draft.picks if p.team == 1]
+
+
+def test_a_pick_shows_the_cents_and_falls_back_to_the_picks_own_details() -> None:
+    draft, mine = _two_picks_draft()
+    all_mine = mine
+    turns = [{p.player_id: (2.34567, 0.1239), "zz": (3.0, 0.0)} for p in all_mine]
+    picks = _picks(draft, 1, ["zz"] * len(all_mine), turns, {}, {all_mine[0].player_id: 1.23456})
+    first = picks[0]
+    assert first.value_gap == 0.12
+    assert first.real.advice_value == 2.35
+    assert first.real.season_points == 1.23
+    # No player list: the real player's details come from the pick, an unknown one from his id.
+    assert first.real.name == all_mine[0].name
+    assert first.real.position == all_mine[0].position
+    assert first.real.nfl_team == all_mine[0].nfl_team
+    assert first.advised.name == "zz"
+    assert first.advised.position is None
+    assert first.advised.season_points == 0.0
+    assert first.agreed is False
+
+
+def test_the_advice_must_have_chosen_for_every_pick() -> None:
+    draft, mine = _two_picks_draft()
+    all_mine = mine
+    with pytest.raises(ValueError, match="shorter"):
+        _picks(draft, 1, ["zz"], [{}] * len(all_mine), {}, {})

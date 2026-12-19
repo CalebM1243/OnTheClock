@@ -4,9 +4,13 @@ routes, and that a rewind read from (fake) Sleeper equals the backtest harness."
 from __future__ import annotations
 
 import asyncio
+import ctypes
+import dataclasses
 import io
 import json
+import os
 import time
+import warnings
 import zipfile
 from pathlib import Path
 from typing import Any, cast
@@ -829,3 +833,570 @@ def test_the_server_counts_its_live_drafts_for_the_rewinds() -> None:
 
     app = SimpleNamespace(state=SimpleNamespace(live_channels=Channels(2), espn_channels=None))
     assert drafts_under_way(app) == 2  # type: ignore[arg-type]
+
+
+# ------------------------------------- pins found by the mutation pass (12-19)
+
+
+def _knowing_in(positions: set[str]) -> list[Any]:
+    """The made-up projections, revised in season for the players of ``positions``."""
+    rows = [
+        {**row, "stats": {**row["stats"], "pts_ppr": h.actual(int(row["player_id"][1:]))}}
+        if row["player"]["position"] in positions
+        else row
+        for row in proj_payload()
+    ]
+    return STAT_ROWS.validate_python(rows)
+
+
+def test_one_position_that_knows_the_season_is_not_enough_to_refuse_two_are() -> None:
+    stats = STAT_ROWS.validate_python(h.payload(stats=True))
+    assert not leaks(_knowing_in({"RB"}), stats)
+    assert leaks(_knowing_in({"RB", "WR"}), stats)
+
+
+def test_a_week_keeps_only_the_rows_that_score(tmp_path: Path) -> None:
+    rows = [
+        {"player_id": "a", "stats": {"pts_std": 0.0}},  # scored nothing, still scores
+        {"player_id": "b", "stats": {"gp": 1.0, "rec": 2.0}},  # played, no standard total
+        {"player_id": "c", "stats": {"gp": 0.0, "rec": 2.0}},  # did not play
+        {"player_id": "d", "stats": {}},
+        {"player_id": "e", "stats": {"pts_std": 4.0, "gp": 1.0}, "player": {"first_name": "X"}},
+    ]
+    path = tmp_path / "w.json"
+    path.write_text(json.dumps(rows))
+    kept = rewind_data._week_rows(path)
+    assert [(r.player_id, r.stats) for r in kept] == [
+        ("a", {"pts_std": 0.0}),
+        ("b", {"gp": 1.0, "rec": 2.0}),
+        ("e", {"pts_std": 4.0, "gp": 1.0}),
+    ]
+    assert all(r.player is None for r in kept)
+
+
+def test_only_the_seventeen_weeks_are_read_and_from_the_first(tmp_path: Path) -> None:
+    _write_season(tmp_path)
+    for week in range(WEEKS_PLAYED + 1, 19):  # 17 weeks on disk, and a stray 18th
+        path = week_file(tmp_path, "2025", week)
+        path.write_text(json.dumps(week_rows(week)))
+    data = load_season(tmp_path, "2025")
+    assert len(data.weekly) == 17
+    first = {r.player_id: r.stats["pts_std"] for r in data.weekly[0]}
+    assert first == {r["player_id"]: r["stats"]["pts_std"] for r in week_rows(1)}
+
+
+def test_the_limits_are_the_ones_the_docs_give() -> None:
+    assert rewind_data.REFRESH_S == 24 * 3600
+    assert rewind_data.MAX_PAYLOAD_BYTES == 64 * 1024 * 1024
+    assert rewind_data.MAX_PACK_BYTES == 128 * 1024 * 1024
+
+
+def test_a_payload_over_the_size_limit_is_refused_but_one_at_it_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(rewind_data, "MAX_PAYLOAD_BYTES", 2)
+    rewind_data._write(tmp_path / "deep" / "er" / "ok.json", [])  # "[]" is 2 bytes
+    assert rewind_data._rows(tmp_path / "deep" / "er" / "ok.json") == []
+    rewind_data._write(tmp_path / "deep" / "er" / "again.json", [])  # a folder that exists
+    with pytest.raises(SeasonNotReadyError, match="more data than expected"):
+        rewind_data._write(tmp_path / "big.json", [1])
+    assert not (tmp_path / "big.json").exists()
+    monkeypatch.setattr(rewind_data, "MAX_PAYLOAD_BYTES", 1)
+    with pytest.raises(SeasonNotReadyError, match="larger than expected"):
+        rewind_data._rows(tmp_path / "deep" / "er" / "ok.json")
+
+
+async def test_a_season_file_is_stale_exactly_a_day_after_it_was_written(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "2025"
+    stats = folder / "stats.json"
+    now = 5_000_000.0
+    for age, expected in ((rewind_data.REFRESH_S - 1, []), (rewind_data.REFRESH_S, ["stats"])):
+        calls: list[str] = []
+        await ensure_season(tmp_path, "2025", _source([]), weeks_played=0, finished=False,
+                            now=lambda: now)  # fmt: skip
+        os.utime(stats, (now - age, now - age))
+        await ensure_season(tmp_path, "2025", _source(calls), weeks_played=0, finished=False,
+                            now=lambda: now)  # fmt: skip
+        assert calls == expected, age
+
+
+async def test_the_last_week_played_is_read_again_when_stale_but_earlier_ones_are_not(
+    tmp_path: Path,
+) -> None:
+    now = 5_000_000.0
+    calls: list[str] = []
+    await ensure_season(tmp_path, "2025", _source(calls), weeks_played=3, finished=False,
+                        now=lambda: now)  # fmt: skip
+    old = now - 10 * rewind_data.REFRESH_S
+    for week in (1, 2, 3):
+        os.utime(week_file(tmp_path, "2025", week), (old, old))
+    calls.clear()
+    await ensure_season(tmp_path, "2025", _source(calls), weeks_played=3, finished=False,
+                        now=lambda: now)  # fmt: skip
+    assert calls == ["w3"]
+
+
+def test_the_season_source_cannot_be_changed() -> None:
+    source = _source([])
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        source.projections = source.stats  # type: ignore[misc]
+
+
+def test_a_pack_is_built_into_a_new_folder_or_an_existing_one(tmp_path: Path) -> None:
+    build_pack(h.adp_drafts(), "2025", tmp_path / "new" / "nested")
+    (tmp_path / "there").mkdir()
+    build_pack(h.adp_drafts(), "2025", tmp_path / "there")
+    assert (tmp_path / "new" / "nested" / "adp-book.json").is_file()
+    assert (tmp_path / "there" / "adp-book.json").is_file()
+
+
+def test_a_model_fitted_on_some_of_the_seasons_drafts_is_not_packed(tmp_path: Path) -> None:
+    models = write_model_folder(tmp_path / "models", test_season="2025")
+    report = json.loads((models / "report.json").read_text())
+    report["info"]["split_plan"]["by_hash"] = True  # a share of 2025 was held out, the rest fitted
+    (models / "report.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError, match="trained on 2025 drafts"):
+        build_pack(h.adp_drafts(), "2025", tmp_path / "pack", models)
+
+
+def _zip_named(entries: list[tuple[str, bytes]]) -> io.BytesIO:
+    buffer = io.BytesIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # a repeated name is the point
+        with zipfile.ZipFile(buffer, "w") as bundle:
+            for name, content in entries:
+                bundle.writestr(name, content)
+    buffer.seek(0)
+    return buffer
+
+
+def test_a_pack_holds_at_most_its_own_three_files(tmp_path: Path) -> None:
+    three = [("adp-book.json", b"{}"), ("archetypes.json", b"{}"), ("report.json", b"{}")]
+    out = tmp_path / "ok"
+    out.mkdir()
+    assert sorted(rewind_data._unpack(_zip_named(three), out)) == sorted(n for n, _ in three)
+    with pytest.raises(UploadRejectedError, match="more files than a pack holds"):
+        rewind_data._unpack(_zip_named([*three, ("adp-book.json", b"{}")]), tmp_path / "x")
+
+
+def test_a_repeated_name_and_a_stray_name_are_refused(tmp_path: Path) -> None:
+    twice = [("adp-book.json", b"{}"), ("adp-book.json", b"{}")]
+    with pytest.raises(UploadRejectedError, match="appears twice"):
+        rewind_data._unpack(_zip_named(twice), tmp_path)
+    long = "x" * 200
+    with pytest.raises(UploadRejectedError, match=r"^'x{90}' is not a file a pack holds"):
+        rewind_data._unpack(_zip_named([(long, b"{}")]), tmp_path)
+
+
+def test_a_book_of_another_season_or_a_model_without_its_report_is_refused(
+    tmp_path: Path,
+) -> None:
+    book = json.loads((packed(tmp_path / "src") / "adp-book.json").read_text())
+    renamed = {key.replace("2025", "2026", 1): table for key, table in book.items()}
+    other = _zip_named([("adp-book.json", json.dumps(renamed).encode())])
+    with pytest.raises(UploadRejectedError, match="other than 2025"):
+        install_pack(tmp_path / "a", "2025", other)
+    half = _zip_named([("adp-book.json", b"{}"), ("archetypes.json", b"{}")])
+    with pytest.raises(UploadRejectedError, match="needs both"):
+        install_pack(tmp_path / "b", "2025", half)
+    only_report = _zip_named([("adp-book.json", b"{}"), ("report.json", b"{}")])
+    with pytest.raises(UploadRejectedError, match="needs both"):
+        install_pack(tmp_path / "c", "2025", only_report)
+
+
+# ---------------------------- the service's cache, queue and limits (mutation pins)
+
+
+def _canned() -> str:
+    from tests.unit.test_rewind import config, weekly_season
+
+    return rewind_seat(h.draft(draft_hash="canned"), 2, weekly_season(), config()).model_dump_json()
+
+
+class _Runner:
+    """Stands in for the worker: counts jobs and answers a canned rewind."""
+
+    def __init__(self, gate: asyncio.Event | None = None) -> None:
+        self.jobs = 0
+        self.running = 0
+        self.most = 0
+        self.gate = gate
+        self.raw = _canned()
+
+    async def run(self, job: RewindJob, timeout_s: float) -> str:
+        self.jobs += 1
+        self.running += 1
+        self.most = max(self.most, self.running)
+        try:
+            if self.gate is not None:
+                await self.gate.wait()
+            else:
+                await asyncio.sleep(0)
+        finally:
+            self.running -= 1
+        return self.raw
+
+    def close(self) -> None:
+        pass
+
+
+def _service(root: Path, runner: Any, **kwargs: Any) -> RewindService:
+    service = RewindService(None, root, runner, **kwargs)  # type: ignore[arg-type]
+    draft = h.draft(draft_hash="svc")
+
+    async def fake_draft(draft_id: str, username: str | None, seat: int | None) -> Any:
+        return draft, seat or 1
+
+    async def nothing(season: str) -> None:
+        return None
+
+    service._draft = fake_draft  # type: ignore[method-assign]
+    service._ensure = nothing  # type: ignore[method-assign]
+    return service
+
+
+async def test_an_answer_is_kept_until_the_files_change_and_the_oldest_goes_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.rewind import service as svc
+
+    monkeypatch.setattr(svc, "CACHE_SIZE", 2)
+    runner = _Runner()
+    service = _service(tmp_path, runner)
+    for seat in (1, 1):
+        await service.rewind("me", "d", seat=seat)
+    assert runner.jobs == 1  # the second was kept
+    (tmp_path / "2025").mkdir()
+    (tmp_path / "2025" / "stats.json").write_text("[]")  # the season's files changed
+    await service.rewind("me", "d", seat=1)
+    assert runner.jobs == 2
+    await service.rewind("me", "d", seat=2)
+    await service.rewind("me", "d", seat=3)  # three seats, room for two: seat 1 is dropped
+    assert runner.jobs == 4
+    await service.rewind("me", "d", seat=2)
+    await service.rewind("me", "d", seat=3)
+    assert runner.jobs == 4  # the newest two are kept
+    await service.rewind("me", "d", seat=1)
+    assert runner.jobs == 5
+    assert service.count("me") == 2
+    assert service.forget("me") == 2
+
+
+async def test_only_so_many_rewinds_wait_and_the_count_comes_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.rewind import service as svc
+
+    monkeypatch.setattr(svc, "MAX_WAITING", 1)
+    gate = asyncio.Event()
+    service = _service(tmp_path, _Runner(gate))
+    first = asyncio.create_task(service.rewind("me", "d", seat=1))
+    await asyncio.sleep(0.05)
+    with pytest.raises(svc.RewindBusyError, match="Other rewinds are running"):
+        await service.rewind("me", "d", seat=2)
+    gate.set()
+    await first
+    await service.rewind("me", "d", seat=3)  # the place was given back
+    assert service._waiting == 0
+
+
+async def test_rewinds_run_one_at_a_time(tmp_path: Path) -> None:
+    runner = _Runner()
+    service = _service(tmp_path, runner)
+    await asyncio.gather(*(service.rewind("me", "d", seat=n) for n in (1, 2, 3)))
+    assert (runner.jobs, runner.most) == (3, 1)
+
+
+async def test_no_rewind_starts_during_a_live_draft_and_the_worker_is_told(
+    tmp_path: Path,
+) -> None:
+    from ontheclock.rewind import service as svc
+
+    live = [1]
+    service = _service(tmp_path, _Runner(), live_drafts=lambda: live[0])
+    with pytest.raises(svc.RewindBusyError, match="live draft is under way"):
+        await service.rewind("me", "d", seat=1)
+    # The worker the service makes for itself ends when a draft starts.
+    own = RewindService(None, tmp_path, live_drafts=lambda: live[0])  # type: ignore[arg-type]
+    assert isinstance(own._runner, ProcessRunner)
+    assert own._runner._busy() is True
+    live[0] = 0
+    assert own._runner._busy() is False
+    own.close()
+
+
+def test_the_limits_and_the_job_are_what_the_docs_give() -> None:
+    from ontheclock.rewind import service as svc
+
+    assert (svc.MAX_WAITING, svc.CACHE_SIZE, svc.RUNS) == (4, 64, 300)
+    assert svc.WORKER_NEEDS_BYTES == 300 * 1024 * 1024
+    assert svc.rewind_config().runs == 300
+    assert len(svc._hash("x") or "") == 16
+    assert svc._hash(None) is None
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        RewindJob("r", "2025", "{}", 1).seat = 2  # type: ignore[misc]
+
+
+async def test_the_default_worker_goes_on_while_no_draft_is_under_way() -> None:
+    runner = ProcessRunner(_quick, idle_stop_s=600, check_s=0.05, available=lambda: None)
+    await runner.run(RewindJob("/nowhere", "2025", "{}", 1), 20.0)
+    await asyncio.sleep(0.3)
+    assert runner._pool is not None  # busy() defaults to "no draft"
+    assert runner._pool._max_workers == 1  # type: ignore[attr-defined]
+    runner.close()
+
+
+def test_the_worker_lowers_its_priority_and_hands_memory_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.rewind import service as svc
+
+    niceness: list[int] = []
+
+    def nice(increment: int) -> int:
+        niceness.append(increment)
+        return increment
+
+    monkeypatch.setattr(os, "nice", nice)
+    svc._lower_priority()
+    assert niceness == [10]
+    monkeypatch.delattr(os, "nice")
+    svc._lower_priority()  # no nice on this system: nothing to do, nothing raised
+
+    trims: list[int] = []
+
+    class Libc:
+        def malloc_trim(self, size: int) -> int:
+            trims.append(size)
+            return 1
+
+    monkeypatch.setattr(ctypes, "CDLL", lambda name: Libc())
+    svc._give_back_memory()
+    assert trims == [0]
+
+    def no_libc(name: str) -> Any:
+        raise OSError(name)
+
+    monkeypatch.setattr(ctypes, "CDLL", no_libc)
+    svc._give_back_memory()  # not glibc: nothing raised
+
+
+def test_a_season_is_read_once_per_change_of_its_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.rewind import service as svc
+
+    _write_season(tmp_path)
+    draft = h.draft(draft_hash="reads").model_dump_json()
+    reads: list[str] = []
+    real = rewind_data.load_season
+
+    def counted(root: Path, season: str) -> SeasonData:
+        reads.append(season)
+        return real(root, season)
+
+    monkeypatch.setattr(svc, "load_season", counted)
+    svc._LOADED.clear()
+    for _ in range(2):
+        run_job(RewindJob(str(tmp_path), "2025", draft, 1))
+    assert reads == ["2025"]
+    (tmp_path / "2025" / "stats.json").write_text(
+        (tmp_path / "2025" / "stats.json").read_text() + " "
+    )
+    run_job(RewindJob(str(tmp_path), "2025", draft, 1))
+    assert reads == ["2025", "2025"]
+    svc._LOADED.clear()
+
+
+def _summary(**fields: Any) -> Any:
+    from ontheclock.adapters.sleeper.schemas import SleeperDraftSummary
+
+    return SleeperDraftSummary.model_validate(
+        {"draft_id": "1", "type": "snake", "status": "complete", **fields}
+    )
+
+
+def _ms(year: int, month: int, day: int) -> int:
+    import datetime
+
+    return int(datetime.datetime(year, month, day, 12, tzinfo=datetime.UTC).timestamp() * 1000)
+
+
+@pytest.mark.parametrize(
+    ("start", "problem"),
+    [
+        ((2025, 8, 17), "Held before the projections"),  # Sunday of 2025-W33
+        ((2025, 8, 18), None),  # Monday of W34: the window's first day
+        ((2025, 9, 14), None),  # Sunday of W37: its last
+        ((2025, 9, 15), "Held after the season began"),  # Monday of W38
+    ],
+)
+def test_the_list_marks_the_drafts_outside_the_window(
+    start: tuple[int, int, int], problem: str | None
+) -> None:
+    from ontheclock.rewind.service import _listed
+
+    listed = _listed(_summary(start_time=_ms(*start), league_id="55"), "2025", None)
+    assert (listed.problem is None) == (problem is None)
+    if problem is not None:
+        assert listed.problem is not None
+        assert listed.problem.startswith(problem)
+    assert listed.mock is False
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        listed.problem = "x"  # type: ignore[misc]
+    assert _listed(_summary(league_id=None), "2025", None).mock is True
+    assert _listed(_summary(league_id="0"), "2025", None).mock is True
+    assert _listed(_summary(league_id="55"), "2025", None).mock is False
+
+
+async def test_the_list_is_newest_first_across_both_seasons() -> None:
+    from types import SimpleNamespace
+
+    drafts = {
+        "2025": [
+            _summary(draft_id="a", start_time=_ms(2025, 8, 20), league_id="1"),
+            _summary(draft_id="e", start_time=None, league_id="1"),
+        ],
+        "2026": [
+            _summary(draft_id="b", start_time=_ms(2026, 8, 20), league_id="1"),
+            _summary(draft_id="c", start_time=_ms(2026, 8, 25), league_id="1"),
+            _summary(draft_id="d", start_time=None, league_id="1"),
+        ],
+    }
+
+    async def get_user(name: str) -> Any:
+        return SimpleNamespace(user_id="u")
+
+    async def get_user_leagues(user: str, season: str) -> list[Any]:
+        return []
+
+    async def get_user_drafts(user: str, season: str, on_bad_entry: Any = None) -> list[Any]:
+        return drafts[season]
+
+    client = SimpleNamespace(
+        get_user=get_user, get_user_leagues=get_user_leagues, get_user_drafts=get_user_drafts
+    )
+    service = RewindService(client, Path("."), _Runner())  # type: ignore[arg-type]
+    assert [d.draft_id for d in await service.drafts("x")] == ["c", "b", "a", "d", "e"]
+
+
+def test_a_draft_that_is_not_finished_or_from_another_season_is_refused_before_any_work(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    from ontheclock.backtest.rewind import RewindRefusedError
+    from ontheclock.rewind.service import RewindNotFoundError
+
+    sleeper_draft(fake_sleeper)
+    with _api(tmp_path) as api:
+        service = _inline(api, tmp_path)
+        assert asyncio.run(service._draft(DRAFT, "caleb_test", None))[1] == 2
+        with pytest.raises(RewindNotFoundError, match="Say whose team"):
+            asyncio.run(service._draft(DRAFT, None, None))
+        fake_sleeper.responses[f"/draft/{DRAFT}"]["status"] = "drafting"
+        with pytest.raises(RewindRefusedError, match="hasn't finished"):
+            asyncio.run(service._draft(DRAFT, None, 2))
+        fake_sleeper.responses[f"/draft/{DRAFT}"]["status"] = "complete"
+        fake_sleeper.responses[f"/draft/{DRAFT}"]["season"] = "2024"
+        with pytest.raises(RewindRefusedError, match="Rewinds cover 2025 and 2026"):
+            asyncio.run(service._draft(DRAFT, None, 2))
+
+
+def test_a_mock_draft_is_read_without_a_league(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    sleeper_draft(fake_sleeper)
+    fake_sleeper.responses[f"/draft/{DRAFT}"]["league_id"] = "0"
+    fake_sleeper.responses[f"/draft/{DRAFT}"]["settings"].update(
+        {"slots_qb": 1, "slots_rb": 2, "slots_wr": 2, "slots_te": 1, "slots_flex": 1,
+         "slots_k": 1, "slots_def": 1, "slots_bn": 6}
+    )  # fmt: skip
+    with _api(tmp_path) as api:
+        service = _inline(api, tmp_path)
+        draft, seat = asyncio.run(service._draft(DRAFT, None, 3))
+    assert seat == 3
+    assert draft.is_mock
+
+
+# --------------------------- the worker's bookkeeping, with threads in place of a process
+
+
+def _raises(job: RewindJob) -> str:
+    raise ValueError("this job failed")
+
+
+def _dies(job: RewindJob) -> str:
+    os._exit(3)
+
+
+async def test_a_job_that_fails_leaves_the_worker_but_a_worker_that_dies_is_replaced() -> None:
+    runner = ProcessRunner(_raises, available=lambda: None)
+    job = RewindJob("/nowhere", "2025", "{}", 1)
+    with pytest.raises(ValueError, match="this job failed"):
+        await runner.run(job, 20.0)
+    assert runner._pool is not None  # the worker is fine: only the job failed
+    runner.close()
+
+    from concurrent.futures.process import BrokenProcessPool
+
+    runner = ProcessRunner(_dies, available=lambda: None)
+    with pytest.raises(BrokenProcessPool):
+        await runner.run(job, 20.0)
+    assert runner._pool is None  # the next job starts a new worker
+    assert runner._idle is None
+    runner._work = _quick
+    assert await runner.run(job, 20.0) == "2025"
+    runner.close()
+
+
+async def test_the_idle_clock_starts_only_when_the_last_running_job_is_done() -> None:
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    gates = {1: threading.Event(), 2: threading.Event()}
+
+    def work(job: RewindJob) -> str:
+        gates[job.seat].wait(10)
+        return "done"
+
+    runner = ProcessRunner(work, idle_stop_s=600, available=lambda: None)
+    runner._pool = ThreadPoolExecutor(2)  # type: ignore[assignment]  # threads, to hold jobs
+    one = asyncio.create_task(runner.run(RewindJob("/n", "2025", "{}", 1), 20.0))
+    two = asyncio.create_task(runner.run(RewindJob("/n", "2025", "{}", 2), 20.0))
+    await asyncio.sleep(0.1)
+    assert runner._running == 2
+    gates[1].set()
+    await one
+    assert runner._running == 1
+    assert runner._idle is None  # one is still running: nothing is idle yet
+    gates[2].set()
+    await two
+    assert runner._running == 0
+    assert runner._idle is not None  # now the clock runs
+    pool = runner._pool
+    runner._pool = None
+    runner._cancel_idle()
+    assert pool is not None
+    pool.shutdown()
+
+
+async def test_a_worker_ended_by_a_timeout_has_no_idle_clock() -> None:
+    runner = ProcessRunner(_slow, available=lambda: None)
+    runner._warm.add("2025")
+    with pytest.raises(RewindTimeoutError):
+        await runner.run(RewindJob("/nowhere", "2025", "{}", 1), 1.0)
+    assert runner._pool is None
+    assert runner._idle is None
+    assert runner._running == 0
+    runner.close()
+
+
+def test_a_pack_with_a_pick_model_is_installed(tmp_path: Path) -> None:
+    models = write_model_folder(tmp_path / "models", test_season="2025")
+    folder = tmp_path / "pack"
+    build_pack(h.adp_drafts(), "2025", folder, models)
+    root = tmp_path / "root"
+    names = install_pack(root, "2025", io.BytesIO(zip_pack(folder)))
+    assert sorted(names) == ["adp-book.json", "archetypes.json", "report.json"]
+    assert (root / "2025" / "pack" / "archetypes.json").is_file()
