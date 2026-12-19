@@ -809,6 +809,233 @@
     "title": "BlockOut",
     "type": "object"
    },
+   "BoardOut": {
+    "additionalProperties": false,
+    "properties": {
+     "adpDays": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpdays"
+     },
+     "historyDays": {
+      "title": "Historydays",
+      "type": "integer"
+     },
+     "listField": {
+      "title": "Listfield",
+      "type": "string"
+     },
+     "passTd": {
+      "title": "Passtd",
+      "type": "integer"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/BoardPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "ppr": {
+      "title": "Ppr",
+      "type": "number"
+     },
+     "replacement": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Replacement",
+      "type": "object"
+     },
+     "researchUsed": {
+      "title": "Researchused",
+      "type": "boolean"
+     },
+     "season": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Season"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     },
+     "standsInFor": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standsinfor"
+     },
+     "superflex": {
+      "title": "Superflex",
+      "type": "boolean"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "standsInFor",
+     "source",
+     "teams",
+     "ppr",
+     "passTd",
+     "superflex",
+     "listField",
+     "researchUsed",
+     "adpDays",
+     "historyDays",
+     "replacement",
+     "players"
+    ],
+    "title": "BoardOut",
+    "type": "object"
+   },
+   "BoardPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "adp": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adp"
+     },
+     "adpChange": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpchange"
+     },
+     "adpGap": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adpgap"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "enum": [
+         "sleeper",
+         "overvalued"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "overallTier": {
+      "title": "Overalltier",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "positionTier": {
+      "title": "Positiontier",
+      "type": "integer"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     },
+     "valueRank": {
+      "title": "Valuerank",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "points",
+     "value",
+     "valueRank",
+     "overallTier",
+     "positionTier",
+     "adp",
+     "adpGap",
+     "label"
+    ],
+    "title": "BoardPlayer",
+    "type": "object"
+   },
    "CardMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -1853,6 +2080,340 @@
     "title": "DynastyPlayer",
     "type": "object"
    },
+   "DynastyTradeIn": {
+    "additionalProperties": false,
+    "properties": {
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat",
+      "default": "1qb"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeSideIn"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "title": "Sides",
+      "type": "array"
+     },
+     "teams": {
+      "default": 12,
+      "maximum": 32.0,
+      "minimum": 2.0,
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "sides"
+    ],
+    "title": "DynastyTradeIn",
+    "type": "object"
+   },
+   "DynastyTradeItemOut": {
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "playerId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Playerid"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "label",
+     "value",
+     "playerId"
+    ],
+    "title": "DynastyTradeItemOut",
+    "type": "object"
+   },
+   "DynastyTradeMargin": {
+    "additionalProperties": false,
+    "properties": {
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "right": {
+      "title": "Right",
+      "type": "number"
+     },
+     "trades": {
+      "title": "Trades",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "lead",
+     "trades",
+     "right"
+    ],
+    "title": "DynastyTradeMargin",
+    "type": "object"
+   },
+   "DynastyTradeOut": {
+    "additionalProperties": false,
+    "properties": {
+     "favored": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favored"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "lead": {
+      "title": "Lead",
+      "type": "number"
+     },
+     "rightShare": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rightshare"
+     },
+     "sides": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeSideOut"
+      },
+      "title": "Sides",
+      "type": "array"
+     },
+     "unknown": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Unknown",
+      "type": "array"
+     }
+    },
+    "required": [
+     "format",
+     "sides",
+     "favored",
+     "lead",
+     "rightShare",
+     "unknown"
+    ],
+    "title": "DynastyTradeOut",
+    "type": "object"
+   },
+   "DynastyTradePickIn": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "maximum": 4.0,
+      "minimum": 1.0,
+      "title": "Round",
+      "type": "integer"
+     },
+     "season": {
+      "maximum": 2100.0,
+      "minimum": 2000.0,
+      "title": "Season",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "maximum": 32.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     }
+    },
+    "required": [
+     "season",
+     "round"
+    ],
+    "title": "DynastyTradePickIn",
+    "type": "object"
+   },
+   "DynastyTradeSideIn": {
+    "additionalProperties": false,
+    "properties": {
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradePickIn"
+      },
+      "maxItems": 12,
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "maxLength": 40,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Players",
+      "type": "array"
+     }
+    },
+    "title": "DynastyTradeSideIn",
+    "type": "object"
+   },
+   "DynastyTradeSideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeItemOut"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "number"
+     }
+    },
+    "required": [
+     "items",
+     "total"
+    ],
+    "title": "DynastyTradeSideOut",
+    "type": "object"
+   },
+   "DynastyTradeValues": {
+    "additionalProperties": false,
+    "properties": {
+     "evenLead": {
+      "title": "Evenlead",
+      "type": "number"
+     },
+     "fittedOn": {
+      "title": "Fittedon",
+      "type": "string"
+     },
+     "format": {
+      "$ref": "#/components/schemas/TradeFormat"
+     },
+     "horizon": {
+      "title": "Horizon",
+      "type": "integer"
+     },
+     "margins": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyTradeMargin"
+      },
+      "title": "Margins",
+      "type": "array"
+     },
+     "picks": {
+      "items": {
+       "$ref": "#/components/schemas/RookiePickValue"
+      },
+      "title": "Picks",
+      "type": "array"
+     },
+     "players": {
+      "items": {
+       "$ref": "#/components/schemas/DynastyValuedPlayer"
+      },
+      "title": "Players",
+      "type": "array"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "format",
+     "season",
+     "horizon",
+     "teams",
+     "fittedOn",
+     "players",
+     "picks",
+     "margins",
+     "evenLead"
+    ],
+    "title": "DynastyTradeValues",
+    "type": "object"
+   },
+   "DynastyValuedPlayer": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "place": {
+      "title": "Place",
+      "type": "integer"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "place",
+     "value"
+    ],
+    "title": "DynastyValuedPlayer",
+    "type": "object"
+   },
    "DynastyView": {
     "additionalProperties": false,
     "properties": {
@@ -2208,6 +2769,50 @@
      "complete"
     ],
     "title": "FramesApplied",
+    "type": "object"
+   },
+   "GameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "margin": {
+      "title": "Margin",
+      "type": "number"
+     },
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "teamA",
+     "teamB",
+     "pointsA",
+     "pointsB",
+     "margin"
+    ],
+    "title": "GameOut",
     "type": "object"
    },
    "HTTPValidationError": {
@@ -3600,6 +4205,79 @@
     "title": "MarketView",
     "type": "object"
    },
+   "NoteIn": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Note",
+      "type": "string"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "enum": [
+         "target",
+         "avoid",
+         "sleeper",
+         "watch"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tag"
+     }
+    },
+    "title": "NoteIn",
+    "type": "object"
+   },
+   "NoteOut": {
+    "additionalProperties": false,
+    "properties": {
+     "note": {
+      "title": "Note",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "tag": {
+      "anyOf": [
+       {
+        "enum": [
+         "target",
+         "avoid",
+         "sleeper",
+         "watch"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tag"
+     },
+     "updatedAt": {
+      "format": "date-time",
+      "title": "Updatedat",
+      "type": "string"
+     }
+    },
+    "required": [
+     "playerId",
+     "tag",
+     "note",
+     "updatedAt"
+    ],
+    "title": "NoteOut",
+    "type": "object"
+   },
    "OddsSwingOut": {
     "additionalProperties": false,
     "properties": {
@@ -3916,6 +4594,55 @@
      "pointsChange"
     ],
     "title": "OptionFinding",
+    "type": "object"
+   },
+   "PairOut": {
+    "additionalProperties": false,
+    "properties": {
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "streak": {
+      "title": "Streak",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "winsA": {
+      "title": "Winsa",
+      "type": "integer"
+     },
+     "winsB": {
+      "title": "Winsb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teamA",
+     "teamB",
+     "winsA",
+     "winsB",
+     "ties",
+     "pointsA",
+     "pointsB",
+     "streak"
+    ],
+    "title": "PairOut",
     "type": "object"
    },
    "Platform": {
@@ -5406,6 +6133,85 @@
     "title": "RewindTotalsOut",
     "type": "object"
    },
+   "RivalriesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "blowouts": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Blowouts",
+      "type": "array"
+     },
+     "closest": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Closest",
+      "type": "array"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "integer"
+     },
+     "myTeam": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Myteam"
+     },
+     "pairs": {
+      "items": {
+       "$ref": "#/components/schemas/PairOut"
+      },
+      "title": "Pairs",
+      "type": "array"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams",
+     "pairs",
+     "closest",
+     "blowouts",
+     "games",
+     "seasons",
+     "leftOut"
+    ],
+    "title": "RivalriesOut",
+    "type": "object"
+   },
    "Role": {
     "enum": [
      "starter",
@@ -5413,6 +6219,37 @@
     ],
     "title": "Role",
     "type": "string"
+   },
+   "RookiePickValue": {
+    "additionalProperties": false,
+    "properties": {
+     "round": {
+      "title": "Round",
+      "type": "integer"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "value": {
+      "title": "Value",
+      "type": "number"
+     }
+    },
+    "required": [
+     "round",
+     "slot",
+     "value"
+    ],
+    "title": "RookiePickValue",
+    "type": "object"
    },
    "RosterEntry": {
     "additionalProperties": false,
@@ -6990,6 +7827,14 @@
     "title": "TradeAnalysisOut",
     "type": "object"
    },
+   "TradeFormat": {
+    "enum": [
+     "1qb",
+     "sf"
+    ],
+    "title": "TradeFormat",
+    "type": "string"
+   },
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
@@ -8133,6 +8978,316 @@
     ]
    }
   },
+  "/api/v1/board": {
+   "get": {
+    "description": "Tiers from the same value model as the live advice (research findings applied\nwhen the server has checked ones), before any pick is made.",
+    "operationId": "board_api_v1_board_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "ppr",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "description": "4 or 6 points.",
+      "in": "query",
+      "name": "pass_td",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "description": "4 or 6 points.",
+       "maximum": 6,
+       "minimum": 4,
+       "title": "Pass Td",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "superflex",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Superflex",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "teams",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 20,
+       "minimum": 4,
+       "title": "Teams",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^20\\d\\d$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Season"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "409": {
+      "description": "No board for this season."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Board",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes": {
+   "get": {
+    "description": "The caller's own notes, newest first.",
+    "operationId": "list_notes_api_v1_board_notes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/NoteOut"
+         },
+         "title": "Response List Notes Api V1 Board Notes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Notes",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/board/notes/{player_id}": {
+   "delete": {
+    "operationId": "delete_note_api_v1_board_notes__player_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Note",
+    "tags": [
+     "board"
+    ]
+   },
+   "put": {
+    "description": "Save the caller's tag and note on a player; both empty removes it.",
+    "operationId": "put_note_api_v1_board_notes__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/NoteOut"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Put Note Api V1 Board Notes  Player Id  Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Note",
+    "tags": [
+     "board"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-check": {
+   "post": {
+    "operationId": "trade_check_api_v1_dynasty_trade_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DynastyTradeIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyTradeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Check",
+    "tags": [
+     "dynasty"
+    ]
+   }
+  },
+  "/api/v1/dynasty/trade-values": {
+   "get": {
+    "operationId": "trade_values_api_v1_dynasty_trade_values_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "$ref": "#/components/schemas/TradeFormat",
+       "default": "1qb"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DynastyTradeValues"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trade Values",
+    "tags": [
+     "dynasty"
+    ]
+   }
+  },
   "/api/v1/espn/feeds": {
    "post": {
     "description": "Start following an ESPN draft for the extension in its draft room.",
@@ -8569,6 +9724,90 @@
     "summary": "Espn Practice Snapshot",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "espn_rivalries_kept_api_v1_espn_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rivalries Kept",
+    "tags": [
+     "rivalries"
+    ]
+   },
+   "post": {
+    "operationId": "espn_rivalries_from_games_api_v1_espn_leagues__league_id__rivalries_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rivalries From Games",
+    "tags": [
+     "rivalries"
     ]
    }
   },
@@ -10438,6 +11677,49 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "sleeper_rivalries_api_v1_sleeper_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Rivalries",
+    "tags": [
+     "rivalries"
     ]
    }
   },

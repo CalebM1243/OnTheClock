@@ -9,10 +9,7 @@ import {
   PickScatter,
   ReportView,
   TeamBars,
-  barLayout,
-  NAME_ROOM,
   pickText,
-  shortName,
   recapDraft,
   signed,
   teamName,
@@ -190,10 +187,12 @@ describe("draft vs reality page", () => {
         <PickScatter report={REPORT} />
       </>,
     );
+    expect(container.querySelector(".otc-bars")?.getAttribute("aria-label")).toContain(
+      "Team 1 +40.0",
+    );
     const charts = container.querySelectorAll("svg[role='img']");
-    expect(charts).toHaveLength(2);
-    expect(charts[0]?.getAttribute("aria-label")).toContain("Team 1 +40.0");
-    expect(charts[1]?.getAttribute("aria-label")).toContain("3 picks");
+    expect(charts).toHaveLength(1);
+    expect(charts[0]?.getAttribute("aria-label")).toContain("3 picks");
     expect(container.querySelectorAll("circle")).toHaveLength(3);
     expect(container.querySelector(".otv-dot-good")).toBeTruthy();
     expect(container.querySelector(".otv-dot-bad")).toBeTruthy();
@@ -208,7 +207,7 @@ describe("draft vs reality page", () => {
         <PickScatter report={{ ...REPORT, picks: [] }} />
       </>,
     );
-    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("svg, .otc-bars")).toBeNull();
   });
 
   it("asks for a key, or offers another try", async () => {
@@ -273,36 +272,12 @@ describe("draft vs reality page", () => {
     expect(screen.getByText("Draft bust")).toBeTruthy();
   });
 
-  it("keeps the longest bars' labels clear of the names and inside the chart", () => {
-    // A label is at most 7 characters ("-1264.2"); at 12 px each is under 7.5 px wide.
-    const widest = 7 * 7.5;
-    for (const over of [-264.2, -1264.2, -0.4]) {
-      const bar = barLayout(over, Math.abs(over));
-      expect(bar.anchor).toBe("end");
-      expect(bar.labelX - widest).toBeGreaterThanOrEqual(NAME_ROOM);
-      expect(bar.x).toBeGreaterThan(NAME_ROOM);
-    }
-    for (const over of [401.6, 1264.2]) {
-      const bar = barLayout(over, over);
-      expect(bar.labelX + widest).toBeLessThanOrEqual(640);
-    }
-    const small = barLayout(10, 264.2);
-    expect(small.width).toBeGreaterThan(1);
-    expect(barLayout(0, 0).width).toBe(1);
-  });
-
-  it("shortens long team names, keeping the full one in a tooltip", () => {
-    expect(shortName("Team 3")).toBe("Team 3");
-    expect(shortName("A very long team name indeed, really")).toBe("A very long team nam…");
-    expect(shortName("A very long team name indeed, really")).toHaveLength(21);
-    const { container } = render(
-      <TeamBars
-        teams={REPORT.teamDrafts}
-        names={{ "1": "A very long team name indeed, really" }}
-      />,
-    );
-    expect(container.querySelector(".otv-label title")?.textContent).toBe(
-      "A very long team name indeed, really",
-    );
+  it("shows a long team name whole, and every value beside its bar", () => {
+    const longName = "A very long team name indeed, really";
+    const { container } = render(<TeamBars teams={REPORT.teamDrafts} names={{ "1": longName }} />);
+    expect(container.textContent).toContain(longName);
+    expect(container.textContent).not.toContain("…");
+    expect(container.querySelectorAll(".otc-row")).toHaveLength(REPORT.teamDrafts.length);
+    expect(container.querySelector(".otc-val")?.textContent).toMatch(/^[+\u2212-]?\d/);
   });
 });

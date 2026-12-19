@@ -1,5 +1,7 @@
+import { BARS_CSS } from "./DivergingBars";
 /** The Trades and pickups tab's own styles (after the league page's shared ones). */
-export const TRADES_CSS = `
+export const TRADES_CSS = `${BARS_CSS}
+
 .otl-explain { border-left: 4px solid #ffb224; }
 .otl-up { color: #4ade80 !important; }
 .otl-down { color: #ff8a7a !important; }
