@@ -23,8 +23,6 @@ from ontheclock.waivers.knowledge import (
     ACTIVE_BACK,
     ACTIVE_DRESSED_LAST,
     ACTIVE_PLAYED_LAST,
-    HANDCUFF_PREDICTED_SHARE,
-    HANDCUFF_SHARE,
     MISSED_LAST,
     NO_GAME_YET,
     PLAYED_LAST,
@@ -327,107 +325,6 @@ def test_the_backtest_passes_the_usage_weight_on(monkeypatch: pytest.MonkeyPatch
     run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig(usage=1.0))
     assert built
     assert set(built) == {1.0}
-
-
-def test_the_backtest_passes_the_handcuff_weight_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    with pytest.raises(ValueError, match="handcuff"):
-        WaiverBacktestConfig(handcuff=-0.5)
-    with pytest.raises(ValueError, match="handcuff"):
-        WaiverBacktestConfig(handcuff=5.5)
-    built = _record_usage(monkeypatch, "handcuff")
-    stats = make_stats()
-    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], WaiverBacktestConfig())
-    assert built
-    assert set(built) == {0.0}
-    built.clear()
-    config = WaiverBacktestConfig(handcuff=1.0)
-    run_waiver_backtest(_seasons(6), lambda _: stats, [Helper()], config)
-    assert built
-    assert set(built) == {1.0}
-
-
-# ------------------------------------------------------------------- handcuffs
-# Everyone plays for one team. Running backs by points: star (30 a game, once he has
-# played two games), then r1 (13), r2 (12), ...
-
-
-def test_the_second_back_gains_when_the_lead_is_out_that_week() -> None:
-    stats = make_stats(missing={4: {"star"}})
-    plain = Knowledge(stats, News.INACTIVES)
-    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
-    lead = plain.per_game("star", 4)
-    assert lead == pytest.approx(30.0)
-    assert cuffed.expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * HANDCUFF_SHARE * lead
-    )
-    assert Knowledge(stats, News.INACTIVES, handcuff=2.0).expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + ACTIVE_PLAYED_LAST * 2 * HANDCUFF_SHARE * lead
-    )
-    assert cuffed.expected("r2", 4) == plain.expected("r2", 4)  # the third back: nothing
-    assert cuffed.expected("star", 4) == 0.0
-    assert cuffed.expected("w1", 4) == plain.expected("w1", 4)  # running backs only
-    assert cuffed.expected("r1", 3) == plain.expected("r1", 3)  # the lead plays week 3
-    healthy = make_stats()  # the lead is on week 4's active list: nothing for r1
-    assert Knowledge(healthy, News.INACTIVES, handcuff=1.0).expected("r1", 4) == (
-        Knowledge(healthy, News.INACTIVES).expected("r1", 4)
-    )
-    assert Knowledge(stats, News.INACTIVES).expected("r1", 4) == plain.expected("r1", 4)
-
-
-def test_on_results_news_the_gain_follows_the_chance_the_lead_is_out() -> None:
-    stats = make_stats(missing={3: {"star"}}, star_from=1)
-    plain, cuffed = _simple(stats), _simple(stats, handcuff=1.0)
-    lead = plain.per_game("star", 4)
-    gain = HANDCUFF_PREDICTED_SHARE * lead  # he missed his last game: the fitted case
-    assert cuffed.expected("r1", 4) == pytest.approx(
-        plain.expected("r1", 4) + plain.plays("r1", 4) * gain
-    )
-
-
-def _predicted(chance_out: float) -> float:
-    return HANDCUFF_PREDICTED_SHARE * chance_out / (1 - MISSED_LAST)
-
-
-def _set_points(stats: SeasonStats, week: int, player: str, points: float) -> SeasonStats:
-    weeks = [dict(w) for w in stats.points]
-    weeks[week - 1][player] = points
-    return replace(stats, points=tuple(weeks))
-
-
-def test_later_weeks_use_the_leads_chance_then() -> None:
-    # star's week-3 game (60) is not known when deciding week 3: his 30 a game is.
-    stats = _set_points(make_stats(star_from=1), 3, "star", 60.0)
-    plain, cuffed = _simple(stats), _simple(stats, handcuff=1.0)
-    assert plain.per_game("star", 3) == pytest.approx(30.0)
-    chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
-    assert cuffed.outlook("r1", 4, 3) == pytest.approx(
-        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * 30.0
-    )
-    assert cuffed.outlook("r1", WEEKS + 1, 3) == 0.0  # past the season
-
-
-def test_later_weeks_never_read_the_leads_news_from_then() -> None:
-    # Same-day news: star is out in week 4, but deciding week 3 that isn't known yet.
-    stats = make_stats(missing={4: {"star"}}, star_from=1)
-    plain = Knowledge(stats, News.INACTIVES)
-    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
-    chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
-    lead = plain.per_game("star", 3)
-    assert cuffed.outlook("r1", 4, 3) == pytest.approx(
-        plain.outlook("r1", 4, 3) + chance * _predicted(1 - PLAYED_LAST) * lead
-    )
-
-
-def test_a_back_needs_two_games_to_rank() -> None:
-    # Before week 3 star has one game: r1 leads, so star's absence gives r1 nothing.
-    stats = make_stats(missing={3: {"star"}})
-    plain = Knowledge(stats, News.INACTIVES)
-    cuffed = Knowledge(stats, News.INACTIVES, handcuff=1.0)
-    assert cuffed.expected("r1", 3) == plain.expected("r1", 3)
-    assert cuffed._backs(3)["AAA"][:2] == ("r1", "r2")
-    assert cuffed._backs(5)["AAA"][:2] == ("star", "r1")  # his second game was week 4
-    # Ranked on games before the week only: star's week-3 game doesn't count for week 3.
-    assert Knowledge(make_stats(), handcuff=1.0)._backs(3)["AAA"][0] == "r1"
 
 
 # --------------------------------------------------------------- news a week late
@@ -863,22 +760,14 @@ def test_the_command_runs_the_usage_experiment(
     assert set(built) == {1.0}
 
 
-def test_the_command_runs_the_handcuff_experiment_and_the_late_arm(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_the_command_runs_the_late_arm(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write_seasons(tmp_path / "seasons", _seasons(6))
     projections = _stats_payloads(tmp_path / "weekly")
     args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
             "--weekly-stats", str(tmp_path / "weekly"),
             "--projections", str(projections), "--strategies", "helper,late"]  # fmt: skip
-    built = _record_usage(monkeypatch, "handcuff")
     assert cli.main(args) == 0
-    assert set(built) == {0.0}
     assert "\nlate " in capsys.readouterr().out
-    built.clear()
-    assert cli.main([*args, "--handcuff"]) == 0
-    assert built
-    assert set(built) == {1.0}
 
 
 def test_leagues_used_to_tune_can_be_left_out(

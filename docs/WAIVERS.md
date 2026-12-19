@@ -184,22 +184,14 @@ week** (about all the helper adds over doing nothing in that mode). Fresher news
 the helper; how much a real news feed earns between those bounds is the next thing to
 measure.
 
-**Handcuff experiment (`--handcuff`, off by default).** When a team's lead running back
-(most points in games before the decision week, two games or more) may be out, the
-second back's estimate rises by a share of the lead's points per game:
-
-* `HANDCUFF_SHARE` (0.27) when the lead's absence is known (same-day news). Fitted on
-  2021-2024 (0.26 PPR, 0.27 half, 0.28 standard); held on 2025 and 2026 (backups whose
-  lead was out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it).
-* `HANDCUFF_PREDICTED_SHARE` (0.09) per the lead's chance to miss, scaled so a lead who
-  missed his team's last game gives 0.09, when it is only predicted (`results` news, and
-  later weeks in either mode). Fitted the same way on games after a lead missed his last
-  game (0.084 / 0.088 / 0.101): many leads come back.
-
-Tune part: helper 122.13 -> 122.46 (`inactives`, playoffs +1.9 pp), 108.89 -> 108.84
-(`results`). Too small on 14 leagues to switch on; the full crawl's tune part decides,
-and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
-`news_bt-1215.txt` in `/mnt/project-files/waivers/backtest-1215/`.
+**Handcuff experiment (removed 12-19).** A team's second running back gained a share of
+the lead's points per game when the lead was out (0.27 known the same day, 0.09 per
+chance predicted; fitted on 2021-2024). On the full 2025 crawl's tune part (form
+estimate, 766 leagues, `results` news, the mode that decides) it moved the helper
++0.00 [-0.02, +0.02] points a week; the +0.45 [+0.38, +0.54] in `inactives` news is
+upper-bound-only. The rule (written before the held-out look, PR 351) was to remove a
+flag without a `results` gain, so the flag, `HANDCUFF_*` and the code are gone. Fit
+and tune scripts stay in `/mnt/project-files/waivers/backtest-1215/` and `full-crawl-1216/`.
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
