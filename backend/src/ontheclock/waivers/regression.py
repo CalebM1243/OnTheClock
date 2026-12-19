@@ -56,13 +56,13 @@ class Measured:
 
 
 MEASURED: Mapping[FlagKind, Measured] = {
-    # 2025: +2.90 [+1.94, +4.00], 61 players; 2026: +2.18 [+0.77, +3.50], 55 players.
-    FlagKind.SELL: Measured(2.90, 2.18, 0.85, 0.77),
-    # 2025: +2.71 [+1.36, +4.13], 46 players; 2026: +1.02 [-0.27, +2.33], 39 players.
-    FlagKind.BUY: Measured(2.71, 1.02, 0.62, 0.69),
+    # 2025: +2.56 [+1.55, +3.61], 62 players; 2026: +2.64 [+1.15, +4.08], 50 players.
+    FlagKind.SELL: Measured(2.56, 2.64, 0.877, 0.797),
+    # 2025: +3.28 [+1.79, +4.83], 39 players; 2026: +0.77 [-0.83, +2.28], 33 players.
+    FlagKind.BUY: Measured(3.28, 0.77, 0.649, 0.688),
 }
-"""The issue #315 measurement (95% intervals over players in the comments). Buy-low is
-the weaker of the two: its 2026 interval includes zero."""
+"""``ontheclock backtest regression`` on both seasons (raw output in the PR; docs/WAIVERS.md
+has the intervals). Buy-low is the weaker of the two: its 2026 interval includes zero."""
 
 
 @dataclass(frozen=True)

@@ -151,12 +151,12 @@ def test_sells_come_from_your_roster_and_buys_from_rivals_biggest_gap_first() ->
     assert {f.kind for f in flags if f.team == 2} == {FlagKind.BUY}
 
 
-def test_the_measured_numbers_are_the_issue_315_ones() -> None:
+def test_the_measured_numbers_are_the_shipped_commands() -> None:
     sell, buy = MEASURED[FlagKind.SELL], MEASURED[FlagKind.BUY]
-    assert (sell.edge_2025, sell.edge_2026) == (2.90, 2.18)
-    assert (buy.edge_2025, buy.edge_2026) == (2.71, 1.02)
-    assert sell.hit == pytest.approx(0.81)
-    assert buy.hit == pytest.approx(0.655)
+    assert (sell.edge_2025, sell.edge_2026) == (2.56, 2.64)
+    assert (buy.edge_2025, buy.edge_2026) == (3.28, 0.77)
+    assert sell.hit == pytest.approx(0.837)
+    assert buy.hit == pytest.approx(0.6685)
     assert FLAG_GAP == 2.0
 
 
@@ -441,7 +441,7 @@ def test_the_route_answers_the_card(league: FakeSleeperAPI) -> None:
     (buy,) = body["buy"]
     assert buy["playerId"] == "cold"
     assert buy["team"] == 2
-    assert body["measured"]["sell"] == {"edgeLow": 2.18, "edgeHigh": 2.9, "hit": 0.81}
+    assert body["measured"]["sell"] == {"edgeLow": 2.56, "edgeHigh": 2.64, "hit": 0.84}
 
 
 @pytest.mark.parametrize(
