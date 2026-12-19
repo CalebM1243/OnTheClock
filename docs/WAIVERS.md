@@ -164,8 +164,8 @@ out of sample (PPR) it cut the next-game error (RMSE 6.44 -> 6.36 on 2025, 6.25 
 on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7 points a game
 under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they are left out. On
 the 14 tune leagues it moved the helper only +0.25 (`inactives`) and 0.0 (`results`)
-points a week, so it stays off until the full crawl's tune part shows a gain (and goes
-if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
+points a week; the full crawl's tune part then showed +0.25 [+0.21, +0.29] on the form
+estimate, so it stays as an opt-in experiment (off by default). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
 (`usage.py`, `usage_bt.py`, `tuning-1215.txt`).
 
 **What same-week news is worth (`--strategies ...,late`).** `late` is the helper
@@ -192,6 +192,33 @@ estimate, 766 leagues, `results` news, the mode that decides) it moved the helpe
 upper-bound-only. The rule (written before the held-out look, PR 351) was to remove a
 flag without a `results` gain, so the flag, `HANDCUFF_*` and the code are gone. Fit
 and tune scripts stay in `/mnt/project-files/waivers/backtest-1215/` and `full-crawl-1216/`.
+
+**Full-crawl verdict (12-19, 2025).** The 2025 crawl (10,530 finished leagues, salted
+hashes; stopped by the PC's low-memory guard) is split by league hash. Tune part (766
+leagues for the form-estimate sweep, 1,151 for the simple one): claim floor 10 stays
+best (5, 15, 20 all lose 0.1-0.6 points a week); `--usage` +0.25 [+0.21, +0.29] in
+`results` news so it stays as an opt-in experiment; `--handcuff` +0.00 so it was
+removed; acting a week late costs 0.6 (`results`) / 3.3 (`inactives`, upper bound).
+Held-out test part, read once, 4,761 leagues with 4 seats each, form estimate,
+`--usage` on, claim floor 10 (2.2% of leagues left out as unscorable: a seat over
+300 points a week, or no moves under half of real). Points a week, 95% interval from a
+bootstrap over leagues:
+
+| | `results` news (realistic) | `inactives` news (upper bound) |
+|---|---|---|
+| Real managers | 128.58 | 128.65 |
+| Doing nothing | 114.65 | 117.58 |
+| Helper | 116.85 | 121.10 |
+| Helper - nothing | +2.20 [+2.06, +2.36] | +3.52 [+3.34, +3.71] |
+| Helper - real | -11.73 [-11.98, -11.45] | -7.56 [-7.86, -7.22] |
+| Playoff chance, helper - nothing | +3.4 pp [+3.0, +3.8] | +5.7 pp [+5.2, +6.2] |
+| Playoff chance, helper - real | -25.8 pp | -18.3 pp |
+
+So the helper reliably beats doing nothing (it makes 1.5 claims a season in `results`
+news, 4.8 in `inactives`), but real managers are far ahead of it: **the helper is not
+ready to advise**, and the League page keeps its "not proven" label. Files and scripts:
+`/mnt/project-files/waivers/full-crawl-1216/` (`tune*.json`, `sweep-form.*`,
+`test-verdict.*`, `filtered.py`, `active_fit.py`).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
