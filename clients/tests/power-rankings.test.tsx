@@ -111,7 +111,7 @@ describe("power rankings", () => {
         leagueId={LEAGUE}
       />,
     );
-    expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
+    expect(await screen.findByText("Power rankings · week 9")).toBeTruthy();
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.querySelector("strong")?.textContent)).toEqual([
       "Rank 1: Ann's Aces",
@@ -121,7 +121,7 @@ describe("power rankings", () => {
     expect(screen.getByText("Still on top at 120.4 points a game.")).toBeTruthy();
     expect(screen.getByText("up 3 places")).toBeTruthy();
     expect(screen.getByText("down 1 place")).toBeTruthy();
-    expect(screen.getAllByText(/All-play 7-3/)).toHaveLength(3);
+    expect(screen.getAllByText("7-3")).toHaveLength(3);
     expect(screen.getByRole("img", { name: "Rank by week: 5, 2" })).toBeTruthy();
   });
 
@@ -141,7 +141,7 @@ describe("power rankings", () => {
       />,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Power rankings after week 9")).toBeTruthy();
+    expect(await screen.findByText("Power rankings · week 9")).toBeTruthy();
   });
 
   it("words movement and all-play records", () => {
@@ -169,7 +169,7 @@ describe("power rankings", () => {
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Power rankings" }));
-    await waitFor(() => expect(screen.getByText("Power rankings after week 9")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Power rankings · week 9")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/power`))).toBe(true);
   });
 });

@@ -5,7 +5,7 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
-import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
+import { ChartBox, ChartHead, type Readout, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
@@ -40,15 +40,10 @@ export function record(wins: number, losses: number, ties: number): string {
   return ties > 0 ? `${wins}-${losses}-${ties}` : `${wins}-${losses}`;
 }
 
-/** One sentence on what a team's luck means, for the headline cards. */
-export function luckSentence(team: LuckTeamOut): string {
-  const real = record(team.wins, team.losses, team.ties);
-  const expected = team.expectedWins.toFixed(1);
-  if (Math.abs(team.luck) < 0.05)
-    return `${real}, as its scores earned (${expected} expected wins)`;
-  return team.luck > 0
-    ? `${real}: ${signed(team.luck)} wins more than its scores earned (${expected} expected)`
-    : `${real}: ${signed(team.luck)} wins fewer than its scores earned (${expected} expected)`;
+/** The finding the bar chart shows, in one sentence. */
+export function luckHeadline(first: LuckTeamOut, last: LuckTeamOut, label: Label): string {
+  if (first.luck < 0.05 && last.luck > -0.05) return "Nobody's schedule changed the standings";
+  return `${label(first.team)} got the best breaks (${signed(first.luck)} wins); ${label(last.team)} the worst (${signed(last.luck)})`;
 }
 
 function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX.Element {
@@ -58,19 +53,12 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
   return (
     <>
       <section class="ots-card" aria-labelledby="otl-luck-title">
-        <h2 id="otl-luck-title">Who the schedule helped and hurt</h2>
-        <div class="otl-luckcards">
-          <div class="otl-luckcard otl-lucky">
-            <span>Luckiest</span>
-            <strong>{teamLabel(first.team)}</strong>
-            <small>{luckSentence(first)}</small>
-          </div>
-          <div class="otl-luckcard otl-unlucky">
-            <span>Unluckiest</span>
-            <strong>{teamLabel(last.team)}</strong>
-            <small>{luckSentence(last)}</small>
-          </div>
-        </div>
+        <ChartHead
+          id="otl-luck-title"
+          kicker="Schedule luck"
+          headline={luckHeadline(first, last, teamLabel)}
+          sub="Wins gained or lost to the schedule, against what each team's scores earned."
+        />
         <LuckBars teams={luck.teams} label={teamLabel} />
         <p class="otl-note">
           Luck is a team's real wins minus the wins its scores earned: each week, a team's score
@@ -79,11 +67,13 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
         </p>
       </section>
       <section class="ots-card" aria-labelledby="otl-luckweeks-title">
-        <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
+        <ChartHead
+          id="otl-luckweeks-title"
+          kicker="Week by week"
+          headline={`${teamLabel(first.team)} pulled ahead; ${teamLabel(last.team)} fell behind`}
+          sub="Running total of luck in wins. The other teams are grey."
+        />
         <LuckLines luck={luck} label={teamLabel} />
-        <p class="otl-note">
-          The luckiest and unluckiest teams are highlighted; the others are grey.
-        </p>
       </section>
       <section class="ots-card" aria-labelledby="otl-lucktable-title">
         <h2 id="otl-lucktable-title">Records against every team</h2>
@@ -153,6 +143,24 @@ export function LuckBars(props: {
   );
 }
 
+function luckReadout(px: number, width: number, luck: LuckOut, name: Label): Readout | null {
+  const { weeks, teams } = luck;
+  const best = teams[0] as LuckTeamOut;
+  const worst = teams[teams.length - 1] as LuckTeamOut;
+  const span = width - PAD.left - PAD.right;
+  const i = Math.round(((px - PAD.left) / span) * Math.max(weeks.length - 1, 1));
+  if (i < 0 || i >= weeks.length) return null;
+  const at = (t: LuckTeamOut): string => signed(t.byWeek[i] ?? 0);
+  return {
+    x: PAD.left + (weeks.length <= 1 ? 0.5 : i / (weeks.length - 1)) * span,
+    title: `Week ${weeks[i]}`,
+    rows: [
+      { colour: LUCKY, name: name(best.team), value: at(best) },
+      { colour: UNLUCKY, name: name(worst.team), value: at(worst) },
+    ],
+  };
+}
+
 const CH = 280;
 const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
 const LUCKY = "#ffb224";
@@ -175,7 +183,11 @@ export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Labe
   const label = `Cumulative luck by week. ${teamLabel(best.team)} ends at ${signed(best.luck)}, ${teamLabel(worst.team)} at ${signed(worst.luck)}.`;
   return (
     <>
-      <ChartBox height={CH} label={label}>
+      <ChartBox
+        height={CH}
+        label={label}
+        readout={(px, width) => luckReadout(px, width, luck, teamLabel)}
+      >
         {(width) => {
           const x = (i: number): number =>
             PAD.left +

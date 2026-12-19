@@ -12,6 +12,7 @@ import type {
   SeasonDraftReport,
   SeasonDraftTeam,
 } from "../core/api.gen";
+import { ChartBox, ChartHead, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
@@ -117,51 +118,92 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   return <ReportView report={loaded.report} names={loaded.report.teamNames} />;
 }
 
+/** The finding the team bars show. */
+export function draftHeadline(
+  teams: readonly SeasonDraftTeam[],
+  name: (team: number) => string,
+): string {
+  const best = teams[0];
+  const worst = teams[teams.length - 1];
+  if (best === undefined || worst === undefined || teams.length < 2) return "Draft grades";
+  return `${name(best.team)} drafted best (${signed(best.over)} points over expected); ${name(worst.team)} worst (${signed(worst.over)})`;
+}
+
+/** The finding the pick scatter shows. */
+export function scatterHeadline(report: SeasonDraftReport): string {
+  const real = report.picks.filter((p) => !p.keeper);
+  const steals = real.filter((p) => p.over > 0).length;
+  const top = report.steals[0];
+  const share = `${steals} of ${real.length} picks beat their slot`;
+  return top === undefined ? share : `${share}; the best was ${top.name.replace(/ \d+$/, "")}`;
+}
+
+function TeamsCard(props: {
+  readonly report: SeasonDraftReport;
+  readonly names: Names;
+  readonly auction: boolean;
+}): JSX.Element {
+  const { report, names, auction } = props;
+  return (
+    <section class="ots-card" aria-labelledby="otv-teams-title">
+      <ChartHead
+        id="otv-teams-title"
+        kicker="Draft grades in hindsight"
+        headline={draftHeadline(report.teamDrafts, (t) => teamName(names, t))}
+        sub="Points over what each team's draft slots usually return, over the weeks played."
+      />
+      <TeamBars teams={report.teamDrafts} names={names} />
+      <table class="otl-table">
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Grade</th>
+            <th scope="col">Over expected</th>
+            <th scope="col">Best pick</th>
+            <th scope="col">Worst pick</th>
+          </tr>
+        </thead>
+        <tbody>
+          {report.teamDrafts.map((team) => (
+            <tr key={team.team}>
+              <td>
+                {team.rank}. {teamName(names, team.team)}
+              </td>
+              <td>
+                <strong>{team.grade}</strong>
+              </td>
+              <td class="num">{signed(team.over)}</td>
+              <td>{team.best === null ? "" : pickText(team.best, auction)}</td>
+              <td>{team.worst === null ? "" : pickText(team.worst, auction)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="otl-note">
+        Graded on {report.weeksGraded} played weeks. A pick's value is the starting-lineup points
+        his team's draft class lost without him (open spots count as a waiver pickup), whatever
+        happened to him after the draft. "Over expected" is that value minus what the same draft
+        slot returned across this whole league; the grade compares teams with each other, so an
+        average draft is a B. Keepers aren't counted. Hindsight, not a judgment of the pick when it
+        was made.
+      </p>
+    </section>
+  );
+}
+
 export function ReportView(props: { readonly report: SeasonDraftReport; readonly names: Names }) {
   const { report, names } = props;
   const auction = report.kind === "auction";
   return (
     <>
-      <section class="ots-card" aria-labelledby="otv-teams-title">
-        <h2 id="otv-teams-title">Draft grades in hindsight</h2>
-        <TeamBars teams={report.teamDrafts} names={names} />
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Team</th>
-              <th scope="col">Grade</th>
-              <th scope="col">Over expected</th>
-              <th scope="col">Best pick</th>
-              <th scope="col">Worst pick</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.teamDrafts.map((team) => (
-              <tr key={team.team}>
-                <td>
-                  {team.rank}. {teamName(names, team.team)}
-                </td>
-                <td>
-                  <strong>{team.grade}</strong>
-                </td>
-                <td class="num">{signed(team.over)}</td>
-                <td>{team.best === null ? "" : pickText(team.best, auction)}</td>
-                <td>{team.worst === null ? "" : pickText(team.worst, auction)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p class="otl-note">
-          Graded on {report.weeksGraded} played weeks. A pick's value is the starting-lineup points
-          his team's draft class lost without him (open spots count as a waiver pickup), whatever
-          happened to him after the draft. "Over expected" is that value minus what the same draft
-          slot returned across this whole league; the grade compares teams with each other, so an
-          average draft is a B. Keepers aren't counted. Hindsight, not a judgment of the pick when
-          it was made.
-        </p>
-      </section>
+      <TeamsCard report={report} names={names} auction={auction} />
       <section class="ots-card" aria-labelledby="otv-chart-title">
-        <h2 id="otv-chart-title">Every pick against its slot</h2>
+        <ChartHead
+          id="otv-chart-title"
+          kicker="Every pick against its slot"
+          headline={scatterHeadline(report)}
+          sub="Starting-lineup points each pick returned, by where he was taken."
+        />
         <PickScatter report={report} />
       </section>
       <section class="ots-card" aria-labelledby="otv-steals-title">
@@ -218,8 +260,6 @@ function PickList(props: {
   );
 }
 
-const WIDTH = 640;
-
 /** Each team's total over expected, as bars from a zero line (right: better). */
 export function TeamBars(props: {
   readonly teams: readonly SeasonDraftTeam[];
@@ -243,72 +283,144 @@ export function TeamBars(props: {
   );
 }
 
+const SC_H = 340;
+const SC_PAD = { left: 52, right: 16, top: 16, bottom: 40 };
+
+/** The pick nearest `slot` among the counted ones (the closest on the x axis). */
+function nearestPick(picks: readonly SeasonDraftPick[], slot: number): SeasonDraftPick | null {
+  let best: SeasonDraftPick | null = null;
+  for (const p of picks)
+    if (best === null || Math.abs(p.slot - slot) < Math.abs(best.slot - slot)) best = p;
+  return best;
+}
+
 /** Pick value against slot, with the league's expected curve; points above the curve
- * are steals (amber), below it busts (blue, drawn hollow). */
+ * are steals (amber), below it busts (blue, drawn hollow). The biggest steal and bust are
+ * named on the chart; pointing at it reads the nearest pick. */
 export function PickScatter(props: { readonly report: SeasonDraftReport }): JSX.Element | null {
   const { report } = props;
   const auction = report.kind === "auction";
   const counted = report.picks;
   if (counted.length === 0) return null;
-  const height = 320;
-  const pad = { left: 46, right: 12, top: 10, bottom: 34 };
-  const last = Math.max(...report.curve.map((c) => c.slot), 1);
+  const last = Math.max(...counted.map((p) => p.slot), ...report.curve.map((c) => c.slot), 2);
   const top = Math.max(10, ...counted.map((p) => p.value), ...report.curve.map((c) => c.expected));
+  const yTicks = niceTicks(0, top, 4);
+  const yMax = Math.max(top, ...yTicks);
+  const steals = counted.filter((p) => !p.keeper && p.over > 0).length;
+  const biggest = [...counted].filter((p) => !p.keeper).sort((a, b) => b.over - a.over);
+  const star = biggest[0];
+  const dud = biggest.length > 1 ? biggest[biggest.length - 1] : undefined;
+  const summary = `Each of the ${counted.length} picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft slot"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`;
+  return (
+    <>
+      <ChartBox
+        height={SC_H}
+        label={summary}
+        top={SC_PAD.top}
+        bottom={SC_PAD.bottom}
+        readout={(px, w) => {
+          const span = w - SC_PAD.left - SC_PAD.right;
+          const slot = 1 + ((px - SC_PAD.left) / span) * (last - 1);
+          const pick = nearestPick(counted, slot);
+          if (pick === null || slot < 0.5 || slot > last + 0.5) return null;
+          return {
+            x: SC_PAD.left + ((pick.slot - 1) / (last - 1)) * span,
+            title: pickText(pick, auction),
+            rows: [
+              { colour: "#ffb224", name: "Points returned", value: pick.value.toFixed(1) },
+              { colour: "#a7b1bf", name: "Expected for slot", value: pick.expected.toFixed(1) },
+              { colour: "#4d8ff0", name: "Over expected", value: signed(pick.over) },
+            ],
+          };
+        }}
+      >
+        {(w) => (
+          <ScatterMarks
+            w={w}
+            last={last}
+            yMax={yMax}
+            yTicks={yTicks}
+            report={report}
+            auction={auction}
+            star={star}
+            dud={dud}
+          />
+        )}
+      </ChartBox>
+      <p class="otc-axis-title">{auction ? "Price rank (1 = most expensive)" : "Overall pick"}</p>
+      <p class="otl-note">
+        Amber dots beat what their slot usually returns; hollow blue dots fell short
+        {counted.some((p) => p.keeper) ? "; grey dots are keepers" : ""}. The line is that
+        expectation across this league. Point at the chart to read a pick.
+      </p>
+    </>
+  );
+}
+
+function ScatterMarks(props: {
+  readonly w: number;
+  readonly last: number;
+  readonly yMax: number;
+  readonly yTicks: readonly number[];
+  readonly report: SeasonDraftReport;
+  readonly auction: boolean;
+  readonly star: SeasonDraftPick | undefined;
+  readonly dud: SeasonDraftPick | undefined;
+}): JSX.Element {
+  const { w, last, yMax, yTicks, report, star, dud } = props;
   const x = (slot: number): number =>
-    pad.left + ((slot - 1) / Math.max(last - 1, 1)) * (WIDTH - pad.left - pad.right);
+    SC_PAD.left + ((slot - 1) / Math.max(last - 1, 1)) * (w - SC_PAD.left - SC_PAD.right);
   const y = (value: number): number =>
-    height - pad.bottom - (value / top) * (height - pad.top - pad.bottom);
+    SC_H - SC_PAD.bottom - (value / yMax) * (SC_H - SC_PAD.top - SC_PAD.bottom);
   const line = report.curve
     .map(
       (c: SeasonDraftCurvePoint, i) =>
         `${i === 0 ? "M" : "L"}${x(c.slot).toFixed(1)},${y(c.expected).toFixed(1)}`,
     )
     .join(" ");
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(top * f));
-  const steals = counted.filter((p) => !p.keeper && p.over > 0).length;
+  const xTicks = niceTicks(1, last, Math.max(2, Math.floor(w / 90)));
+  const name = (p: SeasonDraftPick): string => p.name.replace(/ \d+$/, "");
   return (
     <>
-      <svg
-        class="otv-chart"
-        viewBox={`0 0 ${WIDTH} ${height}`}
-        role="img"
-        aria-label={`Each of the ${counted.length} picks: starting-lineup points it returned against its ${auction ? "price rank" : "draft slot"}. ${steals} picks beat the league's expected curve; the best and worst are listed below.`}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={pad.left} x2={WIDTH - pad.right} y1={y(t)} y2={y(t)} class="otv-grid" />
-            <text x={pad.left - 6} y={y(t) + 4} text-anchor="end" class="otv-tick">
-              {t}
-            </text>
-          </g>
-        ))}
-        <path d={line} class="otv-curve" fill="none" />
-        {counted.map((p) => (
-          <circle
-            key={p.pickNo}
-            cx={x(p.slot)}
-            cy={y(p.value)}
-            r={p.keeper ? 2.5 : 3.5}
-            class={p.keeper ? "otv-keeper" : p.over >= 0 ? "otv-dot-good" : "otv-dot-bad"}
-          >
-            <title>{`${pickText(p, auction)}: ${p.value.toFixed(1)} pts (${signed(p.over)} vs expected)`}</title>
-          </circle>
-        ))}
-        <text
-          x={(pad.left + WIDTH - pad.right) / 2}
-          y={height - 6}
-          text-anchor="middle"
-          class="otv-tick"
-        >
-          {auction ? "Price rank (1 = most expensive)" : "Overall pick"}
+      {yTicks.map((t) => (
+        <g key={t}>
+          <line class="otc-grid" x1={SC_PAD.left} x2={w - SC_PAD.right} y1={y(t)} y2={y(t)} />
+          <text class="otc-tick" x={SC_PAD.left - 8} y={y(t) + 4} text-anchor="end">
+            {tickText(t)}
+          </text>
+        </g>
+      ))}
+      {xTicks.map((t) => (
+        <text key={t} class="otc-tick" x={x(t)} y={SC_H - SC_PAD.bottom + 18} text-anchor="middle">
+          {tickText(t)}
         </text>
-      </svg>
-      <p class="otl-note">
-        The side numbers are starting-lineup points. The line is what each slot returned across this
-        league. Filled amber dots beat it, hollow blue dots fell short
-        {counted.some((p) => p.keeper) ? "; grey dots are keepers" : ""}. Hover a dot for the
-        player.
-      </p>
+      ))}
+      <path d={line} class="otv-curve" fill="none" />
+      {report.picks.map((p) => (
+        <circle
+          key={p.pickNo}
+          cx={x(p.slot)}
+          cy={y(p.value)}
+          r={p.keeper ? 3 : 4}
+          class={p.keeper ? "otv-keeper" : p.over >= 0 ? "otv-dot-good" : "otv-dot-bad"}
+        />
+      ))}
+      {[star, dud].map((p) =>
+        p === undefined ? null : (
+          <text
+            key={p.pickNo}
+            class="otv-callout"
+            x={Math.min(Math.max(x(p.slot), 70), w - 70)}
+            y={Math.min(
+              SC_H - SC_PAD.bottom - 6,
+              Math.max(SC_PAD.top + 8, y(p.value) + (p === star ? -12 : 20)),
+            )}
+            text-anchor="middle"
+          >
+            {name(p)}
+          </text>
+        ),
+      )}
     </>
   );
 }

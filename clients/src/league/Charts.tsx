@@ -2,7 +2,7 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
-import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
+import { ChartBox, ChartHead, type Readout, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { lastWeek, teamSeries } from "./insights";
 
@@ -32,12 +32,33 @@ export function Charts(props: { readonly card: TransactionCard }): JSX.Element |
   );
 }
 
+/** The finding the net-points bars show. */
+export function movesHeadline(
+  rows: readonly { readonly team: number; readonly total: number }[],
+  name: (team: number) => string,
+): string {
+  const top = rows[0];
+  const bottom = rows[rows.length - 1];
+  if (top === undefined || bottom === undefined || (top.total <= 0 && bottom.total >= 0))
+    return "No team's moves moved the needle";
+  if (top.total > 0 && bottom.total < 0)
+    return `${name(top.team)} gained ${top.total.toFixed(1)} points from moves; ${name(bottom.team)} lost ${(-bottom.total).toFixed(1)}`;
+  return top.total > 0
+    ? `${name(top.team)} gained the most: ${top.total.toFixed(1)} points from moves`
+    : `${name(bottom.team)} lost the most: ${(-bottom.total).toFixed(1)} points from moves`;
+}
+
 function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
   const { card } = props;
   const rows = [...card.teams].sort((a, b) => b.total - a.total);
   return (
     <section class="ots-card" aria-labelledby="otl-bars-title">
-      <h2 id="otl-bars-title">Net points from moves, by team</h2>
+      <ChartHead
+        id="otl-bars-title"
+        kicker="Net points from moves"
+        headline={movesHeadline(rows, (t) => label(card.teamNames, t))}
+        sub="Starting-lineup points each team's trades and pickups added or cost."
+      />
       <DivergingBars
         summary={`Net starting-lineup points from trades and pickups. ${rows
           .map((t) => `${label(card.teamNames, t.team)} ${t.total.toFixed(1)}`)
@@ -49,7 +70,6 @@ function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
           text: signed(t.total),
         }))}
       />
-      <p class="otl-note">Green: the team's moves added points. Red: they cost points.</p>
     </section>
   );
 }
@@ -125,6 +145,28 @@ function RaceLines(props: {
   );
 }
 
+function raceReadout(
+  px: number,
+  w: number,
+  weeks: number,
+  shown: readonly Line[],
+  colourOf: (i: number) => string,
+  name: (team: number) => string,
+): Readout | null {
+  const span = w - PAD.left - PAD.right;
+  const week = Math.round(((px - PAD.left) / span) * (weeks - 1)) + 1;
+  if (week < 1 || week > weeks) return null;
+  return {
+    x: PAD.left + ((week - 1) / (weeks - 1)) * span,
+    title: `Week ${week}`,
+    rows: shown.map((t, i) => ({
+      colour: colourOf(i),
+      name: name(t.team),
+      value: signed(t.values[week - 1] ?? 0),
+    })),
+  };
+}
+
 function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
   const { card } = props;
   const series = teamSeries(card);
@@ -145,8 +187,19 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
     .join(", ")}.`;
   return (
     <section class="ots-card" aria-labelledby="otl-race-title">
-      <h2 id="otl-race-title">How the gains built up, week by week</h2>
-      <ChartBox height={H} label={summary}>
+      <ChartHead
+        id="otl-race-title"
+        kicker="Week by week"
+        headline={`${label(card.teamNames, (ranked[0] as Line).team)} led the league's moves all the way`}
+        sub="Running total of points gained from trades and pickups. The three best and two worst teams are colored."
+      />
+      <ChartBox
+        height={H}
+        label={summary}
+        readout={(px, w) =>
+          raceReadout(px, w, weeks, shown, colourOf, (t) => label(card.teamNames, t))
+        }
+      >
         {(w) => (
           <RaceLines
             w={w}
@@ -169,10 +222,6 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
           value: signed(endOf(s)),
         }))}
       />
-      <p class="otl-note">
-        Each line adds up everything a team's trades and pickups were worth so far. The three best
-        and two worst teams are colored; the rest are gray.
-      </p>
     </section>
   );
 }

@@ -72,19 +72,19 @@ export function DivergingBars(props: {
 }
 
 export const BARS_CSS = `${CHARTKIT_CSS}
-.otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; --otc-pos: #2fb487; --otc-neg: #ee6a5c; }
+.otc-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; --otc-pos: #2fb487; --otc-neg: #ee6a5c; }
 .otc-bars.otc-luck { --otc-pos: #ffb224; --otc-neg: #4d8ff0; }
-.otc-row { display: grid; grid-template-columns: minmax(6.5em, 30%) 1fr; align-items: center; gap: 10px; min-height: 30px; }
-.otc-name { color: #cfd6df; font-size: 14px; line-height: 1.25; text-align: right; overflow-wrap: anywhere; }
+.otc-row { display: grid; grid-template-columns: minmax(6.5em, 30%) 1fr; align-items: center; gap: 12px; min-height: 30px; padding: 2px 6px; margin: 0 -6px; border-radius: 4px; border-top: 1px solid #1c232c; }
+.otc-row:first-child { border-top: 0; }
+.otc-row:hover { background: #161d26; }
+.otc-name { color: #cfd6df; font-size: 13.5px; line-height: 1.25; text-align: right; overflow-wrap: anywhere; }
 .otc-track { display: grid; grid-template-columns: 1fr 1fr; align-items: center; min-height: 26px; }
-.otc-half { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.otc-left { justify-content: flex-end; border-right: 1px solid #4a5361; padding-right: 0; }
-.otc-right { justify-content: flex-start; padding-left: 0; }
-.otc-left .otc-val { margin-right: 0; }
-.otc-bar { height: 20px; min-width: 2px; flex: none; }
-.otc-pos { background: var(--otc-pos); border-radius: 0 4px 4px 0; }
-.otc-neg { background: var(--otc-neg); border-radius: 4px 0 0 4px; }
-.otc-val { color: #eef1f5; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.otc-left .otc-val { order: 0; }
-@media (max-width: 480px) { .otc-row { grid-template-columns: minmax(5em, 34%) 1fr; gap: 6px; } .otc-name { font-size: 13px; } }
+.otc-half { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.otc-left { justify-content: flex-end; border-right: 1px solid #4a5361; }
+.otc-right { justify-content: flex-start; }
+.otc-bar { height: 14px; min-width: 2px; flex: none; }
+.otc-pos { background: var(--otc-pos); border-radius: 0 3px 3px 0; }
+.otc-neg { background: var(--otc-neg); border-radius: 3px 0 0 3px; }
+.otc-val { color: #f4f6f9; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 480px) { .otc-row { grid-template-columns: minmax(5.5em, 34%) 1fr; gap: 8px; } .otc-name { font-size: 13px; } }
 `;

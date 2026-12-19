@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
+import { ChartHead } from "./chartkit";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
@@ -114,12 +115,12 @@ function OddsView(props: {
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title">{label}, week by week</h2>
-      <p class="otl-note">
-        Each point is what the odds were after that week, using only the games played by then and
-        the schedule ahead. {odds.playoffTeams} of {odds.teams.length} teams make the playoffs
-        {odds.inSeason ? "; the season is still going" : ""}.
-      </p>
+      <ChartHead
+        id="otl-odds-title"
+        kicker={`${label}, week by week`}
+        headline={oddsHeadline(odds, metric, picked)}
+        sub={`Odds after each week, from the games played by then and the schedule ahead. ${odds.playoffTeams} of ${odds.teams.length} teams make the playoffs${odds.inSeason ? "; the season is still going" : ""}.`}
+      />
       <div class="otl-platforms" role="group" aria-label="Chances to show">
         {(["playoffs", "title"] as const).map((name) => (
           <button
@@ -143,6 +144,23 @@ function OddsView(props: {
 }
 
 const TICKS = [0, 0.25, 0.5, 0.75, 1] as const;
+
+/** The finding the chart shows: how the chosen team's chances moved over the season. */
+export function oddsHeadline(odds: Odds, metric: Metric, picked: number | null): string {
+  const id = picked ?? odds.mine;
+  const team = odds.teams.find((t) => t.team === id);
+  const what = metric === "title" ? "title" : "playoff";
+  if (team === undefined) {
+    const best = [...odds.teams].sort(
+      (a, b) => (curveOf(b, metric).at(-1) ?? 0) - (curveOf(a, metric).at(-1) ?? 0),
+    )[0];
+    return best === undefined
+      ? "Playoff odds"
+      : `Team ${best.team} has the best ${what} chances now (${percent(curveOf(best, metric).at(-1) ?? 0)})`;
+  }
+  const curve = curveOf(team, metric);
+  return `Team ${team.team}'s ${what} chances went from ${percent(curve[0] ?? 0)} to ${percent(curve.at(-1) ?? 0)}`;
+}
 
 function Chart(props: {
   readonly odds: Odds;
@@ -168,13 +186,13 @@ function Chart(props: {
       {TICKS.map((tick) => (
         <g key={tick}>
           <line
-            class="otl-grid"
+            class="otc-grid"
             x1={CHART.left}
             x2={CHART.width - CHART.right}
             y1={yAt(tick)}
             y2={yAt(tick)}
           />
-          <text class="otl-axis" x={CHART.left - 6} y={yAt(tick) + 4} text-anchor="end">
+          <text class="otc-tick" x={CHART.left - 6} y={yAt(tick) + 4} text-anchor="end">
             {Math.round(tick * 100)}%
           </text>
         </g>
@@ -182,7 +200,7 @@ function Chart(props: {
       {odds.weeks.map((week, i) => (
         <text
           key={week}
-          class="otl-axis"
+          class="otc-tick"
           x={xAt(i, count)}
           y={CHART.height - 12}
           text-anchor="middle"

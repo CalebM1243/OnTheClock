@@ -219,7 +219,7 @@ export function draftReport(extremes = false) {
             const [name, position] = PLAYERS[(pickNo * 7) % PLAYERS.length];
             picks.push({
                 pickNo,
-                slot,
+                slot: pickNo,
                 round,
                 team: slot,
                 name: `${name}${pickNo > PLAYERS.length ? ` ${pickNo}` : ""}`,

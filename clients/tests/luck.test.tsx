@@ -5,7 +5,7 @@ import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import { LuckBars, LuckPanel, LuckLines, luckSentence, record, signed } from "../src/league/Luck";
+import { LuckBars, LuckPanel, LuckLines, luckHeadline, record, signed } from "../src/league/Luck";
 import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
@@ -89,16 +89,22 @@ describe("schedule luck", () => {
     expect(signed(-1.2)).toBe("-1.2");
     expect(record(5, 4, 0)).toBe("5-4");
     expect(record(5, 4, 1)).toBe("5-4-1");
-    expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
-    expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");
-    expect(luckSentence(LUCK.teams[1]!)).toContain("as its scores earned");
+    const named = (t: number): string => `Team ${t}`;
+    expect(luckHeadline(LUCK.teams[0]!, LUCK.teams[2]!, named)).toContain("best breaks");
+    expect(luckHeadline(LUCK.teams[0]!, LUCK.teams[2]!, named)).toContain(
+      signed(LUCK.teams[0]!.luck),
+    );
+    expect(
+      luckHeadline({ ...LUCK.teams[1]!, luck: 0 }, { ...LUCK.teams[1]!, luck: 0 }, named),
+    ).toContain("Nobody");
   });
 
   it("shows the luckiest and unluckiest teams, both charts and the table", async () => {
     render(<Transactions {...props(serving(CARD))} />);
-    await screen.findByText("Who the schedule helped and hurt");
-    expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Little Lambs");
-    expect(screen.getByText("Unluckiest").parentElement?.textContent).toContain("Team 4");
+    await screen.findByText("Schedule luck");
+    const headline = document.querySelector(".otc-headline")?.textContent ?? "";
+    expect(headline).toContain("Little Lambs got the best breaks");
+    expect(headline).toContain("Team 4 the worst");
     const bars = screen.getByRole("list", { name: /Luck in wins by team/ });
     expect(bars.getAttribute("aria-label")).toContain("Little Lambs +1.6");
     expect(bars.getAttribute("aria-label")).toContain("Team 4 -1.4");
@@ -163,7 +169,7 @@ describe("schedule luck", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "ESPN" }));
     fireEvent.click(screen.getByRole("button", { name: "Luck" }));
-    await waitFor(() => expect(screen.getByText("Who the schedule helped and hurt")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Schedule luck")).toBeTruthy());
     expect(urls.some((u) => u.endsWith("/espn/leagues/555/transactions"))).toBe(true);
   });
 });

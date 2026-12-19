@@ -3,6 +3,7 @@
  * rate, recent weeks weighted more), with the move since last week, a one-line note
  * built from its numbers, and its rank week by week.
  */
+import { CHARTKIT_CSS, ChartHead } from "./chartkit";
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -88,23 +89,39 @@ export function allPlayRecord(team: PowerTeamOut): string {
   return `${show(wins)}-${show(losses)}`;
 }
 
+/** The finding the ranking shows: the leader, and the biggest mover if there is one. */
+export function powerHeadline(power: Power): string {
+  const top = power.teams[0];
+  if (top === undefined) return "Power rankings";
+  const mover = [...power.teams].sort((a, b) => b.movement - a.movement)[0];
+  const rise =
+    mover !== undefined && mover.movement >= 2 && mover.team !== top.team
+      ? `; ${mover.name} climbed ${mover.movement} places`
+      : "";
+  return `${top.name} lead the league${rise}`;
+}
+
 function PowerView(props: { readonly power: Power }): JSX.Element {
   const { power } = props;
   const teams = power.teams.length;
   return (
     <section class="ots-card" aria-labelledby="otl-power-title">
-      <h2 id="otl-power-title">Power rankings after week {power.week}</h2>
+      <ChartHead
+        id="otl-power-title"
+        kicker={`Power rankings · week ${power.week}`}
+        headline={powerHeadline(power)}
+        sub="Ranked by all-play record, recent weeks counting more. The line is each team's rank week by week."
+      />
       <ol class="otl-power">
         {power.teams.map((team) => (
           <PowerRow key={team.team} team={team} teams={teams} />
         ))}
       </ol>
       <p class="otl-note">
-        Ranked by all-play: how many of the other teams each team would have beaten each week, with
-        recent weeks counting more (a week's weight halves every 6 weeks). Ties go to points per
-        game. On 40 real Sleeper seasons this predicted the rest of the regular season better than
-        the win-loss record did. League average: {power.leagueAveragePoints.toFixed(1)} points a
-        game.
+        All-play is how many of the other teams each team would have beaten each week; a week's
+        weight halves every 6 weeks, and ties go to points per game. On 40 real Sleeper seasons this
+        predicted the rest of the regular season better than the win-loss record did. League
+        average: {power.leagueAveragePoints.toFixed(1)} points a game.
       </p>
     </section>
   );
@@ -128,18 +145,28 @@ function PowerRow(props: { readonly team: PowerTeamOut; readonly teams: number }
           {team.name}
         </strong>
         <span class="otl-power-blurb">{team.blurb}</span>
-        <span class="otl-power-stats">
-          All-play {allPlayRecord(team)} · {team.averagePoints.toFixed(1)} pts a game · last 3:{" "}
-          {team.recentPoints.toFixed(1)}
-        </span>
       </div>
+      <dl class="otl-power-stats">
+        <div>
+          <dt>All-play</dt>
+          <dd>{allPlayRecord(team)}</dd>
+        </div>
+        <div>
+          <dt>Pts/game</dt>
+          <dd>{team.averagePoints.toFixed(1)}</dd>
+        </div>
+        <div>
+          <dt>Last 3</dt>
+          <dd>{team.recentPoints.toFixed(1)}</dd>
+        </div>
+      </dl>
       <RankLine history={team.history} teams={teams} />
     </li>
   );
 }
 
-const LINE_W = 96;
-const LINE_H = 32;
+const LINE_W = 120;
+const LINE_H = 36;
 
 /** Rank by week as a small line (1 at the top). */
 export function RankLine(props: {
@@ -162,8 +189,14 @@ export function RankLine(props: {
       role="img"
       aria-label={`Rank by week: ${history.join(", ")}`}
     >
-      <polyline points={points.join(" ")} fill="none" stroke="#ffb224" stroke-width="2" />
-      <circle cx={LINE_W} cy={y(last)} r="3" fill="#ffb224" />
+      <polyline
+        points={points.join(" ")}
+        fill="none"
+        stroke="#8a95a5"
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+      <circle cx={LINE_W} cy={y(last)} r="4" fill="#ffb224" stroke="#161b22" stroke-width="2" />
     </svg>
   );
 }
@@ -186,22 +219,30 @@ function PowerPanel(props: TabProps): JSX.Element {
   );
 }
 
-export const POWER_CSS = `
-.otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; }
-.otl-power-rank { font-size: 22px; font-weight: 800; color: #eef1f5; text-align: center; font-variant-numeric: tabular-nums; }
-.otl-power-move { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+export const POWER_CSS = `${CHARTKIT_CSS}
+.otl-power { list-style: none; margin: 0 0 4px; padding: 0; }
+.otl-power-row { display: grid; grid-template-columns: 34px 46px minmax(0, 1fr) auto 120px; align-items: center; gap: 4px 14px; padding: 12px 6px; margin: 0 -6px; border-top: 1px solid #232b36; border-radius: 4px; }
+.otl-power-row:first-child { border-top: 0; }
+.otl-power-row:hover { background: #161d26; }
+.otl-power-rank { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: #8a95a5; text-align: right; font-variant-numeric: tabular-nums; }
+.otl-power-row:first-child .otl-power-rank { color: #ffb224; }
+.otl-power-move { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .otl-up { color: #5fd38d; }
 .otl-down { color: #ff8a7a; }
-.otl-same { color: #a7b1bf; }
-.otl-power-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.otl-power-main strong { font-size: 16px; overflow-wrap: anywhere; }
-.otl-power-blurb { color: #cfd6df; font-size: 14px; }
-.otl-power-stats { color: #a7b1bf; font-size: 13px; font-variant-numeric: tabular-nums; }
+.otl-same { color: #8a95a5; }
+.otl-power-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.otl-power-main strong { font-size: 16px; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.otl-power-blurb { color: #a7b1bf; font-size: 13px; }
+.otl-power-stats { display: flex; gap: 16px; margin: 0; }
+.otl-power-stats div { display: flex; flex-direction: column; align-items: flex-end; }
+.otl-power-stats dt { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #8a95a5; }
+.otl-power-stats dd { margin: 0; font-size: 14px; font-weight: 600; color: #f4f6f9; font-variant-numeric: tabular-nums; }
 .otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-@media (max-width: 640px) {
-  .otl-power-row { grid-template-columns: 32px 44px 1fr; }
-  .otl-power-line { grid-column: 3; }
+@media (max-width: 760px) {
+  .otl-power-row { grid-template-columns: 30px 40px minmax(0, 1fr) 96px; }
+  .otl-power-stats { grid-column: 3 / -1; gap: 18px; }
+  .otl-power-stats div { align-items: flex-start; }
+  .otl-power-line { width: 96px; }
 }
 `;
 

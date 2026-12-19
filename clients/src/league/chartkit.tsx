@@ -22,15 +22,31 @@ export function tickText(value: number): string {
   return Math.round(value).toLocaleString("en-US");
 }
 
+export interface Readout {
+  /** x of the crosshair, in the chart's own pixels. */
+  readonly x: number;
+  readonly title: string;
+  readonly rows: readonly {
+    readonly colour: string;
+    readonly name: string;
+    readonly value: string;
+  }[];
+}
+
 /** Draws at the size the screen gives it, so text keeps its size on a phone instead of
- * shrinking with the picture. */
+ * shrinking with the picture. With `readout`, pointing at the chart (or touching it) draws
+ * a crosshair and a small card of the values at that spot. */
 export function ChartBox(props: {
   readonly height: number;
   readonly children: (width: number) => ComponentChildren;
   readonly label: string;
+  readonly readout?: (x: number, width: number) => Readout | null;
+  readonly top?: number;
+  readonly bottom?: number;
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
+  const [spot, setSpot] = useState<Readout | null>(null);
   useEffect(() => {
     const node = ref.current;
     if (node === null || typeof ResizeObserver === "undefined") return undefined;
@@ -43,8 +59,21 @@ export function ChartBox(props: {
     watcher.observe(node);
     return () => watcher.disconnect();
   }, []);
+  const point = (event: PointerEvent): void => {
+    const node = ref.current;
+    if (node === null || props.readout === undefined) return;
+    const left = node.getBoundingClientRect().left;
+    setSpot(props.readout(event.clientX - left, width));
+  };
+  const flip = spot !== null && spot.x > width * 0.6;
   return (
-    <div ref={ref} class="otc-chartbox">
+    <div
+      ref={ref}
+      class="otc-chartbox"
+      onPointerMove={props.readout === undefined ? undefined : point}
+      onPointerDown={props.readout === undefined ? undefined : point}
+      onPointerLeave={() => setSpot(null)}
+    >
       <svg
         width={width}
         height={props.height}
@@ -53,8 +82,55 @@ export function ChartBox(props: {
         aria-label={props.label}
       >
         {props.children(width)}
+        {spot === null ? null : (
+          <line
+            class="otc-cross"
+            x1={spot.x}
+            x2={spot.x}
+            y1={props.top ?? 8}
+            y2={props.height - (props.bottom ?? 28)}
+          />
+        )}
       </svg>
+      {spot === null ? null : (
+        <div
+          class="otc-tip"
+          aria-hidden="true"
+          style={{
+            left: `${spot.x}px`,
+            transform: `translateX(${flip ? "calc(-100% - 12px)" : "12px"})`,
+          }}
+        >
+          <strong>{spot.title}</strong>
+          {spot.rows.map((row) => (
+            <span key={row.name} class="otc-tip-row">
+              <i style={{ background: row.colour }} />
+              <span>{row.name}</span>
+              <b>{row.value}</b>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** The chart's name in small capitals, then the one-line finding it shows, then what the
+ * numbers are: the page reads like a sports desk's chart, not a generic dashboard. */
+export function ChartHead(props: {
+  readonly id: string;
+  readonly kicker: string;
+  readonly headline: string;
+  readonly sub?: string;
+}): JSX.Element {
+  return (
+    <header class="otc-head">
+      <h2 id={props.id} class="otc-kicker">
+        {props.kicker}
+      </h2>
+      <p class="otc-headline">{props.headline}</p>
+      {props.sub === undefined ? null : <p class="otc-sub">{props.sub}</p>}
+    </header>
   );
 }
 
@@ -81,14 +157,24 @@ export function LineLegend(props: { readonly items: readonly LegendItem[] }): JS
 }
 
 export const CHARTKIT_CSS = `
-.otc-chartbox { width: 100%; }
-.otc-chartbox svg { display: block; max-width: 100%; height: auto; }
-.otc-legend { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.otc-legend li { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #cfd6df; min-width: 0; }
-.otc-swatch { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.otc-head { margin: 0 0 14px; }
+.ots-card h2.otc-kicker { margin: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ffb224; }
+.otc-headline { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: #f4f6f9; text-wrap: balance; }
+.otc-sub { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: #a7b1bf; }
+.otc-chartbox { position: relative; width: 100%; touch-action: pan-y; }
+.otc-chartbox svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.otc-cross { stroke: #cfd6df; stroke-width: 1; stroke-dasharray: 3 3; }
+.otc-tip { position: absolute; top: 6px; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 3px; min-width: 150px; max-width: 260px; padding: 9px 11px; border-radius: 6px; background: #1b222b; border: 1px solid #3a4452; box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: 12px; color: #cfd6df; }
+.otc-tip strong { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #a7b1bf; margin-bottom: 2px; }
+.otc-tip-row { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 7px; }
+.otc-tip-row i { width: 10px; height: 3px; border-radius: 2px; }
+.otc-tip-row b { color: #fff; font-variant-numeric: tabular-nums; }
+.otc-legend { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.otc-legend li { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #cfd6df; min-width: 0; }
+.otc-swatch { width: 14px; height: 3px; border-radius: 2px; flex: none; }
 .otc-legend-name { overflow-wrap: anywhere; }
-.otc-legend-val { color: #eef1f5; font-variant-numeric: tabular-nums; font-weight: 600; }
-.otc-grid { stroke: #2a323d; stroke-width: 1; }
-.otc-zero { stroke: #5a6573; stroke-width: 1; }
+.otc-legend-val { color: #f4f6f9; font-variant-numeric: tabular-nums; font-weight: 700; }
+.otc-grid { stroke: #232b36; stroke-width: 1; }
+.otc-zero { stroke: #4a5361; stroke-width: 1; }
 .otc-tick { fill: #a7b1bf; font-size: 12px; font-variant-numeric: tabular-nums; }
 `;
