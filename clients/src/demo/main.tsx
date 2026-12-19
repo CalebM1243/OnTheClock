@@ -38,8 +38,8 @@ let collapsed = false;
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
-  if (state === "auction") {
-    const messages = demoAuctionMessages(options);
+  if (state === "auction" || state === "auctionbuy") {
+    const messages = demoAuctionMessages(options, state === "auctionbuy");
     for (const message of messages) store.dispatch({ kind: "message", message });
     store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
     return;

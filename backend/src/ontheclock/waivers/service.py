@@ -27,6 +27,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
+    LivePlayer,
     Trending,
     advise,
     live_players,
@@ -83,6 +84,27 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
 
+    @property
+    def client(self) -> SleeperClient:
+        return self._client
+
+    async def league_players(
+        self, league: Mapping[str, Any], season: str, week: int
+    ) -> tuple[dict[str, LivePlayer], datetime | None]:
+        """Everyone this week's projections list, in the league's scoring, and when the
+        projections were read (the kept copies, as for advice)."""
+        this_week = await self._rows(season, week)
+        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
+        season_rows = await self._rows(season, 0)
+        scoring = finite_numbers(league.get("scoring_settings"))
+        table = league_scoring(
+            scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
+        )
+        players = live_players(
+            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
+        )
+        return players, this_week.read_at
+
     async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's
         projections are read again if a minute old."""
@@ -133,6 +155,7 @@ class WaiverService:
             budget_left=_budget_left(settings, obj(team.get("settings"))),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
+            last_week=last_regular_week(settings),
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
@@ -238,6 +261,15 @@ def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
         if user_id in [str(o) for o in owners if o is not None]:
             return roster
     raise NotFoundError("that user has no team in this league")
+
+
+def last_regular_week(settings: Mapping[str, float]) -> int | None:
+    """The league's last regular-season week: ``playoff_week_start`` less one (as the
+    backtest's replay reads it); ``None`` when missing or not a week."""
+    start = settings.get("playoff_week_start")
+    if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
+        return None
+    return int(start) - 1
 
 
 def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:

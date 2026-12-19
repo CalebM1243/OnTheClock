@@ -35,6 +35,8 @@ from ontheclock.domain.models import (
 MIN_TEAMS = 4
 MAX_TEAMS = 16
 MAX_BENCH = 20
+MIN_BUDGET = 50
+MAX_BUDGET = 1000
 PPR: dict[str, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
@@ -58,10 +60,20 @@ class PracticeSettings(DomainModel):
     team: str | None = Field(default=None, max_length=40)
     """With ``sleeper_league``: which team is the person's (a roster id from the
     league's team list)."""
+    espn_league: str | None = Field(default=None, pattern=r"^\d{1,12}$")
+    """An ESPN league the person's extension sent from a league page (see
+    :mod:`ontheclock.practice.espn`): its settings and teams replace the ones above."""
+    draft_type: Literal["snake", "auction"] = "snake"
+    """Without ``sleeper_league`` (a league's own draft says which)."""
+    budget: int = Field(default=200, ge=MIN_BUDGET, le=MAX_BUDGET)
+    """In an auction: every team's money."""
 
     @model_validator(mode="after")
     def _slot_fits(self) -> PracticeSettings:
-        if self.slot is not None and self.slot > self.teams and self.sleeper_league is None:
+        if self.sleeper_league is not None and self.espn_league is not None:
+            raise ValueError("one league at a time")
+        league = self.sleeper_league is not None or self.espn_league is not None
+        if self.slot is not None and self.slot > self.teams and not league:
             raise ValueError("slot is past the last team")
         return self
 
@@ -99,6 +111,7 @@ def context_for(
         platform_label=label,
     )
     teams = settings.teams
+    auction = DraftType.AUCTION
     return DraftContext(
         platform=Platform.SLEEPER,
         draft_id=draft_id,
@@ -107,7 +120,12 @@ def context_for(
         season=season,
         league_kind=LeagueKind.REDRAFT,
         status=DraftStatus.DRAFTING,
-        settings=DraftSettings(draft_type=DraftType.SNAKE, teams=teams, rounds=roster.size),
+        settings=DraftSettings(
+            draft_type=auction if settings.draft_type == "auction" else DraftType.SNAKE,
+            teams=teams,
+            rounds=roster.size,
+            auction_budget=settings.budget if settings.draft_type == "auction" else None,
+        ),
         managers=tuple(
             Manager(
                 platform_id=manager_id(s),
@@ -133,16 +151,17 @@ async def read_sleeper_league(
 
     The settings come from the league's latest draft (every league has one, last
     season's or the coming one). The board order is the one that draft had; a league
-    whose order isn't set yet gets a random one. Raises :class:`LeagueNotUsableError`
-    for a league that is not a snake redraft, and the client's own errors when
+    whose order isn't set yet gets a random one (in an auction: the order teams put
+    players up in). Raises :class:`LeagueNotUsableError` for a league that is not a
+    redraft snake or auction, and the client's own errors when
     Sleeper can't be read."""
     league = await client.get_league(league_id)
     drafts = await client.get_league_drafts(league_id)
     if not drafts:
         raise LeagueNotUsableError("this league has no draft to read its settings from")
     draft = max(drafts, key=lambda d: (d.start_time or 0, d.season))
-    if draft.type != "snake":
-        raise LeagueNotUsableError("only snake drafts can be practiced for now")
+    if draft.type not in ("snake", "auction"):
+        raise LeagueNotUsableError("only snake drafts and auctions can be practiced")
     users = await client.get_league_users(league_id)
     rosters = await client.get_league_rosters(league_id)
     try:

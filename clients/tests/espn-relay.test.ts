@@ -49,6 +49,9 @@ interface Call {
   headers: Record<string, string>;
   signal: AbortSignal;
   answer(status: number, body?: unknown, headers?: Record<string, string>): void;
+  /** Answer with headers now and the body when the returned function is called (never,
+   * if it isn't). */
+  answerSlowly(status: number, headers?: Record<string, string>): (body: unknown) => void;
   fail(): void;
 }
 
@@ -95,6 +98,18 @@ class Rig {
             headers: init.headers,
             signal: init.signal,
             answer: (status, body, headers = {}) => resolve(reply(status, body, headers)),
+            answerSlowly: (status, headers = {}) => {
+              let give: (body: unknown) => void = () => undefined;
+              const later = new Promise<unknown>((done) => {
+                give = done;
+              });
+              resolve({
+                status,
+                headers: { get: (name) => headers[name] ?? null },
+                json: () => later,
+              });
+              return give;
+            },
             fail: () => reject(new Error("network")),
           };
           init.signal.addEventListener("abort", () => reject(new Error("aborted")));
@@ -582,5 +597,62 @@ describe("EspnRelay", () => {
     for (const port of ports) rig.relay.connected(port);
     expect(rig.relay.size).toBe(8);
     expect(ports[8]?.closed).toBe(true);
+  });
+
+  it("gives up on a started feed whose answer never finishes arriving, and starts again", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answerSlowly(201); // the body never comes
+    await settle();
+    await rig.tick(15_000);
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: false });
+    await rig.tick(1_000);
+    expect(rig.calls).toHaveLength(2);
+    expect(rig.call.url).toBe("https://otc.example.test/api/v1/espn/feeds");
+    await rig.startFeed(port);
+  });
+
+  it("gives up on a refusal whose reason never finishes arriving, and tries again", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answerSlowly(429);
+    await settle();
+    await rig.tick(15_000);
+    expect(port.last).toMatchObject({ kind: "espnProblem", fatal: false });
+    await rig.tick(1_000);
+    expect(rig.calls).toHaveLength(2);
+  });
+
+  it("says a fatal refusal even when its reason never finishes arriving", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.call.answerSlowly(422);
+    await settle();
+    await rig.tick(15_000);
+    expect(port.last).toMatchObject({ kind: "espnProblem" });
+  });
+
+  it("does not let a slow refusal for old settings end the feed started on new ones", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    const give = rig.call.answerSlowly(429);
+    await settle();
+    // New settings while the refusal's reason is still on its way: a new start.
+    rig.settings = { serverUrl: "https://other.example.test", token: "u".repeat(40) };
+    rig.relay.settingsChanged();
+    await settle();
+    expect(rig.calls).toHaveLength(2);
+    const second = rig.call;
+    give({ detail: "your account is already following 3 drafts, its limit" });
+    await settle();
+    // The old refusal is about settings that are gone: it neither speaks nor retries.
+    expect(port.told).toEqual([]);
+    await rig.tick(2_000);
+    expect(rig.calls).toHaveLength(2);
+    second.answer(201, started(FEED_2));
+    await settle();
+    expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED_2, slot: 3 });
+    await rig.tick(60_000);
+    expect(rig.calls.filter((c) => c.url.endsWith("/api/v1/espn/feeds"))).toHaveLength(2);
   });
 });

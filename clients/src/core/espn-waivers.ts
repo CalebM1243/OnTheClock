@@ -3,9 +3,10 @@
  * count, where the league and its free agents are read from, and the snapshot the
  * server gets (`POST /api/v1/espn/leagues/{league}/waivers`, docs/WAIVERS.md).
  *
- * The snapshot carries no account ids and no team or manager names: teams are
- * ESPN's team numbers, players their public ids, names, positions, NFL teams, injury
- * status and ESPN's projections. Which team is the person's own is worked out in the
+ * The snapshot carries no account ids and no manager names: teams are ESPN's team
+ * numbers with the team names ESPN shows and their records (for the trade analyzer),
+ * players their public ids, names, positions, NFL teams, injury status and ESPN's
+ * projections. Which team is the person's own is worked out in the
  * page (the account id never leaves it). Shapes were checked on two real leagues on
  * 15 December 2026.
  *
@@ -127,8 +128,24 @@ export interface WaiverSnapshot {
   readonly lineupSlotCounts: Record<string, number>;
   readonly faabBudget: number | null;
   readonly faabSpent: number;
-  readonly teams: { id: number; players: number[]; reserve: number[] }[];
+  readonly teams: SnapshotTeam[];
   readonly players: SnapshotPlayer[];
+  /** Regular-season matchup periods and playoff teams (the trade analyzer's odds). */
+  readonly regularWeeks: number | null;
+  readonly playoffTeams: number | null;
+}
+
+export interface SnapshotTeam {
+  readonly id: number;
+  readonly players: number[];
+  readonly reserve: number[];
+  /** ESPN's team name (never a manager's), and the record so far: the trade
+   * analyzer's labels and playoff odds. */
+  readonly name?: string;
+  readonly wins?: number;
+  readonly losses?: number;
+  readonly ties?: number;
+  readonly pointsFor?: number;
 }
 
 const IR_SLOT = 21;
@@ -178,6 +195,53 @@ function slotCounts(settings: Json): Record<string, number> {
   return out;
 }
 
+/** ESPN's name for each team: `name`, else "location nickname", cut at 60. */
+export function teamNames(league: unknown): { id: number; name: string }[] {
+  const out: { id: number; name: string }[] = [];
+  for (const team of (isObject(league) ? list(league.teams) : []).slice(0, 32)) {
+    if (!isObject(team)) continue;
+    const id = int(team.id);
+    if (id === null) continue;
+    const given = typeof team.name === "string" ? team.name.trim() : "";
+    const place = typeof team.location === "string" ? team.location.trim() : "";
+    const nick = typeof team.nickname === "string" ? team.nickname.trim() : "";
+    const name = (given !== "" ? given : `${place} ${nick}`.trim()).slice(0, 60);
+    if (name !== "") out.push({ id, name });
+  }
+  return out;
+}
+
+/** The team's record so far from ESPN's `record.overall`; fields it lacks are left out. */
+export function recordOf(
+  team: Json,
+): Partial<Pick<SnapshotTeam, "wins" | "losses" | "ties" | "pointsFor">> {
+  const record = isObject(team.record) && isObject(team.record.overall) ? team.record.overall : {};
+  const out: { wins?: number; losses?: number; ties?: number; pointsFor?: number } = {};
+  for (const key of ["wins", "losses", "ties"] as const) {
+    const n = int(record[key]);
+    if (n !== null && n >= 0 && n <= 30) out[key] = n;
+  }
+  const points = record.pointsFor;
+  if (typeof points === "number" && Number.isFinite(points) && points >= 0 && points <= 100_000) {
+    out.pointsFor = Math.round(points * 100) / 100;
+  }
+  return out;
+}
+
+/** The regular season's length and playoff teams from `settings.scheduleSettings`. */
+export function seasonShape(settings: Json): {
+  regularWeeks: number | null;
+  playoffTeams: number | null;
+} {
+  const schedule = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const weeks = int(schedule.matchupPeriodCount);
+  const teams = int(schedule.playoffTeamCount);
+  return {
+    regularWeeks: weeks !== null && weeks >= 1 && weeks <= 18 ? weeks : null,
+    playoffTeams: teams !== null && teams >= 0 && teams <= 16 ? teams : null,
+  };
+}
+
 interface Teams {
   readonly teams: WaiverSnapshot["teams"];
   readonly players: Map<number, SnapshotPlayer>;
@@ -202,7 +266,7 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
       ids.push(player.id);
       if ((entry as Json).lineupSlotId === IR_SLOT) reserve.push(player.id);
     }
-    teams.push({ id, players: ids, reserve });
+    teams.push({ id, players: ids, reserve, ...recordOf(team) });
     if (id === teamId) {
       const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
       faabSpent = Math.max(0, int(counter.acquisitionBudgetSpent) ?? 0);
@@ -242,8 +306,17 @@ export function waiverSnapshot(
       lineupSlotCounts: slotCounts(settings),
       faabBudget: faab ? budget : null,
       faabSpent,
-      teams,
+      teams: withNames(teams, teamNames(league)),
       players: [...players.values()],
+      ...seasonShape(settings),
     },
   };
+}
+
+function withNames(teams: SnapshotTeam[], names: { id: number; name: string }[]): SnapshotTeam[] {
+  const byId = new Map(names.map((n) => [n.id, n.name]));
+  return teams.map((t) => {
+    const name = byId.get(t.id);
+    return name === undefined ? t : { ...t, name };
+  });
 }
