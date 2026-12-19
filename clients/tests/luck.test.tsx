@@ -72,7 +72,11 @@ const props = (fetch: LeagueFetch) => ({
 
 describe("luck bar names and labels", () => {
   it("cuts names by width so wide letters and emoji fit the name column", () => {
-    for (const name of ["W".repeat(30), "Bench Warmers Anonymous", "Kicker Club 😭😭😭😭😭😭😭😭"]) {
+    for (const name of [
+      "W".repeat(30),
+      "Bench Warmers Anonymous",
+      "Kicker Club 😭😭😭😭😭😭😭😭",
+    ]) {
       const cut = shortName(name);
       expect(textEms(cut) * 13).toBeLessThanOrEqual(LABEL - 10);
       expect(cut.endsWith("…")).toBe(true);
