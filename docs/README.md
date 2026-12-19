@@ -47,6 +47,10 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [ESPN_RANKINGS.md](ESPN_RANKINGS.md) | ESPN's own ranking as an ESPN room's list (predictions and auction prices) |
 | [KEEPERS.md](KEEPERS.md) | The keeper calculator (`/app/keepers/`) |
 | [PRACTICE.md](PRACTICE.md) | Practice drafts against computer leaguemates (`/app/practice/`) |
+| [REWIND.md](REWIND.md) | Replaying your past Sleeper drafts against the advice (`/app/rewind/`) |
+| [PREP_BOARD.md](PREP_BOARD.md) | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges (`/app/board/`) |
+| [SCOUTING.md](SCOUTING.md) | The pre-draft scouting report: which leaguemate habits repeat (`/app/scouting/`) |
+| [DYNASTY_TRADES.md](DYNASTY_TRADES.md) | The dynasty trade value chart and trade checker (`/app/dynasty/`) |
 
 ## League page features (`/app/league/`)
 
@@ -54,6 +58,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
 | [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
+| [RIVALRIES.md](RIVALRIES.md) | Head-to-head rivalries across seasons |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
 | [LUCK.md](LUCK.md) | Schedule luck |
 | [PLAYOFF_ODDS.md](PLAYOFF_ODDS.md) | Playoff and title odds week by week |

@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from ontheclock.adapters.espn.history import EspnPastSeason
 from ontheclock.api.espn import FrameBatch, StartFeed
+from ontheclock.api.scouting import EspnScoutingSnapshot
 from ontheclock.api.sleeper import SayPresence
 from ontheclock.domain.models import DomainModel, ExtensionModel
 from ontheclock.practice.espn import EspnPracticeSnapshot
@@ -30,6 +31,7 @@ SENT_BY_THE_EXTENSION: tuple[type[BaseModel], ...] = (
     EspnHistorySnapshot,  # POST /espn/leagues/{id}/transactions
     EspnWaiverSnapshot,  # POST /espn/leagues/{id}/waivers
     EspnPracticeSnapshot,  # POST /espn/leagues/{id}/practice
+    EspnScoutingSnapshot,  # POST /espn/leagues/{id}/scouting
 )
 
 

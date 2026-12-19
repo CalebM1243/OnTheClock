@@ -36,6 +36,7 @@ const relay = new DraftRelay({
   openSettings: () => void chrome.runtime.openOptionsPage(),
   log: (text) => console.warn(`OnTheClock: ${text}`),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
   // server, so the server's address is not what limits how many drafts can run.
   feed: {

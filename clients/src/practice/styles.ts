@@ -43,7 +43,8 @@ export const PRACTICE_CSS = `
 .otp-players button:focus-visible, .otp-chips button:focus-visible, .otp-secondary:focus-visible, .otp-filters input:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
 .otp-picks h2 { margin: 4px 0 6px; font-size: 15px; color: #a7b1bf; }
 .otp-picks .otp-me { background: #1b1a12; }
-.otp-no { min-width: 40px; color: #77818e; font-size: 13px; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .otp-chips button, .otp-players button { min-height: 44px; } }
+.otp-no { min-width: 40px; color: #a7b1bf; font-size: 13px; font-variant-numeric: tabular-nums; }
 .otp-empty { color: #a7b1bf; }
 .otp-auction { display: flex; flex-direction: column; gap: 10px; }
 .otp-money { margin: 0; color: #cfd6df; }

@@ -237,6 +237,10 @@ mapped in `docs/ARCHITECTURE.md`, "Beyond the draft room"):
 | `/app/keepers/`: the keeper calculator                                                   | `src/keepers/`         | `docs/KEEPERS.md`                                                        |
 | `/app/cheatsheet/`: the printable backup cheat sheet                                     | `src/cheatsheet/`      |                                                                          |
 | `/app/strategies/`: draft strategies tested on real drafts                               | `src/strategies/`      | `docs/STRATEGIES.md`                                                     |
+| `/app/board/`: the pre-draft prep board                                                  | `src/board/`           | `docs/PREP_BOARD.md`                                                     |
+| `/app/scouting/`: the pre-draft scouting report                                          | `src/scouting/`        | `docs/SCOUTING.md`                                                       |
+| `/app/rewind/`: a past draft replayed against the advice                                 | `src/rewind/`          | `docs/REWIND.md`                                                         |
+| `/app/dynasty/`: the dynasty trade value chart and checker                               | `src/dynasty/`         | `docs/DYNASTY_TRADES.md`                                                 |
 | `/app/guide/`: the user guide (no script; pictures from `scripts/guide-screenshots.mjs`) | `src/dashboard/guide/` |                                                                          |
 
 ## Publishing to the Chrome Web Store

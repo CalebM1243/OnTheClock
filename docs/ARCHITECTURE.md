@@ -2471,6 +2471,10 @@ where one exists; [README.md](README.md) indexes them all.
 |---|---|---|---|
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
+| `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
+| `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |
+| `/app/rewind/` | A past draft replayed against the advice, scored on the real season | `rewind/`, `api/rewind.py` | [REWIND.md](REWIND.md) |
+| `/app/dynasty/` | The dynasty trade value chart and trade checker | `dynasty/`, `api/dynasty.py` | [DYNASTY_TRADES.md](DYNASTY_TRADES.md) |
 | `/app/cheatsheet/` | A printable backup cheat sheet for any league | `api/sheet.py` | |
 | `/app/strategies/`, `/app/stats/` | Draft strategies tested on real drafts; the measured numbers as charts | `showcase/` | [STRATEGIES.md](STRATEGIES.md), [SCOREBOARD.md](SCOREBOARD.md) |
 | `/app/account/`, `/app/privacy/`, `/app/terms/`, `/app/guide/` | Delete-my-data, the policy pages, the user guide | `api/account.py`, `account_data.py` | [SECURITY.md](SECURITY.md), [STORE_LISTING.md](STORE_LISTING.md) |
@@ -2491,6 +2495,7 @@ The League page's tabs, in button order, and the code behind each:
 | Draft vs reality (each draft graded on the real season) | `transactions/draft.py`, `api/draft_report.py` | |
 | Power rankings | `powerrank/`, `api/powerrank.py` | [POWER_RANKINGS.md](POWER_RANKINGS.md) |
 | Trade analyzer (a proposed trade's value to both teams) | `trades/`, `api/trades.py` | [TRADES.md](TRADES.md) |
+| Rivalries (head-to-head across seasons) | `rivalry/`, `api/rivalries.py` | [RIVALRIES.md](RIVALRIES.md) |
 
 Every ESPN League page feature is checked on a real league's data before merge
 ([REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md)), and the hourly in-season captures that

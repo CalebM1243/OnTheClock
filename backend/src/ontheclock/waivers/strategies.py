@@ -84,7 +84,7 @@ class _Lagged:
     def __init__(self, knowledge: Knowledge, delay: int) -> None:
         self._knowledge = knowledge
         self._delay = delay
-        self._preseason = replace(knowledge, news=News.RESULTS, _cache={}, _depth={})
+        self._preseason = replace(knowledge, news=News.RESULTS, _cache={})
 
     def per_game(self, player_id: str, week: int) -> float:
         return self._knowledge.per_game(player_id, max(1, week - self._delay))

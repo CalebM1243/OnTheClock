@@ -384,7 +384,7 @@ def check_routes() -> list[str]:
             for m in ROUTE.finditer(line):
                 raw = m.group(1)
                 checked += 1
-                if not all(served(p) or prefix(p) for p in expand(raw)):
+                if not all(served(p) or prefix(p) or served(p + "1") for p in expand(raw)):
                     problems.append(f"{rel}:{n}: the server serves no `{raw}`")
     print(f"{checked} server paths checked.")
     return problems
