@@ -8,11 +8,10 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TradeFormat } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
 import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { ValueTables } from "./ValueTables";
+import { PageHeader } from "../site/PageHeader";
 
 export interface DynastyAppProps {
   readonly serverUrl: string;
@@ -53,12 +52,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>dynasty trade values</span>
-        </h1>
-        <SiteNav current="dynasty" />
-      </header>
+      <PageHeader page={"dynasty"} title="dynasty trade values" />
       <div class="otdy-formats" role="group" aria-label="League format">
         {FORMATS.map((f) => (
           <button

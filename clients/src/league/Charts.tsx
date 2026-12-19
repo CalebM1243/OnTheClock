@@ -6,10 +6,16 @@ import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
 import { lastWeek, teamSeries } from "./insights";
 
-const GAIN = "#2fb487";
+const GAIN = "var(--ot-gain)";
 // Series colours from the shared chart palette (the chart palette of the shared look); every line is
 // also named, with its final value, in the legend under the chart.
-const LINES = ["#ffb224", "#4d8ff0", "#b58cf0", "#2fb487", "#ee6a5c"];
+const LINES = [
+  "var(--ot-accent)",
+  "var(--ot-series-2)",
+  "var(--ot-pos-k)",
+  "var(--ot-gain)",
+  "var(--ot-loss)",
+];
 
 function label(names: Readonly<Partial<Record<string, string>>> | undefined, team: number): string {
   return names?.[String(team)] ?? `Team ${team}`;
@@ -107,7 +113,13 @@ function RaceLines(props: {
       {series
         .filter((s) => !shown.includes(s))
         .map((s) => (
-          <path key={s.team} d={path(s.values)} fill="none" stroke="#4a5361" stroke-width={1.5} />
+          <path
+            key={s.team}
+            d={path(s.values)}
+            fill="none"
+            stroke="var(--ot-axis)"
+            stroke-width={1.5}
+          />
         ))}
       {shown.map((s, i) => (
         <g key={s.team}>

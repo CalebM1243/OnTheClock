@@ -2465,7 +2465,9 @@ response shape can therefore not change without the clients' type-check seeing i
 ### Beyond the draft room (Built): the other pages and the League page
 
 The same server and dashboard build serve pages around the draft. Each has its own doc
-where one exists; [README.md](README.md) indexes them all.
+where one exists; [README.md](README.md) indexes them all. They share one look (colour
+tokens, page header and menu, buttons, tabs, chart colours): see
+[DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) before adding a page.
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|

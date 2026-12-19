@@ -61,6 +61,26 @@ export function layoutProblems(page, scope, width) {
                 lines.push(
                     ...[...document.querySelectorAll("body *")]
                         .filter((element) => element.getBoundingClientRect().left < -1)
+                        .filter(
+                            // Not inside a row that scrolls sideways (the League page's tabs): a
+                            // scrolled row hides its first items off the left, but they scroll back.
+                            (element) => {
+                                for (
+                                    let box = element.parentElement;
+                                    box !== null;
+                                    box = box.parentElement
+                                ) {
+                                    const overflow = globalThis.getComputedStyle(box).overflowX;
+                                    if (
+                                        box !== document.body &&
+                                        box !== document.documentElement &&
+                                        (overflow === "auto" || overflow === "scroll")
+                                    )
+                                        return false;
+                                }
+                                return true;
+                            },
+                        )
                         .slice(0, 3)
                         .map(
                             (element) =>

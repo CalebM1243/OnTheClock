@@ -103,12 +103,12 @@ function AlertItem(props: {
 }
 
 export const ALERTS_CSS = `
-.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #3a1f14; color: #ffb08a; font-size: 13px; font-weight: 700; vertical-align: middle; }
-.otl-alert-injury { border-left: 4px solid #ff8a7a; }
-.otl-alert-rising { border-left: 4px solid #5fd39a; }
-.otl-alert-back { border-left: 4px solid #8ab8ff; }
-.otl-alert-rising .otl-gain { color: #5fd39a; }
-.otl-alert-injury .otl-gain { color: #ff8a7a; }
-.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: #222a34; color: #cfd6df; font-size: 12px; font-weight: 600; vertical-align: middle; }
-.otl-tag-new { background: #ffb224; color: #1a1408; }
+.otl-new-count { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--ot-bad-bg); color: var(--ot-bad); font-size: 13px; font-weight: 700; vertical-align: middle; }
+.otl-alert-injury { border-left: 4px solid var(--ot-bad); }
+.otl-alert-rising { border-left: 4px solid var(--ot-good); }
+.otl-alert-back { border-left: 4px solid var(--ot-link); }
+.otl-alert-rising .otl-gain { color: var(--ot-good); }
+.otl-alert-injury .otl-gain { color: var(--ot-bad); }
+.otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--ot-raised); color: var(--ot-text-2); font-size: 12px; font-weight: 600; vertical-align: middle; }
+.otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
 `;

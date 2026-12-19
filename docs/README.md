@@ -39,6 +39,12 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |
 | [REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md) | Checking every ESPN League page feature on a real league's data |
 
+## Building pages
+
+| Doc | What it covers |
+|---|---|
+| [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) | The shared look of every dashboard page: tokens, header and menu, buttons, tabs, chart colours, and the rules for a new page |
+
 ## Draft features
 
 | Doc | What it covers |

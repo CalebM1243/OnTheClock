@@ -14,7 +14,6 @@ import type {
   RewindTotalsOut,
 } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
 import {
   heldOn,
   LINEUPS,
@@ -28,6 +27,7 @@ import {
   type LoadedRewind,
   type RewindFetch,
 } from "./load";
+import { PageHeader } from "../site/PageHeader";
 
 export interface RewindAppProps {
   readonly serverUrl: string;
@@ -70,12 +70,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>draft rewind</span>
-        </h1>
-        <a href="../">Open the draft panel</a>
-      </header>
+      <PageHeader page={null} title="draft rewind" />
       <Intro />
       <UserForm user={user} onChoose={choose} />
       {user !== "" && chosen === null && (

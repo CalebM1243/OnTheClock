@@ -21,9 +21,8 @@ import {
   type LoadedLeagues,
   type Platform,
 } from "../league/load";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
 import { loadScouting, shareText, type Scouted } from "./load";
+import { PageHeader } from "../site/PageHeader";
 
 export interface ScoutingAppProps {
   readonly serverUrl: string;
@@ -56,12 +55,7 @@ export function ScoutingApp(props: ScoutingAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>scouting report</span>
-        </h1>
-        <SiteNav current="scouting" />
-      </header>
+      <PageHeader page={"scouting"} title="scouting report" />
       <div class="otl-platforms" role="group" aria-label="Platform">
         {(["sleeper", "espn"] as const).map((name) => (
           <button

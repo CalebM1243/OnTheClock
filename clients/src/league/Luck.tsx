@@ -155,8 +155,8 @@ export function LuckBars(props: {
 
 const CH = 280;
 const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
-const LUCKY = "#ffb224";
-const UNLUCKY = "#4d8ff0";
+const LUCKY = "var(--ot-accent)";
+const UNLUCKY = "var(--ot-series-2)";
 
 /** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */
 export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {

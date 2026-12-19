@@ -11,8 +11,6 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
 import {
   loadBoard,
   loadFormat,
@@ -25,6 +23,7 @@ import {
 } from "./load";
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
+import { PageHeader } from "../site/PageHeader";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -70,12 +69,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>prep board</span>
-        </h1>
-        <SiteNav current="board" />
-      </header>
+      <PageHeader page={"board"} title="prep board" />
       <FormatBar format={format} onChange={choose} />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">
         {VIEWS.map((v) => (
