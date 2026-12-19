@@ -20,13 +20,34 @@ the league's five closest games and five biggest blowouts.
 
 ## ESPN
 
-Not wired yet: the ESPN season's games arrive with the what-if standings work
-(PR 300, `mMatchupScore` in the extension's history read). Once that merges, the
-ESPN route reuses those games. Until then the tab shows "No games from ESPN yet".
+The extension reads the games in the person's browser (their ESPN login) on any page
+of the league, next to the report card's history (`clients/src/core/espn-rivalry.ts`):
+
+* This season from the league views the reader already has (teams, owners, settings) and
+  the schedule the report card's history reads (`?view=mStandings`); up to 5 earlier
+  seasons (`status.previousSeasons`), one request each:
+  `?view=mStandings&view=mTeam&view=mSettings`. Games after
+  `scheduleSettings.matchupPeriodCount` (playoffs) and 0-0 games are dropped.
+* A past season's teams are renumbered to this season's by the team's owner
+  (`primaryOwner`), matched in the page; owner ids are never sent. Games with an owner
+  who has left are counted in `leftOut`.
+* `myTeam` is the person's own team (by the page's SWID cookie), so the tab opens on it.
+* `POST /api/v1/espn/leagues/{id}/rivalries` adds them up and keeps only the result, in
+  memory, per account (7 days, 10 leagues; deleting the account forgets it);
+  `GET` the same path reads it back. Read again every 6 hours; in between the last
+  games are sent again, since a deploy empties the server's memory.
 
 ## Code
 
 * `backend/src/ontheclock/rivalry/compute.py`: pure adding up (records, points,
   streaks, closest and blowout lists).
-* `backend/src/ontheclock/rivalry/sleeper.py`, `service.py`, `api/rivalries.py`.
+* `backend/src/ontheclock/rivalry/sleeper.py`, `espn.py`, `store.py`, `service.py`, `api/rivalries.py`.
 * `clients/src/league/rivalry.ts` (one team's view, nemesis/victim), `Rivalries.tsx`.
+
+## Real-league check
+
+`backend/tests/fixtures/espn/league/snapshots/rivalries.json` is what the extension sends
+for the real 12-team capture (docs/REAL-LEAGUE-TEST.md). `test_espn_league_real.py` posts
+it and checks 84 games (6 a week over 14 weeks), no games left out, a first-season league
+(one season), and that each team's head-to-head wins and losses add up to ESPN's own
+record for it.

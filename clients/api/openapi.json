@@ -5432,12 +5432,35 @@
       "title": "Leftout",
       "type": "integer"
      },
+     "myTeam": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Myteam"
+     },
      "pairs": {
       "items": {
        "$ref": "#/components/schemas/PairOut"
       },
       "title": "Pairs",
       "type": "array"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
      },
      "seasons": {
       "title": "Seasons",
@@ -8748,6 +8771,90 @@
     "summary": "Espn Practice Snapshot",
     "tags": [
      "practice"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "espn_rivalries_kept_api_v1_espn_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rivalries Kept",
+    "tags": [
+     "rivalries"
+    ]
+   },
+   "post": {
+    "operationId": "espn_rivalries_from_games_api_v1_espn_leagues__league_id__rivalries_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Rivalries From Games",
+    "tags": [
+     "rivalries"
     ]
    }
   },

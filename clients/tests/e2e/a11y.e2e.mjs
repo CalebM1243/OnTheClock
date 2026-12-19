@@ -280,6 +280,8 @@ const RIVALRIES = {
     games: 14,
     seasons: 2,
     leftOut: 3,
+    myTeam: null,
+    readAt: null,
 };
 /** The Rivalries tab with a league's records on it. */
 const rivalriesShown = {

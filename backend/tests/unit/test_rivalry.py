@@ -213,6 +213,66 @@ def test_a_past_season_that_sleeper_lacks_just_ends_the_history(
     assert body["games"] == 2
 
 
+ESPN = "/api/v1/espn/leagues/5551234/rivalries"
+
+
+def _game(week: int, home: int, away: int, hs: float, as_: float) -> dict[str, Any]:
+    return {"week": week, "home": home, "away": away, "homeScore": hs, "awayScore": as_}
+
+
+def _espn(**changes: Any) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "teams": [1, 2, 3],
+        "myTeam": 2,
+        "seasons": [
+            {"season": 2026, "games": [_game(1, 1, 2, 100, 90), _game(2, 2, 3, 80, 0)]},
+            {"season": 2025, "games": [_game(5, 2, 1, 120, 60), _game(6, 1, 3, 0, 0)]},
+        ],
+        "leftOut": 4,
+    }
+    body.update(changes)
+    return body
+
+
+def test_espn_games_are_added_up_kept_and_read_back() -> None:
+    with _api() as api:
+        assert api.get(ESPN).status_code == 404
+        posted = api.post(ESPN, json=_espn())
+        assert posted.status_code == 200, posted.text
+        body = api.get(ESPN).json()
+    assert body["myTeam"] == 2
+    assert body["teams"] == [1, 2, 3]
+    assert body["seasons"] == 2
+    assert body["games"] == 3  # the 0-0 game is not played
+    assert body["leftOut"] == 4
+    assert body["readAt"] is not None
+    one_two = next(p for p in body["pairs"] if (p["teamA"], p["teamB"]) == (1, 2))
+    assert (one_two["winsA"], one_two["winsB"], one_two["streak"]) == (1, 1, 1)
+
+
+def test_espn_drops_games_of_teams_not_in_the_league_and_a_foreign_my_team() -> None:
+    games = [_game(1, 1, 9, 100, 90), _game(2, 1, 2, 70, 80)]
+    with _api() as api:
+        body = api.post(
+            ESPN, json=_espn(myTeam=9, seasons=[{"season": 2026, "games": games}])
+        ).json()
+    assert body["games"] == 1
+    assert body["myTeam"] is None
+
+
+def test_espn_with_no_game_played_is_409_and_bad_bodies_are_422() -> None:
+    with _api() as api:
+        empty = _espn(seasons=[{"season": 2026, "games": [_game(1, 1, 2, 0, 0)]}])
+        assert api.post(ESPN, json=empty).status_code == 409
+        assert api.post(ESPN, json=_espn(teams=[])).status_code == 422
+        assert api.post(ESPN, json=_espn(seasons=[])).status_code == 422
+        too_many = [{"season": 2020 + i, "games": []} for i in range(7)]
+        assert api.post(ESPN, json=_espn(seasons=too_many)).status_code == 422
+        bad_score = _espn(seasons=[{"season": 2026, "games": [_game(1, 1, 2, 1e9, 0)]}])
+        assert api.post(ESPN, json=bad_score).status_code == 422
+        assert api.post("/api/v1/espn/leagues/abc/rivalries", json=_espn()).status_code == 422
+
+
 def test_a_long_chain_is_read_back_six_seasons_and_no_more(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
