@@ -5,6 +5,7 @@ import { managersTab, movesTab, recapTab } from "./Moves";
 import { oddsTab } from "./Odds";
 import { regretTab } from "./RegretTab";
 import { powerTab } from "./PowerRankings";
+import { rivalriesTab } from "./RivalriesTab";
 import { tradeTab } from "./TradeAnalyzer";
 import type { LeagueTab } from "./types";
 import { waiversTab } from "./Waivers";
@@ -18,6 +19,7 @@ export const TABS: readonly LeagueTab[] = [
   luckTab,
   recapTab,
   managersTab,
+  rivalriesTab,
   oddsTab,
   draftTab,
   powerTab,

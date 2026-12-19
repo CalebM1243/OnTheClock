@@ -2450,6 +2450,50 @@
     "title": "FramesApplied",
     "type": "object"
    },
+   "GameOut": {
+    "additionalProperties": false,
+    "properties": {
+     "margin": {
+      "title": "Margin",
+      "type": "number"
+     },
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "season": {
+      "title": "Season",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "season",
+     "week",
+     "teamA",
+     "teamB",
+     "pointsA",
+     "pointsB",
+     "margin"
+    ],
+    "title": "GameOut",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -4158,6 +4202,55 @@
     "title": "OptionFinding",
     "type": "object"
    },
+   "PairOut": {
+    "additionalProperties": false,
+    "properties": {
+     "pointsA": {
+      "title": "Pointsa",
+      "type": "number"
+     },
+     "pointsB": {
+      "title": "Pointsb",
+      "type": "number"
+     },
+     "streak": {
+      "title": "Streak",
+      "type": "integer"
+     },
+     "teamA": {
+      "title": "Teama",
+      "type": "integer"
+     },
+     "teamB": {
+      "title": "Teamb",
+      "type": "integer"
+     },
+     "ties": {
+      "title": "Ties",
+      "type": "integer"
+     },
+     "winsA": {
+      "title": "Winsa",
+      "type": "integer"
+     },
+     "winsB": {
+      "title": "Winsb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teamA",
+     "teamB",
+     "winsA",
+     "winsB",
+     "ties",
+     "pointsA",
+     "pointsB",
+     "streak"
+    ],
+    "title": "PairOut",
+    "type": "object"
+   },
    "Platform": {
     "enum": [
      "sleeper",
@@ -5312,6 +5405,62 @@
      "newest"
     ],
     "title": "ResearchUsed",
+    "type": "object"
+   },
+   "RivalriesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "blowouts": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Blowouts",
+      "type": "array"
+     },
+     "closest": {
+      "items": {
+       "$ref": "#/components/schemas/GameOut"
+      },
+      "title": "Closest",
+      "type": "array"
+     },
+     "games": {
+      "title": "Games",
+      "type": "integer"
+     },
+     "leftOut": {
+      "title": "Leftout",
+      "type": "integer"
+     },
+     "pairs": {
+      "items": {
+       "$ref": "#/components/schemas/PairOut"
+      },
+      "title": "Pairs",
+      "type": "array"
+     },
+     "seasons": {
+      "title": "Seasons",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Teams",
+      "type": "array"
+     }
+    },
+    "required": [
+     "teams",
+     "pairs",
+     "closest",
+     "blowouts",
+     "games",
+     "seasons",
+     "leftOut"
+    ],
+    "title": "RivalriesOut",
     "type": "object"
    },
    "Role": {
@@ -10333,6 +10482,49 @@
     "summary": "Sleeper Power",
     "tags": [
      "power rankings"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/rivalries": {
+   "get": {
+    "operationId": "sleeper_rivalries_api_v1_sleeper_leagues__league_id__rivalries_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RivalriesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Rivalries",
+    "tags": [
+     "rivalries"
     ]
    }
   },
