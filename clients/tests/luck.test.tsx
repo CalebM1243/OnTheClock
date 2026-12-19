@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { fitName, textEms } from "../src/league/bar-names";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
 import {
+  LABEL,
   LuckBars,
   LuckPanel,
   LuckLines,
@@ -68,6 +70,36 @@ const props = (fetch: LeagueFetch) => ({
   as: "luck" as const,
 });
 
+describe("luck bar names and labels", () => {
+  it("cuts names by width so wide letters and emoji fit the name column", () => {
+    for (const name of [
+      "W".repeat(30),
+      "Bench Warmers Anonymous",
+      "Kicker Club 😭😭😭😭😭😭😭😭",
+    ]) {
+      const cut = shortName(name);
+      expect(textEms(cut) * 13).toBeLessThanOrEqual(LABEL - 10);
+      expect(cut.endsWith("…")).toBe(true);
+    }
+    expect(fitName("Bench Warmers", 400)).toBe("Bench Warmers");
+  });
+
+  it("keeps the longest negative bar's value label clear of the names", () => {
+    const teams = [
+      { ...LUCK.teams[0]!, team: 1, luck: 3.2 },
+      { ...LUCK.teams[0]!, team: 2, luck: -12.3 },
+    ];
+    const { container } = render(<LuckBars teams={teams} />);
+    const values = [...container.querySelectorAll("text.otl-value")];
+    const worst = values.find((t) => t.textContent === "-12.3")!;
+    // End-anchored: its left edge is x minus its width (~5 chars at 12 px).
+    const left = Number(worst.getAttribute("x")) - 5 * 0.62 * 12;
+    expect(left).toBeGreaterThan(LABEL);
+    const rects = [...container.querySelectorAll("rect")];
+    for (const r of rects) expect(Number(r.getAttribute("x"))).toBeGreaterThanOrEqual(LABEL + 30);
+  });
+});
+
 describe("schedule luck", () => {
   it("formats numbers and sentences", () => {
     expect(signed(1.26)).toBe("+1.3");
@@ -76,7 +108,8 @@ describe("schedule luck", () => {
     expect(signed(-1.2)).toBe("-1.2");
     expect(record(5, 4, 0)).toBe("5-4");
     expect(shortName("Little Lambs")).toBe("Little Lambs");
-    expect(shortName("The Extremely Long Team Name")).toBe("The Extremely L…");
+    expect(shortName("Fourth and Forever FC")).toBe("Fourth and Forever FC");
+    expect(shortName("The Extremely Long Team Name Indeed")).toMatch(/^The Extremely Long.*…$/);
     expect(record(5, 4, 1)).toBe("5-4-1");
     expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
     expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");

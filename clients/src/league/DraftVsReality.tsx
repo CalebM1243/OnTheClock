@@ -15,6 +15,7 @@ import type {
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
+import { fitName } from "./bar-names";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -224,7 +225,6 @@ const WIDTH = 640;
  * never runs into a name or off the chart. */
 export const NAME_ROOM = 150;
 export const VALUE_ROOM = 60;
-const NAME_CHARS = 21;
 const MID = NAME_ROOM + VALUE_ROOM + (WIDTH - NAME_ROOM - 2 * VALUE_ROOM) / 2;
 const HALF = (WIDTH - NAME_ROOM - 2 * VALUE_ROOM) / 2;
 
@@ -242,10 +242,10 @@ export function barLayout(
   };
 }
 
-/** A team name short enough for the name column (the full name stays in the tooltip
- * and the table). */
+/** A team name short enough for the name column (8 px gap before the bars; the full
+ * name stays in the tooltip and the table). */
 export function shortName(name: string): string {
-  return name.length <= NAME_CHARS ? name : `${name.slice(0, NAME_CHARS - 1)}…`;
+  return fitName(name, NAME_ROOM - 10);
 }
 
 /** Each team's total over expected, as bars from a zero line (right: better). */

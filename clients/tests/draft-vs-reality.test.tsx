@@ -17,6 +17,7 @@ import {
   signed,
   teamName,
 } from "../src/league/DraftVsReality";
+import { textEms } from "../src/league/bar-names";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 
@@ -291,10 +292,22 @@ describe("draft vs reality page", () => {
     expect(barLayout(0, 0).width).toBe(1);
   });
 
-  it("shortens long team names, keeping the full one in a tooltip", () => {
+  it("shortens long team names by their width, keeping the full one in a tooltip", () => {
     expect(shortName("Team 3")).toBe("Team 3");
-    expect(shortName("A very long team name indeed, really")).toBe("A very long team nam…");
-    expect(shortName("A very long team name indeed, really")).toHaveLength(21);
+    for (const name of [
+      "Bench Warmers Anonymous",
+      "Dynasty Dreamers Who Never Wake Up",
+      "WWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+      "MMMMMMMMMMMMMMM",
+      "illlllllllllllllllllllllllllllllllllllll",
+    ]) {
+      const cut = shortName(name);
+      expect(textEms(cut) * 13).toBeLessThanOrEqual(NAME_ROOM - 10);
+      expect(cut.endsWith("…")).toBe(true);
+      expect(name.startsWith(cut.slice(0, -1))).toBe(true);
+    }
+    expect(shortName("Bench Warmers").endsWith("…")).toBe(false);
+    expect(shortName("A very long team name indeed, really")).not.toMatch(/ …$/);
     const { container } = render(
       <TeamBars
         teams={REPORT.teamDrafts}
