@@ -1,0 +1,166 @@
+"""Best-lineup points of a roster over the weeks left, for the trade analyzer.
+
+Each week counted (:meth:`PlayerPoints.window`), the points of the best legal starting
+lineup the roster can field (flex and superflex slots included), from each player's
+expected points that week (:class:`~ontheclock.trades.points.PlayerPoints`). A slot
+nobody on the roster fills better is filled at **replacement level**: the average of
+the :data:`WIRE_DEPTH` best free agents at that position that week, so giving up a
+starter costs only what he is worth above the wire.
+
+**Missed games.** A player's expected points are his chance to play times his points
+per game. Each week is played :data:`AVAILABILITY_DRAWS` times with each player in or
+out at random by that chance (the same draws for him on any roster), and the best
+lineups are averaged: a bench player is worth the starts he really gets.
+
+**Roster limit.** A side that ends up with more players than the roster allows drops
+the players its lineup misses least until it fits (the drops are reported).
+
+On its own this view picked real trade winners no better than adding up the players'
+points; blended with that sum it did better (docs/TRADES.md, :mod:`analysis`).
+"""
+
+from __future__ import annotations
+
+import zlib
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+
+import numpy as np
+
+from ontheclock.domain.enums import Position
+from ontheclock.trades.points import PlayerPoints
+from ontheclock.waivers.replay import best_lineup
+
+WIRE_DEPTH = 10
+"""Free agents averaged into one position's replacement level. Chosen on the trade
+backtest's tune part (docs/TRADES.md): 10 and 30 tracked real trades alike, 1 and 3
+worse (a lone hot free agent makes every starter look cheap to give up)."""
+AVAILABILITY_DRAWS = 16
+"""Weeks played per roster with players missing games at random (as often as their
+expected points say), so a deep bench is worth what it really covers. 16 and 32 drew
+alike on the trade backtest's tune part, both better than none."""
+_WIRE = "~wire:"
+
+
+class Lineups:
+    """Best-lineup points of rosters in one league; each roster is worked out once.
+
+    ``positions`` defaults to the live league's players' own; the trade backtest passes
+    a past season's."""
+
+    def __init__(
+        self,
+        points: PlayerPoints,
+        positions: Mapping[str, Position] | None = None,
+        draws: int = AVAILABILITY_DRAWS,
+    ) -> None:
+        self.players = points
+        self.league = points.league
+        self.draws = draws
+        self._rates: dict[str, float] = {}
+        self._draws: dict[str, list[list[float]]] = {}
+        self._totals: dict[frozenset[str], float] = {}
+        self._positions: dict[str, Position] = (
+            dict(positions)
+            if positions is not None
+            else {
+                pid: p.position for pid, p in self.league.players.items() if p.position is not None
+            }
+        )
+        self._weeks = points.window()
+        self._wire = self._wire_levels()
+        self._slots = self._slot_positions()
+
+    def _wire_levels(self) -> dict[Position, tuple[float, ...]]:
+        by_position: dict[Position, list[str]] = defaultdict(list)
+        for pid in sorted(self.league.free):
+            position = self._positions.get(pid)
+            if position is not None:
+                by_position[position].append(pid)
+        levels: dict[Position, tuple[float, ...]] = {}
+        for position, ids in by_position.items():
+            weekly = []
+            for i in range(self._weeks):
+                best = sorted((self.players.weekly(p)[i] for p in ids), reverse=True)
+                top = best[:WIRE_DEPTH]
+                weekly.append(sum(top) / len(top))
+            levels[position] = tuple(weekly)
+        return levels
+
+    def _slot_positions(self) -> dict[Position, int]:
+        """How many replacement players each position can need: one per seat it may fill."""
+        counts: dict[Position, int] = defaultdict(int)
+        for seat in self.league.seats:
+            for position in seat.eligible:
+                counts[position] += 1
+        return dict(counts)
+
+    def points(self, roster: Iterable[str]) -> float:
+        """Best-lineup points over the weeks counted."""
+        key = frozenset(roster)
+        if key not in self._totals:
+            self._totals[key] = self._total(sorted(key))
+        return self._totals[key]
+
+    def _total(self, roster: Sequence[str]) -> float:
+        replacements: dict[str, Position] = {}
+        for position, count in sorted(self._slots.items(), key=lambda kv: kv[0].value):
+            if position in self._wire:
+                for i in range(count):
+                    replacements[f"{_WIRE}{position.value}:{i}"] = position
+        ids = [*roster, *replacements]
+        positions = {**self._positions, **replacements}
+        total = 0.0
+        for i in range(self._weeks):
+            week = 0.0
+            for draw in range(max(1, self.draws)):
+                worth = {p: self._worth(p, i, draw) for p in roster}
+                for rid, position in replacements.items():
+                    worth[rid] = self._wire[position][i]
+                starters = best_lineup(self.league.seats, ids, positions, worth)
+                week += sum(worth[p] for p in starters)
+            total += week / max(1, self.draws)
+        return total
+
+    def _worth(self, player_id: str, week_index: int, draw: int) -> float:
+        """The player's points in one availability draw: with ``draws`` 0, his expected
+        points; else his points per game when the draw has him playing (as often as his
+        expected points say: expected = chance x per game), nothing when it doesn't."""
+        expected = self.players.weekly(player_id)[week_index]
+        if self.draws == 0 or expected <= 0:
+            return expected
+        rate = self._rate(player_id)
+        if rate <= expected:
+            return expected
+        return rate if self._uniforms(player_id)[week_index][draw] < expected / rate else 0.0
+
+    def _rate(self, player_id: str) -> float:
+        if player_id not in self._rates:
+            knowledge = self.players.knowledge
+            self._rates[player_id] = knowledge.per_game(player_id, self.league.week)
+        return self._rates[player_id]
+
+    def _uniforms(self, player_id: str) -> list[list[float]]:
+        """Fixed random numbers per player, week and draw (seeded by his id): the same
+        in every roster he is on, so two rosters differ only by who is on them."""
+        if player_id not in self._draws:
+            rng = np.random.default_rng(zlib.crc32(player_id.encode()))
+            weeks = len(self.players.weeks)
+            self._draws[player_id] = rng.random((weeks, self.draws)).tolist()
+        return self._draws[player_id]
+
+    def fit(self, roster: Iterable[str], limit: int) -> tuple[frozenset[str], list[str]]:
+        """``roster`` cut to ``limit`` players, dropping each time the player the
+        lineup misses least (ties: the lower expected points, then the id). The kept
+        roster and the players dropped, first drop first."""
+        kept = set(roster)
+        dropped: list[str] = []
+        while len(kept) > limit:
+            base = self.points(kept)
+            worst = min(
+                sorted(kept),
+                key=lambda p: (round(base - self.points(kept - {p}), 9), self.players.of(p)),
+            )
+            kept.discard(worst)
+            dropped.append(worst)
+        return frozenset(kept), dropped

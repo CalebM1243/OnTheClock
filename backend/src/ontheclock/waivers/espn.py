@@ -21,7 +21,7 @@ from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
 from ontheclock.domain.enums import RosterSlot as Slot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
@@ -45,15 +45,24 @@ anything else: plays)."""
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 
 
-class EspnSnapshotTeam(DomainModel):
+class EspnSnapshotTeam(ExtensionModel):
     id: Annotated[int, Field(ge=0, le=1000)]
     players: Annotated[list[int], Field(max_length=MAX_ROSTER)]
     reserve: Annotated[list[int], Field(default_factory=list, max_length=MAX_ROSTER)]
     """Players of ``players`` in an IR slot: still on the team (never free), but
     neither in the lineup nor offered as a drop."""
+    name: Annotated[str, Field(max_length=60)] | None = None
+    """The team's name as ESPN shows it (never a manager's name); ``None`` from older
+    extensions."""
+    wins: Annotated[int, Field(ge=0, le=30)] | None = None
+    """The team's record so far (the trade analyzer's playoff odds); ``None`` when the
+    extension didn't send it."""
+    losses: Annotated[int, Field(ge=0, le=30)] | None = None
+    ties: Annotated[int, Field(ge=0, le=30)] = 0
+    points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
 
 
-class EspnSnapshotPlayer(DomainModel):
+class EspnSnapshotPlayer(ExtensionModel):
     id: int
     full_name: Annotated[str, Field(max_length=80)]
     default_position_id: int
@@ -67,7 +76,7 @@ class EspnSnapshotPlayer(DomainModel):
     """ESPN's projection for the whole season, in the league's scoring."""
 
 
-class EspnWaiverSnapshot(DomainModel):
+class EspnWaiverSnapshot(ExtensionModel):
     """What the extension sends: one ESPN league, read in the person's browser."""
 
     season: Annotated[int, Field(ge=2000, le=2100)]
@@ -81,6 +90,10 @@ class EspnWaiverSnapshot(DomainModel):
     faab_budget: Annotated[int, Field(ge=0, le=100_000)] | None = None
     """The league's FAAB budget, ``None`` when it doesn't use one."""
     faab_spent: Annotated[int, Field(ge=0, le=100_000)] = 0
+    regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """Matchup periods in the regular season (the trade analyzer's odds, the news
+    alerts' weeks); ``None``: the common 14."""
+    playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""
@@ -151,4 +164,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         players=players,
         budget_left=budget,
         projections_at=read_at,
+        last_week=snapshot.regular_weeks,
     )

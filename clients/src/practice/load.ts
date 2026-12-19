@@ -1,0 +1,218 @@
+/**
+ * Talking to the practice routes (`/api/v1/practice`). No browser globals here: the
+ * page passes its own `fetch`. Every call answers, never throws, and gives up after
+ * `timeoutMs`.
+ */
+import type {
+  EspnPracticeLeague,
+  PracticePlayer,
+  PracticeState,
+  PracticeTeam,
+  RecentPickOut,
+} from "../core/api.gen";
+import { checkServerUrl } from "../core/server-url";
+import { leagueIdFromInput } from "../league/load";
+import { NEEDS_HTTPS } from "../stats/load";
+
+export { leagueIdFromInput };
+
+export type PracticeFetch = (
+  url: string,
+  init: {
+    method?: string;
+    headers: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+    credentials?: "same-origin";
+  },
+) => Promise<{ status: number; json(): Promise<unknown> }>;
+
+export interface PracticeSettings {
+  readonly teams: number;
+  readonly lineup: "1qb" | "sf" | "2qb";
+  readonly scoring: "ppr" | "half" | "std";
+  readonly bench: number;
+  readonly flex: number;
+  readonly kicker: boolean;
+  readonly tePremium: number;
+  /** null: drawn at random. */
+  readonly slot: number | null;
+  readonly sleeperLeague?: string;
+  readonly team?: string;
+  /** An ESPN league the extension sent from a league page. */
+  readonly espnLeague?: string;
+  /** Without a league (a league's own draft says which). */
+  readonly draftType: "snake" | "auction";
+  /** In an auction: every team's money. */
+  readonly budget: number;
+}
+
+export const DEFAULT_SETTINGS: PracticeSettings = {
+  teams: 12,
+  lineup: "1qb",
+  scoring: "ppr",
+  bench: 6,
+  flex: 1,
+  kicker: true,
+  tePremium: 0,
+  slot: null,
+  draftType: "snake",
+  budget: 200,
+};
+
+/** The server's own shapes (generated from its OpenAPI document). */
+export type { PracticePlayer, PracticeState } from "../core/api.gen";
+export type PracticePick = RecentPickOut;
+export type Team = PracticeTeam;
+export type EspnLeague = EspnPracticeLeague;
+
+export type Answer<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly status: number; readonly message: string };
+
+export const TIMEOUT_MS = 45_000;
+const PRACTICE = "/api/v1/practice";
+
+/** What the server's answer `status` means for the person. */
+export function problemFor(status: number, detail: string | null): string {
+  if (status === 401 || status === 403) {
+    return "Sign in first: open the main page, sign in, then come back here.";
+  }
+  if (status === 404) return "That practice draft has ended. Start a new one.";
+  if (status === 429 || status === 503) {
+    return detail ?? "The server is busy. Try again in a minute.";
+  }
+  return detail ?? `The server answered ${status}.`;
+}
+
+async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
+  try {
+    const body = (await answer.json()) as { detail?: unknown };
+    return typeof body.detail === "string" ? body.detail : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface Client {
+  readonly fetch: PracticeFetch;
+  readonly baseUrl: string;
+  readonly token: string;
+  readonly timeoutMs?: number;
+}
+
+/** One request to the practice routes. */
+export async function call<T>(
+  client: Client,
+  path: string,
+  method: "GET" | "POST" | "DELETE" = "GET",
+  body?: unknown,
+): Promise<Answer<T>> {
+  const secure = checkServerUrl(client.baseUrl).ok;
+  if (!secure) return { ok: false, status: 0, message: NEEDS_HTTPS };
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (client.token !== "") headers.Authorization = `Bearer ${client.token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), client.timeoutMs ?? TIMEOUT_MS);
+  try {
+    const answer = await client.fetch(`${client.baseUrl}${PRACTICE}${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+      credentials: "same-origin",
+    });
+    if (answer.status >= 200 && answer.status < 300) {
+      const value = answer.status === 204 ? null : await answer.json();
+      return { ok: true, value: value as T };
+    }
+    return {
+      ok: false,
+      status: answer.status,
+      message: problemFor(answer.status, await detailOf(answer)),
+    };
+  } catch {
+    return { ok: false, status: 0, message: "Couldn't reach the server. Try again in a moment." };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function startPractice(
+  client: Client,
+  settings: PracticeSettings,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, "", "POST", settings);
+}
+
+export async function leagueTeams(
+  client: Client,
+  leagueId: string,
+): Promise<Answer<readonly Team[]>> {
+  const answer = await call<{ teams: Team[] }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
+  return answer.ok ? { ok: true, value: answer.value.teams } : answer;
+}
+
+export function practiceState(client: Client, draftId: string): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}`);
+}
+
+export async function playersLeft(
+  client: Client,
+  draftId: string,
+  query: string,
+  position: string | null,
+): Promise<Answer<readonly PracticePlayer[]>> {
+  const params = new URLSearchParams({ limit: "80" });
+  if (query.trim() !== "") params.set("q", query.trim().slice(0, 40));
+  if (position !== null) params.set("position", position);
+  const answer = await call<{ players: PracticePlayer[] }>(
+    client,
+    `/${encodeURIComponent(draftId)}/players?${params}`,
+  );
+  return answer.ok ? { ok: true, value: answer.value.players } : answer;
+}
+
+export function makePick(
+  client: Client,
+  draftId: string,
+  playerId: string,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", { playerId });
+}
+
+/** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */
+export function nominate(
+  client: Client,
+  draftId: string,
+  playerId: string,
+  maxBid: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/nominate`, "POST", {
+    playerId,
+    maxBid,
+  });
+}
+
+/** In an auction: the most the person pays for the player up (0 passes). */
+export function placeBid(
+  client: Client,
+  draftId: string,
+  maxBid: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/bid`, "POST", { maxBid });
+}
+
+/** A typed most-to-pay as a whole number of dollars, or null when it isn't one. */
+export function dollars(text: string, most: number): number | null {
+  const cleaned = text.trim().replace(/^\$/, "");
+  if (!/^\d{1,6}$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return value <= most ? value : null;
+}
+
+/** The ESPN leagues the person's extension sent from league pages. */
+export function espnLeagues(client: Client): Promise<Answer<readonly EspnLeague[]>> {
+  return call<EspnLeague[]>(client, "/espn-leagues");
+}

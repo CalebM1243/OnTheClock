@@ -1,0 +1,165 @@
+"""News alerts for the League page: a player on the roster whose injury status costs the
+lineup points, or a free player being added fast who would help it.
+
+Free data only: the injury status in Sleeper's weekly projections (or ESPN's snapshot)
+and Sleeper's trending adds. An alert says what the news is worth in **rest-of-season
+points** (the best lineup the roster can field, each remaining regular-season week,
+with the player as he is now against the same roster with his status cleared) and
+what to do about it. The page tells *new* news from old by comparing with what this
+browser saw last time; the server keeps nothing per person.
+
+The regular season ends where the league says (Sleeper's ``playoff_week_start``
+less one; ESPN's regular-season length when the extension sends it), else after week
+14 (both platforms' default). In the playoffs only this week counts.
+
+What it can't see: depth-chart and role changes (Sleeper's projections carry no depth
+chart), so those show only as a fast-rising add count.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from enum import StrEnum
+
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.live import LiveKnowledge, LiveMove, LivePlayer, Trend
+from ontheclock.waivers.replay import SeatView, best_lineup
+
+DEFAULT_LAST_REGULAR_WEEK = 14
+"""Sleeper's default ``playoff_week_start`` is 15; ESPN's default regular season is 14
+weeks too."""
+ALERTS_SHOWN = 8
+"""Most alerts shown: the biggest by points at stake."""
+
+
+class AlertKind(StrEnum):
+    INJURY = "injury"
+    RISING = "rising"
+
+
+class AlertAction(StrEnum):
+    SIT = "sit"
+    """Ruled out (or out for a long time): bench him."""
+    REPLACE = "replace"
+    """Ruled out, and a free agent would raise the lineup: claim him."""
+    WATCH = "watch"
+    """Might play: check the inactives before kickoff."""
+    CLAIM = "claim"
+    """A free player rising fast who clears the helper's floor for a claim."""
+
+
+@dataclass(frozen=True)
+class LiveAlert:
+    kind: AlertKind
+    player: LivePlayer
+    in_lineup: bool
+    """Injury: he'd be in this week's best lineup if healthy (a starter lost); rising:
+    always ``False``."""
+    points_at_stake: float
+    """Points over ``weeks`` the news costs (injury) or adds (rising); at least 0."""
+    action: AlertAction
+    weeks: int = 1
+    """How many weeks the stake counts: this week through the league's last
+    regular-season week (this week alone in the playoffs), for both kinds, so the two
+    rank on one scale."""
+    replacement: LiveMove | None = None
+    adds: int | None = None
+    """Adds across Sleeper in the last day (rising only)."""
+
+
+def injury_alerts(
+    *,
+    view: SeatView,
+    players: Mapping[str, LivePlayer],
+    moves: Sequence[LiveMove],
+    helper: Helper,
+    last_week: int = DEFAULT_LAST_REGULAR_WEEK,
+) -> list[LiveAlert]:
+    """One alert for each rostered player whose status keeps him from a full week.
+    ``last_week``: the league's last regular-season week."""
+    season, wide, weeks = _season(view, helper, last_week)
+    base = season.roster_value(wide, view.roster)
+    out: list[LiveAlert] = []
+    for pid in sorted(view.roster):
+        player = players.get(pid)
+        if player is None or player.chance >= 1.0:
+            continue
+        cleared = _cleared(players, pid)
+        healthy_view = replace(wide, knowledge=LiveKnowledge(view.week, cleared))
+        stake = max(0.0, season.roster_value(healthy_view, view.roster) - base)
+        out.append(_injury(player, _would_start(view, cleared, pid), stake, moves, weeks))
+    return out
+
+
+def _season(view: SeatView, helper: Helper, last_week: int) -> tuple[Helper, SeatView, int]:
+    """The helper and view for the stake: every week left counting alike."""
+    weeks = stake_weeks(view.week, last_week)
+    season = replace(helper, horizon=weeks, discount=1.0)
+    return season, replace(view, remaining=tuple(range(view.week, view.week + weeks))), weeks
+
+
+def stake_weeks(week: int, last_week: int) -> int:
+    """Weeks from ``week`` through ``last_week``; 1 once past it (a playoff week)."""
+    return max(1, last_week + 1 - week)
+
+
+def _would_start(view: SeatView, cleared: Mapping[str, LivePlayer], pid: str) -> bool:
+    worth = {p: LiveKnowledge(view.week, cleared).expected(p, view.week) for p in view.roster}
+    return pid in best_lineup(view.seats, sorted(view.roster), view.positions, worth)
+
+
+def _cleared(players: Mapping[str, LivePlayer], pid: str) -> dict[str, LivePlayer]:
+    """The players with ``pid`` as if he were healthy: his projection undone for the
+    chance of playing (Sleeper's weekly number already weighs a doubt)."""
+    p = players[pid]
+    this_week = p.this_week / p.chance if p.chance > 0 else max(p.this_week, p.per_game)
+    return {**players, pid: replace(p, injury=None, this_week=this_week)}
+
+
+def _injury(
+    player: LivePlayer, in_lineup: bool, stake: float, moves: Sequence[LiveMove], weeks: int
+) -> LiveAlert:
+    if player.chance > 0.0:
+        return LiveAlert(AlertKind.INJURY, player, in_lineup, stake, AlertAction.WATCH, weeks)
+    # A move for the same position is the fix; the helper has already ranked them.
+    fix = next((m for m in moves if m.add.position == player.position), None)
+    if in_lineup and fix is not None:
+        return LiveAlert(AlertKind.INJURY, player, True, stake, AlertAction.REPLACE, weeks, fix)
+    return LiveAlert(AlertKind.INJURY, player, in_lineup, stake, AlertAction.SIT, weeks)
+
+
+def rising_alerts(
+    *,
+    view: SeatView,
+    trends: Sequence[Trend],
+    helper: Helper,
+    last_week: int = DEFAULT_LAST_REGULAR_WEEK,
+) -> list[LiveAlert]:
+    """A free player added fast across Sleeper whose move clears the helper's claim
+    floor. His stake is what adding him (with the best drop) brings over the same weeks
+    as an injury's, so the two rank on one scale."""
+    season, wide, weeks = _season(view, helper, last_week)
+    out = []
+    for t in trends:
+        if not t.worth_claim:
+            continue
+        gain, _ = season.add_value(wide, t.player.player_id)
+        out.append(
+            LiveAlert(
+                AlertKind.RISING,
+                t.player,
+                False,
+                max(0.0, gain),
+                AlertAction.CLAIM,
+                weeks,
+                adds=t.adds,
+            )
+        )
+    return out
+
+
+def ranked(alerts: Sequence[LiveAlert]) -> tuple[LiveAlert, ...]:
+    """The biggest ``ALERTS_SHOWN`` by points at stake (lineup players first on a tie)."""
+    order = sorted(alerts, key=lambda a: (-a.points_at_stake, not a.in_lineup, a.player.player_id))
+    return tuple(order[:ALERTS_SHOWN])

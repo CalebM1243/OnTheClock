@@ -136,6 +136,23 @@ describe("reduce", () => {
     expect(after.advice).toBeNull();
   });
 
+  it("forgets what the person said about the teams when the server's feed starts over", () => {
+    // The restarted server no longer knows it: the panel must show what the new
+    // feed's reports say, not the old word, which the predictions now ignore.
+    let state = demoState();
+    state = reduce(state, { kind: "saying", slot: 3 });
+    state = reduce(state, { kind: "said", teams: [{ slot: 3, presence: "autopick" }] });
+    expect(state.said).toEqual({ 3: "autopick" });
+    expect(state.saidAt).toBe(30);
+    const [next] = demoMessages(demo({ picksMade: 31 }));
+    const later = reduce(state, { kind: "message", message: next });
+    expect(later.said).toEqual({ 3: "autopick" }); // the same feed: kept
+    const [restarted] = demoMessages(demo({ picksMade: 31, version: 0 }));
+    const after = reduce(later, { kind: "message", message: restarted });
+    expect(after.said).toBeNull();
+    expect(after.saidAt).toBeNull();
+  });
+
   it("a refusal replaces what it refuses, and the next answer clears the refusal", () => {
     let state = demoState();
     state = reduce(state, {

@@ -1,10 +1,10 @@
 name: deploy
 
-# Deploys main's code to Railway once every check on that commit has passed and no draft
-# is under way on the live server (a restart mid-draft cuts everyone drafting off), then
-# checks /healthz and rolls back if the new server is not right (deploy/ci-deploy.sh). Code
-# only: the models stay on the server's volume, put there by the last deploy from the PC
-# (docs/DEPLOY.md, "Automatic deploys").
+# Deploys main's newest code whose checks have all passed (deploy/deploy_target.py) to
+# Railway once no draft is under way on the live server (a restart mid-draft cuts
+# everyone drafting off), then checks /healthz and rolls back if the new server is not
+# right (deploy/ci-deploy.sh). Code only: the models stay on the server's volume, put
+# there by the last deploy from the PC (docs/DEPLOY.md, "Automatic deploys").
 #
 # Off until the "production" environment has the RAILWAY_TOKEN secret (an environment
 # secret, limited to main: docs/DEPLOY.md): without it every run stops at the first
@@ -28,6 +28,8 @@ on:
 permissions:
   contents: read
   checks: read
+  # deploy/deploy_target.py reads the "backend" runs of main's commits.
+  actions: read
 
 # One deploy at a time, in order. A newer commit waiting replaces an older one waiting.
 concurrency:
@@ -74,61 +76,41 @@ jobs:
           # The whole history: the deploy compares the commit with the live one and main.
           fetch-depth: 0
 
-      - name: Wait for every check on the commit
-        id: checks
+      - name: Pick the commit (the newest on main whose checks all passed)
+        id: pick
         if: steps.setup.outputs.on == 'true'
         timeout-minutes: 35
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        # Main may have moved on while this commit's checks ran (merges every few
+        # minutes, 12-16): the run then deploys the newest commit on main whose checks
+        # all passed, at or after this one, instead of leaving it to a later run that
+        # would do the same and leave production behind. Waits (30 minutes at most) while
+        # this commit's checks run; fails if one failed. deploy/deploy_target.py.
+        # The picker is main's own copy, like this workflow file: a run for a commit
+        # merged before the picker existed has none in its checkout.
         run: |
           set -euo pipefail
           git fetch -q origin main
-          head="$(git rev-parse origin/main)"
-          if [ "$head" != "$SHA" ]; then
-            # A newer commit is on main. If it changes what goes into the image, its own
-            # run deploys it; otherwise this commit's code is what main serves.
-            if ! git diff --quiet "$SHA" "$head" -- backend clients deploy .railway .dockerignore; then
-              echo "::notice::main has moved on to ${head:0:12} with image changes; its own run deploys it."
-              echo "go=false" >>"$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          deadline=$((SECONDS + 30 * 60))
-          while :; do
-            # Every check run on the commit except this job's own.
-            runs="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
-              --jq '.check_runs[] | select(.name | startswith("deploy:") | not) | "\(.status)\t\(.conclusion)\t\(.name)"')"
-            pending="$(awk -F'\t' '$1 != "completed"' <<<"$runs")"
-            bad="$(awk -F'\t' '$1 == "completed" && $2 != "success" && $2 != "skipped" && $2 != "neutral"' <<<"$runs")"
-            if [ -n "$bad" ]; then
-              echo "::error::Not deploying: a check did not pass on ${SHA:0:12}:"
-              echo "$bad"
-              exit 1
-            fi
-            if [ -z "$pending" ]; then
-              echo "every check passed on ${SHA:0:12}:"
-              echo "$runs"
-              echo "go=true" >>"$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::Checks still running after 30 minutes:"
-              echo "$pending"
-              exit 1
-            fi
-            sleep 20
-          done
+          picker="$(mktemp -d)"
+          git -c core.autocrlf=false archive origin/main deploy | tar -xf - -C "$picker"
+          python3 "$picker/deploy/deploy_target.py" "$SHA"
+
+      - name: Check out the commit picked
+        if: steps.pick.outputs.target != ''
+        env:
+          TARGET: ${{ steps.pick.outputs.target }}
+        run: git checkout -q "$TARGET"
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        if: steps.checks.outputs.go == 'true'
+        if: steps.pick.outputs.target != ''
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: .railway/package-lock.json
 
       - name: Install the Railway CLI and the settings SDK
-        if: steps.checks.outputs.go == 'true'
+        if: steps.pick.outputs.target != ''
         timeout-minutes: 5
         run: |
           # Pinned: the version deploy/ci-deploy.sh was written and checked against.
@@ -138,14 +120,14 @@ jobs:
 
       - name: Wait for no draft under way, deploy, check /healthz, roll back if needed
         id: deploy
-        if: steps.checks.outputs.go == 'true'
+        if: steps.pick.outputs.target != ''
         timeout-minutes: 280
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           # /healthz's details (commit, models, drafts under way) once the server has a
           # status token (issue #225); without it then, nothing is deployed.
           OTC_STATUS_TOKEN: ${{ secrets.OTC_STATUS_TOKEN }}
-          OTC_COMMIT: ${{ env.SHA }}
+          OTC_COMMIT: ${{ steps.pick.outputs.target }}
           OTC_FORCE: ${{ inputs.force && '1' || '0' }}
         run: deploy/ci-deploy.sh
 

@@ -1,0 +1,140 @@
+/** A practice auction's own part of the board: the money, who is up, the bid. */
+import type { JSX } from "preact";
+import { useState } from "preact/hooks";
+
+import type { AuctionOut } from "../core/api.gen";
+import { dollars, placeBid, type Client, type PracticeState } from "./load";
+
+function Money({ auction }: { readonly auction: AuctionOut }): JSX.Element {
+  return (
+    <p class="otp-money">
+      <strong>${auction.budgetLeft}</strong> of ${auction.budget} left · {auction.spotsLeft}{" "}
+      {auction.spotsLeft === 1 ? "spot" : "spots"} to fill · most you can bid{" "}
+      <strong>${auction.maxBid}</strong>
+    </p>
+  );
+}
+
+function LastSale({ auction }: { readonly auction: AuctionOut }): JSX.Element | null {
+  const sale = auction.lastSale;
+  if (sale === null) return null;
+  const yours =
+    sale.yourBid === null ? "" : sale.yourBid === 0 ? " You passed." : ` You bid $${sale.yourBid}.`;
+  return (
+    <p class="otp-note" aria-live="polite">
+      Last sale: {sale.name} to {sale.team} for ${sale.price}.{yours}
+    </p>
+  );
+}
+
+/** The most-to-pay field, shared by putting a player up and bidding. */
+export function MostField(props: {
+  readonly value: string;
+  readonly most: number;
+  readonly onInput: (value: string) => void;
+}): JSX.Element {
+  return (
+    <label class="otp-most">
+      The most you'll pay
+      <input
+        value={props.value}
+        inputMode="numeric"
+        placeholder={`$1 to $${props.most}`}
+        autocomplete="off"
+        onInput={(e) => props.onInput(e.currentTarget.value)}
+      />
+    </label>
+  );
+}
+
+function BidBox(props: {
+  readonly api: Client;
+  readonly draft: PracticeState;
+  readonly auction: AuctionOut;
+  readonly onChange: (draft: PracticeState) => void;
+}): JSX.Element | null {
+  const { auction } = props;
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const block = auction.block;
+  if (block === null) return null;
+  const send = async (most: number | null): Promise<void> => {
+    if (most === null) {
+      setProblem(`Type a whole number of dollars, at most $${auction.maxBid}, or pass.`);
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const answer = await placeBid(props.api, props.draft.draftId, most);
+    setBusy(false);
+    setText("");
+    if (answer.ok) props.onChange(answer.value);
+    else setProblem(answer.message);
+  };
+  return (
+    <form
+      class="otp-block"
+      aria-label="Up for bids"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void send(dollars(text, auction.maxBid));
+      }}
+    >
+      <p>
+        <strong>Up for bids:</strong>{" "}
+        <span class="otp-pos" data-pos={block.position ?? ""}>
+          {block.position ?? "?"}
+        </span>{" "}
+        {block.name}
+        {block.nflTeam === null ? "" : ` (${block.nflTeam})`}, put up by{" "}
+        {block.nominator ?? "a team"}. The panel's auction card says what he is worth to you.
+      </p>
+      <MostField value={text} most={auction.maxBid} onInput={setText} />
+      <div class="otp-actions">
+        <button type="submit" disabled={busy}>
+          Bid
+        </button>
+        <button type="button" class="otp-secondary" disabled={busy} onClick={() => void send(0)}>
+          Pass
+        </button>
+      </div>
+      {problem === null ? null : (
+        <div class="otd-problem" role="alert">
+          {problem}
+        </div>
+      )}
+    </form>
+  );
+}
+
+export function AuctionBox(props: {
+  readonly api: Client;
+  readonly draft: PracticeState;
+  readonly auction: AuctionOut;
+  readonly onChange: (draft: PracticeState) => void;
+}): JSX.Element {
+  const { auction } = props;
+  return (
+    <section class="otp-auction" aria-label="Auction">
+      <Money auction={auction} />
+      <LastSale auction={auction} />
+      {auction.phase === "bid" ? (
+        <BidBox
+          key={auction.block?.playerId ?? ""}
+          api={props.api}
+          draft={props.draft}
+          auction={auction}
+          onChange={props.onChange}
+        />
+      ) : null}
+      {auction.phase === "nominate" ? (
+        <p class="otp-status otp-yours" role="status">
+          <strong>Your turn to put a player up.</strong> Say the most you'll pay, then choose him
+          below. You open the bidding at $1.
+        </p>
+      ) : null}
+    </section>
+  );
+}
