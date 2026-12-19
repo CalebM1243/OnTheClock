@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { niceTicks, tickText } from "../src/league/chartkit";
-import { barFraction } from "../src/league/DivergingBars";
+import { signed } from "../src/league/Charts";
+import { barFraction, labelReserve } from "../src/league/DivergingBars";
 
 describe("niceTicks", () => {
   it("picks round steps and includes zero", () => {
@@ -30,5 +31,22 @@ describe("barFraction", () => {
   });
   it("never exceeds the full length", () => {
     expect(barFraction(150, 100)).toBe(1);
+  });
+});
+
+describe("signed", () => {
+  it("never writes a signed zero", () => {
+    expect(signed(-0.04)).toBe("0.0");
+    expect(signed(0.04)).toBe("0.0");
+    expect(signed(-0.06)).toBe("\u22120.1");
+    expect(signed(1234.5)).toBe("+1234.5");
+  });
+});
+
+describe("labelReserve", () => {
+  it("grows with the longest label", () => {
+    expect(labelReserve(["+1.0", "-1234.5"])).toBeGreaterThan(labelReserve(["+1.0"]));
+    expect(labelReserve(["+1234.5"])).toBeCloseTo(7 * 0.62 + 0.8);
+    expect(labelReserve([])).toBeCloseTo(3 * 0.62 + 0.8);
   });
 });

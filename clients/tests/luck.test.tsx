@@ -60,6 +60,27 @@ const props = (fetch: LeagueFetch) => ({
   as: "luck" as const,
 });
 
+describe("luck bars", () => {
+  it("shows names whole, emoji too, and keeps every value beside its bar", () => {
+    const names: Record<number, string> = {
+      1: "W".repeat(30),
+      2: "Kicker Club \u{1F62D}\u{1F62D}\u{1F62D}",
+    };
+    const teams = [
+      { ...LUCK.teams[0]!, team: 1, luck: 3.2 },
+      { ...LUCK.teams[0]!, team: 2, luck: -12.3 },
+    ];
+    const { container } = render(<LuckBars teams={teams} label={(t) => names[t]!} />);
+    expect(container.textContent).toContain(names[1]);
+    expect(container.textContent).toContain(names[2]);
+    expect(container.textContent).not.toContain("\u2026");
+    expect([...container.querySelectorAll(".otc-val")].map((v) => v.textContent)).toEqual([
+      "+3.2",
+      "-12.3",
+    ]);
+  });
+});
+
 describe("schedule luck", () => {
   it("formats numbers and sentences", () => {
     expect(signed(1.26)).toBe("+1.3");

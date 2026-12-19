@@ -15,7 +15,7 @@ function label(names: Readonly<Partial<Record<string, string>>> | undefined, tea
   return names?.[String(team)] ?? `Team ${team}`;
 }
 
-function signed(value: number): string {
+export function signed(value: number): string {
   const text = Math.abs(value).toFixed(1);
   if (Number(text) === 0) return text;
   return `${value > 0 ? "+" : "\u2212"}${text}`;

@@ -19,6 +19,12 @@ export function barFraction(value: number, biggest: number): number {
   return Math.min(1, Math.abs(value) / Math.max(biggest, 1e-9));
 }
 
+/** Room in ems the value labels need at a bar's end: the longest text, at most 0.62 em a
+ * character, plus a gap. */
+export function labelReserve(texts: readonly string[]): number {
+  return Math.max(3, ...texts.map((t) => t.length)) * 0.62 + 0.8;
+}
+
 export function DivergingBars(props: {
   readonly rows: readonly BarRow[];
   readonly summary: string;
@@ -26,13 +32,13 @@ export function DivergingBars(props: {
   readonly tone?: "luck" | "gain";
 }): JSX.Element {
   const { rows } = props;
-  const reserve = Math.max(3, ...rows.map((r) => r.text.length));
+  const reserve = labelReserve(rows.map((r) => r.text));
   const biggest = Math.max(1e-9, ...rows.map((r) => Math.abs(r.value)));
   return (
     <ul
       class={`otc-bars${props.tone === "luck" ? " otc-luck" : ""}`}
       aria-label={props.summary}
-      style={{ "--otc-reserve": `${(reserve * 0.62 + 0.8).toFixed(1)}em` }}
+      style={{ "--otc-reserve": `${reserve.toFixed(1)}em` }}
     >
       {rows.map((row) => {
         const up = row.value >= 0;
