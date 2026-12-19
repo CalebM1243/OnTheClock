@@ -123,6 +123,10 @@ How it is kept safe:
   timer, the check runs only when GitHub's cron gets to it, as before.
 - **One chain.** Only the newest unfinished run starts the next one, so cron runs,
   manual runs and deploys never add up to several chains.
+- **Survives a hung checkout.** On 12-18 the job's checkout hung, the job was
+  cancelled and checks stopped for three hours until cron's next start. The job now
+  times each checkout out at two minutes, tries once more, and starts the next run
+  before anything optional.
 - **Restarts by itself.** Every finished deploy on main runs the check too (the server
   just changed, so it is worth a look), which restarts a chain that stopped.
 - **Doesn't hold back deploys.** The deploy waits for every check on the commit except
