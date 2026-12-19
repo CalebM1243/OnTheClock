@@ -155,6 +155,7 @@ class WaiverService:
             budget_left=_budget_left(settings, obj(team.get("settings"))),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
+            last_week=last_regular_week(settings),
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
@@ -260,6 +261,15 @@ def _team_of(rosters: Sequence[Any], user_id: str) -> Mapping[str, Any]:
         if user_id in [str(o) for o in owners if o is not None]:
             return roster
     raise NotFoundError("that user has no team in this league")
+
+
+def last_regular_week(settings: Mapping[str, float]) -> int | None:
+    """The league's last regular-season week: ``playoff_week_start`` less one (as the
+    backtest's replay reads it); ``None`` when missing or not a week."""
+    start = settings.get("playoff_week_start")
+    if start is None or start != int(start) or not 2 <= start <= MAX_WEEK + 1:
+        return None
+    return int(start) - 1
 
 
 def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:

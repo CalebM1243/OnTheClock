@@ -7081,6 +7081,13 @@
    "WaiverAdvice": {
     "additionalProperties": false,
     "properties": {
+     "alerts": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverAlert"
+      },
+      "title": "Alerts",
+      "type": "array"
+     },
      "budgetLeft": {
       "anyOf": [
        {
@@ -7179,9 +7186,80 @@
      "budgetLeft",
      "projectionsAt",
      "trending",
-     "trendingAt"
+     "trendingAt",
+     "alerts"
     ],
     "title": "WaiverAdvice",
+    "type": "object"
+   },
+   "WaiverAlert": {
+    "additionalProperties": false,
+    "description": "News that changes a player's value (docs/WAIVERS.md).",
+    "properties": {
+     "action": {
+      "enum": [
+       "sit",
+       "replace",
+       "watch",
+       "claim"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "adds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Adds"
+     },
+     "inLineup": {
+      "title": "Inlineup",
+      "type": "boolean"
+     },
+     "kind": {
+      "enum": [
+       "injury",
+       "rising"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "pointsAtStake": {
+      "title": "Pointsatstake",
+      "type": "number"
+     },
+     "replacement": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverMove"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "weeks": {
+      "title": "Weeks",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "kind",
+     "player",
+     "inLineup",
+     "pointsAtStake",
+     "weeks",
+     "action"
+    ],
+    "title": "WaiverAlert",
     "type": "object"
    },
    "WaiverMove": {

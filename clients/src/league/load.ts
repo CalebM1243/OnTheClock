@@ -161,9 +161,10 @@ export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status !== 200) return failure(answer.status, token, notFound);
   const body = await answer.json();
-  return looksLikeAdvice(body)
-    ? { kind: "ok", advice: body }
-    : { kind: "problem", message: UNEXPECTED };
+  if (!looksLikeAdvice(body)) return { kind: "problem", message: UNEXPECTED };
+  // A server from before news alerts (mid-deploy) sends none: show none.
+  const alerts = (body as { alerts?: unknown }).alerts;
+  return { kind: "ok", advice: Array.isArray(alerts) ? body : { ...body, alerts: [] } };
 }
 
 export function failure(status: number, token: string, notFound: string): Failure {

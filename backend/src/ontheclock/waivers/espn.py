@@ -91,8 +91,8 @@ class EspnWaiverSnapshot(ExtensionModel):
     """The league's FAAB budget, ``None`` when it doesn't use one."""
     faab_spent: Annotated[int, Field(ge=0, le=100_000)] = 0
     regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
-    """Matchup periods in the regular season (the trade analyzer's odds); ``None``: the
-    common 14."""
+    """Matchup periods in the regular season (the trade analyzer's odds, the news
+    alerts' weeks); ``None``: the common 14."""
     playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
@@ -164,4 +164,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         players=players,
         budget_left=budget,
         projections_at=read_at,
+        last_week=snapshot.regular_weeks,
     )
