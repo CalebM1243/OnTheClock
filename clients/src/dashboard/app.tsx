@@ -221,6 +221,7 @@ function Setup(props: {
       <p class="otd-privacy">
         <a href="/app/practice/">Practice a draft against your leaguemates</a>
         <a href="/app/league/">Waivers, trades and pickups</a>
+        <a href="/app/dynasty/">Dynasty trade values</a>
         <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
         <a href="/app/guide/">How to use OnTheClock</a>
         <a href="/app/privacy/">What OnTheClock keeps about you</a>

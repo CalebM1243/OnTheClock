@@ -1,13 +1,21 @@
 /**
  * The menu every dashboard page shares, so each page reaches every other one: the
- * draft panel, practice drafts, the keeper calculator, the league page, the stats
+ * draft panel, practice drafts, the keeper calculator, the league page, the dynasty trade values, the stats
  * page, the strategies page, the backup cheat sheet and the user guide. Absolute
  * paths: the pages are all served under `/app/` on the server's own origin.
  */
 import type { JSX } from "preact";
 
 export type SitePage =
-  "panel" | "practice" | "keepers" | "league" | "stats" | "strategies" | "cheatsheet" | "guide";
+  | "panel"
+  | "practice"
+  | "keepers"
+  | "league"
+  | "dynasty"
+  | "stats"
+  | "strategies"
+  | "cheatsheet"
+  | "guide";
 
 export const SITE_PAGES: readonly {
   readonly page: SitePage;
@@ -18,6 +26,7 @@ export const SITE_PAGES: readonly {
   { page: "practice", href: "/app/practice/", label: "Practice" },
   { page: "keepers", href: "/app/keepers/", label: "Keepers" },
   { page: "league", href: "/app/league/", label: "League" },
+  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "stats", href: "/app/stats/", label: "Stats" },
   { page: "strategies", href: "/app/strategies/", label: "Strategies" },
   { page: "cheatsheet", href: "/app/cheatsheet/", label: "Cheat sheet" },
