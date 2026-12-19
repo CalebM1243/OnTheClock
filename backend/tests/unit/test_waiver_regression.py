@@ -163,8 +163,10 @@ def test_the_measured_numbers_are_the_shipped_commands() -> None:
 # ----------------------------------------------------------------- the measurement
 
 
-def _p(pid: str, so_far: float, form: float, rest: float, pos: Position = Position.RB) -> Priced:
-    return Priced(pid, pos, 8, so_far, form, rest)
+def _p(
+    pid: str, so_far: float, form: float, rest: float, pos: Position = Position.RB, cut: int = 8
+) -> Priced:
+    return Priced(pid, pos, cut, so_far, form, rest)
 
 
 def test_a_sells_edge_is_the_same_priced_players_rest_minus_his() -> None:
@@ -490,3 +492,155 @@ def test_regression_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
                 ["--last-week", "1"]):  # fmt: skip
         with pytest.raises(SystemExit):
             cli.main([*base, *bad])
+
+
+# ------------------------------------------------- pins from the PR 389 mutation review
+
+
+def _season(
+    per_game: dict[str, float], games: dict[str, list[float]], pos: str = "RB"
+) -> SeasonStats:
+    """Stats where each player scores exactly ``games[pid]`` in weeks 1.. and has a
+    season projection of ``per_game[pid]`` points a game (standard scoring)."""
+    prior = _rows([(p, pos, v * 17) for p, v in per_game.items()], None)
+    weeks = [
+        _rows([(p, pos, pts[n]) for p, pts in games.items() if n < len(pts)], n + 1)
+        for n in range(max(len(g) for g in games.values()))
+    ]
+    return SeasonStats.build(weeks, prior, SCORING)
+
+
+def test_pricing_ignores_the_week_after_the_cut_for_so_far_and_counts_it_once_in_the_rest() -> None:
+    # Weeks 1-4 steady at 10; week 5 (cut + 1) is huge; weeks 6-7 are 10.
+    games = {"p": [10.0] * 4 + [100.0] + [10.0] * 2}
+    stats = _season({"p": 10.0}, games)
+    (priced,) = priced_players(stats, [4], 7)
+    assert priced.so_far == pytest.approx(10.0)  # week 5 not seen
+    assert priced.rest == pytest.approx((100.0 + 10.0 + 10.0) / 3)  # week 5 counted once
+    assert priced.form == pytest.approx(
+        Knowledge(stats, News.RESULTS, estimate=Estimate.FORM).per_game("p", 5)
+    )
+
+
+def test_a_cut_at_the_last_week_has_no_rest_games_and_is_refused() -> None:
+    stats = _season({"p": 10.0}, {"p": [10.0] * 6})
+    with pytest.raises(ValueError, match="cut"):
+        priced_players(stats, [6], 6)
+    (ok,) = priced_players(_season({"p": 10.0}, {"p": [10.0] * 7}), [4], 7)
+    assert ok.player_id == "p"
+
+
+def test_three_games_after_the_cut_are_enough_and_two_are_not() -> None:
+    enough = _season({"p": 10.0}, {"p": [10.0] * 7})  # weeks 5-7 = 3 games
+    assert len(priced_players(enough, [4], 7)) == 1
+    too_few = _season({"p": 10.0}, {"p": [10.0] * 7})
+    assert priced_players(too_few, [4], 6) == []  # weeks 5-6 = 2 games
+
+
+def test_four_games_before_the_cut_are_enough_and_three_are_not() -> None:
+    stats = _season({"p": 10.0}, {"p": [10.0] * 8})
+    assert len(priced_players(stats, [4], 8)) == 1
+    assert priced_players(stats, [3], 8) == []
+
+
+def _flagged(so_far: float, form: float) -> Priced:
+    return _p("x", so_far, form, so_far)
+
+
+@pytest.mark.parametrize(
+    ("form", "kind"),
+    [(10.0 - FLAG_GAP, FlagKind.SELL), (10.0 + FLAG_GAP, FlagKind.BUY)],
+)
+def test_a_gap_of_exactly_two_flags_and_just_inside_does_not(form: float, kind: FlagKind) -> None:
+    calm = _p("calm", 10.0, 10.0, 10.0)
+    assert kind in flag_edges([_flagged(10.0, form), calm], rounds=10)
+    inside = 10.0 - 1.99 if kind is FlagKind.SELL else 10.0 + 1.99
+    assert kind not in flag_edges([_flagged(10.0, inside), calm], rounds=10)
+
+
+def test_the_live_flag_is_made_at_exactly_two_and_not_just_inside(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    k = _knowledge()
+    sell_gap = 15.0 - k.per_game("hot", 5)
+    buy_gap = k.per_game("cold", 5) - 8.0
+    monkeypatch.setattr("ontheclock.waivers.regression.FLAG_GAP", sell_gap)
+    assert flag(k, "hot", 1, 5, FlagKind.SELL) is not None
+    monkeypatch.setattr("ontheclock.waivers.regression.FLAG_GAP", sell_gap + 1e-6)
+    assert flag(k, "hot", 1, 5, FlagKind.SELL) is None
+    monkeypatch.setattr("ontheclock.waivers.regression.FLAG_GAP", buy_gap)
+    assert flag(k, "cold", 2, 5, FlagKind.BUY) is not None
+    monkeypatch.setattr("ontheclock.waivers.regression.FLAG_GAP", buy_gap + 1e-6)
+    assert flag(k, "cold", 2, 5, FlagKind.BUY) is None
+
+
+def test_a_match_must_be_within_reach_and_calm_inclusive_of_the_limits() -> None:
+    sell = _p("s", 15.0, 12.0, 11.0)
+    # Exactly MATCH_WITHIN away is still a match; just beyond is not.
+    assert FlagKind.SELL in flag_edges(
+        [sell, _p("m", 15.0 + MATCH_WITHIN, 15.0 + MATCH_WITHIN, 14.0)], rounds=10
+    )
+    assert (
+        flag_edges(
+            [sell, _p("m", 15.0 + MATCH_WITHIN + 0.01, 15.0 + MATCH_WITHIN + 0.01, 14.0)], rounds=10
+        )
+        == {}
+    )
+    # Calm means the estimate is within half a flag gap of his points so far.
+    just_calm = _p("m", 15.0, 15.0 - (FLAG_GAP / 2 - 0.01), 14.0)
+    just_restless = _p("m", 15.0, 15.0 - FLAG_GAP / 2, 14.0)
+    assert FlagKind.SELL in flag_edges([sell, just_calm], rounds=10)
+    assert flag_edges([sell, just_restless], rounds=10) == {}
+
+
+def test_hit_rates_count_the_flagged_way_for_each_kind() -> None:
+    calm = _p("calm", 10.0, 10.0, 10.0)
+    rows = [
+        _p("sold_fell", 15.0, 12.0, 11.0),  # sell, fell: a hit
+        _p("sold_rose", 15.0, 12.0, 16.0),  # sell, rose: a miss
+        _p("bought_rose", 8.0, 11.0, 9.0),  # buy, rose: a hit
+        _p("bought_fell", 8.0, 11.0, 7.0),  # buy, fell: a miss
+    ]
+    edges = flag_edges(
+        [*rows, _p("c1", 15.0, 15.0, 14.0), _p("c2", 8.0, 8.0, 8.0), calm], rounds=10
+    )
+    assert edges[FlagKind.SELL].hit == 0.5
+    assert edges[FlagKind.BUY].hit == 0.5
+    only_hits = flag_edges(
+        [rows[0], rows[2], _p("c1", 15.0, 15.0, 14.0), _p("c2", 8.0, 8.0, 8.0)], rounds=10
+    )
+    assert only_hits[FlagKind.SELL].hit == 1.0
+    assert only_hits[FlagKind.BUY].hit == 1.0
+
+
+def test_the_errors_and_the_bootstrap_interval_on_a_hand_computed_case() -> None:
+    # Two priced players: errors vs rest are (so_far 1, form 3) and (so_far 2, form 0).
+    priced = [_p("a", 9.0, 7.0, 10.0), _p("b", 9.0, 9.0, 7.0)]
+    n = len(priced)
+    rmse_so_far = (sum((p.rest - p.so_far) ** 2 for p in priced) / n) ** 0.5
+    assert rmse_so_far == pytest.approx(((1**2 + 2**2) / 2) ** 0.5)
+    # Four sells with edges 1, 2, 3, 4 (one player each): mean 2.5, and the interval is
+    # inside [1, 4] and brackets the mean.
+    rows = []
+    for i, edge in enumerate((1.0, 2.0, 3.0, 4.0)):
+        rows += [
+            _p(f"s{i}", 15.0, 12.0, 11.0, cut=i),
+            _p(f"m{i}", 15.0, 15.0, 11.0 + edge, cut=i),
+        ]
+    sell = flag_edges(rows, rounds=500)[FlagKind.SELL]
+    assert (sell.flags, sell.players) == (4, 4)
+    assert sell.mean == pytest.approx(2.5)
+    assert 1.0 <= sell.low < 2.5 < sell.high <= 4.0
+
+
+def test_the_interval_is_the_2_5_and_97_5_percentiles_of_the_bootstrap() -> None:
+    # Edges 0..99 (one player each): the 2.5% and 97.5% points of the means are narrow
+    # around 49.5, and low < high.
+    rows = []
+    for i in range(100):
+        rows += [_p(f"s{i}", 15.0, 12.0, 11.0, cut=i), _p(f"m{i}", 15.0, 15.0, 11.0 + i, cut=i)]
+    sell = flag_edges(rows, rounds=1000)[FlagKind.SELL]
+    assert sell.mean == pytest.approx(49.5)
+    assert 40.0 < sell.low < 49.5 < sell.high < 59.0
+    # Same seed, same answer.
+    assert flag_edges(rows, rounds=1000)[FlagKind.SELL] == sell
