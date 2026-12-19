@@ -5,15 +5,7 @@ import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import {
-  LuckBars,
-  LuckPanel,
-  LuckLines,
-  luckSentence,
-  record,
-  shortName,
-  signed,
-} from "../src/league/Luck";
+import { LuckBars, LuckPanel, LuckLines, luckSentence, record, signed } from "../src/league/Luck";
 import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
@@ -75,8 +67,6 @@ describe("schedule luck", () => {
     expect(signed(0)).toBe("0.0");
     expect(signed(-1.2)).toBe("-1.2");
     expect(record(5, 4, 0)).toBe("5-4");
-    expect(shortName("Little Lambs")).toBe("Little Lambs");
-    expect(shortName("The Extremely Long Team Name")).toBe("The Extremely L…");
     expect(record(5, 4, 1)).toBe("5-4-1");
     expect(luckSentence(LUCK.teams[0]!)).toContain("more than its scores earned");
     expect(luckSentence(LUCK.teams[2]!)).toContain("fewer than its scores earned");
@@ -88,7 +78,7 @@ describe("schedule luck", () => {
     await screen.findByText("Who the schedule helped and hurt");
     expect(screen.getByText("Luckiest").parentElement?.textContent).toContain("Little Lambs");
     expect(screen.getByText("Unluckiest").parentElement?.textContent).toContain("Team 4");
-    const bars = screen.getByRole("img", { name: /Luck in wins by team/ });
+    const bars = screen.getByRole("list", { name: /Luck in wins by team/ });
     expect(bars.getAttribute("aria-label")).toContain("Little Lambs +1.6");
     expect(bars.getAttribute("aria-label")).toContain("Team 4 -1.4");
     expect(screen.getByRole("img", { name: /Cumulative luck by week/ })).toBeTruthy();
@@ -121,7 +111,8 @@ describe("schedule luck", () => {
         <LuckLines luck={one} />
       </>,
     );
-    expect(container.querySelectorAll("svg")).toHaveLength(2);
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+    expect(container.querySelectorAll(".otc-row")).toHaveLength(1);
     expect(container.textContent).not.toContain("NaN");
     for (const element of container.querySelectorAll("[d], [x], [y], [width]")) {
       for (const attribute of Array.from(element.attributes)) {

@@ -128,8 +128,9 @@ function screens() {
                     await page.getByRole("button", { name: label, exact: true }).click();
                     if (id === "trade") {
                         // One player from each side, then the analysis.
+                        await page.locator(".otl-trade-players input").first().waitFor();
                         for (const team of await page.locator(".otl-trade-team").all())
-                            await team.locator(".otl-trade-players label").first().click();
+                            await team.locator(".otl-trade-players input").first().check();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {

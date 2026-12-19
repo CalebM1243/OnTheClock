@@ -1,44 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { spacedTicks, spreadLabels } from "../src/league/Charts";
+import { niceTicks, tickText } from "../src/league/chartkit";
+import { barFraction } from "../src/league/DivergingBars";
 
-describe("spreadLabels", () => {
-  it("leaves labels that are far enough apart where they are", () => {
-    expect(spreadLabels([20, 60, 100], 14, 0, 200)).toEqual([20, 60, 100]);
+describe("niceTicks", () => {
+  it("picks round steps and includes zero", () => {
+    expect(niceTicks(-490, 5452, 4)).toEqual([0, 2000, 4000]);
+    expect(niceTicks(-9.5, 9.5, 4)).toEqual([-5, 0, 5]);
+    expect(niceTicks(0, 1, 4)).toEqual([0, 0.5, 1]);
   });
 
-  it("pushes labels that end together apart, keeping their order", () => {
-    const placed = spreadLabels([50, 51, 49], 14, 0, 200);
-    expect([...placed].sort((a, b) => a - b)).toEqual([49, 63, 77]);
-    expect(placed[2]).toBeLessThan(placed[0] ?? 0);
-    expect(placed[0]).toBeLessThan(placed[1] ?? 0);
-  });
-
-  it("keeps every label inside the chart, even when they bunch at an edge", () => {
-    const placed = spreadLabels([199, 200, 200, 198], 14, 10, 200);
-    for (const y of placed) {
-      expect(y).toBeGreaterThanOrEqual(10);
-      expect(y).toBeLessThanOrEqual(200);
-    }
-    const sorted = [...placed].sort((a, b) => a - b);
-    for (let i = 1; i < sorted.length; i += 1)
-      expect((sorted[i] ?? 0) - (sorted[i - 1] ?? 0)).toBeGreaterThanOrEqual(14);
-  });
-
-  it("handles no labels", () => {
-    expect(spreadLabels([], 14, 0, 100)).toEqual([]);
+  it("copes with a flat range", () => {
+    expect(niceTicks(3, 3)).toEqual([3]);
   });
 });
 
-describe("spacedTicks", () => {
-  const y = (value: number) => 200 - value / 10;
-
-  it("drops a tick whose label would sit on zero's", () => {
-    expect(spacedTicks([-30, 0, 1200], y, 14)).toEqual([0, 1200]);
+describe("tickText", () => {
+  it("writes whole numbers with thousands separators", () => {
+    expect(tickText(5452)).toBe("5,452");
+    expect(tickText(-2000)).toBe("-2,000");
   });
+});
 
-  it("keeps all three when there is room, and each value once", () => {
-    expect(spacedTicks([-500, 0, 1200], y, 14).sort((a, b) => a - b)).toEqual([-500, 0, 1200]);
-    expect(spacedTicks([0, 0, 1], (v) => v * 100, 14)).toEqual([0, 1]);
+describe("barFraction", () => {
+  it("scales to the biggest value, either side of zero", () => {
+    expect(barFraction(50, 100)).toBe(0.5);
+    expect(barFraction(-100, 100)).toBe(1);
+    expect(barFraction(0, 100)).toBe(0);
+  });
+  it("never exceeds the full length", () => {
+    expect(barFraction(150, 100)).toBe(1);
   });
 });
