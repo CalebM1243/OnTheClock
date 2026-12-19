@@ -730,7 +730,8 @@ def test_options_carry_their_range_in_sleeper_rooms_only() -> None:
     ranged = [o for o in advice.options if o.price_low is not None]
     assert ranged
     for option in ranged:
-        assert option.price_low is not None and option.price_high is not None
+        assert option.price_low is not None
+        assert option.price_high is not None
         assert 1 <= option.price_low <= option.price <= option.price_high <= advice.others_max_bid
     assert all(o.price_low is None for o in advice.options if o.price * 2 < 3)
     espn = sold(auction(platform=Platform.ESPN), ("q1", "m1", 20))
