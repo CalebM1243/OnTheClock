@@ -109,7 +109,7 @@ def every_route(app: FastAPI) -> list[tuple[str, BaseRoute]]:
 
 # Values for path parameters; each parameter gets the first that fits its pattern, so
 # a refusal is the key check, not the path's validation.
-SAMPLES = ("1", "0" * 16, "espn-" + "0" * 32, "practice-" + "0" * 32, "someone")
+SAMPLES = ("1", "0" * 16, "espn-" + "0" * 32, "practice-" + "0" * 32, "someone", "sleeper:4046")
 
 
 def concrete(path: str, route: BaseRoute) -> str:

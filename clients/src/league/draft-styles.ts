@@ -1,6 +1,8 @@
+import { BARS_CSS } from "./DivergingBars";
 /** Draft-vs-reality charts: amber for beating the slot, blue for falling short (also
  * told apart by fill, not by color alone). */
-export const DRAFT_CSS = `
+export const DRAFT_CSS = `${BARS_CSS}
+
 .otv-chart { width: 100%; height: auto; display: block; margin: 0 0 12px; }
 .otv-axis { stroke: #5a6676; stroke-width: 1; }
 .otv-grid { stroke: #2a323d; stroke-width: 1; }

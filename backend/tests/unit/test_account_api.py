@@ -84,9 +84,11 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
     holders = app.state.account_data
     assert isinstance(holders, AccountDataHolders)
     assert holders.names == (
+        "board-notes",
         "espn-live-drafts",
         "espn-playoff-odds",
         "espn-power-rankings",
+        "espn-rivalries",
         "espn-trades",
         "espn-transactions",
         "espn-waivers",
@@ -111,12 +113,14 @@ def test_an_account_sees_what_is_kept_about_it(
     assert body["email"] is None
     assert body["sessions"] == []
     assert body["kept"] == [
+        {"what": "Your notes and tags on players (prep board)", "count": 0},
         {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
         {"what": "ESPN league playoff odds by week (server memory only)", "count": 0},
         {
             "what": "ESPN league weekly team points for the power rankings (server memory only)",
             "count": 0,
         },
+        {"what": "ESPN league head-to-head records (server memory only)", "count": 0},
         {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league trades and pickups graded (server memory only)",

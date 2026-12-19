@@ -17,7 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { LeagueReader, type SnapshotMessage } from "../src/extension/espn-league";
+import { LeagueReader, RIVALRIES_SENT, type SnapshotMessage } from "../src/extension/espn-league";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, "..", "..", "backend", "tests", "fixtures", "espn", "league");
@@ -74,7 +74,9 @@ async function readLeague(): Promise<{
       return Promise.resolve(
         message.route === "transactions"
           ? "history: sent this league to OnTheClock"
-          : "waivers: sent this league to OnTheClock",
+          : message.route === "rivalries"
+            ? RIVALRIES_SENT
+            : "waivers: sent this league to OnTheClock",
       );
     },
     setTimeout: () => 0,
@@ -123,7 +125,27 @@ describe("the extension on a real ESPN league", () => {
       missing,
       "the extension asks ESPN for a view the real-league capture lacks: capture it again with scripts/espn-league-capture.mjs",
     ).toEqual([]);
-    expect(sent.map((m) => m.route ?? "waivers")).toEqual(["waivers", "transactions"]);
+    expect(sent.map((m) => m.route ?? "waivers")).toEqual(["waivers", "transactions", "rivalries"]);
+  });
+
+  it("sends the season's regular-season games for the Rivalries tab, without owner ids", async () => {
+    const { sent } = await readLeague();
+    const rivalries = sent.find((m) => m.route === "rivalries")?.snapshot as unknown as {
+      teams: number[];
+      myTeam: number | null;
+      seasons: { season: number; games: { week: number }[] }[];
+      leftOut: number;
+    };
+    expect(rivalries.teams).toHaveLength(12);
+    expect(rivalries.myTeam).not.toBeNull();
+    // A first-season league: no earlier season to read.
+    expect(rivalries.seasons.map((s) => s.season)).toEqual([bundle.season]);
+    const games = rivalries.seasons[0]?.games ?? [];
+    expect(games).toHaveLength(14 * 6);
+    expect(Math.max(...games.map((g) => g.week))).toBe(14);
+    expect(rivalries.leftOut).toBe(0);
+    expect(JSON.stringify(rivalries)).not.toMatch(/[0-9A-F]{8}-[0-9A-F]{4}-/i);
+    golden("rivalries", rivalries);
   });
 
   it("finds the person's own team and the league's free agents", async () => {
