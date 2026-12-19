@@ -72,7 +72,8 @@ def regular_weeks(league: Mapping[str, Any]) -> int:
     settings = obj(league.get("settings"))
     weeks = last_week(league, max_week=MAX_WEEK)
     start = _whole(settings.get("playoff_week_start"))
-    if start is not None and 2 <= start <= MAX_WEEK + 1:
+    # A start past the last week cuts nothing: ``weeks`` is already at most MAX_WEEK.
+    if start is not None and start >= 2:
         weeks = min(weeks, start - 1)
     return weeks
 
