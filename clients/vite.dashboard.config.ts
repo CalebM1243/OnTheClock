@@ -4,7 +4,7 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Ten pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Twelve pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the keeper page (keepers/index.html, at /app/keepers/), the

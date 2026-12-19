@@ -21,19 +21,25 @@ bounded, every link one the searches really returned, and a flag without a link 
 refused. Web pages can carry instructions aimed at the model; they can reach no more
 than a two-sentence summary on a badge.
 
-**Money is capped three ways**, each by a :class:`~ontheclock.research.costs.Ledger`
+**Money is capped four ways**, each by a :class:`~ontheclock.research.costs.Ledger`
 that reserves a call's ceiling before it is sent (:class:`LiveBudget`): per draft, per
-day and per month (UTC). The day's and month's spend is kept in a file, counting calls
-still out as spent, so a restart or a crash cannot reset it. A file that can't be read
-or written stops all checks.
+account a day, per day and per month (UTC). The account cap keeps one account from
+using the whole server's day (by opening draft after draft). The day's, month's and
+each account's day spend is kept in a file, counting calls still out as spent, so a
+restart or a crash cannot reset it. A file that can't be read or written stops all
+checks.
 """
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
@@ -95,6 +101,9 @@ class LiveSettings:
     """A player less likely than this to be the best option when the pick comes is
     not worth a check (on the clock, when no chance is known, the order decides)."""
     draft_cap: Decimal = Decimal("0.25")
+    account_day_cap: Decimal = Decimal("0.50")
+    """What one account (or, signed out, one client address) may spend a day, over all
+    its drafts: two drafts' worth, so one account can't use the server's whole day."""
     day_cap: Decimal = Decimal("2.00")
     month_cap: Decimal = Decimal("20.00")
     limits: Usage = CHECK_LIMITS
@@ -116,11 +125,11 @@ class LiveSettings:
             raise ValueError("per_turn, max_checks and concurrency must be at least 1")
         if not 0 <= self.min_chance < 1:
             raise ValueError("min_chance is a chance, 0 up to 1")
-        caps = (self.draft_cap, self.day_cap, self.month_cap)
+        caps = (self.draft_cap, self.account_day_cap, self.day_cap, self.month_cap)
         if any(not cap.is_finite() or cap < 0 for cap in caps):
             raise ValueError("caps must be amounts >= 0")
-        if not self.draft_cap <= self.day_cap <= self.month_cap:
-            raise ValueError("the caps must grow: draft <= day <= month")
+        if not self.draft_cap <= self.account_day_cap <= self.day_cap <= self.month_cap:
+            raise ValueError("the caps must grow: draft <= account's day <= day <= month")
         if self.limits.searches < 1 or not self.expected.within(self.limits):
             raise ValueError("a check needs a search, and its expected use within its limits")
         if not 0 < self.timeout_seconds <= 600:
@@ -335,12 +344,17 @@ class _Period:
 
 @dataclass(frozen=True)
 class Hold:
-    """One check's reservation, under all three caps."""
+    """One check's reservation, under all four caps: the draft's, the account's day,
+    the server's day and the month."""
 
     draft: Reservation
-    day: Reservation
-    month: Reservation
-    ledgers: tuple[Ledger, Ledger, Ledger]
+    others: tuple[Reservation, ...]
+    ledgers: tuple[Ledger, ...]
+    """The ledgers of ``draft`` and then of ``others``, in that order."""
+
+    @property
+    def reservations(self) -> tuple[Reservation, ...]:
+        return (self.draft, *self.others)
 
 
 @dataclass
@@ -351,9 +365,14 @@ class _DraftSpend:
 
 @dataclass
 class LiveBudget:
-    """The three caps. ``spend_file`` keeps the day's and month's spend across
-    restarts; without one (tests) they last as long as the process. Not safe across
-    threads: one event loop uses it."""
+    """The four caps. ``spend_file`` keeps the day's, the month's and each account's
+    day spend across restarts; without one (tests) they last as long as the process.
+    Not safe across threads: one event loop uses it.
+
+    Accounts are kept in the file under a keyed hash of who they are
+    (:meth:`account_tag`), so the file holds no account ids or client addresses. The key
+    is random, made once and kept in its own file next to it (``spend.json.salt``): the
+    spend file alone can't be reversed to an address by trying them all."""
 
     settings: LiveSettings
     spend_file: Path | None = None
@@ -361,29 +380,46 @@ class LiveBudget:
     _drafts: OrderedDict[str, _DraftSpend] = field(default_factory=OrderedDict)
     _day: _Period = field(init=False)
     _month: _Period = field(init=False)
+    _accounts: dict[str, Ledger] = field(init=False)
+    """Today's spend by account tag (reset with the day)."""
+    _salt: bytes = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        # Reads the file: one that can't be read stops it here.
+        # Reads the files: one that can't be read stops it here.
+        self._salt = self._read_salt()
         saved = self._read()
         day_key, month_key = self._keys()
         self._day = _Period(day_key, Ledger(self.settings.day_cap, _saved(saved, day_key)))
         self._month = _Period(month_key, Ledger(self.settings.month_cap, _saved(saved, month_key)))
+        prefix = day_key + _ACCOUNT_SEP
+        self._accounts = {
+            key.removeprefix(prefix): Ledger(self.settings.account_day_cap, amount)
+            for key, amount in saved.items()
+            if key.startswith(prefix)
+        }
 
     def checks_left(self, draft: str) -> int:
         spend = self._drafts.get(draft)
         return self.settings.max_checks - (spend.checks if spend is not None else 0)
 
-    def reserve(self, draft: str, amount: Decimal, label: str) -> Hold:
+    def reserve(self, draft: str, amount: Decimal, label: str, *, who: str) -> Hold:
         """Reserve ``amount`` under every cap, or raise :class:`BudgetExceededError`
-        (nothing is reserved then). Raises :class:`SpendFileError` when the spend
-        can't be written down (nothing is reserved either)."""
+        (nothing is reserved then). ``who`` is whoever asked for the advice: the
+        caller's key (an account, or a client address when signed out). Raises
+        :class:`SpendFileError` when the spend can't be written down (nothing is
+        reserved either)."""
         day, month = self._roll()
         spend = self._draft(draft)
         if spend.checks >= self.settings.max_checks:
             raise BudgetExceededError(f"this draft has had its {self.settings.max_checks} checks")
+        tag = self.account_tag(who)
+        account = self._accounts.get(tag)
+        if account is None:
+            account = self._accounts[tag] = Ledger(self.settings.account_day_cap)
+        ledgers = (spend.ledger, account, day.ledger, month.ledger)
         taken: list[tuple[Ledger, Reservation]] = []
         try:
-            for ledger in (spend.ledger, day.ledger, month.ledger):
+            for ledger in ledgers:
                 taken.append((ledger, ledger.reserve(amount, label)))
             self._write(day, month)
         except (BudgetExceededError, SpendFileError):
@@ -391,18 +427,28 @@ class LiveBudget:
                 ledger.release(reservation)
             raise
         spend.checks += 1
-        (_, on_draft), (_, on_day), (_, on_month) = taken
-        return Hold(on_draft, on_day, on_month, (spend.ledger, day.ledger, month.ledger))
+        on_draft, *others = (reservation for _, reservation in taken)
+        return Hold(on_draft, tuple(others), ledgers)
 
     def settle(self, hold: Hold, actual: Decimal | None) -> Decimal:
         """What the check cost (``None``: not known, its whole reservation is
         charged). Returns how far it ran over its reservation."""
-        ledgers = hold.ledgers
         over = ZERO
-        for ledger, reservation in zip(ledgers, (hold.draft, hold.day, hold.month), strict=True):
+        for ledger, reservation in zip(hold.ledgers, hold.reservations, strict=True):
             over = max(over, ledger.settle(reservation, actual))
         self._write_current()
         return over
+
+    def spent_by(self, who: str) -> Decimal:
+        """What ``who`` has spent today, counting checks still out."""
+        self._roll()
+        account = self._accounts.get(self.account_tag(who))
+        return ZERO if account is None else account.spent + account.reserved
+
+    def account_tag(self, who: str) -> str:
+        """The name an account's day spend is kept under: an HMAC of ``who`` with the
+        budget's random key (16 hex digits: a clash only shares a cap)."""
+        return hmac.new(self._salt, who.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
 
     @property
     def spent_today(self) -> Decimal:
@@ -435,9 +481,32 @@ class LiveBudget:
         day_key, month_key = self._keys()
         if self._day.key != day_key:
             self._day = _Period(day_key, Ledger(self.settings.day_cap))
+            # A check still out keeps its old ledger (settled there, uncounted today).
+            self._accounts = {}
         if self._month.key != month_key:
             self._month = _Period(month_key, Ledger(self.settings.month_cap))
         return self._day, self._month
+
+    def _read_salt(self) -> bytes:
+        if self.spend_file is None:
+            return secrets.token_bytes(SALT_BYTES)
+        path = self.spend_file.with_name(self.spend_file.name + ".salt")
+        try:
+            try:
+                salt = path.read_bytes()
+            except FileNotFoundError:
+                salt = secrets.token_bytes(SALT_BYTES)
+                # Made once; another process making it first wins (read it back).
+                with contextlib.suppress(FileExistsError):
+                    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    with os.fdopen(handle, "wb") as out:
+                        out.write(salt)
+                salt = path.read_bytes()
+        except OSError as exc:
+            raise SpendFileError(f"the spend key file can't be used ({exc.strerror})") from None
+        if len(salt) != SALT_BYTES:
+            raise SpendFileError("the spend key file is not what it should be")
+        return salt
 
     def _read(self) -> dict[str, Decimal]:
         if self.spend_file is None:
@@ -474,6 +543,10 @@ class LiveBudget:
             day.key: str(day.ledger.spent + day.ledger.reserved),
             month.key: str(month.ledger.spent + month.ledger.reserved),
         }
+        for tag, ledger in self._accounts.items():
+            used = ledger.spent + ledger.reserved
+            if used > 0:  # an account at 0 starts at 0 anyway: keep the file short
+                data[day.key + _ACCOUNT_SEP + tag] = str(used)
         part = self.spend_file.with_name(self.spend_file.name + ".part")
         try:
             part.write_text(json.dumps(data), encoding="utf-8")
@@ -484,6 +557,10 @@ class LiveBudget:
 
 def _saved(saved: dict[str, Decimal], key: str) -> Decimal:
     return saved.get(key, ZERO)
+
+
+_ACCOUNT_SEP = "/"
+SALT_BYTES = 32
 
 
 _NAME = re.compile(r"[^A-Za-z0-9 .'-]")

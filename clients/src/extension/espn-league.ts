@@ -9,6 +9,9 @@
  * reads again every {@link REFRESH_MS} while the page stays open, and soon after the
  * page moves to another league.
  *
+ * It also sends the league's settings and teams (`POST .../practice`), so the
+ * dashboard's practice drafts can be held in it.
+ *
  * `sendSnapshot` runs in the worker, where the server's address and the token are:
  * it posts the snapshot to `POST /api/v1/espn/leagues/{league}/waivers`.
  *
@@ -29,6 +32,7 @@ import {
   transactionsUrl,
   type HistorySnapshot,
 } from "../core/espn-history";
+import { leagueForServer, type Json } from "../core/espn";
 import {
   freeAgentsRequest,
   leaguePageFromUrl,
@@ -48,13 +52,24 @@ export const READ_TIMEOUT_MS = 20_000;
 export const HISTORY_SENT = "history: sent this league to OnTheClock";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 
+/** The league as practice drafts take it: its settings and teams (no account ids). */
+export interface PracticeSnapshot {
+  readonly season: number;
+  readonly teamId: number;
+  readonly league: Json;
+}
+
 export interface SnapshotMessage {
   readonly kind: typeof LEAGUE_MESSAGE;
   readonly leagueId: string;
-  readonly snapshot: WaiverSnapshot | HistorySnapshot;
-  /** Where the server gets it: the waiver helper (default) or the report card. */
-  readonly route?: "waivers" | "transactions";
+  readonly snapshot: WaiverSnapshot | HistorySnapshot | PracticeSnapshot;
+  /** Where the server gets it: the waiver helper (default), the report card, or
+   * practice drafts. */
+  readonly route?: "waivers" | "transactions" | "practice";
 }
+
+/** What the worker says when the server took a league for practice drafts. */
+export const PRACTICE_SENT = "practice: sent this league to OnTheClock";
 
 export type ReaderFetch = (
   url: string,
@@ -100,6 +115,7 @@ export class LeagueReader {
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
   historyOutcome = "";
+  practiceOutcome = "";
   /** The waivers result was already logged (before the history read began). */
   private loggedEarly = false;
 
@@ -137,6 +153,9 @@ export class LeagueReader {
     if (league === null) return "waivers: couldn't read the league from ESPN";
     const team = ownTeam(league, accountId(this.deps.cookies()));
     if (team === null) return "waivers: none of this league's teams is yours";
+    // Before the waivers' own checks: a league can be practiced before its season.
+    this.practiceOutcome = await this.sendPractice(page, league, team);
+    this.deps.log?.(this.practiceOutcome);
     const period = (league as { scoringPeriodId?: unknown }).scoringPeriodId;
     if (!Number.isInteger(period)) return "waivers: no current week in the league";
     const request = freeAgentsRequest(page, period as number);
@@ -214,6 +233,25 @@ export class LeagueReader {
     return result;
   }
 
+  /** The league's settings and teams, for practicing a draft in it on the dashboard. */
+  private async sendPractice(page: LeaguePage, league: unknown, team: number): Promise<string> {
+    const snapshot: PracticeSnapshot = {
+      season: page.season,
+      teamId: team,
+      league: leagueForServer(league),
+    };
+    try {
+      return await this.deps.send({
+        kind: LEAGUE_MESSAGE,
+        leagueId: page.leagueId,
+        snapshot,
+        route: "practice",
+      });
+    } catch {
+      return "practice: the extension's worker didn't answer";
+    }
+  }
+
   private async sendHistory(leagueId: string, snapshot: HistorySnapshot): Promise<string> {
     try {
       return await this.deps.send({
@@ -252,7 +290,10 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
   if (value.kind !== LEAGUE_MESSAGE) return null;
   if (typeof value.leagueId !== "string" || !/^\d{1,12}$/.test(value.leagueId)) return null;
   if (typeof value.snapshot !== "object" || value.snapshot === null) return null;
-  if (value.route !== undefined && value.route !== "waivers" && value.route !== "transactions") {
+  if (
+    value.route !== undefined &&
+    !["waivers", "transactions", "practice"].includes(value.route as string)
+  ) {
     return null;
   }
   return value as unknown as SnapshotMessage;
@@ -271,7 +312,7 @@ export async function sendSnapshot(
   timeoutMs = READ_TIMEOUT_MS,
 ): Promise<string> {
   const route = message.route ?? "waivers";
-  const label = route === "waivers" ? "waivers" : "history";
+  const label = route === "transactions" ? "history" : route;
   if (!server.ok) return `${label}: ${server.problem}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -285,11 +326,12 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    return reply.status === 200
-      ? route === "waivers"
-        ? "waivers: sent this league to OnTheClock"
-        : HISTORY_SENT
-      : `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    return {
+      waivers: "waivers: sent this league to OnTheClock",
+      transactions: HISTORY_SENT,
+      practice: PRACTICE_SENT,
+    }[route];
   } catch {
     return `${label}: couldn't reach the server`;
   } finally {

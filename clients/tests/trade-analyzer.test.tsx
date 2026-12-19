@@ -1,0 +1,304 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { TradeAnalysisOut, TradeLeagueOut, TradeSideOut } from "../src/core/api.gen";
+import { TradeAnalyzer, confidenceLine, fraction, teamName } from "../src/league/TradeAnalyzer";
+import type { LeagueFetch } from "../src/league/load";
+import {
+  analyzeTrade,
+  loadTradeLeague,
+  looksLikeAnalysis,
+  looksLikeTradeLeague,
+  signed,
+} from "../src/league/trade-load";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+const SERVER = "https://ontheclock.example";
+
+function p(id: string, name: string, position: string, rosPoints: number) {
+  return { playerId: id, name, position, team: "KC", injury: null, rosPoints };
+}
+
+const TRADE_LEAGUE: TradeLeagueOut = {
+  week: 9,
+  weeksCounted: 6,
+  projectionsAt: "2026-12-15T12:00:00Z",
+  maxPlayers: 10,
+  teams: [
+    {
+      teamId: "1",
+      label: "Little Lambs",
+      mine: true,
+      record: "6-2",
+      reserve: [],
+      players: [p("r1", "Star Back", "RB", 120), p("w1", "Wide One", "WR", 80)],
+    },
+    {
+      teamId: "2",
+      label: "Rams",
+      mine: false,
+      record: "3-5",
+      reserve: ["w2"],
+      players: [p("r2", "Other Back", "RB", 90), { ...p("w2", "Hurt Guy", "WR", 0), injury: "IR" }],
+    },
+  ],
+};
+
+function side(over: Partial<TradeSideOut>): TradeSideOut {
+  return {
+    teamId: "1",
+    label: "Little Lambs",
+    gives: [p("r1", "Star Back", "RB", 120)],
+    gets: [p("r2", "Other Back", "RB", 90)],
+    dropped: [],
+    pointsGiven: 120,
+    pointsGot: 90,
+    pointsDelta: -30,
+    lineupBefore: 600,
+    lineupAfter: 570,
+    lineupDelta: -30,
+    value: -37.5,
+    ...over,
+  };
+}
+
+const ANALYSIS: TradeAnalysisOut = {
+  week: 9,
+  weeksCounted: 6,
+  projectionsAt: null,
+  sumWeight: 0.25,
+  confidence: { favoured: "2", gap: 75, bandLow: 50, bandHigh: 100, rate: 0.65 },
+  sides: [
+    side({}),
+    side({
+      teamId: "2",
+      label: "Rams",
+      gives: [p("r2", "Other Back", "RB", 90)],
+      gets: [p("r1", "Star Back", "RB", 120)],
+      dropped: [p("w2", "Hurt Guy", "WR", 0)],
+      pointsGiven: 90,
+      pointsGot: 120,
+      pointsDelta: 30,
+      lineupBefore: 500,
+      lineupAfter: 530,
+      lineupDelta: 30,
+      value: 37.5,
+    }),
+  ],
+};
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+describe("trade analyzer data", () => {
+  it("formats points and team names", () => {
+    expect(signed(3)).toBe("+3.0");
+    expect(signed(-2.25)).toBe("-2.3");
+    expect(signed(0)).toBe("0.0");
+    expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
+    expect(fraction(0.25)).toBe("a quarter");
+    expect(fraction(0.4)).toBe("0.4 times");
+    expect(confidenceLine(ANALYSIS)).toBe(
+      "Rams is ahead by 75 points on this number. In real trades with a gap of 50 to 100 points, the side ahead came out ahead 65% of the time.",
+    );
+    const top = { favoured: "1", gap: 140, bandLow: 100, bandHigh: null, rate: 0.75 };
+    expect(confidenceLine({ ...ANALYSIS, confidence: top })).toContain(
+      "Little Lambs is ahead by 140 points on this number. In real trades with a gap of 100 points or more",
+    );
+    const even = { favoured: "1", gap: 3, bandLow: 0, bandHigh: 10, rate: 0.5 };
+    expect(confidenceLine({ ...ANALYSIS, confidence: even })).toContain("Close to even");
+  });
+
+  it("checks the server's answers", () => {
+    expect(looksLikeTradeLeague(TRADE_LEAGUE)).toBe(true);
+    expect(looksLikeTradeLeague({ week: 1, weeksCounted: 2, teams: [{}] })).toBe(false);
+    expect(looksLikeTradeLeague(null)).toBe(false);
+    expect(looksLikeAnalysis(ANALYSIS)).toBe(true);
+    expect(looksLikeAnalysis({ week: 1, sides: [] })).toBe(false);
+  });
+
+  it("reads the league with the user and the key, and maps failures", async () => {
+    const seen: string[] = [];
+    const ok: LeagueFetch = (url, init) => {
+      seen.push(`${url} ${init.headers.Authorization ?? ""}`);
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    const loaded = await loadTradeLeague(ok, SERVER, TOKEN, "sleeper", LEAGUE, "me_user");
+    expect(loaded.kind).toBe("ok");
+    expect(seen).toEqual([
+      `${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/trade-league?user=me_user Bearer ${TOKEN}`,
+    ]);
+    const espn: string[] = [];
+    await loadTradeLeague(
+      (url) => {
+        espn.push(url);
+        return Promise.resolve(answer(404));
+      },
+      SERVER,
+      TOKEN,
+      "espn",
+      "123",
+      "ignored",
+    );
+    expect(espn).toEqual([`${SERVER}/api/v1/espn/leagues/123/trade-league`]);
+    const cases: [number, string][] = [
+      [401, "needs-key"],
+      [404, "wasn't found"],
+      [409, "regular season"],
+      [429, "Wait a minute"],
+      [500, "answered 500"],
+    ];
+    for (const [status, expected] of cases) {
+      const r = await loadTradeLeague(
+        () => Promise.resolve(answer(status)),
+        SERVER,
+        TOKEN,
+        "sleeper",
+        LEAGUE,
+        null,
+      );
+      expect(
+        r.kind === "needs-key" ? "needs-key" : r.kind === "problem" ? r.message : "",
+      ).toContain(expected);
+    }
+    const odd = await loadTradeLeague(
+      () => Promise.resolve(answer(200, { nope: 1 })),
+      SERVER,
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+      null,
+    );
+    expect(odd).toMatchObject({ kind: "problem" });
+    const thrown = await loadTradeLeague(
+      () => Promise.reject(new Error("offline")),
+      SERVER,
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+      null,
+    );
+    expect(thrown).toMatchObject({ kind: "problem", message: expect.stringContaining("reach") });
+  });
+
+  it("posts the trade and shows the server's reason for a refused one", async () => {
+    const sent: { method?: string; body?: string; type?: string }[] = [];
+    const trade = { teamA: "1", teamB: "2", aGives: ["r1"], bGives: ["r2"] };
+    const done = await analyzeTrade(
+      (_url, init) => {
+        sent.push({
+          ...(init.method === undefined ? {} : { method: init.method }),
+          ...(init.body === undefined ? {} : { body: init.body }),
+          ...(init.headers["Content-Type"] === undefined
+            ? {}
+            : { type: init.headers["Content-Type"] }),
+        });
+        return Promise.resolve(answer(200, ANALYSIS));
+      },
+      SERVER,
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+      trade,
+    );
+    expect(done.kind).toBe("ok");
+    expect(sent).toEqual([
+      { method: "POST", body: JSON.stringify(trade), type: "application/json" },
+    ]);
+    const refused = await analyzeTrade(
+      () => Promise.resolve(answer(422, { detail: "a player offered is not on that team" })),
+      SERVER,
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+      trade,
+    );
+    expect(refused).toEqual({ kind: "problem", message: "A player offered is not on that team." });
+    const validation = await analyzeTrade(
+      () => Promise.resolve(answer(422, { detail: [{ loc: ["body"] }] })),
+      SERVER,
+      TOKEN,
+      "sleeper",
+      LEAGUE,
+      trade,
+    );
+    expect(validation).toEqual({ kind: "problem", message: "That trade can't be analyzed." });
+  });
+});
+
+describe("trade analyzer page", () => {
+  it("picks players, analyzes, and shows both sides", async () => {
+    const posted: string[] = [];
+    const fetchFn: LeagueFetch = (_url, init) => {
+      if (init.method === "POST") {
+        posted.push(init.body ?? "");
+        return Promise.resolve(answer(200, ANALYSIS));
+      }
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    await screen.findByText("Trade analyzer");
+    const button = screen.getByRole("button", { name: "Analyze trade" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
+    fireEvent.click(button);
+    await screen.findByText("What this trade changes");
+    expect(JSON.parse(posted[0] ?? "{}")).toEqual({
+      teamA: "1",
+      teamB: "2",
+      aGives: ["r1"],
+      bGives: ["r2"],
+    });
+    expect(screen.getByText("Players' points: 120 in, 90 out")).toBeTruthy();
+    expect(screen.getByText("-37.5 pts")).toBeTruthy();
+    expect(screen.getByText(/Best lineup 600 → 570/)).toBeTruthy();
+    expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
+    expect(screen.getByText(/plus a quarter of the/)).toBeTruthy();
+    expect(screen.getByText(/came out ahead 65% of the time/)).toBeTruthy();
+    expect(screen.queryByText(/Playoffs|Title/)).toBeNull();
+    expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
+    expect(screen.getByText(/13,403 real 2025 Sleeper trades/)).toBeTruthy();
+    expect(screen.getByText(/63% of the time/)).toBeTruthy();
+    expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
+    expect(screen.queryByText(/gains \d+ more/)).toBeNull();
+    // Changing a pick clears the old answer.
+    fireEvent.click(screen.getByLabelText(/Wide One/));
+    await waitFor(() => expect(screen.queryByText("What this trade changes")).toBeNull());
+  });
+
+  it("asks for the key, and can try again after a failure", async () => {
+    let calls = 0;
+    const fetchFn: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(answer(calls === 1 ? 500 : 401));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="espn"
+        leagueId="123"
+        username={null}
+      />,
+    );
+    await screen.findByText(/answered 500/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/access key/);
+  });
+});

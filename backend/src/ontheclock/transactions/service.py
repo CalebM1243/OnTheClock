@@ -19,8 +19,10 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
+from ontheclock.luck.compute import luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.grade import grade_season
+from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, card_of
 from ontheclock.transactions.season import season_input, sleeper_schedule
 from ontheclock.transactions.whatif import whatif_of
@@ -165,14 +167,21 @@ class TransactionService:
                 graded = await asyncio.to_thread(
                     grade_draft, data, picks_of(draft), names, auction=draft.type == "auction"
                 )
-        whatif = await asyncio.to_thread(
-            whatif_of, data, moves_in, sleeper_schedule(league_season), names
-        )
+        schedule = sleeper_schedule(league_season)
+        whatif = await asyncio.to_thread(whatif_of, data, moves_in, schedule, names)
+        regret = await asyncio.to_thread(regret_of, data, names, schedule)
         if len(self._drafts) >= MAX_KEPT:
             self._drafts.pop(next(iter(self._drafts)))
         self._drafts[league_id] = graded
         return card_of(
-            report, names, len(data.rosters), data=data, photo=sleeper_photo, whatif=whatif
+            report,
+            names,
+            len(data.rosters),
+            data=data,
+            photo=sleeper_photo,
+            whatif=whatif,
+            luck=luck_of(schedule),
+            regret=regret,
         )
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:

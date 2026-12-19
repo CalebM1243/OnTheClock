@@ -1770,17 +1770,21 @@ comes (issue #307): an injury, a depth chart change, a holdout, a suspension, a 
   A searching call's input is summed over its searches (the research pilot measured
   15K-22K per search), and 100K is Haiku's long-prompt price step. Read the first real
   night's `findings.jsonl` costs against these figures. The ledgers:
-  per draft ($0.25, and at most 8 checks), per day ($2) and per month ($20), UTC. A
+  per draft ($0.25, and at most 8 checks), per account a day ($0.50: the caller's key,
+  so one account can't take the whole day by opening draft after draft), per day ($2)
+  and per month ($20), UTC. A
   check whose cost is unknown (timeout, failure without usage, shutdown) is charged its
-  whole reservation; one over its limits stops all checks. The day's and month's spend
-  is written to `spend.json` counting checks still out as spent, so a restart or a
-  crash can't reset it; a spend file that can't be read or written stops the checks.
-  Every check is logged to `findings.jsonl` (outcome, cost, finding). The caps are not
-  per account yet (docs/SECURITY.md, "Live news checks between picks").
+  whole reservation; one over its limits stops all checks. The day's, the month's and
+  each account's day spend (under an HMAC of the caller's key, keyed by the random
+  `spend.json.salt` beside it) is written to `spend.json`
+  counting checks still out as spent, so a restart or a crash can't reset it; a spend
+  file that can't be read or written stops the checks. Every check is logged to
+  `findings.jsonl` (outcome, cost, finding). See docs/SECURITY.md, "Live news checks
+  between picks".
 - **Switch.** Off unless `ONTHECLOCK_LIVE_NEWS=true`, `ONTHECLOCK_LIVE_NEWS_DIR` is
   set and `ANTHROPIC_API_KEY` is in the environment (the SDK reads it; the code only
   checks it is there). It also stays off when the price list is over 45 days old.
-  Caps: `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP`, `_DAY_CAP`, `_MONTH_CAP`. `/healthz` says
+  Caps: `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP`, `_ACCOUNT_DAY_CAP`, `_DAY_CAP`, `_MONTH_CAP`. `/healthz` says
   `liveNews: on|off`.
 - **Dry run.** `ontheclock research live --projections payload.json --season 2027
   --pick 14` prints the players one turn would check, the first prompt, and the costs

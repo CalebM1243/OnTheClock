@@ -3,7 +3,13 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
-import type { PracticePlayer, PracticeState, PracticeTeam, RecentPickOut } from "../core/api.gen";
+import type {
+  EspnPracticeLeague,
+  PracticePlayer,
+  PracticeState,
+  PracticeTeam,
+  RecentPickOut,
+} from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { leagueIdFromInput } from "../league/load";
 import { NEEDS_HTTPS } from "../stats/load";
@@ -33,6 +39,12 @@ export interface PracticeSettings {
   readonly slot: number | null;
   readonly sleeperLeague?: string;
   readonly team?: string;
+  /** An ESPN league the extension sent from a league page. */
+  readonly espnLeague?: string;
+  /** Without a league (a league's own draft says which). */
+  readonly draftType: "snake" | "auction";
+  /** In an auction: every team's money. */
+  readonly budget: number;
 }
 
 export const DEFAULT_SETTINGS: PracticeSettings = {
@@ -44,12 +56,15 @@ export const DEFAULT_SETTINGS: PracticeSettings = {
   kicker: true,
   tePremium: 0,
   slot: null,
+  draftType: "snake",
+  budget: 200,
 };
 
 /** The server's own shapes (generated from its OpenAPI document). */
 export type { PracticePlayer, PracticeState } from "../core/api.gen";
 export type PracticePick = RecentPickOut;
 export type Team = PracticeTeam;
+export type EspnLeague = EspnPracticeLeague;
 
 export type Answer<T> =
   | { readonly ok: true; readonly value: T }
@@ -165,4 +180,39 @@ export function makePick(
   playerId: string,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/pick`, "POST", { playerId });
+}
+
+/** In an auction, on the person's turn: put `playerId` up, paying at most `maxBid`. */
+export function nominate(
+  client: Client,
+  draftId: string,
+  playerId: string,
+  maxBid: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/nominate`, "POST", {
+    playerId,
+    maxBid,
+  });
+}
+
+/** In an auction: the most the person pays for the player up (0 passes). */
+export function placeBid(
+  client: Client,
+  draftId: string,
+  maxBid: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/bid`, "POST", { maxBid });
+}
+
+/** A typed most-to-pay as a whole number of dollars, or null when it isn't one. */
+export function dollars(text: string, most: number): number | null {
+  const cleaned = text.trim().replace(/^\$/, "");
+  if (!/^\d{1,6}$/.test(cleaned)) return null;
+  const value = Number(cleaned);
+  return value <= most ? value : null;
+}
+
+/** The ESPN leagues the person's extension sent from league pages. */
+export function espnLeagues(client: Client): Promise<Answer<readonly EspnLeague[]>> {
+  return call<EspnLeague[]>(client, "/espn-leagues");
 }

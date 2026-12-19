@@ -9,7 +9,10 @@ import {
   PickScatter,
   ReportView,
   TeamBars,
+  barLayout,
+  NAME_ROOM,
   pickText,
+  shortName,
   recapDraft,
   signed,
   teamName,
@@ -268,5 +271,38 @@ describe("draft vs reality page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Season recap" }));
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
+  });
+
+  it("keeps the longest bars' labels clear of the names and inside the chart", () => {
+    // A label is at most 7 characters ("-1264.2"); at 12 px each is under 7.5 px wide.
+    const widest = 7 * 7.5;
+    for (const over of [-264.2, -1264.2, -0.4]) {
+      const bar = barLayout(over, Math.abs(over));
+      expect(bar.anchor).toBe("end");
+      expect(bar.labelX - widest).toBeGreaterThanOrEqual(NAME_ROOM);
+      expect(bar.x).toBeGreaterThan(NAME_ROOM);
+    }
+    for (const over of [401.6, 1264.2]) {
+      const bar = barLayout(over, over);
+      expect(bar.labelX + widest).toBeLessThanOrEqual(640);
+    }
+    const small = barLayout(10, 264.2);
+    expect(small.width).toBeGreaterThan(1);
+    expect(barLayout(0, 0).width).toBe(1);
+  });
+
+  it("shortens long team names, keeping the full one in a tooltip", () => {
+    expect(shortName("Team 3")).toBe("Team 3");
+    expect(shortName("A very long team name indeed, really")).toBe("A very long team nam…");
+    expect(shortName("A very long team name indeed, really")).toHaveLength(21);
+    const { container } = render(
+      <TeamBars
+        teams={REPORT.teamDrafts}
+        names={{ "1": "A very long team name indeed, really" }}
+      />,
+    );
+    expect(container.querySelector(".otv-label title")?.textContent).toBe(
+      "A very long team name indeed, really",
+    );
   });
 });
