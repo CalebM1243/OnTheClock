@@ -123,11 +123,21 @@ How it is kept safe:
   timer, the check runs only when GitHub's cron gets to it, as before.
 - **One chain.** Only the newest unfinished run starts the next one, so cron runs,
   manual runs and deploys never add up to several chains.
+- **Survives a hung checkout.** On 12-18 the job's checkout hung, the job was
+  cancelled and checks stopped for three hours until cron's next start. The job now
+  times each checkout out at two minutes, tries once more, and starts the next run
+  before anything optional.
 - **Restarts by itself.** Every finished deploy on main runs the check too (the server
   just changed, so it is worth a look), which restarts a chain that stopped.
 - **Doesn't hold back deploys.** The deploy waits for every check on the commit except
   those named `monitor:`, so a check waiting on its timer, or one that found the server
   down, never blocks the deploy that may fix it.
+- **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
+  nightly ESPN mock's first night never started, and the captures check ran 17 hours
+  late). Each link of the chain starts the nightly ESPN mock, the daily captures check
+  or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
+  equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 
