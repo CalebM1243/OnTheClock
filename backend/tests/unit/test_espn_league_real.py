@@ -59,6 +59,8 @@ def _post_both(api: TestClient) -> tuple[dict[str, Any], dict[str, Any]]:
     assert history.status_code == 200, history.text
     rivalries = api.post(f"/api/v1/espn/leagues/{LEAGUE}/rivalries", json=_snapshot("rivalries"))
     assert rivalries.status_code == 200, rivalries.text
+    scouting = api.post(f"/api/v1/espn/leagues/{LEAGUE}/scouting", json=_snapshot("scouting"))
+    assert scouting.status_code == 200, scouting.text
     return waivers.json(), history.json()
 
 
@@ -269,6 +271,36 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
         if response.status_code != 200 or not _finite(response.json()):
             broken[route] = f"{response.status_code} {response.text[:300]}"
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"
+
+
+def test_the_real_league_gets_a_scouting_report_with_what_the_tab_shows(tmp_path: Path) -> None:
+    """The scouting tab on the real league: this season's finished draft is its one
+    season of history, so every card says "1 season: low confidence" and shows only the
+    habits that pass the bar on one season (first kicker, first D/ST)."""
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+    )
+    with TestClient(create_app(settings)) as client:
+        path = f"/api/v1/espn/leagues/{LEAGUE}/scouting"
+        sent = client.post(path, json=_snapshot("scouting"))
+        assert sent.status_code == 200, sent.text
+        report = sent.json()
+        assert _finite(report)
+        assert client.get(path).json() == report
+    assert report["platform"] == "espn"
+    assert report["seasonsRead"] == [str(_snapshot("scouting")["season"])]
+    cards = report["leaguemates"]
+    assert sorted(m["teamName"] for m in cards) == sorted(f"Team {n}" for n in range(1, TEAMS + 1))
+    assert {m["seasons"] for m in cards} == {1}
+    assert {m["confidenceText"] for m in cards} == {"1 season: low confidence"}
+    shown = {h["key"] for m in cards for h in m["habits"]}
+    assert shown <= {"first_k", "first_def"}
+    assert shown, "a one-season report shows the kicker and D/ST habits"
+    assert all(m["earlyPicks"] == [] for m in cards)
+    assert report["earlyRounds"] == 0
 
 
 def test_the_capture_holds_no_real_account_ids_or_logos() -> None:

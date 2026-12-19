@@ -4,7 +4,7 @@ import preact from "@preact/preset-vite";
 import { defineConfig } from "vite";
 
 // The dashboard page, built into dist/dashboard: static files for the backend to
-// serve from its own origin. Fourteen pages: the draft panel (index.html, at /app/), the
+// serve from its own origin. Fifteen pages: the draft panel (index.html, at /app/), the
 // stats page (stats/index.html, at /app/stats/), the strategies page
 // (strategies/index.html, at /app/strategies/), the waiver page (league/index.html,
 // at /app/league/), the dynasty trade values (dynasty/index.html, at /app/dynasty/), the keeper page (keepers/index.html, at /app/keepers/), the
@@ -16,7 +16,8 @@ import { defineConfig } from "vite";
 // see or delete what is kept for your account), the practice draft
 // (practice/index.html, at /app/practice/: a draft against computer leaguemates) and
 // the draft rewind (rewind/index.html, at /app/rewind/: a past draft replayed with
-// the advice).
+// the advice) and the scouting report (scouting/index.html, at /app/scouting/:
+// leaguemates' habits before a draft).
 const root = resolve(import.meta.dirname, "src/dashboard");
 
 export default defineConfig({
@@ -37,6 +38,7 @@ export default defineConfig({
         dynasty: resolve(root, "dynasty/index.html"),
         keepers: resolve(root, "keepers/index.html"),
         cheatsheet: resolve(root, "cheatsheet/index.html"),
+        scouting: resolve(root, "scouting/index.html"),
         privacy: resolve(root, "privacy/index.html"),
         guide: resolve(root, "guide/index.html"),
         terms: resolve(root, "terms/index.html"),

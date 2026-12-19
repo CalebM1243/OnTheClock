@@ -851,7 +851,9 @@ describe("the history in the reader and the worker", () => {
             ? (opts.reply?.() ?? HISTORY_SENT)
             : m.route === "rivalries"
               ? RIVALRIES_SENT
-              : "sent",
+              : m.route === "scouting"
+                ? "scouting"
+                : "sent",
         );
       },
       setTimeout: () => 0,
@@ -958,7 +960,13 @@ describe("the history in the reader and the worker", () => {
     await reader.check();
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
-    expect(sent.map((m) => m.route)).toEqual(["practice", undefined, "transactions", "rivalries"]);
+    expect(sent.map((m) => m.route)).toEqual([
+      "practice",
+      undefined,
+      "transactions",
+      "rivalries",
+      "scouting",
+    ]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
   });
 
@@ -1011,6 +1019,8 @@ describe("the history in the reader and the worker", () => {
       "history: reading 2 weeks from ESPN (about a minute)",
       HISTORY_SENT,
       RIVALRIES_SENT,
+      // The league's past drafts for the scouting report come last.
+      "scouting",
     ]);
   });
 

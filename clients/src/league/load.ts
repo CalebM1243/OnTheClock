@@ -247,6 +247,8 @@ export function saveChoice(
 }
 
 export type Platform = "sleeper" | "espn";
+/** The ESPN league picked last (the League and scouting pages share it). */
+export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {

@@ -40,6 +40,7 @@ from ontheclock.api import (
     practice,
     rewind,
     rivalries,
+    scouting,
     sheet,
     sleeper,
     stats,
@@ -73,6 +74,9 @@ from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
+from ontheclock.scouting.service import Models as ScoutingModels
+from ontheclock.scouting.service import ScoutingService
+from ontheclock.scouting.store import ReportStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -285,6 +289,7 @@ def create_app(
         channel.router,
         espn.router,
         imports.router,
+        scouting.router,
         espn.channel_router,
         practice.router,
         practice.espn_router,
@@ -416,6 +421,24 @@ def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_scouting(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN scouting reports kept per account (scouting/store.py)."""
+    app.state.espn_scouting = ReportStore()
+
+    def scouting_count(account_id: int) -> int:
+        return scouting.get_report_store_of(app).count(caller_key(account_id))
+
+    def scouting_forget(account_id: int) -> int:
+        return scouting.get_report_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-scouting",
+        "ESPN leagues' scouting reports (server memory only)",
+        count=scouting_count,
+        forget=scouting_forget,
+    )
+
+
 def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
     """The prep board's per-account notes (board/notes.py)."""
 
@@ -457,6 +480,7 @@ def _add_account_data(app: FastAPI) -> None:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
     _register_rivalries(app, holders)
+    _register_scouting(app, holders)
     app.state.power_store = PowerStore()
 
     def power_count(account_id: int) -> int:
@@ -690,6 +714,8 @@ async def _predictions(
         app.state.models_status = await _check_models(store, settings.models_dir)
     if store is not None and settings.models_dir is not None and _uploads_on(settings):
         app.state.model_swapper = ModelSwapper(settings.models_dir, store)
+    # The scouting report reads past drafts at the same patient pace, from the same models.
+    app.state.scouting = _scouting_service(settings, reader, store)
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
@@ -740,6 +766,22 @@ def _imports_for_deletion(
     except (sqlite3.Error, RuntimeError) as exc:
         log.error("imported league drafts can't even be deleted (%s)", type(exc).__name__)
         return contextlib.nullcontext()
+
+
+def _scouting_service(
+    settings: Settings, reader: SleeperClient, store: ModelStore | None
+) -> ScoutingService:
+    """Pre-draft scouting reports (docs/SCOUTING.md): past drafts only with the
+    exclusion list, as the predictions' history."""
+    history = None
+    if settings.profile_exclusions_file is not None and settings.history_seasons > 0:
+        history = HistorySettings(
+            exclusions_file=settings.profile_exclusions_file,
+            salt_file=settings.profile_salt_file,
+            seasons=settings.history_seasons,
+        )
+    models = None if store is None else ScoutingModels(store.loaded, store.predictor_for)
+    return ScoutingService(reader, history, models)
 
 
 def _history_on(settings: Settings) -> bool:

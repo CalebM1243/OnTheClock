@@ -443,6 +443,12 @@ export interface DynastyView {
   readonly pool: PlayerPool;
 }
 
+export interface EarlyPick {
+  readonly likely: readonly LikelyPick[];
+  readonly pickNo: number;
+  readonly round: number;
+}
+
 export interface Edge {
   readonly meaning: string;
   readonly notes: readonly string[];
@@ -677,6 +683,18 @@ export interface LeaguemateOut {
   readonly name: string;
   readonly slot: number;
   readonly spotsLeft: number | null;
+}
+
+export interface LeaguemateReport {
+  readonly confidence: "none" | "low" | "medium" | "high";
+  readonly confidenceText: string;
+  readonly earlyPicks: readonly EarlyPick[];
+  readonly habits: readonly ShownHabit[];
+  readonly managerId: string;
+  readonly noPattern: readonly string[];
+  readonly seasons: number;
+  readonly teamName: string;
+  readonly teamSlot: number | null;
 }
 
 export interface LikelyPick {
@@ -1245,6 +1263,17 @@ export interface ScoringSettings {
   readonly teReceptionBonus: number;
 }
 
+export interface ScoutingReport {
+  readonly earlyRounds: number;
+  readonly leaguemates: readonly LeaguemateReport[];
+  readonly method: string;
+  readonly notes: readonly string[];
+  readonly platform: string;
+  readonly readAt: string | null;
+  readonly seasonsRead: readonly string[];
+  readonly teams: number;
+}
+
 export interface SeasonDraftCurvePoint {
   readonly expected: number;
   readonly slot: number;
@@ -1404,6 +1433,16 @@ export interface SheetSettings {
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>> | null;
   readonly tePremium: number;
   readonly teams: number;
+}
+
+export interface ShownHabit {
+  readonly drafts: number;
+  readonly key: string;
+  readonly label: string;
+  readonly league: number;
+  readonly r: number;
+  readonly text: string;
+  readonly value: number;
 }
 
 export interface SlotStrength {

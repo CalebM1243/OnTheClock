@@ -49,6 +49,7 @@ Not checked yet in a real draft room: keepers, and a draft in a private ESPN lea
 | [`docs/SANITY.md`](docs/SANITY.md) | The sanity checker: simulated drafts that flag silly advice rosters. |
 | [`docs/SNAPSHOTS.md`](docs/SNAPSHOTS.md) | Keeping dated copies of Sleeper's projections and ADP through draft season. |
 | [`docs/BACKLOG.md`](docs/BACKLOG.md) | How work is planned: backlog items as GitHub Issues, labels, claiming an item. |
+| [`docs/SCOUTING.md`](docs/SCOUTING.md) | The pre-draft scouting report: which leaguemate habits repeat year to year, predicted round 1-2 picks, ESPN from the league page. |
 
 ## Quick start
 

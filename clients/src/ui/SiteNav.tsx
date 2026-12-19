@@ -1,6 +1,6 @@
 /**
  * The menu every dashboard page shares, so each page reaches every other one: the
- * draft panel, practice drafts, the keeper calculator, the prep board, the league page, the dynasty trade values, the stats
+ * draft panel, practice drafts, the keeper calculator, the prep board, the league page, the scouting report, the dynasty trade values, the stats
  * page, the strategies page, the backup cheat sheet and the user guide. Absolute
  * paths: the pages are all served under `/app/` on the server's own origin.
  */
@@ -12,6 +12,7 @@ export type SitePage =
   | "keepers"
   | "board"
   | "league"
+  | "scouting"
   | "dynasty"
   | "stats"
   | "strategies"
@@ -28,6 +29,7 @@ export const SITE_PAGES: readonly {
   { page: "keepers", href: "/app/keepers/", label: "Keepers" },
   { page: "board", href: "/app/board/", label: "Prep board" },
   { page: "league", href: "/app/league/", label: "League" },
+  { page: "scouting", href: "/app/scouting/", label: "Scouting" },
   { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "stats", href: "/app/stats/", label: "Stats" },
   { page: "strategies", href: "/app/strategies/", label: "Strategies" },

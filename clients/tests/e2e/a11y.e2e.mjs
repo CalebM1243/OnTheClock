@@ -370,6 +370,62 @@ const rivalriesShown = {
     },
 };
 
+/** The scouting page with a (synthetic) 12-team report on it. */
+const scoutingShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url)),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem("ontheclock.scouting.v1", "1180208371531350016");
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+    },
+};
+
+/** The scouting page on its ESPN side: two leagues the extension sent, a report kept. */
+const scoutingEspnShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/espn/leagues**", (route) => {
+            const report = JSON.parse(
+                readFileSync(new URL("../fixtures/scouting-report.json", import.meta.url), "utf8"),
+            );
+            const listed = route.request().url().endsWith("/api/v1/espn/leagues");
+            const body = listed
+                ? [
+                      { leagueId: "111", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+                      { leagueId: "222", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+                  ]
+                : { ...report, platform: "espn", readAt: new Date().toISOString() };
+            return route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(body),
+            });
+        }),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem("ontheclock.league.platform.v1", "espn");
+        });
+        await page.reload();
+        await page.getByRole("heading", { name: "Before the draft" }).waitFor();
+    },
+};
+
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
@@ -472,6 +528,7 @@ async function main() {
             "/stats/",
             "/strategies/",
             "/league/",
+            "/scouting/",
             "/board/",
             "/dynasty/",
             "/cheatsheet/",
@@ -517,6 +574,21 @@ async function main() {
             const { prepare, act } = dynastyShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /dynasty/ with a trade ${name}: ${line}`);
+            screens += 1;
+        }
+        // The scouting page with every leaguemate's card and predicted picks.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/scouting/`;
+            const { prepare, act } = scoutingShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /scouting/ with a report ${name}: ${line}`);
+            screens += 1;
+            const espn = scoutingEspnShown;
+            for (const line of await audit(browser, url, device, null, espn.prepare, espn.act))
+                problems.push(`dashboard /scouting/ ESPN ${name}: ${line}`);
             screens += 1;
         }
         // The Rivalries tab with records, the closest games and the blowouts.
