@@ -112,6 +112,7 @@ from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
@@ -642,6 +643,7 @@ class AdviceService:
         players: SleeperPlayerList | None = None,
         timed: Callable[[float], None] | None = None,
         espn_places: Callable[[DraftContext], Mapping[str, float] | None] | None = None,
+        news: NewsChecks | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
@@ -652,7 +654,11 @@ class AdviceService:
         ``players``: Sleeper's player list, for ages in dynasty drafts (none without
         it: the dynasty view then shows no ages).
         ``timed``: told how many seconds people waited for advice on a new board
-        (:meth:`waited`; the server's monitor, ``ontheclock.monitor``)."""
+        (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
+        ``news``: the live news checks between picks (:mod:`.news`), which the live
+        channel starts from the advice it sends and closed with this service. They
+        never hold the advice up."""
+        self.news = news
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
@@ -693,6 +699,10 @@ class AdviceService:
         it was worked out)."""
         if self._timed is not None:
             self._timed(seconds)
+
+    def today(self) -> date:
+        """The date that decides which seasons are advised on."""
+        return self._today()
 
     async def advice(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -787,18 +797,38 @@ class AdviceService:
         return self.espn_places(context)
 
     def _check(self, context: DraftContext) -> None:
+        self._check_ready()
+        check_advisable(context)
+        self._check_season(context.season)
+
+    def _check_ready(self) -> None:
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         if self._projections is None:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
-        check_advisable(context)
+
+    def _check_season(self, season: str) -> None:
         # Before anything is read: which seasons the server reads is not the caller's
         # choice (a draft of any season can be asked about).
         seasons = seasons_with_projections(self._today())
-        if context.season not in seasons:
+        if season not in seasons:
             raise AdviceUnavailableError(
                 f"there is advice for drafts of the {seasons[0]} and {seasons[1]} seasons only"
             )
+
+    def upcoming_season(self) -> str:
+        """The season whose drafts are being held now (the next one's, or the one being
+        played): what a draft with no draft of its own is advised for."""
+        return seasons_with_projections(self._today())[1]
+
+    async def season_inputs(self, season: str | None = None) -> Inputs:
+        """What advice for a draft of ``season`` (the next season's by default) is
+        worked out from, with no draft: the keeper calculator reads these."""
+        self._check_ready()
+        seasons = seasons_with_projections(self._today())
+        season = season or seasons[1]
+        self._check_season(season)
+        return await self._inputs_of(season, seasons)
 
     async def inputs(self, session: DraftSession) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
@@ -806,26 +836,11 @@ class AdviceService:
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
-        return await self._season_inputs(context.season)
+        return await self._inputs_of(context.season, seasons_with_projections(self._today()))
 
-    async def season_inputs(self, season: str) -> Inputs:
-        """The same inputs for a season with no draft (the prep board): ``season`` must
-        be one advice is given for, and next season stands in the way a draft's does."""
-        if self._closed:
-            raise AdviceBusyError("the server is shutting down")
-        if self._projections is None:
-            raise AdviceNotSetUpError("pick advice is not set up on this server")
-        seasons = seasons_with_projections(self._today())
-        if season not in seasons:
-            raise AdviceUnavailableError(
-                f"there is advice for the {seasons[0]} and {seasons[1]} seasons only"
-            )
-        return await self._season_inputs(season)
-
-    async def _season_inputs(self, season: str) -> Inputs:
+    async def _inputs_of(self, season: str, seasons: tuple[str, str]) -> Inputs:
         store = self._projections
-        assert store is not None  # noqa: S101 - the callers made sure
-        seasons = seasons_with_projections(self._today())
+        assert store is not None  # noqa: S101 - the caller checked
         payload = await self._payload_for(store, season, seasons)
         researched = None
         if self._findings is not None:
@@ -834,11 +849,6 @@ class AdviceService:
                 payload.season, payload.rows, payload.stamp
             )
         return Inputs(store, payload, researched)
-
-    def default_season(self) -> str:
-        """The season a prep board is for when none is asked: next season once it is
-        the one being drafted (from March on the season being played is this year)."""
-        return seasons_with_projections(self._today())[1]
 
     def _refresh(self, session: DraftSession, manager_id: str, client: str | None) -> None:
         """Start the report for the board as it is now, without waiting for it (one at a
@@ -1113,6 +1123,8 @@ class AdviceService:
             await self._projections.close()
         if self._findings is not None:
             await self._findings.close()
+        if self.news is not None:
+            await self.news.close()
         self._kept.clear()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)

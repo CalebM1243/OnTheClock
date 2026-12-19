@@ -26,6 +26,7 @@ from ontheclock.waivers.knowledge import (
     NO_GAME_YET,
     PLAYED_LAST,
     RB_SNAP_LATER,
+    Estimate,
     Knowledge,
     News,
     rb_snap_gain,
@@ -63,6 +64,11 @@ class Scripted:
         return self.plan.get(view.week, ())
 
 
+def _simple(*args: Any, **kwargs: Any) -> Knowledge:
+    """The first estimate, which these tests pin exactly."""
+    return Knowledge(*args, **{**kwargs, "estimate": Estimate.SIMPLE})
+
+
 def _league(**kwargs: object) -> ReplayLeague:
     stats = make_stats()
     return ReplayLeague.build(make_season(stats, **kwargs), stats)  # type: ignore[arg-type]
@@ -73,7 +79,7 @@ def _league(**kwargs: object) -> ReplayLeague:
 
 def test_estimates_blend_the_projection_with_games_already_played() -> None:
     stats = make_stats(preseason={"r1": 5.0})
-    knowledge = Knowledge(stats, prior_games=4)
+    knowledge = _simple(stats, prior_games=4)
     assert knowledge.per_game("r1", 1) == 5.0
     assert knowledge.per_game("r1", 3) == pytest.approx((4 * 5 + 2 * 13) / 6)
     assert knowledge.per_game("w1", 3) == 11.0  # no projection: games only
@@ -92,11 +98,11 @@ def test_no_estimate_reads_this_week_or_later() -> None:
 
 def test_chance_to_play_by_news_mode() -> None:
     stats = make_stats(missing={2: {"r1"}, 3: {"w1"}})
-    results = Knowledge(stats, news=News.RESULTS)
+    results = _simple(stats, news=News.RESULTS)
     assert results.plays("r1", 1) == NO_GAME_YET
     assert results.plays("r1", 3) == MISSED_LAST
     assert results.plays("w1", 3) == PLAYED_LAST  # his week-3 absence isn't known yet
-    inactives = Knowledge(stats, news=News.INACTIVES)
+    inactives = _simple(stats, news=News.INACTIVES)
     assert inactives.plays("w1", 3) == 0.0
     assert inactives.plays("r1", 3) == 1.0
 
@@ -106,7 +112,7 @@ def test_no_game_no_points() -> None:
     bye = replace(
         stats, teams_playing=(*stats.teams_playing[:2], frozenset(), stats.teams_playing[3])
     )
-    knowledge = Knowledge(bye)
+    knowledge = _simple(bye)
     assert knowledge.expected("q1", 3) == 0.0
     assert knowledge.plays("q1", 4) == PLAYED_LAST  # looks back past the bye
 
@@ -293,7 +299,7 @@ def test_the_second_back_gains_when_the_lead_is_out_that_week() -> None:
 
 def test_on_results_news_the_gain_follows_the_chance_the_lead_is_out() -> None:
     stats = make_stats(missing={3: {"star"}}, star_from=1)
-    plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
+    plain, cuffed = _simple(stats), _simple(stats, handcuff=1.0)
     lead = plain.per_game("star", 4)
     gain = HANDCUFF_PREDICTED_SHARE * lead  # he missed his last game: the fitted case
     assert cuffed.expected("r1", 4) == pytest.approx(
@@ -314,7 +320,7 @@ def _set_points(stats: SeasonStats, week: int, player: str, points: float) -> Se
 def test_later_weeks_use_the_leads_chance_then() -> None:
     # star's week-3 game (60) is not known when deciding week 3: his 30 a game is.
     stats = _set_points(make_stats(star_from=1), 3, "star", 60.0)
-    plain, cuffed = Knowledge(stats), Knowledge(stats, handcuff=1.0)
+    plain, cuffed = _simple(stats), _simple(stats, handcuff=1.0)
     assert plain.per_game("star", 3) == pytest.approx(30.0)
     chance = plain.outlook("r1", 4, 3) / plain.per_game("r1", 3, later=True)
     assert cuffed.outlook("r1", 4, 3) == pytest.approx(
@@ -352,16 +358,16 @@ def test_a_back_needs_two_games_to_rank() -> None:
 
 def test_late_news_reads_the_week_before() -> None:
     stats = make_stats(missing={4: {"star"}})
-    knowledge = Knowledge(stats, News.INACTIVES)
+    knowledge = _simple(stats, News.INACTIVES)
     lagged = _Lagged(knowledge, 1)
     assert knowledge.expected("star", 4) == 0.0  # same-day news: he is out
     assert lagged.expected("star", 4) == knowledge.outlook("star", 4, 3) > 0  # a week late
     assert lagged.outlook("w1", 4, 3) == knowledge.outlook("w1", 4, 2)
-    moving = Knowledge(make_stats(preseason={"w2": 20.0}), News.INACTIVES)
+    moving = _simple(make_stats(preseason={"w2": 20.0}), News.INACTIVES)
     assert moving.per_game("w2", 4) != moving.per_game("w2", 3)
     assert _Lagged(moving, 1).per_game("w2", 4) == moving.per_game("w2", 3)
     assert lagged.per_game("w2", 1) == knowledge.per_game("w2", 1)
-    preseason = Knowledge(stats, News.RESULTS)
+    preseason = _simple(stats, News.RESULTS)
     assert lagged.expected("w2", 1) == preseason.expected("w2", 1) == NO_GAME_YET * 10.0
     assert lagged.outlook("w2", 3, 1) == preseason.expected("w2", 1)
     assert lagged.outlook("w2", WEEKS + 1, 1) == 0.0  # no game
@@ -832,12 +838,12 @@ def test_the_outlook_reads_nothing_from_the_week_decided_or_later() -> None:
 
 def test_the_outlook_sees_byes_and_recovery() -> None:
     stats = make_stats(missing={2: {"r1"}})
-    knowledge = Knowledge(stats)
+    knowledge = _simple(stats)
     later = [knowledge.outlook("r1", w, 3) for w in (3, 4)]
     assert later[0] < later[1]  # coming back from a missed game
     assert knowledge.outlook("r2", 4, 3) == pytest.approx(PLAYED_LAST * base_points("r2"))
     bye = replace(stats, teams_playing=(*stats.teams_playing[:3], frozenset()))
-    assert Knowledge(bye).outlook("r2", 4, 3) == 0.0
+    assert _simple(bye).outlook("r2", 4, 3) == 0.0
     assert knowledge.outlook("nobody", 4, 3) == 0.0
 
 
@@ -1010,7 +1016,7 @@ def test_after_a_bye_the_outlook_reads_his_last_game() -> None:
     bye = replace(
         stats, teams_playing=(*stats.teams_playing[:2], frozenset(), stats.teams_playing[3])
     )
-    knowledge = Knowledge(bye)
+    knowledge = _simple(bye)
     assert knowledge.outlook("r2", 4, 3) == pytest.approx(PLAYED_LAST * base_points("r2"))
 
 

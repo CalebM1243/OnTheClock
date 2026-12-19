@@ -64,6 +64,15 @@ class DomainModel(BaseModel):
     )
 
 
+class ExtensionModel(DomainModel):
+    """A request body the browser extension sends. The extension and the server are
+    updated apart (the extension needs a rebuild and reload), so a newer extension can
+    send fields this server doesn't know yet: they are ignored, not refused with a 422
+    that would leave the page empty. Missing or wrong fields are still refused."""
+
+    model_config = ConfigDict(extra="ignore")
+
+
 # --------------------------------------------------------------------------- people
 
 MAX_DIVISION_ID = 63

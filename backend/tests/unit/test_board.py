@@ -316,7 +316,7 @@ class _Advice:
         self.fail = fail
         self.asked = 0
 
-    def default_season(self) -> str:
+    def upcoming_season(self) -> str:
         return "2027"
 
     async def season_inputs(self, season: str) -> _Inputs:

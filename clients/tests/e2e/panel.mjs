@@ -67,6 +67,13 @@ export function panelOf(page, cdp) {
                         .join(" ");
                 })
             ).value ?? "",
+        /** The text of the first element matching `selector`, or null if none. */
+        query: async (selector) =>
+            (
+                await call(function (s) {
+                    return this.querySelector(s)?.textContent ?? null;
+                }, selector)
+            ).value ?? null,
         async see(text) {
             await until(`the panel to show "${text}"`, async () =>
                 (await this.text()).includes(text),

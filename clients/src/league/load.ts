@@ -3,13 +3,19 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
-import type { EspnLeagueKept, TransactionCard, WaiverAdvice } from "../core/api.gen";
+import type { EspnLeagueKept, RivalriesOut, TransactionCard, WaiverAdvice } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
 export type LeagueFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal?: AbortSignal; credentials?: "same-origin" },
+  init: {
+    headers: Record<string, string>;
+    signal?: AbortSignal;
+    credentials?: "same-origin";
+    method?: "GET" | "POST";
+    body?: string;
+  },
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 export type Loaded =
@@ -33,13 +39,13 @@ export function validUsername(input: string): boolean {
   return USERNAME.test(input.trim());
 }
 
-type Answer = { status: number; json(): Promise<unknown> };
+export type Answer = { status: number; json(): Promise<unknown> };
 
 /** One GET to the server with the key (only to a secure server). Never throws; gives
  * up after `timeoutMs`. */
-type Failure = Exclude<Loaded, { kind: "ok" }>;
+export type Failure = Exclude<Loaded, { kind: "ok" }>;
 
-async function request<R>(
+export async function request<R>(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
@@ -137,8 +143,8 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
   );
 }
 
-const SLEEPER_404 = "That league, or your team in it, wasn't found.";
-const ESPN_404 =
+export const SLEEPER_404 = "That league, or your team in it, wasn't found.";
+export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";
 
@@ -150,17 +156,18 @@ export const ESPN_HISTORY_404 =
   "If you built the extension yourself, it needs a build from after 16 Dec 2026: run " +
   "npm run build:extension (it reloads itself within about half a minute).";
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
+export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
   if (answer.status !== 200) return failure(answer.status, token, notFound);
   const body = await answer.json();
-  return looksLikeAdvice(body)
-    ? { kind: "ok", advice: body }
-    : { kind: "problem", message: UNEXPECTED };
+  if (!looksLikeAdvice(body)) return { kind: "problem", message: UNEXPECTED };
+  // A server from before news alerts (mid-deploy) sends none: show none.
+  const alerts = (body as { alerts?: unknown }).alerts;
+  return { kind: "ok", advice: Array.isArray(alerts) ? body : { ...body, alerts: [] } };
 }
 
-function failure(status: number, token: string, notFound: string): Failure {
+export function failure(status: number, token: string, notFound: string): Failure {
   switch (status) {
     case 401:
       return { kind: "needs-key", wrongKey: token !== "" };
@@ -294,5 +301,57 @@ export function looksLikeCard(body: unknown): body is TransactionCard {
     Array.isArray(value.moves) &&
     Array.isArray(value.teams) &&
     typeof value.weeksGraded === "number"
+  );
+}
+
+export type LoadedRivalries =
+  { readonly kind: "ok"; readonly rivalries: RivalriesOut } | Exclude<Loaded, { kind: "ok" }>;
+
+/** Head-to-head records of a league. Sleeper: read by the server; ESPN: as the server
+ * kept it from the extension's last read. Never throws. */
+export function loadRivalries(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRivalries> {
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries`;
+  const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_RIVALRIES_404;
+  return request<LoadedRivalries>(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    async (answer, sent) => {
+      if (answer.status === 409) {
+        return { kind: "problem", message: "No game of this league has been played yet." };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, notFound);
+      const body = await answer.json();
+      return looksLikeRivalries(body)
+        ? { kind: "ok", rivalries: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+const ESPN_RIVALRIES_404 =
+  "No games from ESPN yet. The extension sends them after it reads your league on ESPN: " +
+  "open any page of the league while signed in to ESPN, give it a minute, then press Try again.";
+
+export function looksLikeRivalries(body: unknown): body is RivalriesOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    Array.isArray(value.teams) &&
+    Array.isArray(value.pairs) &&
+    Array.isArray(value.closest) &&
+    Array.isArray(value.blowouts) &&
+    typeof value.games === "number" &&
+    typeof value.seasons === "number" &&
+    typeof value.leftOut === "number"
   );
 }

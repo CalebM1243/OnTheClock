@@ -3,6 +3,7 @@ import { render } from "preact";
 
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
+import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { STATS_CSS } from "../stats/styles";
 import { BoardApp } from "./BoardApp";
 import { BOARD_CSS } from "./styles";
@@ -10,7 +11,7 @@ import { BOARD_CSS } from "./styles";
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS;
+  style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + BOARD_CSS + SITE_NAV_CSS;
   document.head.append(style);
   render(
     <BoardApp

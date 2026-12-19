@@ -98,6 +98,7 @@ export class Overlay {
   private facts: WorkerFacts | null = null;
   private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
+  private readonly onOnline = (): void => this.online();
 
   constructor(private readonly deps: OverlayDeps) {}
 
@@ -106,6 +107,9 @@ export class Overlay {
   start(): void {
     if (this.urlTimer !== null || this.dead) return;
     this.urlTimer = this.deps.setInterval(() => this.sync(), URL_CHECK_MS);
+    // A dropped network comes back: connect now instead of after the back-off. Here,
+    // so every draft page (Sleeper and ESPN alike) has it.
+    this.deps.document.defaultView?.addEventListener("online", this.onOnline);
     this.sync();
   }
 
@@ -114,6 +118,7 @@ export class Overlay {
     this.dead = true;
     if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
     this.urlTimer = null;
+    this.deps.document.defaultView?.removeEventListener("online", this.onOnline);
     this.unmount();
   }
 

@@ -88,8 +88,9 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
+ * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
+ *   `strategies`: the same for `GET /api/v1/strategies`
  *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
  *   backend does (api/access.py): `account` to a caller with `token`, 401 else
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
@@ -127,10 +128,16 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify(options.notes ?? []));
             return;
         }
-        if (path === "/api/v1/stats" && options.stats !== undefined) {
-            const ok = request.headers.authorization === `Bearer ${options.stats.token}`;
+        const showcase =
+            path === "/api/v1/stats"
+                ? options.stats
+                : path === "/api/v1/strategies"
+                  ? options.strategies
+                  : undefined;
+        if (showcase !== undefined) {
+            const ok = request.headers.authorization === `Bearer ${showcase.token}`;
             response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });
-            response.end(JSON.stringify(ok ? options.stats.body : { detail: "no key" }));
+            response.end(JSON.stringify(ok ? showcase.body : { detail: "no key" }));
             return;
         }
         if (path === "/api/v1/access" && options.access !== undefined) {

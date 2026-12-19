@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { SILHOUETTE, TRADES_CARD } from "./trades-fixture.mjs";
+
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const axeSource = readFileSync(
     createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
@@ -31,6 +33,7 @@ const STATES = [
     "noadvice",
     "stale",
     "auction",
+    "auctionbuy",
     "noorder",
     "dynasty",
     "rookie",
@@ -214,9 +217,162 @@ const boardShown = (view) => ({
         else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
     },
 });
+/** The dynasty trade page with its chart and a checked trade. */
+const DYNASTY_VALUES = {
+    format: "1qb",
+    season: "2027",
+    horizon: 3,
+    teams: 12,
+    fittedOn: "ppr startups 2021-2024",
+    players: Array.from({ length: 40 }, (_, i) => ({
+        playerId: `p${i}`,
+        name: i === 0 ? "Bijan Robinson" : i === 1 ? "Ja'Marr Chase" : `Player Number ${i}`,
+        position: ["QB", "RB", "WR", "TE"][i % 4],
+        team: "KC",
+        place: i + 1,
+        value: Math.round(300 * Math.exp(-(i + 1) / 47)),
+    })),
+    picks: [1, 2, 3, 4].flatMap((round) =>
+        [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((slot) => ({
+            round,
+            slot,
+            value: Math.round(100 / round),
+        })),
+    ),
+    margins: [{ lead: 0.1, trades: 100, right: 0.77 }],
+    evenLead: 0.1,
+};
+const DYNASTY_TRADE = {
+    format: "1qb",
+    sides: [
+        { items: [{ label: "Bijan Robinson", value: 294, playerId: "p0" }], total: 294 },
+        { items: [{ label: "Ja'Marr Chase", value: 288, playerId: "p1" }], total: 288 },
+    ],
+    favored: null,
+    lead: 0.02,
+    rightShare: null,
+    unknown: [],
+};
+const dynastyShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/dynasty/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(
+                    route.request().method() === "POST" ? DYNASTY_TRADE : DYNASTY_VALUES,
+                ),
+            }),
+        ),
+    act: async (page) => {
+        const [give, get] = await page.getByPlaceholder("Name").all();
+        await give.fill("bijan");
+        await page.getByRole("button", { name: /Bijan Robinson/ }).click();
+        await get.fill("chase");
+        await page.getByRole("button", { name: /Ja'Marr Chase/ }).click();
+        await page.getByRole("button", { name: "Check the trade" }).click();
+        await page.getByText(/About even/).waitFor();
+    },
+};
+
+/** The trades page with a made-up league's graded moves: pictures, charts, leaderboard. */
+const tradesShown = {
+    prepare: async (page) => {
+        await page.route("https://sleepercdn.com/**", (route) =>
+            route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
+        );
+        await page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(TRADES_CARD),
+            }),
+        );
+    },
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Trades and pickups" }).click();
+        await page.getByRole("heading", { name: "League leaderboard" }).waitFor();
+    },
+};
+
+const RIVALRIES = {
+    teams: [1, 2, 3],
+    pairs: [
+        {
+            teamA: 1,
+            teamB: 2,
+            winsA: 4,
+            winsB: 1,
+            ties: 0,
+            pointsA: 2010.5,
+            pointsB: 1822.25,
+            streak: 3,
+        },
+        {
+            teamA: 1,
+            teamB: 3,
+            winsA: 1,
+            winsB: 3,
+            ties: 1,
+            pointsA: 1500,
+            pointsB: 1650.75,
+            streak: -2,
+        },
+        { teamA: 2, teamB: 3, winsA: 2, winsB: 0, ties: 0, pointsA: 900, pointsB: 800, streak: 2 },
+    ],
+    closest: [
+        { season: 2025, week: 4, teamA: 1, teamB: 2, pointsA: 99, pointsB: 99.5, margin: 0.5 },
+    ],
+    blowouts: [
+        { season: 2026, week: 2, teamA: 3, teamB: 1, pointsA: 150, pointsB: 60, margin: 90 },
+    ],
+    games: 14,
+    seasons: 2,
+    leftOut: 3,
+    myTeam: null,
+    readAt: null,
+};
+/** The Rivalries tab with a league's records on it. */
+const rivalriesShown = {
+    prepare: (page) =>
+        page.route("**/api/v1/sleeper/leagues/**", (route) =>
+            route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify(RIVALRIES),
+            }),
+        ),
+    act: async (page) => {
+        await page.evaluate(() => {
+            globalThis.localStorage.setItem(
+                "ontheclock.dashboard.v1",
+                JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
+            );
+            globalThis.localStorage.setItem(
+                "ontheclock.league.v1",
+                JSON.stringify({ leagueId: "1180208371531350016", username: "someone" }),
+            );
+        });
+        await page.reload();
+        await page.getByRole("button", { name: "Rivalries" }).click();
+        await page.getByRole("heading", { name: "Biggest blowouts" }).waitFor();
+    },
+};
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+const SMALL_PHONE = { viewport: { width: 360, height: 780 }, hasTouch: true, isMobile: true };
 
 /** axe's findings on `url` (within `selector`, or the whole page), as lines.
  * `prepare(page)` runs before the page loads (to answer its API calls), `act(page)`
@@ -314,8 +470,11 @@ async function main() {
         for (const path of [
             "/",
             "/stats/",
+            "/strategies/",
             "/league/",
             "/board/",
+            "/dynasty/",
+            "/cheatsheet/",
             "/privacy/",
             "/terms/",
             "/guide/",
@@ -338,6 +497,37 @@ async function main() {
             const { prepare, act } = leagueShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /league/ with advice ${name}: ${line}`);
+            for (const line of await audit(
+                browser,
+                url,
+                device,
+                null,
+                tradesShown.prepare,
+                tradesShown.act,
+            ))
+                problems.push(`dashboard /league/ trades ${name}: ${line}`);
+            screens += 2;
+        }
+        // The dynasty trade page with its chart and a checked trade.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/dynasty/`;
+            const { prepare, act } = dynastyShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /dynasty/ with a trade ${name}: ${line}`);
+            screens += 1;
+        }
+        // The Rivalries tab with records, the closest games and the blowouts.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/league/`;
+            const { prepare, act } = rivalriesShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /league/ rivalries ${name}: ${line}`);
             screens += 1;
         }
         // The prep board: tiers (note editor open), sleepers, movers and notes.
@@ -361,6 +551,37 @@ async function main() {
                 const url = `http://127.0.0.1:${dashboard.address().port}/account/`;
                 for (const line of await audit(browser, url, device, null, prepare))
                     problems.push(`dashboard /account/ ${state} ${name}: ${line}`);
+                screens += 1;
+            }
+        // The smallest common phone (360 px): nothing in the panel may stick out past its
+        // right edge, where it is cut off and can't be scrolled to. On the report tab the
+        // first team is opened too, since its lineup table only shows when opened (it
+        // cut off "12th of 12" before the table was let to wrap).
+        for (const state of STATES)
+            for (const tab of tabsOf(state)) {
+                const page = await browser.newPage(SMALL_PHONE);
+                page.setDefaultTimeout(WAIT);
+                try {
+                    await page.goto(
+                        `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&frozen=1`,
+                    );
+                    await page.waitForTimeout(150);
+                    if (tab === "report") {
+                        await page.locator(".otc-report-row").first().click();
+                        await page.locator(".otc-lineup").first().waitFor();
+                    }
+                    const out = await page.evaluate(() =>
+                        [...document.querySelectorAll(".otc-body")]
+                            .filter((body) => body.scrollWidth > body.clientWidth + 1)
+                            .map(
+                                (body) =>
+                                    `the panel is ${body.scrollWidth} px wide in a ${body.clientWidth} px space`,
+                            ),
+                    );
+                    for (const line of out) problems.push(`${state}/${tab}/360px: layout: ${line}`);
+                } finally {
+                    await page.close();
+                }
                 screens += 1;
             }
         // A stale answer says so even when scrolled to the bottom: the "Updating" line

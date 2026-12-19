@@ -54,7 +54,7 @@ class AdpSnapshotLoop:
         if history is None:
             return False
         today = self._today()
-        inputs = await self._advice.season_inputs(self._advice.default_season())
+        inputs = await self._advice.season_inputs(self._advice.upcoming_season())
         season = inputs.payload.season
         if history.has_day(season, today):
             return False

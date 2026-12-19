@@ -9,19 +9,36 @@
  * reads again every {@link REFRESH_MS} while the page stays open, and soon after the
  * page moves to another league.
  *
+ * It also sends the league's settings and teams (`POST .../practice`), so the
+ * dashboard's practice drafts can be held in it.
+ *
  * `sendSnapshot` runs in the worker, where the server's address and the token are:
  * it posts the snapshot to `POST /api/v1/espn/leagues/{league}/waivers`.
  *
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
 import {
+  draftOf,
+  draftUrl,
   historySnapshot,
   parseTransactions,
+  parseGames,
   rosterUrl,
+  scheduleUrl,
   teamWeeks,
+  activityUrl,
+  ACTIVITY_FILTER,
+  parseActivity,
   transactionsUrl,
   type HistorySnapshot,
 } from "../core/espn-history";
+import { leagueForServer, type Json } from "../core/espn";
+import {
+  rivalryPastSeasons,
+  rivalrySnapshot,
+  seasonGamesUrl,
+  type RivalrySnapshot,
+} from "../core/espn-rivalry";
 import {
   freeAgentsRequest,
   leaguePageFromUrl,
@@ -40,14 +57,27 @@ export const READ_TIMEOUT_MS = 20_000;
 /** What the worker says when the server took a history. */
 export const HISTORY_SENT = "history: sent this league to OnTheClock";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
+/** What the worker says when the server took a league's games for the Rivalries tab. */
+export const RIVALRIES_SENT = "rivalries: sent this league's games to OnTheClock";
+
+/** The league as practice drafts take it: its settings and teams (no account ids). */
+export interface PracticeSnapshot {
+  readonly season: number;
+  readonly teamId: number;
+  readonly league: Json;
+}
 
 export interface SnapshotMessage {
   readonly kind: typeof LEAGUE_MESSAGE;
   readonly leagueId: string;
-  readonly snapshot: WaiverSnapshot | HistorySnapshot;
-  /** Where the server gets it: the waiver helper (default) or the report card. */
-  readonly route?: "waivers" | "transactions";
+  readonly snapshot: WaiverSnapshot | HistorySnapshot | RivalrySnapshot | PracticeSnapshot;
+  /** Where the server gets it: the waiver helper (default), the report card, the
+   * Rivalries tab, or practice drafts. */
+  readonly route?: "waivers" | "transactions" | "rivalries" | "practice";
 }
+
+/** What the worker says when the server took a league for practice drafts. */
+export const PRACTICE_SENT = "practice: sent this league to OnTheClock";
 
 export type ReaderFetch = (
   url: string,
@@ -89,10 +119,13 @@ export function accountId(cookies: string): string | null {
 export class LeagueReader {
   private last: { leagueId: string; at: number } | null = null;
   private history: { leagueId: string; at: number; snapshot: HistorySnapshot } | null = null;
+  private rivalries: { leagueId: string; at: number; snapshot: RivalrySnapshot } | null = null;
   private busy = false;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
   historyOutcome = "";
+  rivalriesOutcome = "";
+  practiceOutcome = "";
   /** The waivers result was already logged (before the history read began). */
   private loggedEarly = false;
 
@@ -130,6 +163,9 @@ export class LeagueReader {
     if (league === null) return "waivers: couldn't read the league from ESPN";
     const team = ownTeam(league, accountId(this.deps.cookies()));
     if (team === null) return "waivers: none of this league's teams is yours";
+    // Before the waivers' own checks: a league can be practiced before its season.
+    this.practiceOutcome = await this.sendPractice(page, league, team);
+    this.deps.log?.(this.practiceOutcome);
     const period = (league as { scoringPeriodId?: unknown }).scoringPeriodId;
     if (!Number.isInteger(period)) return "waivers: no current week in the league";
     const request = freeAgentsRequest(page, period as number);
@@ -151,6 +187,8 @@ export class LeagueReader {
       this.loggedEarly = true;
       this.historyOutcome = await this.readHistory(page, league, period as number);
       this.deps.log?.(this.historyOutcome);
+      this.rivalriesOutcome = await this.readRivalries(page, league, team);
+      this.deps.log?.(this.rivalriesOutcome);
     }
     return result;
   }
@@ -182,7 +220,22 @@ export class LeagueReader {
       weeks.push({ period: week, teams: teamWeeks(roster, page.season, week, known) });
       transactions.push(...parseTransactions(moves));
     }
-    const made = historySnapshot(page.season, league, weeks, transactions, known);
+    // The feed lists every trade with its players; if it can't be read the trades are
+    // worked out from the rosters instead.
+    const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
+    // The draft is a bonus: without it the report card still works.
+    const drafted = draftOf(await this.json(draftUrl(page), {}), league);
+    const made = historySnapshot(
+      page.season,
+      league,
+      weeks,
+      transactions,
+      known,
+      feed === null ? [] : parseActivity(feed),
+      // The schedule is extra: a failed read only leaves the what-if standings out.
+      parseGames(await this.json(scheduleUrl(page), {})),
+      drafted,
+    );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.
@@ -190,6 +243,68 @@ export class LeagueReader {
       this.history = { leagueId: page.leagueId, at: this.deps.now(), snapshot: made.snapshot };
     }
     return result;
+  }
+
+  /** This season's and the earlier seasons' games for the Rivalries tab: one request
+   * per season, at most every {@link HISTORY_REFRESH_MS}; in between the last games
+   * are sent again (the server keeps them in memory only). */
+  private async readRivalries(page: LeaguePage, league: unknown, team: number): Promise<string> {
+    const last = this.rivalries;
+    if (
+      last !== null &&
+      last.leagueId === page.leagueId &&
+      this.deps.now() - last.at < HISTORY_REFRESH_MS
+    ) {
+      return this.sendRivalries(page.leagueId, last.snapshot);
+    }
+    // This season: the teams and settings already read, with the schedule the history
+    // reads too (the same views as the real-league capture).
+    const standings = await this.json(scheduleUrl(page), {});
+    if (standings === null) return "rivalries: couldn't read this season's games from ESPN";
+    const current = {
+      ...(league as object),
+      schedule: (standings as { schedule?: unknown }).schedule,
+    };
+    const past = await Promise.all(
+      rivalryPastSeasons(current, page.season).map(async (season) => ({
+        season,
+        payload: await this.json(seasonGamesUrl(page, season), {}),
+      })),
+    );
+    const snapshot = rivalrySnapshot(page.season, current, past, team);
+    if (snapshot === null) return "rivalries: no teams in this league";
+    const result = await this.sendRivalries(page.leagueId, snapshot);
+    if (result === RIVALRIES_SENT) {
+      this.rivalries = { leagueId: page.leagueId, at: this.deps.now(), snapshot };
+    }
+    return result;
+  }
+
+  private async sendRivalries(leagueId: string, snapshot: RivalrySnapshot): Promise<string> {
+    try {
+      return await this.deps.send({ kind: LEAGUE_MESSAGE, leagueId, snapshot, route: "rivalries" });
+    } catch {
+      return "rivalries: the extension's worker didn't answer";
+    }
+  }
+
+  /** The league's settings and teams, for practicing a draft in it on the dashboard. */
+  private async sendPractice(page: LeaguePage, league: unknown, team: number): Promise<string> {
+    const snapshot: PracticeSnapshot = {
+      season: page.season,
+      teamId: team,
+      league: leagueForServer(league),
+    };
+    try {
+      return await this.deps.send({
+        kind: LEAGUE_MESSAGE,
+        leagueId: page.leagueId,
+        snapshot,
+        route: "practice",
+      });
+    } catch {
+      return "practice: the extension's worker didn't answer";
+    }
   }
 
   private async sendHistory(leagueId: string, snapshot: HistorySnapshot): Promise<string> {
@@ -230,9 +345,14 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
   if (value.kind !== LEAGUE_MESSAGE) return null;
   if (typeof value.leagueId !== "string" || !/^\d{1,12}$/.test(value.leagueId)) return null;
   if (typeof value.snapshot !== "object" || value.snapshot === null) return null;
-  if (value.route !== undefined && value.route !== "waivers" && value.route !== "transactions") {
-    return null;
-  }
+  const routes: readonly unknown[] = [
+    undefined,
+    "waivers",
+    "transactions",
+    "rivalries",
+    "practice",
+  ];
+  if (!routes.includes(value.route)) return null;
   return value as unknown as SnapshotMessage;
 }
 
@@ -249,7 +369,7 @@ export async function sendSnapshot(
   timeoutMs = READ_TIMEOUT_MS,
 ): Promise<string> {
   const route = message.route ?? "waivers";
-  const label = route === "waivers" ? "waivers" : "history";
+  const label = route === "transactions" ? "history" : route;
   if (!server.ok) return `${label}: ${server.problem}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -263,11 +383,13 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    return reply.status === 200
-      ? route === "waivers"
-        ? "waivers: sent this league to OnTheClock"
-        : HISTORY_SENT
-      : `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    return {
+      waivers: "waivers: sent this league to OnTheClock",
+      transactions: HISTORY_SENT,
+      rivalries: RIVALRIES_SENT,
+      practice: PRACTICE_SENT,
+    }[route];
   } catch {
     return `${label}: couldn't reach the server`;
   } finally {

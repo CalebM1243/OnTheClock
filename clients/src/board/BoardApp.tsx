@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { Logo } from "../ui/Panel";
+import { SiteNav } from "../ui/SiteNav";
 import {
   loadBoard,
   loadFormat,
@@ -73,10 +74,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         <h1>
           <Logo size={26} /> OnTheClock <span>prep board</span>
         </h1>
-        <nav class="otb-links" aria-label="Other pages">
-          <a href="../">Draft panel</a>
-          <a href="../league/">League page</a>
-        </nav>
+        <SiteNav current="board" />
       </header>
       <FormatBar format={format} onChange={choose} />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">

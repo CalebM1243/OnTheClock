@@ -16,6 +16,7 @@ notifications.
 | **Errors** | the server logged 3 or more errors in the last hour: an exception in a request, a websocket, a feed or a background task, or a "failed" line of its own | the server itself (`backend/src/ontheclock/monitor.py`), shown on `/healthz` |
 | **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
+| **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
 
 The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
@@ -65,7 +66,8 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 ## How the alert reaches you
 
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
-server, `deploy-alert` for deploys.
+server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft
+(which opens only after a second failure in a row).
 
 - **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
   emails it.
@@ -100,12 +102,50 @@ should show "All Activity", or "Custom" with Issues ticked.
 The issue closes itself after the next check that finds all well. Close it by hand
 only if you want it gone sooner.
 
+## Checks every 15 minutes
+
+GitHub's cron is not to be trusted for this: after the check went live on 2026-12-15 it
+started **1** of about 78 due runs in the first day ([#355](https://github.com/CalebM1243/OnTheClock/issues/355)).
+So each run of the check ends with a second job, "monitor: start the next check after
+the wait timer", that waits in the `health-timer` environment and then starts the next
+run (`deploy/health_chain.py`). The wait holds no runner, so it doesn't slow CI.
+
+**Owner step, once (free):** on GitHub, open the repository's **Settings > Environments**,
+click **health-timer** (or **New environment** and name it `health-timer`), tick **Wait
+timer**, enter **13** minutes and click **Save protection rules**. Add no secrets to it
+and no required reviewers. Then run "server health" once by hand (Actions tab > server
+health > Run workflow) to start the chain.
+
+How it is kept safe:
+
+- **No fast loop.** If the second job starts less than 10 minutes after its run did,
+  there is no wait timer: it starts nothing and leaves a warning on the run. Without the
+  timer, the check runs only when GitHub's cron gets to it, as before.
+- **One chain.** Only the newest unfinished run starts the next one, so cron runs,
+  manual runs and deploys never add up to several chains.
+- **Survives a hung checkout.** On 12-18 the job's checkout hung, the job was
+  cancelled and checks stopped for three hours until cron's next start. The job now
+  times each checkout out at two minutes, tries once more, and starts the next run
+  before anything optional.
+- **Restarts by itself.** Every finished deploy on main runs the check too (the server
+  just changed, so it is worth a look), which restarts a chain that stopped.
+- **Doesn't hold back deploys.** The deploy waits for every check on the commit except
+  those named `monitor:`, so a check waiting on its timer, or one that found the server
+  down, never blocks the deploy that may fix it.
+- **The other scheduled checks ride along.** Cron skipped those too (on 12-16 the
+  nightly ESPN mock's first night never started, and the captures check ran 17 hours
+  late). Each link of the chain starts the nightly ESPN mock, the daily captures check
+  or the weekly dependency audit once if its time passed 45 minutes ago with no run
+  since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
+  equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
+- To stop the checks, disable the "server health" workflow in the Actions tab (or
+  remove the wait timer: the chain then stops after its current run).
+
 ## Changing it
 
 - Thresholds: `MonitorLimits` in `backend/src/ontheclock/monitor.py`.
-- How often the server is checked: the `cron` line in
-  `.github/workflows/server-health.yml`. GitHub runs scheduled workflows up to several
-  minutes late at busy times.
+- How often the server is checked: the wait timer of the `health-timer` environment
+  (below). The `cron` line in `.github/workflows/server-health.yml` is only a backup.
 - The server checked: the `OTC_URL` repository variable (the default is the
   production URL).
 - To pause alerts, disable the "server health" workflow in the Actions tab.

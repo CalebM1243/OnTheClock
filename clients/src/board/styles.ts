@@ -1,7 +1,7 @@
 /** The prep board's styles, over the stats and league pages' frame and cards. Colour
  * is never the only signal: every badge and tier also says what it is in words. */
 export const BOARD_CSS = `
-.otb-links { display: flex; gap: 16px; }
+
 .otb-views { flex-wrap: wrap; }
 .otb-format { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 14px; border-radius: 16px; background: linear-gradient(120deg, #1d1a12 0%, #151b26 55%, #12202a 100%); border: 1px solid #3a3020; }
 @media (max-width: 640px) { .otb-format { grid-template-columns: 1fr 1fr; } }

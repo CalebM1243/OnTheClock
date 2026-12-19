@@ -3,6 +3,7 @@ import { render } from "preact";
 
 import { fetchTags } from "../core/tags";
 import { PANEL_CSS } from "../ui/styles";
+import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
 import { DASHBOARD_CSS } from "./styles";
 
@@ -25,7 +26,7 @@ async function signOut(): Promise<void> {
 const host = document.getElementById("app");
 if (host !== null) {
   const style = document.createElement("style");
-  style.textContent = DASHBOARD_CSS + PANEL_CSS;
+  style.textContent = DASHBOARD_CSS + PANEL_CSS + SITE_NAV_CSS;
   document.head.append(style);
   render(
     <App

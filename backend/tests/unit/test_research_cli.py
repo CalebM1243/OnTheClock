@@ -965,3 +965,36 @@ def test_the_real_client_is_built_without_reading_a_key_here(
     sdk = research_cli._sdk()
     assert isinstance(sdk, anthropic.AsyncAnthropic)
     assert sdk.api_key == KEY  # the SDK found it; this program never touched it
+
+
+# ------------------------------------------------------------------ live news checks
+
+
+def test_live_shows_one_turns_checks_and_their_cost_and_calls_nothing(
+    projections: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", None)  # nothing may make a client
+    command = ["research", "live", "--projections", str(projections), "--season", SEASON]
+    assert cli.main([*command, "--pick", "4"]) == 0
+    out = capsys.readouterr().out
+    lines = out.splitlines()
+    # Picks 1 to 3 are gone (and the team defense is not a player to check).
+    assert lines[2:5] == [
+        "  First Last4 (RB, BUF)",
+        "  First Last5 (WR, DAL)",
+        "  First Last6 (QB, KC)",
+    ]
+    assert "one draft: at most 8 checks" in out
+    assert "cap $0.25" in out
+    assert f"Today is {TODAY.isoformat()}" in out
+    assert lines[-1] == "nothing was called and nothing was spent"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [["--pick", "0"], ["--draft-cap", "5", "--day-cap", "1"], ["--draft-cap", "lots"]],
+)
+def test_live_refuses_what_makes_no_sense(projections: Path, extra: list[str]) -> None:
+    command = ["research", "live", "--projections", str(projections), "--season", SEASON]
+    with pytest.raises(SystemExit):
+        cli.main([*command, *extra])

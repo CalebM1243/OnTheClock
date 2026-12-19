@@ -133,7 +133,7 @@ async def board(
     if pass_td not in (4, 6):
         raise HTTPException(status_code=422, detail="pass_td must be 4 or 6")
     advice: AdviceService = request.app.state.advice
-    wanted = season or advice.default_season()
+    wanted = season or advice.upcoming_season()
     try:
         inputs = await advice.season_inputs(wanted)
     except AdviceNotSetUpError as exc:

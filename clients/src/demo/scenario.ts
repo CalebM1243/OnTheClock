@@ -25,6 +25,8 @@ import type {
   AvailabilityMessage,
   ChannelMessage,
   LiveMessage,
+  NewsFlag,
+  NewsMessage,
   ReportMessage,
 } from "../core/messages";
 
@@ -673,10 +675,46 @@ export function demoMessages(
 
 export type { ChannelMessage };
 
+/** Made-up news from live checks between picks on the advice's first and third
+ * options, for the demo page's `?state=news` and the tests. Nothing here is real. */
+export function demoNews(advice: AdviceMessage): NewsMessage {
+  const options = advice.advice.advice.options;
+  const checkedAt = "2027-08-28T17:58:10Z";
+  const flags: NewsFlag[] = [];
+  const first = options[0];
+  if (first !== undefined) {
+    flags.push({
+      playerId: first.playerId,
+      kind: "injury",
+      severity: "minor",
+      summary: "Made-up demo news: limited at practice with a sore ankle, called precautionary.",
+      links: ["https://example.com/news/practice-report"],
+      checkedAt,
+    });
+  }
+  const third = options[2];
+  if (third !== undefined) {
+    flags.push({
+      playerId: third.playerId,
+      kind: "depth_chart",
+      severity: "major",
+      summary: "Made-up demo news: moved to the second team behind a newly signed starter.",
+      links: ["https://example.com/news/depth-chart", "https://example.org/beat-writer"],
+      checkedAt,
+    });
+  }
+  return { type: "news", flags };
+}
+
 /** The demo draft as a $200 auction after `picksMade` sales, for the demo page's
  * `?state=auction`: the board, and the value sheet for the person's team. Prices
  * and worth are invented from the list order and the made-up points. */
-export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceMessage] {
+/** `late`: the rivals are short of money, so nothing drains them and the panel
+ * suggests players to put up and buy instead (`?state=auctionbuy`). */
+export function demoAuctionMessages(
+  options: DemoOptions,
+  late = false,
+): [LiveMessage, AdviceMessage] {
   const [live, , advice] = demoMessages(options);
   const prices = [52, 47, 44, 40, 37, 33, 30, 28, 26, 24];
   const snapshot = structuredClone(live.snapshot) as {
@@ -745,7 +783,7 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
           roomHeat: 1.2,
           pricesMissing: 0,
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
-          nominate: sheet.filter((row) => row.price > row.worth).slice(0, 3),
+          nominate: late ? [] : sheet.filter((row) => row.price > row.worth).slice(0, 3),
         },
       },
     },
