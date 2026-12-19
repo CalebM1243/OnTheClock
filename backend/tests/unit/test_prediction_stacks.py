@@ -13,10 +13,12 @@ from ontheclock.prediction.features import N_FEATURES, Weights
 from ontheclock.prediction.models import LogitMixture, autopick_init, load_model, save_model
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.stacks import (
+    MAX_OFFSET,
     NS,
     STACK_NAMES,
     Stacks,
     _collect,
+    _fit,
     _nll,
     fit_stacks,
     stack_features,
@@ -410,3 +412,31 @@ def test_the_fast_utility_equals_the_weighted_features_on_the_board() -> None:
     want = np.tensordot(stacks.weights, f.astype(np.float64), axes=(0, 0))
     on_board = many.available
     assert u[on_board] == pytest.approx(want[on_board])
+
+
+def test_all_zero_offsets_are_not_active_and_any_other_is() -> None:
+    assert not Stacks(np.zeros(NS)).active
+    assert Stacks(np.array([0.0, 0.0, 0.0, 1e-9])).active
+
+
+@pytest.mark.timeout(120)
+def test_a_planted_offset_past_the_limit_is_clamped() -> None:
+    universe = _fit_universe()
+    drafts = _simulated_drafts(
+        _simple_model(Stacks(np.array([4.0, 0.0, 0.0, 0.0]))), universe, 30, 7
+    )
+    fit = fit_stacks(_simple_model(None), drafts)
+    assert fit.fitted[QB_TO_CATCHER] == pytest.approx(MAX_OFFSET, abs=1e-6)
+    assert float(np.max(np.abs(fit.fitted))) <= MAX_OFFSET
+
+
+def test_an_offset_no_pick_informs_stays_exactly_zero() -> None:
+    universe = _fit_universe()
+    # Two drafts of a model with no stacks: offsets with no applicable players (rb_pair
+    # needs two backs on one team, which this universe never offers) cannot move.
+    drafts = _simulated_drafts(_simple_model(None), universe, 4, 11)
+    picks = _collect(_simple_model(None), drafts)
+    only_rb = [p for p in picks if p.f_chosen[RB_PAIR] or p.f_stack[RB_PAIR].any()]
+    assert only_rb == []
+    assert _fit(picks, 1)[RB_PAIR] == 0.0
+    assert _fit([], 1).tolist() == [0.0] * NS
