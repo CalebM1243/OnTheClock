@@ -12,6 +12,7 @@ import type {
   SeasonDraftReport,
   SeasonDraftTeam,
 } from "../core/api.gen";
+import { DivergingBars } from "./DivergingBars";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
@@ -226,53 +227,19 @@ export function TeamBars(props: {
 }): JSX.Element | null {
   const { teams, names } = props;
   if (teams.length === 0) return null;
-  const biggest = Math.max(1, ...teams.map((t) => Math.abs(t.over)));
-  const label = 150;
-  const half = (WIDTH - label - 50) / 2;
-  const mid = label + half;
-  const row = 26;
-  const height = teams.length * row + 8;
-  const summary = `Draft points over expected, best first: ${teams
-    .map((t) => `${teamName(names, t.team)} ${signed(t.over)}`)
-    .join(", ")}.`;
   return (
-    <svg
-      class="otv-chart"
-      viewBox={`0 0 ${WIDTH} ${height}`}
-      role="img"
-      aria-label={summary}
-      preserveAspectRatio="xMinYMin meet"
-    >
-      <line x1={mid} x2={mid} y1={0} y2={height} class="otv-axis" />
-      {teams.map((team, index) => {
-        const length = (Math.abs(team.over) / biggest) * half;
-        const y = 4 + index * row;
-        const good = team.over >= 0;
-        return (
-          <g key={team.team}>
-            <text x={label - 8} y={y + 15} text-anchor="end" class="otv-label">
-              {teamName(names, team.team)}
-            </text>
-            <rect
-              x={good ? mid : mid - length}
-              y={y + 2}
-              width={Math.max(length, 1)}
-              height={row - 8}
-              rx={3}
-              class={good ? "otv-good" : "otv-bad"}
-            />
-            <text
-              x={good ? mid + length + 6 : mid - length - 6}
-              y={y + 15}
-              text-anchor={good ? "start" : "end"}
-              class="otv-value"
-            >
-              {signed(team.over)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <DivergingBars
+      tone="luck"
+      summary={`Draft points over expected, best first: ${teams
+        .map((t) => `${teamName(names, t.team)} ${signed(t.over)}`)
+        .join(", ")}.`}
+      rows={teams.map((t) => ({
+        key: t.team,
+        name: teamName(names, t.team),
+        value: t.over,
+        text: signed(t.over),
+      }))}
+    />
   );
 }
 

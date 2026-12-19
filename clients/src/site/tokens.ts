@@ -68,6 +68,22 @@ export const CHART = {
   label: "#cfd6df",
 } as const;
 
+/**
+ * Identity colours for the five positions (and a few extra hues for tiers), bright
+ * enough to carry dark text on top (`--ot-bg` ink, at least 7:1) or to sit as a
+ * coloured mark on `--ot-surface` (at least 3:1). They name a thing, never a good or
+ * bad: gain/loss use CHART.gain/loss.
+ */
+export const POSITION = {
+  qb: "#ff7b9a",
+  rb: "#3ddc97",
+  wr: "#5cb8ff",
+  k: "#c89bff",
+  def: "#b5c0cc",
+  teal: "#7fe3e0",
+  orange: "#ff9f6b",
+} as const;
+
 /** Font sizes, in px. Body is 15; nothing is smaller than 12. */
 export const TYPE = {
   xs: 12,
@@ -100,6 +116,9 @@ export const TOKENS_CSS = `
   ${CHART.series.map((value, i) => `--ot-series-${i + 1}: ${value};`).join(" ")}
   --ot-gain: ${CHART.gain}; --ot-loss: ${CHART.loss}; --ot-other: ${CHART.other};
   --ot-grid: ${CHART.grid}; --ot-axis: ${CHART.axis}; --ot-chart-label: ${CHART.label};
+  ${Object.entries(POSITION)
+    .map(([name, value]) => `--ot-pos-${name}: ${value};`)
+    .join(" ")}
   ${Object.entries(TYPE)
     .map(([name, px]) => `--ot-text-${name}: ${px}px;`)
     .join(" ")}

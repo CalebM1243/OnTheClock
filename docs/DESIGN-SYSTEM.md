@@ -1,13 +1,16 @@
 # Design system (dashboard pages)
 
-Every page under `/app/` (League, Stats, Strategies, Cheat sheet, Keepers, Practice,
-Account, and any new page) shares one look, defined in `clients/src/site/`:
+Every page under `/app/` (Draft panel home, Practice, Keepers, Prep board, League,
+Scouting, Dynasty trades, Stats, Strategies, Cheat sheet, Rewind, Account, and any new
+page) shares one look, defined in `clients/src/site/`:
 
 - `tokens.ts`: colours, type sizes, spacing, radii and the 44 px control height, as CSS
-  variables (`--ot-*`) on `:root`. `CHART` holds the chart colours.
+  variables (`--ot-*`) on `:root`. `CHART` holds the chart colours, `POSITION` the
+  identity colours for QB/RB/WR/K/DEF and a few tier hues.
 - `base.ts`: `SITE_CSS`, the shared pieces built only from those tokens. `DASHBOARD_CSS`
   starts with it, so a page that includes the dashboard's styles gets it for free.
-- `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu).
+- `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
+  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: a new page is added there too.
 
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
@@ -31,7 +34,10 @@ extension puts it in a shadow root; the values match the tokens.
 | A tag on a team or player | `<span class="ot-badge" data-tone="accent|good|bad">` |
 | A signed number | `.ot-up` / `.ot-down` / `.ot-flat` |
 | Inputs, selects, tables, details | plain elements: they are styled already |
+| A position or tier colour | `var(--ot-pos-qb)` ... `var(--ot-pos-def)`, with `var(--ot-bg)` ink on top |
 
+- Bars either side of zero are `DivergingBars` and line charts use `chartkit`, both in
+  `clients/src/league/`; they take their colours from the tokens (see below).
 - Charts: two series are `--ot-series-1` (amber: the advice, or you) and `--ot-series-2`
   (blue: the real managers, or everyone else). Gains and losses are `--ot-gain` and
   `--ot-loss`, on either side of a zero line and always with a signed number beside the

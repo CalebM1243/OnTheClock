@@ -1,6 +1,7 @@
 /** The dashboard page: glue between the browser and `App`. */
 import { render } from "preact";
 
+import { fetchTags } from "../core/tags";
 import { PANEL_CSS } from "../ui/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { App, type Account } from "./app";
@@ -34,6 +35,13 @@ if (host !== null) {
       draftFromAddress={new URLSearchParams(location.search).get("draft")}
       loadAccount={loadAccount}
       signOut={signOut}
+      loadTags={(token) =>
+        fetchTags(
+          (url, init) => fetch(url, { ...init, credentials: "same-origin", cache: "no-store" }),
+          location.origin,
+          token,
+        )
+      }
     />,
     host,
   );

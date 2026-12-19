@@ -12,6 +12,7 @@ import type { WorkerFacts } from "../core/diagnostics";
 import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { isPresence, type PresenceResult } from "../core/presence";
+import type { PlayerTag } from "../core/tags";
 
 export const PORT_NAME = "ontheclock-draft";
 
@@ -37,7 +38,9 @@ export type ToPage =
   | { readonly kind: "presence"; readonly result: PresenceResult }
   /** For the "Copy diagnostics" text: the server's address (origin only) and how the
    * Sleeper feed went. Never the key. */
-  | { readonly kind: "facts"; readonly facts: WorkerFacts };
+  | { readonly kind: "facts"; readonly facts: WorkerFacts }
+  /** The person's prep-board tags on players, for the panel's badges. */
+  | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] };
 
 /** Check a message from a page before acting on it. A content script runs in a page
  * we do not control, so the worker trusts nothing about what it is sent. */

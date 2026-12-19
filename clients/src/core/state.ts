@@ -172,14 +172,18 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   const after = message.snapshot;
   // When the server starts a new feed for the draft its versions start again
   // from zero. Reports for the old feed's versions would then look newer than
-  // the board, so they go.
+  // the board, so they go. So does what the person said about the teams: the
+  // server that restarted no longer knows it (it keeps it in memory), and kept
+  // here, against a board version from the old feed, it showed the person's
+  // word over the new feed's reports for most of the rest of the draft while
+  // the predictions ignored it.
   const restarted =
     before !== undefined &&
     (before.context.draftId !== after.context.draftId || after.version < before.version);
   if (restarted) {
     const otherDraft = before?.context.draftId !== after.context.draftId;
     const news = otherDraft ? {} : state.news;
-    return { ...state, live: message, report: null, advice: null, news };
+    return { ...state, live: message, report: null, advice: null, news, said: null, saidAt: null };
   }
   return { ...state, live: message };
 }

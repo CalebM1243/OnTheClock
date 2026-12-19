@@ -12,5 +12,6 @@ export const RECAP_CSS = `
 .otr-green { --tone: var(--ot-good); --tone-edge: var(--ot-gain); }
 .otr-red { --tone: var(--ot-bad); --tone-edge: var(--ot-loss); }
 .otr-blue, .otr-violet { --tone: var(--ot-text); --tone-edge: var(--ot-series-2); }
+.otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 .otr-share { display: flex; align-items: center; gap: var(--ot-space-3); margin-top: var(--ot-space-4); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 `;

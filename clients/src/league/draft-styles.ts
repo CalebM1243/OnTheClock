@@ -1,6 +1,9 @@
+import { BARS_CSS } from "./DivergingBars";
 /** Draft-vs-reality charts: green for beating the slot, red for falling short, always
  * beside a signed number and on either side of the zero line (never colour alone). */
-export const DRAFT_CSS = `
+export const DRAFT_CSS = `${BARS_CSS}
+
+
 .otv-chart { width: 100%; height: auto; display: block; margin: 0 0 var(--ot-space-3); }
 .otv-axis { stroke: var(--ot-axis); stroke-width: 1; }
 .otv-grid { stroke: var(--ot-grid); stroke-width: 1; }

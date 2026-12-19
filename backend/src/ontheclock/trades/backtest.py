@@ -1,0 +1,235 @@
+"""Does the trade analyzer foresee what real trades did? (docs/TRADES.md)
+
+For every completed two-team trade in crawled league seasons (``sleeper seasons``),
+both sides are looked at from the week the trade first shows in the rosters:
+
+* **Forecasts**, with only what was known when the trade was made
+  (:class:`~ontheclock.waivers.knowledge.Knowledge`: the preseason projection and the
+  games before that week, the schedule), over the regular-season weeks left:
+  ``lineup``, the change in best-lineup points (:class:`~ontheclock.trades.lineup.
+  Lineups`); ``sum``, the players' expected points added up, gets minus gives; and
+  ``blend``, what the page shows (lineup + :data:`~ontheclock.trades.analysis.
+  SUM_WEIGHT` x sum).
+* **Real**: what the trade really did over the same weeks, by the report card's
+  method (:func:`ontheclock.transactions.grade.grade_move`: best lineup by real points
+  with the trade against the same roster without it).
+
+The measure is how well each forecast tracks the real result: the correlation across
+trade sides, and how often it names the side that really gained more (trades whose real
+gap is under :data:`CLEAR_WINNER` points are left out of that rate). Settings were
+chosen on the tune part of the split; the test part is the reported number
+(docs/TRADES.md).
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field
+
+from ontheclock.inseason.seasons import LeagueSeason
+from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.trades.analysis import CONFIDENCE, SUM_WEIGHT, confidence_band
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.lineup import Lineups
+from ontheclock.trades.points import PlayerPoints
+from ontheclock.transactions.grade import Move, MoveKind, SeasonData, grade_move
+from ontheclock.transactions.season import season_input
+from ontheclock.waivers.knowledge import Knowledge, News
+from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
+from ontheclock.waivers.stats import SeasonStats
+
+MIN_WEEKS_LEFT = 2
+"""A trade made with fewer regular-season weeks left than this is left out: its result
+is mostly one week's luck."""
+FORECASTS = ("lineup", "sum", "blend")
+CLEAR_WINNER = 5.0
+"""Real point gaps under this count as no clear winner (left out of the winner rate)."""
+
+
+@dataclass(frozen=True)
+class SideCheck:
+    league: str
+    week: int
+    weeks: int
+    lineup: float
+    sum: float
+    real: float
+
+    @property
+    def blend(self) -> float:
+        return self.lineup + SUM_WEIGHT * self.sum
+
+
+@dataclass(frozen=True)
+class TradeCheck:
+    sides: tuple[SideCheck, SideCheck]
+
+
+@dataclass
+class TradeBacktest:
+    trades: list[TradeCheck] = field(default_factory=list)
+    skipped: dict[str, int] = field(default_factory=dict)
+
+    def skip(self, reason: str) -> None:
+        self.skipped[reason] = self.skipped.get(reason, 0) + 1
+
+    def summary(self) -> str:
+        sides = [s for t in self.trades for s in t.sides]
+        lines = [f"trades: {len(self.trades)} ({len(sides)} sides); left out: {self.skipped}"]
+        if len(sides) < 3:
+            return "\n".join(lines)
+        real = [s.real for s in sides]
+        for name in FORECASTS:
+            guess = [getattr(s, name) for s in sides]
+            lines.append(
+                f"{name:6s} correlation with real {pearson(guess, real):+.3f}, "
+                f"winner right {winner_rate(self.trades, name):.1%}"
+            )
+        bands = ", ".join(
+            f"{floor:g}+: {rate:.0%} of {n}" for floor, n, rate in calibration(self.trades)
+        )
+        lines.append(f"blend favoured side right, by gap: {bands}")
+        return "\n".join(lines)
+
+
+def calibration(trades: Sequence[TradeCheck]) -> list[tuple[float, int, float]]:
+    """For each :data:`~ontheclock.trades.analysis.CONFIDENCE` band of the gap between
+    the two sides' blends: its floor, the trades with a clear real winner in it, and the
+    share whose real winner the blend favoured (the page's confidence, checked)."""
+    floors = [floor for floor, _rate in CONFIDENCE]
+    right = dict.fromkeys(floors, 0)
+    total = dict.fromkeys(floors, 0)
+    for trade in trades:
+        a, b = trade.sides
+        gap = a.real - b.real
+        if abs(gap) < CLEAR_WINNER:
+            continue
+        floor = confidence_band(a.blend - b.blend)[0]
+        total[floor] += 1
+        right[floor] += (a.blend - b.blend) * gap > 0
+    return [(f, total[f], right[f] / total[f] if total[f] else 0.0) for f in floors]
+
+
+def pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    return 0.0 if sxx == 0 or syy == 0 else sxy / math.sqrt(sxx * syy)
+
+
+def winner_rate(trades: Sequence[TradeCheck], name: str = "blend") -> float:
+    """Share of trades with a clear real winner whose winner the forecast named."""
+    right = total = 0
+    for trade in trades:
+        a, b = trade.sides
+        gap = a.real - b.real
+        if abs(gap) < CLEAR_WINNER:
+            continue
+        total += 1
+        right += (getattr(a, name) - getattr(b, name)) * gap > 0
+    return right / total if total else 0.0
+
+
+def run_trade_backtest(
+    seasons: Iterable[LeagueSeason],
+    stats_for: Callable[[LeagueSeason], SeasonStats],
+    *,
+    part: str | None = None,
+    news: News = News.RESULTS,
+) -> TradeBacktest:
+    """``stats_for``: the season's games in each league's scoring. ``part``: ``tune``
+    or ``test`` for one part of the split (``None``: both); sealed leagues never."""
+    out = TradeBacktest()
+    for season in seasons:
+        key = _ByLeague(season.league_hash)
+        if is_sealed(key):
+            out.skip("sealed")
+            continue
+        if part is not None and in_tune_part(key) != (part == "tune"):
+            out.skip("other part")
+            continue
+        if season.best_ball:
+            out.skip("best ball")
+            continue
+        try:
+            check_season(season, stats_for(season), news, out)
+        except ValueError:
+            out.skip("season can't be read")
+    return out
+
+
+@dataclass(frozen=True)
+class _ByLeague:
+    draft_hash: str
+
+
+def check_season(season: LeagueSeason, stats: SeasonStats, news: News, out: TradeBacktest) -> None:
+    data, moves = season_input(season, stats.positions)
+    regular = int(season.settings.get("playoff_week_start", 15)) - 1
+    regular_data = SeasonData(
+        data.seats,
+        data.positions,
+        {w: r for w, r in data.rosters.items() if w <= regular},
+        data.points,
+        data.replacement,
+    )
+    knowledge = Knowledge(stats, news=news)
+    cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
+    for move in moves:
+        if move.kind is not MoveKind.TRADE:
+            continue
+        check = _check_trade(season, regular_data, regular, cap, knowledge, stats, move)
+        if isinstance(check, str):
+            out.skip(check)
+        else:
+            out.trades.append(check)
+
+
+def _check_trade(
+    season: LeagueSeason,
+    data: SeasonData,
+    regular: int,
+    cap: int,
+    knowledge: Knowledge,
+    stats: SeasonStats,
+    move: Move,
+) -> TradeCheck | str:
+    grade = grade_move(data, move)
+    firsts = {s.first_week for s in grade.sides}
+    if len(firsts) != 1 or None in firsts:
+        return "trade not seen in both rosters"
+    week = min(w for w in firsts if w is not None)
+    if regular - week + 1 < MIN_WEEKS_LEFT:
+        return "too late in the season"
+    rosters = data.rosters[week]
+    before = {s.team: (rosters.get(s.team, frozenset()) - s.gets) | s.gives for s in move.sides}
+    on_teams = frozenset(p for r in rosters.values() for p in r) | frozenset(
+        p for r in before.values() for p in r
+    )
+    league = TradeLeague(
+        week=week,
+        regular_weeks=regular,
+        playoff_teams=2,
+        playoff_weeks=0,
+        seats=lineup_seats(season.roster_positions),
+        roster_cap=cap,
+        players={},
+        teams=tuple(
+            TradeTeam(str(t), f"Team {t}", tuple(sorted(before.get(t, r))))
+            for t, r in sorted(rosters.items())
+        ),
+        free=frozenset(stats.positions) - on_teams,
+    )
+    points = PlayerPoints(league, knowledge)
+    lineups = Lineups(points, stats.positions)
+    sides = []
+    for side, graded in zip(move.sides, grade.sides, strict=True):
+        start = before[side.team]
+        after, _dropped = lineups.fit((start - side.gives) | side.gets, max(cap, len(start)))
+        lineup = lineups.points(after) - lineups.points(start)
+        added = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
+        sides.append(SideCheck(season.league_hash, week, graded.weeks, lineup, added, graded.gain))
+    return TradeCheck((sides[0], sides[1]))

@@ -3,6 +3,7 @@
  * table and button rules here. */
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
+.otb-links { display: flex; gap: var(--ot-space-4); }
 .otl-form { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr 1fr auto; align-items: end; }
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
 .otl-form label, .otl-pick { display: flex; flex-direction: column; gap: var(--ot-space-1); }
@@ -24,6 +25,11 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-table th, .ots-frame .otl-table td { padding: var(--ot-space-2); white-space: normal; vertical-align: middle; }
 .ots-frame .otl-table th:first-child, .ots-frame .otl-table td:first-child { padding-left: 0; }
 .ots-frame .otl-table th:not(:first-child), .ots-frame .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .otl-table { font-size: 13px; }
+  .ots-frame .otl-table th, .ots-frame .otl-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .ots-frame .otl-table td.num { overflow-wrap: normal; white-space: nowrap; }
+}
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 `;

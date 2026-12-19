@@ -8,7 +8,17 @@
 import type { JSX } from "preact";
 
 export type SitePage =
-  "panel" | "practice" | "cheatsheet" | "keepers" | "league" | "stats" | "strategies";
+  | "panel"
+  | "practice"
+  | "keepers"
+  | "board"
+  | "league"
+  | "scouting"
+  | "dynasty"
+  | "stats"
+  | "strategies"
+  | "cheatsheet"
+  | "guide";
 
 export const SITE_PAGES: readonly {
   readonly page: SitePage;
@@ -17,11 +27,15 @@ export const SITE_PAGES: readonly {
 }[] = [
   { page: "panel", href: "/app/", label: "Draft panel" },
   { page: "practice", href: "/app/practice/", label: "Practice" },
-  { page: "cheatsheet", href: "/app/cheatsheet/", label: "Cheat sheet" },
   { page: "keepers", href: "/app/keepers/", label: "Keepers" },
+  { page: "board", href: "/app/board/", label: "Prep board" },
   { page: "league", href: "/app/league/", label: "League" },
+  { page: "scouting", href: "/app/scouting/", label: "Scouting" },
+  { page: "dynasty", href: "/app/dynasty/", label: "Dynasty trades" },
   { page: "stats", href: "/app/stats/", label: "Stats" },
   { page: "strategies", href: "/app/strategies/", label: "Strategies" },
+  { page: "cheatsheet", href: "/app/cheatsheet/", label: "Cheat sheet" },
+  { page: "guide", href: "/app/guide/", label: "Guide" },
 ];
 
 /** CSS for the menu; each page adds it to its own styles. */

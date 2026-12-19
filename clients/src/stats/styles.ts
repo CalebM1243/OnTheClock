@@ -20,7 +20,8 @@ export const STATS_CSS = `
 .ots-frame details { margin: var(--ot-space-2) 0; }
 .ots-frame table { margin-top: var(--ot-space-2); display: block; overflow-x: auto; }
 .ots-frame th, .ots-frame td { white-space: nowrap; }
-.ots-source { display: inline-block; margin-top: 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.ots-source { display: inline-block; padding: 3px 0; margin-top: 6px; font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .ots-frame summary { padding: 12px 0; line-height: 1.3; } .ots-source { padding: 12px 0; } }
 .ots-two { display: grid; grid-template-columns: 1fr; gap: var(--ot-space-4); }
 @media (min-width: 900px) { .ots-two { grid-template-columns: 1fr 1fr; } }
 .ots-highlights { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--ot-space-4); }

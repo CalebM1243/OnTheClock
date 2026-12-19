@@ -251,9 +251,14 @@ After a merge to `main`, GitHub deploys the new code by itself
 or rolls back opens a `deploy-alert` issue, which GitHub emails
 ([MONITORING.md](MONITORING.md)). The steps:
 
-1. it waits until **every** check on the merged commit has passed (it deploys nothing
-   if one failed), and skips a commit when main has already moved on to newer server
-   code;
+1. it picks what to deploy: the **newest commit on main whose checks have all passed**,
+   at or after the merged commit (`deploy/deploy_target.py`). It waits (30 minutes at
+   most) while the merged commit's checks run, and deploys nothing if one failed. When
+   merges come faster than the checks run, each run still deploys the newest ready
+   commit, so the server never falls more than one round of checks behind (before
+   12-16 each run left it to the next, and production sat on one commit for over an
+   hour). The run's summary says which commit it deployed and why. The server health
+   check's own checks (`monitor:`) aren't waited for;
 2. it waits while a draft is under way: `/healthz` says how many running (or paused)
    drafts someone follows (`"liveDrafts"`), and a deploy restarts the server, which with
    a volume means a short outage and everyone's board and advice gone until it is back.

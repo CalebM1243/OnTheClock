@@ -30,6 +30,7 @@ const side = (
 
 const CARD: TransactionCard = {
   whatif: null,
+  luck: null,
   regret: null,
   weeksGraded: 4,
   teamNames: {},
@@ -64,6 +65,7 @@ describe("team series", () => {
     const gap: TransactionCard = {
       ...CARD,
       whatif: null,
+      luck: null,
       regret: null,
       weeksGraded: 3,
       moves: [

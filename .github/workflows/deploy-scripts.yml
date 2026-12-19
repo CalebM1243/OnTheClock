@@ -59,6 +59,12 @@ jobs:
       - name: The server alert opens, updates and closes one issue
         timeout-minutes: 2
         run: python3 deploy/tests/test_server_alert.py
+      - name: The deploy picks the newest commit on main whose checks passed
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_deploy_target.py
+      - name: The health check starts its next run only after a real wait
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_health_chain.py
       - name: The deploy script parses
         shell: pwsh
         run: |

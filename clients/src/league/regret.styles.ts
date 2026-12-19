@@ -9,8 +9,9 @@ export const REGRET_CSS = `
 .otb-num { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--ot-text); text-align: right; }
 .otb-sub { grid-column: 1 / -1; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @media (max-width: 520px) { .otb-row { grid-template-columns: 1fr auto; } .otb-bar { grid-column: 1 / -1; grid-row: 2; } .otb-sub { grid-row: 3; } }
-.otb-scroll { overflow-x: auto; }
-.otb-grid { border-collapse: separate; border-spacing: 3px; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
+.otb-scroll { overflow-x: auto; border-radius: 6px; }
+.otb-scroll:focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ots-frame .otb-grid { display: table; width: auto; border-collapse: separate; border-spacing: 3px; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .ots-frame .otb-grid th { font-weight: 600; color: var(--ot-muted); padding: 2px 4px; text-align: center; white-space: nowrap; border: 0; text-transform: none; letter-spacing: 0; }
 .ots-frame .otb-grid th[scope="row"] { text-align: left; color: var(--ot-text); padding-right: var(--ot-space-3); }
 .ots-frame .otb-grid td { padding: 0; border: 0; vertical-align: middle; }
