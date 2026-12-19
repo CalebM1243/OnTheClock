@@ -123,6 +123,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "no-autopick": FLAG,
             "no-switching": FLAG,
             "no-empty-seats": FLAG,
+            "no-stacks": FLAG,
             "seed": SEED,
             "workers": WORKERS,
         },
