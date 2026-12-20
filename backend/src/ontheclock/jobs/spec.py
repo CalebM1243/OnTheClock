@@ -112,6 +112,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "fit-latest-season": FLAG,
             "include-mocks": FLAG,
             "min-adp-drafts": _int(1, 100_000),
+            "adp-week-decay": _float(0.01, 1.0),
             "max-rounds": _int(0, 60),
             "archetypes": _text(r"\d{1,2}(,\d{1,2}){0,9}"),
             "max-train-drafts": _int(1, 1_000_000),

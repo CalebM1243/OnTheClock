@@ -16,6 +16,7 @@ from ontheclock.prediction.dataset import (
     left_out_reason,
     spec_for,
     universe_for,
+    weeks_between,
 )
 from ontheclock.prediction.synthetic import (
     LINEUP,
@@ -411,3 +412,45 @@ def test_synthetic_styles_behave_as_described() -> None:
     assert mean("rb_heavy") > mean("balanced") + 0.8
     assert mean("zero_rb") < 0.3
     assert kickers_before_the_end == 0
+
+
+def test_decayed_tables_weigh_recent_weeks_more_by_calendar_weeks() -> None:
+    """Week 30 drafts take p0 first; week 32 drafts take it last. With decay 0.5 a
+    week-30 draft counts a quarter of a week-32 one (two calendar weeks, the empty week
+    31 included), so p0's season ADP sits nearer its week-32 place."""
+    w30 = _week_drafts("2026-W30", 3)
+    w32 = _week_drafts("2026-W32", 3, reverse=True)
+    flat = AdpBook.build([*w30, *w32], DatasetConfig(min_adp_drafts=3))
+    decayed = AdpBook.build([*w30, *w32], DatasetConfig(min_adp_drafts=3, adp_week_decay=0.5))
+    first, last = PLAYERS[0][0], PLAYERS[-1][0]
+
+    def adp(book: AdpBook, key: str, pid: str) -> float:
+        return next(e.adp for e in book.tables[key].entries if e.player_id == pid)
+
+    # Week 32 takes p0 where week 30 took the last player.
+    early, late = adp(flat, "2026/ppr@2026-W30", first), adp(flat, "2026/ppr@2026-W30", last)
+    assert adp(decayed, "2026/ppr@2026-W30", first) == pytest.approx(early)  # only week 30
+    flat_mid = adp(flat, "2026/ppr", first)
+    want = (0.25 * early + 1.0 * late) / 1.25
+    assert adp(decayed, "2026/ppr", first) == pytest.approx(want, abs=1e-2)
+    assert adp(decayed, "2026/ppr", first) > flat_mid
+    assert decayed.tables["2026/ppr"].drafts == 6
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later", "weeks"),
+    [
+        ("2026-W30", "2026-W32", 2),
+        ("2026-W53", "2027-W01", 1),
+        ("2026-W33", "2026-W33", 0),
+        ("2026-W34", "2026-W33", 0),
+    ],
+)
+def test_weeks_between_counts_calendar_weeks(earlier: str, later: str, weeks: int) -> None:
+    assert weeks_between(earlier, later) == weeks
+
+
+@pytest.mark.parametrize("decay", [0.0, 1.01])
+def test_the_week_decay_is_checked(decay: float) -> None:
+    with pytest.raises(ValueError, match="adp_week_decay"):
+        DatasetConfig(adp_week_decay=decay)
