@@ -55,7 +55,8 @@ KNOWN_FAKES: dict[str, str] = {
 }
 SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".zip", ".lock")
 SKIP_NAMES = ("package-lock.json", "uv.lock")
-SELF = "deploy/secret_scan.py"
+# The scanner and its test hold one made-up example of each shape, on purpose.
+SELF = ("deploy/secret_scan.py", "deploy/tests/test_secret_scan.py")
 MAX_BYTES = 5_000_000
 
 
@@ -82,7 +83,7 @@ def scan(paths: list[str]) -> list[str]:
     findings = []
     for name in paths:
         base = name.rsplit("/", 1)[-1]
-        if name == SELF or name.endswith(SKIP_SUFFIXES) or base in SKIP_NAMES:
+        if name in SELF or name.endswith(SKIP_SUFFIXES) or base in SKIP_NAMES:
             continue
         path = Path(name)
         if not path.is_file() or path.stat().st_size > MAX_BYTES:
