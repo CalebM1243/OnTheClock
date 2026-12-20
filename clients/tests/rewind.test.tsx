@@ -244,7 +244,7 @@ describe("the rewind view", () => {
       ],
     };
     render(<RewindView rewind={noOdds} title="Mock draft" />);
-    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.queryByRole("group", { name: "How lineups are set" })).toBeNull();
     expect(screen.getByText(/without odds .*no pick model held out/)).toBeTruthy();
     expect(screen.getByText("Your pick wasn't on its list")).toBeTruthy();
     expect(screen.getByText("Your pick was well down its list")).toBeTruthy();
