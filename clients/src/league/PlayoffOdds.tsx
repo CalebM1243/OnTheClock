@@ -132,7 +132,7 @@ function OddsView(props: {
           </button>
         ))}
       </div>
-      <div class="otl-scroll">
+      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
         <Chart odds={odds} metric={metric} picked={picked} />
       </div>
       <Legend odds={odds} picked={picked} onPick={setPicked} />
@@ -274,7 +274,7 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
   return (
     <details class="otl-details">
       <summary>Show as a table</summary>
-      <div class="otl-scroll">
+      <div class="otl-scroll" tabindex={0} role="region" aria-label="Chart, scrolls sideways">
         <table class="otl-table otl-odds-table">
           <caption class="otl-sr">
             {metric === "title" ? "Title" : "Playoff"} chances after each week

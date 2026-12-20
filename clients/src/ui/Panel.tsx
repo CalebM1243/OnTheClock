@@ -9,6 +9,7 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { TagBadge } from "./tags";
 import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
@@ -104,6 +105,8 @@ function Player(props: {
   readonly name: string;
   readonly position: string | null;
   readonly sub?: string | null;
+  /** Shows the person's own tag on the player, if any (from the prep board). */
+  readonly playerId?: string;
 }) {
   return (
     <span class="otc-player">
@@ -111,6 +114,7 @@ function Player(props: {
       <span class="otc-player-text">
         <span class="otc-player-name" title={props.name}>
           {props.name}
+          {props.playerId === undefined ? null : <TagBadge playerId={props.playerId} />}
         </span>
         {props.sub ? <span class="otc-player-sub">{props.sub}</span> : null}
       </span>
@@ -268,6 +272,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
             </span>
             <span role="cell">
               <Player
+                playerId={row.playerId}
                 name={row.name}
                 position={row.position}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
@@ -308,7 +313,8 @@ function auctionSub(row: AuctionRow): string {
     : row.bargain
       ? "likely a bargain"
       : null;
-  return [row.nflTeam, verdict, capped].filter(Boolean).join(" · ");
+  const range = row.priceRange === null ? null : `usually ${row.priceRange}`;
+  return [row.nflTeam, verdict, capped, range].filter(Boolean).join(" · ");
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
@@ -333,7 +339,12 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
             data-letgo={letGo(row) ? "true" : "false"}
           >
             <span role="cell">
-              <Player name={row.name} position={row.position} sub={auctionSub(row)} />
+              <Player
+                playerId={row.playerId}
+                name={row.name}
+                position={row.position}
+                sub={auctionSub(row)}
+              />
               {row.dynastyLine === null ? null : (
                 <span class="otc-dynasty-line num">{row.dynastyLine}</span>
               )}
@@ -495,7 +506,9 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
         <div class="otc-best">
           <Pos position={best.position} big />
           <div class="otc-best-main">
-            <span class="otc-best-name display">{best.name}</span>
+            <span class="otc-best-name display">
+              {best.name} <TagBadge playerId={best.playerId} />
+            </span>
             <span class="otc-best-meta num">
               {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
                 .filter(Boolean)
@@ -553,7 +566,12 @@ function OddsTab({ odds }: { readonly odds: OddsView }) {
         {odds.rows.slice(0, shown).map((row) => (
           <div class="otc-row" role="row" key={row.playerId}>
             <span role="cell">
-              <Player name={row.name} position={row.position} sub={row.nflTeam} />
+              <Player
+                playerId={row.playerId}
+                name={row.name}
+                position={row.position}
+                sub={row.nflTeam}
+              />
             </span>
             <span class="otc-behind otc-right num" role="cell">
               {row.adp.toFixed(1)}

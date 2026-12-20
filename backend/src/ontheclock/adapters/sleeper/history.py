@@ -69,9 +69,11 @@ async def _with_order(client: SleeperClient, draft: SleeperDraft, league_id: str
 
 
 async def load_league_history(
-    client: SleeperClient, league_id: str, *, max_seasons: int = 3
+    client: SleeperClient, league_id: str, *, max_seasons: int = 3, include_own: bool = False
 ) -> LeagueHistory:
     """The finished drafts of the ``max_seasons`` seasons before ``league_id``'s.
+    ``include_own``: ``league_id``'s own season too, when its draft is finished (it then
+    counts toward ``max_seasons``), as before next season's league exists.
 
     Missing pieces (a season with no finished draft, a broken link) are noted and
     skipped; they never raise. Sleeper being unreachable does raise
@@ -81,11 +83,12 @@ async def load_league_history(
         raise ValueError(f"max_seasons must be in 1..{MAX_SEASONS}")
     drafts: list[CorpusDraft] = []
     notes: list[str] = []
-    seen = {league_id}
+    seen: set[str] = set() if include_own else {league_id}
     try:
-        previous = (await client.get_league(league_id)).previous_league_id
+        own = await client.get_league(league_id)
     except NotFoundError:
         return LeagueHistory((), (f"league {league_id} was not found",))
+    previous: str | None = league_id if include_own else own.previous_league_id
     for _ in range(max_seasons):
         if previous is None or previous in NO_LEAGUE_IDS or previous in seen:
             break
@@ -98,7 +101,8 @@ async def load_league_history(
             break
         finished = [d for d in listed if d.status == "complete"]
         if not finished:
-            notes.append(f"{league.season}: no finished draft")
+            if previous != league_id:  # the own season's draft is still to come
+                notes.append(f"{league.season}: no finished draft")
             previous = league.previous_league_id
             continue
         # A league can have more than one draft in a season (a redo, a supplemental

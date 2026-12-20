@@ -1,0 +1,46 @@
+# Design system (dashboard pages)
+
+Every page under `/app/` (Draft panel home, Practice, Keepers, Prep board, League,
+Scouting, Dynasty trades, Stats, Strategies, Cheat sheet, Rewind, Account, and any new
+page) shares one look, defined in `clients/src/site/`:
+
+- `tokens.ts`: colours, type sizes, spacing, radii and the 44 px control height, as CSS
+  variables (`--ot-*`) on `:root`. `CHART` holds the chart colours, `POSITION` the
+  identity colours for QB/RB/WR/K/DEF and a few tier hues.
+- `base.ts`: `SITE_CSS`, the shared pieces built only from those tokens. `DASHBOARD_CSS`
+  starts with it, so a page that includes the dashboard's styles gets it for free.
+- `PageHeader.tsx`: the header (logo, "OnTheClock / page name", the site menu). The menu
+  itself is `SITE_PAGES` in `clients/src/ui/SiteNav.tsx`: a new page is added there too.
+
+The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
+extension puts it in a shadow root; the values match the tokens.
+
+## Rules for a new page or tab
+
+- Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards.
+- No hex colours in a page's styles: use `var(--ot-...)`. `tests/site-tokens.test.ts`
+  fails on a `--ot-` name that isn't defined.
+- Pieces to reuse before writing new CSS:
+
+| Need | Use |
+| --- | --- |
+| A box of content | `<section class="ots-card">` with an `h2` |
+| Short explainer under a heading | `<p class="ots-meaning">` |
+| Small uppercase label | `.ots-kicker` |
+| The one main action | `<button class="ot-btn" data-kind="primary">` |
+| Any other action | `<button class="ot-btn">` (bare buttons in a card look the same) |
+| 2-4 short choices (Sleeper / ESPN) | `<div class="ot-seg" role="group">` with `aria-pressed` buttons |
+| Sections of a page | `<div class="ot-tabbar" role="group">` with `aria-pressed` buttons |
+| A tag on a team or player | `<span class="ot-badge" data-tone="accent|good|bad">` |
+| A signed number | `.ot-up` / `.ot-down` / `.ot-flat` |
+| Inputs, selects, tables, details | plain elements: they are styled already |
+| A position or tier colour | `var(--ot-pos-qb)` ... `var(--ot-pos-def)`, with `var(--ot-bg)` ink on top |
+
+- Bars either side of zero are `DivergingBars` and line charts use `chartkit`, both in
+  `clients/src/league/`; they take their colours from the tokens (see below).
+- Charts: two series are `--ot-series-1` (amber: the advice, or you) and `--ot-series-2`
+  (blue: the real managers, or everyone else). Gains and losses are `--ot-gain` and
+  `--ot-loss`, on either side of a zero line and always with a signed number beside the
+  bar (never colour alone). Axis text `--ot-chart-label`, grid `--ot-grid`.
+- Sizes: text 12/13/15/17/20/24 px; spacing in steps of 4 px; radius 6 (small), 10
+  (controls), 14 (cards); anything tappable at least 44 px high on a phone.

@@ -9,10 +9,9 @@ import type { Strategies } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { KeyForm } from "../stats/StatsApp";
 import type { Loaded, StatsFetch } from "../stats/load";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
 import { loadStrategies } from "./load";
 import { StrategiesPage } from "./StrategiesPage";
+import { PageHeader } from "../site/PageHeader";
 
 export interface StrategiesAppProps {
   readonly serverUrl: string;
@@ -45,12 +44,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>draft strategies</span>
-        </h1>
-        <SiteNav current="strategies" />
-      </header>
+      <PageHeader page="strategies" title="draft strategies" />
       <Body loaded={loaded} onKey={useKey} onRetry={() => setAttempt((n) => n + 1)} />
     </div>
   );

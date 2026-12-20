@@ -72,7 +72,7 @@ from typing import NamedTuple
 
 from pydantic import Field
 
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
@@ -114,6 +114,20 @@ ones; for the one-QB players priced at $30 or more, from $10.48 to $8.39. 495 of
 577 one-QB auctions and 409 of the 507 superflex ones came out closer."""
 ROOM_HEAT_LIMITS = (0.5, 2.0)
 """The least and most a room's heat can be: a guard against a board with odd prices."""
+PRICE_RANGE = {
+    False: ((3, 0.26, 2.04), (6, 0.41, 1.85), (10, 0.60, 1.59), (20, 0.77, 1.33), (40, 0.82, 1.17)),
+    True: ((3, 0.43, 2.37), (6, 0.53, 2.03), (10, 0.68, 1.63), (20, 0.79, 1.28), (40, 0.80, 1.18)),
+}
+"""What a room pays against the likely price, by the price in dollars of a $200 budget
+(``(from, low, high)`` rows) for one-QB (False) and superflex (True) leagues: the 10% and
+90% quantiles of paid over priced (with room heat, as :func:`advise_auction` prices) in
+real Sleeper redraft auctions of 2025 (1QB 69k, superflex 61k sales). Scored on 2026's
+rooms, 80% ranges should cover 80%: they covered 78.5% to 83.0% of sales in all ten
+price bands (the $3 to $6 one-QB band: 82.6%, $20 to $40: 83.0%), where a flat 40% either
+way covered 44% to 56% of sales under $10 and 92% to 96% over $20 (issue 370)."""
+PRICE_RANGE_MIN = 3
+"""Under this price (of a $200 budget) there is no range: a player there goes for $1 to a
+few dollars on a coin toss."""
 SPEND_DOWN = 2.0
 """How many times over a team's price of a point must let its spare money buy the best
 players for its open spots (see :func:`spend_down_rate`). Measured in the fair replay of
@@ -159,6 +173,10 @@ class AuctionOption(DomainModel):
     """What the room is likely to pay for him, in dollars."""
     bid_up_to: int
     """The most to bid: his worth, no more than the team can bid."""
+    price_low: int | None = None
+    price_high: int | None = None
+    """What the room pays him 80% of the time: between these (see :data:`PRICE_RANGE`).
+    ``None`` for a cheap player, and where the price model is not the Sleeper one."""
 
 
 class AuctionAdvice(DomainModel):
@@ -192,6 +210,24 @@ class AuctionAdvice(DomainModel):
 
 class AuctionUnavailableError(Exception):
     """Raised when there is nothing to advise: not an auction, or no budget known."""
+
+
+def price_range(price: int, budget: int, superflex: bool, ceiling: int) -> dict[str, int | None]:
+    """``price_low`` and ``price_high`` for a likely ``price`` in a room with ``budget`` each
+    (see :data:`PRICE_RANGE`; no more than any team can bid, ``ceiling``)."""
+    if budget <= 0:
+        return {}
+    scaled = price * 200 / budget
+    if scaled < PRICE_RANGE_MIN:
+        return {}
+    low = high = 1.0
+    for start, lower, upper in PRICE_RANGE[superflex]:
+        if scaled >= start:
+            low, high = lower, upper
+    return {
+        "price_low": max(MIN_AUCTION_BID, min(price, round(price * low))),
+        "price_high": max(price, min(ceiling, round(price * high))),
+    }
 
 
 def price_decay(roster: RosterRequirements | None) -> float:
@@ -581,7 +617,19 @@ def advise_auction(
     )
 
     def with_team(option: AuctionOption) -> AuctionOption:
-        return option.model_copy(update={"nfl_team": available[option.player_id].baseline.nfl_team})
+        update: dict[str, str | int | None] = {
+            "nfl_team": available[option.player_id].baseline.nfl_team
+        }
+        if context.platform is Platform.SLEEPER and context.dynasty_kind is None:
+            update.update(
+                price_range(
+                    option.price,
+                    context.settings.auction_budget or 0,
+                    context.roster.is_superflex,
+                    sheet.others_max_bid,
+                )
+            )
+        return option.model_copy(update=update)
 
     sheet = sheet.model_copy(
         update={

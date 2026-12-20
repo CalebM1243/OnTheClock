@@ -11,7 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { AccountDataOut, DeletedOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
+import { PageHeader } from "../site/PageHeader";
 import {
   confirms,
   dayText,
@@ -62,12 +62,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>your account</span>
-        </h1>
-        <a href="../">Open the draft panel</a>
-      </header>
+      <PageHeader page={null} title="your account" />
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (

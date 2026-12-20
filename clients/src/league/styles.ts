@@ -1,35 +1,35 @@
-/** The waiver page's styles, over the stats page's frame and cards. */
+/** The League page's shared styles (each tab adds its own, see tabs.ts), over the
+ * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
+ * table and button rules here. */
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
-.ots-frame { display: flex; flex-direction: column; gap: 16px; }
-.ots-header { margin-bottom: 0; }
-.ots-card h2 { margin: 0 0 12px; font-size: 20px; line-height: 1.25; }
-.ots-card p { margin: 0 0 12px; }
-.otl-form { display: grid; gap: 10px; grid-template-columns: 1fr 1fr auto; align-items: end; }
+.otb-links { display: flex; gap: var(--ot-space-4); }
+.otl-form { display: grid; gap: var(--ot-space-3); grid-template-columns: 1fr 1fr auto; align-items: end; }
 @media (max-width: 640px) { .otl-form { grid-template-columns: 1fr; } }
-.otl-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
-.otl-form input { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
-.otl-form button, .otl-refresh { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #ffb224; color: #1a1408; font-weight: 700; font: inherit; cursor: pointer; }
-.otl-age { color: #a7b1bf; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.otl-age .otl-refresh { margin-left: auto; min-height: 40px; background: transparent; color: #ffb224; border: 1px solid #5c4512; font-weight: 600; }
-.otl-age .otl-refresh:hover { background: #2a2110; }
-.otl-form button:focus-visible, .otl-refresh:focus-visible, .otl-platforms button:focus-visible, .otl-form input:focus-visible, .otl-pick select:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
-.otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.otl-move { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; }
-.otl-move strong { font-size: 16px; }
-.otl-gain { color: #ffb224; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.otl-why { color: #a7b1bf; font-size: 14px; grid-column: 1 / -1; }
-.otl-news { color: #a7b1bf; font-size: 13px; grid-column: 1 / -1; }
-.ots-card .otl-window { color: #ffd27a; font-size: 14px; margin: -4px 0 12px; }
-.otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: 15px; }
-.otl-table th, .otl-table td { text-align: left; padding: 8px 8px; border-bottom: 1px solid #2a323d; white-space: normal; }
-.otl-table th:first-child, .otl-table td:first-child { padding-left: 0; }
-.otl-table th:not(:first-child), .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.otl-hurt { color: #ff8a7a; font-weight: 600; }
-.ots-card .otl-note { color: #a7b1bf; font-size: 13px; margin: 12px 0 0; }
-.otl-platforms { display: inline-flex; gap: 6px; padding: 4px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; align-self: flex-start; }
-.otl-platforms button { min-height: 44px; min-width: 88px; padding: 0 16px; border-radius: 9px; border: 0; background: transparent; color: #cfd6df; font: inherit; cursor: pointer; }
-.otl-platforms button[aria-pressed="true"] { background: #ffb224; color: #1a1408; font-weight: 700; }
-.otl-pick { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
-.otl-pick select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
+.otl-form label, .otl-pick { display: flex; flex-direction: column; gap: var(--ot-space-1); }
+.otl-form button { min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-accent); background: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
+.otl-form button:hover:not(:disabled) { background: #ffc14d; }
+.otl-refresh { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-refresh:hover:not(:disabled) { border-color: var(--ot-muted); }
+.otl-refresh:disabled { color: var(--ot-muted); border-color: var(--ot-line); }
+.otl-age { color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2) var(--ot-space-3); }
+.otl-age .otl-refresh { margin-left: auto; }
+.otl-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-move { display: grid; grid-template-columns: 1fr auto; gap: var(--ot-space-1) var(--ot-space-3); padding: var(--ot-space-3) var(--ot-space-4); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-move strong { font-size: var(--ot-text-base); }
+.otl-gain { color: var(--ot-accent); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.otl-why { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
+.otl-news { color: var(--ot-muted); font-size: var(--ot-text-sm); grid-column: 1 / -1; }
+.ots-card .otl-window { color: var(--ot-accent-text); font-size: var(--ot-text-sm); margin: -4px 0 var(--ot-space-3); }
+.ots-frame .otl-table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: var(--ot-text-sm); }
+.ots-frame .otl-table th, .ots-frame .otl-table td { padding: var(--ot-space-2); white-space: normal; vertical-align: middle; }
+.ots-frame .otl-table th:first-child, .ots-frame .otl-table td:first-child { padding-left: 0; }
+.ots-frame .otl-table th:not(:first-child), .ots-frame .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .otl-table { font-size: 13px; }
+  .ots-frame .otl-table th, .ots-frame .otl-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .ots-frame .otl-table td.num { overflow-wrap: normal; white-space: nowrap; }
+}
+.otl-hurt { color: var(--ot-bad); font-weight: 600; }
+.ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 `;

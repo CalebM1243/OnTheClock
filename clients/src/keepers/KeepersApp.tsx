@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer, KeeperOption, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
 import {
   DEFAULT_FORMAT,
   findPlayers,
@@ -29,6 +28,7 @@ import {
   type Format,
   type KeepersFetch,
 } from "./load";
+import { PageHeader } from "../site/PageHeader";
 
 export interface KeepersAppProps {
   readonly serverUrl: string;
@@ -58,12 +58,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
   useLinkedKeepers(props, token, setCandidates);
   return (
     <div class="ots-frame">
-      <header class="ots-header">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>keepers</span>
-        </h1>
-        <a href="../">Open the draft panel</a>
-      </header>
+      <PageHeader page="keepers" title="keepers" />
       <section class="ots-card" aria-labelledby="otk-intro">
         <h2 id="otk-intro">Which players are worth keeping?</h2>
         <p>
@@ -435,7 +430,13 @@ function Compare(
   return (
     <section class="ots-card" aria-labelledby="otk-result" aria-live="polite">
       <h2 id="otk-result">Which to keep</h2>
-      <button type="button" class="otl-refresh" disabled={body === null} onClick={run}>
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        disabled={body === null}
+        onClick={run}
+      >
         {result.state === "working" ? "Working it out…" : "Compare my keepers"}
       </button>
       {body === null && (
@@ -615,7 +616,13 @@ function LeagueLoad(
           onChange={setEarlier}
         />
       </div>
-      <button type="button" class="otl-refresh" disabled={id === null || user === ""} onClick={run}>
+      <button
+        type="button"
+        class="ot-btn"
+        data-kind="primary"
+        disabled={id === null || user === ""}
+        onClick={run}
+      >
         Read my league
       </button>
       {said !== null && (

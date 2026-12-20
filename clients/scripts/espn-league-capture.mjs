@@ -89,8 +89,35 @@
         "?view=mDraftDetail",
         "?view=mStandings",
         "?view=mTeam",
+        // The league as the scouting report reads it (teams, owners, the draft).
+        "?view=mSettings&view=mTeam&view=mDraftDetail",
     ]) {
         requests.push(await get(path, null));
+    }
+    // The drafted players' names for the scouting report (the draft room reads them the
+    // same way): ESPN's player list, narrowed to the ids on this season's draft board.
+    const board = requests.find((r) => r.path === "?view=mDraftDetail");
+    const picks = (board && board.body && board.body.draftDetail.picks) || [];
+    const draftedIds = [
+        ...new Set(
+            picks
+                .map((p) => p.playerId)
+                .filter((id) => Number.isInteger(id) && id !== -1 && id !== 0),
+        ),
+    ].slice(0, 1000);
+    if (draftedIds.length > 0) {
+        const filter = JSON.stringify({ filterIds: { value: draftedIds } });
+        const url = `${READS}/${season}/players?view=players_wl`;
+        const reply = await fetch(url, {
+            credentials: "include",
+            headers: { "X-Fantasy-Filter": filter },
+        });
+        requests.push({
+            path: url,
+            filter,
+            status: reply.status,
+            body: reply.ok ? await reply.json() : null,
+        });
     }
     requests.push(await get("/communication/?view=kona_league_communication", activityFilter));
 

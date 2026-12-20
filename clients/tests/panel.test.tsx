@@ -216,6 +216,13 @@ describe("Panel", () => {
     expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
   });
 
+  it("says what the room usually pays for a player when the server gave a range", () => {
+    show(
+      auctionState({ options: [{ ...auctionOption("a1", 60, 48), priceLow: 31, priceHigh: 77 }] }),
+    );
+    expect(screen.getByText("KC · likely a bargain · usually $31–77")).toBeTruthy();
+  });
+
   it("with nothing to drain, suggests the players worth most to put up and buy", () => {
     show(auctionState({ nominate: [] }));
     const nominate = screen.getByLabelText("Players to nominate");

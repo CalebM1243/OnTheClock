@@ -110,7 +110,13 @@ function WeekGrid(props: { readonly regret: RegretOut; readonly label: Label }):
   return (
     <section class="ots-card" aria-labelledby="otb-weeks-title">
       <h2 id="otb-weeks-title">Week by week</h2>
-      <div class="otb-scroll">
+      <div
+        class="otb-scroll"
+        // Wider than a phone: a keyboard user must be able to focus it to scroll it.
+        tabIndex={0}
+        role="region"
+        aria-label="Points left on the bench, by team and week"
+      >
         <table class="otb-grid">
           <thead>
             <tr>
@@ -153,7 +159,8 @@ function GridRow(props: {
       {weeks.map((w) => {
         const cell = byWeek.get(w);
         if (cell === undefined) return <td key={w} class="otb-empty" />;
-        const shade = (0.08 + 0.72 * heat(cell.regret, worst)).toFixed(2);
+        // At most 60% orange, so the white numbers keep 4.5:1 contrast on the darkest cell.
+        const shade = (0.08 + 0.52 * heat(cell.regret, worst)).toFixed(2);
         const note = cell.lostWin ? ", cost a win" : "";
         return (
           <td

@@ -1,0 +1,57 @@
+"""The last ESPN scouting report per person and league, kept in memory only (like the
+ESPN report cards, :class:`ontheclock.transactions.store.CardStore`): ESPN past drafts
+reach the server only from the extension, so the dashboard shows what it last sent. A
+restart forgets the report until the extension sends the league again. Only the report
+is kept (team names and habits), never the drafts; deleting an account forgets it."""
+
+from __future__ import annotations
+
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+
+from ontheclock.scouting.report import ScoutingReport
+
+KEEP_SECONDS = 7 * 24 * 3600.0
+MAX_LEAGUES_PER_CALLER = 10
+MAX_CALLERS = 1000
+
+
+class ReportStore:
+    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
+        self._monotonic = monotonic
+        self._by_caller: OrderedDict[str, OrderedDict[str, tuple[float, ScoutingReport]]] = (
+            OrderedDict()
+        )
+
+    def put(self, caller: str, league_id: str, report: ScoutingReport) -> None:
+        leagues = self._by_caller.setdefault(caller, OrderedDict())
+        self._by_caller.move_to_end(caller)
+        leagues[league_id] = (self._monotonic(), report)
+        leagues.move_to_end(league_id)
+        while len(leagues) > MAX_LEAGUES_PER_CALLER:
+            leagues.popitem(last=False)
+        while len(self._by_caller) > MAX_CALLERS:
+            self._by_caller.popitem(last=False)
+
+    def get(self, caller: str, league_id: str) -> ScoutingReport | None:
+        self._expire(caller)
+        kept = self._by_caller.get(caller, OrderedDict()).get(league_id)
+        return None if kept is None else kept[1]
+
+    def count(self, caller: str) -> int:
+        self._expire(caller)
+        return len(self._by_caller.get(caller, {}))
+
+    def forget(self, caller: str) -> int:
+        return len(self._by_caller.pop(caller, {}))
+
+    def _expire(self, caller: str) -> None:
+        leagues = self._by_caller.get(caller)
+        if leagues is None:
+            return
+        now = self._monotonic()
+        for league_id in [k for k, (at, _) in leagues.items() if now - at >= KEEP_SECONDS]:
+            del leagues[league_id]
+        if not leagues:
+            del self._by_caller[caller]

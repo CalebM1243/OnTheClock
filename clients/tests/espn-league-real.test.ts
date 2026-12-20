@@ -17,7 +17,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { LeagueReader, type SnapshotMessage } from "../src/extension/espn-league";
+import {
+  LeagueReader,
+  RIVALRIES_SENT,
+  SCOUTING_SENT,
+  type SnapshotMessage,
+} from "../src/extension/espn-league";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, "..", "..", "backend", "tests", "fixtures", "espn", "league");
@@ -74,7 +79,11 @@ async function readLeague(): Promise<{
       return Promise.resolve(
         message.route === "transactions"
           ? "history: sent this league to OnTheClock"
-          : "waivers: sent this league to OnTheClock",
+          : message.route === "rivalries"
+            ? RIVALRIES_SENT
+            : message.route === "scouting"
+              ? SCOUTING_SENT
+              : "waivers: sent this league to OnTheClock",
       );
     },
     setTimeout: () => 0,
@@ -123,7 +132,60 @@ describe("the extension on a real ESPN league", () => {
       missing,
       "the extension asks ESPN for a view the real-league capture lacks: capture it again with scripts/espn-league-capture.mjs",
     ).toEqual([]);
-    expect(sent.map((m) => m.route ?? "waivers")).toEqual(["waivers", "transactions"]);
+    expect(sent.map((m) => m.route ?? "waivers")).toEqual([
+      "waivers",
+      "transactions",
+      "rivalries",
+      "scouting",
+    ]);
+  });
+
+  it("sends the season's regular-season games for the Rivalries tab, without owner ids", async () => {
+    const { sent } = await readLeague();
+    const rivalries = sent.find((m) => m.route === "rivalries")?.snapshot as unknown as {
+      teams: number[];
+      myTeam: number | null;
+      seasons: { season: number; games: { week: number }[] }[];
+      leftOut: number;
+    };
+    expect(rivalries.teams).toHaveLength(12);
+    expect(rivalries.myTeam).not.toBeNull();
+    // A first-season league: no earlier season to read.
+    expect(rivalries.seasons.map((s) => s.season)).toEqual([bundle.season]);
+    const games = rivalries.seasons[0]?.games ?? [];
+    expect(games).toHaveLength(14 * 6);
+    expect(Math.max(...games.map((g) => g.week))).toBe(14);
+    expect(rivalries.leftOut).toBe(0);
+    expect(JSON.stringify(rivalries)).not.toMatch(/[0-9A-F]{8}-[0-9A-F]{4}-/i);
+    golden("rivalries", rivalries);
+  });
+
+  it("sends the finished draft with team names and owner keys, and no account ids", async () => {
+    const { sent } = await readLeague();
+    const scouting = sent.find((m) => m.route === "scouting")?.snapshot as unknown as {
+      season: number;
+      teams: { id: number; name: string; ownerKey: string }[];
+      seasons: {
+        season: string;
+        league: { draftDetail: { picks: unknown[] } };
+        players: unknown[];
+      }[];
+    };
+    expect(scouting.season).toBe(bundle.season);
+    expect(scouting.teams).toHaveLength(12);
+    expect(scouting.teams.map((t) => t.name)).toEqual(scouting.teams.map((t) => `Team ${t.id}`));
+    expect(new Set(scouting.teams.map((t) => t.ownerKey)).size).toBe(12);
+    expect(scouting.teams.every((t) => /^[0-9a-f]{32}$/.test(t.ownerKey))).toBe(true);
+    // This season's finished draft is the one season (a first-season league), with the
+    // players it took.
+    expect(scouting.seasons.map((s) => s.season)).toEqual([String(bundle.season)]);
+    const draft = scouting.seasons[0];
+    expect(draft?.league.draftDetail.picks).toHaveLength(12 * 16);
+    expect(draft?.players.length).toBeGreaterThan(150);
+    const text = JSON.stringify(scouting);
+    expect(text).not.toMatch(/[0-9A-F]{8}-[0-9A-F]{4}-/i);
+    expect(text).not.toContain(bundle.ownerSwid.replace(/[{}]/g, ""));
+    golden("scouting", scouting);
   });
 
   it("finds the person's own team and the league's free agents", async () => {

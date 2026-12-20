@@ -5,6 +5,8 @@
 import type { JSX } from "preact";
 
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
+import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
+import { DivergingBars } from "./DivergingBars";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
  * read the ESPN schedule. */
@@ -85,34 +87,41 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
       </section>
       <section class="ots-card" aria-labelledby="otl-lucktable-title">
         <h2 id="otl-lucktable-title">Records against every team</h2>
-        <table class="otl-table otl-lucktable">
-          <thead>
-            <tr>
-              <th scope="col">Team</th>
-              <th scope="col">Record</th>
-              <th scope="col">All-play</th>
-              <th scope="col">Expected wins</th>
-              <th scope="col">Luck</th>
-              <th scope="col">Points for</th>
-              <th scope="col">Points against</th>
-            </tr>
-          </thead>
-          <tbody>
-            {luck.teams.map((team) => (
-              <tr key={team.team}>
-                <td>{teamLabel(team.team)}</td>
-                <td class="num">{record(team.wins, team.losses, team.ties)}</td>
-                <td class="num">
-                  {record(team.allPlayWins, team.allPlayLosses, team.allPlayTies)}
-                </td>
-                <td class="num">{team.expectedWins.toFixed(1)}</td>
-                <td class="num">{signed(team.luck)}</td>
-                <td class="num">{team.pointsFor.toFixed(1)}</td>
-                <td class="num">{team.pointsAgainst.toFixed(1)}</td>
+        <div
+          class="otc-scroll"
+          tabindex={0}
+          role="region"
+          aria-label="Records table, scrolls sideways"
+        >
+          <table class="otl-table otl-lucktable">
+            <thead>
+              <tr>
+                <th scope="col">Team</th>
+                <th scope="col">Record</th>
+                <th scope="col">All-play</th>
+                <th scope="col">Expected wins</th>
+                <th scope="col">Luck</th>
+                <th scope="col">Points for</th>
+                <th scope="col">Points against</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {luck.teams.map((team) => (
+                <tr key={team.team}>
+                  <td>{teamLabel(team.team)}</td>
+                  <td class="num">{record(team.wins, team.losses, team.ties)}</td>
+                  <td class="num">
+                    {record(team.allPlayWins, team.allPlayLosses, team.allPlayTies)}
+                  </td>
+                  <td class="num">{team.expectedWins.toFixed(1)}</td>
+                  <td class="num">{signed(team.luck)}</td>
+                  <td class="num">{team.pointsFor.toFixed(1)}</td>
+                  <td class="num">{team.pointsAgainst.toFixed(1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <p class="otl-note">
           All-play is the record if each team played all the others every week. Over{" "}
           {luck.weeks.length} regular-season {luck.weeks.length === 1 ? "week" : "weeks"}.
@@ -122,115 +131,107 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
   );
 }
 
-const ROW = 30;
-const LABEL = 132;
-const LABEL_CHARS = 16;
-
-/** A name short enough for the chart's label column (the table has it whole). */
-export function shortName(name: string): string {
-  return name.length <= LABEL_CHARS ? name : `${name.slice(0, LABEL_CHARS - 1).trimEnd()}…`;
-}
-const WIDTH = 640;
-
 /** Horizontal bars of luck per team, zero in the middle. */
 export function LuckBars(props: {
   readonly teams: readonly LuckTeamOut[];
   readonly label?: Label;
 }): JSX.Element {
-  const { teams } = props;
   const teamLabel = props.label ?? plain;
-  const reach = Math.max(0.5, ...teams.map((t) => Math.abs(t.luck)));
-  const zero = LABEL + (WIDTH - LABEL - 40) / 2;
-  const scale = (WIDTH - LABEL - 40) / 2 / reach;
-  const height = teams.length * ROW + 8;
   return (
-    <svg
-      class="otl-chart"
-      viewBox={`0 0 ${WIDTH} ${height}`}
-      role="img"
-      aria-label={`Luck in wins by team: ${teams
+    <DivergingBars
+      tone="luck"
+      summary={`Luck in wins by team: ${props.teams
         .map((t) => `${teamLabel(t.team)} ${signed(t.luck)}`)
         .join(", ")}`}
-    >
-      <line class="otl-axis" x1={zero} x2={zero} y1={0} y2={height} />
-      {teams.map((team, i) => {
-        const y = i * ROW + 4;
-        const width = Math.abs(team.luck) * scale;
-        const x = team.luck >= 0 ? zero : zero - width;
-        return (
-          <g key={team.team}>
-            <text class="otl-label" x={LABEL - 8} y={y + 18} text-anchor="end">
-              {shortName(teamLabel(team.team))}
-            </text>
-            <rect
-              class={team.luck >= 0 ? "otl-bar-lucky" : "otl-bar-unlucky"}
-              x={x}
-              y={y + 3}
-              width={Math.max(width, 1)}
-              height={ROW - 10}
-              rx={3}
-            />
-            <text
-              class="otl-value"
-              x={team.luck >= 0 ? x + width + 6 : x - 6}
-              y={y + 18}
-              text-anchor={team.luck >= 0 ? "start" : "end"}
-            >
-              {signed(team.luck)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+      rows={props.teams.map((t) => ({
+        key: t.team,
+        name: teamLabel(t.team),
+        value: t.luck,
+        text: signed(t.luck),
+      }))}
+    />
   );
 }
 
-const CH = 260;
-const PAD = { left: 40, right: 16, top: 12, bottom: 28 };
+const CH = 280;
+const PAD = { left: 48, right: 26, top: 14, bottom: 30 };
+const LUCKY = "var(--ot-accent)";
+const UNLUCKY = "var(--ot-series-2)";
 
 /** Cumulative luck by week: the luckiest and unluckiest teams in colour, the rest grey. */
 export function LuckLines(props: { readonly luck: LuckOut; readonly label?: Label }): JSX.Element {
   const { luck } = props;
   const teamLabel = props.label ?? plain;
   const { weeks, teams } = luck;
-  const values = teams.flatMap((t) => [0, ...t.byWeek]);
-  const top = Math.max(1, ...values);
-  const bottom = Math.min(-1, ...values);
-  const x = (i: number): number =>
-    PAD.left + (weeks.length <= 1 ? 0.5 : i / (weeks.length - 1)) * (WIDTH - PAD.left - PAD.right);
-  const y = (v: number): number =>
-    PAD.top + ((top - v) / (top - bottom)) * (CH - PAD.top - PAD.bottom);
-  const path = (t: LuckTeamOut): string =>
-    t.byWeek.map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
   const best = teams[0] as LuckTeamOut;
   const worst = teams[teams.length - 1] as LuckTeamOut;
   const others = teams.filter((t) => t !== best && t !== worst);
+  const values = teams.flatMap((t) => [0, ...t.byWeek]);
+  const top = Math.max(1, ...values);
+  const bottom = Math.min(-1, ...values);
+  const ticks = niceTicks(bottom, top, 4);
+  const lo = Math.min(bottom, ...ticks);
+  const hi = Math.max(top, ...ticks);
+  const label = `Cumulative luck by week. ${teamLabel(best.team)} ends at ${signed(best.luck)}, ${teamLabel(worst.team)} at ${signed(worst.luck)}.`;
   return (
-    <svg
-      class="otl-chart"
-      viewBox={`0 0 ${WIDTH} ${CH}`}
-      role="img"
-      aria-label={`Cumulative luck by week. ${teamLabel(best.team)} ends at ${signed(best.luck)}, ${teamLabel(worst.team)} at ${signed(worst.luck)}.`}
-    >
-      <line class="otl-axis" x1={PAD.left} x2={WIDTH - PAD.right} y1={y(0)} y2={y(0)} />
-      <text class="otl-label" x={PAD.left - 6} y={y(top) + 4} text-anchor="end">
-        {signed(top)}
-      </text>
-      <text class="otl-label" x={PAD.left - 6} y={y(bottom) + 4} text-anchor="end">
-        {signed(bottom)}
-      </text>
-      {weeks.map((week, i) =>
-        weeks.length <= 8 || i % 2 === 0 ? (
-          <text key={week} class="otl-label" x={x(i)} y={CH - 8} text-anchor="middle">
-            {week}
-          </text>
-        ) : null,
-      )}
-      {others.map((t) => (
-        <path key={t.team} class="otl-line-other" d={path(t)} fill="none" />
-      ))}
-      <path class="otl-line-unlucky" d={path(worst)} fill="none" />
-      <path class="otl-line-lucky" d={path(best)} fill="none" />
-    </svg>
+    <>
+      <ChartBox height={CH} label={label}>
+        {(width) => {
+          const x = (i: number): number =>
+            PAD.left +
+            (weeks.length <= 1 ? 0.5 : i / (weeks.length - 1)) * (width - PAD.left - PAD.right);
+          const y = (v: number): number =>
+            PAD.top + ((hi - v) / (hi - lo)) * (CH - PAD.top - PAD.bottom);
+          const path = (t: LuckTeamOut): string =>
+            t.byWeek
+              .map((v, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`)
+              .join(" ");
+          const step = Math.max(1, Math.ceil(weeks.length / Math.max(2, Math.floor(width / 64))));
+          return (
+            <>
+              {ticks.map((t) => (
+                <g key={t}>
+                  <line
+                    class={t === 0 ? "otc-zero" : "otc-grid"}
+                    x1={PAD.left}
+                    x2={width - PAD.right}
+                    y1={y(t)}
+                    y2={y(t)}
+                  />
+                  <text class="otc-tick" x={PAD.left - 8} y={y(t) + 4} text-anchor="end">
+                    {t > 0 ? `+${tickText(t)}` : tickText(t)}
+                  </text>
+                </g>
+              ))}
+              {weeks.map((week, i) =>
+                i % step === 0 ? (
+                  <text key={week} class="otc-tick" x={x(i)} y={CH - 8} text-anchor="middle">
+                    {week}
+                  </text>
+                ) : null,
+              )}
+              {others.map((t) => (
+                <path key={t.team} class="otl-line-other" d={path(t)} fill="none" />
+              ))}
+              <path class="otl-line-unlucky" d={path(worst)} fill="none" />
+              <path class="otl-line-lucky" d={path(best)} fill="none" />
+              <circle
+                cx={x(weeks.length - 1)}
+                cy={y(worst.byWeek.at(-1) ?? 0)}
+                r={4}
+                fill={UNLUCKY}
+              />
+              <circle cx={x(weeks.length - 1)} cy={y(best.byWeek.at(-1) ?? 0)} r={4} fill={LUCKY} />
+            </>
+          );
+        }}
+      </ChartBox>
+      <LineLegend
+        items={[
+          { key: "best", colour: LUCKY, name: teamLabel(best.team), value: signed(best.luck) },
+          { key: "worst", colour: UNLUCKY, name: teamLabel(worst.team), value: signed(worst.luck) },
+        ]}
+      />
+    </>
   );
 }
