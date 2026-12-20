@@ -64,10 +64,15 @@ class SeasonStats:
     @property
     def has_active_lists(self) -> bool:
         """Whether every week someone played has an active list (stats without
-        ``gms_active`` have none, and the ``inactives`` news mode needs them)."""
+        ``gms_active`` have none, and the ``inactives`` news mode needs them). Defences
+        are active by their points, not by a list, so they don't make a week listed."""
         return len(self.active) == self.weeks and all(
-            listed or not played for listed, played in zip(self.active, self.points, strict=True)
+            self._listed(listed) or not played
+            for listed, played in zip(self.active, self.points, strict=True)
         )
+
+    def _listed(self, active: frozenset[str]) -> bool:
+        return any(self.positions.get(pid) != Position.DEF for pid in active)
 
     def snap_share(self, player_id: str, week: int) -> float | None:
         if not 1 <= week <= len(self.snap_shares):

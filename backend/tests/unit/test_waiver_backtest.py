@@ -291,6 +291,30 @@ def test_season_stats_keep_the_gameday_active_list() -> None:
     assert not stats.is_active("out", 1)
 
 
+def test_a_defence_alone_does_not_make_a_week_listed() -> None:
+    """Every week has a defence row but no ``gms_active`` anywhere: no real list, so the
+    inactives guard must refuse (else every non-defence player reads as inactive)."""
+
+    def rows(week: int) -> list[dict[str, object]]:
+        return [
+            {"player_id": "r1", "week": week, "stats": {"pts_std": 9, "gp": 1},
+             "player": {"position": "RB", "team": "KC"}},
+            {"player_id": "KC", "week": week, "stats": {"pts_std": 6},
+             "player": {"position": "DEF", "team": "KC"}},
+        ]  # fmt: skip
+
+    weekly = [STAT_ROWS.validate_python(rows(w)) for w in (1, 2)]
+    stats = SeasonStats.build(weekly, [], league_scoring(0.0))
+    assert stats.is_active("KC", 1)
+    assert not stats.has_active_lists
+    with pytest.raises(ValueError, match="active list"):
+        Knowledge(stats, news=News.INACTIVES)
+    listed = [dict(r) for r in rows(1)]
+    listed[0]["stats"] = {"pts_std": 9, "gp": 1, "gms_active": 1}
+    with_list = SeasonStats.build([STAT_ROWS.validate_python(listed)], [], league_scoring(0.0))
+    assert with_list.has_active_lists
+
+
 def test_season_stats_from_payload_rows() -> None:
     def row(pid: str, position: str, team: str, pts: float, week: int | None) -> dict[str, object]:
         return {"player_id": pid, "week": week, "stats": {"pts_std": pts, "gp": 1},
