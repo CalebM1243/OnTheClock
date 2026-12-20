@@ -200,7 +200,7 @@ def test_a_decayed_table_equals_the_weighted_formulas_for_mean_spread_keepers_an
     weights = {"a": 0.25, "b": 0.5, "c": 1.0, "d": 1.0}
     table = acc.table(min_share=0.0)
     end = 13.0  # a one-round 12-team draft ends at pick 13
-    picks = {
+    picks: dict[str, list[tuple[str, int | None]]] = {
         "x": [("a", 1), ("b", 2), ("c", 1), ("d", 1)],
         "y": [("a", 2), ("b", 1), ("c", 3), ("d", 2)],
         "z": [("a", 3), ("d", None)],  # kept in draft d
