@@ -6,8 +6,11 @@ keeps something per account and is not registered there would survive the person
 "delete my data": a promise the privacy notice and the Chrome Web Store listing make.
 Each feature thread adds its own store, so nothing but this test notices a missing one.
 
-The test finds every class that defines a way of removing one account's data
-(``forget``, ``delete_account`` or ``end_client``), and fails on any that is not in
+The test finds every class that defines a way of removing one account's data. The
+method name is the contract: ``forget``, ``delete_account`` or ``end_client`` (a wider
+match on names like ``delete`` would also catch the accounts file's own and the
+operator's tools, which are not stores). A new store names its remover one of those
+three. It fails on any class found that is not in
 :data:`HOLDERS` (with the holder that covers it) or :data:`NOT_ACCOUNT_DATA` (with the
 reason). It then checks that every holder named there is registered in the app and that
 each answers a count for an account with nothing kept.
