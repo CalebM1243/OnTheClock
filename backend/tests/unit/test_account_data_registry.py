@@ -1,0 +1,108 @@
+"""Every class that keeps data per account is registered, so deleting an account drops it.
+
+``DELETE /api/v1/account`` (and the operator's delete) forgets what each registered
+holder keeps (``main._add_account_data``; ``ontheclock.account_data``). A new feature that
+keeps something per account and is not registered there would survive the person's
+"delete my data": a promise the privacy notice and the Chrome Web Store listing make.
+Each feature thread adds its own store, so nothing but this test notices a missing one.
+
+The test finds every class that defines a way of removing one account's data
+(``forget``, ``delete_account`` or ``end_client``), and fails on any that is not in
+:data:`HOLDERS` (with the holder that covers it) or :data:`NOT_ACCOUNT_DATA` (with the
+reason). It then checks that every holder named there is registered in the app and that
+each answers a count for an account with nothing kept.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import pkgutil
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+import ontheclock
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+
+REMOVERS = ("forget", "delete_account", "end_client")
+
+# class -> the holder (account_data name) that forgets it.
+HOLDERS: dict[str, str] = {
+    "ontheclock.adapters.espn.source.EspnFeeds": "espn-live-drafts",
+    "ontheclock.board.notes.NoteStore": "board-notes",
+    "ontheclock.imports.ImportStore": "league-imports",
+    "ontheclock.playoffodds.store.OddsStore": "espn-playoff-odds",
+    "ontheclock.powerrank.store.PowerStore": "espn-power-rankings",
+    "ontheclock.practice.drafts.PracticeDrafts": "practice-drafts",
+    "ontheclock.practice.espn.EspnPracticeLeagues": "practice-espn-leagues",
+    "ontheclock.rewind.service.RewindService": "draft-rewinds",
+    "ontheclock.rivalry.store.RivalryStore": "espn-rivalries",
+    "ontheclock.scouting.store.ReportStore": "espn-scouting",
+    "ontheclock.trades.store.TradeLeagueStore": "espn-trades",
+    "ontheclock.transactions.store.CardStore": "espn-transactions",
+    "ontheclock.waivers.espn_store.EspnWaiverStore": "espn-waivers",
+}
+
+# class -> why it is not a store of someone's data.
+NOT_ACCOUNT_DATA: dict[str, str] = {
+    "ontheclock.account_data.AccountDataHolders": "the registry itself",
+    "ontheclock.api.security.DraftAllowance": "a count of drafts followed, not content",
+}
+
+
+def every_class_with_a_remover() -> Iterator[str]:
+    for module in pkgutil.walk_packages(ontheclock.__path__, "ontheclock."):
+        loaded = importlib.import_module(module.name)
+        for name, cls in inspect.getmembers(loaded, inspect.isclass):
+            if cls.__module__ == module.name and any(m in cls.__dict__ for m in REMOVERS):
+                yield f"{cls.__module__}.{name}"
+
+
+def test_every_class_that_can_forget_an_account_is_accounted_for() -> None:
+    found = set(every_class_with_a_remover())
+    unknown = sorted(found - set(HOLDERS) - set(NOT_ACCOUNT_DATA))
+    assert unknown == [], (
+        f"{unknown} can remove an account's data but is not in HOLDERS: register a "
+        "holder in main._add_account_data so deleting an account drops it, and list "
+        "it here (or list it in NOT_ACCOUNT_DATA, with the reason)"
+    )
+    gone = sorted((set(HOLDERS) | set(NOT_ACCOUNT_DATA)) - found)
+    assert gone == [], f"listed here but no longer a class with a remover: {gone}"
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Iterator[FastAPI]:
+    settings = Settings(
+        environment="test",
+        api_token=SecretStr("s3cret-token"),
+        accounts_db=tmp_path / "accounts.db",
+        data_key=SecretStr("k" * 44),
+        import_salt=SecretStr("ab" * 20),
+    )
+    server = create_app(settings)
+    with TestClient(server):
+        yield server
+
+
+def test_every_holder_named_here_is_registered_and_counts_an_empty_account(app: FastAPI) -> None:
+    holders = app.state.account_data
+    registered = set(holders.names)
+    named = set(HOLDERS.values())
+    assert named <= registered, f"not registered in the app: {sorted(named - registered)}"
+    # A holder nobody maps to a class: still fine, but say so, so the table stays whole.
+    assert registered <= named, (
+        f"registered but not in HOLDERS (add the class that keeps it): {sorted(registered - named)}"
+    )
+    counts = holders.counts(987654)
+    assert counts == {name: 0 for name in registered}, counts
+
+
+def test_deleting_an_account_asks_every_holder(app: FastAPI) -> None:
+    result = app.state.account_data.forget(987654)
+    assert result.failed == ()
