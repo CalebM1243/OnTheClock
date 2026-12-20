@@ -16,11 +16,11 @@ from typing import Any
 import pytest
 
 from ontheclock.backtest.replay import player_key
-from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
-from ontheclock.engine.state import TeamState
+from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
 from ontheclock.recommend import auction as auction_module
 from ontheclock.recommend.auction import (
     AUCTION_OPTIONS,
@@ -722,6 +722,45 @@ def test_a_price_has_a_range_the_room_pays_within_80_percent_of_the_time() -> No
     assert price_range(2, 200, False, 150) == {}
     assert price_range(4, 200, False, 5) == {"price_low": 1, "price_high": 5}
     assert price_range(15, 0, False, 150) == {}
+
+
+def test_a_range_starts_on_its_band_edge_and_never_goes_under_the_minimum_bid() -> None:
+    # $10 of $200 is the first price of its band (0.60 to 1.59), not the last of the one below.
+    assert price_range(10, 200, False, 150) == {"price_low": 6, "price_high": 16}
+    assert price_range(9, 200, False, 150) == {"price_low": 4, "price_high": 17}
+    # $3 of $200 is the first price with a range; $2.99 of it has none.
+    assert price_range(3, 200, False, 150) == {"price_low": MIN_AUCTION_BID, "price_high": 6}
+    assert price_range(6, 400, False, 150) == {"price_low": 2, "price_high": 12}
+    assert price_range(5, 400, False, 150) == {}
+    # A tiny price in a small budget rounds the low end to nothing: it stays at the minimum bid.
+    assert price_range(1, 50, False, 150) == {"price_low": MIN_AUCTION_BID, "price_high": 2}
+    assert price_range(1, 50, True, 150)["price_low"] == MIN_AUCTION_BID
+
+
+def test_a_superflex_room_gets_the_superflex_ranges_and_a_dynasty_room_none() -> None:
+    sales = (("q1", "m1", 20),)
+    for lineup, superflex in ((LINEUP, False), (SUPERFLEX, True)):
+        advice, *_ = advise_auction(sold(auction(lineup=lineup), *sales), "m1", BASELINES, adp=ADP)
+        ranged = [o for o in advice.options if o.price_low is not None]
+        assert ranged
+        for option in ranged:
+            expected = price_range(option.price, 100, superflex, advice.others_max_bid)
+            assert (option.price_low, option.price_high) == (
+                expected["price_low"],
+                expected["price_high"],
+            )
+    # The two tables really differ somewhere in this room, so the flag is what picks one.
+    advice, *_ = advise_auction(sold(auction(lineup=SUPERFLEX), *sales), "m1", BASELINES, adp=ADP)
+    assert any(
+        price_range(o.price, 100, True, advice.others_max_bid)
+        != price_range(o.price, 100, False, advice.others_max_bid)
+        for o in advice.options
+        if o.price_low is not None
+    )
+    dynasty = sold(auction(league_kind=LeagueKind.DYNASTY), *sales)
+    assert dynasty.context.dynasty_kind is not None
+    advice, *_ = advise_auction(dynasty, "m1", BASELINES, adp=ADP)
+    assert all(o.price_low is None and o.price_high is None for o in advice.options)
 
 
 def test_options_carry_their_range_in_sleeper_rooms_only() -> None:
