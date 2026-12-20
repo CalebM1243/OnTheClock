@@ -33,7 +33,9 @@ COOKIE_VALUE = r"[A-Za-z0-9%+/_=-]{60,}"
 # A name, then "=" or ":" (JSON, Python dict, env and Cookie header forms), optional quotes.
 NAMED = r"[\"']?\s*[=:]\s*[\"']?"
 # A Chrome cookie object: {"name":"espn_s2", ..., "value":"..."}, the value within 200 characters.
-PAIRED = r"[\"']name[\"']\s*:\s*[\"']{name}[\"'][^}}]{{0,200}}?[\"']value[\"']\s*:\s*[\"']"
+PAIRED = r"[\"']name[\"']\s*:\s*[\"']{name}[\"'][^}}]{{0,300}}?[\"']value[\"']\s*:\s*[\"']"
+# The same with the value first (a text, not a line: pretty-printed exports put them apart).
+FLIPPED = r"[\"']value[\"']\s*:\s*[\"']{value}[\"'][^{{}}]{{0,300}}?[\"']name[\"']\s*:\s*[\"']{name}[\"']"
 BRACED = rf"(?:\{{|%7B)(?P<v>{UUID})(?:\}}|%7D)"
 
 # kind -> pattern. The text a fake is listed by is the named group "v" if there is one,
@@ -49,10 +51,13 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "Slack token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
     "private key block": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     "ESPN espn_s2 cookie": re.compile(
-        rf"(?:espn_s2{NAMED}|{PAIRED.format(name='espn_s2')})(?P<v>{COOKIE_VALUE})", re.IGNORECASE
+        rf"(?:espn_s2{NAMED}|{PAIRED.format(name='espn_s2')})(?P<v>{COOKIE_VALUE})"
+        rf"|{FLIPPED.format(value=f'(?P<w>{COOKIE_VALUE})', name='espn_s2')}",
+        re.IGNORECASE,
     ),
     "ESPN SWID cookie": re.compile(
-        rf"(?:SWID{NAMED}|{PAIRED.format(name='SWID')})(?:\{{|%7B){{1}}(?P<v>{UUID})(?:\}}|%7D)",
+        rf"(?:SWID{NAMED}|{PAIRED.format(name='SWID')})(?:\{{|%7B)(?P<v>{UUID})(?:\}}|%7D)"
+        rf"|{FLIPPED.format(value=f'(?:\\{{|%7B)(?P<w>{UUID})(?:\\}}|%7D)', name='SWID')}",
         re.IGNORECASE,
     ),
     "Google OAuth client id": re.compile(
@@ -87,16 +92,19 @@ def tracked_files() -> list[str]:
 
 
 def scan_text(name: str, text: str) -> list[str]:
-    """Findings in one file's text, as ``path:line: kind`` (never the secret itself)."""
+    """Findings in one file's text, as ``path:line: kind`` (never the secret itself).
+
+    The whole text is matched, not line by line: a pretty-printed cookie export has the
+    name and the value on lines of their own."""
     found = []
-    for number, line in enumerate(text.splitlines(), 1):
-        for kind, pattern in PATTERNS.items():
-            for match in pattern.finditer(line):
-                secret = match.groupdict().get("v") or match.group(0)
-                if name in KNOWN_FAKES.get(secret, ()):
-                    continue
-                found.append(f"{name}:{number}: {kind}")
-    return found
+    for kind, pattern in PATTERNS.items():
+        for match in pattern.finditer(text):
+            groups = match.groupdict()
+            secret = groups.get("v") or groups.get("w") or match.group(0)
+            if name in KNOWN_FAKES.get(secret, ()):
+                continue
+            found.append(f"{name}:{text.count(chr(10), 0, match.start()) + 1}: {kind}")
+    return sorted(found, key=lambda f: int(f.split(":")[1]))
 
 
 def scan(paths: list[str]) -> list[str]:
@@ -127,7 +135,9 @@ def scan_history(base: str, head: str) -> list[str]:
 
 
 def scan_log(log: str) -> list[str]:
-    found: list[str] = []
+    """Findings in ``git log -p`` text: the lines added to one file by one commit are
+    scanned together, so a cookie split over lines is found."""
+    added: dict[tuple[str, str], list[str]] = {}
     commit = name = ""
     for line in log.splitlines():
         if line.startswith("commit "):
@@ -135,8 +145,11 @@ def scan_log(log: str) -> list[str]:
         elif line.startswith("+++ "):
             name = line[6:] if line.startswith("+++ b/") else ""
         elif line.startswith("+") and name and name not in SELF and not name.endswith(SKIP_SUFFIXES):
-            for finding in scan_text(name, line[1:]):
-                found.append(finding.replace(":1:", f":{commit}:", 1))
+            added.setdefault((commit, name), []).append(line[1:])
+    found: list[str] = []
+    for (commit, name), lines in added.items():
+        for finding in scan_text(name, "\n".join(lines)):
+            found.append(f"{name}:{commit}: {finding.split(': ', 1)[1]}")
     return found
 
 
@@ -155,7 +168,7 @@ def main(argv: list[str]) -> int:
         for finding in findings:
             print(f"::error file={finding.split(':')[0]},line={finding.split(':')[1]}::{finding}")
         return 1
-    print(f"secret scan: {len(paths) if paths else argv[1:]}, nothing found")
+    print(f"secret scan: {f'{len(paths)} files' if paths else 'history ' + '..'.join(argv[1:])}, nothing found")
     return 0
 
 

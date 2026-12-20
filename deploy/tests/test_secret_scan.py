@@ -57,6 +57,17 @@ class SecretScan(unittest.TestCase):
             with self.subTest(label):
                 self.assertEqual(len(secret_scan.scan_text("f.json", text)) >= 1, True, label)
 
+    def test_a_pretty_printed_cookie_export_is_found(self) -> None:
+        name_first = f'{{\n  "name": "espn_s2",\n  "path": "/",\n  "value": "{V}"\n}}'
+        value_first = f'{{\n  "value": "{V}",\n  "domain": "x",\n  "name": "espn_s2"\n}}'
+        swid_first = f'{{\n  "value": "{{{U}}}",\n  "name": "SWID"\n}}'
+        for text, kind in ((name_first, "espn_s2"), (value_first, "espn_s2"), (swid_first, "SWID")):
+            found = secret_scan.scan_text("f.json", text)
+            self.assertEqual(len(found), 1, text)
+            self.assertTrue(found[0].endswith(f"ESPN {kind} cookie"), found)
+        found = secret_scan.scan_log(f"commit abc\n+++ b/x.json\n" + "".join(f"+{ln}\n" for ln in name_first.splitlines()))
+        self.assertEqual(found, ["x.json:abc: ESPN espn_s2 cookie"])
+
     def test_findings_name_the_place_not_the_text(self) -> None:
         for text in SHAPES.values():
             self.assertNotIn(text, "".join(secret_scan.scan_text("f.txt", text)))
