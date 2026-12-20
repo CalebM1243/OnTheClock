@@ -426,6 +426,28 @@
       "title": "Price",
       "type": "integer"
      },
+     "priceHigh": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pricehigh"
+     },
+     "priceLow": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pricelow"
+     },
      "worth": {
       "title": "Worth",
       "type": "integer"

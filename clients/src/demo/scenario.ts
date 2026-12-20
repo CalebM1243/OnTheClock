@@ -757,6 +757,8 @@ export function demoAuctionMessages(
       worth,
       price,
       bidUpTo: Math.min(worth, me?.maxBid ?? worth),
+      priceLow: price >= 3 ? Math.max(1, Math.round(price * 0.6)) : null,
+      priceHigh: price >= 3 ? Math.round(price * 1.6) : null,
     };
   });
   const served = advice.advice;

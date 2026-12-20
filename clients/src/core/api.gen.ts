@@ -80,6 +80,8 @@ export interface AuctionOption {
   readonly points: number;
   readonly position: Position | null;
   readonly price: number;
+  readonly priceHigh: number | null;
+  readonly priceLow: number | null;
   readonly worth: number;
 }
 

@@ -136,6 +136,8 @@ export function auctionOption(id: string, worth: number, price: number, bidUpTo 
     worth,
     price,
     bidUpTo,
+    priceLow: null as number | null,
+    priceHigh: null as number | null,
   };
 }
 

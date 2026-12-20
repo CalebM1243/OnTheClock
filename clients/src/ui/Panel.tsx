@@ -313,7 +313,8 @@ function auctionSub(row: AuctionRow): string {
     : row.bargain
       ? "likely a bargain"
       : null;
-  return [row.nflTeam, verdict, capped].filter(Boolean).join(" · ");
+  const range = row.priceRange === null ? null : `usually ${row.priceRange}`;
+  return [row.nflTeam, verdict, capped, range].filter(Boolean).join(" · ");
 }
 
 function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
