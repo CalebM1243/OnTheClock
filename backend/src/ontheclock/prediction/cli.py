@@ -99,11 +99,6 @@ def _caps(text: str) -> tuple[float, ...]:
     return values
 
 
-TRAIN_ADP_WEEK_DECAY = 0.7
-"""What `predict train` weighs each older week of ADP drafts by (issue 362: -0.098 / -0.092
-log-loss per pick on held-out 2026 / 2025 against cumulative tables, 1.0)."""
-
-
 def _baseline(text: str) -> tuple[float, float]:
     values = _floats(text)
     if len(values) != 2 or not (math.isfinite(values[0]) and values[0] > 0):
@@ -225,7 +220,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     train.add_argument(
         "--adp-week-decay",
         type=float,
-        default=TRAIN_ADP_WEEK_DECAY,
+        default=DatasetConfig().adp_week_decay,
         help="weight of a week's ADP drafts per week of age (1: every draft of the season alike)",
     )
     train.add_argument(
