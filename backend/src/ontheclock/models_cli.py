@@ -7,6 +7,7 @@ deploy (docs/DEPLOY.md, "New models without a deploy").
     ontheclock admin models rollback               back to the folder the last push replaced
     ontheclock admin models promote --data DIR     push what the requests in DIR\\promote ask
                                                    for (the PC's promote task runs this)
+    ontheclock admin models rewind DIR --season S  upload a draft-rewind pack (docs/REWIND.md)
 
 They talk to ``--server https://...`` (or ``ONTHECLOCK_SERVER``) with
 ``ONTHECLOCK_MODELS_TOKEN`` (or the admin token) from the environment, never from the
@@ -47,9 +48,10 @@ from ontheclock.model_upload import (
     folder_digest,
     model_files,
 )
+from ontheclock.rewind.cli import push_pack
 
 TIMEOUT_SECONDS = 180.0
-ACTIONS = ("status", "push", "rollback", "promote")
+ACTIONS = ("status", "push", "rollback", "promote", "rewind")
 PROMOTE_FOLDER = "promote"
 REQUEST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 MODELS_NAME = re.compile(r"^models-[A-Za-z0-9][A-Za-z0-9._-]{0,59}$")
@@ -67,6 +69,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     models.add_argument("folder", nargs="?", type=Path, help="the models folder (push)")
     models.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     models.add_argument("--data", type=Path, help="the data folder (promote)")
+    models.add_argument("--season", help="the season of a draft-rewind pack (rewind)")
 
 
 def run(args: argparse.Namespace, base: str) -> int:
@@ -84,6 +87,10 @@ def run(args: argparse.Namespace, base: str) -> int:
         return _print_answer(server.call("GET", ""))
     if args.action == "rollback":
         return _print_answer(server.call("POST", "/rollback"))
+    if args.action == "rewind":
+        if args.folder is None or args.season is None:
+            raise SystemExit("`models rewind` needs the pack FOLDER and --season")
+        return push_pack(base, token, args.folder, args.season)
     if args.action == "push":
         if args.folder is None:
             raise SystemExit("`models push` needs the models FOLDER")

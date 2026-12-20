@@ -83,5 +83,6 @@ the side:
 
 - Secrets, keys, tokens, emails, private league names or ids, paths on the owner's
   computer. **This repository is public**, and so are its issues.
-- Server alerts: `deploy/server_alert.py` opens its own `server-alert` and
-  `deploy-alert` issues (docs/MONITORING.md); they are not backlog items.
+- Alerts: `deploy/server_alert.py` opens its own `server-alert`, `deploy-alert` and
+  `espn-mock-alert` issues ([MONITORING.md](MONITORING.md)), and the captures check its
+  own ([CAPTURES.md](CAPTURES.md)); they are not backlog items.

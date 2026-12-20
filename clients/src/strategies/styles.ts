@@ -1,18 +1,17 @@
 /** The strategies page's own styles, on top of the stats page's (`stats/styles.ts`).
- * Verdict colours are checked against the card surface #171c23 (text contrast >= 4.5). */
+ * Verdict colours are the shared good/bad text tokens (>= 4.5:1 on the card). */
 export const STRATEGIES_CSS = `
-.ots-frame { min-width: 0; }
 .otg-card table { display: table; table-layout: fixed; }
 .otg-card th, .otg-card td { white-space: normal; overflow-wrap: anywhere; }
-.otg-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.otg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); flex-wrap: wrap; }
 .otg-head h3 { margin: 0; }
-.otg-rule { margin: 6px 0; color: #eef1f5; font-size: 15px; }
-.otg-verdict { font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-.otg-helps, .otg-leans-helps { color: #5fd08a; }
-.otg-hurts, .otg-leans-hurts { color: #f08a8a; }
-.otg-mixed, .otg-noise, .otg-too-small { color: #a7b1bf; }
-.otg-evidence { margin: 4px 0 0; color: #7d8794; font-size: 13px; }
-.otg-pending { color: #8ab8ff; }
-.otg-caption { caption-side: top; text-align: left; color: #a7b1bf; font-size: 13px; padding-bottom: 4px; }
-.otg-weeks { color: #7d8794; font-weight: 400; }
+.otg-rule { margin: 6px 0; color: var(--ot-text); font-size: var(--ot-text-base); }
+.otg-verdict { font-size: var(--ot-text-xs); font-weight: 700; padding: 2px 10px; border-radius: var(--ot-radius-pill); border: 1px solid currentColor; white-space: nowrap; }
+.otg-helps, .otg-leans-helps { color: var(--ot-good); }
+.otg-hurts, .otg-leans-hurts { color: var(--ot-bad); }
+.otg-mixed, .otg-noise, .otg-too-small { color: var(--ot-muted); }
+.otg-evidence { margin: var(--ot-space-1) 0 0; color: var(--ot-faint); font-size: var(--ot-text-sm); }
+.otg-pending { color: var(--ot-link); }
+.otg-caption { caption-side: top; text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); padding-bottom: var(--ot-space-1); }
+.otg-weeks { color: var(--ot-faint); font-weight: 400; }
 `;

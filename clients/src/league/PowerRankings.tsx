@@ -162,8 +162,13 @@ export function RankLine(props: {
       role="img"
       aria-label={`Rank by week: ${history.join(", ")}`}
     >
-      <polyline points={points.join(" ")} fill="none" stroke="#ffb224" stroke-width="2" />
-      <circle cx={LINE_W} cy={y(last)} r="3" fill="#ffb224" />
+      <polyline
+        points={points.join(" ")}
+        fill="none"
+        stroke="var(--ot-series-1)"
+        stroke-width="2"
+      />
+      <circle cx={LINE_W} cy={y(last)} r="3" fill="var(--ot-series-1)" />
     </svg>
   );
 }
@@ -188,16 +193,16 @@ function PowerPanel(props: TabProps): JSX.Element {
 
 export const POWER_CSS = `
 .otl-power { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; }
-.otl-power-rank { font-size: 22px; font-weight: 800; color: #eef1f5; text-align: center; font-variant-numeric: tabular-nums; }
+.otl-power-row { display: grid; grid-template-columns: 36px 52px 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 14px; border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-power-rank { font-size: 22px; font-weight: 800; color: var(--ot-text); text-align: center; font-variant-numeric: tabular-nums; }
 .otl-power-move { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.otl-up { color: #5fd38d; }
-.otl-down { color: #ff8a7a; }
-.otl-same { color: #a7b1bf; }
+.otl-up { color: var(--ot-good); }
+.otl-down { color: var(--ot-bad); }
+.otl-same { color: var(--ot-muted); }
 .otl-power-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .otl-power-main strong { font-size: 16px; overflow-wrap: anywhere; }
-.otl-power-blurb { color: #cfd6df; font-size: 14px; }
-.otl-power-stats { color: #a7b1bf; font-size: 13px; font-variant-numeric: tabular-nums; }
+.otl-power-blurb { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+.otl-power-stats { color: var(--ot-muted); font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }
 .otl-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 640px) {
   .otl-power-row { grid-template-columns: 32px 44px 1fr; }

@@ -10,8 +10,8 @@ only after authentication and only for those routes.
 This middleware sits in front of every route: a body over :data:`DEFAULT_LIMIT`
 (the largest any route takes) is refused with 413, by its ``Content-Length`` when it
 declares one, else as it streams in, before the app sees more of it. Routes keep their
-own, smaller caps. The one bigger allowance is the operator's model upload
-(:data:`LARGER`), which checks its own token and size as it streams.
+own, smaller caps. The bigger allowances are the operator's model and rewind-pack uploads
+(:data:`LARGER`), which check its own token and size as it streams.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
 from ontheclock.model_upload import MAX_UPLOAD_BYTES
+from ontheclock.rewind.data import MAX_PACK_BYTES
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -31,7 +32,10 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 DEFAULT_LIMIT = 2_000_000
 """The largest body any route takes (an ESPN draft start, ``espn.MAX_START_BYTES``)."""
 
-LARGER: tuple[tuple[str, int], ...] = (("/api/v1/admin/models", MAX_UPLOAD_BYTES),)
+LARGER: tuple[tuple[str, int], ...] = (
+    ("/api/v1/admin/models", MAX_UPLOAD_BYTES),
+    ("/api/v1/admin/rewind", MAX_PACK_BYTES),
+)
 """Path prefixes allowed more than :data:`DEFAULT_LIMIT` (they cap the body themselves)."""
 
 _MAX_LENGTH_DIGITS = 18

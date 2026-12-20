@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
 import {
   ageText,
+  ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadAdvice,
   loadChoice,
@@ -104,7 +105,7 @@ export function autoRefreshMs(advice: WaiverAdvice): number | null {
   return Math.max(60, advice.refreshSeconds) * 1000;
 }
 
-export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
+export { ESPN_CHOICE_KEY } from "./load";
 
 function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
   return (

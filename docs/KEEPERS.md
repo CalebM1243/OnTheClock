@@ -39,7 +39,7 @@ what the set loses without him.
 ## The fitted numbers
 
 Fitted with `ontheclock keepers fit` on the crawled Sleeper drafts (2024-25 fitted,
-2026 held out; full printout in the project files, `keepers/keepers-fit.txt`):
+2026 held out; full printout in the project files, `keepers/keepers-fit.txt`): <!-- docs-check: skip -->
 
 1. **Who lasts** (`PLAYER_ODDS`): a player on ADP place *p* goes at a pick drawn from
    a normal curve with mean *p* + 1.01 + 0.029 *p* and sd 7.94 + 0.160 *p* (log loss

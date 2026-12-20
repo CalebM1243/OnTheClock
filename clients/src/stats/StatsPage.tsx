@@ -511,7 +511,7 @@ function Highlights({ items }: { readonly items: readonly Highlight[] }): JSX.El
 
 export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Element {
   return (
-    <main class="ots-page">
+    <div class="ots-page">
       <Hero edge={board.edge} seasons={board.seasons} />
       <EdgeSection edge={board.edge} />
       {board.seasons !== null && <SeasonsSection seasons={board.seasons} />}
@@ -525,6 +525,6 @@ export function StatsPage({ board }: { readonly board: Scoreboard }): JSX.Elemen
         Updated {board.updated} from the scoreboard at commit {board.commit.slice(0, 7)}. Every
         number is a measurement of past drafts and seasons, not a promise; intervals are 95%.
       </footer>
-    </main>
+    </div>
   );
 }

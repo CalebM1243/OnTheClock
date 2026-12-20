@@ -57,6 +57,10 @@ def _post_both(api: TestClient) -> tuple[dict[str, Any], dict[str, Any]]:
     assert waivers.status_code == 200, waivers.text
     history = api.post(f"/api/v1/espn/leagues/{LEAGUE}/transactions", json=_snapshot("history"))
     assert history.status_code == 200, history.text
+    rivalries = api.post(f"/api/v1/espn/leagues/{LEAGUE}/rivalries", json=_snapshot("rivalries"))
+    assert rivalries.status_code == 200, rivalries.text
+    scouting = api.post(f"/api/v1/espn/leagues/{LEAGUE}/scouting", json=_snapshot("scouting"))
+    assert scouting.status_code == 200, scouting.text
     return waivers.json(), history.json()
 
 
@@ -269,6 +273,36 @@ def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) 
     assert broken == {}, f"League page routes broken on the real ESPN league: {broken}"
 
 
+def test_the_real_league_gets_a_scouting_report_with_what_the_tab_shows(tmp_path: Path) -> None:
+    """The scouting tab on the real league: this season's finished draft is its one
+    season of history, so every card says "1 season: low confidence" and shows only the
+    habits that pass the bar on one season (first kicker, first D/ST)."""
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+    )
+    with TestClient(create_app(settings)) as client:
+        path = f"/api/v1/espn/leagues/{LEAGUE}/scouting"
+        sent = client.post(path, json=_snapshot("scouting"))
+        assert sent.status_code == 200, sent.text
+        report = sent.json()
+        assert _finite(report)
+        assert client.get(path).json() == report
+    assert report["platform"] == "espn"
+    assert report["seasonsRead"] == [str(_snapshot("scouting")["season"])]
+    cards = report["leaguemates"]
+    assert sorted(m["teamName"] for m in cards) == sorted(f"Team {n}" for n in range(1, TEAMS + 1))
+    assert {m["seasons"] for m in cards} == {1}
+    assert {m["confidenceText"] for m in cards} == {"1 season: low confidence"}
+    shown = {h["key"] for m in cards for h in m["habits"]}
+    assert shown <= {"first_k", "first_def"}
+    assert shown, "a one-season report shows the kicker and D/ST habits"
+    assert all(m["earlyPicks"] == [] for m in cards)
+    assert report["earlyRounds"] == 0
+
+
 def test_the_capture_holds_no_real_account_ids_or_logos() -> None:
     """The capture script maps every ESPN account id to a made-up one and replaces logos;
     a re-capture that skipped the script (or a script change that broke it) fails here."""
@@ -333,6 +367,42 @@ def test_the_real_league_what_if_with_every_trade_is_the_real_record(api: TestCl
     assert {team: (w, lost) for team, (w, lost, _) in mine.items()} == real
     # And with none, some records change (trades mattered in this league).
     assert _records(whatif, set(range(len(whatif["trades"])))) != mine
+
+
+def test_the_real_league_rivalries_add_up_to_espns_own_records(api: TestClient) -> None:
+    sent = _snapshot("rivalries")
+    response = api.post(f"/api/v1/espn/leagues/{LEAGUE}/rivalries", json=sent)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _finite(body)
+    assert body == {**api.get(f"/api/v1/espn/leagues/{LEAGUE}/rivalries").json()}
+    assert len(body["teams"]) == TEAMS
+    assert body["myTeam"] in body["teams"]
+    # A first-season league: this season only, every regular-season game, none left out.
+    assert body["seasons"] == 1
+    assert [s["season"] for s in sent["seasons"]] == [2026]
+    assert body["games"] == WEEKS * TEAMS // 2
+    assert body["leftOut"] == 0
+    # Every pair's wins and losses mirror each other, and each team's games add up to ESPN's
+    # own regular-season record.
+    table = {team: [0, 0] for team in body["teams"]}
+    for pair in body["pairs"]:
+        games = pair["winsA"] + pair["winsB"] + pair["ties"]
+        assert games >= 1
+        table[pair["teamA"]][0] += pair["winsA"]
+        table[pair["teamA"]][1] += pair["winsB"]
+        table[pair["teamB"]][0] += pair["winsB"]
+        table[pair["teamB"]][1] += pair["winsA"]
+    assert sum(w for w, _ in table.values()) == sum(lost for _, lost in table.values())
+    raw = json.loads(gzip.decompress((DIR.parent / "espn-league-fixture.json.gz").read_bytes()))
+    league = next(r["body"] for r in raw["requests"] if r["path"] == "?view=mTeam")
+    real = {
+        t["id"]: [t["record"]["overall"]["wins"], t["record"]["overall"]["losses"]]
+        for t in league["teams"]
+    }
+    assert table == real
+    assert len(body["closest"]) == len(body["blowouts"]) == 5
+    assert body["blowouts"][0]["margin"] >= body["closest"][-1]["margin"]
 
 
 def test_the_real_league_gets_playoff_odds_by_week(api: TestClient) -> None:

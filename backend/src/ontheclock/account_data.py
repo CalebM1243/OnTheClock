@@ -6,6 +6,9 @@ registers here once, when the app is made, with a ``forget`` that drops the acco
 data and says how much it dropped. A part added later (a new per-account store) only
 has to register, and both kinds of deletion cover it; ``test_account_api.py`` lists the
 holders a server is expected to have, so a new one is not forgotten silently.
+The method name is the contract: a class that removes one account's data names the
+method ``forget``, ``delete_account`` or ``end_client``, and
+``test_account_data_registry.py`` fails on any such class that has no holder here.
 
 The holders: ESPN waiver advice and live ESPN drafts (in memory), and imported
 league drafts (``imports.sqlite3``, :mod:`ontheclock.imports`).

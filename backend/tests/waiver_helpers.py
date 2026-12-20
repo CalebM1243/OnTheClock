@@ -78,6 +78,7 @@ def make_stats(
             if preseason is not None
             else {p: base_points(p) for p in POSITIONS if p != "star"}
         ),
+        active=tuple(frozenset(week) for week in points),  # active = played, unless replaced
     )
 
 

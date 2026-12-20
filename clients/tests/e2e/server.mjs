@@ -122,6 +122,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ signedIn: false, google: false }));
             return;
         }
+        if (path === "/api/v1/board/notes") {
+            // The person's prep-board notes (api/board.py): one tag, for the panel's badge.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify(options.notes ?? []));
+            return;
+        }
         const showcase =
             path === "/api/v1/stats"
                 ? options.stats

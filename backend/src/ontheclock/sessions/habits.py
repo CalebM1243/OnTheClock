@@ -29,7 +29,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ontheclock.domain.enums import DraftType, Position
+from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.adp import REFERENCE_TEAMS
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
@@ -49,7 +49,10 @@ K_DEF_ROUNDS_LEFT = 3
 
 
 @dataclass(frozen=True)
-class _Draft:
+class ManagerDraft:
+    """One manager's side of one past draft: what the habits here and the pre-draft
+    scouting report (:mod:`ontheclock.scouting`) both read."""
+
     picks: tuple[CorpusPick, ...]
     """The manager's own picks, in order, kept players left out."""
     rounds: int
@@ -57,48 +60,57 @@ class _Draft:
     superflex: bool
     adp: Mapping[str, float]
     """ADP in this draft's picks (scaled to its teams), by player id; may be empty."""
+    kept: tuple[CorpusPick, ...] = ()
+    """The manager's kept players (keeper leagues), in pick order."""
+    has_kicker: bool = True
+    """Whether the lineup has a kicker slot (a K pick means something only then)."""
+    has_defense: bool = True
+    season: str = ""
 
 
-Check = Callable[[_Draft], bool | None]
+_Draft = ManagerDraft
+
+
+Check = Callable[[ManagerDraft], bool | None]
 """Whether a draft shows the habit; ``None`` if the draft can't say (it doesn't count)."""
 
 
-def _first_round(draft: _Draft, position: Position) -> int | None:
+def _first_round(draft: ManagerDraft, position: Position) -> int | None:
     return next((p.round for p in draft.picks if p.position is position), None)
 
 
-def _qb_early(draft: _Draft) -> bool | None:
+def _qb_early(draft: ManagerDraft) -> bool | None:
     if draft.superflex:
         return None
     first = _first_round(draft, Position.QB)
     return first is not None and first <= EARLY_ROUNDS
 
 
-def _qb_late(draft: _Draft) -> bool | None:
+def _qb_late(draft: ManagerDraft) -> bool | None:
     if draft.superflex or draft.rounds < LATE_QB_ROUND:
         return None
     first = _first_round(draft, Position.QB)
     return first is None or first >= LATE_QB_ROUND
 
 
-def _te_early(draft: _Draft) -> bool | None:
+def _te_early(draft: ManagerDraft) -> bool | None:
     first = _first_round(draft, Position.TE)
     return first is not None and first <= EARLY_ROUNDS
 
 
-def _opening(draft: _Draft, position: Position, at_least: int) -> bool | None:
+def _opening(draft: ManagerDraft, position: Position, at_least: int) -> bool | None:
     opening = [p for p in draft.picks if p.round <= OPENING_ROUNDS]
     if len(opening) < OPENING_ROUNDS:
         return None
     return sum(p.position is position for p in opening) >= at_least
 
 
-def _kicker_early(draft: _Draft) -> bool | None:
+def _kicker_early(draft: ManagerDraft) -> bool | None:
     last = draft.rounds - K_DEF_ROUNDS_LEFT
     return any(p.position in (Position.K, Position.DEF) and p.round < last for p in draft.picks)
 
 
-def _reaches(draft: _Draft) -> bool | None:
+def _reaches(draft: ManagerDraft) -> bool | None:
     if not draft.adp:
         return None
     margin = REACH_IN_ROUNDS * draft.teams
@@ -128,13 +140,45 @@ def _adp(draft: CorpusDraft, book: AdpBook | None) -> dict[str, float]:
     return {entry.player_id: entry.adp * scale for entry in table.entries}
 
 
+def counts(draft: CorpusDraft) -> bool:
+    """Whether a past draft says anything about habits: a finished snake or linear one."""
+    return draft.draft_type in (DraftType.SNAKE, DraftType.LINEAR) and draft.is_complete
+
+
+def manager_drafts(
+    draft: CorpusDraft, book: AdpBook | None, slots: Collection[int] | None = None
+) -> dict[int, ManagerDraft]:
+    """Each team's side of ``draft`` by draft slot (only ``slots``, if given). Empty for
+    a draft that doesn't count (:func:`counts`). The one reader of past drafts for the
+    in-draft habits and the pre-draft scouting report."""
+    if not counts(draft):
+        return {}
+    adp = _adp(draft, book)
+    lineup = draft.lineup
+    out: dict[int, ManagerDraft] = {}
+    for slot in range(1, draft.teams + 1):
+        if slots is not None and slot not in slots:
+            continue
+        mine = [p for p in draft.picks if p.team == slot]
+        out[slot] = ManagerDraft(
+            picks=tuple(p for p in mine if not p.is_keeper),
+            rounds=draft.rounds,
+            teams=draft.teams,
+            superflex=draft.superflex,
+            adp=adp,
+            kept=tuple(p for p in mine if p.is_keeper),
+            has_kicker=bool(lineup.get(RosterSlot.K)),
+            has_defense=bool(lineup.get(RosterSlot.DEF)),
+            season=draft.season,
+        )
+    return out
+
+
 def _drafts_of(
     drafts: Iterable[CorpusDraft], accounts: Collection[str], book: AdpBook | None
-) -> dict[str, list[_Draft]]:
-    out: dict[str, list[_Draft]] = {}
+) -> dict[str, list[ManagerDraft]]:
+    out: dict[str, list[ManagerDraft]] = {}
     for draft in drafts:
-        if draft.draft_type not in (DraftType.SNAKE, DraftType.LINEAR) or not draft.is_complete:
-            continue
         slots = {
             slot: account
             for slot, account in draft.team_managers.items()
@@ -142,16 +186,12 @@ def _drafts_of(
         }
         if not slots:
             continue
-        adp = _adp(draft, book)
-        for slot, account in slots.items():
-            picks = tuple(p for p in draft.picks if p.team == slot and not p.is_keeper)
-            out.setdefault(account, []).append(
-                _Draft(picks, draft.rounds, draft.teams, draft.superflex, adp)
-            )
+        for slot, side in manager_drafts(draft, book, slots).items():
+            out.setdefault(slots[slot], []).append(side)
     return out
 
 
-def habits_of(drafts: Sequence[_Draft]) -> tuple[str, ...]:
+def habits_of(drafts: Sequence[ManagerDraft]) -> tuple[str, ...]:
     """The habits that held in at least half of the drafts that could say, with counts."""
     found: list[tuple[float, str]] = []
     for name, check in HABITS:

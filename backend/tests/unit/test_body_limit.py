@@ -12,6 +12,7 @@ import pkgutil
 from collections.abc import Iterator
 
 import pytest
+from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
 import ontheclock.api as api_package
@@ -115,6 +116,7 @@ def test_the_model_upload_keeps_its_larger_allowance() -> None:
     assert limit_for("/api/v1/admin/models") > DEFAULT_LIMIT
     assert limit_for("/api/v1/admin/models/rollback") > DEFAULT_LIMIT
     assert limit_for("/api/v1/admin/modelsX") == DEFAULT_LIMIT
+    assert limit_for("/api/v1/admin/rewind/2025") > DEFAULT_LIMIT
     assert limit_for("/api/v1/espn/leagues/1/transactions") == DEFAULT_LIMIT
 
 
@@ -130,10 +132,17 @@ def test_no_route_caps_its_body_above_the_ceiling() -> None:
                 and name.endswith("BYTES")
                 and isinstance(value, int)
                 and value > DEFAULT_LIMIT
-                and getattr(module, "router", None) is not None
             ):
-                prefix = module.router.prefix
-                assert prefix in larger, f"{info.name}.{name} = {value} > {DEFAULT_LIMIT}"
+                prefixes = {
+                    router.prefix
+                    for router in vars(module).values()
+                    if isinstance(router, APIRouter)
+                }
+                if not prefixes:
+                    continue
+                # Any of the module's routers (an admin upload router, say) may be the
+                # one that takes the bigger body.
+                assert prefixes & larger, f"{info.name}.{name} = {value} > {DEFAULT_LIMIT}"
 
 
 def test_websockets_and_lifespan_pass_through() -> None:

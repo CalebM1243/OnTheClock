@@ -1,0 +1,432 @@
+"""The prep board: tiers, ADP labels, ADP history, notes and the routes."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.sleeper.projections import STAT_ROWS
+from ontheclock.board import adp_history, snapshots, tiers
+from ontheclock.board.adp_history import KEEP_DAYS, AdpHistory
+from ontheclock.board.notes import MAX_NOTE, MAX_NOTES_PER_ACCOUNT, NoteLimitError, NoteStore
+from ontheclock.board.snapshots import AdpSnapshotLoop
+from ontheclock.config import Settings
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.main import create_app
+from ontheclock.sealing import DataKey
+from ontheclock.sessions import advice as advice_module
+from ontheclock.valuation.replacement import Demand
+from ontheclock.valuation.value import Baseline, value_board
+from tests.conftest import FakeSleeperAPI
+from tests.unit.test_api import serve_projections
+
+# ------------------------------------------------------------------------- tiers
+
+
+def test_a_tier_breaks_where_the_value_drops_by_more_than_the_gap() -> None:
+    values = [100.0, 98.0, 96.0, 70.0, 68.0, 40.0]
+    assert tiers.tier_breaks(values) == [1, 1, 1, 2, 2, 3]
+
+
+def test_tiny_differences_never_split_a_tier_and_long_runs_are_cut() -> None:
+    assert tiers.tier_breaks([10.0, 9.0, 8.0, 7.0]) == [1, 1, 1, 1]
+    flat = [100.0 - n * 0.1 for n in range(25)]
+    result = tiers.tier_breaks(flat)
+    assert max(result) == 3
+    assert result.count(1) == tiers.MAX_TIER
+
+
+def test_no_values_no_tiers() -> None:
+    assert tiers.tier_breaks([]) == []
+
+
+@pytest.mark.parametrize(
+    ("adp", "rank", "gap", "label"),
+    [
+        (None, 5, None, None),
+        (40.0, 10, 30.0, "sleeper"),
+        (10.0, 40, -30.0, "overvalued"),
+        (24.0, 20, 4.0, None),  # close
+        (120.0, 108, 12.0, None),  # 12 picks at pick 120 is nothing
+        (30.0, 20, 10.0, "sleeper"),
+    ],
+)
+def test_a_gap_counts_only_when_big_in_picks_and_in_share(
+    adp: float | None, rank: int, gap: float | None, label: str | None
+) -> None:
+    assert tiers.adp_label(adp, rank) == (gap, label)
+
+
+# --------------------------------------------------------------------- ADP history
+
+
+def _rows(places: dict[str, float]) -> Any:
+    return STAT_ROWS.validate_python(
+        [{"player_id": pid, "stats": {"adp_ppr": place}} for pid, place in places.items()]
+    )
+
+
+def test_movers_compare_the_newest_copy_with_one_a_week_older() -> None:
+    history = AdpHistory(None)
+    today = date(2027, 7, 20)
+    assert history.moves("2027", "adp_ppr", today) == {}
+    history.record("2027", _rows({"a": 10.0, "b": 20.0}), today - timedelta(days=8))
+    assert history.moves("2027", "adp_ppr", today) == {}  # one copy is no movement
+    history.record("2027", _rows({"a": 6.0, "b": 25.0, "c": 30.0}), today)
+    moves = history.moves("2027", "adp_ppr", today)
+    assert moves["sleeper:a"].change == 4.0  # rose four places
+    assert moves["sleeper:b"].change == -5.0
+    assert moves["sleeper:a"].days == 8
+    assert "sleeper:c" not in moves  # no earlier copy of him
+
+
+def test_a_payload_with_no_adp_keeps_nothing_and_old_days_are_dropped(tmp_path: Path) -> None:
+    path = tmp_path / "h.json"
+    history = AdpHistory(path)
+    assert not history.record(
+        "2027", STAT_ROWS.validate_python([{"player_id": "a"}]), date(2027, 7, 1)
+    )
+    day = date(2027, 7, 1)
+    history.record("2027", _rows({"a": 1.0}), day)
+    history.record("2027", _rows({"a": 2.0}), day + timedelta(days=KEEP_DAYS + 1))
+    assert history.days_kept("2027") == 1
+    assert AdpHistory(path).days_kept("2027") == 1  # it was saved
+
+
+def test_a_broken_history_file_starts_a_new_history(tmp_path: Path) -> None:
+    path = tmp_path / "h.json"
+    path.write_text("{not json")
+    assert AdpHistory(path).days_kept("2027") == 0
+    path.write_text(json.dumps([1, 2]))
+    assert AdpHistory(path).days_kept("2027") == 0
+
+
+# ------------------------------------------------------------------------- notes
+
+
+@contextmanager
+def _store(path: Path | None = None, key: DataKey | None = None) -> Iterator[NoteStore]:
+    store = NoteStore(path, key)
+    try:
+        yield store
+    finally:
+        store.close()
+
+
+def test_notes_are_kept_per_account_and_deleted_with_it(tmp_path: Path) -> None:
+    with _store(tmp_path / "n.sqlite3", DataKey("k" * 40)) as store:
+        store.put("account:1", "sleeper:p1", "target", "love him")
+        store.put("account:2", "sleeper:p1", "avoid", "")
+        assert [n.note for n in store.all("account:1")] == ["love him"]
+        assert b"love him" not in (tmp_path / "n.sqlite3").read_bytes()  # sealed on disk
+        store.put("account:1", "sleeper:p1", "watch", "changed his mind")
+        assert store.all("account:1")[0].tag == "watch"
+        assert store.count("account:1") == 1
+        assert store.delete_account("account:1") == 1
+        assert store.all("account:1") == []
+        assert store.count("account:2") == 1
+
+
+def test_an_empty_note_removes_it_and_bad_input_is_refused() -> None:
+    with _store() as store:
+        store.put("a", "sleeper:p1", None, "hi")
+        store.put("a", "sleeper:p1", None, "  ")
+        assert store.all("a") == []
+        with pytest.raises(ValueError, match="tag"):
+            store.put("a", "sleeper:p1", "bogus", "x")
+        with pytest.raises(ValueError, match="characters"):
+            store.put("a", "sleeper:p1", None, "x" * (MAX_NOTE + 1))
+
+
+def test_an_account_can_note_only_so_many_players() -> None:
+    with _store() as store:
+        for n in range(MAX_NOTES_PER_ACCOUNT):
+            store.put("a", f"sleeper:p{n}", "watch", "")
+        with pytest.raises(NoteLimitError):
+            store.put("a", "sleeper:extra", "watch", "")
+        store.put("a", "sleeper:p0", "target", "")  # changing one is still fine
+
+
+def test_a_note_sealed_with_another_key_is_left_out(tmp_path: Path) -> None:
+    path = tmp_path / "n.sqlite3"
+    with _store(path, DataKey("a" * 40)) as store:
+        store.put("a", "sleeper:p1", None, "secret")
+    with _store(path, DataKey("b" * 40)) as other:
+        assert other.all("a") == []
+    with _store(path) as keyless:
+        assert keyless.all("a") == []
+
+
+# ------------------------------------------------------------------------ routes
+
+
+@pytest.fixture(autouse=True)
+def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
+
+
+def _board_rows() -> list[dict[str, Any]]:
+    cycle = ["RB", "WR", "QB", "TE", "K", "DEF"]
+    rows = []
+    for n in range(120):
+        rows.append(
+            {
+                "player_id": f"p{n:03d}",
+                "player": {"position": cycle[n % 6], "first_name": "Player",
+                           "last_name": str(n), "team": "KC"},
+                "stats": {"pts_std": 240.0 - n, "rec": 30.0, "adp_ppr": float(n + 1)},
+                "season": "2027",
+                "company": "madeup",
+            }
+        )  # fmt: skip
+    return rows
+
+
+def _api(**settings: object) -> TestClient:
+    values = {"environment": "test", "api_requests_per_minute": 100_000,
+              "advice_projections": "sleeper", **settings}  # fmt: skip
+    return TestClient(create_app(Settings(**values)))  # type: ignore[arg-type]
+
+
+def test_the_board_tiers_every_projected_player(fake_sleeper: FakeSleeperAPI) -> None:
+    serve_projections(fake_sleeper, _board_rows())
+    with _api() as api:
+        response = api.get("/api/v1/board", params={"scoring": "ppr", "teams": 10})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        players = body["players"]
+        assert body["season"] == "2027"
+        assert body["standsInFor"] is None
+        assert (body["teams"], body["ppr"]) == (10, 1.0)
+        assert body["listField"] == "adp_ppr"
+        assert [p["valueRank"] for p in players] == list(range(1, len(players) + 1))
+        assert [p["value"] for p in players] == sorted((p["value"] for p in players), reverse=True)
+        assert players[0]["overallTier"] == 1
+        assert all(p["positionTier"] >= 1 for p in players)
+        assert {p["position"] for p in players} >= {"QB", "RB", "WR", "TE"}
+        assert body["historyDays"] == 1
+        assert body["adpDays"] is None  # one day: no movers yet
+        assert not [p for p in players if p["position"] in ("K", "DEF") and p["label"]]
+        listed = [p for p in players if p["adp"] is not None]
+        assert listed
+        assert all(p["adpGap"] is not None for p in listed)
+        # Nothing about any league is asked for or sent.
+        assert "league" not in json.dumps(body).lower()
+
+
+def test_a_second_day_of_adp_shows_the_movers(fake_sleeper: FakeSleeperAPI) -> None:
+    rows = _board_rows()
+    serve_projections(fake_sleeper, rows)
+    with _api() as api:
+        # Eight days ago the sixth player went 30th; today he goes 6th.
+        older = {f"p{n:03d}": float(n + 1) for n in range(120)}
+        older["p005"] = 30.0
+        api.app.state.adp_history.record(  # type: ignore[attr-defined]
+            "2027", _rows(older), datetime.now(UTC).date() - timedelta(days=8)
+        )
+        body = api.get("/api/v1/board", params={"scoring": "ppr", "season": "2027"}).json()
+        assert (body["adpDays"], body["historyDays"]) == (8, 2)
+        by_id = {p["playerId"]: p for p in body["players"]}
+        assert by_id["sleeper:p005"]["adpChange"] == 24.0
+        assert by_id["sleeper:p010"]["adpChange"] == 0.0
+
+
+def test_a_bad_format_is_refused_and_a_far_season_has_no_board(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    serve_projections(fake_sleeper, _board_rows())
+    with _api() as api:
+        assert api.get("/api/v1/board", params={"scoring": "weird"}).status_code == 422
+        assert api.get("/api/v1/board", params={"teams": 2}).status_code == 422
+        assert api.get("/api/v1/board", params={"pass_td": 5}).status_code == 422
+        six = api.get("/api/v1/board", params={"pass_td": 6, "superflex": "true", "season": "2027"})
+        assert six.status_code == 200, six.text
+        assert six.json()["listField"] == "adp_2qb"
+        assert six.json()["passTd"] == 6
+        assert api.get("/api/v1/board", params={"season": "2031"}).status_code == 409
+
+
+def test_the_server_runs_the_daily_copy_only_with_projections(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    serve_projections(fake_sleeper, _board_rows())
+    with _api() as api:
+        task = api.app.state.adp_snapshots  # type: ignore[attr-defined]
+        assert isinstance(task, asyncio.Task)
+        assert not task.done()
+    assert task.cancelled()  # stopped with the server
+    with _api(advice_projections="off") as api:
+        assert api.app.state.adp_snapshots is None  # type: ignore[attr-defined]
+
+
+def test_without_projections_the_board_says_so() -> None:
+    with _api(advice_projections="off") as api:
+        assert api.get("/api/v1/board").status_code == 503
+
+
+def test_notes_through_the_api() -> None:
+    with _api(advice_projections="off") as api:
+        assert api.get("/api/v1/board/notes").json() == []
+        saved = api.put(
+            "/api/v1/board/notes/sleeper:p001", json={"tag": "target", "note": "my guy"}
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["tag"] == "target"
+        assert [n["note"] for n in api.get("/api/v1/board/notes").json()] == ["my guy"]
+        assert api.put("/api/v1/board/notes/sleeper:p001", json={"tag": "nope"}).status_code == 422
+        assert api.put("/api/v1/board/notes/bad id", json={}).status_code == 422
+        assert (
+            api.put(
+                "/api/v1/board/notes/sleeper:p001", json={"note": "x" * (MAX_NOTE + 1)}
+            ).status_code
+            == 422
+        )
+        assert api.delete("/api/v1/board/notes/sleeper:p001").status_code == 204
+        assert api.get("/api/v1/board/notes").json() == []
+
+
+# ---------------------------------------------------------------- daily ADP copy
+
+
+class _Payload:
+    def __init__(self, season: str, rows: Any) -> None:
+        self.season = season
+        self.rows = rows
+
+
+class _Inputs:
+    def __init__(self, payload: _Payload) -> None:
+        self.payload = payload
+
+
+class _Advice:
+    """The two things the loop asks of the advice service."""
+
+    def __init__(self, places: dict[str, float], fail: int = 0) -> None:
+        self.places = places
+        self.fail = fail
+        self.asked = 0
+
+    def upcoming_season(self) -> str:
+        return "2027"
+
+    async def season_inputs(self, season: str) -> _Inputs:
+        self.asked += 1
+        if self.fail:
+            self.fail -= 1
+            raise RuntimeError("projections can't be read")
+        return _Inputs(_Payload(season, _rows(self.places)))
+
+
+async def test_the_daily_copy_is_kept_once_a_day_without_any_visit() -> None:
+    history = AdpHistory(None)
+    day = [date(2027, 7, 1)]
+    loop = AdpSnapshotLoop(_Advice({"a": 3.0}), lambda: history, today=lambda: day[0])  # type: ignore[arg-type]
+    assert await loop.tick()
+    assert not await loop.tick()  # today's copy is there: nothing written again
+    day[0] += timedelta(days=7)
+    assert await loop.tick()
+    assert history.days_kept("2027") == 2
+    assert history.moves("2027", "adp_ppr", day[0])["sleeper:a"].days == 7
+    assert loop.kept == 2
+
+
+async def test_without_a_history_the_loop_does_nothing() -> None:
+    advice = _Advice({"a": 3.0})
+    loop = AdpSnapshotLoop(advice, lambda: None)  # type: ignore[arg-type]
+    assert not await loop.tick()
+    assert advice.asked == 0
+
+
+async def test_a_failed_read_does_not_end_the_loop() -> None:
+    history = AdpHistory(None)
+    advice = _Advice({"a": 3.0}, fail=2)
+    loop = AdpSnapshotLoop(
+        advice,  # type: ignore[arg-type]
+        lambda: history,
+        interval_seconds=0.001,
+        first_delay_seconds=0,
+    )
+    async with snapshots.running(loop):
+        for _ in range(500):  # bounded: fails the test instead of hanging
+            if history.days_kept("2027"):
+                break
+            await asyncio.sleep(0.005)
+    assert history.days_kept("2027") == 1
+    assert advice.asked >= 3
+    async with snapshots.running(None):
+        pass  # no loop: nothing runs
+
+
+# ------------------------------------------------------------- review boundaries
+
+
+def test_a_drop_of_exactly_the_gap_starts_a_new_tier() -> None:
+    assert tiers.tier_breaks([10.0, 7.0]) == [1, 2]  # span 3, gap 3: a drop of 3 breaks
+    assert tiers.tier_breaks([10.0, 7.01]) == [1, 1]
+
+
+def test_a_gap_of_exactly_a_fifth_of_adp_is_labelled() -> None:
+    assert tiers.adp_label(50.0, 40) == (10.0, "sleeper")
+    assert tiers.adp_label(51.0, 41) == (10.0, None)  # 10 < 20% of 51
+
+
+def test_the_history_keeps_at_most_three_seasons() -> None:
+    history = AdpHistory(None)
+    for season in ("2025", "2026", "2027", "2028"):
+        history.record(season, _rows({"a": 1.0}), date(2027, 7, 1))
+    assert history.days_kept("2025") == 0
+    assert [history.days_kept(s) for s in ("2026", "2027", "2028")] == [1, 1, 1]
+
+
+def test_an_oversized_history_file_is_not_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "h.json"
+    AdpHistory(path).record("2027", _rows({"a": 1.0}), date(2027, 7, 1))
+    assert AdpHistory(path).days_kept("2027") == 1
+    monkeypatch.setattr(adp_history, "MAX_FILE_BYTES", path.stat().st_size - 1)
+    assert AdpHistory(path).days_kept("2027") == 0
+
+
+def test_a_player_drafted_early_but_valued_past_the_board_is_still_overvalued() -> None:
+    baselines = [
+        Baseline(player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.WR, points=300.0 - n)
+        for n in range(40)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.WR: 10})).players
+    adp = {"sleeper:p35": 3.0}  # the room takes the 36th-best at pick 3
+    rows = tiers.build_rows(valued, adp, {}, limit=20)
+    by_id = {r.player_id: r for r in rows}
+    assert len(rows) == 21
+    assert by_id["sleeper:p35"].value_rank == 36
+    assert by_id["sleeper:p35"].label == "overvalued"
+
+
+async def test_a_raising_tick_is_logged_with_its_cause(caplog: pytest.LogCaptureFixture) -> None:
+    history = AdpHistory(None)
+    loop = AdpSnapshotLoop(
+        _Advice({"a": 3.0}, fail=1),  # type: ignore[arg-type]
+        lambda: history,
+        interval_seconds=0.001,
+        first_delay_seconds=0,
+    )
+    with caplog.at_level(logging.WARNING, logger="ontheclock.board.snapshots"):
+        async with snapshots.running(loop):
+            for _ in range(500):
+                if history.days_kept("2027"):
+                    break
+                await asyncio.sleep(0.005)
+    failed = [r for r in caplog.records if "could not keep" in r.getMessage()]
+    assert failed
+    assert failed[0].exc_info is not None
+    assert history.days_kept("2027") == 1  # it went on after the failure

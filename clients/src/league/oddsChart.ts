@@ -64,7 +64,7 @@ export function labelRows(
     if (prev && row && row.y - prev.y < gap) row.y = prev.y + gap;
   }
   // Labels pushed past the bottom edge move back up, pushing the ones above them.
-  const bottom = CHART.height - 6;
+  const bottom = CHART.height - CHART.bottom;
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
     const below = rows[i + 1];
