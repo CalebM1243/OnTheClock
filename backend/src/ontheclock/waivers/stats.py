@@ -64,10 +64,15 @@ class SeasonStats:
     @property
     def has_active_lists(self) -> bool:
         """Whether every week someone played has an active list (stats without
-        ``gms_active`` have none, and the ``inactives`` news mode needs them)."""
+        ``gms_active`` have none, and the ``inactives`` news mode needs them). Defences
+        are active by their points, not by a list, so they don't make a week listed."""
         return len(self.active) == self.weeks and all(
-            listed or not played for listed, played in zip(self.active, self.points, strict=True)
+            self._listed(listed) or not played
+            for listed, played in zip(self.active, self.points, strict=True)
         )
+
+    def _listed(self, active: frozenset[str]) -> bool:
+        return any(self.positions.get(pid) != Position.DEF for pid in active)
 
     def snap_share(self, player_id: str, week: int) -> float | None:
         if not 1 <= week <= len(self.snap_shares):
@@ -121,9 +126,7 @@ class SeasonStats:
             points.append(week)
             snaps.append(_snap_shares(rows))
             opportunity.append(_opportunity(rows, week, positions, scoring, scale))
-            active.append(
-                frozenset(r.player_id for r in rows if r.stats.get("gms_active", 0.0) > 0)
-            )
+            active.append(frozenset(r.player_id for r in rows if _on_active_list(r, week)))
             teams = {t for r in rows if r.player_id in week and (t := _team(r)) is not None}
             playing.append(frozenset(teams))
         season = points_by_player(preseason, ppr=0.0, scoring=scoring) if preseason else {}
@@ -191,6 +194,15 @@ def _opportunity(
         if value is not None and position is not None:
             out[row.player_id] = value * scale.get(position, 1.0)
     return out
+
+
+def _on_active_list(row: SleeperStatRow, week: Mapping[str, float]) -> bool:
+    """Whether the row's player was on that week's gameday active list. Team defences
+    carry no ``gms_active`` stat (they have no inactive list: the unit plays whenever its
+    team has a game), so a defence that has points that week counts as active."""
+    if row.stats.get("gms_active", 0.0) > 0:
+        return True
+    return row.player is not None and row.player.position == "DEF" and row.player_id in week
 
 
 def _snap_shares(rows: Sequence[SleeperStatRow]) -> dict[str, float]:
