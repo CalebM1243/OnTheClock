@@ -4,10 +4,10 @@ export const STATS_CSS = `
 html, body { margin: 0; min-height: 100%; background: #0f1318; color: #eef1f5; font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 a { color: #8ab8ff; }
 .ots-frame { max-width: 1080px; margin: 0 auto; padding: 20px 18px 48px; box-sizing: border-box; }
-.ots-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-.ots-header h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+.ots-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin-bottom: 18px; padding-top: 6px; border-bottom: 1px solid #232b36; }
+.ots-header h1 { margin: 0; padding-bottom: 10px; font-size: 18px; letter-spacing: -0.01em; display: flex; align-items: center; gap: 10px; }
 .ots-header h1 svg { color: #ffb224; }
-.ots-header h1 span { color: #a7b1bf; font-weight: 500; }
+.ots-header h1 span { color: #8a95a5; font-weight: 500; padding-left: 12px; border-left: 1px solid #3a4452; font-size: 15px; }
 .ots-header a { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; }
 .ots-page { display: flex; flex-direction: column; gap: 18px; }
 .ots-hero { padding: 26px 24px; border-radius: 18px; background: linear-gradient(135deg, #1d1a12 0%, #171c23 60%); border: 1px solid #3a3020; }
