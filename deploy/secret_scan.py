@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Fails when a tracked file holds something that looks like a real secret.
 
-    secret_scan.py [PATH ...]     # .github/workflows/secret-scan.yml, every push and PR
+    secret_scan.py [PATH ...]            # every tracked file (or the paths given)
+    secret_scan.py --history BASE HEAD   # every line the commits in BASE..HEAD added
+
+.github/workflows/secret-scan.yml runs both on every pull request, the first on pushes to main.
 
 The repository is public and about twenty threads commit to it, some from captured
 ESPN pages and real server answers. A key, a token or an ESPN login cookie pasted into
@@ -25,9 +28,19 @@ import subprocess
 import sys
 from pathlib import Path
 
+UUID = r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}"
+COOKIE_VALUE = r"[A-Za-z0-9%+/_=-]{60,}"
+# A name, then "=" or ":" (JSON, Python dict, env and Cookie header forms), optional quotes.
+NAMED = r"[\"']?\s*[=:]\s*[\"']?"
+# A Chrome cookie object: {"name":"espn_s2", ..., "value":"..."}, the value within 200 characters.
+PAIRED = r"[\"']name[\"']\s*:\s*[\"']{name}[\"'][^}}]{{0,200}}?[\"']value[\"']\s*:\s*[\"']"
+BRACED = rf"(?:\{{|%7B)(?P<v>{UUID})(?:\}}|%7D)"
+
+# kind -> pattern. The text a fake is listed by is the named group "v" if there is one,
+# else the whole match.
 PATTERNS: dict[str, re.Pattern[str]] = {
     "Anthropic key": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"),
-    "this server's account key": re.compile(r"\botc_[A-Za-z0-9_-]{30,}"),
+    "this server's account key": re.compile(r"\bot[cs]_[A-Za-z0-9_-]{30,}"),
     "GitHub token": re.compile(
         r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
     ),
@@ -35,23 +48,29 @@ PATTERNS: dict[str, re.Pattern[str]] = {
     "Google API key": re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
     "Slack token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"),
     "private key block": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
-    "ESPN espn_s2 cookie": re.compile(r"espn_s2\s*[=:]\s*[\"']?[A-Za-z0-9%+/]{60,}"),
+    "ESPN espn_s2 cookie": re.compile(
+        rf"(?:espn_s2{NAMED}|{PAIRED.format(name='espn_s2')})(?P<v>{COOKIE_VALUE})", re.IGNORECASE
+    ),
     "ESPN SWID cookie": re.compile(
-        r"SWID\s*[=:]\s*[\"']?\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}"
+        rf"(?:SWID{NAMED}|{PAIRED.format(name='SWID')})(?:\{{|%7B){{1}}(?P<v>{UUID})(?:\}}|%7D)",
+        re.IGNORECASE,
     ),
     "Google OAuth client id": re.compile(
         r"\b[0-9]{8,}-[0-9a-z]{20,}\.apps\.googleusercontent\.com"
     ),
 }
 
-# Exact text of fakes in tests: (matched text) -> where it belongs.
-KNOWN_FAKES: dict[str, str] = {
-    "sk-ant-api03-SECRETSECRETSECRET": "backend/tests/unit/test_live_news.py (a key that must not be logged)",
-    "otc_live_0123456789abcdef0123456789abcdef": "clients/tests/diagnostics.test.ts (a key that must be hidden)",
-    "SWID={11111111-1111-4111-8111-111111111111}": "clients/tests/espn-history.test.ts",
-    "SWID={11111111-0000-4000-8000-ABCDEFABCDEF}": "clients/tests/espn-waivers.test.ts",
-    "SWID={1A2B3C4D-1111-2222-3333-444455556666}": "clients/tests/espn-live-checks.test.ts",
-    "SWID={00000000-0000-4000-8000-000000000001}": "clients/scripts/espn-league-capture.mjs (sample owner)",
+# Fakes in tests: the exact secret text -> the files that may hold it (nowhere else).
+KNOWN_FAKES: dict[str, tuple[str, ...]] = {
+    "sk-ant-api03-SECRETSECRETSECRET": ("backend/tests/unit/test_live_news.py",),
+    "otc_live_0123456789abcdef0123456789abcdef": ("clients/tests/diagnostics.test.ts",),
+    "11111111-1111-4111-8111-111111111111": (
+        "clients/tests/espn-history.test.ts",
+        "backend/tests/unit/test_scouting_espn.py",
+    ),
+    "11111111-0000-4000-8000-ABCDEFABCDEF": ("clients/tests/espn-waivers.test.ts",),
+    "1A2B3C4D-1111-2222-3333-444455556666": ("clients/tests/espn-live-checks.test.ts",),
+    "00000000-0000-4000-8000-000000000001": ("clients/scripts/espn-league-capture.mjs",),
 }
 SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".zip", ".lock")
 SKIP_NAMES = ("package-lock.json", "uv.lock")
@@ -73,7 +92,8 @@ def scan_text(name: str, text: str) -> list[str]:
     for number, line in enumerate(text.splitlines(), 1):
         for kind, pattern in PATTERNS.items():
             for match in pattern.finditer(line):
-                if re.sub(r"[\s\"']", "", match.group(0)) in KNOWN_FAKES:
+                secret = match.groupdict().get("v") or match.group(0)
+                if name in KNOWN_FAKES.get(secret, ()):
                     continue
                 found.append(f"{name}:{number}: {kind}")
     return found
@@ -96,9 +116,37 @@ def scan(paths: list[str]) -> list[str]:
     return findings
 
 
+def scan_history(base: str, head: str) -> list[str]:
+    """Findings in the lines every commit in ``base..head`` added, even if a later commit
+    removed them: a secret pushed once stays in the public history after a merge."""
+    out = subprocess.run(
+        ["git", "log", "-p", "--no-color", "--format=commit %h", f"{base}..{head}"],
+        check=True, capture_output=True, timeout=300,
+    ).stdout.decode("utf-8", "replace")
+    return scan_log(out)
+
+
+def scan_log(log: str) -> list[str]:
+    found: list[str] = []
+    commit = name = ""
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line[7:]
+        elif line.startswith("+++ "):
+            name = line[6:] if line.startswith("+++ b/") else ""
+        elif line.startswith("+") and name and name not in SELF and not name.endswith(SKIP_SUFFIXES):
+            for finding in scan_text(name, line[1:]):
+                found.append(finding.replace(":1:", f":{commit}:", 1))
+    return found
+
+
 def main(argv: list[str]) -> int:
-    paths = argv or tracked_files()
-    findings = scan(paths)
+    if argv[:1] == ["--history"]:
+        findings = scan_history(argv[1], argv[2])
+        paths = []
+    else:
+        paths = argv or tracked_files()
+        findings = scan(paths)
     if findings:
         print("Something that looks like a real secret is in the repository (the text is")
         print("not shown here). If it is real, rotate it now: it is public once pushed.")
@@ -107,7 +155,7 @@ def main(argv: list[str]) -> int:
         for finding in findings:
             print(f"::error file={finding.split(':')[0]},line={finding.split(':')[1]}::{finding}")
         return 1
-    print(f"secret scan: {len(paths)} files, nothing found")
+    print(f"secret scan: {len(paths) if paths else argv[1:]}, nothing found")
     return 0
 
 
