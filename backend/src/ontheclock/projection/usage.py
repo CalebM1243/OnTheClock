@@ -548,6 +548,53 @@ def blend_weight(
     return min(1.0, max(0.0, num / den)) if den > 0 else 1.0
 
 
+def _score_season(
+    errors: dict[tuple[str, str, str], _Err],
+    season: int,
+    pids: Sequence[str],
+    real_last: Mapping[tuple[str, int], PlayerSeason],
+    shown_last: Mapping[tuple[str, int], PlayerSeason],
+    predictions: Mapping[str, Mapping[str, Mapping[str, float]]],
+    truth: Mapping[tuple[str, int], PlayerSeason],
+    asof: AsOfData,
+    by_year: Mapping[int, Mapping[tuple[str, int], PlayerSeason]],
+    first_season: int,
+) -> None:
+    """Record one test season's errors of every model and baseline."""
+    means = _position_means(shown_last, season)
+    weights: dict[tuple[str, str], float] = {}
+    for pid in pids:
+        actual = truth.get((pid, season))
+        last = real_last[(pid, season - 1)]
+        if actual is None or actual.games < MIN_GAMES:
+            continue
+        assigned = asof.teams.get(pid)
+        mover = bool(assigned and assigned.team != actual.team)
+        for stat in STATS_BY_POSITION[last.position]:
+            column = _stat_column(stat)
+            truth_value = actual.per_game(column)
+            row: dict[str, float | None] = {
+                v: p[pid][stat] if pid in p else None for v, p in predictions.items()
+            }
+            shown_ps = shown_last.get((pid, season - 1))
+            last_rate = shown_ps.per_game(column) if shown_ps else None
+            mean = means.get((last.position, column))
+            row["last_year"] = last_rate
+            row["position_mean"] = mean
+            if last_rate is not None and mean is not None:
+                key = (last.position, column)
+                if key not in weights:
+                    weights[key] = blend_weight(
+                        by_year, last.position, column, season, first_season
+                    )
+                row[STRONGEST] = weights[key] * last_rate + (1 - weights[key]) * mean
+            for name, value in row.items():
+                if value is not None:
+                    errors[(last.position, stat, name)][(season, pid)] = _Obs(
+                        actual.team, value - truth_value, truth_value, mover
+                    )
+
+
 def usage_backtest(
     cache: Cache,
     seasons: Sequence[int],
@@ -582,40 +629,20 @@ def usage_backtest(
             if year == season - 1 and ps.games >= CANDIDATE_GAMES and ps.position in POSITIONS
         )
         predictions = {v.name: UsageModel(v).predict(shown, pids) for v in variants}
-        means = _position_means(shown_last, season)
         # the real season is read only after every prediction is made
         truth = lines_of(season)
-        weights: dict[tuple[str, str], float] = {}
-        for pid in pids:
-            actual = truth.get((pid, season))
-            last = real_last[(pid, season - 1)]
-            if actual is None or actual.games < MIN_GAMES:
-                continue
-            assigned = asof.teams.get(pid)
-            mover = bool(assigned and assigned.team != actual.team)
-            for stat in STATS_BY_POSITION[last.position]:
-                column = _stat_column(stat)
-                truth_value = actual.per_game(column)
-                row: dict[str, float | None] = {
-                    v: p[pid][stat] if pid in p else None for v, p in predictions.items()
-                }
-                shown_ps = shown_last.get((pid, season - 1))
-                last_rate = shown_ps.per_game(column) if shown_ps else None
-                mean = means.get((last.position, column))
-                row["last_year"] = last_rate
-                row["position_mean"] = mean
-                if last_rate is not None and mean is not None:
-                    key = (last.position, column)
-                    if key not in weights:
-                        weights[key] = blend_weight(
-                            by_year, last.position, column, season, first_season
-                        )
-                    row[STRONGEST] = weights[key] * last_rate + (1 - weights[key]) * mean
-                for name, value in row.items():
-                    if value is not None:
-                        errors[(last.position, stat, name)][(season, pid)] = _Obs(
-                            actual.team, value - truth_value, truth_value, mover
-                        )
+        _score_season(
+            errors, season, pids, real_last, shown_last, predictions, truth, asof,
+            by_year, first_season,
+        )  # fmt: skip
+    return UsageResult(_assemble(errors, variants, resamples), tuple(sorted(seasons)), placebo)
+
+
+def _assemble(
+    errors: Mapping[tuple[str, str, str], _Err], variants: Sequence[Variant], resamples: int
+) -> list[UsageComparison]:
+    """Every model-versus-baseline and ablation comparison, per position and stat."""
+    empty: _Err = {}
     out: list[UsageComparison] = []
     for position in POSITIONS:
         for stat in STATS_BY_POSITION[position]:
@@ -628,14 +655,14 @@ def usage_backtest(
                         stat,
                         model,
                         baseline,
-                        errors[(position, stat, model)],
-                        errors[(position, stat, baseline)],
+                        errors.get((position, stat, model), empty),
+                        errors.get((position, stat, baseline), empty),
                         resamples,
                         subset,
                     )
                     if found is not None:
                         out.append(found)
-    return UsageResult(out, tuple(sorted(seasons)), placebo)
+    return out
 
 
 def _stat_column(stat: str) -> str:
