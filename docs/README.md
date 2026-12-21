@@ -25,6 +25,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
+| [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [SNAPSHOTS.md](SNAPSHOTS.md) | Dated copies of Sleeper's projections and ADP through draft season |
 | [CAPTURES.md](CAPTURES.md) | Hourly in-season Sleeper captures for fair waiver backtests |
 
