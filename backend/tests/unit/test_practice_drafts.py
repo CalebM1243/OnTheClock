@@ -133,6 +133,7 @@ async def test_the_adp_shown_is_the_public_one_for_the_leagues_size_to_one_decim
 
 async def test_the_view_names_the_teams_and_shows_the_last_twelve_picks() -> None:
     draft = await drafts().create(SETTINGS, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
     await take_best(draft)
     view = await draft.view()
     picks = draft.engine.picks
@@ -168,6 +169,7 @@ async def test_the_view_names_the_teams_and_shows_the_last_twelve_picks() -> Non
 async def test_the_person_may_take_the_best_player_on_the_board() -> None:
     first = PracticeSettings(teams=4, bench=6, slot=1)
     draft = await drafts(limits=PracticeLimits(room_shift=0)).create(first, owner=None, client="c")
+    assert isinstance(draft, PracticeDraft)
     assert not draft.engine.picks
     assert draft._live.universe.player_ids[0] == "p000"
     with pytest.raises(PlayerUnavailableError):
@@ -231,6 +233,7 @@ async def test_a_room_with_a_full_spread_of_taste_drafts_from_its_own_board() ->
     draft = await drafts(limits=PracticeLimits(room_shift=1.0)).create(
         SETTINGS, owner=None, client="c"
     )
+    assert isinstance(draft, PracticeDraft)
     room = draft._live.universe.player_ids
     assert list(room) != sorted(room)
 
