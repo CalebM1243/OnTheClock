@@ -207,13 +207,13 @@ async def test_a_league_with_no_draft_cant_be_practiced(
 
 
 @pytest.mark.parametrize(
-    ("start_times", "seasons", "usable"),
+    ("start_times", "seasons", "kind"),
     [
-        ((1, 2), ("2027", "2027"), False),  # the later start is the auction
-        ((2, 1), ("2027", "2027"), True),
-        ((None, None), ("2026", "2027"), False),  # no start times: the later season
-        ((None, None), ("2027", "2026"), True),
-        ((None, 1), ("2028", "2027"), False),  # a start time beats none
+        ((1, 2), ("2027", "2027"), "auction"),  # the later start is the auction
+        ((2, 1), ("2027", "2027"), "snake"),
+        ((None, None), ("2026", "2027"), "auction"),  # no start times: the later season
+        ((None, None), ("2027", "2026"), "snake"),
+        ((None, 1), ("2028", "2027"), "auction"),  # a start time beats none
     ],
 )
 async def test_the_settings_come_from_the_latest_draft(
@@ -221,7 +221,7 @@ async def test_the_settings_come_from_the_latest_draft(
     sleeper_client: SleeperClient,
     start_times: tuple[int | None, int | None],
     seasons: tuple[str, str],
-    usable: bool,
+    kind: str,
 ) -> None:
     fake_sleeper.load_scenario("league_snake_3rr")
     snake = copy.deepcopy(league_draft(fake_sleeper))
@@ -231,11 +231,7 @@ async def test_the_settings_come_from_the_latest_draft(
     snake["start_time"], auction["start_time"] = start_times
     snake["season"], auction["season"] = seasons
     fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [snake, auction]
-    if usable:
-        assert (await read(sleeper_client)).settings.teams == 12
-    else:
-        with pytest.raises(LeagueNotUsableError, match="snake"):
-            await read(sleeper_client)
+    assert (await read(sleeper_client)).settings.draft_type == kind
 
 
 async def test_a_dynasty_league_cant_be_practiced(
