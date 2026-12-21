@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -225,3 +226,233 @@ def test_every_table_has_urls_and_columns() -> None:
         assert all(u.startswith(BASE_URL) for u in spec.urls(season))
     with pytest.raises(ValueError, match="per-season"):
         TABLES["injuries"].urls(None)
+
+
+# --------------------------------------------------------------- review round 1
+
+
+def _bad_gzip_text() -> bytes:
+    return gzip.compress(b"game_id,play_id,posteam,play_type\n" + b"a,1,A,pass\n" * 50)
+
+
+PBP_URL = f"{BASE_URL}/pbp/play_by_play_2024.csv.gz"
+
+
+def test_truncated_gzip_is_retried_then_reported(tmp_path: Path, mock: respx.MockRouter) -> None:
+    route = mock.get(PBP_URL).respond(200, content=_bad_gzip_text()[:-15])
+    cache = make_cache(tmp_path)
+    with pytest.raises(NflverseError, match="failed 3 times"):
+        cache.fetch("pbp", 2024)
+    assert route.call_count == 3
+    assert cache.sleeps == [2.0, 4.0]  # type: ignore[attr-defined]
+    assert list((tmp_path / "pbp").iterdir()) == []
+
+
+def test_truncated_download_heals_on_retry(tmp_path: Path, mock: respx.MockRouter) -> None:
+    good = _bad_gzip_text()
+    mock.get(PBP_URL).mock(
+        side_effect=[httpx.Response(200, content=good[:-15]), httpx.Response(200, content=good)]
+    )
+    assert make_cache(tmp_path).fetch("pbp", 2024).rows == 50
+
+
+def test_gzip_magic_with_junk(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(PBP_URL).respond(200, content=b"\x1f\x8b" + b"junk" * 20)
+    with pytest.raises(NflverseError, match="failed 3 times"):
+        make_cache(tmp_path).fetch("pbp", 2024)
+
+
+def test_non_utf8_csv(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(200, content=b"season,week\n\xff\xfe,1\n")
+    with pytest.raises(NflverseError, match="damaged"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+
+
+def test_undecodable_content_encoding_is_retried(tmp_path: Path, mock: respx.MockRouter) -> None:
+    route = mock.get(INJURY_URL).mock(
+        side_effect=lambda request: httpx.Response(
+            200,
+            headers={"Content-Encoding": "gzip"},
+            stream=httpx.ByteStream(b"not gzip"),
+        )
+    )
+    with pytest.raises(NflverseError, match="failed 3 times"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+    assert route.call_count == 3
+
+
+def test_oversized_field_is_an_nflverse_error(tmp_path: Path, mock: respx.MockRouter) -> None:
+    big = "x" * 200_000
+    mock.get(INJURY_URL).respond(
+        200, text=f"season,week,team,gsis_id,report_status\n2024,1,{big},00-1,Out\n"
+    )
+    with pytest.raises(NflverseError):
+        make_cache(tmp_path).fetch("injuries", 2024)
+
+
+def test_disk_errors_become_nflverse_errors(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+
+    def boom(*args: object, **kwargs: object) -> tuple[int, str]:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr("ontheclock.nflverse.cache.tempfile.mkstemp", boom)
+    with pytest.raises(NflverseError, match="cannot write"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+
+
+def test_replace_failure_is_reported_and_cleaned(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    monkeypatch.setattr(
+        "ontheclock.nflverse.cache.os.replace", lambda *a, **k: (_ for _ in ()).throw(OSError("x"))
+    )
+    with pytest.raises(NflverseError, match="cannot write"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+    assert list((tmp_path / "injuries").iterdir()) == []
+
+
+def test_manifest_write_failure_leaves_no_temp_file(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    real = os.replace
+
+    def replace(src: str, dst: str) -> None:
+        if str(dst).endswith("manifest.json"):
+            raise OSError("read-only")
+        real(src, dst)
+
+    monkeypatch.setattr("ontheclock.nflverse.cache.os.replace", replace)
+    with pytest.raises(NflverseError, match="cannot write"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".tmp-")]
+
+
+def test_total_deadline_stops_a_slow_download(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    ticks = iter([0.0, cache_module.DEADLINE_S + 1.0])
+    cache = Cache(tmp_path, sleep=lambda _s: None, clock=lambda: next(ticks))
+    with pytest.raises(NflverseError, match="took longer"):
+        cache.fetch("injuries", 2024)
+    assert list((tmp_path / "injuries").iterdir()) == []
+
+
+def test_decompressed_size_cap(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cache_module, "MAX_DECOMPRESSED", 200)
+    mock.get(PBP_URL).respond(200, content=_bad_gzip_text())
+    with pytest.raises(NflverseError, match="size limit"):
+        make_cache(tmp_path).fetch("pbp", 2024)
+
+
+def test_exact_size_limits(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    size = len(INJURY_CSV)
+    monkeypatch.setattr(cache_module, "MAX_BYTES", size)
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    assert make_cache(tmp_path / "a").fetch("injuries", 2024).bytes == size
+    monkeypatch.setattr(cache_module, "MAX_BYTES", size - 1)
+    with pytest.raises(NflverseError, match="larger than"):
+        make_cache(tmp_path / "b").fetch("injuries", 2024)
+
+
+def test_deleted_or_short_cached_file_is_downloaded_again(
+    tmp_path: Path, mock: respx.MockRouter
+) -> None:
+    route = mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    cache = make_cache(tmp_path)
+    cache.fetch("injuries", 2024)
+    path = tmp_path / "injuries" / "injuries_2024.csv"
+    path.unlink()
+    cache.fetch("injuries", 2024)
+    assert route.call_count == 2
+    path.write_text(INJURY_CSV[:20])
+    cache.fetch("injuries", 2024)
+    assert route.call_count == 3
+    assert path.read_text() == INJURY_CSV
+
+
+def test_default_client_follows_redirects_and_has_timeouts(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cdn = "https://objects.githubusercontent.com/abc/injuries_2024.csv"
+    mock.get(INJURY_URL).respond(302, headers={"Location": cdn})
+    mock.get(cdn).respond(200, text=INJURY_CSV)
+    seen: dict[str, object] = {}
+    real_client = httpx.Client
+
+    class Spy(real_client):  # type: ignore[misc, valid-type]
+        def __init__(self, **kwargs: object) -> None:
+            seen.update(kwargs)
+            self.closed = False
+            super().__init__(**kwargs)
+
+        def close(self) -> None:
+            seen["closed"] = True
+            super().close()
+
+    monkeypatch.setattr("ontheclock.nflverse.cache.httpx.Client", Spy)
+    assert Cache(tmp_path).fetch("injuries", 2024).rows == 2
+    assert seen["timeout"] is cache_module.TIMEOUT
+    assert seen["follow_redirects"] is True
+    assert seen["closed"] is True
+
+
+def test_injected_client_is_not_closed(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    with httpx.Client() as client:
+        Cache(tmp_path, client=client).fetch("injuries", 2024)
+        assert not client.is_closed
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_retried_statuses_leave_no_temp_files(
+    tmp_path: Path, mock: respx.MockRouter, status: int
+) -> None:
+    mock.get(INJURY_URL).mock(
+        side_effect=[httpx.Response(status), httpx.Response(200, text=INJURY_CSV)]
+    )
+    assert make_cache(tmp_path).fetch("injuries", 2024).rows == 2
+    assert [p.name for p in (tmp_path / "injuries").iterdir()] == ["injuries_2024.csv"]
+
+
+def test_410_means_not_published(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(410)
+    with pytest.raises(NotPublishedError):
+        make_cache(tmp_path).fetch("injuries", 2024)
+
+
+def test_refused_download_leaves_no_temp_file(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(403)
+    with pytest.raises(NflverseError):
+        make_cache(tmp_path).fetch("injuries", 2024)
+    assert list((tmp_path / "injuries").iterdir()) == []
+
+
+def test_first_season_is_accepted_and_nested_out_dir_is_created(
+    tmp_path: Path, mock: respx.MockRouter
+) -> None:
+    mock.get(f"{BASE_URL}/injuries/injuries_2009.csv").respond(200, text=INJURY_CSV)
+    nested = tmp_path / "a" / "b" / "nflverse"
+    assert Cache(nested).fetch("injuries", 2009).season == 2009
+    assert (nested / "manifest.json").is_file()
+
+
+def test_leftover_partial_files_are_swept(tmp_path: Path, mock: respx.MockRouter) -> None:
+    (tmp_path / "injuries").mkdir()
+    (tmp_path / "injuries" / ".part-dead").write_text("half")
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    make_cache(tmp_path).fetch("injuries", 2024)
+    assert [p.name for p in (tmp_path / "injuries").iterdir()] == ["injuries_2024.csv"]
+
+
+def test_import_leaves_the_csv_field_limit_alone() -> None:
+    import csv
+
+    assert csv.field_size_limit() == 131072

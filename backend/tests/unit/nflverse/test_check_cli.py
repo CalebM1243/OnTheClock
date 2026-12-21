@@ -28,8 +28,11 @@ def mock() -> Iterator[respx.MockRouter]:
 
 def test_games_per_season() -> None:
     assert regular_season_games(2002) == 256
+    assert regular_season_games(2001 + 1) == 256
     assert regular_season_games(2020) == 256
     assert regular_season_games(2021) == 272
+    assert regular_season_games(2022) == 271  # Bills-Bengals was never played
+    assert regular_season_games(2023) == 272
     with pytest.raises(ValueError, match="no schedule rule"):
         regular_season_games(2001)
 
@@ -48,13 +51,13 @@ def test_check_reports_missing_and_short(tmp_path: Path, mock: respx.MockRouter)
 
 
 def test_check_counts_schedule_games(tmp_path: Path, mock: respx.MockRouter) -> None:
-    body = SCHEDULE_HEADER + schedule(2021, 272) + schedule(2022, 270) + schedule(2022, 5, "POST")
+    body = SCHEDULE_HEADER + schedule(2021, 272) + schedule(2023, 270) + schedule(2023, 5, "POST")
     mock.get(f"{BASE_URL}/schedules/games.csv").respond(200, text=body)
     cache = Cache(tmp_path)
     cache.fetch("schedules")
-    problems = [str(p) for p in check_cache(cache, ["schedules"], [2021, 2022])]
-    assert problems == ["schedules 2022: 270 regular-season games, not 272"] or any(
-        "2022: 270 regular-season games, not 272" in p for p in problems
+    problems = [str(p) for p in check_cache(cache, ["schedules"], [2021, 2023])]
+    assert problems == ["schedules 2023: 270 regular-season games, not 272"] or any(
+        "2023: 270 regular-season games, not 272" in p for p in problems
     )
     assert not any("2021" in p for p in problems)
 
@@ -103,3 +106,129 @@ def test_cli_fetch_then_check(
         == 1
     )  # one row is short of a normal season
     assert "only 1 rows" in capsys.readouterr().out
+
+
+def test_schedule_boundary_year_2002_is_checked(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(f"{BASE_URL}/schedules/games.csv").respond(
+        200, text=SCHEDULE_HEADER + schedule(2002, 255) + schedule(2001, 3)
+    )
+    cache = Cache(tmp_path)
+    cache.fetch("schedules")
+    problems = [str(p) for p in check_cache(cache, ["schedules"], [2001, 2002])]
+    assert "schedules 2002: 255 regular-season games, not 256" in problems
+    assert not any("2001" in p for p in problems)
+
+
+def _fetched_injuries(tmp_path: Path, mock: respx.MockRouter) -> Cache:
+    body = "season,week,team,gsis_id,report_status\n" + "2024,1,ARI,00-1,Out\n" * 4000
+    mock.get(f"{BASE_URL}/injuries/injuries_2024.csv").respond(200, text=body)
+    cache = Cache(tmp_path)
+    cache.fetch("injuries", 2024)
+    return cache
+
+
+def test_check_flags_a_deleted_file(tmp_path: Path, mock: respx.MockRouter) -> None:
+    cache = _fetched_injuries(tmp_path, mock)
+    assert check_cache(cache, ["injuries"], [2024]) == []
+    (tmp_path / "injuries" / "injuries_2024.csv").unlink()
+    assert [str(p) for p in check_cache(cache, ["injuries"], [2024])] == [
+        "injuries 2024: injuries_2024.csv is missing"
+    ]
+
+
+def test_check_flags_a_changed_size_and_deep_flags_same_size_edits(
+    tmp_path: Path, mock: respx.MockRouter
+) -> None:
+    cache = _fetched_injuries(tmp_path, mock)
+    path = tmp_path / "injuries" / "injuries_2024.csv"
+    original = path.read_text()
+    path.write_text(original.replace("Out", "Oot", 1))  # same size
+    assert check_cache(cache, ["injuries"], [2024]) == []
+    deep = [str(p) for p in check_cache(cache, ["injuries"], [2024], deep=True)]
+    assert deep == ["injuries 2024: injuries_2024.csv does not match its hash"]
+    path.write_text(original[:-10])
+    assert "bytes, manifest says" in str(check_cache(cache, ["injuries"], [2024])[0])
+
+
+def test_check_reports_a_broken_schedule_file(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(f"{BASE_URL}/schedules/games.csv").respond(
+        200, text=SCHEDULE_HEADER + schedule(2023, 272) * 30
+    )
+    cache = Cache(tmp_path)
+    cache.fetch("schedules")
+    path = tmp_path / "schedules" / "games.csv"
+    path.write_text(path.read_text().replace("2023_0", "2023_1", 1))
+    problems = [str(p) for p in check_cache(cache, ["schedules"], [2023], deep=True)]
+    assert any("does not match" in p for p in problems)
+
+
+def test_cli_check_reports_an_unreadable_manifest(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "manifest.json").write_text("{nope")
+    code = main(
+        ["nflverse", "check", "--out", str(tmp_path), "--tables", "injuries", "--seasons", "2024"]
+    )
+    assert code == 1
+    assert "unreadable manifest" in capsys.readouterr().err
+
+
+def test_cli_success_exits_zero_and_creates_nested_out(
+    tmp_path: Path, mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = "season,week,team,gsis_id,report_status\n" + "2024,1,ARI,00-1,Out\n" * 4000
+    mock.get(f"{BASE_URL}/injuries/injuries_2024.csv").respond(200, text=body)
+    out = tmp_path / "nested" / "nflverse"
+    argv = [
+        "nflverse",
+        "fetch",
+        "--out",
+        str(out),
+        "--tables",
+        "injuries",
+        "--seasons",
+        "2024-2024",
+    ]
+    assert main(argv) == 0
+    assert (
+        main(
+            [
+                "nflverse",
+                "check",
+                "--out",
+                str(out),
+                "--tables",
+                "injuries",
+                "--seasons",
+                "2024",
+                "--deep",
+            ]
+        )
+        == 0
+    )
+    assert "ok" in capsys.readouterr().out
+
+
+def test_cli_one_bad_table_does_not_stop_the_rest(
+    tmp_path: Path, mock: respx.MockRouter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    good = "season,week,team,gsis_id,report_status\n2024,1,ARI,00-1,Out\n"
+    mock.get(f"{BASE_URL}/depth_charts/depth_charts_2024.csv").respond(
+        200, content=b"\xff\xfe\x00bad"
+    )
+    mock.get(f"{BASE_URL}/injuries/injuries_2024.csv").respond(200, text=good)
+    argv = [
+        "nflverse",
+        "fetch",
+        "--out",
+        str(tmp_path),
+        "--tables",
+        "depth_charts",
+        "injuries",
+        "--seasons",
+        "2024",
+    ]
+    assert main(argv) == 1
+    captured = capsys.readouterr()
+    assert "depth_charts 2024: FAILED" in captured.err
+    assert "injuries 2024: 1 rows" in captured.out

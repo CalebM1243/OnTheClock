@@ -13,12 +13,15 @@ from __future__ import annotations
 import csv
 import gzip
 import hashlib
+import io
 import json
 import logging
 import os
 import tempfile
 import time
+import zlib
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -32,10 +35,15 @@ log = logging.getLogger(__name__)
 
 MAX_BYTES = 600 * 1024 * 1024
 """A file bigger than this is refused (a season of play by play is ~50 MB gzipped)."""
+MAX_DECOMPRESSED = 4 * 1024**3
+"""Reading a file stops with an error after this many bytes of text (a season of play by
+play is a few hundred MB), so a small gzip can't expand without limit."""
+DEADLINE_S = 20 * 60
+"""Total time allowed for one file. The httpx timeouts are per socket operation, so a
+server dribbling one chunk a minute would otherwise hold a download for hours."""
 TIMEOUT = httpx.Timeout(connect=15.0, read=60.0, write=30.0, pool=15.0)
 ATTEMPTS = 3
 CHUNK = 1 << 20
-csv.field_size_limit(1 << 24)
 
 
 class NflverseError(Exception):
@@ -44,6 +52,11 @@ class NflverseError(Exception):
 
 class NotPublishedError(NflverseError):
     """None of the candidate URLs exists (the season is not published yet)."""
+
+
+class CorruptFileError(NflverseError):
+    """A downloaded or cached file can't be read (truncated, bad gzip, not UTF-8, a
+    field too large). A fresh download is worth trying."""
 
 
 @dataclass(frozen=True)
@@ -62,19 +75,63 @@ def _key(table: str, season: int | None) -> str:
     return f"{table}/{season}" if season is not None else table
 
 
-def open_text(path: Path) -> IO[str]:
-    if path.suffix == ".gz":
-        return gzip.open(path, "rt", encoding="utf-8", newline="")
-    return path.open("r", encoding="utf-8", newline="")
+class _Capped(io.RawIOBase):
+    """Raises once more than ``limit`` bytes have been read through it."""
+
+    def __init__(self, inner: IO[bytes], limit: int) -> None:
+        self._inner = inner
+        self._left = limit
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        count = self._inner.readinto(buffer)  # type: ignore[attr-defined]
+        self._left -= count
+        if self._left < 0:
+            raise CorruptFileError("file expands past the size limit")
+        return int(count)
+
+    def close(self) -> None:
+        self._inner.close()
+        super().close()
+
+
+@contextmanager
+def _readable(path: Path) -> Iterator[IO[str]]:
+    """Open a cached table as capped UTF-8 text; every way reading can fail on a bad
+    file comes out as :class:`CorruptFileError` naming the file."""
+    try:
+        raw: Any = (
+            gzip.open(path, "rb")  # noqa: SIM115 (closed through the wrappers below)
+            if path.suffix == ".gz"
+            else path.open("rb")
+        )
+        text = io.TextIOWrapper(
+            io.BufferedReader(_Capped(raw, MAX_DECOMPRESSED), CHUNK),
+            encoding="utf-8",
+            newline="",
+        )
+    except OSError as error:
+        raise NflverseError(f"cannot open {path}: {error}") from error
+    try:
+        with text:
+            yield text
+    except CorruptFileError as error:
+        raise CorruptFileError(f"{path}: {error}") from error
+    except (EOFError, gzip.BadGzipFile, zlib.error, UnicodeDecodeError, csv.Error) as error:
+        raise CorruptFileError(f"{path} is damaged: {error}") from error
+    except OSError as error:
+        raise NflverseError(f"{path}: {error}") from error
 
 
 def read_header(path: Path) -> list[str]:
-    with open_text(path) as handle:
+    with _readable(path) as handle:
         return next(csv.reader(handle), [])
 
 
 def count_rows(path: Path) -> int:
-    with open_text(path) as handle:
+    with _readable(path) as handle:
         reader = csv.reader(handle)
         next(reader, None)
         return sum(1 for _ in reader)
@@ -98,7 +155,14 @@ def missing_columns(table: Table, header: list[str]) -> list[str] | None:
     return min(lacking, key=len)
 
 
+class _RetryError(Exception):
+    """Internal: a transient failure worth another attempt."""
+
+
 class Cache:
+    """One fetch at a time per cache directory: the manifest is read, changed and
+    rewritten without a lock, so two simultaneous runs could drop each other's entries."""
+
     def __init__(
         self,
         root: Path,
@@ -106,11 +170,13 @@ class Cache:
         client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.root = root
         self._client = client
         self._sleep = sleep
         self._now = now
+        self._clock = clock
 
     # ------------------------------------------------------------ manifest
 
@@ -127,7 +193,7 @@ class Cache:
             raise NflverseError(f"unreadable manifest {self.manifest_path}: {error}") from error
         try:
             return {k: Entry(**v) for k, v in raw.items()}
-        except TypeError as error:
+        except (TypeError, AttributeError) as error:
             raise NflverseError(f"manifest {self.manifest_path} has the wrong shape") from error
 
     def _write_manifest(self, entries: dict[str, Entry]) -> None:
@@ -138,11 +204,17 @@ class Cache:
         )
 
     def _atomic_write(self, path: Path, text: str) -> None:
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        try:
+            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        except OSError as error:
+            raise NflverseError(f"cannot write {path}: {error}") from error
         try:
             with os.fdopen(fd, "w") as handle:
                 handle.write(text)
             os.replace(tmp, path)
+        except OSError as error:
+            Path(tmp).unlink(missing_ok=True)
+            raise NflverseError(f"cannot write {path}: {error}") from error
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise
@@ -152,11 +224,17 @@ class Cache:
     def entry(self, table: str, season: int | None = None) -> Entry | None:
         return self.manifest().get(_key(table, season))
 
+    def file_of(self, entry: Entry) -> Path:
+        return self.root / entry.table / entry.file
+
     def path(self, table: str, season: int | None = None) -> Path:
         entry = self.entry(table, season)
         if entry is None:
             raise NflverseError(f"{_key(table, season)} is not in the cache; fetch it first")
-        path = self.root / table / entry.file
+        return self._existing(entry)
+
+    def _existing(self, entry: Entry) -> Path:
+        path = self.file_of(entry)
         if not path.is_file():
             raise NflverseError(f"{path} is listed in the manifest but missing")
         return path
@@ -170,10 +248,10 @@ class Cache:
         entry = self.entry(table, season)
         if entry is None:
             raise NflverseError(f"{_key(table, season)} is not in the cache; fetch it first")
-        path = self.path(table, season)
+        path = self._existing(entry)
         if path.stat().st_size != entry.bytes or sha256_of(path) != entry.sha256:
             raise NflverseError(f"{path} does not match its manifest entry; fetch it again")
-        with open_text(path) as handle:
+        with _readable(path) as handle:
             yield from csv.DictReader(handle)
 
     # ------------------------------------------------------------ fetching
@@ -191,9 +269,10 @@ class Cache:
             raise NflverseError(f"{table} is one file for every season; give no season")
         existing = self.entry(table, season)
         if existing and not force:
-            path = self.root / table / existing.file
+            path = self.file_of(existing)
             if path.is_file() and path.stat().st_size == existing.bytes:
                 return existing
+        self._sweep_parts(table)
         client = self._client or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
         try:
             return self._fetch_new(spec, season, client)
@@ -201,51 +280,69 @@ class Cache:
             if self._client is None:
                 client.close()
 
+    def _sweep_parts(self, table: str) -> None:
+        """Remove partial files an interrupted earlier run left behind."""
+        directory = self.root / table
+        if directory.is_dir():
+            for leftover in directory.glob(".part-*"):
+                leftover.unlink(missing_ok=True)
+
     def _fetch_new(self, spec: Table, season: int | None, client: httpx.Client) -> Entry:
         last: str = "no candidate URLs"
         for url in spec.urls(season):
-            try:
-                tmp = self._download(url, client, spec.name)
-            except NotPublishedError as error:
-                last = str(error)
-                continue
-            try:
-                return self._install(spec, season, url, tmp)
-            finally:
-                tmp.unlink(missing_ok=True)
+            for attempt in range(1, ATTEMPTS + 1):
+                tmp: Path | None = None
+                try:
+                    tmp = self._download(url, client, spec.name)
+                    return self._install(spec, season, url, tmp)
+                except NotPublishedError as error:
+                    last = str(error)
+                    break
+                except (_RetryError, CorruptFileError) as error:
+                    if attempt == ATTEMPTS:
+                        raise NflverseError(f"{url} failed {ATTEMPTS} times: {error}") from error
+                    log.warning("retrying %s after %s", url, error)
+                    self._sleep(2.0**attempt)
+                finally:
+                    if tmp is not None:
+                        tmp.unlink(missing_ok=True)
         raise NotPublishedError(f"{_key(spec.name, season)} is not published ({last})")
 
     def _download(self, url: str, client: httpx.Client, table: str) -> Path:
         directory = self.root / table
-        directory.mkdir(parents=True, exist_ok=True)
-        for attempt in range(1, ATTEMPTS + 1):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
             fd, name = tempfile.mkstemp(dir=directory, prefix=".part-")
-            tmp = Path(name)
-            try:
-                with os.fdopen(fd, "wb") as handle, client.stream("GET", url) as response:
-                    if response.status_code in (404, 410):
-                        raise NotPublishedError(f"{url} answered {response.status_code}")
-                    if response.status_code >= 500 or response.status_code == 429:
-                        raise _RetryError(f"{url} answered {response.status_code}")
-                    if response.status_code != 200:
-                        raise NflverseError(f"{url} answered {response.status_code}")
-                    total = 0
-                    for chunk in response.iter_bytes(CHUNK):
-                        total += len(chunk)
-                        if total > MAX_BYTES:
-                            raise NflverseError(f"{url} is larger than {MAX_BYTES} bytes")
-                        handle.write(chunk)
-                return tmp
-            except (_RetryError, httpx.TransportError) as error:
-                tmp.unlink(missing_ok=True)
-                if attempt == ATTEMPTS:
-                    raise NflverseError(f"{url} failed {ATTEMPTS} times: {error}") from error
-                log.warning("retrying %s after %s", url, error)
-                self._sleep(2.0**attempt)
-            except BaseException:
-                tmp.unlink(missing_ok=True)
-                raise
-        raise AssertionError("unreachable")  # pragma: no cover
+        except OSError as error:
+            raise NflverseError(f"cannot write under {directory}: {error}") from error
+        tmp = Path(name)
+        started = self._clock()
+        try:
+            with os.fdopen(fd, "wb") as handle, client.stream("GET", url) as response:
+                if response.status_code in (404, 410):
+                    raise NotPublishedError(f"{url} answered {response.status_code}")
+                if response.status_code >= 500 or response.status_code == 429:
+                    raise _RetryError(f"{url} answered {response.status_code}")
+                if response.status_code != 200:
+                    raise NflverseError(f"{url} answered {response.status_code}")
+                total = 0
+                for chunk in response.iter_bytes(CHUNK):
+                    total += len(chunk)
+                    if total > MAX_BYTES:
+                        raise NflverseError(f"{url} is larger than {MAX_BYTES} bytes")
+                    if self._clock() - started > DEADLINE_S:
+                        raise NflverseError(f"{url} took longer than {DEADLINE_S} seconds")
+                    handle.write(chunk)
+            return tmp
+        except httpx.HTTPError as error:
+            tmp.unlink(missing_ok=True)
+            raise _RetryError(f"{url}: {error}") from error
+        except OSError as error:
+            tmp.unlink(missing_ok=True)
+            raise NflverseError(f"cannot write {tmp}: {error}") from error
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def _install(self, spec: Table, season: int | None, url: str, tmp: Path) -> Entry:
         name = url.rsplit("/", 1)[1]
@@ -257,13 +354,19 @@ class Cache:
         staged = tmp.with_name(tmp.name + (".gz" if gz else ".csv"))
         tmp.rename(staged)
         try:
-            header = read_header(staged)
-            gap = missing_columns(spec, header)
-            if gap is not None:
-                raise NflverseError(f"{url} lacks columns {gap}; the layout changed")
-            rows = count_rows(staged)
+            try:
+                header = read_header(staged)
+                gap = missing_columns(spec, header)
+                if gap is not None:
+                    raise NflverseError(f"{url} lacks columns {gap}; the layout changed")
+                rows = count_rows(staged)
+            except CorruptFileError as error:
+                raise CorruptFileError(f"{url} is damaged: {error}") from error
             final = self.root / spec.name / name
-            os.replace(staged, final)
+            try:
+                os.replace(staged, final)
+            except OSError as error:
+                raise NflverseError(f"cannot write {final}: {error}") from error
         finally:
             staged.unlink(missing_ok=True)
         entry = Entry(
@@ -280,10 +383,6 @@ class Cache:
         entries[_key(spec.name, season)] = entry
         self._write_manifest(entries)
         return entry
-
-
-class _RetryError(Exception):
-    """Internal: a transient server answer worth another attempt."""
 
 
 def describe(entry: Entry) -> dict[str, Any]:

@@ -4,7 +4,8 @@
         download every table (cached; unchanged files are skipped)
     ontheclock nflverse fetch --out data/nflverse --tables injuries depth_charts --seasons 2024
     ontheclock nflverse check --out data/nflverse --seasons 2015-2025
-        row-count checks; exit status 1 when anything is missing or short
+        files present with the manifest's size, row counts; --deep also re-hashes;
+        exit status 1 when anything is missing, changed or short
 
 Free public data, no account and no cost. See docs/PROJECTIONS.md.
 """
@@ -53,12 +54,18 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         )
         if name == "fetch":
             cmd.add_argument("--force", action="store_true", help="download again")
+        else:
+            cmd.add_argument("--deep", action="store_true", help="also re-hash every file")
 
 
 def run(args: argparse.Namespace) -> int:
     cache = Cache(args.out)
     if args.command == "check":
-        problems = check_cache(cache, args.tables, args.seasons)
+        try:
+            problems = check_cache(cache, args.tables, args.seasons, deep=args.deep)
+        except NflverseError as error:
+            print(f"check failed: {error}", file=sys.stderr)
+            return 1
         for problem in problems:
             print(problem)
         print("ok" if not problems else f"{len(problems)} problem(s)")

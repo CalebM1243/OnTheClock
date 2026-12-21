@@ -19,16 +19,21 @@ seasons (2025 and 2026 Sleeper payloads are the only leak-free ones).
 Free public tables from the [nflverse data releases](https://github.com/nflverse/nflverse-data).
 `ontheclock nflverse fetch --out data/nflverse --seasons 2015-2025` downloads them into a
 cache with a manifest (`manifest.json`: URL, fetch time, sha256, size, row count per file);
-`ontheclock nflverse check --out data/nflverse --seasons 2015-2025` fails when a file is
-missing, short, or a schedule lost games. Reading a cached file re-checks its hash, so a
-backtest can always say which copy of the data it used. The code is in
+`ontheclock nflverse check --out data/nflverse --seasons 2015-2025` fails when a table was
+not fetched, a file is missing or not the size the manifest says, a file has fewer rows
+than a normal season (the in-progress season will be flagged), or the schedule lost games
+(`--deep` also re-hashes every file). Reading a cached file re-checks its hash, so a
+backtest can always say which copy of the data it used. Run one fetch at a time per cache
+directory. A damaged download (truncated, bad gzip, not UTF-8) is retried, then reported;
+one bad table never stops the rest, and the exit status is 1 if any failed. Each file has
+a 20-minute total limit, 600 MB compressed and 4 GiB of text. The code is in
 `backend/src/ontheclock/nflverse/`.
 
 | Table | Since | Notes (checked 2026-12-21) |
 |---|---|---|
 | `player_stats` | 1999 | weekly stat lines, release `stats_player`. The older `player_stats` release stops at 2024 (its 2025 file is 404), so only the new one has the 2025 test season |
 | `pbp` | 1999 | play by play, about 50 MB gzipped a season |
-| `snap_counts` | 2012 | offense, defense and special-teams snaps per player-game |
+| `snap_counts` | 2013 | offense, defense and special-teams snaps per player-game |
 | `rosters`, `weekly_rosters` | 1999, 2002 | include Sleeper, ESPN and GSIS ids |
 | `depth_charts` | 2001 | 2001-2024 weekly, week 1 on, regular season only. 2025 is a different layout: a timestamped scrape from August 2025 (about 220 snapshots), which does allow preseason as-of use |
 | `injuries` | 2009 | weekly report, week 1 on, no preseason weeks. `date_modified` is filled 2012-2024 only |
