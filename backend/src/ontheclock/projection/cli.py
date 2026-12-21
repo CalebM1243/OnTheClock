@@ -9,6 +9,10 @@
         score the naive baselines over rolling test seasons (as-of data only), with
         paired, team-clustered intervals; --placebo shows each model shuffled history
 
+    ontheclock projection team-layer --data data/nflverse --seasons 2015-2025
+        score the team volume model (pass attempts and carries per game) against the
+        league mean and last year's rate
+
 Reads the cache that ``ontheclock nflverse fetch`` fills (player_stats, schedules,
 draft_picks, rosters and weekly_rosters). Free data, no cost. See docs/PROJECTIONS.md.
 """
@@ -37,6 +41,7 @@ from ontheclock.projection.harness import (
     summarize,
 )
 from ontheclock.projection.stats import MAX_RESAMPLES
+from ontheclock.projection.team import team_backtest
 
 
 def _resamples(text: str) -> int:
@@ -64,6 +69,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     proj = platforms.add_parser("projection", help="in-house projection system tools")
     commands = proj.add_subparsers(dest="command", required=True)
     _add_backtest(commands)
+    _add_team_layer(commands)
     teams = commands.add_parser("teams", help="compare the two team-assignment rules")
     teams.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     teams.add_argument("--seasons", type=parse_seasons, required=True)
@@ -82,6 +88,32 @@ def _add_backtest(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     bt.add_argument("--placebo", action="store_true", help="show models shuffled history")
     bt.add_argument("--resamples", type=_resamples, default=2000)
     bt.add_argument("--out", type=Path, help="write the summary as JSON")
+
+
+def _add_team_layer(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    tl = commands.add_parser("team-layer", help="score the team volume model")
+    tl.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
+    tl.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
+    tl.add_argument("--first-season", type=int, default=2012, help="oldest history season")
+    tl.add_argument("--resamples", type=_resamples, default=2000)
+
+
+def _team_layer(args: argparse.Namespace) -> int:
+    try:
+        rows = team_backtest(
+            Cache(args.data), args.seasons, first_season=args.first_season, resamples=args.resamples
+        )
+    except (NflverseError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    print("target         model        vs           mse diff [interval]        seasons better  mae")
+    for c in rows:
+        print(
+            f"{c.target:14} {c.model:12} {c.baseline:12} {c.diff.mean:8.2f} "
+            f"[{c.diff.low:7.2f}, {c.diff.high:7.2f}]  {c.seasons_better:2}/{c.seasons:<2}  "
+            f"{c.model_mae:.2f} vs {c.baseline_mae:.2f}"
+        )
+    return 0
 
 
 def _backtest(args: argparse.Namespace) -> int:
@@ -185,6 +217,8 @@ def _backtest(args: argparse.Namespace) -> int:
 def run(args: argparse.Namespace) -> int:
     if args.command == "backtest":
         return _backtest(args)
+    if args.command == "team-layer":
+        return _team_layer(args)
     cache = Cache(args.data)
     print("season  played_last_year  week1  same  moved  new  missing_from_week1")
     try:

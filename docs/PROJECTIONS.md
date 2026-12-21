@@ -187,3 +187,29 @@ Guards added after review (PR 439):
 Known limits: `cutoff_date` is documentation only (stats are cut at the season boundary,
 the draft is in April); `team_games` counts 16 vs 17 only and ignores the 2022 cancelled
 game and strike years.
+
+The baselines are weak by design (a season's error is about 95 points, mostly games
+missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
+seasons) and on RB and WR; `three_year` does not beat `last_year` (more years of rate do
+not help while games missed dominate). The placebo more than doubles the error and drops
+the rank correlation to about zero, so the harness is not leaking. The first real model
+(team layer, shares, games) has to beat `age_curve`, the strongest of the three.
+
+## The team layer (`ontheclock projection team-layer`)
+
+The first piece of the stat model predicts each team's pass attempts and
+carries per game from its own last two seasons (ridge regression, ridge 1.0,
+intercept unshrunk). Run it with
+`ontheclock projection team-layer --data data/nflverse --seasons 2015-2025`.
+
+Test seasons 2015-2025, history from 2012, paired and clustered by team:
+
+| Target | vs last year | vs league mean |
+| --- | --- | --- |
+| pass attempts | -4.2 [-5.9, -2.7], 10 of 11 seasons | -1.2 [-2.4, -0.1], 9 of 11 |
+| carries | -3.2 [-4.8, -1.8], 11 of 11 | -1.4 [-2.5, -0.5], 10 of 11 |
+
+(MSE differences; negative is better.) Last year alone is worse than the
+league mean, so the ridge shrinkage is the gain. A head-coach-change term got
+a coefficient of -0.10 attempts per game and no MSE change, so it was
+dropped. Old team codes (OAK, SD, STL) are mapped to LV, LAC and LA.
