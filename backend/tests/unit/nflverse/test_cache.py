@@ -456,3 +456,81 @@ def test_import_leaves_the_csv_field_limit_alone() -> None:
     import csv
 
     assert csv.field_size_limit() == 131072
+
+
+# --------------------------------------------------------------- review round 2
+
+
+class _Dribble(httpx.SyncByteStream):
+    """A slow server: tiny pieces, each one 'taking' a second on the fake clock."""
+
+    def __init__(self, clock: list[float], pieces: int) -> None:
+        self._clock = clock
+        self._pieces = pieces
+        self.sent = 0
+
+    def __iter__(self) -> Iterator[bytes]:
+        for _ in range(self._pieces):
+            self._clock[0] += 1.0
+            self.sent += 1
+            yield b"x"
+
+
+def test_deadline_fires_on_a_server_sending_one_byte_at_a_time(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cache_module, "DEADLINE_S", 5)
+    now = [0.0]
+    stream = _Dribble(now, pieces=1000)
+    mock.get(INJURY_URL).mock(side_effect=lambda request: httpx.Response(200, stream=stream))
+    cache = Cache(tmp_path, sleep=lambda _s: None, clock=lambda: now[0])
+    with pytest.raises(NflverseError, match="took longer than 5 seconds"):
+        cache.fetch("injuries", 2024)
+    assert stream.sent < 20  # stopped at the deadline, not after a thousand pieces
+    assert list((tmp_path / "injuries").iterdir()) == []
+
+
+def test_write_failure_during_download_is_an_nflverse_error(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    real = os.fdopen
+
+    class Full:
+        def __init__(self, handle: object) -> None:
+            self._handle = handle
+
+        def __enter__(self) -> Full:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            self._handle.close()  # type: ignore[attr-defined]
+
+        def write(self, data: bytes) -> int:
+            raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(
+        "ontheclock.nflverse.cache.os.fdopen", lambda fd, mode: Full(real(fd, mode))
+    )
+    with pytest.raises(NflverseError, match="cannot write"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+    assert list((tmp_path / "injuries").iterdir()) == []
+
+
+def test_unwritable_cache_directory(tmp_path: Path, mock: respx.MockRouter) -> None:
+    mock.get(INJURY_URL).respond(200, text=INJURY_CSV)
+    (tmp_path / "injuries").write_text("a file where the directory should be")
+    with pytest.raises(NflverseError, match="cannot write under"):
+        make_cache(tmp_path).fetch("injuries", 2024)
+
+
+def test_decompressed_limit_is_inclusive(
+    tmp_path: Path, mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "game_id,play_id,posteam,play_type\n2024_01_A_B,1,A,pass\n"
+    mock.get(PBP_URL).respond(200, content=gzip.compress(text.encode()))
+    monkeypatch.setattr(cache_module, "MAX_DECOMPRESSED", len(text))
+    assert make_cache(tmp_path / "a").fetch("pbp", 2024).rows == 1
+    monkeypatch.setattr(cache_module, "MAX_DECOMPRESSED", len(text) - 1)
+    with pytest.raises(NflverseError, match="size limit"):
+        make_cache(tmp_path / "b").fetch("pbp", 2024)

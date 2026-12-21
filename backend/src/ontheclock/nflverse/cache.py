@@ -326,7 +326,9 @@ class Cache:
                 if response.status_code != 200:
                     raise NflverseError(f"{url} answered {response.status_code}")
                 total = 0
-                for chunk in response.iter_bytes(CHUNK):
+                # no chunk size: httpx buffers a whole chunk before yielding, which
+                # would check the clock only once per MiB on a slow server
+                for chunk in response.iter_bytes():
                     total += len(chunk)
                     if total > MAX_BYTES:
                         raise NflverseError(f"{url} is larger than {MAX_BYTES} bytes")
