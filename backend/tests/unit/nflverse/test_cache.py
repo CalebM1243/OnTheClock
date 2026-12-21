@@ -85,7 +85,7 @@ def test_missing_file_listed_in_manifest(tmp_path: Path, mock: respx.MockRouter)
 
 
 def test_falls_back_to_the_next_candidate_name(tmp_path: Path, mock: respx.MockRouter) -> None:
-    new = f"{BASE_URL}/player_stats/stats_player_week_2025.csv"
+    new = f"{BASE_URL}/stats_player/stats_player_week_2025.csv"
     old = f"{BASE_URL}/player_stats/player_stats_2025.csv"
     header = "player_id,season,week,season_type,position\n"
     mock.get(new).respond(404)
@@ -97,7 +97,7 @@ def test_falls_back_to_the_next_candidate_name(tmp_path: Path, mock: respx.MockR
 def test_every_candidate_missing_means_not_published(
     tmp_path: Path, mock: respx.MockRouter
 ) -> None:
-    mock.get(url__regex=r".*player_stats.*").respond(404)
+    mock.get(url__regex=r".*(stats_player|player_stats).*").respond(404)
     with pytest.raises(NotPublishedError, match="not published"):
         make_cache(tmp_path).fetch("player_stats", 2031)
 

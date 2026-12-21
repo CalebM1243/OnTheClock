@@ -3,7 +3,8 @@
 nflverse publishes free data as GitHub release assets
 (``github.com/nflverse/nflverse-data/releases``). Every table here is a CSV (or gzipped
 CSV) with a header row. A table is either one file per season or one file for all
-seasons. Candidate names are tried in order, because nflverse renamed some files.
+seasons. Candidate names are tried in order, because nflverse renamed some files (player stats
+moved from the ``player_stats`` release to ``stats_player`` and stop at 2024 in the old one).
 
 Licences: nflverse states its data is openly licensed (mostly CC-BY 4.0), but terms are
 set per table, so check the table's page before publishing anything derived from it;
@@ -20,10 +21,9 @@ BASE_URL = "https://github.com/nflverse/nflverse-data/releases/download"
 @dataclass(frozen=True)
 class Table:
     name: str
-    tag: str
-    """The release tag the assets live under."""
     patterns: tuple[str, ...]
-    """File name candidates, ``{season}`` filled in for per-season tables."""
+    """Candidates as ``<release tag>/<file name>``, ``{season}`` filled in for
+    per-season tables."""
     first_season: int | None
     """First season published (``None`` for one file holding every season)."""
     required: tuple[tuple[str, ...], ...]
@@ -40,7 +40,7 @@ class Table:
     def urls(self, season: int | None) -> list[str]:
         if self.per_season and season is None:
             raise ValueError(f"{self.name} is a per-season table: give a season")
-        return [f"{BASE_URL}/{self.tag}/{p.format(season=season)}" for p in self.patterns]
+        return [f"{BASE_URL}/{p.format(season=season)}" for p in self.patterns]
 
 
 TABLES: dict[str, Table] = {
@@ -48,8 +48,10 @@ TABLES: dict[str, Table] = {
     for t in (
         Table(
             "player_stats",
-            "player_stats",
-            ("stats_player_week_{season}.csv", "player_stats_{season}.csv"),
+            (
+                "stats_player/stats_player_week_{season}.csv",
+                "player_stats/player_stats_{season}.csv",
+            ),
             1999,
             (("player_id", "season", "week", "season_type", "position"),),
             3000,
@@ -57,8 +59,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "pbp",
-            "pbp",
-            ("play_by_play_{season}.csv.gz",),
+            ("pbp/play_by_play_{season}.csv.gz",),
             1999,
             (("game_id", "play_id", "posteam", "play_type"),),
             30000,
@@ -66,8 +67,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "snap_counts",
-            "snap_counts",
-            ("snap_counts_{season}.csv",),
+            ("snap_counts/snap_counts_{season}.csv",),
             2012,
             (("game_id", "season", "week", "player", "team", "offense_snaps"),),
             15000,
@@ -75,8 +75,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "rosters",
-            "rosters",
-            ("roster_{season}.csv",),
+            ("rosters/roster_{season}.csv",),
             1999,
             (("season", "team", "position", "gsis_id"),),
             1500,
@@ -84,8 +83,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "weekly_rosters",
-            "weekly_rosters",
-            ("roster_weekly_{season}.csv",),
+            ("weekly_rosters/roster_weekly_{season}.csv",),
             2002,
             (("season", "team", "position", "gsis_id", "week"),),
             20000,
@@ -93,8 +91,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "depth_charts",
-            "depth_charts",
-            ("depth_charts_{season}.csv",),
+            ("depth_charts/depth_charts_{season}.csv",),
             2001,
             (("season", "club_code", "week", "gsis_id"), ("dt", "team", "gsis_id")),
             1000,
@@ -103,8 +100,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "injuries",
-            "injuries",
-            ("injuries_{season}.csv",),
+            ("injuries/injuries_{season}.csv",),
             2009,
             (("season", "week", "team", "gsis_id", "report_status"),),
             2000,
@@ -113,8 +109,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "draft_picks",
-            "draft_picks",
-            ("draft_picks.csv",),
+            ("draft_picks/draft_picks.csv",),
             None,
             (("season", "round", "pick", "team", "gsis_id", "position"),),
             5000,
@@ -122,8 +117,7 @@ TABLES: dict[str, Table] = {
         ),
         Table(
             "schedules",
-            "schedules",
-            ("games.csv",),
+            ("schedules/games.csv",),
             None,
             (("game_id", "season", "week", "away_team", "home_team", "gameday"),),
             5000,

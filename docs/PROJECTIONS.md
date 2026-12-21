@@ -26,7 +26,7 @@ backtest can always say which copy of the data it used. The code is in
 
 | Table | Since | Notes (checked 2026-12-21) |
 |---|---|---|
-| `player_stats` | 1999 | weekly stat lines; the 2025 file may use the older name |
+| `player_stats` | 1999 | weekly stat lines, release `stats_player`. The older `player_stats` release stops at 2024 (its 2025 file is 404), so only the new one has the 2025 test season |
 | `pbp` | 1999 | play by play, about 50 MB gzipped a season |
 | `snap_counts` | 2012 | offense, defense and special-teams snaps per player-game |
 | `rosters`, `weekly_rosters` | 1999, 2002 | include Sleeper, ESPN and GSIS ids |
