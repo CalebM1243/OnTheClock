@@ -113,8 +113,9 @@ def format_of(league: SleeperLeague, upcoming: SleeperDraft | None, user_id: str
         reversal = upcoming.settings.reversal_round or 0
         slot = (upcoming.draft_order or {}).get(user_id)
         budget = upcoming.settings.budget or 200
+    teams = max(2, min(20, teams))
     return LeagueFormat(
-        teams=max(2, min(20, teams)),
+        teams=teams,
         lineup=lineup,
         scoring=scoring,
         bench=min(bench, 30),

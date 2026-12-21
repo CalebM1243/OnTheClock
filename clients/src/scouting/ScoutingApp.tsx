@@ -307,17 +307,22 @@ export function Report(props: {
   return (
     <>
       <section class="ots-card osc-summary" aria-labelledby="osc-summary-title">
-        <h2 id="osc-summary-title">Before the draft</h2>
-        <p>{seasonsText(report)}</p>
+        <h2 id="osc-summary-title" class="osc-kicker">
+          Before the draft
+        </h2>
+        <p class="osc-headline">{seasonsText(report)}</p>
         {fresh !== "" && <p class="otl-note">{fresh}</p>}
-        <p class="otl-note">{report.method}</p>
-        {report.notes.length > 0 && (
-          <ul class="osc-notes">
-            {report.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        )}
+        <details class="osc-fold">
+          <summary>How this is figured</summary>
+          <p class="otl-note">{report.method}</p>
+          {report.notes.length > 0 && (
+            <ul class="osc-notes">
+              {report.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          )}
+        </details>
       </section>
       <ul class="osc-grid" aria-label="Leaguemates">
         {report.leaguemates.map((mate) => (
@@ -330,6 +335,9 @@ export function Report(props: {
   );
 }
 
+/** How many of three dots a confidence fills. */
+const DOTS: Readonly<Record<string, number>> = { none: 0, low: 1, medium: 2, high: 3 };
+
 function Mate(props: {
   readonly mate: LeaguemateReport;
   readonly rounds: number;
@@ -340,10 +348,17 @@ function Mate(props: {
   return (
     <article class="ots-card osc-mate" aria-labelledby={title}>
       <header class="osc-mate-head">
-        <h2 id={title}>{mate.teamName}</h2>
         {mate.teamSlot !== null && <span class="osc-slot">Pick {mate.teamSlot}</span>}
+        <h2 id={title}>{mate.teamName}</h2>
       </header>
-      <p class={`osc-confidence osc-${mate.confidence}`}>{mate.confidenceText}</p>
+      <p class={`osc-confidence osc-${mate.confidence}`}>
+        <span class={`osc-dots osc-dots-${DOTS[mate.confidence] ?? 0}`} aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        {mate.confidenceText}
+      </p>
       {mate.habits.length > 0 && (
         <ul class="osc-habits" aria-label={`${mate.teamName}: habits that repeat`}>
           {mate.habits.map((habit) => (
@@ -355,10 +370,14 @@ function Mate(props: {
         <p class="osc-quiet">Nothing stands out from the league in their past drafts.</p>
       )}
       {mate.noPattern.length > 0 && (
-        <p class="osc-quiet">
-          <span class="osc-tag">No pattern</span> {mate.noPattern.join(", ")}: these don't repeat
-          from one season to the next, so they aren't shown.
-        </p>
+        <details class="osc-quiet osc-nopattern">
+          <summary>
+            <span class="osc-tag">No pattern</span> {mate.noPattern.length} habit
+            {mate.noPattern.length === 1 ? "" : "s"} don't repeat
+          </summary>
+          {mate.noPattern.join(", ")}: these don't repeat from one season to the next, so they
+          aren't shown.
+        </details>
       )}
       {mate.earlyPicks.length > 0 && (
         <EarlyTable mate={mate} rounds={props.rounds} teams={props.teams} />
@@ -399,7 +418,28 @@ function EarlyTable(props: {
         {mate.earlyPicks.map((pick) => (
           <tr key={pick.pickNo}>
             <th scope="row">{pickLabel(pick, teams)}</th>
-            <td>{pick.likely.length === 0 ? "—" : pick.likely.map(likelyText).join(" · ")}</td>
+            <td>
+              {pick.likely.length === 0 ? (
+                "—"
+              ) : (
+                <div class="osc-likely">
+                  {pick.likely.map((player) => (
+                    <div key={player.name} class="osc-lp" title={likelyText(player)}>
+                      <span class="osc-lp-name">
+                        {player.name}
+                        <small>
+                          {[player.position, player.nflTeam].filter((p) => p !== null).join(" · ")}
+                        </small>
+                      </span>
+                      <span class="osc-lp-bar" aria-hidden="true">
+                        <i style={{ width: `${Math.round(player.probability * 100)}%` }} />
+                      </span>
+                      <b>{shareText(player.probability)}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </td>
           </tr>
         ))}
       </tbody>

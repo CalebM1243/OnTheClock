@@ -667,7 +667,11 @@ class PracticeDrafts:
         :class:`TooManyPracticeDraftsError`, :class:`PredictionUnavailableError`
         (no pick models for it) or an adapter error (Sleeper can't be read)."""
         self._prune()
-        if len(self._drafts) >= self.limits.max_drafts:
+        # A client at its own limit gives up its oldest draft for the new one, so a full
+        # registry still has room for it.
+        replaces = sum(1 for d in self._drafts.values() if d.client == client)
+        replaces = max(0, replaces - self.limits.per_client + 1)
+        if len(self._drafts) - replaces >= self.limits.max_drafts:
             raise TooManyPracticeDraftsError(
                 "the server is holding as many practice drafts as it allows; try again later"
             )

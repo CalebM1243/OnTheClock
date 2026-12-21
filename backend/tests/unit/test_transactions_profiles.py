@@ -296,3 +296,40 @@ def test_three_trades_make_a_trade_machine_and_net_is_rounded() -> None:
     assert BADGE_TRADER in team[1].badges
     two = {p.team: p for p in profiles_of(data, grade_season(data, [swap, side_c]).grades, {})}
     assert BADGE_TRADER not in two[1].badges
+
+
+def test_a_drop_who_scored_under_the_minimum_elsewhere_is_no_regret() -> None:
+    data = _regret_league()
+    # d scores 30.5 after week 2: with points just under the line he is not a regret.
+    points = {w: dict(p) for w, p in data.points.items()}
+    points[4]["d"] = 4.4  # 10 + 10 + 4.4 = 24.4
+    under = SeasonData(data.seats, data.positions, data.rosters, points, data.replacement)
+    only_d = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"b"}), frozenset({"d"})),))
+    profile = profiles_of(under, grade_season(under, [only_d]).grades, NAMED)[0]
+    assert profile.drop_regret is None
+
+
+def test_equal_drop_regrets_keep_the_earlier_move() -> None:
+    data = _regret_league()
+    points = {w: dict(p) for w, p in data.points.items()}
+    points[4]["c"] = 10.5  # c and d both score 30.5 after their drop
+    level = SeasonData(data.seats, data.positions, data.rosters, points, data.replacement)
+    drop_c = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"b"}), frozenset({"c"})),))
+    drop_d = Move(MoveKind.FREE_AGENT, 2, (Side(1, frozenset(), frozenset({"d"})),))
+    profile = profiles_of(level, grade_season(level, [drop_c, drop_d]).grades, NAMED)[0]
+    assert profile.drop_regret is not None
+    assert (profile.drop_regret.player, profile.drop_regret.points) == ("Cy", 30.5)
+
+
+def test_a_pickup_that_adds_under_a_point_is_still_a_hit() -> None:
+    rosters = {1: {1: {"a"}}, 2: {1: {"a", "x"}}}
+    points = {1: {"a": 1.0, "x": 0.0}, 2: {"a": 1.0, "x": 1.5}}
+    move = Move(MoveKind.WAIVER, 2, (Side(1, frozenset({"x"}), frozenset()),))
+    data = _data_with(rosters, points)
+    profile = profiles_of(data, grade_season(data, [move]).grades, {})[0]
+    assert (profile.pickups, profile.pickup_hits) == (1, 1)  # gained 0.5
+
+
+def test_a_team_whose_best_lineup_scored_under_a_point_still_has_an_efficiency() -> None:
+    data = _data_with({1: {1: {"a", "b"}}}, {1: {"a": 0.5, "b": 0.25}}, {1: {1: {"b"}}})
+    assert profiles_of(data, (), {})[0].lineup_efficiency == 0.5

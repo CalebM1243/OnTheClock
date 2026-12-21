@@ -40,7 +40,7 @@ export interface Geometry {
 export function geometry(width: number): Geometry {
   const w = Math.max(240, Math.round(width));
   const stacked = w < STACK_BELOW;
-  const plotLeft = stacked ? LEFT_PAD : Math.min(190, Math.round(w * 0.3));
+  const plotLeft = stacked ? LEFT_PAD : Math.min(200, Math.round(w * 0.3));
   return {
     width: w,
     stacked,
@@ -94,6 +94,64 @@ export function Sized(props: {
   return (
     <div ref={ref} class="ots-sized">
       {props.children(geometry(width))}
+    </div>
+  );
+}
+
+export interface TipData {
+  readonly title: string;
+  readonly rows: readonly {
+    readonly colour: string;
+    readonly name: string;
+    readonly value: string;
+  }[];
+}
+
+type TipHandlers = {
+  onPointerMove: (event: PointerEvent) => void;
+  onPointerDown: (event: PointerEvent) => void;
+  onPointerLeave: () => void;
+};
+
+/** Holds a chart and, while a mark is pointed at (or touched), a small card of its
+ * numbers beside the pointer. The marks get their handlers from `at(card)`. */
+function TipFrame(props: {
+  readonly width: number;
+  readonly children: (at: (card: TipData) => TipHandlers) => ComponentChildren;
+}): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; card: TipData } | null>(null);
+  const at = (card: TipData): TipHandlers => {
+    const move = (event: PointerEvent): void => {
+      const box = ref.current?.getBoundingClientRect();
+      if (box === undefined) return;
+      setTip({ x: event.clientX - box.left, y: event.clientY - box.top, card });
+    };
+    return { onPointerMove: move, onPointerDown: move, onPointerLeave: () => setTip(null) };
+  };
+  return (
+    <div ref={ref} class="ots-tipframe">
+      {props.children(at)}
+      {tip === null ? null : (
+        <div
+          class="ots-tip"
+          aria-hidden="true"
+          style={{
+            left: `${tip.x}px`,
+            top: `${Math.max(0, tip.y - 12)}px`,
+            transform: `translate(${tip.x > props.width * 0.55 ? "calc(-100% - 14px)" : "14px"}, -100%)`,
+          }}
+        >
+          <strong>{tip.card.title}</strong>
+          {tip.card.rows.map((row) => (
+            <span key={row.name} class="ots-tip-row">
+              <i style={{ background: row.colour }} />
+              <span>{row.name}</span>
+              <b>{row.value}</b>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -153,6 +211,67 @@ export interface IntervalRow {
 
 const ROW_H = 34;
 
+function IntervalMark(props: {
+  readonly g: Geometry;
+  readonly row: IntervalRow;
+  readonly y: number;
+  readonly range: readonly [number, number];
+  readonly format: (value: number) => string;
+  readonly handlers: (card: TipData) => TipHandlers;
+}): JSX.Element {
+  const { g, row, y, format } = props;
+  const [lo, hi] = props.range;
+  const color = row.series === "ours" ? OURS : OTHER;
+  const rowH = ROW_H + g.labelRow;
+  return (
+    <g
+      class="ots-mark"
+      {...props.handlers({
+        title: row.label,
+        rows: [
+          { colour: color, name: "Edge", value: format(row.value) },
+          {
+            colour: color,
+            name: "95% interval",
+            value: `${format(row.low)} to ${format(row.high)}`,
+          },
+        ],
+      })}
+    >
+      <title>{row.tip}</title>
+      <rect
+        class="ots-band"
+        x={0}
+        y={y - ROW_H / 2 - g.labelRow}
+        width={g.width}
+        height={rowH}
+        fill="transparent"
+      />
+      <RowLabel g={g} y={g.stacked ? y - 6 : y} text={row.label} />
+      <line
+        x1={scaleX(g, row.low, lo, hi)}
+        x2={scaleX(g, row.high, lo, hi)}
+        y1={y}
+        y2={y}
+        stroke={color}
+        stroke-width={2}
+        stroke-linecap="round"
+      />
+      <circle
+        cx={scaleX(g, row.value, lo, hi)}
+        cy={y}
+        r={6}
+        fill={color}
+        stroke={SURFACE}
+        stroke-width={2}
+      />
+      <text x={scaleX(g, row.high, lo, hi) + 8} y={y + 4} fill={INK} font-size={13}>
+        {format(row.value)}
+      </text>
+    </g>
+  );
+}
+
 /** Dots with 95% intervals against a zero line (the comparison). */
 export function IntervalChart(props: {
   readonly g: Geometry;
@@ -172,57 +291,35 @@ export function IntervalChart(props: {
   const height = top + rows.length * rowH + 26;
   const zero = scaleX(g, 0, lo, hi);
   return (
-    <svg
-      class="ots-chart"
-      width={g.width}
-      height={height}
-      viewBox={`0 0 ${g.width} ${height}`}
-      role="img"
-      aria-label={props.title}
-    >
-      <Axis g={g} lo={lo} hi={hi} step={props.step} height={height} format={format} />
-      <line x1={zero} x2={zero} y1={0} y2={height - 22} stroke={MUTED} stroke-width={1.5} />
-      <text x={zero + 6} y={13} fill={MUTED} font-size={12}>
-        {props.zeroLabel}
-      </text>
-      {rows.map((row, index) => {
-        const y = top + index * rowH + g.labelRow + ROW_H / 2;
-        const color = row.series === "ours" ? OURS : OTHER;
-        return (
-          <g key={row.label} class="ots-mark">
-            <title>{row.tip}</title>
-            <rect
-              x={0}
-              y={y - ROW_H / 2 - g.labelRow}
-              width={g.width}
-              height={rowH}
-              fill="transparent"
+    <TipFrame width={g.width}>
+      {(at) => (
+        <svg
+          class="ots-chart"
+          width={g.width}
+          height={height}
+          viewBox={`0 0 ${g.width} ${height}`}
+          role="img"
+          aria-label={props.title}
+        >
+          <Axis g={g} lo={lo} hi={hi} step={props.step} height={height} format={format} />
+          <line x1={zero} x2={zero} y1={0} y2={height - 22} stroke={MUTED} stroke-width={1.5} />
+          <text x={zero + 6} y={13} fill={MUTED} font-size={12}>
+            {props.zeroLabel}
+          </text>
+          {rows.map((row, index) => (
+            <IntervalMark
+              key={row.label}
+              g={g}
+              row={row}
+              y={top + index * rowH + g.labelRow + ROW_H / 2}
+              range={[lo, hi]}
+              format={format}
+              handlers={at}
             />
-            <RowLabel g={g} y={g.stacked ? y - 6 : y} text={row.label} />
-            <line
-              x1={scaleX(g, row.low, lo, hi)}
-              x2={scaleX(g, row.high, lo, hi)}
-              y1={y}
-              y2={y}
-              stroke={color}
-              stroke-width={2}
-              stroke-linecap="round"
-            />
-            <circle
-              cx={scaleX(g, row.value, lo, hi)}
-              cy={y}
-              r={6}
-              fill={color}
-              stroke={SURFACE}
-              stroke-width={2}
-            />
-            <text x={scaleX(g, row.high, lo, hi) + 8} y={y + 4} fill={INK} font-size={13}>
-              {format(row.value)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+          ))}
+        </svg>
+      )}
+    </TipFrame>
   );
 }
 
@@ -232,10 +329,11 @@ export interface BarGroup {
   readonly other: number;
 }
 
-const BAR_H = 12;
+const BAR_H = 10;
 const GROUP_H = 2 * BAR_H + 2 + 16;
 
 function Bar(props: {
+  readonly handlers?: TipHandlers;
   readonly x0: number;
   readonly x1: number;
   readonly y: number;
@@ -245,9 +343,9 @@ function Bar(props: {
 }): JSX.Element {
   const width = Math.max(2, props.x1 - props.x0);
   return (
-    <g class="ots-mark">
+    <g class="ots-mark" {...props.handlers}>
       <title>{props.tip}</title>
-      <rect x={props.x0} y={props.y} width={width} height={BAR_H} rx={3} fill={props.color} />
+      <rect x={props.x0} y={props.y} width={width} height={BAR_H} rx={2} fill={props.color} />
       <text x={props.x0 + width + 6} y={props.y + BAR_H - 2} fill={INK} font-size={12}>
         {props.text}
       </text>
@@ -295,43 +393,56 @@ export function PairedBars(props: {
   const groupH = GROUP_H + g.labelRow;
   const height = top + groups.length * groupH + 22;
   return (
-    <svg
-      class="ots-chart"
-      width={g.width}
-      height={height}
-      viewBox={`0 0 ${g.width} ${height}`}
-      role="img"
-      aria-label={props.title}
-    >
-      <Axis g={g} lo={0} hi={max} step={props.step} height={height} format={format} />
-      {marker !== undefined && (
-        <Marker x={scaleX(g, marker.value, 0, max)} height={height} label={marker.label} />
+    <TipFrame width={g.width}>
+      {(at) => (
+        <svg
+          class="ots-chart"
+          width={g.width}
+          height={height}
+          viewBox={`0 0 ${g.width} ${height}`}
+          role="img"
+          aria-label={props.title}
+        >
+          <Axis g={g} lo={0} hi={max} step={props.step} height={height} format={format} />
+          {marker !== undefined && (
+            <Marker x={scaleX(g, marker.value, 0, max)} height={height} label={marker.label} />
+          )}
+          {groups.map((group, index) => {
+            const y = top + index * groupH + 6 + g.labelRow;
+            const handlers = at({
+              title: group.label,
+              rows: [
+                { colour: OURS, name: names[0], value: format(group.ours) },
+                { colour: OTHER, name: names[1], value: format(group.other) },
+              ],
+            });
+            return (
+              <g key={group.label}>
+                <RowLabel g={g} y={g.stacked ? y : y + BAR_H} text={group.label} />
+                <Bar
+                  handlers={handlers}
+                  x0={g.plotLeft}
+                  x1={scaleX(g, group.ours, 0, max)}
+                  y={y}
+                  color={OURS}
+                  text={format(group.ours)}
+                  tip={`${group.label}, ${names[0]}: ${format(group.ours)}`}
+                />
+                <Bar
+                  handlers={handlers}
+                  x0={g.plotLeft}
+                  x1={scaleX(g, group.other, 0, max)}
+                  y={y + BAR_H + 2}
+                  color={OTHER}
+                  text={format(group.other)}
+                  tip={`${group.label}, ${names[1]}: ${format(group.other)}`}
+                />
+              </g>
+            );
+          })}
+        </svg>
       )}
-      {groups.map((group, index) => {
-        const y = top + index * groupH + 6 + g.labelRow;
-        return (
-          <g key={group.label}>
-            <RowLabel g={g} y={g.stacked ? y : y + BAR_H} text={group.label} />
-            <Bar
-              x0={g.plotLeft}
-              x1={scaleX(g, group.ours, 0, max)}
-              y={y}
-              color={OURS}
-              text={format(group.ours)}
-              tip={`${group.label}, ${names[0]}: ${format(group.ours)}`}
-            />
-            <Bar
-              x0={g.plotLeft}
-              x1={scaleX(g, group.other, 0, max)}
-              y={y + BAR_H + 2}
-              color={OTHER}
-              text={format(group.other)}
-              tip={`${group.label}, ${names[1]}: ${format(group.other)}`}
-            />
-          </g>
-        );
-      })}
-    </svg>
+    </TipFrame>
   );
 }
 

@@ -7481,7 +7481,7 @@
       "type": "string"
      },
      "slot": {
-      "maximum": 16.0,
+      "maximum": 20.0,
       "minimum": 1.0,
       "title": "Slot",
       "type": "integer"
@@ -7514,7 +7514,7 @@
       "type": "number"
      },
      "teams": {
-      "maximum": 16.0,
+      "maximum": 20.0,
       "minimum": 2.0,
       "title": "Teams",
       "type": "integer"

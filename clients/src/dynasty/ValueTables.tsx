@@ -6,6 +6,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DynastyValuedPlayer, DynastyTradeValues } from "../core/api.gen";
+import { ValueCurve } from "./ValueCurve";
 
 export const SHOWN = 150;
 const POSITIONS = ["All", "QB", "RB", "WR", "TE"] as const;
@@ -24,12 +25,35 @@ export function filterPlayers(
     .slice(0, limit);
 }
 
+/** Where the market's value goes: how far it has fallen by place 12 and place 36. */
+export function curveHeadline(players: readonly DynastyValuedPlayer[]): string {
+  const first = players[0];
+  const twelfth = players[11];
+  if (first === undefined || twelfth === undefined || first.value <= 0) return "";
+  const kept = Math.round((twelfth.value / first.value) * 100);
+  return `By the 12th player on the list a player is worth ${kept}% of the first`;
+}
+
 export function ValueTables(props: { readonly values: DynastyTradeValues }): JSX.Element {
   return (
-    <div class="ots-two">
-      <PlayerTable players={props.values.players} />
-      <PickTable values={props.values} />
-    </div>
+    <>
+      <section class="ots-card" aria-labelledby="otdy-curve">
+        <header class="ots-head">
+          <h2 id="otdy-curve" class="ots-head-kicker">
+            Value by place on the list
+          </h2>
+          <p class="ots-headline">{curveHeadline(props.values.players)}</p>
+          <p class="ots-head-sub">
+            Point at the chart, or touch it, to see who sits at that place.
+          </p>
+        </header>
+        <ValueCurve players={props.values.players} />
+      </section>
+      <div class="ots-two">
+        <PlayerTable players={props.values.players} />
+        <PickTable values={props.values} />
+      </div>
+    </>
   );
 }
 
@@ -37,9 +61,12 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
   const [text, setText] = useState("");
   const [position, setPosition] = useState<string>("All");
   const shown = filterPlayers(props.players, text, position);
+  const topValue = Math.max(1, ...props.players.map((p) => p.value));
   return (
     <section class="ots-card" aria-labelledby="otdy-players">
-      <h2 id="otdy-players">Player values</h2>
+      <h2 id="otdy-players" class="ots-head-kicker">
+        Player values
+      </h2>
       <div class="otdy-filters">
         <label>
           Find
@@ -80,9 +107,16 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
             <tr key={p.playerId}>
               <td>{p.place}</td>
               <td>{p.name}</td>
-              <td>{p.position}</td>
+              <td>
+                <span class={`otdy-pos otdy-pos-${p.position}`}>{p.position}</span>
+              </td>
               <td>{p.team ?? "FA"}</td>
-              <td>{p.value.toFixed(0)}</td>
+              <td class="otdy-valcell">
+                <span class="otdy-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.round((p.value / topValue) * 100)}%` }} />
+                </span>
+                {p.value.toFixed(0)}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -98,7 +132,9 @@ function PickTable(props: { readonly values: DynastyTradeValues }): JSX.Element 
     (picks.find((p) => p.round === round && p.slot === slot)?.value ?? 0).toFixed(0);
   return (
     <section class="ots-card" aria-labelledby="otdy-picks">
-      <h2 id="otdy-picks">Rookie pick values</h2>
+      <h2 id="otdy-picks" class="ots-head-kicker">
+        Rookie pick values
+      </h2>
       <p class="ots-meaning">
         What rookies taken at each pick of past rookie drafts really scored above a starter in their
         first three seasons ({props.values.teams}-team rounds). Rookie classes vary a lot from year

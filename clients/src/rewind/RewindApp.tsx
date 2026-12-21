@@ -175,7 +175,9 @@ function DraftsBody(props: {
   }
   return (
     <section class="ots-card" aria-labelledby="otw-drafts-title">
-      <h2 id="otw-drafts-title">Your drafts</h2>
+      <h2 id="otw-drafts-title" class="otw-kicker">
+        Your drafts
+      </h2>
       <ul class="otw-drafts">
         {loaded.drafts.map((draft) => (
           <li key={draft.draftId}>
@@ -263,7 +265,7 @@ export function RewindView(props: {
   return (
     <>
       <section class="ots-card otw-summary" aria-labelledby="otw-summary-title">
-        <h2 id="otw-summary-title">
+        <h2 id="otw-summary-title" class="otw-kicker">
           {props.title}, {rewind.season}: team {rewind.seat} of {rewind.teams}
         </h2>
         {shown.length > 1 && (
@@ -282,7 +284,11 @@ export function RewindView(props: {
         )}
         {totals !== undefined && <Headline totals={totals} />}
         {totals !== undefined && <Numbers totals={totals} />}
-        <Fairness rewind={rewind} />
+        <EdgeStrip rewind={rewind} />
+        <details class="otw-fold">
+          <summary>How this is figured</summary>
+          <Fairness rewind={rewind} />
+        </details>
       </section>
       <Picks rewind={rewind} />
     </>
@@ -370,15 +376,64 @@ function Fairness(props: { readonly rewind: DraftRewindOut }): JSX.Element {
   );
 }
 
+/** Every pick as a bar: tall where the advice would have taken a much higher-valued
+ * player (as it saw things on draft day), a dot where it agreed. Pointing at one, or
+ * focusing it, says who each side took. */
+function EdgeStrip(props: { readonly rewind: DraftRewindOut }): JSX.Element {
+  const { picks } = props.rewind;
+  const most = Math.max(1, ...picks.map((p) => p.valueGap ?? 0));
+  const differed = picks.filter((p) => !p.agreed).length;
+  return (
+    <div class="otw-strip">
+      <p class="otw-strip-head">
+        <span class="otw-kicker">Where the advice differed</span>
+        <span>
+          {differed} of {picks.length} picks
+        </span>
+      </p>
+      <div class="otw-strip-bars">
+        {picks.map((pick) => {
+          const tip = pick.agreed
+            ? `Pick ${pick.pickNo}: same player, ${pick.real.name}`
+            : `Pick ${pick.pickNo}: you took ${pick.real.name}, advice took ${pick.advised.name}${pick.valueGap === null ? "" : ` (edge ${signed(pick.valueGap)})`}`;
+          return (
+            <span
+              key={pick.pickNo}
+              class={`otw-bar ${pick.agreed ? "otw-bar-same" : ""}`}
+              role="img"
+              tabIndex={0}
+              data-tip={tip}
+              aria-label={tip}
+            >
+              <i
+                style={{
+                  height: pick.agreed
+                    ? "3px"
+                    : `${Math.max(8, ((pick.valueGap ?? 0) / most) * 100)}%`,
+                }}
+              />
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function Picks(props: { readonly rewind: DraftRewindOut }): JSX.Element {
   return (
     <section class="ots-card" aria-labelledby="otw-picks-title">
-      <h2 id="otw-picks-title">Pick by pick</h2>
-      <p class="otw-hint">
-        "Draft-day edge" is how much higher the advice scored its player than yours at that pick, as
-        it saw things then: what he adds to your team plus what your next picks were expected to
-        add. Season points are hindsight: nobody knew them on draft day.
-      </p>
+      <h2 id="otw-picks-title" class="otw-kicker">
+        Pick by pick
+      </h2>
+      <details class="otw-fold">
+        <summary>What "draft-day edge" means</summary>
+        <p class="otw-hint">
+          "Draft-day edge" is how much higher the advice scored its player than yours at that pick,
+          as it saw things then: what he adds to your team plus what your next picks were expected
+          to add. Season points are hindsight: nobody knew them on draft day.
+        </p>
+      </details>
       <ol class="otw-picks">
         {props.rewind.picks.map((pick) => (
           <PickItem key={pick.pickNo} pick={pick} />
@@ -400,8 +455,10 @@ function PickItem(props: { readonly pick: RewindPickOut }): JSX.Element {
           <Gap gap={pick.valueGap} listed={pick.real.adviceValue !== null} />
         )}
       </p>
-      <PlayerLine who="You took" player={pick.real} />
-      {!pick.agreed && <PlayerLine who="Advice took" player={pick.advised} />}
+      <div class="otw-sides">
+        <PlayerLine who="You took" player={pick.real} />
+        {!pick.agreed && <PlayerLine who="Advice took" player={pick.advised} />}
+      </div>
     </li>
   );
 }

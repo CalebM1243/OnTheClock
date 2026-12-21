@@ -1,0 +1,279 @@
+"""The Sleeper report card service on a fake client: what it reads, keeps and refuses."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.transactions.report import Card
+from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
+
+LEAGUE = "1180000000000000777"
+DRAFT = "9900000000000001"
+POINTS = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
+
+
+class _Player:
+    def __init__(self, pid: str) -> None:
+        self.first_name, self.last_name, self.position = "P", pid, "RB"
+
+
+class _Row:
+    def __init__(self, pid: str) -> None:
+        self.player_id, self.player = pid, _Player(pid)
+
+
+def _matchup(roster_id: int, players: list[str]) -> dict[str, Any]:
+    by = sorted(players, key=lambda p: -POINTS[p])
+    return {"roster_id": roster_id, "matchup_id": 1, "points": sum(POINTS[p] for p in by[:2]),
+            "starters": by[:2], "players": players,
+            "players_points": {p: POINTS[p] for p in players}}  # fmt: skip
+
+
+def _league(**settings: Any) -> dict[str, Any]:
+    """A two-team league, three weeks played (as in test_api_transactions)."""
+    before = (["bad1", "bad2", "bad3", "other"], ["star"])
+    after = (["star", "other"], ["bad1", "bad2", "bad3"])
+    answers: dict[str, Any] = {
+        f"/league/{LEAGUE}": {
+            "league_id": LEAGUE, "season": "2026", "total_rosters": 2,
+            "roster_positions": ["RB", "RB", "BN"], "scoring_settings": {},
+            "settings": {"type": 0, "playoff_week_start": 15, "playoff_teams": 1} | settings,
+        },
+        f"/league/{LEAGUE}/rosters": [
+            {"roster_id": 1, "owner_id": "1", "players": after[0], "settings": {}},
+            {"roster_id": 2, "owner_id": "2", "players": after[1], "settings": {}},
+        ],
+    }  # fmt: skip
+    for week in (1, 2, 3):
+        a, b = before if week == 1 else after
+        answers[f"/league/{LEAGUE}/matchups/{week}"] = [_matchup(1, a), _matchup(2, b)]
+        answers[f"/league/{LEAGUE}/transactions/{week}"] = []
+    return answers
+
+
+class _Client:
+    def __init__(self, answers: dict[str, Any], state: dict[str, Any] | None = None) -> None:
+        self.answers = answers
+        self.state = state or {"season": "2026", "season_type": "regular", "week": 3}
+        self.paths: list[str] = []
+
+    async def get_raw(self, path: str) -> Any:
+        self.paths.append(path)
+        answer = self.answers.get(path)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def get_raw_nfl_state(self) -> Any:
+        return self.state
+
+    async def get_season_projections(self, season: str) -> list[_Row]:
+        return [_Row(p) for p in POINTS]
+
+
+def _service(client: _Client, clock: list[float] | None = None) -> TransactionService:
+    now = clock if clock is not None else [0.0]
+    return TransactionService(client, monotonic=lambda: now[0])  # type: ignore[arg-type]
+
+
+def _with_draft(answers: dict[str, Any], kind: str) -> dict[str, Any]:
+    picks = [
+        {"pick_no": n, "round": 1, "roster_id": team, "player_id": p, "metadata": {"amount": a}}
+        for n, team, p, a in ((1, 2, "bad1", "3"), (2, 1, "star", "60"))
+    ]
+    return answers | {
+        f"/league/{LEAGUE}/drafts": [{"draft_id": DRAFT, "status": "complete"}],
+        f"/draft/{DRAFT}": {"draft_id": DRAFT, "status": "complete", "type": kind,
+                            "settings": {"rounds": 1}},
+        f"/draft/{DRAFT}/picks": picks,
+    }  # fmt: skip
+
+
+# ------------------------------------------------------------------- reading
+
+
+def test_a_whole_league_is_graded_with_its_draft() -> None:
+    client = _Client(_with_draft(_league(), "snake"))
+    service = _service(client)
+    card = asyncio.run(service.report(LEAGUE))
+    assert card.weeks_graded == 3
+    assert card.moves == ()
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    assert draft.kind == "snake"
+    assert [p.slot for p in draft.picks] == [1, 2]
+
+
+def test_an_auction_draft_ranks_by_price() -> None:
+    service = _service(_Client(_with_draft(_league(), "auction")))
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert draft is not None
+    assert draft.kind == "auction"
+    assert {p.player: p.slot for p in draft.picks} == {"star": 1, "bad1": 2}
+
+
+@pytest.mark.parametrize(
+    ("drafts", "read"),
+    [
+        (None, False),
+        ({"draft_id": DRAFT, "status": "complete"}, False),  # not a list
+        ([{"draft_id": DRAFT, "status": "drafting"}], False),
+        ([{"status": "complete"}], False),  # no id
+        (["complete"], False),
+        ([{"draft_id": "../../user/1", "status": "complete"}], False),  # never a path
+        ([{"draft_id": "1" * 26, "status": "complete"}], False),
+        ([{"draft_id": DRAFT, "status": "complete"}], True),
+        ([{"draft_id": "1" * 25, "status": "drafting"}, {"draft_id": DRAFT, "status": "complete"},
+          {"draft_id": "123", "status": "complete"}], True),  # the first finished one
+        (NotFoundError("gone"), False),
+    ],
+)  # fmt: skip
+def test_only_a_finished_draft_with_a_numeric_id_is_read(drafts: Any, read: bool) -> None:
+    answers = _with_draft(_league(), "snake") | {f"/league/{LEAGUE}/drafts": drafts}
+    client = _Client(answers)
+    service = _service(client)
+    draft = asyncio.run(service.draft(LEAGUE))
+    assert (draft is not None) is read
+    asked = [p for p in client.paths if p.startswith("/draft/")]
+    assert asked == ([f"/draft/{DRAFT}", f"/draft/{DRAFT}/picks"] if read else [])
+
+
+def test_a_league_without_a_season_is_refused_before_anything_else() -> None:
+    answers = _league()
+    answers[f"/league/{LEAGUE}"] = answers[f"/league/{LEAGUE}"] | {"season": "26"}
+    client = _Client(answers)
+    with pytest.raises(UnexpectedPayloadError, match="not a season"):
+        asyncio.run(_service(client).report(LEAGUE))
+    assert client.paths == [f"/league/{LEAGUE}"]
+
+
+def test_rosters_that_are_not_a_list_are_refused() -> None:
+    answers = _league() | {f"/league/{LEAGUE}/rosters": {"1": []}}
+    with pytest.raises(UnexpectedPayloadError, match="rosters are not a list"):
+        asyncio.run(_service(_Client(answers)).report(LEAGUE))
+
+
+def _weeks_read(client: _Client) -> list[int]:
+    return [int(p.rsplit("/", 1)[1]) for p in client.paths if "/matchups/" in p]
+
+
+@pytest.mark.parametrize(
+    ("state", "weeks"),
+    [
+        ({"season": "2026", "season_type": "regular", "week": 2}, 2),  # to date
+        ({"season": "2026", "season_type": "post", "week": 2}, 18),  # playoffs: all of it
+        ({"season": "2027", "season_type": "regular", "week": 2}, 18),  # a past season
+        ({"season": "2026", "season_type": "regular", "week": "2"}, 18),  # not a number
+    ],
+)
+def test_the_weeks_read_follow_the_nfl_calendar(state: dict[str, Any], weeks: int) -> None:
+    answers = _league()
+    for week in range(4, 20):  # not played yet
+        answers[f"/league/{LEAGUE}/matchups/{week}"] = []
+        answers[f"/league/{LEAGUE}/transactions/{week}"] = []
+    client = _Client(answers, state)
+    asyncio.run(_service(client).report(LEAGUE))
+    assert _weeks_read(client) == list(range(1, weeks + 1))
+
+
+def test_a_league_that_cannot_be_read_is_not_ready() -> None:
+    answers = _league()
+    answers[f"/league/{LEAGUE}"] = {"season": "2026", "settings": {"type": 0}}  # no id
+    with pytest.raises(TransactionsNotReadyError):
+        asyncio.run(_service(_Client(answers)).report(LEAGUE))
+
+
+def test_a_league_with_an_unknown_lineup_slot_is_not_ready() -> None:
+    answers = _league()
+    answers[f"/league/{LEAGUE}"] = answers[f"/league/{LEAGUE}"] | {"roster_positions": ["XYZ"]}
+    with pytest.raises(TransactionsNotReadyError, match="XYZ"):
+        asyncio.run(_service(_Client(answers)).report(LEAGUE))
+
+
+# ------------------------------------------------------------------- keeping
+
+
+def _counting(service: TransactionService) -> list[str]:
+    reads: list[str] = []
+
+    async def read(league_id: str) -> Card:
+        reads.append(league_id)
+        return Card((), (), 1)
+
+    service._read = read  # type: ignore[method-assign]
+    return reads
+
+
+def test_a_card_is_kept_for_ten_minutes_and_not_a_moment_longer() -> None:
+    clock = [0.0]
+    service = _service(_Client({}), clock)
+    reads = _counting(service)
+
+    async def run() -> None:
+        await service.report("1")
+        clock[0] = 599.9
+        await service.report("1")
+        assert reads == ["1"]
+        clock[0] = 600.0
+        await service.report("1")
+        assert reads == ["1", "1"]
+
+    asyncio.run(run())
+
+
+def test_fifty_cards_are_kept_and_the_oldest_goes_first() -> None:
+    service = _service(_Client({}))
+    reads = _counting(service)
+
+    async def run() -> None:
+        for i in range(50):
+            await service.report(str(i))
+        assert len(service._kept) == 50
+        await service.report("0")  # still kept
+        assert len(reads) == 50
+        await service.report("50")
+        assert len(service._kept) == 50
+        await service.report("0")  # pushed out by the 51st
+        assert len(reads) == 52
+
+    asyncio.run(run())
+
+
+def test_fifty_drafts_are_kept() -> None:
+    service = _service(_Client(_league()))
+    service._drafts = {str(i): None for i in range(50)}
+    asyncio.run(service.report(LEAGUE))
+    assert len(service._drafts) == 50
+    assert "0" not in service._drafts
+    assert LEAGUE in service._drafts
+
+
+def test_a_cancelled_read_cancels_its_waiters_and_is_forgotten() -> None:
+    service = _service(_Client({}))
+    started = asyncio.Event()
+
+    async def slow(league_id: str) -> Card:
+        started.set()
+        await asyncio.sleep(60)
+        return Card((), (), 1)
+
+    service._read = slow  # type: ignore[method-assign]
+
+    async def run() -> None:
+        first = asyncio.create_task(service.report("1"))
+        await started.wait()
+        second = asyncio.create_task(service.report("1"))
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        with pytest.raises(asyncio.CancelledError):
+            await second
+        assert service._reading == {}
+        assert service._kept == {}
+
+    asyncio.run(run())

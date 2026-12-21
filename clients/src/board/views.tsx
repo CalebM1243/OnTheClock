@@ -81,7 +81,15 @@ export function TiersView(props: ListProps): JSX.Element {
           . They go back in the tiers when their status clears.
         </p>
       )}
-      {tiers.map((tier) => (
+      <div class="otb-cols" aria-hidden="true">
+        <span>#</span>
+        <span>Player</span>
+        <span class="otb-num">Pts</span>
+        <span>Value</span>
+        <span class="otb-num">ADP</span>
+        <span />
+      </div>
+      {tiers.map((tier, at) => (
         <div
           key={tier.number}
           class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${((tier.number - 1) % 8) + 1}`}`}
@@ -93,6 +101,12 @@ export function TiersView(props: ListProps): JSX.Element {
             <span class="otb-tier-size">
               {tier.players.length} player{tier.players.length === 1 ? "" : "s"}
             </span>
+            <span class="otb-tier-drop">
+              {dropText(
+                tier.players,
+                tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players,
+              )}
+            </span>
           </h3>
           <ol class="otb-rows">
             {tier.players.map((p) => (
@@ -103,6 +117,24 @@ export function TiersView(props: ListProps): JSX.Element {
       ))}
     </section>
   );
+}
+
+/** A value bar's width in percent of the top player's: never under 2 (so it shows) or over 100. */
+export function barPercent(value: number, top: number): number {
+  return Math.max(2, Math.min(100, (value / top) * 100));
+}
+
+/** How far value falls from this tier's last player to the next tier's first: the
+ * cost of waiting a tier. Empty for the last tier. */
+export function dropText(
+  tier: readonly BoardPlayer[],
+  next: readonly BoardPlayer[] | undefined,
+): string {
+  const last = tier[tier.length - 1];
+  const first = next?.[0];
+  if (last === undefined || first === undefined) return "";
+  const drop = last.value - first.value;
+  return drop >= 1 ? `next tier is ${drop.toFixed(0)} lower` : "";
 }
 
 export function GapsView(props: ListProps): JSX.Element {
@@ -204,6 +236,7 @@ export function PlayerRow(props: {
   const { player, board, notes } = props;
   const [editing, setEditing] = useState(false);
   const note = notes.byId.get(player.playerId);
+  const top = Math.max(1, ...board.players.map((p) => p.value));
   return (
     <li class="otb-row">
       <span class="otb-rank" title="Rank by our value">
@@ -217,11 +250,6 @@ export function PlayerRow(props: {
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
         </span>
-        <span class="otb-facts">
-          <span>{player.points.toFixed(0)} pts</span>
-          <span>value {player.value.toFixed(0)}</span>
-          <span>ADP {roundPick(player.adp, board.teams)}</span>
-        </span>
         <Badges
           player={player}
           days={board.adpDays}
@@ -229,6 +257,28 @@ export function PlayerRow(props: {
           note={note}
         />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
+      </span>
+      <span class="otb-nums">
+        <span class="otb-num" title="Projected points">
+          {player.points.toFixed(0)}
+          <small> pts</small>
+        </span>
+        <span
+          class="otb-val"
+          title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
+        >
+          <span class="otb-bar" aria-hidden="true">
+            <i style={{ width: `${barPercent(player.value, top)}%` }} />
+          </span>
+          <span class="otb-valnum">
+            <small>value </small>
+            {player.value.toFixed(0)}
+          </span>
+        </span>
+        <span class="otb-num" title="Average draft position">
+          <small>ADP </small>
+          {roundPick(player.adp, board.teams)}
+        </span>
       </span>
       <button
         type="button"
