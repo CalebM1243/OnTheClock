@@ -106,3 +106,67 @@ def test_backtest_placebo_flag_and_failures(
         == 1
     )
     assert "failed:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["0", "-3", "100000000", "abc"])
+def test_backtest_rejects_bad_resamples_before_running(
+    tmp_path: Path, value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["projection", "backtest", "--data", str(tmp_path), "--seasons", "2020",
+              "--resamples", value])  # fmt: skip
+    assert exit_info.value.code == 2
+    assert "resamples" in capsys.readouterr().err
+
+
+def test_backtest_checks_the_output_folder_before_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["projection", "backtest", "--data", str(tmp_path / "nothing"), "--seasons", "2020",
+                 "--out", str(tmp_path / "missing" / "x.json")])  # fmt: skip
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "cannot write to" in err  # not a late FileNotFoundError, not a data error
+
+
+def test_teams_with_a_bad_first_season_is_a_clean_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["projection", "teams", "--data", str(tmp_path), "--seasons", "2020",
+                 "--first-season", "2020"])  # fmt: skip
+    assert code == 1
+    assert "failed:" in capsys.readouterr().err
+
+
+def test_json_never_holds_nan() -> None:
+    import json
+
+    from ontheclock.projection.cli import _clean
+
+    cleaned = _clean(
+        {"a": float("nan"), "b": [float("inf"), 1.5], "c": {"d": float("-inf")}, "e": "x"}
+    )
+    assert cleaned == {"a": None, "b": [None, 1.5], "c": {"d": None}, "e": "x"}
+    assert json.loads(json.dumps(cleaned, allow_nan=False)) == cleaned
+
+
+def test_a_biased_baseline_fails_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.projection import cli as projection_cli
+    from ontheclock.projection.harness import Bias
+
+    from .world import world
+
+    monkeypatch.setattr(
+        projection_cli,
+        "biased",
+        lambda report: [Bias("RB", True, 99, 100.0, 90.0)] if report else [],
+    )
+    with world(tmp_path / "d", seasons=range(2012, 2016)):
+        code = main(["projection", "backtest", "--data", str(tmp_path / "d"), "--seasons", "2015",
+                     "--first-season", "2012", "--resamples", "20"])  # fmt: skip
+    cap = capsys.readouterr()
+    assert code == 1
+    assert "biased group" in cap.err
+    assert "bias (mean predicted minus actual)" in cap.out

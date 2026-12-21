@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +27,36 @@ from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
 from ontheclock.projection.actuals import SCORINGS
 from ontheclock.projection.asof import SeasonStore, TeamMode, build_asof, team_assignment_report
 from ontheclock.projection.baselines import POSITIONS, baselines
-from ontheclock.projection.harness import compare, passes, run_backtest, summarize
+from ontheclock.projection.harness import (
+    bias_report,
+    biased,
+    compare,
+    passes,
+    run_backtest,
+    summarize,
+)
+from ontheclock.projection.stats import MAX_RESAMPLES
+
+
+def _resamples(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 1 <= value <= MAX_RESAMPLES:
+        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_RESAMPLES}")
+    return value
+
+
+def _clean(value: object) -> object:
+    """JSON has no NaN or infinity: write null."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean(v) for v in value]
+    return value
 
 
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -48,11 +79,16 @@ def _add_backtest(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     bt.add_argument("--scoring", choices=SCORINGS, default="ppr")
     bt.add_argument("--team-mode", choices=[m.value for m in TeamMode], default="prior_team")
     bt.add_argument("--placebo", action="store_true", help="show models shuffled history")
-    bt.add_argument("--resamples", type=int, default=2000)
+    bt.add_argument("--resamples", type=_resamples, default=2000)
     bt.add_argument("--out", type=Path, help="write the summary as JSON")
 
 
 def _backtest(args: argparse.Namespace) -> int:
+    if args.out is not None:
+        folder = args.out.resolve().parent
+        if not folder.is_dir() or not os.access(folder, os.W_OK):
+            print(f"failed: cannot write to {folder}", file=sys.stderr)
+            return 1  # before the run, not after minutes of work
     cache = Cache(args.data)
     models = baselines()
     try:
@@ -84,6 +120,18 @@ def _backtest(args: argparse.Namespace) -> int:
                 f"{s.spearman:8.3f} {s.top_hit:8.3f}"
             )
             summaries[f"{name}/{pos or 'all'}"] = {k: float(v) for k, v in vars(s).items()}
+    flagged = 0
+    print("\nbias (mean predicted minus actual) by position and rookie/veteran")
+    for name in models:
+        levels = bias_report(result, name)
+        bad = {(b.position, b.rookie) for b in biased(levels)}
+        for b in levels:
+            mark = "  <-- BIASED" if (b.position, b.rookie) in bad and not args.placebo else ""
+            print(
+                f"{name:12} {b.position:3} {'rookie' if b.rookie else 'vet':6} n={b.n:4} "
+                f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
+            )
+        flagged += 0 if args.placebo else len(bad)
     pairs = [("three_year", "last_year"), ("age_curve", "three_year"), ("age_curve", "last_year")]
     print("\npaired squared-error difference (negative = first is better)")
     for model, base in pairs:
@@ -92,7 +140,7 @@ def _backtest(args: argparse.Namespace) -> int:
             print(
                 f"{model} vs {base} {pos or 'all':4} {c.diff.mean:8.1f} "
                 f"[{c.diff.low:8.1f}, {c.diff.high:8.1f}] better in {c.seasons_better}/{c.seasons} "
-                f"{'PASS' if passes(c) else ''}"
+                f"{'PASS' if pos is None and passes(c) else ''}"
             )
             comparisons.append(
                 {
@@ -104,7 +152,7 @@ def _backtest(args: argparse.Namespace) -> int:
                     "high": c.diff.high,
                     "better": c.seasons_better,
                     "seasons": c.seasons,
-                    "passes": passes(c),
+                    "passes": pos is None and passes(c),
                 }
             )
     if args.out:
@@ -116,7 +164,10 @@ def _backtest(args: argparse.Namespace) -> int:
             "models": summaries,
             "comparisons": comparisons,
         }
-        args.out.write_text(json.dumps(report, indent=1) + "\n")
+        args.out.write_text(json.dumps(_clean(report), indent=1, allow_nan=False) + "\n")
+    if flagged:
+        print(f"failed: {flagged} biased group(s); the yardstick is off", file=sys.stderr)
+        return 1
     return 0
 
 
@@ -137,7 +188,7 @@ def run(args: argparse.Namespace) -> int:
                 f"{r.season}  {r.prior_team_players:16}  {r.week1_players:5}  {r.same_team:4}  "
                 f"{r.moved:5}  {r.new_to_the_league:3}  {r.missing_from_week1:18}"
             )
-    except NflverseError as error:
+    except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
     return 0

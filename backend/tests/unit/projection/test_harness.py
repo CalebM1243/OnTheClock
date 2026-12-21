@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import math
 import random
 from collections.abc import Sequence
@@ -8,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from ontheclock.nflverse.cache import Cache
-from ontheclock.projection.actuals import SeasonLine, season_lines
+from ontheclock.projection.actuals import SeasonLine, actuals, season_lines
 from ontheclock.projection.asof import AsOfData, PlayerWeek, SeasonStore, TeamMode, build_asof
 from ontheclock.projection.baselines import (
     Candidate,
@@ -334,3 +335,166 @@ def test_pass_rule_with_nan_interval_and_fewer_seasons() -> None:
     assert not passes(Comparison("m", "b", None, Estimate(-1, math.nan, math.nan, 5, 1), 11, 11))
     assert passes(_comparison(-0.1, 3, seasons=4))  # ceil(8/11 * 4) = 3
     assert not passes(_comparison(-0.1, 2, seasons=4))
+
+
+# ------------------------------------------------------------ review fixes (PR 439)
+
+
+def test_rookie_means_ignore_draft_classes_from_before_the_history(tmp_path: Path) -> None:
+    from ontheclock.projection.baselines import _Rookies
+
+    with world(tmp_path / "a", seasons=range(2012, 2017)) as cache:
+        clean = _Rookies(build_asof(cache, 2016, first_season=2012)).mean
+    with world(tmp_path / "b", seasons=range(2012, 2017), old_classes=True) as cache:
+        asof = build_asof(cache, 2016, first_season=2012)
+        old = _Rookies(asof).mean
+        assert any(p.season < 2012 for p in asof.draft)
+    assert old == clean
+    assert all(p.points["ppr"] > 20 for p in old.values())  # not dragged toward zero
+
+
+def test_a_draft_pick_of_the_projected_season_is_not_a_past_class(tmp_path: Path) -> None:
+    from ontheclock.projection.baselines import _Rookies
+
+    with world(tmp_path, seasons=range(2012, 2017)) as cache:
+        asof = build_asof(cache, 2016, first_season=2012)
+    assert any(p.season == 2016 for p in asof.draft)
+    without = dataclasses.replace(asof, draft=tuple(p for p in asof.draft if p.season < 2016))
+    assert _Rookies(asof).mean == _Rookies(without).mean  # the 2016 class has no line yet
+
+
+def test_bias_report_and_gate() -> None:
+    from ontheclock.projection.harness import MIN_BIAS_ROWS, bias_report, biased
+
+    rows = [
+        Row(2020, f"r{i}", "RB", "A", True, 20.0, 100.0, 15.0, 15) for i in range(MIN_BIAS_ROWS)
+    ] + [Row(2020, f"v{i}", "RB", "A", False, 150.0, 100.0, 15.0, 15) for i in range(MIN_BIAS_ROWS)]
+    bt = _backtest({"m": rows})
+    report = {(b.position, b.rookie): b for b in bias_report(bt, "m")}
+    assert report[("RB", True)].mean_error == pytest.approx(-80.0)
+    assert report[("RB", False)].mean_error == pytest.approx(50.0)
+    assert report[("RB", True)].relative == pytest.approx(-0.8)
+    flagged = biased(list(report.values()))
+    assert [(b.position, b.rookie) for b in flagged] == [("RB", True)]  # veterans not gated
+    few = _backtest({"m": rows[: MIN_BIAS_ROWS - 1]})
+    assert biased(bias_report(few, "m")) == []  # too few rows to judge
+
+
+def test_the_real_season_is_read_after_every_projector(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.projection import harness
+
+    order: list[str] = []
+    real = actuals
+
+    def spy(store: SeasonStore, season: int) -> dict[str, SeasonLine]:
+        order.append("truth")
+        return real(store, season)
+
+    monkeypatch.setattr(harness, "actuals", spy)
+
+    class Spy:
+        name = "spy"
+
+        def project(self, asof: AsOfData, candidates: Sequence[Candidate]) -> dict[str, Projection]:
+            order.append("project")
+            return baselines()["last_year"].project(asof, candidates)
+
+    with world(tmp_path, seasons=range(2012, 2016)) as cache:
+        run_backtest(cache, [2015], {"a": Spy(), "b": Spy()}, first_season=2012, quotas=QUOTAS)
+    assert order == ["project", "project", "truth"]
+
+
+def test_one_projector_cannot_change_what_the_next_sees(tmp_path: Path) -> None:
+    seen: list[int] = []
+
+    class Vandal:
+        name = "vandal"
+
+        def project(self, asof: AsOfData, candidates: Sequence[Candidate]) -> dict[str, Projection]:
+            seen.append(len(asof.teams))
+            asof.teams.clear()  # type: ignore[attr-defined]
+            asof.ids.clear()  # type: ignore[attr-defined]
+            return baselines()["last_year"].project(asof, candidates)
+
+    with world(tmp_path, seasons=range(2012, 2016)) as cache:
+        run_backtest(
+            cache, [2015], {"a": Vandal(), "b": Vandal()}, first_season=2012, quotas=QUOTAS
+        )
+    assert seen[0] == seen[1] > 0
+
+
+@pytest.mark.parametrize(
+    ("points", "games", "message"),
+    [
+        ({"ppr": 1.0}, 10.0, "no half points"),
+        ({"ppr": math.nan, "half": 1.0, "std": 1.0}, 10.0, "non-finite"),
+        ({"ppr": math.inf, "half": 1.0, "std": 1.0}, 10.0, "non-finite"),
+        ({"ppr": 1.0, "half": 1.0, "std": 1.0}, -1.0, "invalid games"),
+        ({"ppr": 1.0, "half": 1.0, "std": 1.0}, math.nan, "invalid games"),
+    ],
+)
+def test_bad_projector_output_names_the_model_and_player(
+    tmp_path: Path, points: dict[str, float], games: float, message: str
+) -> None:
+    from ontheclock.projection.actuals import SCORINGS
+
+    assert set(SCORINGS) == {"ppr", "half", "std"}
+
+    class Bad:
+        name = "bad"
+
+        def project(self, asof: AsOfData, candidates: Sequence[Candidate]) -> dict[str, Projection]:
+            return {c.player_id: Projection(dict(points), games) for c in candidates}
+
+    with (
+        world(tmp_path, seasons=range(2012, 2016)) as cache,
+        pytest.raises(ValueError, match=f"bad gave .*{message}"),
+    ):
+        run_backtest(cache, [2015], {"bad": Bad()}, first_season=2012, quotas=QUOTAS)
+
+
+def test_shuffle_is_a_derangement_over_recent_players_and_leaves_retired_alone() -> None:
+    def week(pid: str, season: int, pos: str = "RB") -> PlayerWeek:
+        return PlayerWeek(pid, "n", pos, season, 1, "A", "B", {"x": 1.0})
+
+    weeks = [week(f"r{i}", 2020) for i in range(6)] + [week("old", 2015), week("w0", 2020, "WR")]
+    asof = AsOfData(
+        2021, __import__("datetime").date(2021, 8, 20), TeamMode.PRIOR_TEAM,
+        tuple(weeks), (), (), (), {}, {},
+    )  # fmt: skip
+    for seed in range(20):
+        out = shuffled_history(asof, random.Random(seed))  # noqa: S311
+        mapping = {a.player_id: b.player_id for a, b in zip(weeks, out.history, strict=True)}
+        assert all(mapping[f"r{i}"] != f"r{i}" for i in range(6))  # nobody keeps their own
+        assert {mapping[f"r{i}"] for i in range(6)} == {f"r{i}" for i in range(6)}
+        assert mapping["old"] == "old"  # retired: outside the pool
+        assert mapping["w0"] == "w0"  # a pool of one cannot be deranged; it is left alone
+
+
+def test_a_tied_season_does_not_count_as_won(tmp_path: Path) -> None:
+    rows = [_row(f"p{i}", 10.0, 10.0, season=2020) for i in range(4)]
+    rows += [_row(f"q{i}", 10.0, 10.0, season=2021) for i in range(4)]
+    bt = _backtest({"a": rows, "b": rows}, seasons=(2020, 2021))
+    c = compare(bt, "a", "b", resamples=50)
+    assert c.seasons_better == 0
+
+
+def test_pass_prints_on_the_pooled_row_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ontheclock.cli import main
+    from ontheclock.projection import cli as projection_cli
+
+    monkeypatch.setattr(projection_cli, "passes", lambda _c: True)
+    with world(tmp_path / "d", seasons=range(2012, 2016)):
+        code = main(
+            ["projection", "backtest", "--data", str(tmp_path / "d"), "--seasons", "2015",
+             "--first-season", "2012", "--resamples", "20"]
+        )  # fmt: skip
+    text = capsys.readouterr().out
+    assert code in (0, 1)
+    lines = [ln for ln in text.splitlines() if ln.endswith("PASS")]
+    assert lines
+    assert all(" all " in ln for ln in lines)

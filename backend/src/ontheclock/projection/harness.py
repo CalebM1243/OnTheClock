@@ -94,19 +94,46 @@ def run_backtest(
         )
         candidates = population(asof, quotas)
         rng = random.Random(f"{seed}/{season}")  # noqa: S311 (a reproducible shuffle)
-        shown = shuffled_history(asof, rng) if placebo else asof
-        truth = actuals(store, season)  # read only after the as-of dataset is fixed
+        shown = shuffled_history(asof, rng, candidates) if placebo else asof
+        projections: dict[str, dict[str, Projection]] = {}
         for name, projector in projectors.items():
-            projected = projector.project(shown, candidates)
-            missing = [c.player_id for c in candidates if c.player_id not in projected]
-            if missing:
-                raise ValueError(f"{name} gave no projection for {len(missing)} players")
+            # each model gets its own copy of the mutable mappings, so one cannot change
+            # what the next one sees
+            projected = projector.project(_isolated(shown), candidates)
+            _validate(name, projected, candidates)
+            projections[name] = projected
+        truth = actuals(store, season)  # the real season is read only after every projector ran
+        for name, projected in projections.items():
             for c in candidates:
                 line = truth.get(c.player_id)
                 rows[name].append(_row(season, c, projected[c.player_id], line, asof, scoring))
     return Backtest(
         scoring, tuple(sorted(seasons)), team_mode, placebo, {k: tuple(v) for k, v in rows.items()}
     )
+
+
+def _isolated(asof: AsOfData) -> AsOfData:
+    return dataclasses.replace(
+        asof, ids=dict(asof.ids), teams=dict(asof.teams), provenance=dict(asof.provenance)
+    )
+
+
+def _validate(
+    name: str, projected: Mapping[str, Projection], candidates: Sequence[Candidate]
+) -> None:
+    """Reject a projector's output that would silently corrupt the scores."""
+    for c in candidates:
+        projection = projected.get(c.player_id)
+        if projection is None:
+            raise ValueError(f"{name} gave no projection for {c.player_id}")
+        for scoring in SCORINGS:
+            value = projection.points.get(scoring)
+            if value is None:
+                raise ValueError(f"{name} gave {c.player_id} no {scoring} points")
+            if not math.isfinite(value):
+                raise ValueError(f"{name} gave {c.player_id} non-finite {scoring} points")
+        if not math.isfinite(projection.games) or projection.games < 0:
+            raise ValueError(f"{name} gave {c.player_id} invalid games {projection.games}")
 
 
 def _row(
@@ -131,21 +158,39 @@ def _row(
     )
 
 
-def shuffled_history(asof: AsOfData, rng: random.Random) -> AsOfData:
-    """The same history with player identities permuted within each position, so every
-    player's past belongs to someone else. Used only for the placebo run."""
-    by_position: dict[str, list[str]] = defaultdict(list)
+def shuffled_history(
+    asof: AsOfData, rng: random.Random, candidates: Sequence[Candidate] = ()
+) -> AsOfData:
+    """The same history with player identities rotated within each position, so no
+    player keeps their own past. Used only for the placebo run.
+
+    The pool is the players who played in the last three seasons plus the candidates
+    (anyone else's history is never looked up), shuffled and then rotated by one so
+    that nobody maps to themselves. It breaks the link between a player and their stat
+    history only: teams, ages and the draft are left alone on purpose, so a model whose
+    gain comes from those channels still shows it under the placebo.
+    """
+    recent = {asof.season - k for k in (1, 2, 3)}
+    by_position: dict[str, set[str]] = defaultdict(set)
     seen: dict[str, str] = {}
     for week in asof.history:
-        if week.player_id not in seen:
-            seen[week.player_id] = week.position
-            by_position[week.position].append(week.player_id)
+        seen.setdefault(week.player_id, week.position)
+        if week.season in recent:
+            by_position[week.position].add(week.player_id)
+    for c in candidates:
+        if c.player_id in seen:
+            by_position[seen[c.player_id]].add(c.player_id)
     mapping: dict[str, str] = {}
     for ids in by_position.values():
-        targets = sorted(ids)
-        rng.shuffle(targets)
-        mapping.update(zip(sorted(ids), targets, strict=True))
-    history = tuple(dataclasses.replace(w, player_id=mapping[w.player_id]) for w in asof.history)
+        order = sorted(ids)
+        rng.shuffle(order)
+        if len(order) > 1:
+            for i, pid in enumerate(order):
+                mapping[pid] = order[(i + 1) % len(order)]
+    history = tuple(
+        dataclasses.replace(w, player_id=mapping[w.player_id]) if w.player_id in mapping else w
+        for w in asof.history
+    )
     return dataclasses.replace(asof, history=history)
 
 
@@ -239,3 +284,53 @@ def passes(c: Comparison, min_share: float = MIN_SEASONS_WON) -> bool:
     if math.isnan(c.diff.high):
         return False
     return c.diff.high < 0 and c.seasons_better >= math.ceil(min_share * c.seasons - 1e-9)
+
+
+@dataclass(frozen=True)
+class Bias:
+    position: str
+    rookie: bool
+    n: int
+    mean_actual: float
+    mean_error: float
+    """Mean of predicted minus actual."""
+
+    @property
+    def relative(self) -> float:
+        return self.mean_error / self.mean_actual if self.mean_actual else math.nan
+
+
+MIN_BIAS_ROWS = 30
+MAX_RELATIVE_BIAS = 0.25
+"""A baseline whose mean error is more than this share of the mean actual points, for a
+position's rookies (at least ``MIN_BIAS_ROWS`` rows), fails the run. Veterans are shown
+but not gated: the population is picked by last year's points, so a model that projects
+from last year over-projects them by construction (selection and regression to the
+mean). Rookies are picked by draft round, which carries no outcome, so their level must
+match."""
+
+
+def bias_report(bt: Backtest, model: str) -> list[Bias]:
+    """Mean error by position and rookie/veteran. A level far from zero means the model
+    (or the data feeding it) is systematically off, which MSE alone can hide."""
+    groups: dict[tuple[str, bool], list[Row]] = defaultdict(list)
+    for r in bt.rows[model]:
+        groups[(r.position, r.rookie)].append(r)
+    return [
+        Bias(
+            pos,
+            rookie,
+            len(rs),
+            sum(r.actual for r in rs) / len(rs),
+            sum(r.predicted - r.actual for r in rs) / len(rs),
+        )
+        for (pos, rookie), rs in sorted(groups.items())
+    ]
+
+
+def biased(report: Sequence[Bias]) -> list[Bias]:
+    return [
+        b
+        for b in report
+        if b.rookie and b.n >= MIN_BIAS_ROWS and not abs(b.relative) <= MAX_RELATIVE_BIAS
+    ]

@@ -13,6 +13,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
+MAX_RESAMPLES = 100_000
+_CHUNK_CELLS = 4_000_000
+
 
 @dataclass(frozen=True)
 class Estimate:
@@ -41,8 +44,10 @@ def cluster_mean_ci(
         raise ValueError("values and clusters must be the same length")
     if not values:
         raise ValueError("no values")
-    if not 0 < level < 1 or resamples < 1:
-        raise ValueError("level must be in (0, 1) and resamples at least 1")
+    if not 0 < level < 1:
+        raise ValueError("level must be in (0, 1)")
+    if not 1 <= resamples <= MAX_RESAMPLES:
+        raise ValueError(f"resamples must be between 1 and {MAX_RESAMPLES}")
     index: dict[Hashable, int] = {}
     ids = np.fromiter((index.setdefault(c, len(index)) for c in clusters), dtype=np.int64)
     data = np.asarray(values, dtype=np.float64)
@@ -52,8 +57,12 @@ def cluster_mean_ci(
     if len(index) < 2:
         return Estimate(mean, math.nan, math.nan, len(values), len(index))
     rng = np.random.default_rng(seed)
-    draw = rng.integers(0, len(index), size=(resamples, len(index)))
-    means = sums[draw].sum(axis=1) / counts[draw].sum(axis=1)
+    step = max(1, _CHUNK_CELLS // len(index))  # bounded memory whatever the resamples
+    parts = []
+    for start in range(0, resamples, step):
+        draw = rng.integers(0, len(index), size=(min(step, resamples - start), len(index)))
+        parts.append(sums[draw].sum(axis=1) / counts[draw].sum(axis=1))
+    means = np.concatenate(parts)
     tail = (1 - level) / 2 * 100
     low, high = np.percentile(means, [tail, 100 - tail])
     return Estimate(mean, float(low), float(high), len(values), len(index))

@@ -132,13 +132,44 @@ rule (raw files in the project files under `projection-research/stat-model/`):
 
 | Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
 |---|---|---|---|---|
-| last_year | 9,116 | 0.51 | 0.61 | 23,256 |
-| three_year | 9,301 | 0.48 | 0.60 | 21,064 |
-| age_curve | 8,854 | 0.50 | 0.61 | 21,148 |
+| last_year | 7,875 | 0.56 | 0.62 | 16,296 |
+| three_year | 8,152 | 0.52 | 0.60 | 15,493 |
+| age_curve | 7,705 | 0.55 | 0.61 | 15,581 |
 
-The baselines are weak by design (a season's error is about 95 points, mostly games
+The baselines are weak by design (a season's error is about 88 points, mostly games
 missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
-seasons) and on RB and WR; `three_year` does not beat `last_year` (more years of rate do
-not help while games missed dominate). The placebo more than doubles the error and drops
-the rank correlation to about zero, so the harness is not leaking. The first real model
-(team layer, shares, games) has to beat `age_curve`, the strongest of the three.
+seasons) and on RB and WR, but not `last_year` (-170 [-434, +92], 8 of 11); `three_year`
+is worse than `last_year` (+277 [+42, +520], 4 of 11: more years of rate do not help while
+games missed dominate). The first real model (team layer, shares, games) has to beat
+`age_curve` (and `last_year`) on the pooled row.
+
+Guards added after review (PR 439):
+
+- **Rookie level.** Rookie means use only draft classes inside the history. Counting
+  earlier classes as zero points once made every rookie projection about a fifth of the
+  real level and the baselines look 14% worse than they are. The run now prints mean error
+  by position and rookie/veteran and fails when a baseline's rookie level is off by more
+  than 25% of the mean actual points (n >= 30). Veterans are printed but not gated: the
+  population is picked by last year's points, so projecting from last year over-projects
+  them by construction (about +30%).
+- **Reads are recorded.** The build helpers get the cache only through a recording
+  wrapper, `provenance` lists the files actually read, and `assert_no_future` rejects any
+  not on the allowlist, so a helper that reads the projected season raises `LeakError`.
+- **The real season is read after every projector has run**, and each projector gets its
+  own copy of the mutable mappings. A projector's output is checked (all scorings present,
+  finite points, games at least 0) with the model and player named in the error.
+- **PASS is printed on the pooled row only**: the rule is written for the pooled
+  difference, and 5 rows x 3 pairs would pass one by chance.
+- **Placebo.** History is rotated within each position among players who played in the
+  last three seasons (plus the candidates), a derangement, so nobody keeps their own past.
+  It breaks the link between a player and their stat history only; teams, ages and the
+  draft are left alone, so a model that gains from those channels still shows it under the
+  placebo. Real history scores 7.7-8.2k MSE, shuffled 15.5-16.3k with rank correlation
+  about 0.1: the harness is not leaking.
+- **Command input**: `--resamples` is 1 to 100,000 (the draw is chunked), the output
+  folder is checked before the run, `projection teams` fails cleanly on a bad
+  `--first-season`, and the JSON has `null` instead of `NaN`.
+
+Known limits: `cutoff_date` is documentation only (stats are cut at the season boundary,
+the draft is in April); `team_games` counts 16 vs 17 only and ignores the 2022 cancelled
+game and strike years.

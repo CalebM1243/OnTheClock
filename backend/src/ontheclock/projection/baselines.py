@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from statistics import fmean
-from typing import Protocol
+from typing import Protocol, cast
 
 from ontheclock.projection.actuals import SCORINGS, SeasonLine, season_lines
 from ontheclock.projection.asof import AsOfData
@@ -132,13 +132,20 @@ def _points(line: SeasonLine, scoring: str) -> float:
 
 class _Rookies:
     """Mean first-year points and games by position and draft round, from earlier
-    classes (as-of data only; a drafted player with no stat line counts as 0)."""
+    classes inside the history (as-of data only; a drafted player of such a class with no
+    stat line counts as 0)."""
 
     def __init__(self, asof: AsOfData) -> None:
         by_player = _lines_by_player(asof)
+        seasons = asof.seasons()
+        first = seasons[0] if seasons else asof.season
         buckets: dict[tuple[str, int], list[tuple[dict[str, float], int]]] = defaultdict(list)
         for pick in asof.draft:
-            if pick.season >= asof.season or pick.round > ROOKIE_ROUNDS or not pick.player_id:
+            # classes from before the history have no first-year line to look up; counting
+            # them as zero points would drag every rookie mean toward zero
+            if pick.season >= asof.season or pick.season < first:
+                continue
+            if pick.round > ROOKIE_ROUNDS or not pick.player_id:
                 continue
             line = by_player.get(pick.player_id, {}).get(pick.season)
             points = (
@@ -191,12 +198,17 @@ class _PerGameBaseline:
     weights: tuple[float, ...] = (1.0,)
     min_games = 4
 
-    def _rate_adjust(self, asof: AsOfData, pid: str, position: str) -> float:
+    def _prepare(self, asof: AsOfData) -> object:
+        """Anything fitted from the as-of data, returned (never kept on ``self``)."""
+        return None
+
+    def _rate_adjust(self, asof: AsOfData, pid: str, position: str, state: object) -> float:
         return 1.0
 
     def project(self, asof: AsOfData, candidates: Sequence[Candidate]) -> dict[str, Projection]:
         lines = _lines_by_player(asof)
         rookies = _Rookies(asof)
+        state = self._prepare(asof)
         shares = {pos: games_share(asof, pos) for pos in POSITIONS}
         out: dict[str, Projection] = {}
         for c in candidates:
@@ -212,7 +224,7 @@ class _PerGameBaseline:
                 out[c.player_id] = _fallback(asof, c, rookies)
                 continue
             games = shares.get(c.position, 0.75) * team_games(asof, asof.season)
-            adjust = self._rate_adjust(asof, c.player_id, c.position)
+            adjust = self._rate_adjust(asof, c.player_id, c.position, state)
             out[c.player_id] = Projection(
                 {s: float(r) * adjust * games for s, r in rates.items() if r is not None},
                 games,
@@ -240,9 +252,8 @@ class AgeCurve(ThreeYear):
 
     name = "age_curve"
 
-    def project(self, asof: AsOfData, candidates: Sequence[Candidate]) -> dict[str, Projection]:
-        self._factors = self._fit(asof)
-        return super().project(asof, candidates)
+    def _prepare(self, asof: AsOfData) -> object:
+        return self._fit(asof)
 
     def _fit(self, asof: AsOfData) -> dict[tuple[str, int], float]:
         by_player = _lines_by_player(asof)
@@ -261,11 +272,12 @@ class AgeCurve(ThreeYear):
                 den[key] += before.ppr / before.games
         return {k: num[k] / den[k] for k in num if den[k] > 0 and k[0] in POSITIONS}
 
-    def _rate_adjust(self, asof: AsOfData, pid: str, position: str) -> float:
+    def _rate_adjust(self, asof: AsOfData, pid: str, position: str, state: object) -> float:
+        factors = cast("dict[tuple[str, int], float]", state)
         age = _age(asof, pid)
         if age is None:
             return 1.0
-        return self._factors.get((position, _bucket(age)), 1.0)
+        return factors.get((position, _bucket(age)), 1.0)
 
 
 def _age_in(asof: AsOfData, pid: str, year: int) -> float | None:

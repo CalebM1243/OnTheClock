@@ -10,8 +10,9 @@ past data only through :func:`build_asof`, which:
 * keeps draft picks up to and including season ``S`` (the draft is in April);
 * assigns each player a team as of the cutoff by an explicit rule (see
   :class:`TeamMode`), and says which rule gave each assignment;
-* records the manifest entry (hash, fetch time) of every file it read, so a result can
-  say which copy of the data it was built from.
+* records the manifest entry (hash, fetch time) of every file it actually read (every
+  read goes through a recording wrapper), so a result can say which copy of the data it
+  was built from and :func:`assert_no_future` can reject a read it should not have made.
 
 :func:`assert_no_future` re-checks the finished dataset, so a leak introduced by a later
 change fails a test instead of flattering a backtest. Residual leaks that this module
@@ -24,6 +25,7 @@ import datetime as dt
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 
 from ontheclock.nflverse.cache import Cache, Entry
 
@@ -188,7 +190,9 @@ class LeakError(AssertionError):
 
 
 def cutoff_date(season: int) -> dt.date:
-    """The last Friday before ISO week 35 of ``season``."""
+    """The last Friday before ISO week 35 of ``season``. Documentation only: nothing is
+    filtered by this date. Stats are cut at the season boundary and the draft is in
+    April, so the date records the rule the data was cut by."""
     monday = dt.date.fromisocalendar(season, CUTOFF_ISO_WEEK, 1)
     return monday - dt.timedelta(days=3)
 
@@ -218,14 +222,39 @@ def _canonical(row: Mapping[str, str]) -> dict[str, str]:
     return out
 
 
-def _provenance(cache: Cache, keys: list[tuple[str, int | None]]) -> dict[str, str]:
-    out: dict[str, str] = {}
-    for table, season in keys:
-        entry: Entry | None = cache.entry(table, season)
-        if entry is not None:
-            label = table if season is None else f"{table}/{season}"
-            out[label] = f"{entry.sha256} {entry.fetched_at}"
-    return out
+class _Reads:
+    """The only handle the build helpers get on the cache. Every file read through it is
+    recorded, and :func:`build_asof` builds ``provenance`` from that record, so a helper
+    that reads a table or season it should not shows up in :func:`assert_no_future`."""
+
+    def __init__(self, cache: Cache) -> None:
+        self._cache = cache
+        self.keys: dict[tuple[str, int | None], None] = {}
+
+    def rows(self, table: str, season: int | None = None) -> Iterator[dict[str, str]]:
+        self.keys[(table, season)] = None
+        return self._cache.rows(table, season)
+
+    def path(self, table: str, season: int | None = None) -> Path:
+        self.keys[(table, season)] = None
+        return self._cache.path(table, season)
+
+    def entry(self, table: str, season: int | None = None) -> Entry | None:
+        """Existence check only (not recorded: no data leaves the file)."""
+        return self._cache.entry(table, season)
+
+    def touch(self, table: str, season: int | None) -> None:
+        """Record a read made on this build's behalf (the season store's parse)."""
+        self.keys[(table, season)] = None
+
+    def provenance(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for table, season in self.keys:
+            entry = self._cache.entry(table, season)
+            if entry is not None:
+                label = table if season is None else f"{table}/{season}"
+                out[label] = f"{entry.sha256} {entry.fetched_at}"
+        return out
 
 
 class SeasonStore:
@@ -243,8 +272,9 @@ class SeasonStore:
         return self._weeks[season]
 
 
-def _history(store: SeasonStore, season: int, first: int) -> Iterator[PlayerWeek]:
+def _history(store: SeasonStore, reads: _Reads, season: int, first: int) -> Iterator[PlayerWeek]:
     for past in range(first, season):
+        reads.touch("player_stats", past)
         yield from store.weeks(past)
 
 
@@ -268,7 +298,7 @@ def _parse_season(cache: Cache, past: int) -> Iterator[PlayerWeek]:
         )
 
 
-def _schedule(cache: Cache, season: int, first: int) -> tuple[list[Game], list[ScheduledGame]]:
+def _schedule(cache: _Reads, season: int, first: int) -> tuple[list[Game], list[ScheduledGame]]:
     played: list[Game] = []
     upcoming: list[ScheduledGame] = []
     for row in cache.rows("schedules"):
@@ -308,7 +338,7 @@ def _schedule(cache: Cache, season: int, first: int) -> tuple[list[Game], list[S
     return played, upcoming
 
 
-def _draft(cache: Cache, season: int) -> list[DraftPick]:
+def _draft(cache: _Reads, season: int) -> list[DraftPick]:
     picks: list[DraftPick] = []
     for row in cache.rows("draft_picks"):
         row_season, rnd, pick = (_int(row.get(k, "")) for k in ("season", "round", "pick"))
@@ -328,7 +358,7 @@ def _draft(cache: Cache, season: int) -> list[DraftPick]:
     return picks
 
 
-def _ids(cache: Cache, season: int, first: int) -> dict[str, PlayerId]:
+def _ids(cache: _Reads, season: int, first: int) -> dict[str, PlayerId]:
     """Id and name rows from rosters up to season ``S`` (ids and birth dates are not
     outcomes; the roster *team* is never read here)."""
     out: dict[str, PlayerId] = {}
@@ -365,7 +395,7 @@ def _prior_teams(history: tuple[PlayerWeek, ...], season: int) -> dict[str, Team
     }
 
 
-def _week1_teams(cache: Cache, season: int) -> dict[str, TeamAssignment]:
+def _week1_teams(cache: _Reads, season: int) -> dict[str, TeamAssignment]:
     out: dict[str, TeamAssignment] = {}
     for row in cache.rows("weekly_rosters", season):
         if _int(row.get("week", "")) != 1 or row.get("status") == "CUT":
@@ -392,20 +422,17 @@ def build_asof(
     """
     if season <= first_season:
         raise ValueError("season must be after first_season: no history to learn from")
-    history = tuple(_history(store or SeasonStore(cache), season, first_season))
-    games, upcoming = _schedule(cache, season, first_season)
-    draft = _draft(cache, season)
+    reads = _Reads(cache)
+    history = tuple(_history(store or SeasonStore(cache), reads, season, first_season))
+    games, upcoming = _schedule(reads, season, first_season)
+    draft = _draft(reads, season)
     teams = _prior_teams(history, season)
     if team_mode is TeamMode.WEEK1_ROSTER:
-        teams.update(_week1_teams(cache, season))
+        teams.update(_week1_teams(reads, season))
     for pick in draft:
         if pick.season == season and pick.player_id and team_mode is TeamMode.PRIOR_TEAM:
             teams[pick.player_id] = TeamAssignment(pick.team, "draft")
-    keys: list[tuple[str, int | None]] = [("player_stats", y) for y in range(first_season, season)]
-    keys += [("schedules", None), ("draft_picks", None)]
-    keys += [("rosters", y) for y in range(first_season, season + 1)]
-    if team_mode is TeamMode.WEEK1_ROSTER:
-        keys.append(("weekly_rosters", season))
+    ids = _ids(reads, season, first_season)
     data = AsOfData(
         season=season,
         cutoff=cutoff_date(season),
@@ -414,9 +441,9 @@ def build_asof(
         games=tuple(games),
         schedule=tuple(upcoming),
         draft=tuple(draft),
-        ids=_ids(cache, season, first_season),
+        ids=ids,
         teams=teams,
-        provenance=_provenance(cache, keys),
+        provenance=reads.provenance(),
     )
     assert_no_future(data)
     return data
@@ -494,7 +521,7 @@ def team_assignment_report(
     """
     if prior is None:
         prior = build_asof(cache, season, team_mode=TeamMode.PRIOR_TEAM, first_season=first_season)
-    week1 = _week1_teams(cache, season)
+    week1 = _week1_teams(_Reads(cache), season)
     rookies = {p.player_id for p in prior.draft if p.season == season}
     base = {pid: a for pid, a in prior.teams.items() if a.source == "prior_season"}
     same = moved = missing = 0
