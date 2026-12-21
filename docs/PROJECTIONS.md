@@ -103,3 +103,87 @@ per-season table (2025: 1,996 played in 2024; 1,219 same team; 432 moved; 345 mi
 - Ids and birth dates come from `rosters/S`, a current copy of that season's roster, so a
   player first signed after the cutoff has an id there (no team, no outcome). "Has an id"
   never means "was on a roster at the cutoff".
+
+## The evaluation harness (`ontheclock projection backtest`)
+
+`run_backtest` scores projectors on rolling test seasons. For each test season `Y` it builds
+the as-of dataset for `Y`, picks the population from that dataset alone, gives every
+projector the same dataset and candidates, and only then reads the real season. The
+population is, per position, the top K veterans by `0.6 x last season's points + 0.4 x the
+season before` (QB 24, RB 60, WR 72, TE 24) plus every rookie drafted in rounds 1-3.
+
+- **Baselines** every model must beat: `last_year` (last season's points per game times
+  the usual share of games), `shrunk` (`last_year` times a fitted regression-to-the-mean
+  factor, below), `three_year` (3-2-1 weighted rate) and `age_curve` (the
+  three-year rate times an age factor fitted on earlier seasons). Rookies use the mean
+  first-year points of earlier classes by position and round.
+- **Metrics** per position: MSE, MAE, Spearman rank correlation, and the share of the
+  predicted top tier (QB/TE 12, RB/WR 24) that finished in it.
+- **Comparison**: paired by player-season (squared error of the model minus that of the
+  baseline, negative = better), a bootstrap that resamples whole (season, team) clusters,
+  and the number of test seasons won.
+- **Pass rule** (written before any model): the pooled interval is entirely below 0 and
+  the model is better in at least 8 of 11 test seasons (scaled for fewer seasons).
+- **Placebo** (`--placebo`): each projector sees history shuffled between players of the
+  same position. It must score far worse than on real history, or something leaks.
+- A projector gets only the as-of dataset; a projector that skips a candidate is refused.
+
+Results on real nflverse data, test seasons 2015-2025 (history from 2012), PPR, prior-team
+rule (raw files in the project files under `projection-research/stat-model/`):
+
+| Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
+|---|---|---|---|---|
+| last_year | 7,875 | 0.56 | 0.62 | 16,296 |
+| shrunk | 6,323 | 0.57 | 0.62 | 16,187 |
+| three_year | 8,152 | 0.52 | 0.60 | 15,493 |
+| age_curve | 7,705 | 0.55 | 0.61 | 15,581 |
+
+`shrunk` is `last_year` times a per-position factor fitted from earlier seasons only:
+for each of the three seasons before `S`, the population is picked from history cut before
+that season and the factor is real over projected points of those veterans, pooled. The
+population is picked on last year's points, so plain `last_year` over-shoots veterans by
+about 30%; a flat 0.8 on veterans already cuts MSE by 20% and wins in every season, so a
+model could "beat" `last_year` or `age_curve` just by regressing to the mean. `shrunk`
+collects that: its veteran bias is within +/-5 points. It beats `last_year` by -1,552
+[-1,862, -1,234] (11 of 11 seasons) and `age_curve` beats `three_year` (-447 [-605, -291],
+11 of 11) but loses to `shrunk` (+1,382 [+1,046, +1,725], 0 of 11).
+
+**The bar for a real model is the strongest baseline**: the baseline with the lowest pooled
+MSE on the first half of the test seasons (printed by the run, `strongest_baseline` in the
+JSON; `shrunk` today), chosen before the rest are looked at. The pick is made on test seasons (the first half), which can only favour the baseline.
+A model's verdict is `passes_against_strongest`: the pass rule above on the pooled row
+against the strongest of the other models, so nobody picks the baseline after seeing the
+result. A season's error is about 80 points, mostly games
+missed. `three_year` is worse than `last_year` (+277 [+42, +520], 4 of 11): more years of
+rate do not help while games missed dominate.
+
+Guards added after review (PR 439):
+
+- **Rookie level.** Rookie means use only draft classes inside the history. Counting
+  earlier classes as zero points once made every rookie projection about a fifth of the
+  real level and the baselines look 14% worse than they are. The run now prints mean error
+  by position and rookie/veteran and fails when a baseline's rookie level is off by more
+  than 25% of the mean actual points (n >= 30). Veterans are printed but not gated: the
+  population is picked by last year's points, so projecting from last year over-projects
+  them by construction (about +30%).
+- **Reads are recorded.** The build helpers get the cache only through a recording
+  wrapper, `provenance` lists the files actually read, and `assert_no_future` rejects any
+  not on the allowlist, so a helper that reads the projected season raises `LeakError`.
+- **The real season is read after every projector has run**, and each projector gets its
+  own copy of the mutable mappings. A projector's output is checked (all scorings present,
+  finite points, games at least 0) with the model and player named in the error.
+- **PASS is printed on the pooled row only**: the rule is written for the pooled
+  difference, and 5 rows x 3 pairs would pass one by chance.
+- **Placebo.** History is rotated within each position among players who played in the
+  last three seasons (plus the candidates), a derangement, so nobody keeps their own past.
+  It breaks the link between a player and their stat history only; teams, ages and the
+  draft are left alone, so a model that gains from those channels still shows it under the
+  placebo. Real history scores 6.3-8.2k MSE, shuffled 15.5-16.3k with rank correlation
+  about 0.1: the harness is not leaking.
+- **Command input**: `--resamples` is 1 to 100,000 (the draw is chunked), the output
+  folder is checked before the run, `projection teams` fails cleanly on a bad
+  `--first-season`, and the JSON has `null` instead of `NaN`.
+
+Known limits: `cutoff_date` is documentation only (stats are cut at the season boundary,
+the draft is in April); `team_games` counts 16 vs 17 only and ignores the 2022 cancelled
+game and strike years.

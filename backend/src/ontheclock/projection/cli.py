@@ -5,6 +5,10 @@
         who played the year before (the size of the week-1 roster's late-cut leak), after
         building and auditing each as-of dataset
 
+    ontheclock projection backtest --data data/nflverse --seasons 2015-2025 --out results.json
+        score the naive baselines over rolling test seasons (as-of data only), with
+        paired, team-clustered intervals; --placebo shows each model shuffled history
+
 Reads the cache that ``ontheclock nflverse fetch`` fills (player_stats, schedules,
 draft_picks, rosters and weekly_rosters). Free data, no cost. See docs/PROJECTIONS.md.
 """
@@ -12,17 +16,54 @@ draft_picks, rosters and weekly_rosters). Free data, no cost. See docs/PROJECTIO
 from __future__ import annotations
 
 import argparse
+import json
+import math
+import os
 import sys
 from pathlib import Path
 
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
-from ontheclock.projection.asof import TeamMode, build_asof, team_assignment_report
+from ontheclock.projection.actuals import SCORINGS
+from ontheclock.projection.asof import SeasonStore, TeamMode, build_asof, team_assignment_report
+from ontheclock.projection.baselines import POSITIONS, baselines
+from ontheclock.projection.harness import (
+    bias_report,
+    biased,
+    compare,
+    passes,
+    run_backtest,
+    strongest,
+    summarize,
+)
+from ontheclock.projection.stats import MAX_RESAMPLES
+
+
+def _resamples(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 1 <= value <= MAX_RESAMPLES:
+        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_RESAMPLES}")
+    return value
+
+
+def _clean(value: object) -> object:
+    """JSON has no NaN or infinity: write null."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {k: _clean(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean(v) for v in value]
+    return value
 
 
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     proj = platforms.add_parser("projection", help="in-house projection system tools")
     commands = proj.add_subparsers(dest="command", required=True)
+    _add_backtest(commands)
     teams = commands.add_parser("teams", help="compare the two team-assignment rules")
     teams.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     teams.add_argument("--seasons", type=parse_seasons, required=True)
@@ -31,7 +72,119 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
 
 
+def _add_backtest(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    bt = commands.add_parser("backtest", help="score the baselines over test seasons")
+    bt.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
+    bt.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
+    bt.add_argument("--first-season", type=int, default=2012, help="oldest history season")
+    bt.add_argument("--scoring", choices=SCORINGS, default="ppr")
+    bt.add_argument("--team-mode", choices=[m.value for m in TeamMode], default="prior_team")
+    bt.add_argument("--placebo", action="store_true", help="show models shuffled history")
+    bt.add_argument("--resamples", type=_resamples, default=2000)
+    bt.add_argument("--out", type=Path, help="write the summary as JSON")
+
+
+def _backtest(args: argparse.Namespace) -> int:
+    if args.out is not None:
+        folder = args.out.resolve().parent
+        if not folder.is_dir() or not os.access(folder, os.W_OK):
+            print(f"failed: cannot write to {folder}", file=sys.stderr)
+            return 1  # before the run, not after minutes of work
+    cache = Cache(args.data)
+    models = baselines()
+    try:
+        result = run_backtest(
+            cache,
+            args.seasons,
+            models,
+            first_season=args.first_season,
+            scoring=args.scoring,
+            team_mode=TeamMode(args.team_mode),
+            placebo=args.placebo,
+            store=SeasonStore(cache),
+        )
+    except (NflverseError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    summaries: dict[str, dict[str, float]] = {}
+    comparisons: list[dict[str, object]] = []
+    print(
+        f"{args.scoring} points, test seasons {result.seasons[0]}-{result.seasons[-1]}"
+        f"{', PLACEBO' if args.placebo else ''}"
+    )
+    print("model        pos    n     mse    mae  spearman  top_hit")
+    for name in models:
+        for pos in (None, *POSITIONS):
+            s = summarize(result, name, pos)
+            print(
+                f"{name:12} {pos or 'all':4} {s.n:5} {s.mse:7.1f} {s.mae:6.2f} "
+                f"{s.spearman:8.3f} {s.top_hit:8.3f}"
+            )
+            summaries[f"{name}/{pos or 'all'}"] = {k: float(v) for k, v in vars(s).items()}
+    flagged = 0
+    print("\nbias (mean predicted minus actual) by position and rookie/veteran")
+    for name in models:
+        levels = bias_report(result, name)
+        bad = {(b.position, b.rookie) for b in biased(levels)}
+        for b in levels:
+            mark = "  <-- BIASED" if (b.position, b.rookie) in bad and not args.placebo else ""
+            print(
+                f"{name:12} {b.position:3} {'rookie' if b.rookie else 'vet':6} n={b.n:4} "
+                f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
+            )
+        flagged += 0 if args.placebo else len(bad)
+    best = strongest(result, list(models))
+    print(f"\nstrongest baseline (lowest MSE on the first half of the test seasons): {best}")
+    pairs = [
+        ("three_year", "last_year"),
+        ("age_curve", "three_year"),
+        ("age_curve", "last_year"),
+        ("shrunk", "last_year"),
+        ("age_curve", "shrunk"),
+        ("three_year", "shrunk"),
+    ]
+    print("\npaired squared-error difference (negative = first is better)")
+    for model, base in pairs:
+        for pos in (None, *POSITIONS):
+            c = compare(result, model, base, position=pos, resamples=args.resamples)
+            print(
+                f"{model} vs {base} {pos or 'all':4} {c.diff.mean:8.1f} "
+                f"[{c.diff.low:8.1f}, {c.diff.high:8.1f}] better in {c.seasons_better}/{c.seasons} "
+                f"{'PASS' if pos is None and passes(c) else ''}"
+            )
+            comparisons.append(
+                {
+                    "model": model,
+                    "baseline": base,
+                    "position": pos or "all",
+                    "mean": c.diff.mean,
+                    "low": c.diff.low,
+                    "high": c.diff.high,
+                    "better": c.seasons_better,
+                    "seasons": c.seasons,
+                    "passes": pos is None and passes(c),
+                }
+            )
+    if args.out:
+        report = {
+            "scoring": args.scoring,
+            "seasons": list(result.seasons),
+            "team_mode": args.team_mode,
+            "placebo": args.placebo,
+            "strongest_baseline": best,
+            "models": summaries,
+            "comparisons": comparisons,
+        }
+        args.out.write_text(json.dumps(_clean(report), indent=1, allow_nan=False) + "\n")
+    if flagged:
+        print(f"failed: {flagged} biased group(s); the yardstick is off", file=sys.stderr)
+        return 1
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
+    if args.command == "backtest":
+        return _backtest(args)
     cache = Cache(args.data)
     print("season  played_last_year  week1  same  moved  new  missing_from_week1")
     try:
@@ -46,7 +199,7 @@ def run(args: argparse.Namespace) -> int:
                 f"{r.season}  {r.prior_team_players:16}  {r.week1_players:5}  {r.same_team:4}  "
                 f"{r.moved:5}  {r.new_to_the_league:3}  {r.missing_from_week1:18}"
             )
-    except NflverseError as error:
+    except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
     return 0

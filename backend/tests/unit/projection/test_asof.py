@@ -355,3 +355,55 @@ def test_games_before_the_first_season_are_dropped(tmp_path: Path) -> None:
     with cache_of(tmp_path, stats={2023: []}, games=games) as cache:
         data = build_asof(cache, 2024, first_season=2023)
     assert [g.season for g in data.games] == [2023]
+
+
+def test_a_helper_that_reads_the_projected_season_raises_a_leak_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Provenance comes from what was actually read, not from a hard-coded list."""
+    from ontheclock.projection import asof as asof_module
+
+    stats = {y: [stat_row("p1", y, 1)] for y in (2022, 2023, 2024)}
+    real_ids = asof_module._ids
+
+    def sneaky(reads: object, season: int, first: int) -> object:
+        list(reads.rows("player_stats", season))  # type: ignore[attr-defined]
+        return real_ids(reads, season, first)  # type: ignore[arg-type]
+
+    with cache_of(tmp_path, stats=stats, games=[]) as cache:
+        build_asof(cache, 2024, first_season=2022)  # clean first
+        monkeypatch.setattr(asof_module, "_ids", sneaky)
+        with pytest.raises(LeakError, match=r"player_stats/2024"):
+            build_asof(cache, 2024, first_season=2022)
+
+
+def test_provenance_lists_only_files_that_were_read(tmp_path: Path) -> None:
+    stats = {y: [stat_row("p1", y, 1)] for y in (2022, 2023, 2024)}
+    with cache_of(tmp_path, stats=stats, games=[]) as cache:
+        data = build_asof(cache, 2024, first_season=2022)
+    assert set(data.provenance) == {
+        "player_stats/2022",
+        "player_stats/2023",
+        "schedules",
+        "draft_picks",
+    }
+
+
+@pytest.mark.parametrize("scores", [("", "20"), ("17", "")])
+def test_a_game_with_only_one_score_is_not_a_played_game(
+    tmp_path: Path, scores: tuple[str, str]
+) -> None:
+    games = [game_row(2023, 1, "AAA", "BBB", scores), game_row(2023, 2, "CCC", "DDD")]
+    with cache_of(tmp_path, stats={2023: []}, games=games) as cache:
+        data = build_asof(cache, 2024, first_season=2023)
+    assert [g.week for g in data.games] == [2]
+
+
+def test_the_last_team_is_the_latest_week_of_the_latest_season(tmp_path: Path) -> None:
+    stats = {
+        2022: [stat_row("p", 2022, 18, "OLD")],
+        2023: [stat_row("p", 2023, 9, "LATE"), stat_row("p", 2023, 3, "EARLY")],
+    }
+    with cache_of(tmp_path, stats=stats) as cache:
+        data = build_asof(cache, 2024, first_season=2022)
+    assert data.teams["p"] == TeamAssignment("LATE", "prior_season")
