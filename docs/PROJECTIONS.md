@@ -300,7 +300,7 @@ on none of the 23 stats, as it must. The blend baseline is not meaningful under 
 placebo (its weights are fitted on real history and applied to shuffled rates), so only
 the comparison with the position mean is read.
 
-Not in this layer: rookies and players who changed teams (#419), games played (see the next section) and
+Not in this layer: rookies and players who changed teams (see "The rookie layer"), games played (see the next section) and
 the conversion to fantasy points (#420).
 
 ## The games-played layer (`ontheclock projection games`)
@@ -354,3 +354,45 @@ It changes no point projection. The acceptance rule of #418 is met (pooled inter
 item (#420). A preseason injury-status feature (#408) would be one more column of the same
 fit; free data has no preseason status (see "nflverse data"), so it waits for the dated
 Sleeper snapshots and is scored on 2025 and 2026 only.
+
+## The rookie layer (`ontheclock projection rookies`)
+
+A rookie has no history, so the priors are what is known in April: the draft round and
+pick, plus three team features: how much of the team's last-season volume one incumbent at
+his position held (`incumbent_share`), the team's per-game volume of the position's
+opportunity (`group_volume`) and how many players of his position the team took earlier in
+the same draft (`ahead`). Per position and stat, a ridge on standardised features
+(`RIDGE` 3.0, set by hand, not searched) predicts first-year stats **per game played**, for
+rookies who played at least 4 games; it is fitted on earlier classes of rounds 1-7 and
+scored on rounds 1-3 (the harness population), paired and clustered by team within season,
+as squared error per game. Compared:
+
+- `model`: the pick curve, a ridge on log pick and its square (a rank-implied rookie);
+- `position_mean` and `round_mean`: means over earlier rookies by position, and by position
+  and round (rounds 1-3, the rest pooled);
+- `team_features`: the ablation, the pick curve plus the three team features.
+
+Test classes 2015-2025 (first history season 2012; classes 2013 on train). Counting
+stats where the model wins (interval below 0 and better in at least 8 of 11 classes):
+
+| comparison | wins |
+|---|---|
+| `model` vs `position_mean` | 12 of 23 stats: RB carries, rushing yards, rushing TDs, targets, receptions, receiving yards, receiving TDs; WR targets, receptions, receiving yards; TE targets, receptions |
+| `model` vs `round_mean` | 2 of 23: WR targets and receptions (most others lean the model's way; none loses significantly) |
+| `team_features` vs `model` | 0 of 23, and the TE target and reception errors are worse (3/11 and 2/11 classes better) |
+
+So the draft slot carries the signal, the pick is a small step over the round, and the
+team features add nothing measurable: they stay only as the ablation row. QBs have too few
+rookies (44 scored) to show anything. Placebo (draft slots and team features rotated
+between rookies of a position): `model` beats `position_mean` on none of 23 stats, as it
+must. The reverse check (fit on later classes, test earlier ones; not causal, it is the
+both-direction check #419 asks for) agrees: `model` beats `position_mean` on 8 of 23 stats,
+all RB and WR; QB and TE are too thin to say. Raw output is in
+`/mnt/project-files/projection-research/stat-model/rookies/`.
+
+Not measurable yet: the **vacated share** of the issue (opportunity of players who left the
+team). Free data has no free-agency or trade dates before the cutoff, so departures are
+unknown as of the preseason; the incumbent share is the closest as-of proxy and it adds
+nothing. Dated Sleeper snapshots (#427) would make it measurable on 2025 and 2026 only.
+The 2015-2025 scores were seen while the layer was built, so the held-out check is 2026
+once its games are in. Veterans who changed team are measured separately.
