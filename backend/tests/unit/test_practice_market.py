@@ -64,3 +64,16 @@ def test_the_rooms_list_keeps_its_order() -> None:
     before = [listed.player_ids[j] for j in listed.list_order]
     after = [shifted.player_ids[j] for j in shifted.list_order]
     assert after == before
+
+
+def test_an_empty_board_is_given_back() -> None:
+    empty = Universe.from_adp(make_table(0, key="2027/ppr"))
+    assert empty.size == 0
+    assert shifted_universe(empty, 1.0, np.random.default_rng(1)) is empty
+
+
+def test_a_one_player_board_is_shifted_and_kept_whole() -> None:
+    one = Universe.from_adp(make_table(1, key="2027/ppr"))
+    shifted = shifted_universe(one, 1.0, np.random.default_rng(1))
+    assert shifted.player_ids == one.player_ids
+    assert shifted.adp[0] >= one.adp[0]  # never before the first pick there was

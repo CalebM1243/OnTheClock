@@ -1,0 +1,3816 @@
+{
+ "season": 2026,
+ "teams": [
+  {
+   "id": 1,
+   "name": "Team 1",
+   "ownerKey": "faa0694957d84f2302c537521d9cd86b"
+  },
+  {
+   "id": 2,
+   "name": "Team 2",
+   "ownerKey": "9db1165f517fe5959952d76270dfdadf"
+  },
+  {
+   "id": 3,
+   "name": "Team 3",
+   "ownerKey": "7cc20d3b8484134ee6cc40ef0e6333ec"
+  },
+  {
+   "id": 4,
+   "name": "Team 4",
+   "ownerKey": "d28f924587e64cf3f146fde388a7303e"
+  },
+  {
+   "id": 5,
+   "name": "Team 5",
+   "ownerKey": "e3aa2ae885dcd86ea717948d0e4ab77d"
+  },
+  {
+   "id": 6,
+   "name": "Team 6",
+   "ownerKey": "fcd4a6a64200e524471191c9da0ba1e4"
+  },
+  {
+   "id": 7,
+   "name": "Team 7",
+   "ownerKey": "55d569ad87e99103e2e94d4a8ea0e875"
+  },
+  {
+   "id": 8,
+   "name": "Team 8",
+   "ownerKey": "75c8c618785a1e6d4370f7be70ae0cae"
+  },
+  {
+   "id": 9,
+   "name": "Team 9",
+   "ownerKey": "c6c5e4adc8006d9e87177d5c94a71258"
+  },
+  {
+   "id": 10,
+   "name": "Team 10",
+   "ownerKey": "e1278fdc224fd1e81ad365597d5d7658"
+  },
+  {
+   "id": 11,
+   "name": "Team 11",
+   "ownerKey": "dbb16b256c6dd4de020f75bbf90f3695"
+  },
+  {
+   "id": 12,
+   "name": "Team 12",
+   "ownerKey": "0570ba36fee798234a74ef84e3ed291c"
+  }
+ ],
+ "seasons": [
+  {
+   "season": "2026",
+   "league": {
+    "id": 11111111,
+    "seasonId": 2026,
+    "settings": {
+     "name": "Test League",
+     "size": 12,
+     "draftSettings": {
+      "type": "SNAKE",
+      "pickOrder": [
+       5,
+       9,
+       1,
+       6,
+       4,
+       11,
+       2,
+       8,
+       3,
+       12,
+       7,
+       10
+      ],
+      "timePerSelection": 90,
+      "auctionBudget": 200,
+      "keeperCount": 0,
+      "date": 1787504400000,
+      "leagueSubType": "NONE"
+     },
+     "rosterSettings": {
+      "lineupSlotCounts": {
+       "0": 1,
+       "1": 0,
+       "2": 2,
+       "3": 0,
+       "4": 2,
+       "5": 0,
+       "6": 1,
+       "7": 0,
+       "8": 0,
+       "9": 0,
+       "10": 0,
+       "11": 0,
+       "12": 0,
+       "13": 0,
+       "14": 0,
+       "15": 0,
+       "16": 1,
+       "17": 1,
+       "18": 0,
+       "19": 0,
+       "20": 7,
+       "21": 1,
+       "22": 0,
+       "23": 1,
+       "24": 0
+      },
+      "positionLimits": {
+       "0": 0,
+       "1": 4,
+       "2": 8,
+       "3": 8,
+       "4": 3,
+       "5": 3,
+       "6": -1,
+       "7": -1,
+       "8": -1,
+       "9": -1,
+       "10": -1,
+       "11": -1,
+       "12": -1,
+       "13": -1,
+       "14": -1,
+       "15": -1,
+       "16": 3,
+       "17": -1
+      }
+     },
+     "scheduleSettings": {
+      "matchupPeriodCount": 14,
+      "matchupPeriodLength": 1,
+      "playoffTeamCount": 6,
+      "playoffMatchupPeriodLength": 1,
+      "variablePlayoffMatchupPeriodLength": false,
+      "playoffMatchupPeriodLengthByRound": {},
+      "playoffReseed": false
+     },
+     "scoringSettings": {
+      "scoringItems": [
+       {
+        "statId": 20,
+        "points": -2,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 72,
+        "points": -2,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 85,
+        "points": -1,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 89,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 5
+        }
+       },
+       {
+        "statId": 90,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 4
+        }
+       },
+       {
+        "statId": 91,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 3
+        }
+       },
+       {
+        "statId": 92,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 1
+        }
+       },
+       {
+        "statId": 95,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 96,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 97,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 98,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 99,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 1
+        }
+       },
+       {
+        "statId": 123,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -1
+        }
+       },
+       {
+        "statId": 124,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -3
+        }
+       },
+       {
+        "statId": 125,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -5
+        }
+       },
+       {
+        "statId": 128,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 5
+        }
+       },
+       {
+        "statId": 129,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 3
+        }
+       },
+       {
+        "statId": 130,
+        "points": 0,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 132,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -1
+        }
+       },
+       {
+        "statId": 133,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -3
+        }
+       },
+       {
+        "statId": 134,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -5
+        }
+       },
+       {
+        "statId": 135,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -6
+        }
+       },
+       {
+        "statId": 136,
+        "points": 0,
+        "pointsOverrides": {
+         "16": -7
+        }
+       },
+       {
+        "statId": 3,
+        "points": 0.04,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 24,
+        "points": 0.1,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 42,
+        "points": 0.1,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 53,
+        "points": 1,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 86,
+        "points": 1,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 209,
+        "points": 1,
+        "pointsOverrides": {
+         "16": 1
+        }
+       },
+       {
+        "statId": 19,
+        "points": 2,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 26,
+        "points": 2,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 44,
+        "points": 2,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 206,
+        "points": 2,
+        "pointsOverrides": {
+         "16": 2
+        }
+       },
+       {
+        "statId": 80,
+        "points": 3,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 4,
+        "points": 4,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 77,
+        "points": 4,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 198,
+        "points": 5,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 25,
+        "points": 6,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 43,
+        "points": 6,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 63,
+        "points": 6,
+        "pointsOverrides": {}
+       },
+       {
+        "statId": 93,
+        "points": 6,
+        "pointsOverrides": {
+         "16": 6
+        }
+       },
+       {
+        "statId": 101,
+        "points": 6,
+        "pointsOverrides": {
+         "16": 6
+        }
+       },
+       {
+        "statId": 102,
+        "points": 6,
+        "pointsOverrides": {
+         "16": 6
+        }
+       },
+       {
+        "statId": 103,
+        "points": 6,
+        "pointsOverrides": {
+         "16": 6
+        }
+       },
+       {
+        "statId": 104,
+        "points": 6,
+        "pointsOverrides": {
+         "16": 6
+        }
+       },
+       {
+        "statId": 201,
+        "points": 6,
+        "pointsOverrides": {}
+       }
+      ]
+     }
+    },
+    "teams": [
+     {
+      "id": 1,
+      "abbrev": "T1",
+      "name": "Team 1",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "faa0694957d84f2302c537521d9cd86b"
+     },
+     {
+      "id": 2,
+      "abbrev": "T2",
+      "name": "Team 2",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "9db1165f517fe5959952d76270dfdadf"
+     },
+     {
+      "id": 3,
+      "abbrev": "T3",
+      "name": "Team 3",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "7cc20d3b8484134ee6cc40ef0e6333ec"
+     },
+     {
+      "id": 4,
+      "abbrev": "T4",
+      "name": "Team 4",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "d28f924587e64cf3f146fde388a7303e"
+     },
+     {
+      "id": 5,
+      "abbrev": "T5",
+      "name": "Team 5",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "e3aa2ae885dcd86ea717948d0e4ab77d"
+     },
+     {
+      "id": 6,
+      "abbrev": "T6",
+      "name": "Team 6",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "fcd4a6a64200e524471191c9da0ba1e4"
+     },
+     {
+      "id": 7,
+      "abbrev": "T7",
+      "name": "Team 7",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "55d569ad87e99103e2e94d4a8ea0e875"
+     },
+     {
+      "id": 8,
+      "abbrev": "T8",
+      "name": "Team 8",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "75c8c618785a1e6d4370f7be70ae0cae"
+     },
+     {
+      "id": 9,
+      "abbrev": "T9",
+      "name": "Team 9",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "c6c5e4adc8006d9e87177d5c94a71258"
+     },
+     {
+      "id": 10,
+      "abbrev": "T10",
+      "name": "Team 10",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "e1278fdc224fd1e81ad365597d5d7658"
+     },
+     {
+      "id": 11,
+      "abbrev": "T11",
+      "name": "Team 11",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "dbb16b256c6dd4de020f75bbf90f3695"
+     },
+     {
+      "id": 12,
+      "abbrev": "T12",
+      "name": "Team 12",
+      "divisionId": 0,
+      "hasOwner": true,
+      "ownerKey": "0570ba36fee798234a74ef84e3ed291c"
+     }
+    ],
+    "draftDetail": {
+     "drafted": true,
+     "inProgress": false,
+     "picks": [
+      {
+       "overallPickNumber": 1,
+       "roundId": 1,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 4430807,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 2,
+       "roundId": 1,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4429795,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 3,
+       "roundId": 1,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 3117251,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 4,
+       "roundId": 1,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4362628,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 5,
+       "roundId": 1,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4426515,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 6,
+       "roundId": 1,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4430878,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 7,
+       "roundId": 1,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4242335,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 8,
+       "roundId": 1,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 4374302,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 9,
+       "roundId": 1,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4429160,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 10,
+       "roundId": 1,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4262921,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 11,
+       "roundId": 1,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4241389,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 12,
+       "roundId": 1,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4379399,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 13,
+       "roundId": 2,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 4426502,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 14,
+       "roundId": 2,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 4890973,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 15,
+       "roundId": 2,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 3929630,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 16,
+       "roundId": 2,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 4870808,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 17,
+       "roundId": 2,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 3043078,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 18,
+       "roundId": 2,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4567048,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 19,
+       "roundId": 2,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 4361307,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 20,
+       "roundId": 2,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 4362238,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 21,
+       "roundId": 2,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4685382,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 22,
+       "roundId": 2,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 4432665,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 23,
+       "roundId": 2,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 4428331,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 24,
+       "roundId": 2,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4361370,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 25,
+       "roundId": 3,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 4431459,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 26,
+       "roundId": 3,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4427366,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 27,
+       "roundId": 3,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 4569618,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 28,
+       "roundId": 3,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4258173,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 29,
+       "roundId": 3,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4047646,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 30,
+       "roundId": 3,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4361579,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 31,
+       "roundId": 3,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4595348,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 32,
+       "roundId": 3,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 4426354,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 33,
+       "roundId": 3,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4685472,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 34,
+       "roundId": 3,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 3918298,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 35,
+       "roundId": 3,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4430737,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 36,
+       "roundId": 3,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4047365,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 37,
+       "roundId": 4,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 4723086,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 38,
+       "roundId": 4,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 4567750,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 39,
+       "roundId": 4,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 4239996,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 40,
+       "roundId": 4,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 4429615,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 41,
+       "roundId": 4,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 4372016,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 42,
+       "roundId": 4,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4241478,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 43,
+       "roundId": 4,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 4685702,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 44,
+       "roundId": 4,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 4696981,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 45,
+       "roundId": 4,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4596448,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 46,
+       "roundId": 4,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 16800,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 47,
+       "roundId": 4,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 4431299,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 48,
+       "roundId": 4,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4871023,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 49,
+       "roundId": 5,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 3916387,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 50,
+       "roundId": 5,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 3915416,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 51,
+       "roundId": 5,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 4040715,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 52,
+       "roundId": 5,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4612826,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 53,
+       "roundId": 5,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4431452,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 54,
+       "roundId": 5,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4426348,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 55,
+       "roundId": 5,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 3121422,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 56,
+       "roundId": 5,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 4685512,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 57,
+       "roundId": 5,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4882093,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 58,
+       "roundId": 5,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4239993,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 59,
+       "roundId": 5,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4432710,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 60,
+       "roundId": 5,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4259545,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 61,
+       "roundId": 6,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 3915511,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 62,
+       "roundId": 6,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 5083076,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 63,
+       "roundId": 6,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 4569173,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 64,
+       "roundId": 6,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 4430027,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 65,
+       "roundId": 6,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 2577417,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 66,
+       "roundId": 6,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4360248,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 67,
+       "roundId": 6,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 4426388,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 68,
+       "roundId": 6,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 4572680,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 69,
+       "roundId": 6,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4426338,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 70,
+       "roundId": 6,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 4035538,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 71,
+       "roundId": 6,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 4431611,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 72,
+       "roundId": 6,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4038815,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 73,
+       "roundId": 7,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 4432708,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 74,
+       "roundId": 7,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 16737,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 75,
+       "roundId": 7,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 4429205,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 76,
+       "roundId": 7,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4685278,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 77,
+       "roundId": 7,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4432620,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 78,
+       "roundId": 7,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 3128429,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 79,
+       "roundId": 7,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4248528,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 80,
+       "roundId": 7,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 3040151,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 81,
+       "roundId": 7,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4047650,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 82,
+       "roundId": 7,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4035687,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 83,
+       "roundId": 7,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4432773,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 84,
+       "roundId": 7,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4360078,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 85,
+       "roundId": 8,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 4360761,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 86,
+       "roundId": 8,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 4361741,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 87,
+       "roundId": 8,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 3121023,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 88,
+       "roundId": 8,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 12483,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 89,
+       "roundId": 8,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 3126486,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 90,
+       "roundId": 8,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4689114,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 91,
+       "roundId": 8,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 4701936,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 92,
+       "roundId": 8,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 3916148,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 93,
+       "roundId": 8,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4242355,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 94,
+       "roundId": 8,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 5083315,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 95,
+       "roundId": 8,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 15847,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 96,
+       "roundId": 8,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 3916433,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 97,
+       "roundId": 9,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 3953687,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 98,
+       "roundId": 9,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4360310,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 99,
+       "roundId": 9,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 4683062,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 100,
+       "roundId": 9,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4678008,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 101,
+       "roundId": 9,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4569587,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 102,
+       "roundId": 9,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4371733,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 103,
+       "roundId": 9,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4569987,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 104,
+       "roundId": 9,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 4608686,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 105,
+       "roundId": 9,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4241985,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 106,
+       "roundId": 9,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4373678,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 2
+      },
+      {
+       "overallPickNumber": 107,
+       "roundId": 9,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 3116365,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 108,
+       "roundId": 9,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4685415,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 109,
+       "roundId": 10,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 4241416,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 110,
+       "roundId": 10,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 4362249,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 111,
+       "roundId": 10,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 3055899,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 112,
+       "roundId": 10,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 4362081,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 113,
+       "roundId": 10,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 4036133,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 114,
+       "roundId": 10,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 3139477,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 115,
+       "roundId": 10,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 4688813,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 116,
+       "roundId": 10,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 4429025,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 117,
+       "roundId": 10,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": -16034,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 118,
+       "roundId": 10,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 3042519,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 119,
+       "roundId": 10,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 4686361,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 120,
+       "roundId": 10,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": -16007,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 121,
+       "roundId": 11,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 2976212,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 122,
+       "roundId": 11,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4038941,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 123,
+       "roundId": 11,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 4870653,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 124,
+       "roundId": 11,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4568490,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 125,
+       "roundId": 11,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4575131,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 126,
+       "roundId": 11,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4697815,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 127,
+       "roundId": 11,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": -16023,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 128,
+       "roundId": 11,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 3917315,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 129,
+       "roundId": 11,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4360569,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 130,
+       "roundId": 11,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4429096,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 131,
+       "roundId": 11,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4429059,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 132,
+       "roundId": 11,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4385690,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 133,
+       "roundId": 12,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 3917792,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 134,
+       "roundId": 12,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 4870795,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 135,
+       "roundId": 12,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": -16005,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 136,
+       "roundId": 12,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 3116165,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 137,
+       "roundId": 12,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 4426385,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 138,
+       "roundId": 12,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4361050,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 139,
+       "roundId": 12,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": -16014,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 140,
+       "roundId": 12,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 3046779,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 141,
+       "roundId": 12,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4710714,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 142,
+       "roundId": 12,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 3052587,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 143,
+       "roundId": 12,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 3046439,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 144,
+       "roundId": 12,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4360689,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 145,
+       "roundId": 13,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 4361529,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 146,
+       "roundId": 13,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4361432,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 147,
+       "roundId": 13,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": -16026,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 148,
+       "roundId": 13,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4036378,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 149,
+       "roundId": 13,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": 4366031,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 150,
+       "roundId": 13,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4832800,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 151,
+       "roundId": 13,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4695883,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 152,
+       "roundId": 13,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": -16021,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 153,
+       "roundId": 13,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 3912547,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 154,
+       "roundId": 13,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 3123076,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 155,
+       "roundId": 13,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4242512,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 156,
+       "roundId": 13,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": -16033,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 157,
+       "roundId": 14,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 2473037,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 158,
+       "roundId": 14,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": 2971573,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 159,
+       "roundId": 14,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 4574716,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 160,
+       "roundId": 14,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": 4032473,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 161,
+       "roundId": 14,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 4034949,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 162,
+       "roundId": 14,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 3054850,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 163,
+       "roundId": 14,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 3925357,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 164,
+       "roundId": 14,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 3929645,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 165,
+       "roundId": 14,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 4428557,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 1
+      },
+      {
+       "overallPickNumber": 166,
+       "roundId": 14,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 4567104,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 167,
+       "roundId": 14,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": 4362619,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 168,
+       "roundId": 14,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4241474,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 169,
+       "roundId": 15,
+       "roundPickNumber": 1,
+       "teamId": 5,
+       "playerId": 4241463,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 170,
+       "roundId": 15,
+       "roundPickNumber": 2,
+       "teamId": 9,
+       "playerId": 4373626,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 171,
+       "roundId": 15,
+       "roundPickNumber": 3,
+       "teamId": 1,
+       "playerId": 3117256,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 172,
+       "roundId": 15,
+       "roundPickNumber": 4,
+       "teamId": 6,
+       "playerId": 4430834,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 1
+      },
+      {
+       "overallPickNumber": 173,
+       "roundId": 15,
+       "roundPickNumber": 5,
+       "teamId": 4,
+       "playerId": -16017,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 174,
+       "roundId": 15,
+       "roundPickNumber": 6,
+       "teamId": 11,
+       "playerId": 4702555,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 175,
+       "roundId": 15,
+       "roundPickNumber": 7,
+       "teamId": 2,
+       "playerId": 4689936,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 176,
+       "roundId": 15,
+       "roundPickNumber": 8,
+       "teamId": 8,
+       "playerId": 4869645,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 177,
+       "roundId": 15,
+       "roundPickNumber": 9,
+       "teamId": 3,
+       "playerId": 4428718,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 178,
+       "roundId": 15,
+       "roundPickNumber": 10,
+       "teamId": 12,
+       "playerId": 4597500,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 179,
+       "roundId": 15,
+       "roundPickNumber": 11,
+       "teamId": 7,
+       "playerId": 4870847,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 180,
+       "roundId": 15,
+       "roundPickNumber": 12,
+       "teamId": 10,
+       "playerId": 4880281,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 181,
+       "roundId": 16,
+       "roundPickNumber": 1,
+       "teamId": 10,
+       "playerId": 4360516,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 182,
+       "roundId": 16,
+       "roundPickNumber": 2,
+       "teamId": 7,
+       "playerId": -16008,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 183,
+       "roundId": 16,
+       "roundPickNumber": 3,
+       "teamId": 12,
+       "playerId": 4432577,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 184,
+       "roundId": 16,
+       "roundPickNumber": 4,
+       "teamId": 3,
+       "playerId": -16024,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 185,
+       "roundId": 16,
+       "roundPickNumber": 5,
+       "teamId": 8,
+       "playerId": 4360939,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 186,
+       "roundId": 16,
+       "roundPickNumber": 6,
+       "teamId": 2,
+       "playerId": 4382466,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 187,
+       "roundId": 16,
+       "roundPickNumber": 7,
+       "teamId": 11,
+       "playerId": 17427,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 188,
+       "roundId": 16,
+       "roundPickNumber": 8,
+       "teamId": 4,
+       "playerId": 4697745,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 189,
+       "roundId": 16,
+       "roundPickNumber": 9,
+       "teamId": 6,
+       "playerId": 17372,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 1
+      },
+      {
+       "overallPickNumber": 190,
+       "roundId": 16,
+       "roundPickNumber": 10,
+       "teamId": 1,
+       "playerId": 4586312,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      },
+      {
+       "overallPickNumber": 191,
+       "roundId": 16,
+       "roundPickNumber": 11,
+       "teamId": 9,
+       "playerId": -16012,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 3
+      },
+      {
+       "overallPickNumber": 192,
+       "roundId": 16,
+       "roundPickNumber": 12,
+       "teamId": 5,
+       "playerId": 4570037,
+       "keeper": false,
+       "reservedForKeeper": false,
+       "bidAmount": 0,
+       "autoDraftTypeId": 0
+      }
+     ]
+    }
+   },
+   "players": [
+    {
+     "id": 4430807,
+     "fullName": "Bijan Robinson",
+     "defaultPositionId": 2,
+     "proTeamId": 1
+    },
+    {
+     "id": 4429795,
+     "fullName": "Jahmyr Gibbs",
+     "defaultPositionId": 2,
+     "proTeamId": 8
+    },
+    {
+     "id": 3117251,
+     "fullName": "Christian McCaffrey",
+     "defaultPositionId": 2,
+     "proTeamId": 25
+    },
+    {
+     "id": 4362628,
+     "fullName": "Ja'Marr Chase",
+     "defaultPositionId": 3,
+     "proTeamId": 4
+    },
+    {
+     "id": 4426515,
+     "fullName": "Puka Nacua",
+     "defaultPositionId": 3,
+     "proTeamId": 14
+    },
+    {
+     "id": 4430878,
+     "fullName": "Jaxon Smith-Njigba",
+     "defaultPositionId": 3,
+     "proTeamId": 26
+    },
+    {
+     "id": 4242335,
+     "fullName": "Jonathan Taylor",
+     "defaultPositionId": 2,
+     "proTeamId": 11
+    },
+    {
+     "id": 4374302,
+     "fullName": "Amon-Ra St. Brown",
+     "defaultPositionId": 3,
+     "proTeamId": 8
+    },
+    {
+     "id": 4429160,
+     "fullName": "De'Von Achane",
+     "defaultPositionId": 2,
+     "proTeamId": 15
+    },
+    {
+     "id": 4262921,
+     "fullName": "Justin Jefferson",
+     "defaultPositionId": 3,
+     "proTeamId": 16
+    },
+    {
+     "id": 4241389,
+     "fullName": "CeeDee Lamb",
+     "defaultPositionId": 3,
+     "proTeamId": 6
+    },
+    {
+     "id": 4379399,
+     "fullName": "James Cook III",
+     "defaultPositionId": 2,
+     "proTeamId": 2
+    },
+    {
+     "id": 4426502,
+     "fullName": "Drake London",
+     "defaultPositionId": 3,
+     "proTeamId": 1
+    },
+    {
+     "id": 4890973,
+     "fullName": "Ashton Jeanty",
+     "defaultPositionId": 2,
+     "proTeamId": 13
+    },
+    {
+     "id": 3929630,
+     "fullName": "Saquon Barkley",
+     "defaultPositionId": 2,
+     "proTeamId": 21
+    },
+    {
+     "id": 4870808,
+     "fullName": "Jeremiyah Love",
+     "defaultPositionId": 2,
+     "proTeamId": 22
+    },
+    {
+     "id": 3043078,
+     "fullName": "Derrick Henry",
+     "defaultPositionId": 2,
+     "proTeamId": 33
+    },
+    {
+     "id": 4567048,
+     "fullName": "Kenneth Walker III",
+     "defaultPositionId": 2,
+     "proTeamId": 12
+    },
+    {
+     "id": 4361307,
+     "fullName": "Trey McBride",
+     "defaultPositionId": 4,
+     "proTeamId": 22
+    },
+    {
+     "id": 4362238,
+     "fullName": "Chase Brown",
+     "defaultPositionId": 2,
+     "proTeamId": 4
+    },
+    {
+     "id": 4685382,
+     "fullName": "Omarion Hampton",
+     "defaultPositionId": 2,
+     "proTeamId": 24
+    },
+    {
+     "id": 4432665,
+     "fullName": "Brock Bowers",
+     "defaultPositionId": 4,
+     "proTeamId": 13
+    },
+    {
+     "id": 4428331,
+     "fullName": "Rashee Rice",
+     "defaultPositionId": 3,
+     "proTeamId": 12
+    },
+    {
+     "id": 4361370,
+     "fullName": "Chris Olave",
+     "defaultPositionId": 3,
+     "proTeamId": 18
+    },
+    {
+     "id": 4431459,
+     "fullName": "Tyler Warren",
+     "defaultPositionId": 4,
+     "proTeamId": 11
+    },
+    {
+     "id": 4427366,
+     "fullName": "Breece Hall",
+     "defaultPositionId": 2,
+     "proTeamId": 20
+    },
+    {
+     "id": 4569618,
+     "fullName": "Garrett Wilson",
+     "defaultPositionId": 3,
+     "proTeamId": 20
+    },
+    {
+     "id": 4258173,
+     "fullName": "Nico Collins",
+     "defaultPositionId": 3,
+     "proTeamId": 34
+    },
+    {
+     "id": 4047646,
+     "fullName": "A.J. Brown",
+     "defaultPositionId": 3,
+     "proTeamId": 17
+    },
+    {
+     "id": 4361579,
+     "fullName": "Javonte Williams",
+     "defaultPositionId": 2,
+     "proTeamId": 6
+    },
+    {
+     "id": 4595348,
+     "fullName": "Malik Nabers",
+     "defaultPositionId": 3,
+     "proTeamId": 19
+    },
+    {
+     "id": 4426354,
+     "fullName": "George Pickens",
+     "defaultPositionId": 3,
+     "proTeamId": 6
+    },
+    {
+     "id": 4685472,
+     "fullName": "Tetairoa McMillan",
+     "defaultPositionId": 3,
+     "proTeamId": 29
+    },
+    {
+     "id": 3918298,
+     "fullName": "Josh Allen",
+     "defaultPositionId": 1,
+     "proTeamId": 2
+    },
+    {
+     "id": 4430737,
+     "fullName": "Kyren Williams",
+     "defaultPositionId": 2,
+     "proTeamId": 14
+    },
+    {
+     "id": 4047365,
+     "fullName": "Josh Jacobs",
+     "defaultPositionId": 2,
+     "proTeamId": 9
+    },
+    {
+     "id": 4723086,
+     "fullName": "Colston Loveland",
+     "defaultPositionId": 4,
+     "proTeamId": 3
+    },
+    {
+     "id": 4567750,
+     "fullName": "Emeka Egbuka",
+     "defaultPositionId": 3,
+     "proTeamId": 27
+    },
+    {
+     "id": 4239996,
+     "fullName": "Travis Etienne Jr.",
+     "defaultPositionId": 2,
+     "proTeamId": 18
+    },
+    {
+     "id": 4429615,
+     "fullName": "Zay Flowers",
+     "defaultPositionId": 3,
+     "proTeamId": 33
+    },
+    {
+     "id": 4372016,
+     "fullName": "Jaylen Waddle",
+     "defaultPositionId": 3,
+     "proTeamId": 7
+    },
+    {
+     "id": 4241478,
+     "fullName": "DeVonta Smith",
+     "defaultPositionId": 3,
+     "proTeamId": 21
+    },
+    {
+     "id": 4685702,
+     "fullName": "Quinshon Judkins",
+     "defaultPositionId": 2,
+     "proTeamId": 5
+    },
+    {
+     "id": 4696981,
+     "fullName": "Cam Skattebo",
+     "defaultPositionId": 2,
+     "proTeamId": 19
+    },
+    {
+     "id": 4596448,
+     "fullName": "Bucky Irving",
+     "defaultPositionId": 2,
+     "proTeamId": 27
+    },
+    {
+     "id": 16800,
+     "fullName": "Davante Adams",
+     "defaultPositionId": 3,
+     "proTeamId": 14
+    },
+    {
+     "id": 4431299,
+     "fullName": "Rome Odunze",
+     "defaultPositionId": 3,
+     "proTeamId": 3
+    },
+    {
+     "id": 4871023,
+     "fullName": "Carnell Tate",
+     "defaultPositionId": 3,
+     "proTeamId": 10
+    },
+    {
+     "id": 3916387,
+     "fullName": "Lamar Jackson",
+     "defaultPositionId": 1,
+     "proTeamId": 33
+    },
+    {
+     "id": 3915416,
+     "fullName": "DJ Moore",
+     "defaultPositionId": 3,
+     "proTeamId": 2
+    },
+    {
+     "id": 4040715,
+     "fullName": "Jalen Hurts",
+     "defaultPositionId": 1,
+     "proTeamId": 21
+    },
+    {
+     "id": 4612826,
+     "fullName": "Ladd McConkey",
+     "defaultPositionId": 3,
+     "proTeamId": 24
+    },
+    {
+     "id": 4431452,
+     "fullName": "Drake Maye",
+     "defaultPositionId": 1,
+     "proTeamId": 17
+    },
+    {
+     "id": 4426348,
+     "fullName": "Jayden Daniels",
+     "defaultPositionId": 1,
+     "proTeamId": 28
+    },
+    {
+     "id": 3121422,
+     "fullName": "Terry McLaurin",
+     "defaultPositionId": 3,
+     "proTeamId": 28
+    },
+    {
+     "id": 4685512,
+     "fullName": "Jadarian Price",
+     "defaultPositionId": 2,
+     "proTeamId": 26
+    },
+    {
+     "id": 4882093,
+     "fullName": "Bhayshul Tuten",
+     "defaultPositionId": 2,
+     "proTeamId": 30
+    },
+    {
+     "id": 4239993,
+     "fullName": "Tee Higgins",
+     "defaultPositionId": 3,
+     "proTeamId": 4
+    },
+    {
+     "id": 4432710,
+     "fullName": "TreVeyon Henderson",
+     "defaultPositionId": 2,
+     "proTeamId": 17
+    },
+    {
+     "id": 4259545,
+     "fullName": "D'Andre Swift",
+     "defaultPositionId": 2,
+     "proTeamId": 3
+    },
+    {
+     "id": 3915511,
+     "fullName": "Joe Burrow",
+     "defaultPositionId": 1,
+     "proTeamId": 4
+    },
+    {
+     "id": 5083076,
+     "fullName": "Harold Fannin Jr.",
+     "defaultPositionId": 4,
+     "proTeamId": 5
+    },
+    {
+     "id": 4569173,
+     "fullName": "Rhamondre Stevenson",
+     "defaultPositionId": 2,
+     "proTeamId": 17
+    },
+    {
+     "id": 4430027,
+     "fullName": "Sam LaPorta",
+     "defaultPositionId": 4,
+     "proTeamId": 8
+    },
+    {
+     "id": 2577417,
+     "fullName": "Dak Prescott",
+     "defaultPositionId": 1,
+     "proTeamId": 6
+    },
+    {
+     "id": 4360248,
+     "fullName": "Kyle Pitts Sr.",
+     "defaultPositionId": 4,
+     "proTeamId": 1
+    },
+    {
+     "id": 4426388,
+     "fullName": "Jameson Williams",
+     "defaultPositionId": 3,
+     "proTeamId": 8
+    },
+    {
+     "id": 4572680,
+     "fullName": "Tucker Kraft",
+     "defaultPositionId": 4,
+     "proTeamId": 9
+    },
+    {
+     "id": 4426338,
+     "fullName": "Bo Nix",
+     "defaultPositionId": 1,
+     "proTeamId": 7
+    },
+    {
+     "id": 4035538,
+     "fullName": "David Montgomery",
+     "defaultPositionId": 2,
+     "proTeamId": 34
+    },
+    {
+     "id": 4431611,
+     "fullName": "Caleb Williams",
+     "defaultPositionId": 1,
+     "proTeamId": 3
+    },
+    {
+     "id": 4038815,
+     "fullName": "Rico Dowdle",
+     "defaultPositionId": 2,
+     "proTeamId": 23
+    },
+    {
+     "id": 4432708,
+     "fullName": "Marvin Harrison Jr.",
+     "defaultPositionId": 3,
+     "proTeamId": 34
+    },
+    {
+     "id": 16737,
+     "fullName": "Mike Evans",
+     "defaultPositionId": 3,
+     "proTeamId": 25
+    },
+    {
+     "id": 4429205,
+     "fullName": "Jordan Addison",
+     "defaultPositionId": 3,
+     "proTeamId": 16
+    },
+    {
+     "id": 4685278,
+     "fullName": "Luther Burden III",
+     "defaultPositionId": 3,
+     "proTeamId": 3
+    },
+    {
+     "id": 4432620,
+     "fullName": "Parker Washington",
+     "defaultPositionId": 3,
+     "proTeamId": 30
+    },
+    {
+     "id": 3128429,
+     "fullName": "Courtland Sutton",
+     "defaultPositionId": 3,
+     "proTeamId": 7
+    },
+    {
+     "id": 4248528,
+     "fullName": "Christian Watson",
+     "defaultPositionId": 3,
+     "proTeamId": 9
+    },
+    {
+     "id": 3040151,
+     "fullName": "George Kittle",
+     "defaultPositionId": 4,
+     "proTeamId": 25
+    },
+    {
+     "id": 4047650,
+     "fullName": "DK Metcalf",
+     "defaultPositionId": 3,
+     "proTeamId": 23
+    },
+    {
+     "id": 4035687,
+     "fullName": "Michael Pittman Jr.",
+     "defaultPositionId": 3,
+     "proTeamId": 23
+    },
+    {
+     "id": 4432773,
+     "fullName": "Brian Thomas Jr.",
+     "defaultPositionId": 3,
+     "proTeamId": 30
+    },
+    {
+     "id": 4360078,
+     "fullName": "Alec Pierce",
+     "defaultPositionId": 3,
+     "proTeamId": 11
+    },
+    {
+     "id": 4360761,
+     "fullName": "Michael Wilson",
+     "defaultPositionId": 3,
+     "proTeamId": 22
+    },
+    {
+     "id": 4361741,
+     "fullName": "Brock Purdy",
+     "defaultPositionId": 1,
+     "proTeamId": 25
+    },
+    {
+     "id": 3121023,
+     "fullName": "Dallas Goedert",
+     "defaultPositionId": 4,
+     "proTeamId": 21
+    },
+    {
+     "id": 12483,
+     "fullName": "Matthew Stafford",
+     "defaultPositionId": 1,
+     "proTeamId": 14
+    },
+    {
+     "id": 3126486,
+     "fullName": "Deebo Samuel Sr.",
+     "defaultPositionId": 3,
+     "proTeamId": 25
+    },
+    {
+     "id": 4689114,
+     "fullName": "Jaxson Dart",
+     "defaultPositionId": 1,
+     "proTeamId": 19
+    },
+    {
+     "id": 4701936,
+     "fullName": "Matthew Golden",
+     "defaultPositionId": 3,
+     "proTeamId": 9
+    },
+    {
+     "id": 3916148,
+     "fullName": "Tony Pollard",
+     "defaultPositionId": 2,
+     "proTeamId": 10
+    },
+    {
+     "id": 4242355,
+     "fullName": "Jake Ferguson",
+     "defaultPositionId": 4,
+     "proTeamId": 6
+    },
+    {
+     "id": 5083315,
+     "fullName": "Kenyon Sadiq",
+     "defaultPositionId": 4,
+     "proTeamId": 20
+    },
+    {
+     "id": 15847,
+     "fullName": "Travis Kelce",
+     "defaultPositionId": 4,
+     "proTeamId": 12
+    },
+    {
+     "id": 3916433,
+     "fullName": "Jakobi Meyers",
+     "defaultPositionId": 3,
+     "proTeamId": 30
+    },
+    {
+     "id": 3953687,
+     "fullName": "Brandon Aubrey",
+     "defaultPositionId": 5,
+     "proTeamId": 6
+    },
+    {
+     "id": 4360310,
+     "fullName": "Trevor Lawrence",
+     "defaultPositionId": 1,
+     "proTeamId": 30
+    },
+    {
+     "id": 4683062,
+     "fullName": "Xavier Worthy",
+     "defaultPositionId": 3,
+     "proTeamId": 12
+    },
+    {
+     "id": 4678008,
+     "fullName": "Jonathon Brooks",
+     "defaultPositionId": 2,
+     "proTeamId": 29
+    },
+    {
+     "id": 4569587,
+     "fullName": "Wan'Dale Robinson",
+     "defaultPositionId": 3,
+     "proTeamId": 10
+    },
+    {
+     "id": 4371733,
+     "fullName": "Kenny Gainwell",
+     "defaultPositionId": 2,
+     "proTeamId": 27
+    },
+    {
+     "id": 4569987,
+     "fullName": "Jaylen Warren",
+     "defaultPositionId": 2,
+     "proTeamId": 23
+    },
+    {
+     "id": 4608686,
+     "fullName": "Kyle Monangai",
+     "defaultPositionId": 2,
+     "proTeamId": 3
+    },
+    {
+     "id": 4241985,
+     "fullName": "J.K. Dobbins",
+     "defaultPositionId": 2,
+     "proTeamId": 30
+    },
+    {
+     "id": 4373678,
+     "fullName": "Khalil Shakir",
+     "defaultPositionId": 3,
+     "proTeamId": 2
+    },
+    {
+     "id": 3116365,
+     "fullName": "Mark Andrews",
+     "defaultPositionId": 4,
+     "proTeamId": 33
+    },
+    {
+     "id": 4685415,
+     "fullName": "Travis Hunter",
+     "defaultPositionId": 3,
+     "proTeamId": 30
+    },
+    {
+     "id": 4241416,
+     "fullName": "Chuba Hubbard",
+     "defaultPositionId": 2,
+     "proTeamId": 29
+    },
+    {
+     "id": 4362249,
+     "fullName": "Jayden Reed",
+     "defaultPositionId": 3,
+     "proTeamId": 9
+    },
+    {
+     "id": 3055899,
+     "fullName": "Harrison Butker",
+     "defaultPositionId": 5,
+     "proTeamId": 12
+    },
+    {
+     "id": 4362081,
+     "fullName": "Cameron Dicker",
+     "defaultPositionId": 5,
+     "proTeamId": 24
+    },
+    {
+     "id": 4036133,
+     "fullName": "T.J. Hockenson",
+     "defaultPositionId": 4,
+     "proTeamId": 16
+    },
+    {
+     "id": 3139477,
+     "fullName": "Patrick Mahomes",
+     "defaultPositionId": 1,
+     "proTeamId": 12
+    },
+    {
+     "id": 4688813,
+     "fullName": "Josh Downs",
+     "defaultPositionId": 3,
+     "proTeamId": 12
+    },
+    {
+     "id": 4429025,
+     "fullName": "Quentin Johnston",
+     "defaultPositionId": 3,
+     "proTeamId": 24
+    },
+    {
+     "id": -16034,
+     "fullName": "Texans D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 34
+    },
+    {
+     "id": 3042519,
+     "fullName": "Aaron Jones Sr.",
+     "defaultPositionId": 2,
+     "proTeamId": 16
+    },
+    {
+     "id": 4686361,
+     "fullName": "Cam Little",
+     "defaultPositionId": 5,
+     "proTeamId": 30
+    },
+    {
+     "id": -16007,
+     "fullName": "Broncos D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 7
+    },
+    {
+     "id": 2976212,
+     "fullName": "Stefon Diggs",
+     "defaultPositionId": 3,
+     "proTeamId": 28
+    },
+    {
+     "id": 4038941,
+     "fullName": "Justin Herbert",
+     "defaultPositionId": 1,
+     "proTeamId": 24
+    },
+    {
+     "id": 4870653,
+     "fullName": "KC Concepcion",
+     "defaultPositionId": 3,
+     "proTeamId": 5
+    },
+    {
+     "id": 4568490,
+     "fullName": "RJ Harvey",
+     "defaultPositionId": 2,
+     "proTeamId": 7
+    },
+    {
+     "id": 4575131,
+     "fullName": "Jacory Croskey-Merritt",
+     "defaultPositionId": 2,
+     "proTeamId": 28
+    },
+    {
+     "id": 4697815,
+     "fullName": "Rachaad White",
+     "defaultPositionId": 2,
+     "proTeamId": 28
+    },
+    {
+     "id": -16023,
+     "fullName": "Steelers D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 23
+    },
+    {
+     "id": 3917315,
+     "fullName": "Kyler Murray",
+     "defaultPositionId": 1,
+     "proTeamId": 16
+    },
+    {
+     "id": 4360569,
+     "fullName": "Jordan Mason",
+     "defaultPositionId": 2,
+     "proTeamId": 16
+    },
+    {
+     "id": 4429096,
+     "fullName": "Blake Corum",
+     "defaultPositionId": 2,
+     "proTeamId": 14
+    },
+    {
+     "id": 4429059,
+     "fullName": "Woody Marks",
+     "defaultPositionId": 2,
+     "proTeamId": 34
+    },
+    {
+     "id": 4385690,
+     "fullName": "Dalton Kincaid",
+     "defaultPositionId": 4,
+     "proTeamId": 2
+    },
+    {
+     "id": 3917792,
+     "fullName": "Daniel Jones",
+     "defaultPositionId": 1,
+     "proTeamId": 1
+    },
+    {
+     "id": 4870795,
+     "fullName": "Makai Lemon",
+     "defaultPositionId": 3,
+     "proTeamId": 21
+    },
+    {
+     "id": -16005,
+     "fullName": "Browns D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 5
+    },
+    {
+     "id": 3116165,
+     "fullName": "Chris Godwin Jr.",
+     "defaultPositionId": 3,
+     "proTeamId": 27
+    },
+    {
+     "id": 4426385,
+     "fullName": "Zach Charbonnet",
+     "defaultPositionId": 2,
+     "proTeamId": 26
+    },
+    {
+     "id": 4361050,
+     "fullName": "Isaiah Likely",
+     "defaultPositionId": 4,
+     "proTeamId": 19
+    },
+    {
+     "id": -16014,
+     "fullName": "Rams D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 14
+    },
+    {
+     "id": 3046779,
+     "fullName": "Jared Goff",
+     "defaultPositionId": 1,
+     "proTeamId": 8
+    },
+    {
+     "id": 4710714,
+     "fullName": "De'Zhaun Stribling",
+     "defaultPositionId": 3,
+     "proTeamId": 25
+    },
+    {
+     "id": 3052587,
+     "fullName": "Baker Mayfield",
+     "defaultPositionId": 1,
+     "proTeamId": 27
+    },
+    {
+     "id": 3046439,
+     "fullName": "Hunter Henry",
+     "defaultPositionId": 4,
+     "proTeamId": 17
+    },
+    {
+     "id": 4360689,
+     "fullName": "Tyler Shough",
+     "defaultPositionId": 1,
+     "proTeamId": 18
+    },
+    {
+     "id": 4361529,
+     "fullName": "Isiah Pacheco",
+     "defaultPositionId": 2,
+     "proTeamId": 8
+    },
+    {
+     "id": 4361432,
+     "fullName": "Romeo Doubs",
+     "defaultPositionId": 3,
+     "proTeamId": 17
+    },
+    {
+     "id": -16026,
+     "fullName": "Seahawks D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 26
+    },
+    {
+     "id": 4036378,
+     "fullName": "Jordan Love",
+     "defaultPositionId": 1,
+     "proTeamId": 9
+    },
+    {
+     "id": 4366031,
+     "fullName": "Tank Dell",
+     "defaultPositionId": 3,
+     "proTeamId": 34
+    },
+    {
+     "id": 4832800,
+     "fullName": "Denzel Boston",
+     "defaultPositionId": 3,
+     "proTeamId": 5
+    },
+    {
+     "id": 4695883,
+     "fullName": "Jalen Coker",
+     "defaultPositionId": 3,
+     "proTeamId": 29
+    },
+    {
+     "id": -16021,
+     "fullName": "Eagles D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 21
+    },
+    {
+     "id": 3912547,
+     "fullName": "Sam Darnold",
+     "defaultPositionId": 1,
+     "proTeamId": 26
+    },
+    {
+     "id": 3123076,
+     "fullName": "David Njoku",
+     "defaultPositionId": 4,
+     "proTeamId": 24
+    },
+    {
+     "id": 4242512,
+     "fullName": "Malik Willis",
+     "defaultPositionId": 1,
+     "proTeamId": 15
+    },
+    {
+     "id": -16033,
+     "fullName": "Ravens D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 33
+    },
+    {
+     "id": 2473037,
+     "fullName": "Jason Myers",
+     "defaultPositionId": 5,
+     "proTeamId": 26
+    },
+    {
+     "id": 2971573,
+     "fullName": "Ka'imi Fairbairn",
+     "defaultPositionId": 5,
+     "proTeamId": 34
+    },
+    {
+     "id": 4574716,
+     "fullName": "Harrison Mevis",
+     "defaultPositionId": 5,
+     "proTeamId": 0
+    },
+    {
+     "id": 4032473,
+     "fullName": "Rashid Shaheed",
+     "defaultPositionId": 3,
+     "proTeamId": 26
+    },
+    {
+     "id": 4034949,
+     "fullName": "Eddy Pineiro",
+     "defaultPositionId": 5,
+     "proTeamId": 25
+    },
+    {
+     "id": 3054850,
+     "fullName": "Alvin Kamara",
+     "defaultPositionId": 2,
+     "proTeamId": 18
+    },
+    {
+     "id": 3925357,
+     "fullName": "Calvin Ridley",
+     "defaultPositionId": 3,
+     "proTeamId": 10
+    },
+    {
+     "id": 3929645,
+     "fullName": "Juwan Johnson",
+     "defaultPositionId": 4,
+     "proTeamId": 18
+    },
+    {
+     "id": 4428557,
+     "fullName": "Tyjae Spears",
+     "defaultPositionId": 2,
+     "proTeamId": 10
+    },
+    {
+     "id": 4567104,
+     "fullName": "Will Reichard",
+     "defaultPositionId": 5,
+     "proTeamId": 16
+    },
+    {
+     "id": 4362619,
+     "fullName": "Chris Rodriguez Jr.",
+     "defaultPositionId": 2,
+     "proTeamId": 30
+    },
+    {
+     "id": 4241474,
+     "fullName": "Brian Robinson Jr.",
+     "defaultPositionId": 2,
+     "proTeamId": 1
+    },
+    {
+     "id": 4241463,
+     "fullName": "Jerry Jeudy",
+     "defaultPositionId": 3,
+     "proTeamId": 5
+    },
+    {
+     "id": 4373626,
+     "fullName": "Tyler Allgeier",
+     "defaultPositionId": 2,
+     "proTeamId": 22
+    },
+    {
+     "id": 3117256,
+     "fullName": "Dalton Schultz",
+     "defaultPositionId": 4,
+     "proTeamId": 34
+    },
+    {
+     "id": 4430834,
+     "fullName": "Jalen McMillan",
+     "defaultPositionId": 3,
+     "proTeamId": 27
+    },
+    {
+     "id": -16017,
+     "fullName": "Patriots D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 17
+    },
+    {
+     "id": 4702555,
+     "fullName": "Jonah Coleman",
+     "defaultPositionId": 2,
+     "proTeamId": 7
+    },
+    {
+     "id": 4689936,
+     "fullName": "Jake Bates",
+     "defaultPositionId": 5,
+     "proTeamId": 8
+    },
+    {
+     "id": 4869645,
+     "fullName": "Caleb Douglas",
+     "defaultPositionId": 3,
+     "proTeamId": 15
+    },
+    {
+     "id": 4428718,
+     "fullName": "Tre Tucker",
+     "defaultPositionId": 3,
+     "proTeamId": 13
+    },
+    {
+     "id": 4597500,
+     "fullName": "Adonai Mitchell",
+     "defaultPositionId": 3,
+     "proTeamId": 20
+    },
+    {
+     "id": 4870847,
+     "fullName": "Ja'Kobi Lane",
+     "defaultPositionId": 3,
+     "proTeamId": 33
+    },
+    {
+     "id": 4880281,
+     "fullName": "Jordyn Tyson",
+     "defaultPositionId": 3,
+     "proTeamId": 18
+    },
+    {
+     "id": 4360516,
+     "fullName": "Tyrone Tracy Jr.",
+     "defaultPositionId": 2,
+     "proTeamId": 19
+    },
+    {
+     "id": -16008,
+     "fullName": "Lions D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 8
+    },
+    {
+     "id": 4432577,
+     "fullName": "C.J. Stroud",
+     "defaultPositionId": 1,
+     "proTeamId": 34
+    },
+    {
+     "id": -16024,
+     "fullName": "Chargers D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 24
+    },
+    {
+     "id": 4360939,
+     "fullName": "Rashod Bateman",
+     "defaultPositionId": 3,
+     "proTeamId": 33
+    },
+    {
+     "id": 4382466,
+     "fullName": "Jalen Nailor",
+     "defaultPositionId": 3,
+     "proTeamId": 13
+    },
+    {
+     "id": 17427,
+     "fullName": "Cairo Santos",
+     "defaultPositionId": 5,
+     "proTeamId": 3
+    },
+    {
+     "id": 4697745,
+     "fullName": "Tyler Loop",
+     "defaultPositionId": 5,
+     "proTeamId": 33
+    },
+    {
+     "id": 17372,
+     "fullName": "Chris Boswell",
+     "defaultPositionId": 5,
+     "proTeamId": 23
+    },
+    {
+     "id": 4586312,
+     "fullName": "Jaylin Noel",
+     "defaultPositionId": 3,
+     "proTeamId": 34
+    },
+    {
+     "id": -16012,
+     "fullName": "Chiefs D/ST",
+     "defaultPositionId": 16,
+     "proTeamId": 12
+    },
+    {
+     "id": 4570037,
+     "fullName": "Terrance Ferguson",
+     "defaultPositionId": 4,
+     "proTeamId": 14
+    }
+   ]
+  }
+ ]
+}

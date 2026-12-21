@@ -1,25 +1,20 @@
-/** The keeper page's styles, over the waiver page's. */
+/** The keeper page's styles, over the shared site look and the League page's forms. */
 export const KEEPERS_CSS = `
-.otk-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.otk-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
-.otk-grid input, .otk-search input, .otk-list input { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; }
-.otk-grid input:focus-visible, .otk-search input:focus-visible, .otk-list input:focus-visible, .otk-found button:focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
-.otk-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.otk-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 12px; align-items: end; padding: 10px 12px; border-radius: 12px; background: #0f1318; border: 1px solid #2a323d; }
-.otk-list label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #cfd6df; width: 110px; }
-.otk-list input[aria-invalid="true"] { border-color: #ff8a7a; }
-.otk-name { font-size: 16px; align-self: center; }
-.otk-name small, .otk-found small, .otk-table small { color: #a7b1bf; font-size: 13px; }
+.otk-grid { display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.otk-grid label, .otk-search label, .otk-list label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
+.otk-list { list-style: none; margin: 0 0 var(--ot-space-4); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otk-list li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--ot-space-2) var(--ot-space-3); align-items: end; padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otk-list label { width: 110px; font-size: var(--ot-text-xs); }
+.otk-name { font-size: var(--ot-text-base); align-self: center; }
+.otk-name small, .otk-found small, .otk-table small { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @media (max-width: 640px) { .otk-list li { grid-template-columns: 1fr auto; } .otk-name { grid-column: 1 / -1; } }
-.otk-search { display: flex; flex-direction: column; gap: 8px; }
-.otk-search label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #cfd6df; }
+.otk-search { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otk-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.otk-found button { width: 100%; min-height: 44px; padding: 0 14px; text-align: left; border-radius: 10px; border: 1px solid #2a323d; background: #0f1318; color: #eef1f5; font: inherit; cursor: pointer; }
-.otk-found button:hover { border-color: #5c4512; }
-.otk-verdict { font-size: 18px; margin: 16px 0 8px; }
-.otk-keep { color: #7bd88f; }
-.otk-caption { text-align: left; color: #a7b1bf; font-size: 13px; padding-bottom: 6px; }
+.otk-found button { width: 100%; min-height: var(--ot-control); padding: 0 var(--ot-space-4); text-align: left; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: var(--ot-inset); color: var(--ot-text); }
+.otk-found button:hover { border-color: var(--ot-accent-line); background: var(--ot-raised); }
+.otk-verdict { font-size: var(--ot-text-md); margin: var(--ot-space-4) 0 var(--ot-space-2); }
+.otk-keep { color: var(--ot-good); }
+.otk-caption { text-align: left; color: var(--ot-muted); font-size: var(--ot-text-sm); padding-bottom: 6px; }
 .otk-table th[scope="row"] { font-weight: 600; }
 .otk-table th.num, .otk-table td.num { text-align: right; }
-@media (max-width: 640px) { .otk-table { font-size: 14px; } }
 `;

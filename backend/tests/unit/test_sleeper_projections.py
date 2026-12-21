@@ -549,6 +549,7 @@ def test_the_command_prints_a_leagues_board(
     assert board["baselines"][0] == {
         "playerId": "sleeper:12", "name": "Pocket Passer", "position": "QB", "points": 300.0,
         "nflTeam": None,  # "AAA" is no NFL team
+        "injury": None,
     }  # fmt: skip
     assert board["withoutProjection"] == 1
 
@@ -712,3 +713,21 @@ async def test_season_stats_refuse_odd_seasons_and_positions(
     with pytest.raises(ValueError, match=message):
         await sleeper_client.get_raw_season_stats(season, positions)
     assert fake_sleeper.calls == []
+
+
+def test_a_baseline_carries_the_injury_status_and_the_sheet_lists_it() -> None:
+    from ontheclock.domain.enums import Position
+    from ontheclock.sessions.sheet import sheet_board
+
+    sick = raw_row("21", "QB", PASSER, name=("Hurt", "Passer"))
+    sick["player"]["injury_status"] = "  IR "
+    blank = raw_row("22", "QB", PASSER, name=("Well", "Passer"))
+    blank["player"]["injury_status"] = "  "
+    odd = raw_row("23", "QB", PASSER, name=("Odd", "Passer"))
+    odd["player"]["injury_status"] = ["IR"]  # not text: ignored, not a crash
+    board = season_baselines(parsed([sick, blank, odd]), ScoringSettings())
+    status = {one.player_id: one.injury for one in board.baselines}
+    assert status == {"sleeper:21": "IR", "sleeper:22": None, "sleeper:23": None}
+    assert [one.unavailable for one in board.baselines if one.player_id == "sleeper:21"] == [True]
+    listed = sheet_board(board.baselines, {}, {Position.QB: 0.0}, set())
+    assert {p.player_id: p.injury for p in listed} == status

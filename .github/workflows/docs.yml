@@ -1,0 +1,49 @@
+name: docs
+
+# Checks the Markdown docs against the repository (.github/scripts/check_docs.py): links
+# and heading anchors, repository paths in backticks, every `ontheclock ...` command's
+# subcommands and options against the real parser, every server path against the real
+# app, every server setting against backend/README.md's table, and that docs/README.md
+# lists every doc. Pull requests only: a docs slip must never hold up the automatic deploy, which
+# waits for every check on a main commit (deploy.yml).
+
+on:
+  pull_request:
+    paths:
+      - "**.md"
+      - "backend/src/ontheclock/cli.py"
+      - "backend/src/ontheclock/config.py"
+      - "backend/src/ontheclock/main.py"
+      - "backend/src/ontheclock/api/**"
+      - "backend/src/ontheclock/*_cli.py"
+      - "backend/src/ontheclock/**/cli.py"
+      - "backend/src/ontheclock/**/*_cli.py"
+      - ".github/scripts/check_docs.py"
+      - ".github/workflows/docs.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: links, paths and commands
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install
+        timeout-minutes: 3
+        working-directory: backend
+        run: uv sync --locked --no-dev
+      - name: Check the docs
+        timeout-minutes: 1
+        working-directory: backend
+        run: uv run --no-sync python ../.github/scripts/check_docs.py --backend

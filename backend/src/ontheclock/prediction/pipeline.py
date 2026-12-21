@@ -556,6 +556,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "split": split.description,
         "split_plan": split.to_dict(),
         "max_rounds": ds.max_rounds,
+        "adp_week_decay": ds.adp_week_decay,
         "min_teams": ds.min_teams,
         "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
@@ -823,6 +824,17 @@ def trained_max_rounds(models_dir: Path) -> int | None:
     )
 
 
+def trained_adp_decay(models_dir: Path) -> float:
+    """The weekly ADP decay the training run in ``models_dir`` used (a folder that
+    doesn't say was trained on cumulative tables: 1.0)."""
+    try:
+        value = json.loads((models_dir / "report.json").read_text())["info"]["adp_week_decay"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1.0
+    ok = isinstance(value, int | float) and not isinstance(value, bool) and 0 < value <= 1
+    return float(value) if ok else 1.0
+
+
 def trained_team_range(models_dir: Path) -> tuple[int, int]:
     """The smallest and largest league the training run in ``models_dir`` used. A folder
     that doesn't say (or says something that is not a range) gets the default."""
@@ -847,6 +859,7 @@ __all__ = [
     "PipelineResult",
     "corpus_source",
     "run_pipeline",
+    "trained_adp_decay",
     "trained_max_rounds",
     "trained_team_range",
 ]

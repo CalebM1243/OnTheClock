@@ -100,9 +100,16 @@ games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
 
 * `results` (default): the chance to play comes only from games (the run of team
   games he missed, the share he played, how far ahead; 0 on a bye).
-* `inactives`: the strategy knows who plays this week, as if all injury and role news
-  were read at once. Real news is noisier, so `inactives - results` is an upper bound
-  on what reacting fast to news is worth.
+* `inactives`: the strategy knows this week's gameday active list (Sleeper's
+  `gms_active`), as if all injury news were read at once. It does not know who gets
+  snaps: an inactive player won't play, and an active one plays 95.6% if he played
+  his team's last game, 11.4% if he was dressed but unused (a backup), 72.9% if he
+  was inactive (fitted on 2024; script `active_fit.py` in the project files). Seasons
+  whose stats have no active lists are refused in this mode. Before 12-16 this mode
+  read who actually played, which leaked results: the `inactives` numbers in the
+  12-15 sections below (40 test-crawl leagues) predate the fix and overstate the
+  mode. Real news is noisier, so `inactives - results` is an upper bound on what
+  reacting fast to news is worth.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that
@@ -157,8 +164,8 @@ out of sample (PPR) it cut the next-game error (RMSE 6.44 -> 6.36 on 2025, 6.25 
 on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7 points a game
 under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they are left out. On
 the 14 tune leagues it moved the helper only +0.25 (`inactives`) and 0.0 (`results`)
-points a week, so it stays off until the full crawl's tune part shows a gain (and goes
-if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
+points a week; the full crawl's tune part then showed +0.25 [+0.21, +0.29] on the form
+estimate, so it stays as an opt-in experiment (off by default). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
 (`usage.py`, `usage_bt.py`, `tuning-1215.txt`).
 
 **What same-week news is worth (`--strategies ...,late`).** `late` is the helper
@@ -177,22 +184,41 @@ week** (about all the helper adds over doing nothing in that mode). Fresher news
 the helper; how much a real news feed earns between those bounds is the next thing to
 measure.
 
-**Handcuff experiment (`--handcuff`, off by default).** When a team's lead running back
-(most points in games before the decision week, two games or more) may be out, the
-second back's estimate rises by a share of the lead's points per game:
+**Handcuff experiment (removed 12-19).** A team's second running back gained a share of
+the lead's points per game when the lead was out (0.27 known the same day, 0.09 per
+chance predicted; fitted on 2021-2024). On the full 2025 crawl's tune part (form
+estimate, 766 leagues, `results` news, the mode that decides) it moved the helper
++0.00 [-0.02, +0.02] points a week; the +0.45 [+0.38, +0.54] in `inactives` news is
+upper-bound-only. The rule (written before the held-out look, PR 351) was to remove a
+flag without a `results` gain, so the flag, `HANDCUFF_*` and the code are gone. Fit
+and tune scripts stay in `/mnt/project-files/waivers/backtest-1215/` and `full-crawl-1216/`.
 
-* `HANDCUFF_SHARE` (0.27) when the lead's absence is known (same-day news). Fitted on
-  2021-2024 (0.26 PPR, 0.27 half, 0.28 standard); held on 2025 and 2026 (backups whose
-  lead was out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it).
-* `HANDCUFF_PREDICTED_SHARE` (0.09) per the lead's chance to miss, scaled so a lead who
-  missed his team's last game gives 0.09, when it is only predicted (`results` news, and
-  later weeks in either mode). Fitted the same way on games after a lead missed his last
-  game (0.084 / 0.088 / 0.101): many leads come back.
+**Full-crawl verdict (12-19, 2025).** The 2025 crawl (10,530 finished leagues, salted
+hashes; stopped by the PC's low-memory guard) is split by league hash. Tune part (766
+leagues for the form-estimate sweep, 1,151 for the simple one): claim floor 10 stays
+best (5, 15, 20 all lose 0.1-0.6 points a week); `--usage` +0.25 [+0.21, +0.29] in
+`results` news so it stays as an opt-in experiment; `--handcuff` +0.00 so it was
+removed; acting a week late costs 0.6 (`results`) / 3.3 (`inactives`, upper bound).
+Held-out test part, read once, 4,761 leagues with 4 seats each, form estimate,
+`--usage` on, claim floor 10 (2.2% of leagues left out as unscorable: a seat over
+300 points a week, or no moves under half of real). Points a week, 95% interval from a
+bootstrap over leagues:
 
-Tune part: helper 122.13 -> 122.46 (`inactives`, playoffs +1.9 pp), 108.89 -> 108.84
-(`results`). Too small on 14 leagues to switch on; the full crawl's tune part decides,
-and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
-`news_bt-1215.txt` in `/mnt/project-files/waivers/backtest-1215/`.
+| | `results` news (realistic) | `inactives` news (upper bound) |
+|---|---|---|
+| Real managers | 128.58 | 128.65 |
+| Doing nothing | 114.65 | 117.58 |
+| Helper | 116.85 | 121.10 |
+| Helper - nothing | +2.20 [+2.06, +2.36] | +3.52 [+3.34, +3.71] |
+| Helper - real | -11.73 [-11.98, -11.45] | -7.56 [-7.86, -7.22] |
+| Playoff chance, helper - nothing | +3.4 pp [+3.0, +3.8] | +5.7 pp [+5.2, +6.2] |
+| Playoff chance, helper - real | -25.8 pp | -18.3 pp |
+
+So the helper reliably beats doing nothing (it makes 1.5 claims a season in `results`
+news, 4.8 in `inactives`), but real managers are far ahead of it: **the helper is not
+ready to advise**, and the League page keeps its "not proven" label. Files and scripts:
+`/mnt/project-files/waivers/full-crawl-1216/` (`tune*.json`, `sweep-form.*`,
+`test-verdict.*`, `filtered.py`, `active_fit.py`).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported

@@ -35,7 +35,7 @@ Scoring = Literal["ppr", "half", "std"]
 
 PPR: dict[Scoring, float] = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LABEL: dict[Scoring, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
-MAX_TEAMS = 16
+MAX_TEAMS = 20
 MAX_BENCH = 30
 AUCTION_BUDGET = 200
 """Every team's money in an auction league (Sleeper's and ESPN's default)."""

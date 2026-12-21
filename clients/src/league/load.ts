@@ -3,7 +3,7 @@
  * (`GET /api/v1/sleeper/leagues/{league}/waivers?user=`) and what each answer means
  * for the page. No browser globals here: the page passes its own `fetch`.
  */
-import type { EspnLeagueKept, TransactionCard, WaiverAdvice } from "../core/api.gen";
+import type { EspnLeagueKept, RivalriesOut, TransactionCard, WaiverAdvice } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
@@ -247,6 +247,8 @@ export function saveChoice(
 }
 
 export type Platform = "sleeper" | "espn";
+/** The ESPN league picked last (the League and scouting pages share it). */
+export const ESPN_CHOICE_KEY = "ontheclock.league.espn.v1";
 const PLATFORM_KEY = "ontheclock.league.platform.v1";
 
 export function loadPlatform(store: { getItem(key: string): string | null }): Platform {
@@ -301,5 +303,57 @@ export function looksLikeCard(body: unknown): body is TransactionCard {
     Array.isArray(value.moves) &&
     Array.isArray(value.teams) &&
     typeof value.weeksGraded === "number"
+  );
+}
+
+export type LoadedRivalries =
+  { readonly kind: "ok"; readonly rivalries: RivalriesOut } | Exclude<Loaded, { kind: "ok" }>;
+
+/** Head-to-head records of a league. Sleeper: read by the server; ESPN: as the server
+ * kept it from the extension's last read. Never throws. */
+export function loadRivalries(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedRivalries> {
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/rivalries`;
+  const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_RIVALRIES_404;
+  return request<LoadedRivalries>(
+    fetchFn,
+    baseUrl,
+    token,
+    path,
+    async (answer, sent) => {
+      if (answer.status === 409) {
+        return { kind: "problem", message: "No game of this league has been played yet." };
+      }
+      if (answer.status !== 200) return failure(answer.status, sent, notFound);
+      const body = await answer.json();
+      return looksLikeRivalries(body)
+        ? { kind: "ok", rivalries: body }
+        : { kind: "problem", message: UNEXPECTED };
+    },
+    timeoutMs,
+  );
+}
+
+const ESPN_RIVALRIES_404 =
+  "No games from ESPN yet. The extension sends them after it reads your league on ESPN: " +
+  "open any page of the league while signed in to ESPN, give it a minute, then press Try again.";
+
+export function looksLikeRivalries(body: unknown): body is RivalriesOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    Array.isArray(value.teams) &&
+    Array.isArray(value.pairs) &&
+    Array.isArray(value.closest) &&
+    Array.isArray(value.blowouts) &&
+    typeof value.games === "number" &&
+    typeof value.seasons === "number" &&
+    typeof value.leftOut === "number"
   );
 }

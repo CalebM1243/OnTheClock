@@ -1,7 +1,9 @@
 # OnTheClock clients
 
-The browser extension that puts the OnTheClock panel on a Sleeper draft page, and the
-dashboard: the same panel as a web page, for a phone. TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
+The browser extension that puts the OnTheClock panel on a Sleeper or ESPN draft page, and
+the dashboard: the same panel as a web page, for a phone, beside the site's other pages
+(the League page, practice drafts, the keeper calculator and more; see "The other
+pages"). TypeScript, [Preact](https://preactjs.com), Vite, Vitest.
 See [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) ("Clients") for how it fits with
 the backend.
 
@@ -221,6 +223,25 @@ SVG drawn at the width they are shown at; below 520 px the labels go above the m
   delete.
 - `privacy/index.html` (`/app/privacy/`) and `terms/index.html` (`/app/terms/`): static,
   no script, the privacy policy and terms of use the store listing links to.
+
+### The other pages
+
+The same build serves the rest of the site, each page in its own folder of `src/` and
+`src/dashboard/` (the full list is in `vite.dashboard.config.ts`, and what each does is
+mapped in `docs/ARCHITECTURE.md`, "Beyond the draft room"):
+
+| Page                                                                                     | Code                   | Doc                                                                      |
+| ---------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
+| `/app/league/`: the League page, one file per tab listed in `src/league/tabs.ts`         | `src/league/`          | `docs/WAIVERS.md`, `docs/TRANSACTIONS.md` and the other League page docs |
+| `/app/practice/`: a draft against computer leaguemates                                   | `src/practice/`        | `docs/PRACTICE.md`                                                       |
+| `/app/keepers/`: the keeper calculator                                                   | `src/keepers/`         | `docs/KEEPERS.md`                                                        |
+| `/app/cheatsheet/`: the printable backup cheat sheet                                     | `src/cheatsheet/`      |                                                                          |
+| `/app/strategies/`: draft strategies tested on real drafts                               | `src/strategies/`      | `docs/STRATEGIES.md`                                                     |
+| `/app/board/`: the pre-draft prep board                                                  | `src/board/`           | `docs/PREP_BOARD.md`                                                     |
+| `/app/scouting/`: the pre-draft scouting report                                          | `src/scouting/`        | `docs/SCOUTING.md`                                                       |
+| `/app/rewind/`: a past draft replayed against the advice                                 | `src/rewind/`          | `docs/REWIND.md`                                                         |
+| `/app/dynasty/`: the dynasty trade value chart and checker                               | `src/dynasty/`         | `docs/DYNASTY_TRADES.md`                                                 |
+| `/app/guide/`: the user guide (no script; pictures from `scripts/guide-screenshots.mjs`) | `src/dashboard/guide/` |                                                                          |
 
 ## Publishing to the Chrome Web Store
 

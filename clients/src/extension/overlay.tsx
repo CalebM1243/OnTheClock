@@ -10,6 +10,7 @@
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
+import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
 import type { Presence } from "../core/api.gen";
@@ -95,6 +96,7 @@ export class Overlay {
   private generation = 0;
   private dead = false;
   private facts: WorkerFacts | null = null;
+  private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
 
@@ -244,6 +246,7 @@ export class Overlay {
           onCopyDiagnostics={() => this.copyDiagnostics()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          tags={this.tags}
           {...(this.deps.now ? { now: this.deps.now } : {})}
         />
       </>,
@@ -379,6 +382,10 @@ export class Overlay {
         });
       else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
+      else if (message.kind === "tags") {
+        this.tags = tagsById(message.tags);
+        this.draw();
+      }
     });
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();

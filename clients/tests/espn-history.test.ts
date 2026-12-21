@@ -20,6 +20,8 @@ import {
   HISTORY_SENT,
   LEAGUE_MESSAGE,
   LeagueReader,
+  REFRESH_MS,
+  RIVALRIES_SENT,
   sendSnapshot,
   snapshotMessage,
   type ReaderFetch,
@@ -845,7 +847,13 @@ describe("the history in the reader and the worker", () => {
       send: (m) => {
         sent.push(m);
         return Promise.resolve(
-          m.route === "transactions" ? (opts.reply?.() ?? HISTORY_SENT) : "sent",
+          m.route === "transactions"
+            ? (opts.reply?.() ?? HISTORY_SENT)
+            : m.route === "rivalries"
+              ? RIVALRIES_SENT
+              : m.route === "scouting"
+                ? "scouting"
+                : "sent",
         );
       },
       setTimeout: () => 0,
@@ -952,8 +960,40 @@ describe("the history in the reader and the worker", () => {
     await reader.check();
     expect(urls.filter((u) => u.includes("mRoster&scoringPeriodId"))).toHaveLength(2);
     expect(urls.filter((u) => u.includes("mTransactions2"))).toHaveLength(2);
-    expect(sent.map((m) => m.route)).toEqual(["practice", undefined, "transactions"]);
+    expect(sent.map((m) => m.route)).toEqual([
+      "practice",
+      undefined,
+      "transactions",
+      "rivalries",
+      "scouting",
+    ]);
     expect(reader.historyOutcome).toBe(HISTORY_SENT);
+  });
+
+  it("sends the league's games for the Rivalries tab with the person's own team", async () => {
+    const { reader, sent, urls } = run(true);
+    await reader.check();
+    const rivalries = sent.find((m) => m.route === "rivalries");
+    expect(rivalries).toBeDefined();
+    const snapshot = rivalries?.snapshot as { myTeam: number | null; teams: number[] };
+    expect(snapshot.teams.length).toBeGreaterThan(0);
+    expect(snapshot.myTeam).not.toBeNull();
+    // This season's games come from the schedule the history reads too.
+    expect(urls.filter((u) => u.endsWith("?view=mStandings"))).toHaveLength(2);
+    expect(JSON.stringify(rivalries)).not.toContain("11111111-1111");
+  });
+
+  it("sends the kept games again between ESPN reads, and reads ESPN again after a while", async () => {
+    const { reader, sent, urls, tick } = run(true);
+    const games = () => urls.filter((u) => u.endsWith("?view=mStandings")).length;
+    await reader.check(); // the history and the rivalries each read the schedule
+    tick(REFRESH_MS + 1);
+    await reader.check();
+    expect(games()).toBe(2);
+    expect(sent.filter((m) => m.route === "rivalries")).toHaveLength(2);
+    tick(HISTORY_REFRESH_MS);
+    await reader.check();
+    expect(games()).toBe(4);
   });
 
   it("sends the draft with the history, and still sends the history without it", async () => {
@@ -978,6 +1018,9 @@ describe("the history in the reader and the worker", () => {
       "sent",
       "history: reading 2 weeks from ESPN (about a minute)",
       HISTORY_SENT,
+      RIVALRIES_SENT,
+      // The league's past drafts for the scouting report come last.
+      "scouting",
     ]);
   });
 

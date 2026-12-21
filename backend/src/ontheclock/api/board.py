@@ -1,0 +1,247 @@
+"""The pre-draft prep board (docs/PREP_BOARD.md).
+
+* ``GET /api/v1/board``: every projected player in value tiers for a format (scoring,
+  lineup shape, league size), his ADP against his place by value, and how his ADP has
+  moved. The format comes as plain choices: no league id or name is ever sent.
+* ``GET/PUT/DELETE /api/v1/board/notes``: the caller's own tags and notes on players,
+  kept per account (the live panel shows them as badges).
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from pydantic import Field
+
+from ontheclock.account_data import forget_if_deleted
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.board.adp_history import AdpHistory
+from ontheclock.board.build import make_board
+from ontheclock.board.notes import MAX_NOTE, TAGS, NoteLimitError, NoteStore
+from ontheclock.domain.models import DomainModel
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.sessions.advice import (
+    AdviceBusyError,
+    AdviceNotSetUpError,
+    AdviceService,
+    ProjectionsUnavailableError,
+)
+
+router = APIRouter(
+    prefix="/api/v1/board",
+    tags=["board"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+
+PlayerId = Annotated[str, Path(pattern=r"^sleeper:[A-Za-z0-9_]{1,40}$")]
+PPR = {"ppr": 1.0, "half": 0.5, "std": 0.0}
+Tag = Literal["target", "avoid", "sleeper", "watch"]
+assert set(TAGS) == {"target", "avoid", "sleeper", "watch"}  # noqa: S101
+
+
+class BoardPlayer(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    points: float
+    """Projected season points in the chosen format."""
+    value: float
+    """Points over what a replacement-level player gives, risk-adjusted."""
+    value_rank: int
+    overall_tier: int
+    position_tier: int
+    adp: float | None
+    """Place on the platform's draft list for the format; ``None``: not listed."""
+    adp_gap: float | None
+    """ADP minus value rank: positive, the room takes him later than the model would."""
+    label: Literal["sleeper", "overvalued"] | None
+    injury: str | None = None
+    """His injury status (``IR``, ``Out``, ``PUP``, ``Questionable`` ...); ``None``:
+    healthy. With ``IR``, ``Out`` or ``PUP`` on the draft's own season's projections his
+    tiers are 0 (on a stand-in season's they stay, for the badge only): he is listed after the
+    tiered players, not among them."""
+    adp_change: float | None = None
+    """Places gained on the list over ``adp_days`` days (negative: fell); ``None``: no
+    history for him yet."""
+
+
+class BoardOut(DomainModel):
+    season: str | None
+    stands_in_for: str | None
+    """The asked season, when its projections are not out and this season's stand in."""
+    source: str | None
+    teams: int
+    ppr: float
+    pass_td: int
+    superflex: bool
+    list_field: str
+    research_used: bool
+    adp_days: int | None
+    """The span of the movers' comparison in days; ``None`` while there is no history."""
+    history_days: int
+    """Days of ADP history the server holds for the season."""
+    replacement: dict[str, float]
+    players: list[BoardPlayer]
+
+
+class NoteOut(DomainModel):
+    player_id: str
+    tag: Tag | None
+    note: str
+    updated_at: datetime
+
+
+class NoteIn(DomainModel):
+    tag: Tag | None = None
+    note: str = Field(default="", max_length=MAX_NOTE)
+
+
+def get_history(request: Request) -> AdpHistory:
+    history: AdpHistory | None = getattr(request.app.state, "adp_history", None)
+    if history is None:
+        history = AdpHistory(None)
+        request.app.state.adp_history = history
+    return history
+
+
+def get_notes_of(app: FastAPI) -> NoteStore:
+    store: NoteStore | None = getattr(app.state, "notes", None)
+    if store is None:
+        store = NoteStore(None)
+        app.state.notes = store
+    return store
+
+
+def get_notes(request: Request) -> NoteStore:
+    return get_notes_of(request.app)
+
+
+@router.get(
+    "", response_model=BoardOut, responses={409: {"description": "No board for this season."}}
+)
+async def board(
+    request: Request,
+    history: Annotated[AdpHistory, Depends(get_history)],
+    scoring: Annotated[Literal["ppr", "half", "std"], Query()] = "ppr",
+    pass_td: Annotated[int, Query(ge=4, le=6, description="4 or 6 points.")] = 4,
+    superflex: bool = False,
+    teams: Annotated[int, Query(ge=4, le=20)] = 12,
+    season: Annotated[str | None, Query(pattern=r"^20\d\d$")] = None,
+) -> BoardOut:
+    """Tiers from the same value model as the live advice (research findings applied
+    when the server has checked ones), before any pick is made."""
+    if pass_td not in (4, 6):
+        raise HTTPException(status_code=422, detail="pass_td must be 4 or 6")
+    advice: AdviceService = request.app.state.advice
+    wanted = season or advice.upcoming_season()
+    try:
+        inputs = await advice.season_inputs(wanted)
+    except AdviceNotSetUpError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ProjectionsUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "60"}
+        ) from exc
+    except AdviceBusyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
+    today = datetime.now(UTC).date()
+
+    def work() -> BoardOut:
+        history.record(inputs.payload.season, inputs.payload.rows, today)
+        made = make_board(
+            inputs,
+            season=wanted,
+            ppr=PPR[scoring],
+            pass_td=pass_td,
+            superflex=superflex,
+            teams=teams,
+            history=history,
+            today=today,
+        )
+        span = next(iter(made.moves.values())).days if made.moves else None
+        players = []
+        for row in made.rows:
+            move = made.moves.get(row.player_id)
+            players.append(
+                BoardPlayer(
+                    player_id=row.player_id,
+                    name=row.name,
+                    position=row.position,
+                    team=row.team,
+                    points=round(row.points, 1),
+                    value=round(row.value, 1),
+                    value_rank=row.value_rank,
+                    overall_tier=row.overall_tier,
+                    position_tier=row.position_tier,
+                    adp=row.adp,
+                    adp_gap=None if row.adp_gap is None else round(row.adp_gap, 1),
+                    label=row.label,
+                    injury=row.injury,
+                    adp_change=None if move is None else round(move.change, 1),
+                )
+            )
+        return BoardOut(
+            season=made.season,
+            stands_in_for=made.stands_in_for,
+            source=made.source,
+            teams=teams,
+            ppr=PPR[scoring],
+            pass_td=pass_td,
+            superflex=superflex,
+            list_field=made.list_field,
+            research_used=made.research_used,
+            adp_days=span,
+            history_days=made.history_days,
+            replacement={k: round(v, 1) for k, v in made.replacement.items()},
+            players=players,
+        )
+
+    return await asyncio.to_thread(work)
+
+
+def _out(note) -> NoteOut:  # type: ignore[no-untyped-def]
+    return NoteOut(
+        player_id=note.player_id, tag=note.tag, note=note.note, updated_at=note.updated_at
+    )
+
+
+@router.get("/notes", response_model=list[NoteOut])
+async def list_notes(
+    request: Request, store: Annotated[NoteStore, Depends(get_notes)]
+) -> list[NoteOut]:
+    """The caller's own notes, newest first."""
+    notes = await asyncio.to_thread(store.all, _caller_key(request))
+    return [_out(n) for n in notes]
+
+
+@router.put("/notes/{player_id}", response_model=NoteOut | None)
+async def put_note(
+    request: Request,
+    player_id: PlayerId,
+    body: NoteIn,
+    store: Annotated[NoteStore, Depends(get_notes)],
+) -> NoteOut | None:
+    """Save the caller's tag and note on a player; both empty removes it."""
+    try:
+        saved = await asyncio.to_thread(
+            store.put, _caller_key(request), player_id, body.tag, body.note
+        )
+    except NoteLimitError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # A request let in just before the account was deleted must not leave a note.
+    await forget_if_deleted(request.app, _caller_account(request))
+    return None if saved.tag is None and not saved.note else _out(saved)
+
+
+@router.delete("/notes/{player_id}", status_code=204)
+async def delete_note(
+    request: Request, player_id: PlayerId, store: Annotated[NoteStore, Depends(get_notes)]
+) -> None:
+    await asyncio.to_thread(store.put, _caller_key(request), player_id, None, "")

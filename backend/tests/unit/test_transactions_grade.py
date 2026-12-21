@@ -278,3 +278,42 @@ def test_the_trail_names_its_weeks_and_skips_a_week_the_team_is_missing() -> Non
     a = grade_move(season, trade(1)).sides[0]
     assert a.trail_weeks == (2, 4)
     assert a.trail == (14.0, 28.0)
+
+
+def test_a_drop_is_dated_by_the_week_he_leaves_not_the_weeks_he_stays() -> None:
+    # Filed in week 2, but he is still on the roster in week 2 and gone from week 3.
+    rosters = {1: {1: {"star", "other"}}, 2: {1: {"star", "other"}}, 3: {1: {"other"}}}
+    move = Move(MoveKind.WAIVER, 2, (Side(1, frozenset(), frozenset({"star"})),))
+    side = grade_move(_flat(rosters, {"star": 15.0, "other": 9.0}), move).sides[0]
+    assert (side.first_week, side.weeks, side.gain) == (3, 1, -11.0)
+
+
+def test_a_player_added_twice_is_dated_from_the_week_before_the_filing_only() -> None:
+    # Here in week 2, gone in week 3, back in week 4: a move filed in week 4 is the
+    # week-4 add (the week-2 stint was an earlier move).
+    rosters = {
+        1: {1: {"other"}},
+        2: {1: {"star", "other"}},
+        3: {1: {"other"}},
+        4: {1: {"star", "other"}},
+    }
+    move = Move(MoveKind.FREE_AGENT, 4, (Side(1, frozenset({"star"}), frozenset()),))
+    side = grade_move(_flat(rosters, {"star": 15.0, "other": 9.0}), move).sides[0]
+    assert (side.first_week, side.weeks) == (4, 1)
+
+
+def test_a_three_team_trade_has_no_winner_and_sums_its_gains() -> None:
+    d = three_for_one()
+    three = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset({"star"}), frozenset({"bad1", "bad2", "bad3"})),
+            Side(2, frozenset({"bad1", "bad2", "bad3"}), frozenset({"star"})),
+            Side(3, frozenset(), frozenset()),
+        ),
+    )
+    grade = grade_move(d, three)
+    assert [s.gain for s in grade.sides] == [28.0, -28.0, 0.0]
+    assert grade.winner is None
+    assert grade.swing == 0.0
