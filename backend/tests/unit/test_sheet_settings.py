@@ -320,7 +320,7 @@ def test_the_settings_by_default() -> None:
 
 @pytest.mark.parametrize(
     ("field", "least", "most"),
-    [("teams", 2, 16), ("bench", 0, 30), ("flex", 0, 3), ("te_premium", 0, 2)],
+    [("teams", 2, 20), ("bench", 0, 30), ("flex", 0, 3), ("te_premium", 0, 2)],
 )
 def test_the_settings_bounds(field: str, least: float, most: float) -> None:
     extra = {"slot": 1}
