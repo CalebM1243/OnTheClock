@@ -546,3 +546,26 @@ def test_pick_k_needs_thirty_cases(players: int, want: float) -> None:
         for year in (2020, 2021)
     }  # only the 2021 rows have an earlier season to pool, so each player is one case
     assert _RateFit(Variant("v"), lines)._pick_k("WR", 2022, "receiving_yards", "targets") == want
+
+
+def test_the_team_layer_moves_volume_and_its_ablation_keeps_last_years(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pins the ``team_layer`` switch: the full model follows the team forecast, the
+    ablation keeps last year's volume (a ``False`` switch would make them identical)."""
+
+    class _Forecast:
+        def __init__(self, level: bool = False) -> None:
+            self.level = level
+
+        def predict(self, asof: AsOfData) -> dict[str, dict[str, float]]:
+            return {"AAA": {"pass_attempts": 60.0, "carries": 10.0}}
+
+    monkeypatch.setattr("ontheclock.projection.usage.TeamModel", _Forecast)
+    asof = _tiny_asof()
+    by_name = {v.name: v for v in VARIANTS}
+    full = UsageModel(by_name["full"]).predict(asof, ["aAAA"])["aAAA"]
+    ablated = UsageModel(by_name["no_team_layer"]).predict(asof, ["aAAA"])["aAAA"]
+    # share 2/3 of the forecast 60 attempts (targets track attempts) = 40; last year's was 20
+    assert full["targets"] == pytest.approx(40.0, rel=0.05)
+    assert ablated["targets"] == pytest.approx(20.0, rel=0.05)
