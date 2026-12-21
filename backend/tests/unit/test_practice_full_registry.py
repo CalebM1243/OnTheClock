@@ -14,7 +14,13 @@ person most likely already holds drafts.
 
 from __future__ import annotations
 
-from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
+import pytest
+
+from ontheclock.practice.drafts import (
+    PracticeDrafts,
+    PracticeLimits,
+    TooManyPracticeDraftsError,
+)
 from ontheclock.practice.league import PracticeSettings
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
@@ -36,3 +42,20 @@ async def test_a_full_registry_still_replaces_the_clients_own_oldest_draft() -> 
     second = await held.create(settings, owner=None, client="c")  # raises today
     assert held.get(first.draft_id) is None
     assert held.get(second.draft_id) is second
+
+
+async def test_a_full_registry_still_refuses_a_client_with_no_draft_of_its_own() -> None:
+    table = make_table(300, key="2027/ppr")
+    service = PredictionService(
+        lambda _c: LivePredictor(follower(6.0), table, runs=50, max_rounds=None, team_range=None),
+        PredictionLimits(runs=50, workers=1),
+    )
+    held = PracticeDrafts(
+        service, None, season=lambda: "2027", seed=7,
+        limits=PracticeLimits(per_client=1, max_drafts=1),
+    )  # fmt: skip
+    settings = PracticeSettings(teams=4, bench=6, slot=2)
+    first = await held.create(settings, owner=None, client="c")
+    with pytest.raises(TooManyPracticeDraftsError):
+        await held.create(settings, owner=None, client="other")  # nothing of its own to replace
+    assert held.get(first.draft_id) is first
