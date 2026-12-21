@@ -39,6 +39,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     adpGap: 0,
     label: null,
     adpChange: null,
+    injury: null,
     ...extra,
   };
 }
@@ -200,6 +201,21 @@ function server(notes: NoteOut[] = []): { fetch: BoardFetch; puts: unknown[] } {
 }
 
 describe("BoardApp", () => {
+  it("says in words when Sleeper lists a player as out", async () => {
+    const { fetch } = server();
+    const withInjury = async (url: string): ReturnType<typeof fetch> => {
+      const answer = await fetch(url, { headers: {} });
+      if (!url.includes("/api/v1/board?")) return answer;
+      const body = (await answer.json()) as typeof BOARD;
+      const [first, ...rest] = body.players;
+      const changed = { ...body, players: [{ ...first!, injury: "IR" }, ...rest] };
+      return { status: 200, json: () => Promise.resolve(changed) };
+    };
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={withInjury} />);
+    await screen.findByText("Overall tiers");
+    expect(screen.getByText("On injured reserve")).toBeTruthy();
+  });
+
   it("shows tiers, the other views, and saves a note with its badge", async () => {
     const { fetch, puts } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);

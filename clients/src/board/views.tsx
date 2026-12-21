@@ -267,6 +267,14 @@ export function PlayerRow(props: {
   );
 }
 
+/** What each of Sleeper's not-playing statuses says in words. */
+const OUT_TEXT: Readonly<Record<string, string>> = {
+  IR: "On injured reserve",
+  OUT: "Out",
+  PUP: "On the PUP list",
+  SUS: "Suspended",
+};
+
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
@@ -278,6 +286,11 @@ function Badges(props: {
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
+      {player.injury !== null && player.injury !== undefined && (
+        <span class="otb-badge otb-out" title={`Sleeper lists him as ${player.injury} right now`}>
+          {OUT_TEXT[player.injury.toUpperCase()] ?? `Out: ${player.injury}`}
+        </span>
+      )}
       {player.label !== null && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
           {player.label === "sleeper" ? "▲ Sleeper" : "▼ Overvalued"}

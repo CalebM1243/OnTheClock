@@ -7,7 +7,7 @@ from datetime import date
 
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
 from ontheclock.board.adp_history import AdpHistory, Move
-from ontheclock.board.tiers import Row, build_rows
+from ontheclock.board.tiers import OUT_STATUSES, Row, build_rows
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import RosterRequirements, ScoringSettings
 from ontheclock.prediction.corpus import scoring_bucket
@@ -80,7 +80,14 @@ def make_board(
         f"sleeper:{pid}": place for pid, place in listed_places(inputs.payload.rows, field).items()
     }
     team_of = {b.player_id: b.nfl_team for b in projected.baselines}
-    rows = build_rows(valued.players, adp, team_of)
+    injuries = {
+        f"sleeper:{row.player_id}": row.player.injury_status
+        for row in inputs.payload.rows
+        if row.player is not None
+        and row.player.injury_status is not None
+        and row.player.injury_status.upper() in OUT_STATUSES
+    }
+    rows = build_rows(valued.players, adp, team_of, injuries=injuries)
     return Board(
         rows=rows,
         moves=history.moves(inputs.payload.season, field, today),

@@ -975,6 +975,17 @@
       ],
       "title": "Adpgap"
      },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
      "label": {
       "anyOf": [
        {
