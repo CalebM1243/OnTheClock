@@ -222,6 +222,24 @@ describe("the rewind view", () => {
     expect(screen.getByRole("table").textContent).toContain("Playoffs40%61%");
   });
 
+  it("says who each side took when a bar of the picks strip is pointed at or tapped", () => {
+    render(<RewindView rewind={REWIND} title="Made-up league" />);
+    expect(screen.getByText("Point at a bar, or tap one.")).toBeTruthy();
+    expect(screen.getByText("1 of 2 picks")).toBeTruthy();
+    const bars = screen.getAllByRole("button", { name: /^Pick \d+:/ });
+    expect(bars).toHaveLength(2);
+    fireEvent.click(bars[1]!);
+    expect(
+      screen.getByText("Pick 21: you took Player b, advice took Player c (edge +12.5)", {
+        selector: ".otw-strip-read",
+      }),
+    ).toBeTruthy();
+    fireEvent.click(bars[0]!);
+    expect(
+      screen.getByText("Pick 4: same player, Player a", { selector: ".otw-strip-read" }),
+    ).toBeTruthy();
+  });
+
   it("lists each pick, the advice's choice and its draft-day edge", () => {
     render(<RewindView rewind={REWIND} title="Made-up league" />);
     expect(screen.getByText("Same pick")).toBeTruthy();

@@ -217,6 +217,87 @@ const boardShown = (view) => ({
         else if (view !== "tiers") await page.getByRole("button", { name: view }).click();
     },
 });
+/** The draft rewind of a made-up league: the summary, the picks strip and every pick. */
+const rewindTotals = (lineups, gain) => ({
+    lineups,
+    weeks: 17,
+    realPoints: 1500,
+    advisedPoints: 1500 + gain,
+    gain,
+    gainPerWeek: gain / 17,
+    realPlace: 6,
+    advisedPlace: 3,
+    realWinRate: 0.48,
+    advisedWinRate: 0.55,
+    realPlayoffs: 0.4,
+    advisedPlayoffs: 0.61,
+    realTitle: 0.06,
+    advisedTitle: 0.12,
+});
+const rewindPlayer = (id, points) => ({
+    playerId: id,
+    name: `Player ${id}`,
+    position: "RB",
+    nflTeam: "KC",
+    seasonPoints: points,
+    adviceValue: 100,
+});
+const REWIND = {
+    season: "2025",
+    week: "2025-W35",
+    teams: 12,
+    rounds: 15,
+    seat: 4,
+    strategy: "advice",
+    oddsNote: null,
+    scoring: "weekly",
+    substitutions: 1,
+    gone: 0,
+    fellBack: 0,
+    totals: { wire: rewindTotals("wire", 51), best: rewindTotals("best", -17) },
+    picks: Array.from({ length: 15 }, (_, r) => {
+        const agreed = r % 3 !== 1;
+        return {
+            pickNo: r * 12 + 4,
+            round: r + 1,
+            real: rewindPlayer(`r${r}`, 260 - r * 14),
+            advised: agreed ? rewindPlayer(`r${r}`, 260 - r * 14) : rewindPlayer(`a${r}`, 300),
+            agreed,
+            valueGap: agreed ? 0 : 8 + r,
+        };
+    }),
+};
+const rewindShown = {
+    prepare: async (page) => {
+        await page.route("**/api/v1/rewind/sleeper/drafts**", (route) =>
+            route.fulfill(
+                json([
+                    {
+                        draftId: "1250000000000000001",
+                        season: "2025",
+                        name: "Sunday Night League",
+                        startedAt: 1756252800000,
+                        week: "2025-W35",
+                        draftType: "snake",
+                        mock: false,
+                        teams: 12,
+                        rounds: 15,
+                        problem: null,
+                    },
+                ]),
+            ),
+        );
+        await page.route("**/api/v1/rewind/sleeper/1250**", (route) => route.fulfill(json(REWIND)));
+    },
+    act: async (page) => {
+        await page.evaluate(() =>
+            globalThis.localStorage.setItem("ontheclock.rewind.user.v1", "someone"),
+        );
+        await page.reload();
+        await page.getByRole("button", { name: /Sunday Night League/ }).click();
+        await page.getByText("Where the advice differed").waitFor();
+    },
+};
 /** The dynasty trade page with its chart and a checked trade. */
 const DYNASTY_VALUES = {
     format: "1qb",
@@ -594,6 +675,17 @@ async function main() {
             const { prepare, act } = dynastyShown;
             for (const line of await audit(browser, url, device, null, prepare, act))
                 problems.push(`dashboard /dynasty/ with a trade ${name}: ${line}`);
+            screens += 1;
+        }
+        // The draft rewind of one draft: summary, picks strip and the pick list.
+        for (const [name, device] of [
+            ["desktop", DESKTOP],
+            ["phone", PHONE],
+        ]) {
+            const url = `http://127.0.0.1:${dashboard.address().port}/rewind/`;
+            const { prepare, act } = rewindShown;
+            for (const line of await audit(browser, url, device, null, prepare, act))
+                problems.push(`dashboard /rewind/ with a draft ${name}: ${line}`);
             screens += 1;
         }
         // The scouting page with every leaguemate's card and predicted picks.

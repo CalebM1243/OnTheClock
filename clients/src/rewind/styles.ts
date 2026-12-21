@@ -28,13 +28,12 @@ export const REWIND_CSS = `
 .otw-strip { margin: var(--ot-space-5) 0 0; max-width: 560px; }
 .otw-strip-head { margin: 0 0 var(--ot-space-2); display: flex; justify-content: space-between; align-items: baseline; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otw-strip-head .otw-kicker { margin: 0; }
-.otw-strip-bars { display: flex; align-items: flex-end; gap: 4px; height: 64px; border-bottom: 1px solid var(--ot-line-strong); }
-.otw-bar { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+.otw-strip-bars { display: flex; align-items: flex-end; height: 72px; border-bottom: 1px solid var(--ot-line-strong); overflow-x: auto; }
+.ots-card .otw-bar, .otw-bar { flex: 1 0 24px; min-width: 24px; height: 100%; display: flex; align-items: flex-end; padding: 0 3px; border: 0; background: transparent; cursor: pointer; }
 .otw-bar i { display: block; width: 100%; min-height: 3px; border-radius: 2px 2px 0 0; background: var(--ot-accent); }
 .otw-bar-same i { background: var(--ot-line-strong); }
-.otw-bar:hover::after, .otw-bar:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 2; width: max-content; max-width: 240px; padding: var(--ot-space-2) var(--ot-space-3); border-radius: 6px; background: var(--ot-raised); border: 1px solid var(--ot-line-strong); box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: var(--ot-text-xs); line-height: 1.4; color: var(--ot-text-2); pointer-events: none; }
-.otw-bar:first-child:hover::after, .otw-bar:first-child:focus-visible::after { left: 0; transform: none; }
-.otw-bar:last-child:hover::after, .otw-bar:last-child:focus-visible::after { left: auto; right: 0; transform: none; }
+.otw-bar:hover, .otw-bar-on { background: var(--ot-surface); }
+.otw-strip-read { margin: var(--ot-space-2) 0 0; min-height: 2.6em; color: var(--ot-text-2); font-size: var(--ot-text-xs); line-height: 1.4; }
 .otw-fold { margin-top: var(--ot-space-3); }
 .otw-fold > summary { color: var(--ot-muted); font-size: var(--ot-text-xs); letter-spacing: .04em; }
 .otw-notes { margin: var(--ot-space-2) 0 0; padding-left: 18px; color: var(--ot-muted); font-size: var(--ot-text-sm); display: flex; flex-direction: column; gap: 4px; }
