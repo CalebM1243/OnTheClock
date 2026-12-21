@@ -140,16 +140,14 @@ def test_up_to_thirty_two_candidates(fake_sleeper: FakeSleeperAPI) -> None:
         assert _post(api, LEAGUE, many).status_code == 422
 
 
-def test_a_league_the_board_cannot_seat_is_refused_with_the_reason(
-    fake_sleeper: FakeSleeperAPI,
-) -> None:
-    # A league the advice can't build is a 422 with the League's own reason. Today
-    # that is 17-20 teams: the form takes up to 20, the League up to 16 (reported as a
-    # bug; when the limits agree, this needs another unbuildable league or goes).
+def test_the_form_and_the_league_agree_on_the_team_limit(fake_sleeper: FakeSleeperAPI) -> None:
+    # The form takes up to 20 teams and the League now builds up to 20 (it stopped at 16
+    # and answered 17-20 with a 422): 20 teams get a plan, 21 is refused by the form.
     with _api(fake_sleeper) as api:
-        answer = _post(api, {**LEAGUE, "teams": 17, "slot": None}, ONE)
-        assert answer.status_code == 422
-        assert answer.json()["detail"] == "teams must be in 2..16"
+        for teams in (17, 20):
+            answer = _post(api, {**LEAGUE, "teams": teams, "slot": None}, ONE)
+            assert answer.status_code == 200, (teams, answer.text)
+        assert _post(api, {**LEAGUE, "teams": 21, "slot": None}, ONE).status_code == 422
 
 
 def test_the_plan_says_it_is_for_the_coming_season(fake_sleeper: FakeSleeperAPI) -> None:
