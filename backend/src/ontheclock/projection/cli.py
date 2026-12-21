@@ -54,6 +54,7 @@ from ontheclock.projection.harness import (
     summarize,
 )
 from ontheclock.projection.rookies import rookie_backtest
+from ontheclock.projection.statmodel import PositionMean, StatModel
 from ontheclock.projection.stats import MAX_RESAMPLES
 from ontheclock.projection.team import team_backtest
 from ontheclock.projection.usage import usage_backtest
@@ -104,6 +105,7 @@ def _add_backtest(commands: argparse._SubParsersAction[argparse.ArgumentParser])
     bt.add_argument("--scoring", choices=SCORINGS, default="ppr")
     bt.add_argument("--team-mode", choices=[m.value for m in TeamMode], default="prior_team")
     bt.add_argument("--placebo", action="store_true", help="show models shuffled history")
+    bt.add_argument("--stat-model", action="store_true", help="also score the stat model")
     bt.add_argument("--resamples", type=_resamples, default=2000)
     bt.add_argument("--out", type=Path, help="write the summary as JSON")
 
@@ -306,6 +308,9 @@ def _backtest(args: argparse.Namespace) -> int:
             return 1  # before the run, not after minutes of work
     cache = Cache(args.data)
     models = baselines()
+    if args.stat_model:
+        models["stat_model"] = StatModel()
+        models["position_mean"] = PositionMean()
     try:
         result = run_backtest(
             cache,
@@ -346,8 +351,9 @@ def _backtest(args: argparse.Namespace) -> int:
                 f"{name:12} {b.position:3} {'rookie' if b.rookie else 'vet':6} n={b.n:4} "
                 f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
             )
-        flagged += 0 if args.placebo else len(bad)
-    best = strongest(result, list(models))
+        # the gate vouches for the yardsticks; a model's own bias is a finding, not a failure
+        flagged += 0 if args.placebo or name in ("stat_model", "position_mean") else len(bad)
+    best = strongest(result, [n for n in models if n not in ("stat_model", "position_mean")])
     print(f"\nstrongest baseline (lowest MSE on the first half of the test seasons): {best}")
     pairs = [
         ("three_year", "last_year"),
@@ -357,6 +363,9 @@ def _backtest(args: argparse.Namespace) -> int:
         ("age_curve", "shrunk"),
         ("three_year", "shrunk"),
     ]
+    if args.stat_model:
+        pairs += [("stat_model", name) for name in ("last_year", "age_curve", best)]
+        pairs += [("stat_model", "position_mean"), ("shrunk", "position_mean")]
     print("\npaired squared-error difference (negative = first is better)")
     for model, base in pairs:
         for pos in (None, *POSITIONS):
