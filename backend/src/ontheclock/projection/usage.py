@@ -556,7 +556,6 @@ def _score_season(
     shown_last: Mapping[tuple[str, int], PlayerSeason],
     predictions: Mapping[str, Mapping[str, Mapping[str, float]]],
     truth: Mapping[tuple[str, int], PlayerSeason],
-    asof: AsOfData,
     by_year: Mapping[int, Mapping[tuple[str, int], PlayerSeason]],
     first_season: int,
 ) -> None:
@@ -638,7 +637,7 @@ def usage_backtest(
         # the real season is read only after every prediction is made
         truth = lines_of(season)
         _score_season(
-            errors, season, pids, real_last, shown_last, predictions, truth, asof,
+            errors, season, pids, real_last, shown_last, predictions, truth,
             by_year, first_season,
         )  # fmt: skip
     return UsageResult(_assemble(errors, variants, resamples), tuple(sorted(seasons)), placebo)

@@ -150,11 +150,13 @@ def _usage(args: argparse.Namespace) -> int:
         print("PLACEBO: player histories shuffled between players")
     print("MSE difference per game played (negative = first is better); * = interval below 0")
     print(
-        "pos stat             model         vs            diff [interval]            seasons    n"
+        "pos stat             model         vs            subset  diff [interval]            "
+        "seasons    n"
     )
     for c in result.comparisons:
         print(
-            f"{c.position:3} {c.stat:16} {c.model:13} {c.baseline:13} {c.diff.mean:9.3f} "
+            f"{c.position:3} {c.stat:16} {c.model:13} {c.baseline:13} {c.subset:8} "
+            f"{c.diff.mean:9.3f} "
             f"[{c.diff.low:8.3f}, {c.diff.high:8.3f}]{'*' if c.wins else ' '} "
             f"{c.seasons_better:2}/{c.seasons:<2} {c.n:5}"
         )

@@ -288,7 +288,32 @@ Stayers and movers (by stat, full minus blend): the TD gains hold for both; for 
 model is ahead of the blend on several volume stats (for example QB attempts -11.4,
 RB rushing yards -13.8, TE receiving yards -4.9, n = 68 to 350 rows, not significant),
 while for stayers it is level or behind (RB rushing yards +23.9). Movers are the players
-who most need a layer that knows the new team (#419).
+who most need a layer that knows the new team: see the next paragraph.
+
+**Does knowing the new team help?** `projection usage --team-mode week1_roster` assigns each
+player the team on the week-1 roster instead of last season's, so the layer prices a mover
+at his new team's volume. That roster is known only in September and leaks late cuts, so
+it is an upper bound on what a dated preseason roster could give. A mover is a player whose
+team changed since last season (66 to 354 per position and stat, 2015-2025). Full minus
+blend for movers (intervals below 0 as printed, 1,000 resamples): with last year's team,
+RB rushing TDs -0.006 [-0.012, -0.002] 10/11 (the one win by the 8-of-11 rule), QB carries
+-0.24 [-0.47, -0.04] 6/11 and RB receiving TDs -0.0007 [-0.0013, -0.0001] 6/11 (below zero,
+not enough seasons); with the new team known, RB rushing TDs -0.007 [-0.012, -0.002] 9/11 and
+WR receiving TDs -0.002 [-0.004, -0.000] 9/11 are wins and RB receiving TDs is again below
+zero in 6/11. About two of the 46 intervals would fall below 0 by chance, which is what the
+non-TD ones look like; a rerun with another resampling seed moves edge cases (TE receptions
+is on the edge in some runs). Volume stats stay inside noise: QB attempts -9.0 [-26.4, +5.9]
+against -11.3 [-25.4, +0.5]; RB carries +0.2 against -0.3; WR targets +0.01 against -0.00;
+TE receiving yards -8.3 against -4.8. The mover flag is read from the test season's team (the team he
+played most weeks for), so it includes in-season trades and players who signed elsewhere after
+the cutoff: it only labels the rows, the model never sees it, and under `prior_team` the movers
+are the ones the model could not have known, and the blend baseline is the same in
+both modes. The only difference between the modes is WR receiving TDs crossing the line when
+the new team is known (an edge, from -0.0020 [-0.004, 0.000] to -0.0022 [-0.004, -0.000]). So
+the new team does not help volume per game over a one-parameter shrink, and the movers part
+of #419 closes with no gain; the rookie layer
+is where team context was tried (and added nothing either). Raw output:
+`/mnt/project-files/projection-research/stat-model/movers/`.
 
 **Ablation** against `full` (positive = removing the piece hurts): the share ridge matters
 only against *unshrunk* last year; the touchdown shrinkage is what the wins above come
@@ -386,10 +411,11 @@ wins (interval below 0 and better in at least 8 of 11 classes):
 So the draft slot carries the signal, a smooth pick curve beats the round means on a few
 stats, and the team features add nothing reliable. The one team-feature win is about what
 chance gives across 23 stats (one expected at the 5% level) and it does not replicate:
-with the classes fitted the other way round the same comparison is worse, +0.15 [+0.00,
-+0.31], 1 of 10 classes better. They stay only as the ablation row. QBs have 44 scored
+with the classes fitted the other way round the same comparison is worse, +0.15 [+0.003,
++0.304], 1 of 10 classes better. They stay only as the ablation row. QBs have 44 scored
 rookies. Placebo (draft slots and team features rotated between rookies of a position):
-`model` beats `position_mean` on none of 23 stats, as it must. The reverse check (fit later
+`model` beats `position_mean` on none of 23 stats, as it must (it does beat `round_mean`
+on two QB rushing stats, which are noise: a pick-rotated QB has no rushing signal either way). The reverse check (fit later
 classes, test earlier ones; not causal, it is the both-direction check #419 asks for)
 agrees: `model` beats `position_mean` on 8 of 23 stats, all RB or WR.
 
