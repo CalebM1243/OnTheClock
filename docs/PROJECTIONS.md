@@ -103,3 +103,42 @@ per-season table (2025: 1,996 played in 2024; 1,219 same team; 432 moved; 345 mi
 - Ids and birth dates come from `rosters/S`, a current copy of that season's roster, so a
   player first signed after the cutoff has an id there (no team, no outcome). "Has an id"
   never means "was on a roster at the cutoff".
+
+## The evaluation harness (`ontheclock projection backtest`)
+
+`run_backtest` scores projectors on rolling test seasons. For each test season `Y` it builds
+the as-of dataset for `Y`, picks the population from that dataset alone, gives every
+projector the same dataset and candidates, and only then reads the real season. The
+population is, per position, the top K veterans by `0.6 x last season's points + 0.4 x the
+season before` (QB 24, RB 60, WR 72, TE 24) plus every rookie drafted in rounds 1-3.
+
+- **Baselines** every model must beat: `last_year` (last season's points per game times
+  the usual share of games), `three_year` (3-2-1 weighted rate) and `age_curve` (the
+  three-year rate times an age factor fitted on earlier seasons). Rookies use the mean
+  first-year points of earlier classes by position and round.
+- **Metrics** per position: MSE, MAE, Spearman rank correlation, and the share of the
+  predicted top tier (QB/TE 12, RB/WR 24) that finished in it.
+- **Comparison**: paired by player-season (squared error of the model minus that of the
+  baseline, negative = better), a bootstrap that resamples whole (season, team) clusters,
+  and the number of test seasons won.
+- **Pass rule** (written before any model): the pooled interval is entirely below 0 and
+  the model is better in at least 8 of 11 test seasons (scaled for fewer seasons).
+- **Placebo** (`--placebo`): each projector sees history shuffled between players of the
+  same position. It must score far worse than on real history, or something leaks.
+- A projector gets only the as-of dataset; a projector that skips a candidate is refused.
+
+Results on real nflverse data, test seasons 2015-2025 (history from 2012), PPR, prior-team
+rule (raw files in the project files under `projection-research/stat-model/`):
+
+| Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
+|---|---|---|---|---|
+| last_year | 9,116 | 0.51 | 0.61 | 23,256 |
+| three_year | 9,301 | 0.48 | 0.60 | 21,064 |
+| age_curve | 8,854 | 0.50 | 0.61 | 21,148 |
+
+The baselines are weak by design (a season's error is about 95 points, mostly games
+missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
+seasons) and on RB and WR; `three_year` does not beat `last_year` (more years of rate do
+not help while games missed dominate). The placebo more than doubles the error and drops
+the rank correlation to about zero, so the harness is not leaking. The first real model
+(team layer, shares, games) has to beat `age_curve`, the strongest of the three.
