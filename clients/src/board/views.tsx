@@ -72,15 +72,7 @@ export function TiersView(props: ListProps): JSX.Element {
       <p class="otb-count" role="status">
         {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
       </p>
-      {tiers.some((t) => t.number === 0) && (
-        <p class="otb-count">
-          Players listed out, on injured reserve or PUP are kept out of the tiers
-          {board.standsInFor !== null
-            ? `; these statuses are from ${board.season}, which stands in for ${board.standsInFor} until its own projections are out`
-            : ""}
-          . They go back in the tiers when their status clears.
-        </p>
-      )}
+      {tiers.some((t) => t.number === 0) && <InjuredNote board={board} />}
       <div class="otb-cols" aria-hidden="true">
         <span>#</span>
         <span>Player</span>
@@ -116,6 +108,19 @@ export function TiersView(props: ListProps): JSX.Element {
         </div>
       ))}
     </section>
+  );
+}
+
+function InjuredNote(props: { readonly board: BoardOut }): JSX.Element {
+  const { board } = props;
+  return (
+    <p class="otb-count">
+      Players listed out, on injured reserve or PUP are kept out of the tiers
+      {board.standsInFor !== null
+        ? `; these statuses are from ${board.season}, which stands in for ${board.standsInFor} until its own projections are out`
+        : ""}
+      . They go back in the tiers when their status clears.
+    </p>
   );
 }
 
