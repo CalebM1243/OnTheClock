@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 
 import numpy as np
 from numpy.typing import NDArray
@@ -53,8 +54,8 @@ class Universe:
     sd: NDArray[np.float64]
     index: dict[str, int] = field(repr=False, compare=False)
     nfl_teams: tuple[str | None, ...] = ()
-    """NFL team per player as the ADP table last saw it (empty: not known). Only for
-    showing; nothing is predicted from it."""
+    """NFL team per player as the ADP table last saw it (empty: not known). Shown with
+    the odds, and read by the stack offsets (:mod:`ontheclock.prediction.stacks`)."""
     list_order: NDArray[np.int64] | None = field(default=None, compare=False)
     """The players (as indices) in the order of the draft room's own list, the one the
     platform's autopick drafts from: best first, players the list does not place last.
@@ -74,6 +75,17 @@ class Universe:
 
     def nfl_team(self, j: int) -> str | None:
         return self.nfl_teams[j] if j < len(self.nfl_teams) else None
+
+    @cached_property
+    def nfl_team_index(self) -> NDArray[np.int64]:
+        """(players,) a number per NFL team (0, 1, ... in order of first appearance),
+        -1 where the team is not known."""
+        numbers: dict[str, int] = {}
+        out = np.full(self.size, -1, dtype=np.int64)
+        for j, team in enumerate(self.nfl_teams[: self.size]):
+            if team:
+                out[j] = numbers.setdefault(team, len(numbers))
+        return out
 
     @classmethod
     def from_adp(cls, table: AdpTable, *, size: int | None = None) -> Universe:

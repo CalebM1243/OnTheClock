@@ -25,6 +25,11 @@ from ontheclock.prediction.universe import OTHER, POSITION_GROUPS, G, group_of
 RECENT_WINDOW = 12
 """League-wide picks remembered for position-run features."""
 
+EXTRA_ROSTER = 4
+"""Room in :attr:`BatchState.roster` past the draft's rounds, for kept players whose
+slot is not one of the team's picks. A player past it is left off the list (only the
+stack offsets read it, see :mod:`ontheclock.prediction.stacks`)."""
+
 NO_LIMIT = int(np.iinfo(np.int64).max)
 """A position group without a limit, in :attr:`DraftSpec.limits`."""
 
@@ -224,6 +229,10 @@ class BatchState:
         self.run_length = np.zeros((runs, teams), dtype=np.int64)
         self.last_pick_of_group = np.full((runs, teams, G), -1, dtype=np.int64)
         self.recent = np.full((runs, RECENT_WINDOW), -1, dtype=np.int64)
+        self.roster = np.full((runs, teams, spec.rounds + EXTRA_ROSTER), -1, dtype=np.int32)
+        """Universe index of each player on each team, kept ones first, then picks in
+        order (-1: an empty place, or a player outside the universe)."""
+        self.roster_len = np.zeros((runs, teams), dtype=np.int32)
         self.picks_made = 0
 
     def copy(self, runs: int | None = None) -> BatchState:
@@ -262,7 +271,16 @@ class BatchState:
         self.last_pick_of_group[rows, team, group_arr] = self.own_picks[:, team]
         self.own_picks[:, team] += 1
         self.recent[:, self.picks_made % RECENT_WINDOW] = group_arr
+        self._add_to_roster(team, player_arr)
         self.picks_made += 1
+
+    def _add_to_roster(self, team: int, player: NDArray[np.int64]) -> None:
+        """Note ``player`` (per run, -1 for nobody known) on ``team``'s roster list."""
+        place = self.roster_len[:, team]
+        room = place < self.roster.shape[2]
+        rows = np.flatnonzero(room)
+        self.roster[rows, team, place[rows]] = player[rows]
+        self.roster_len[rows, team] += 1
 
     def seed_roster(self, team: int, player: int, group: int) -> None:
         """Put a player on ``team`` before the draft (a keeper): they leave the pool and
@@ -272,6 +290,7 @@ class BatchState:
             self.available[:, player] = False
         self.counts[:, team, group] += 1
         self.kept[:, team, group] += 1
+        self._add_to_roster(team, np.full(self.runs, player, dtype=np.int64))
 
     def open_to(self, team: int, groups: NDArray[np.int64]) -> NDArray[np.bool_]:
         """(runs, size) the players ``team`` may take now: still available, and not of
@@ -336,4 +355,6 @@ _ARRAYS = (
     "run_length",
     "last_pick_of_group",
     "recent",
+    "roster",
+    "roster_len",
 )
