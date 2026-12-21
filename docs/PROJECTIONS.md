@@ -304,8 +304,10 @@ zero in 6/11. About two of the 46 intervals would fall below 0 by chance, which 
 non-TD ones look like; a rerun with another resampling seed moves edge cases (TE receptions
 is on the edge in some runs). Volume stats stay inside noise: QB attempts -9.0 [-26.4, +5.9]
 against -11.3 [-25.4, +0.5]; RB carries +0.2 against -0.3; WR targets +0.01 against -0.00;
-TE receiving yards -8.3 against -4.8. The mover flag is read from the test season's team
-(it only labels the rows; the model never sees it), and the blend baseline is the same in
+TE receiving yards -8.3 against -4.8. The mover flag is read from the test season's team (the team he
+played most weeks for), so it includes in-season trades and players who signed elsewhere after
+the cutoff: it only labels the rows, the model never sees it, and under `prior_team` the movers
+are the ones the model could not have known, and the blend baseline is the same in
 both modes. The only difference between the modes is WR receiving TDs crossing the line when
 the new team is known (an edge, from -0.0020 [-0.004, 0.000] to -0.0022 [-0.004, -0.000]). So
 the new team does not help volume per game over a one-parameter shrink, and the movers part
