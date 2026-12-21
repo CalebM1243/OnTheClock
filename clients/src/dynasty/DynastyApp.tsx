@@ -117,19 +117,29 @@ function Body(p: {
 
 function About(props: { readonly horizon: number; readonly season: string }): JSX.Element {
   return (
-    <section class="ots-card">
-      <h2>What a value means</h2>
-      <p class="ots-meaning">
-        A value is the fantasy points (full PPR) a player is expected to score above a starter's
-        replacement level over the next {props.horizon} seasons, added up, in a 12-team league.
-        Players are ordered by Sleeper's current dynasty draft list (read with the {props.season}{" "}
-        projections); how much each place is worth was measured on about 40,000 real dynasty
-        startups and 50,000 rookie drafts from 2021 to 2024, by what the players really scored.
-      </p>
-      <p class="ots-meaning">
-        So the order is the market's, and the spacing is measured. It doesn't know injuries or news
-        the list hasn't caught yet, and seasons after those {props.horizon} count nothing.
-      </p>
+    <section class="ots-card" aria-labelledby="otdy-about">
+      <header class="ots-head">
+        <h2 id="otdy-about" class="ots-head-kicker">
+          What a value means
+        </h2>
+        <p class="ots-headline">
+          Points above a starter, added up over the next {props.horizon} seasons.
+        </p>
+      </header>
+      <details class="ots-fold">
+        <summary>How this is figured</summary>
+        <p class="ots-meaning">
+          A value is the fantasy points (full PPR) a player is expected to score above a starter's
+          replacement level over the next {props.horizon} seasons, added up, in a 12-team league.
+          Players are ordered by Sleeper's current dynasty draft list (read with the {props.season}{" "}
+          projections); how much each place is worth was measured on about 40,000 real dynasty
+          startups and 50,000 rookie drafts from 2021 to 2024, by what the players really scored.
+        </p>
+        <p class="ots-meaning">
+          So the order is the market's, and the spacing is measured. It doesn't know injuries or
+          news the list hasn't caught yet, and seasons after those {props.horizon} count nothing.
+        </p>
+      </details>
     </section>
   );
 }

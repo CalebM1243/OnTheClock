@@ -283,7 +283,31 @@ function Verdict(props: { readonly checked: Checked }): JSX.Element {
   return (
     <div class="otdy-verdict" role="status">
       <p class="otdy-headline">{headline(checked.trade)}</p>
+      <TradeBars trade={checked.trade} />
       <p class="ots-meaning">{detail(checked.trade)}</p>
+    </div>
+  );
+}
+
+/** The two sides' totals as bars of one scale, so the gap can be seen. */
+function TradeBars(props: { readonly trade: DynastyTradeOut }): JSX.Element {
+  const [give, get] = props.trade.sides;
+  const most = Math.max(1, give?.total ?? 0, get?.total ?? 0);
+  const rows = [
+    ["You give", give?.total ?? 0],
+    ["You get", get?.total ?? 0],
+  ] as const;
+  return (
+    <div class="otdy-bars" aria-hidden="true">
+      {rows.map(([name, total]) => (
+        <div key={name} class="otdy-barrow" title={`${name}: ${total.toFixed(0)}`}>
+          <span>{name}</span>
+          <span class="otdy-bartrack">
+            <i style={{ width: `${(total / most) * 100}%` }} />
+          </span>
+          <b>{total.toFixed(0)}</b>
+        </div>
+      ))}
     </div>
   );
 }
