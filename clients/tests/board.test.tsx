@@ -40,6 +40,7 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     adpGap: 0,
     label: null,
     adpChange: null,
+    injury: null,
     ...extra,
   };
 }
@@ -178,7 +179,10 @@ describe("board loading", () => {
   });
 });
 
-function server(notes: NoteOut[] = []): { fetch: BoardFetch; puts: unknown[] } {
+function server(
+  board: BoardOut = BOARD,
+  notes: NoteOut[] = [],
+): { fetch: BoardFetch; puts: unknown[] } {
   const puts: unknown[] = [];
   const fetch: BoardFetch = (url, init) => {
     const json = (body: unknown) =>
@@ -195,7 +199,7 @@ function server(notes: NoteOut[] = []): { fetch: BoardFetch; puts: unknown[] } {
       });
     }
     if (url.endsWith("/api/v1/board/notes")) return json(notes);
-    return json(BOARD);
+    return json(board);
   };
   return { fetch, puts };
 }
@@ -244,6 +248,42 @@ describe("BoardApp", () => {
     expect(
       within(screen.getByRole("region", { name: "My notes" })).getByText("Player 1"),
     ).toBeTruthy();
+  });
+
+  it("lists injured players apart from the tiers, with a badge", async () => {
+    const injured: BoardOut = {
+      ...BOARD,
+      players: [
+        ...BOARD.players,
+        player(6, { name: "Maybe Back", injury: "Questionable" }),
+        player(5, { name: "Hurt Star", overallTier: 0, positionTier: 0, injury: "IR" }),
+      ],
+    };
+    const { fetch } = server(injured);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    expect(screen.getByText("Injured, not tiered")).toBeTruthy();
+    expect(screen.getByText("6 players in 2 tiers")).toBeTruthy(); // the unavailable one is no tier
+    expect(screen.getByTitle(/Hurt Star is listed IR/)).toBeTruthy();
+    expect(screen.getByText(/✚ Questionable/)).toBeTruthy();
+    expect(screen.getByText(/kept out of the tiers/)).toBeTruthy();
+    expect(screen.queryByText(/as of 2026/)).toBeNull(); // the draft's own season: no caveat
+  });
+
+  it("says which season an injury status is from when the projections stand in", async () => {
+    const injured: BoardOut = {
+      ...BOARD,
+      season: "2026",
+      standsInFor: "2027",
+      players: [
+        player(1),
+        player(5, { name: "Hurt Star", overallTier: 0, positionTier: 0, injury: "IR" }),
+      ],
+    };
+    const { fetch } = server(injured);
+    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
+    await screen.findByText("Overall tiers");
+    expect(screen.getByText(/✚ IR \(as of 2026\)/)).toBeTruthy();
   });
 
   it("remembers the format and asks again when it changes", async () => {

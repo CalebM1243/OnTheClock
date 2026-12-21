@@ -412,6 +412,80 @@ def test_a_player_drafted_early_but_valued_past_the_board_is_still_overvalued() 
     assert by_id["sleeper:p35"].label == "overvalued"
 
 
+def test_a_player_on_injured_reserve_is_not_tiered_with_the_healthy() -> None:
+    baselines = [
+        Baseline(
+            player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.QB, points=300.0 - 10 * n
+        )
+        for n in range(8)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.QB: 4})).players
+    status = {
+        "sleeper:p0": "IR",
+        "sleeper:p1": "Out",
+        "sleeper:p2": "PUP",
+        "sleeper:p3": "Questionable",
+    }
+    rows = tiers.build_rows(valued, {"sleeper:p0": 50.0}, {}, injuries=status)
+    by_id = {r.player_id: r for r in rows}
+    ids = [r.player_id for r in rows]
+    assert ids[-3:] == ["sleeper:p0", "sleeper:p1", "sleeper:p2"]  # last, in value order
+    for pid in ("sleeper:p0", "sleeper:p1", "sleeper:p2"):
+        assert (by_id[pid].overall_tier, by_id[pid].position_tier) == (0, 0)
+        assert by_id[pid].label is None
+    # Ranks run on without a gap: the healthy first, the unavailable after them.
+    assert [r.value_rank for r in rows] == list(range(1, 9))
+    assert by_id["sleeper:p0"].value_rank == 6
+    assert by_id["sleeper:p0"].injury == "IR"
+    # A questionable player stays in the tiers, with his status for a badge.
+    assert by_id["sleeper:p3"].overall_tier == 1
+    assert by_id["sleeper:p3"].injury == "Questionable"
+    assert [r.overall_tier for r in rows[:5]] == sorted(r.overall_tier for r in rows[:5])
+    assert min(r.overall_tier for r in rows[:5]) == 1
+
+
+def test_status_text_is_matched_in_any_case_and_a_suspension_stays_tiered() -> None:
+    baselines = [
+        Baseline(
+            player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.QB, points=300.0 - 10 * n
+        )
+        for n in range(4)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.QB: 2})).players
+    status = {"sleeper:p0": "OUT", "sleeper:p1": " ir ", "sleeper:p2": "Sus"}
+    rows = tiers.build_rows(valued, {}, {}, injuries=status)
+    by_id = {r.player_id: r for r in rows}
+    assert by_id["sleeper:p0"].overall_tier == 0
+    assert by_id["sleeper:p1"].overall_tier == 0
+    assert by_id["sleeper:p2"].overall_tier >= 1  # suspended: back on a known date
+    assert Baseline(player_id="x", position=Position.QB, points=1.0, injury="out").unavailable
+
+
+def test_nobody_healthy_means_no_tiers_and_no_crash() -> None:
+    baselines = [Baseline(player_id="sleeper:a", name="A", position=Position.QB, points=200.0)]
+    valued = value_board(baselines, (), Demand({RosterSlot.QB: 1})).players
+    rows = tiers.build_rows(valued, {}, {}, injuries={"sleeper:a": "IR"})
+    assert [(r.overall_tier, r.position_tier) for r in rows] == [(0, 0)]
+
+
+def test_the_board_route_lists_an_injured_star_after_the_tiers(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    rows = _board_rows()
+    rows[0]["player"]["injury_status"] = "IR"
+    rows[1]["player"]["injury_status"] = "Questionable"
+    serve_projections(fake_sleeper, rows)
+    with _api() as api:
+        players = api.get("/api/v1/board", params={"scoring": "ppr", "teams": 10}).json()["players"]
+    by_id = {p["playerId"]: p for p in players}
+    assert by_id["sleeper:p000"]["injury"] == "IR"
+    assert by_id["sleeper:p000"]["overallTier"] == 0
+    assert players[-1]["playerId"] == "sleeper:p000"
+    assert by_id["sleeper:p001"]["injury"] == "Questionable"
+    assert by_id["sleeper:p001"]["overallTier"] >= 1
+    assert by_id["sleeper:p002"]["injury"] is None
+
+
 async def test_a_raising_tick_is_logged_with_its_cause(caplog: pytest.LogCaptureFixture) -> None:
     history = AdpHistory(None)
     loop = AdpSnapshotLoop(

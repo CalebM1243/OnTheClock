@@ -161,6 +161,7 @@ export interface BoardPlayer {
   readonly adp: number | null;
   readonly adpChange: number | null;
   readonly adpGap: number | null;
+  readonly injury: string | null;
   readonly label: "sleeper" | "overvalued" | null;
   readonly name: string;
   readonly overallTier: number;
@@ -1411,6 +1412,7 @@ export interface Sheet {
 export interface SheetPlayer {
   readonly adp: number | null;
   readonly bidUpTo: number | null;
+  readonly injury: string | null;
   readonly name: string;
   readonly nflTeam: string | null;
   readonly playerId: string;

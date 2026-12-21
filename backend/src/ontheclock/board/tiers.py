@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ontheclock.valuation.value import PlayerValue
+from ontheclock.valuation.value import PlayerValue, is_unavailable
 
 GAP_SHARE = 0.08
 """A tier break needs a drop of at least this share of the list's top-to-bottom range."""
@@ -85,6 +85,8 @@ class Row:
     adp: float | None
     adp_gap: float | None
     label: Label | None
+    injury: str | None = None
+    """His injury status as the source lists it, for a badge."""
 
 
 def build_rows(
@@ -92,10 +94,23 @@ def build_rows(
     adp: Mapping[str, float],
     teams: Mapping[str, str | None],
     limit: int = MAX_ROWS,
+    injuries: Mapping[str, str | None] | None = None,
 ) -> list[Row]:
     """The board's rows, best value first. ``players`` are in value order (a
     :class:`~ontheclock.valuation.value.ValueBoard`'s); ``adp`` and ``teams`` are by
-    player id."""
+    player id.
+
+    ``injuries`` gives injury statuses by player id. A player whose status is in
+    :data:`~ontheclock.valuation.value.UNAVAILABLE` is not tiered with the healthy
+    players: his rows come last with tier 0 (ranked after every healthy player), and the tiers
+    are made from the healthy rows alone."""
+    injuries = injuries or {}
+    out = {pid for pid, status in injuries.items() if is_unavailable(status)}
+    # Healthy first, then the unavailable, each in value order: the ranks run on without a
+    # gap, and an injured star does not take a place among the healthy.
+    players = [p for p in players if p.player_id not in out] + [
+        p for p in players if p.player_id in out
+    ]
     # The best ``limit`` by value, and anyone the room drafts inside ``limit`` picks
     # however low he values: those are the most overvalued players of all.
     top = [
@@ -104,12 +119,13 @@ def build_rows(
         if n < limit or (p.player_id in adp and adp[p.player_id] <= limit)
     ]
     rank_of = {p.player_id: n + 1 for n, p in enumerate(players)}
-    overall = tier_breaks([p.value for p in top])
+    fit = sum(1 for p in top if p.player_id not in out)
+    overall = tier_breaks([p.value for p in top[:fit]]) + [0] * (len(top) - fit)
     by_position: dict[str | None, list[int]] = {}
-    for n, player in enumerate(top):
+    for n, player in enumerate(top[:fit]):
         key = player.position.value if player.position is not None else None
         by_position.setdefault(key, []).append(n)
-    position_tier = [1] * len(top)
+    position_tier = [1] * fit + [0] * (len(top) - fit)
     for indexes in by_position.values():
         for n, tier in zip(indexes, tier_breaks([top[i].value for i in indexes]), strict=True):
             position_tier[n] = tier
@@ -117,7 +133,9 @@ def build_rows(
     for n, player in enumerate(top):
         place = adp.get(player.player_id)
         gap, label = adp_label(place, rank_of[player.player_id])
-        if player.position is not None and player.position.value in NO_LABEL_FOR:
+        if player.player_id in out or (
+            player.position is not None and player.position.value in NO_LABEL_FOR
+        ):
             label = None
         rows.append(
             Row(
@@ -133,6 +151,7 @@ def build_rows(
                 adp=place,
                 adp_gap=gap,
                 label=label,
+                injury=injuries.get(player.player_id),
             )
         )
     return rows

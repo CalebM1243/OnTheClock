@@ -80,7 +80,8 @@ def make_board(
         f"sleeper:{pid}": place for pid, place in listed_places(inputs.payload.rows, field).items()
     }
     team_of = {b.player_id: b.nfl_team for b in projected.baselines}
-    rows = build_rows(valued.players, adp, team_of)
+    injuries = {b.player_id: b.injury for b in projected.baselines}
+    rows = build_rows(valued.players, adp, team_of, injuries=injuries)
     return Board(
         rows=rows,
         moves=history.moves(inputs.payload.season, field, today),

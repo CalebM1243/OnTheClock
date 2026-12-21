@@ -8,6 +8,8 @@ import {
   changeText,
   gaps,
   gapText,
+  injuryText,
+  isUnavailable,
   movers,
   POSITIONS,
   roundPick,
@@ -68,8 +70,9 @@ export function TiersView(props: ListProps): JSX.Element {
         </label>
       </div>
       <p class="otb-count" role="status">
-        {shown.length} players in {tiers.length} tiers
+        {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
       </p>
+      {tiers.some((t) => t.number === 0) && <InjuredNote board={board} />}
       <div class="otb-cols" aria-hidden="true">
         <span>#</span>
         <span>Player</span>
@@ -79,13 +82,23 @@ export function TiersView(props: ListProps): JSX.Element {
         <span />
       </div>
       {tiers.map((tier, at) => (
-        <div key={tier.number} class={`otb-tier otb-tier-${((tier.number - 1) % 8) + 1}`}>
+        <div
+          key={tier.number}
+          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${((tier.number - 1) % 8) + 1}`}`}
+        >
           <h3>
-            <span class="otb-tier-badge">Tier {tier.number}</span>
+            <span class="otb-tier-badge">
+              {tier.number === 0 ? "Injured, not tiered" : `Tier ${tier.number}`}
+            </span>
             <span class="otb-tier-size">
               {tier.players.length} player{tier.players.length === 1 ? "" : "s"}
             </span>
-            <span class="otb-tier-drop">{dropText(tier.players, tiers[at + 1]?.players)}</span>
+            <span class="otb-tier-drop">
+              {dropText(
+                tier.players,
+                tiers[at + 1]?.number === 0 ? undefined : tiers[at + 1]?.players,
+              )}
+            </span>
           </h3>
           <ol class="otb-rows">
             {tier.players.map((p) => (
@@ -95,6 +108,19 @@ export function TiersView(props: ListProps): JSX.Element {
         </div>
       ))}
     </section>
+  );
+}
+
+function InjuredNote(props: { readonly board: BoardOut }): JSX.Element {
+  const { board } = props;
+  return (
+    <p class="otb-count">
+      Players listed out, on injured reserve or PUP are kept out of the tiers
+      {board.standsInFor !== null
+        ? `; these statuses are from ${board.season}, which stands in for ${board.standsInFor} until its own projections are out`
+        : ""}
+      . They go back in the tiers when their status clears.
+    </p>
   );
 }
 
@@ -229,7 +255,12 @@ export function PlayerRow(props: {
           </span>
           {player.team !== null && <span class="otb-team">{player.team}</span>}
         </span>
-        <Badges player={player} days={board.adpDays} note={note} />
+        <Badges
+          player={player}
+          days={board.adpDays}
+          asOf={board.standsInFor === null ? null : board.season}
+          note={note}
+        />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
       <span class="otb-nums">
@@ -278,6 +309,8 @@ export function PlayerRow(props: {
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
+  /** The season the injury statuses are from, when it is not the one being drafted. */
+  readonly asOf: string | null;
   readonly note: NoteOut | undefined;
 }): JSX.Element {
   const { player, note } = props;
@@ -296,6 +329,16 @@ function Badges(props: {
         <span class={`otb-badge ${rising ? "otb-rise" : "otb-fall"}`}>
           {rising ? "↑" : "↓"} {move}
         </span>
+      )}
+      {isUnavailable(player) && (
+        <span class="otb-badge otb-injured" title={injuryText(player)}>
+          ✚ {player.injury}
+          {props.asOf !== null && ` (as of ${props.asOf})`}
+          <span class="otb-sr">: {injuryText(player)}</span>
+        </span>
+      )}
+      {player.injury !== null && !isUnavailable(player) && (
+        <span class="otb-badge otb-hurt">✚ {player.injury}</span>
       )}
       {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}
     </span>

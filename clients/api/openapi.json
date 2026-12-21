@@ -975,6 +975,17 @@
       ],
       "title": "Adpgap"
      },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
      "label": {
       "anyOf": [
        {
@@ -7341,6 +7352,17 @@
        }
       ],
       "title": "Bidupto"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
      },
      "name": {
       "title": "Name",
