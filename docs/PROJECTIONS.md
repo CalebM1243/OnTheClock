@@ -53,3 +53,53 @@ paid source for the fit; the as-of status test is limited to the seasons with sn
 
 nflverse describes its data as open (mostly CC-BY 4.0). Terms are set per table, so check
 a table's page before publishing anything derived from it (#222 covers the legal pass).
+
+## The as-of dataset (`ontheclock/projection/asof.py`)
+
+Every projection model and backtest reads past data only through `build_asof(cache,
+season)`. It returns what was knowable at the cutoff, defined once for every season as
+the last Friday before ISO week 35 (2025-08-22, 2026-08-21):
+
+- weekly stats, played games and other tables: seasons **before** the projected season;
+- the projected season's own schedule: dates and teams only, no scores, results or lines;
+- draft picks up to and including the projected season (the draft is in April);
+- ids (GSIS, Sleeper, ESPN, birth date) from rosters up to that season; a roster's team
+  is never read from there;
+- a team per player under one of two rules, and the rule that gave each one.
+
+`assert_no_future` re-checks the finished dataset on every build (history, games,
+schedule, draft, the cutoff, the team rule), so a later change that lets the future in
+fails a test. It also checks `provenance`, which holds the sha256 and fetch time of each
+file read, against an allowlist per team rule. In `prior_team` mode a build may read only
+`player_stats` for seasons before the projected one, `rosters` up to it, and the whole
+files `schedules` and `draft_picks` (those two are filtered by content, so their checks
+are on the rows); `week1_roster` adds `weekly_rosters` for the projected season and
+nothing else. Any other table or season (play by play, injuries, snap counts, a later
+roster) raises `LeakError`, so a new input has to be added to the allowlist on purpose.
+
+### The two team rules
+
+| Rule | What it knows | Leak |
+|---|---|---|
+| `prior_team` (default) | last team played for, plus this year's draft team for rookies | none, but misses free agency and trades |
+| `week1_roster` | the week-1 roster, which includes offseason moves | final roster cuts (after the cutoff) |
+
+`ontheclock projection teams --data data/nflverse --seasons 2016-2025` measures the
+difference on players who played the year before. Over 2016-2025 about 60% are on the
+same team at week 1, about 22% have a different team (the moves the news layer has to
+find) and about 16% are not on a week-1 roster at all (cut, retired, reserve lists). The
+per-season table (2025: 1,996 played in 2024; 1,219 same team; 432 moved; 345 missing;
+589 on a week-1 roster with no 2024 stats) is the size of what `week1_roster` knows that
+`prior_team` doesn't, and a backtest must report results under both rules.
+
+### Known residual leaks
+
+- nflverse files are current copies, not snapshots: stat corrections made after a season
+  ended are in the numbers (small; no known bias towards outcomes of the next season).
+- Week-1 rosters know final cuts (above). `prior_team` has no such leak.
+- Draft-day team for rookies is exact; trades of drafted players before the cutoff are
+  not seen under `prior_team`.
+- Player ids are matched on GSIS; a player whose id changed would look like a new player.
+- Ids and birth dates come from `rosters/S`, a current copy of that season's roster, so a
+  player first signed after the cutoff has an id there (no team, no outcome). "Has an id"
+  never means "was on a roster at the cutoff".
