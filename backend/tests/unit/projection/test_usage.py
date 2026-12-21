@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+from collections import defaultdict
 from pathlib import Path
 
 import pytest
@@ -275,6 +276,7 @@ def test_usage_command_input_checks(tmp_path: Path, capsys: pytest.CaptureFixtur
 from ontheclock.projection.stats import Estimate  # noqa: E402
 from ontheclock.projection.usage import (  # noqa: E402
     CANDIDATE_GAMES,
+    STATS_BY_POSITION,
     STRONGEST,
     UsageComparison,
     UsageResult,
@@ -569,3 +571,69 @@ def test_the_team_layer_moves_volume_and_its_ablation_keeps_last_years(
     # share 2/3 of the forecast 60 attempts (targets track attempts) = 40; last year's was 20
     assert full["targets"] == pytest.approx(40.0, rel=0.05)
     assert ablated["targets"] == pytest.approx(20.0, rel=0.05)
+
+
+# ---- movers and the team-assignment mode (#419) ----
+
+
+def _season(pid: str, season: int, team: str, **totals: float) -> PlayerSeason:
+    return PlayerSeason(pid, "WR", season, team, 10, dict(totals))
+
+
+def test_a_mover_is_a_player_whose_team_changed_since_last_season() -> None:
+    from ontheclock.projection.usage import _score_season
+
+    real_last = {(p, 2022): _season(p, 2022, "AAA", targets=50.0) for p in ("stay", "move")}
+    truth = {
+        ("stay", 2023): _season("stay", 2023, "AAA", targets=80.0),
+        ("move", 2023): _season("move", 2023, "BBB", targets=80.0),
+    }
+    predictions = {
+        "full": {p: dict.fromkeys(STATS_BY_POSITION["WR"], 6.0) for p in ("stay", "move")}
+    }
+    errors: dict[tuple[str, str, str], dict[tuple[int, str], _Obs]] = defaultdict(dict)
+    _score_season(
+        errors, 2023, ["stay", "move"], real_last, real_last, predictions, truth, {}, 2012
+    )
+    seen = errors[("WR", "targets", "full")]
+    assert seen[(2023, "stay")].mover is False
+    assert seen[(2023, "move")].mover is True
+    assert seen[(2023, "move")].team == "BBB"
+
+
+def test_the_backtest_passes_the_team_mode_to_the_as_of_builder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ontheclock.projection.usage as usage_module
+    from ontheclock.projection.asof import TeamMode, build_asof
+
+    modes: list[TeamMode] = []
+
+    def spy(cache: object, season: int, **kw: object) -> AsOfData:
+        modes.append(kw["team_mode"])  # type: ignore[arg-type]
+        kw["team_mode"] = TeamMode.PRIOR_TEAM  # the made-up league has no weekly rosters
+        return build_asof(cache, season, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(usage_module, "build_asof", spy)
+    with world(tmp_path, seasons=range(2012, 2017)) as cache:
+        usage_backtest(cache, [2016], first_season=2012, resamples=10)
+        usage_backtest(
+            cache, [2016], first_season=2012, resamples=10, team_mode=TeamMode.WEEK1_ROSTER
+        )
+    assert modes == [TeamMode.PRIOR_TEAM, TeamMode.WEEK1_ROSTER]
+
+
+def test_usage_command_takes_a_team_mode_and_prints_the_subset(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with world(tmp_path / "d", seasons=range(2012, 2017)):
+        args = ["projection", "usage", "--data", str(tmp_path / "d"), "--seasons", "2016",
+                "--first-season", "2012", "--resamples", "20"]  # fmt: skip
+        assert main(args) == 0
+        out = capsys.readouterr().out
+        assert main([*args, "--team-mode", "week1_roster"]) == 1  # no weekly rosters cached
+        assert "failed" in capsys.readouterr().err
+    assert "subset" in out
+    assert " stayers " in out
+    with pytest.raises(SystemExit):
+        main([*args, "--team-mode", "nonsense"])
