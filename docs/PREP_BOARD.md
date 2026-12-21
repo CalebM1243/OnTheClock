@@ -14,9 +14,10 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
   inside 220 picks however low we value him (so the most overvalued players are on it).
   A player whose projections list him `IR`, `Out` or `PUP` is not tiered with the healthy
   (tier 0, listed last as "Injured, not tiered", no sleeper/overvalued label) and the
-  cheat sheet lists him apart; `Questionable` and `Doubtful` only get a badge. This is the
+  cheat sheet lists him apart (any letter case); `Questionable`, `Doubtful` and `Sus`
+  (suspended, back on a known date) stay in the tiers, with a badge. This is the
   platform's status when the projections were read: before a season the board stands in
-  with the season being played, so check a returning player's status before trusting it.
+  with the season being played, so the badge says "as of 2026" and a returning player's status needs a check.
 * **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
   format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.

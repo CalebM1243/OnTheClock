@@ -444,6 +444,23 @@ def test_a_player_on_injured_reserve_is_not_tiered_with_the_healthy() -> None:
     assert min(r.overall_tier for r in rows[:5]) == 1
 
 
+def test_status_text_is_matched_in_any_case_and_a_suspension_stays_tiered() -> None:
+    baselines = [
+        Baseline(
+            player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.QB, points=300.0 - 10 * n
+        )
+        for n in range(4)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.QB: 2})).players
+    status = {"sleeper:p0": "OUT", "sleeper:p1": " ir ", "sleeper:p2": "Sus"}
+    rows = tiers.build_rows(valued, {}, {}, injuries=status)
+    by_id = {r.player_id: r for r in rows}
+    assert by_id["sleeper:p0"].overall_tier == 0
+    assert by_id["sleeper:p1"].overall_tier == 0
+    assert by_id["sleeper:p2"].overall_tier >= 1  # suspended: back on a known date
+    assert Baseline(player_id="x", position=Position.QB, points=1.0, injury="out").unavailable
+
+
 def test_nobody_healthy_means_no_tiers_and_no_crash() -> None:
     baselines = [Baseline(player_id="sleeper:a", name="A", position=Position.QB, points=200.0)]
     valued = value_board(baselines, (), Demand({RosterSlot.QB: 1})).players

@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from ontheclock.valuation.value import UNAVAILABLE, PlayerValue
+from ontheclock.valuation.value import PlayerValue, is_unavailable
 
 GAP_SHARE = 0.08
 """A tier break needs a drop of at least this share of the list's top-to-bottom range."""
@@ -105,7 +105,7 @@ def build_rows(
     players: his rows come last with tier 0 (ranked after every healthy player), and the tiers
     are made from the healthy rows alone."""
     injuries = injuries or {}
-    out = {pid for pid, status in injuries.items() if status in UNAVAILABLE}
+    out = {pid for pid, status in injuries.items() if is_unavailable(status)}
     # Healthy first, then the unavailable, each in value order: the ranks run on without a
     # gap, and an injured star does not take a place among the healthy.
     players = [p for p in players if p.player_id not in out] + [

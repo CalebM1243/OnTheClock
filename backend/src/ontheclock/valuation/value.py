@@ -33,12 +33,19 @@ MAX_PLAYERS = 5_000
 MAX_POINTS = 5_000.0
 
 
-UNAVAILABLE = frozenset({"IR", "Out", "PUP"})
-"""Injury statuses (Sleeper's words) of a player who is not playing: injured reserve,
-out, or physically unable to perform. A draft board tiers them apart from the healthy
+UNAVAILABLE = frozenset({"IR", "OUT", "PUP"})
+"""Injury statuses (Sleeper's words, upper-cased: compare with :func:`is_unavailable`) of
+a player who is not playing: injured reserve, out, or physically unable to perform.
+Suspended (``Sus``) is deliberately not here: he comes back on a known date.
+A draft board tiers the unavailable apart from the healthy
 players, whose projections they would otherwise sit among (a quarterback on injured
 reserve is not a top-of-the-board quarterback). ``Questionable`` and ``Doubtful`` are
 only a badge."""
+
+
+def is_unavailable(status: str | None) -> bool:
+    """Whether an injury status (any case, padding ignored) is in :data:`UNAVAILABLE`."""
+    return status is not None and status.strip().upper() in UNAVAILABLE
 
 
 class Baseline(DomainModel):
@@ -59,7 +66,7 @@ class Baseline(DomainModel):
     @property
     def unavailable(self) -> bool:
         """Whether the status means he is not playing now (:data:`UNAVAILABLE`)."""
-        return self.injury in UNAVAILABLE
+        return is_unavailable(self.injury)
 
 
 @dataclass(frozen=True)

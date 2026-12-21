@@ -31,10 +31,14 @@ export interface Row {
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
-const UNAVAILABLE: ReadonlySet<string> = new Set(["IR", "Out", "PUP"]);
+const UNAVAILABLE: ReadonlySet<string> = new Set(["IR", "OUT", "PUP"]);
 
 export function isUnavailable(row: Row): boolean {
-  return row.injury !== undefined && row.injury !== null && UNAVAILABLE.has(row.injury);
+  return (
+    row.injury !== undefined &&
+    row.injury !== null &&
+    UNAVAILABLE.has(row.injury.trim().toUpperCase())
+  );
 }
 
 export interface Tier {

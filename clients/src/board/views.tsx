@@ -222,7 +222,12 @@ export function PlayerRow(props: {
           <span>value {player.value.toFixed(0)}</span>
           <span>ADP {roundPick(player.adp, board.teams)}</span>
         </span>
-        <Badges player={player} days={board.adpDays} note={note} />
+        <Badges
+          player={player}
+          days={board.adpDays}
+          asOf={board.standsInFor === null ? null : board.season}
+          note={note}
+        />
         {note !== undefined && note.note !== "" && <span class="otb-note">“{note.note}”</span>}
       </span>
       <button
@@ -249,6 +254,8 @@ export function PlayerRow(props: {
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
+  /** The season the injury statuses are from, when it is not the one being drafted. */
+  readonly asOf: string | null;
   readonly note: NoteOut | undefined;
 }): JSX.Element {
   const { player, note } = props;
@@ -271,6 +278,7 @@ function Badges(props: {
       {isUnavailable(player) && (
         <span class="otb-badge otb-injured" title={injuryText(player)}>
           ✚ {player.injury}
+          {props.asOf !== null && ` (as of ${props.asOf})`}
           <span class="otb-sr">: {injuryText(player)}</span>
         </span>
       )}
