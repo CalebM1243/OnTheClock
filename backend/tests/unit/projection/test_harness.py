@@ -498,3 +498,76 @@ def test_pass_prints_on_the_pooled_row_only(
     lines = [ln for ln in text.splitlines() if ln.endswith("PASS")]
     assert lines
     assert all(" all " in ln for ln in lines)
+
+
+def test_shrunk_factor_uses_only_earlier_seasons(tmp_path: Path) -> None:
+    from ontheclock.projection.baselines import Shrunk
+
+    with world(tmp_path, seasons=range(2012, 2019), noise=9.0) as cache:
+        asof = build_asof(cache, 2016, first_season=2012)
+    factors = Shrunk().factors(asof)
+    assert set(factors) == {"QB", "RB", "WR", "TE"}
+    assert all(0.5 < f < 1.5 for f in factors.values())
+    # a season at or after S must not matter, even if it were somehow present
+    wild = tuple(
+        dataclasses.replace(w, season=2016, stats={k: v * 50 for k, v in w.stats.items()})
+        for w in asof.history
+        if w.season == 2015
+    )
+    tainted = dataclasses.replace(asof, history=asof.history + wild)
+    assert Shrunk().factors(tainted) == factors
+    # and it needs history: with one season there is nothing to fit, so the factor is 1
+    one = dataclasses.replace(asof, history=tuple(w for w in asof.history if w.season == 2015))
+    assert Shrunk().factors(one) == {}
+
+
+def test_shrunk_is_last_year_times_the_position_factor_and_leaves_rookies_alone(
+    tmp_path: Path,
+) -> None:
+    from ontheclock.projection.baselines import Shrunk
+
+    with world(tmp_path, seasons=range(2012, 2018), noise=9.0) as cache:
+        asof = build_asof(cache, 2017, first_season=2012)
+    people = population(asof, QUOTAS)
+    last = baselines()["last_year"].project(asof, people)
+    shrunk = Shrunk().project(asof, people)
+    factors = Shrunk().factors(asof)
+    assert factors
+    for c in people:
+        want = 1.0 if c.rookie else factors[c.position]
+        assert shrunk[c.player_id].points["ppr"] == pytest.approx(
+            last[c.player_id].points["ppr"] * want
+        )
+        assert shrunk[c.player_id].games == last[c.player_id].games
+
+
+def test_strongest_uses_the_first_half_of_the_test_seasons_only() -> None:
+    from ontheclock.projection.harness import strongest
+
+    def rows(first: float, second: float) -> list[Row]:
+        return [
+            _row("p", 10.0 + first, 10.0, season=2020),
+            _row("p", 10.0 + second, 10.0, season=2021),
+        ]
+
+    bt = _backtest({"a": rows(1, 9), "b": rows(2, 0)}, seasons=(2020, 2021))
+    assert strongest(bt) == "a"  # b is better in the second half, which is not looked at
+    assert strongest(bt, ["b"]) == "b"
+    with pytest.raises(ValueError, match="no models"):
+        strongest(_backtest({}), [])
+
+
+def test_the_age_factor_skips_a_bucket_whose_earlier_rate_is_zero() -> None:
+    from ontheclock.projection.baselines import AgeCurve
+
+    def weeks(pid: str, year: int, pts: float) -> list[PlayerWeek]:
+        return [PlayerWeek(pid, "n", "RB", year, w, "A", "B", {"ppr": pts}) for w in range(1, 9)]
+
+    history = tuple(weeks("z", 2019, 0.0) + weeks("z", 2020, 5.0))
+    from ontheclock.projection.asof import PlayerId
+
+    asof = AsOfData(
+        2021, __import__("datetime").date(2021, 8, 20), TeamMode.PRIOR_TEAM, history, (), (), (),
+        {"z": PlayerId("z", "z", "RB", "1995-01-01", "", "")}, {},
+    )  # fmt: skip
+    assert AgeCurve()._fit(asof) == {}  # nothing to divide by

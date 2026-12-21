@@ -387,3 +387,23 @@ def test_provenance_lists_only_files_that_were_read(tmp_path: Path) -> None:
         "schedules",
         "draft_picks",
     }
+
+
+@pytest.mark.parametrize("scores", [("", "20"), ("17", "")])
+def test_a_game_with_only_one_score_is_not_a_played_game(
+    tmp_path: Path, scores: tuple[str, str]
+) -> None:
+    games = [game_row(2023, 1, "AAA", "BBB", scores), game_row(2023, 2, "CCC", "DDD")]
+    with cache_of(tmp_path, stats={2023: []}, games=games) as cache:
+        data = build_asof(cache, 2024, first_season=2023)
+    assert [g.week for g in data.games] == [2]
+
+
+def test_the_last_team_is_the_latest_week_of_the_latest_season(tmp_path: Path) -> None:
+    stats = {
+        2022: [stat_row("p", 2022, 18, "OLD")],
+        2023: [stat_row("p", 2023, 9, "LATE"), stat_row("p", 2023, 3, "EARLY")],
+    }
+    with cache_of(tmp_path, stats=stats) as cache:
+        data = build_asof(cache, 2024, first_season=2022)
+    assert data.teams["p"] == TeamAssignment("LATE", "prior_season")

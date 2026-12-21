@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import pytest
@@ -73,7 +74,7 @@ def test_backtest_command_prints_tables_and_writes_json(
     assert saved["scoring"] == "ppr"
     assert saved["placebo"] is False
     assert {"last_year/all", "age_curve/WR"} <= set(saved["models"])
-    assert {c["model"] for c in saved["comparisons"]} == {"three_year", "age_curve"}
+    assert {c["model"] for c in saved["comparisons"]} == {"three_year", "age_curve", "shrunk"}
 
 
 def test_backtest_placebo_flag_and_failures(
@@ -170,3 +171,13 @@ def test_a_biased_baseline_fails_the_run(
     assert code == 1
     assert "biased group" in cap.err
     assert "bias (mean predicted minus actual)" in cap.out
+
+
+def test_resamples_accept_exactly_the_bounds() -> None:
+    from ontheclock.projection.cli import _resamples
+
+    assert _resamples("1") == 1
+    assert _resamples("100000") == 100_000
+    for bad in ("0", "100001"):
+        with pytest.raises(argparse.ArgumentTypeError):
+            _resamples(bad)

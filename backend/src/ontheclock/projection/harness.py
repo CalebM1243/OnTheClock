@@ -334,3 +334,19 @@ def biased(report: Sequence[Bias]) -> list[Bias]:
         for b in report
         if b.rookie and b.n >= MIN_BIAS_ROWS and not abs(b.relative) <= MAX_RELATIVE_BIAS
     ]
+
+
+def strongest(bt: Backtest, names: Sequence[str] | None = None) -> str:
+    """The baseline with the lowest pooled MSE on the first half of the test seasons,
+    chosen before the rest are looked at (ties go to the first name). It is the bar a
+    real model's pass rule is judged against."""
+    names = list(names or bt.rows)
+    if not names:
+        raise ValueError("no models")
+    half = set(bt.seasons[: max(1, len(bt.seasons) // 2)])
+
+    def mse(name: str) -> float:
+        errors = [(r.predicted - r.actual) ** 2 for r in bt.rows[name] if r.season in half]
+        return sum(errors) / len(errors) if errors else math.inf
+
+    return min(names, key=mse)

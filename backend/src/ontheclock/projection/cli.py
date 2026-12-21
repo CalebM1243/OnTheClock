@@ -33,6 +33,7 @@ from ontheclock.projection.harness import (
     compare,
     passes,
     run_backtest,
+    strongest,
     summarize,
 )
 from ontheclock.projection.stats import MAX_RESAMPLES
@@ -132,7 +133,16 @@ def _backtest(args: argparse.Namespace) -> int:
                 f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
             )
         flagged += 0 if args.placebo else len(bad)
-    pairs = [("three_year", "last_year"), ("age_curve", "three_year"), ("age_curve", "last_year")]
+    best = strongest(result, list(models))
+    print(f"\nstrongest baseline (lowest MSE on the first half of the test seasons): {best}")
+    pairs = [
+        ("three_year", "last_year"),
+        ("age_curve", "three_year"),
+        ("age_curve", "last_year"),
+        ("shrunk", "last_year"),
+        ("age_curve", "shrunk"),
+        ("three_year", "shrunk"),
+    ]
     print("\npaired squared-error difference (negative = first is better)")
     for model, base in pairs:
         for pos in (None, *POSITIONS):
@@ -161,6 +171,7 @@ def _backtest(args: argparse.Namespace) -> int:
             "seasons": list(result.seasons),
             "team_mode": args.team_mode,
             "placebo": args.placebo,
+            "strongest_baseline": best,
             "models": summaries,
             "comparisons": comparisons,
         }

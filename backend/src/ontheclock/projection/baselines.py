@@ -10,6 +10,7 @@ doesn't favour one model.
 
 from __future__ import annotations
 
+import dataclasses
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -238,6 +239,50 @@ class LastYear(_PerGameBaseline):
     name = "last_year"
 
 
+SHRINK_YEARS = 3
+
+
+class Shrunk(LastYear):
+    """``last_year`` times the factor that, over the seasons before the one projected,
+    turned last-year projections of the then-veterans into their real points (one
+    factor per position, pooled over up to three earlier seasons, each season's
+    population picked from history cut before it). The population is picked on last
+    year's points, so the unshrunk projection over-shoots by about 30%; this baseline
+    already collects that, so a model cannot pass by regressing to the mean alone."""
+
+    name = "shrunk"
+
+    def _prepare(self, asof: AsOfData) -> object:
+        return self.factors(asof)
+
+    def factors(self, asof: AsOfData) -> dict[str, float]:
+        """Position -> actual / projected points, fitted on seasons before ``asof.season``."""
+        lines = season_lines(asof.history)
+        seasons = asof.seasons()
+        actual: dict[str, float] = defaultdict(float)
+        projected: dict[str, float] = defaultdict(float)
+        for year in range(asof.season - SHRINK_YEARS, asof.season):
+            if not seasons or year - 1 < seasons[0]:
+                continue  # no history to project that season from
+            past = dataclasses.replace(
+                asof,
+                season=year,
+                history=tuple(w for w in asof.history if w.season < year),
+                draft=tuple(p for p in asof.draft if p.season <= year),
+            )
+            veterans = [c for c in population(past) if not c.rookie]
+            position_of = {v.player_id: v.position for v in veterans}
+            for c, proj in LastYear().project(past, veterans).items():
+                line = lines.get((c, year))
+                position = position_of[c]
+                projected[position] += proj.points["ppr"]
+                actual[position] += line.ppr if line else 0.0
+        return {pos: actual[pos] / projected[pos] for pos in projected if projected[pos] > 0}
+
+    def _rate_adjust(self, asof: AsOfData, pid: str, position: str, state: object) -> float:
+        return cast("dict[str, float]", state).get(position, 1.0)
+
+
 class ThreeYear(_PerGameBaseline):
     """Points per game over three seasons, weighted 3-2-1 toward the latest."""
 
@@ -296,4 +341,4 @@ def _bucket(age: float) -> int:
 
 
 def baselines() -> dict[str, Projector]:
-    return {b.name: b for b in (LastYear(), ThreeYear(), AgeCurve())}
+    return {b.name: b for b in (LastYear(), Shrunk(), ThreeYear(), AgeCurve())}

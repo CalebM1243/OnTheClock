@@ -113,7 +113,8 @@ population is, per position, the top K veterans by `0.6 x last season's points +
 season before` (QB 24, RB 60, WR 72, TE 24) plus every rookie drafted in rounds 1-3.
 
 - **Baselines** every model must beat: `last_year` (last season's points per game times
-  the usual share of games), `three_year` (3-2-1 weighted rate) and `age_curve` (the
+  the usual share of games), `shrunk` (`last_year` times a fitted regression-to-the-mean
+  factor, below), `three_year` (3-2-1 weighted rate) and `age_curve` (the
   three-year rate times an age factor fitted on earlier seasons). Rookies use the mean
   first-year points of earlier classes by position and round.
 - **Metrics** per position: MSE, MAE, Spearman rank correlation, and the share of the
@@ -133,15 +134,26 @@ rule (raw files in the project files under `projection-research/stat-model/`):
 | Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
 |---|---|---|---|---|
 | last_year | 7,875 | 0.56 | 0.62 | 16,296 |
+| shrunk | 6,323 | 0.57 | 0.62 | 16,187 |
 | three_year | 8,152 | 0.52 | 0.60 | 15,493 |
 | age_curve | 7,705 | 0.55 | 0.61 | 15,581 |
 
-The baselines are weak by design (a season's error is about 88 points, mostly games
-missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
-seasons) and on RB and WR, but not `last_year` (-170 [-434, +92], 8 of 11); `three_year`
-is worse than `last_year` (+277 [+42, +520], 4 of 11: more years of rate do not help while
-games missed dominate). The first real model (team layer, shares, games) has to beat
-`age_curve` (and `last_year`) on the pooled row.
+`shrunk` is `last_year` times a per-position factor fitted from earlier seasons only:
+for each of the three seasons before `S`, the population is picked from history cut before
+that season and the factor is real over projected points of those veterans, pooled. The
+population is picked on last year's points, so plain `last_year` over-shoots veterans by
+about 30%; a flat 0.8 on veterans already cuts MSE by 20% and wins in every season, so a
+model could "beat" `last_year` or `age_curve` just by regressing to the mean. `shrunk`
+collects that: its veteran bias is within +/-5 points. It beats `last_year` by -1,552
+[-1,862, -1,234] (11 of 11 seasons) and `age_curve` beats `three_year` (-447 [-605, -291],
+11 of 11) but loses to `shrunk` (+1,382 [+1,046, +1,725], 0 of 11).
+
+**The bar for a real model is the strongest baseline**: the baseline with the lowest pooled
+MSE on the first half of the test seasons (printed by the run, `strongest_baseline` in the
+JSON; `shrunk` today), chosen before the rest are looked at. A model passes against it on
+the pooled row by the pass rule above. A season's error is about 80 points, mostly games
+missed. `three_year` is worse than `last_year` (+277 [+42, +520], 4 of 11): more years of
+rate do not help while games missed dominate.
 
 Guards added after review (PR 439):
 
@@ -164,7 +176,7 @@ Guards added after review (PR 439):
   last three seasons (plus the candidates), a derangement, so nobody keeps their own past.
   It breaks the link between a player and their stat history only; teams, ages and the
   draft are left alone, so a model that gains from those channels still shows it under the
-  placebo. Real history scores 7.7-8.2k MSE, shuffled 15.5-16.3k with rank correlation
+  placebo. Real history scores 6.3-8.2k MSE, shuffled 15.5-16.3k with rank correlation
   about 0.1: the harness is not leaking.
 - **Command input**: `--resamples` is 1 to 100,000 (the draw is chunked), the output
   folder is checked before the run, `projection teams` fails cleanly on a bad
