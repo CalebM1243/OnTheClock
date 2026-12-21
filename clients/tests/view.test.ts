@@ -779,9 +779,36 @@ describe("buildView: an auction", () => {
     ]);
     expect(sheet.rows[0]!.nflTeam).toBe("KC");
     expect(sheet.nominate.map((row) => row.name)).toEqual(["Player a2"]);
+    expect(sheet.putUp).toEqual([]); // there are players to drain the others with
     expect(view.advice.notes[0]).toMatch(/^Worth to you comes from the projections/);
     // No "ranked by today's value" note: an auction is not ranked for a pick.
     expect(view.advice.notes.join(" ")).not.toMatch(/today's value/);
+  });
+
+  it("turns a price range into text, and none into null", () => {
+    const options = [
+      { ...auctionOption("a1", 60, 48), priceLow: 31, priceHigh: 77 },
+      auctionOption("a2", 30, 35),
+      { ...auctionOption("a3", 5, 1), priceLow: 1, priceHigh: 1 },
+    ];
+    const sheet = buildView(auctionState({ options }), 7, NOW).advice.auction!;
+    expect(sheet.rows.map((row) => row.priceRange)).toEqual(["$31–77", null, null]);
+  });
+
+  it("with nothing to drain, puts up the players worth most to the team", () => {
+    const options = [
+      auctionOption("a1", 60, 48),
+      auctionOption("a2", 30, 35),
+      auctionOption("a3", 5, 1),
+      auctionOption("a4", 2, 1),
+      auctionOption("a5", 0, 3),
+    ];
+    const sheet = buildView(auctionState({ nominate: [], options }), 7, NOW).advice.auction!;
+    expect(sheet.nominate).toEqual([]);
+    expect(sheet.putUp.map((row) => row.name)).toEqual(["Player a1", "Player a2", "Player a3"]);
+    const few = [auctionOption("a3", 5, 1), auctionOption("a5", 0, 3)];
+    const worthless = buildView(auctionState({ nominate: [], options: few }), 7, NOW);
+    expect(worthless.advice.auction!.putUp.map((row) => row.name)).toEqual(["Player a3"]);
   });
 
   it("says when the room pays well over or under the usual prices", () => {

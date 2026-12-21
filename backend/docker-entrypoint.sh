@@ -93,6 +93,11 @@ if [ -z "${ONTHECLOCK_PROFILE_EXCLUSIONS_FILE:-}" ]; then
         fi
     fi
 fi
+# Draft rewinds keep each season's Sleeper stats and the operator's packs on the
+# volume (docs/REWIND.md).
+if [ -z "${ONTHECLOCK_REWIND_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
+    export ONTHECLOCK_REWIND_DIR="$volume/rewind"
+fi
 # In-season captures of Sleeper (docs/CAPTURES.md) are kept on the volume, so they
 # outlive deploys; without a writable volume nothing is captured.
 if [ -z "${ONTHECLOCK_CAPTURES_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then

@@ -177,21 +177,26 @@ function readStarted(
   return { feedId, writeKey, slot };
 }
 
-async function detailOf(reply: Reply): Promise<string> {
-  try {
-    const body = (await reply.json()) as { detail?: unknown };
-    if (typeof body.detail === "string") return body.detail.slice(0, 200);
-  } catch {
-    // No body we can read.
-  }
-  return `the server answered ${reply.status}`;
+/** What the server answered, its body read (when asked for) within the deadline. */
+interface Answer {
+  readonly status: number;
+  readonly headers: { get(name: string): string | null };
+  /** The body as JSON; undefined when not read or not JSON. */
+  readonly json: unknown;
 }
 
-async function whyRefused(reply: Reply | null): Promise<string | undefined> {
-  return reply?.status === 429 ? detailOf(reply) : undefined;
+function detailOf(answer: Answer): string {
+  const body = answer.json as { detail?: unknown } | null | undefined;
+  if (typeof body === "object" && body !== null && typeof body.detail === "string")
+    return body.detail.slice(0, 200);
+  return `the server answered ${answer.status}`;
 }
 
-function retryNote(reply: Reply | null, why: string | undefined): string {
+function whyRefused(answer: Answer | null): string | undefined {
+  return answer?.status === 429 ? detailOf(answer) : undefined;
+}
+
+function retryNote(reply: Answer | null, why: string | undefined): string {
   if (reply === null) return "The server can't be reached; trying again.";
   return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
 }
@@ -292,15 +297,28 @@ export class EspnRelay {
 
   // ------------------------------------------------------------------ requests
 
+  /**
+   * One request, given up on after `requestSeconds`: the answer's body too, when
+   * `read` asks for it (a body that stops arriving must not leave the feed waiting for
+   * ever, and nothing may be awaited after the answer: the page could have moved on).
+   * Null when it failed or ran out of time.
+   */
   private async post(
     settings: { url: string; token: string },
     path: string,
     body: unknown,
-  ): Promise<Reply | null> {
+    read: boolean,
+  ): Promise<Answer | null> {
     const controller = new AbortController();
-    const timer = this.deps.timers.set(() => controller.abort(), this.requestMs);
-    try {
-      return await this.deps.fetch(`${settings.url}${path}`, {
+    let timer: unknown = null;
+    const late = new Promise<null>((resolve) => {
+      timer = this.deps.timers.set(() => {
+        controller.abort();
+        resolve(null);
+      }, this.requestMs);
+    });
+    const call = async (): Promise<Answer | null> => {
+      const reply = await this.deps.fetch(`${settings.url}${path}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -309,8 +327,13 @@ export class EspnRelay {
         body: JSON.stringify(body),
         signal: controller.signal,
       });
-    } catch {
-      return null; // network down, or given up on
+      let json: unknown = undefined;
+      if (read) json = await reply.json().catch(() => undefined);
+      return { status: reply.status, headers: reply.headers, json };
+    };
+    try {
+      // Network down, or given up on: null.
+      return await Promise.race([call().catch(() => null), late]);
     } finally {
       this.deps.timers.clear(timer);
     }
@@ -349,24 +372,22 @@ export class EspnRelay {
       capture.busy = false;
       return;
     }
-    const reply = await this.post(server, "/api/v1/espn/feeds", {
-      leagueId: start.room.leagueId,
-      season: start.room.season,
-      league: start.league,
-      players: start.players,
-      history: start.history ?? [],
-    });
+    const reply = await this.post(
+      server,
+      "/api/v1/espn/feeds",
+      {
+        leagueId: start.room.leagueId,
+        season: start.room.season,
+        league: start.league,
+        players: start.players,
+        history: start.history ?? [],
+      },
+      true,
+    );
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
     if (reply !== null && reply.status === 201) {
-      let body: unknown;
-      try {
-        body = await reply.json();
-      } catch {
-        body = null;
-      }
-      if (this.gone(port, capture, generation)) return;
-      const started = readStarted(body, start.room.teamId);
+      const started = readStarted(reply.json ?? null, start.room.teamId);
       if (started === null) {
         this.tell(port, {
           kind: "espnProblem",
@@ -384,19 +405,13 @@ export class EspnRelay {
       return;
     }
     if (reply !== null && [400, 401, 403, 413, 422].includes(reply.status)) {
-      const detail = reply.status === 401 ? REFUSED_TOKEN : await detailOf(reply);
+      const detail = reply.status === 401 ? REFUSED_TOKEN : detailOf(reply);
       this.tell(port, { kind: "espnProblem", detail, fatal: true });
       return;
     }
     // A 429 names why (for example, the account already follows its limit of drafts):
     // say that instead of a vague "busy", and keep trying as the place frees up.
-    this.failed(
-      port,
-      capture,
-      reply,
-      () => void this.begin(port, capture),
-      await whyRefused(reply),
-    );
+    this.failed(port, capture, reply, () => void this.begin(port, capture), whyRefused(reply));
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {
@@ -412,17 +427,24 @@ export class EspnRelay {
       return;
     }
     const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
-    const reply = await this.post(server, `/api/v1/espn/feeds/${feed.feedId}/frames`, {
-      writeKey: feed.writeKey,
-      lines: batch,
-    });
+    const reply = await this.post(
+      server,
+      `/api/v1/espn/feeds/${feed.feedId}/frames`,
+      { writeKey: feed.writeKey, lines: batch },
+      false,
+    );
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
     this.sentLines(port, capture, reply, batch.length);
   }
 
   /** What follows the server's answer (or none) to a batch of `count` lines. */
-  private sentLines(port: CapturePort, capture: Capture, reply: Reply | null, count: number): void {
+  private sentLines(
+    port: CapturePort,
+    capture: Capture,
+    reply: Answer | null,
+    count: number,
+  ): void {
     const status = reply?.status;
     switch (status) {
       case 200: {
@@ -474,7 +496,7 @@ export class EspnRelay {
   private failed(
     port: CapturePort,
     capture: Capture,
-    reply: Reply | null,
+    reply: Answer | null,
     again: () => void,
     why?: string,
   ): void {

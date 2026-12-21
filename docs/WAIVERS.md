@@ -100,9 +100,16 @@ games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
 
 * `results` (default): the chance to play comes only from games (the run of team
   games he missed, the share he played, how far ahead; 0 on a bye).
-* `inactives`: the strategy knows who plays this week, as if all injury and role news
-  were read at once. Real news is noisier, so `inactives - results` is an upper bound
-  on what reacting fast to news is worth.
+* `inactives`: the strategy knows this week's gameday active list (Sleeper's
+  `gms_active`), as if all injury news were read at once. It does not know who gets
+  snaps: an inactive player won't play, and an active one plays 95.6% if he played
+  his team's last game, 11.4% if he was dressed but unused (a backup), 72.9% if he
+  was inactive (fitted on 2024; script `active_fit.py` in the project files). Seasons
+  whose stats have no active lists are refused in this mode. Before 12-16 this mode
+  read who actually played, which leaked results: the `inactives` numbers in the
+  12-15 sections below (40 test-crawl leagues) predate the fix and overstate the
+  mode. Real news is noisier, so `inactives - results` is an upper bound on what
+  reacting fast to news is worth.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that
@@ -157,8 +164,8 @@ out of sample (PPR) it cut the next-game error (RMSE 6.44 -> 6.36 on 2025, 6.25 
 on 2026), and RBs whose share rose 20+ points went from 2.7 / 1.7 points a game
 under-estimated to 0.4 / -0.8. WR and TE showed no steady gain, so they are left out. On
 the 14 tune leagues it moved the helper only +0.25 (`inactives`) and 0.0 (`results`)
-points a week, so it stays off until the full crawl's tune part shows a gain (and goes
-if it doesn't). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
+points a week; the full crawl's tune part then showed +0.25 [+0.21, +0.29] on the form
+estimate, so it stays as an opt-in experiment (off by default). Scripts and numbers: `/mnt/project-files/waivers/backtest-1215/`
 (`usage.py`, `usage_bt.py`, `tuning-1215.txt`).
 
 **What same-week news is worth (`--strategies ...,late`).** `late` is the helper
@@ -177,22 +184,41 @@ week** (about all the helper adds over doing nothing in that mode). Fresher news
 the helper; how much a real news feed earns between those bounds is the next thing to
 measure.
 
-**Handcuff experiment (`--handcuff`, off by default).** When a team's lead running back
-(most points in games before the decision week, two games or more) may be out, the
-second back's estimate rises by a share of the lead's points per game:
+**Handcuff experiment (removed 12-19).** A team's second running back gained a share of
+the lead's points per game when the lead was out (0.27 known the same day, 0.09 per
+chance predicted; fitted on 2021-2024). On the full 2025 crawl's tune part (form
+estimate, 766 leagues, `results` news, the mode that decides) it moved the helper
++0.00 [-0.02, +0.02] points a week; the +0.45 [+0.38, +0.54] in `inactives` news is
+upper-bound-only. The rule (written before the held-out look, PR 351) was to remove a
+flag without a `results` gain, so the flag, `HANDCUFF_*` and the code are gone. Fit
+and tune scripts stay in `/mnt/project-files/waivers/backtest-1215/` and `full-crawl-1216/`.
 
-* `HANDCUFF_SHARE` (0.27) when the lead's absence is known (same-day news). Fitted on
-  2021-2024 (0.26 PPR, 0.27 half, 0.28 standard); held on 2025 and 2026 (backups whose
-  lead was out: under-estimated by 6.3 and 3.0 PPR points a game, 2.7 and -0.1 with it).
-* `HANDCUFF_PREDICTED_SHARE` (0.09) per the lead's chance to miss, scaled so a lead who
-  missed his team's last game gives 0.09, when it is only predicted (`results` news, and
-  later weeks in either mode). Fitted the same way on games after a lead missed his last
-  game (0.084 / 0.088 / 0.101): many leads come back.
+**Full-crawl verdict (12-19, 2025).** The 2025 crawl (10,530 finished leagues, salted
+hashes; stopped by the PC's low-memory guard) is split by league hash. Tune part (766
+leagues for the form-estimate sweep, 1,151 for the simple one): claim floor 10 stays
+best (5, 15, 20 all lose 0.1-0.6 points a week); `--usage` +0.25 [+0.21, +0.29] in
+`results` news so it stays as an opt-in experiment; `--handcuff` +0.00 so it was
+removed; acting a week late costs 0.6 (`results`) / 3.3 (`inactives`, upper bound).
+Held-out test part, read once, 4,761 leagues with 4 seats each, form estimate,
+`--usage` on, claim floor 10 (2.2% of leagues left out as unscorable: a seat over
+300 points a week, or no moves under half of real). Points a week, 95% interval from a
+bootstrap over leagues:
 
-Tune part: helper 122.13 -> 122.46 (`inactives`, playoffs +1.9 pp), 108.89 -> 108.84
-(`results`). Too small on 14 leagues to switch on; the full crawl's tune part decides,
-and it goes if it doesn't help. Scripts: `handcuff_fit.py`, `news_bt.py`,
-`news_bt-1215.txt` in `/mnt/project-files/waivers/backtest-1215/`.
+| | `results` news (realistic) | `inactives` news (upper bound) |
+|---|---|---|
+| Real managers | 128.58 | 128.65 |
+| Doing nothing | 114.65 | 117.58 |
+| Helper | 116.85 | 121.10 |
+| Helper - nothing | +2.20 [+2.06, +2.36] | +3.52 [+3.34, +3.71] |
+| Helper - real | -11.73 [-11.98, -11.45] | -7.56 [-7.86, -7.22] |
+| Playoff chance, helper - nothing | +3.4 pp [+3.0, +3.8] | +5.7 pp [+5.2, +6.2] |
+| Playoff chance, helper - real | -25.8 pp | -18.3 pp |
+
+So the helper reliably beats doing nothing (it makes 1.5 claims a season in `results`
+news, 4.8 in `inactives`), but real managers are far ahead of it: **the helper is not
+ready to advise**, and the League page keeps its "not proven" label. Files and scripts:
+`/mnt/project-files/waivers/full-crawl-1216/` (`tune*.json`, `sweep-form.*`,
+`test-verdict.*`, `filtered.py`, `active_fit.py`).
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
@@ -318,6 +344,43 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+**News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
+page; Sleeper and ESPN alike). Free data only: the injury status in this week's
+projections (or ESPN's snapshot) and Sleeper's trending adds.
+
+* *Injury*: every active roster player whose status keeps him from a full week. Points
+  at stake = the best lineup the roster can field, summed over each regular-season week
+  left (undiscounted; the league's last regular week is Sleeper's `playoff_week_start`
+  less one, ESPN's `regularWeeks` when the extension sends it, else 14; in the playoffs
+  this week alone; the answer's `weeks` says how many), with him healthy minus as he is (his chance of
+  playing recovers week by week as in the helper's outlook, so an Out player costs the
+  next few weeks, not the season; IR is treated the same and understated). Action: Out
+  and he'd start healthy, with a helper move at his position: *replace* (that move,
+  the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
+  inactives about 90 minutes before kickoff).
+* *Rising*: a trending free player whose move clears the helper's claim floor. His
+  stake is what adding him (best drop) brings over the same weeks, so both kinds rank
+  on one scale.
+
+Up to eight, biggest stake first. "New" is decided in the browser: the page keeps
+the statuses it showed per league (player ids and statuses only, ten leagues at most,
+key `ontheclock.league.alerts.v1`) and marks alerts whose status changed since the
+visit before, plus roster players whose status cleared. The server keeps nothing per
+person. It can't see depth-chart or role changes (Sleeper's projections carry none):
+those show only as a rising add count.
+
+*What is measured.* The alert itself is not yet scored: no past injury statuses exist
+for a replay (the hourly captures keep them from December 2026 on, so the 2027 season
+can score it). What exists: the backtest's same-week vs week-old news (above: about 1.3
+points a week), and how often alerts would fire and get acted on late. On the 40
+crawled 2025 leagues, a regular starter (QB/RB/WR/TE, started the two weeks before)
+missed two or more straight weeks while rostered 770 times (about 19 per league
+season). By the week he first missed, his manager had added a player at his position
+56% of the time; 13% added only a week later, and those teams' weekly points over the
+next three weeks fell 3.4 against the prior three, versus 1.7 for same-week adders and
+0.8 for teams that added nobody (mostly teams with depth, which is what a small stake
+says). Descriptive, not causal: the groups differ in more than timing.
+
 ## ESPN leagues
 
 ESPN needs the person's own login for a private league, so the server never reads ESPN
@@ -336,8 +399,10 @@ what the server made of it.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
-  team, injury status, this period's and the season's projection. No account ids, no
-  team or manager names, no league name.
+  team, injury status, this period's and the season's projection; for the trade
+  analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
+  the league's regular-season length and playoff teams. No account ids, no manager
+  names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
   season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the

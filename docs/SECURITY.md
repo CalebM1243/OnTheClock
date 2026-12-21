@@ -31,7 +31,9 @@ else access, and whenever someone asks to be removed.
 Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS_TOKEN`,
 `ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, and on GitHub `RAILWAY_TOKEN` and
 `OTC_STATUS_TOKEN`, live only in Railway's variables or GitHub's secrets; the PC keeps the models token DPAPI-encrypted. None is in the repository
-(the git history was scanned in December 2026) or printed by any command.
+(the git history was scanned in December 2026; since then `secret-scan.yml` runs `deploy/secret_scan.py` on every
+pull request and push, plus every commit a pull request adds; a fake in a test goes in `KNOWN_FAKES` by exact
+text and file, and is allowed nowhere else) or printed by any command.
 
 ## Removing someone, on request
 

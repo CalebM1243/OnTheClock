@@ -78,12 +78,6 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "(knowledge.rb_snap_gain, scaled to the league's points per reception)",
     )
     waivers.add_argument(
-        "--handcuff",
-        action="store_true",
-        help="experiment: a team's second running back gains when the lead back is out "
-        "(knowledge.HANDCUFF_SHARE of the lead's points per game)",
-    )
-    waivers.add_argument(
         "--estimate",
         choices=[e.value for e in Estimate],
         default=Estimate.FORM.value,
@@ -253,7 +247,6 @@ def run(args: argparse.Namespace) -> int:
             leg_offset=legs.best_offset if args.leg_offset is None else args.leg_offset,
             seed=args.seed,
             usage=1.0 if args.usage else 0.0,
-            handcuff=1.0 if args.handcuff else 0.0,
             estimate=Estimate(args.estimate),
         )
     except ValueError as exc:

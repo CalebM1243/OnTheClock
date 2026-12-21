@@ -31,6 +31,7 @@ from ontheclock.prediction.pipeline import (
     PipelineResult,
     Split,
     run_pipeline,
+    trained_adp_decay,
     trained_max_rounds,
     trained_team_range,
 )
@@ -574,3 +575,30 @@ def test_reports_say_whether_the_seal_was_kept() -> None:
     with pytest.raises(ValueError, match="does not say which drafts were held out"):
         Split.from_info({"split_plan": {**new.to_dict(), "sealed_out": "yes"}})
     assert pipeline_module.plan_split(Counter({"2025": 3, "2026": 3}), PipelineConfig()).sealed_out
+
+
+@pytest.mark.parametrize(
+    ("info", "want"),
+    [
+        ({"adp_week_decay": 0.7}, 0.7),
+        ({"adp_week_decay": 1}, 1.0),
+        ({}, 1.0),
+        ({"adp_week_decay": 0}, 1.0),
+        ({"adp_week_decay": 2.0}, 1.0),
+        ({"adp_week_decay": True}, 1.0),
+        ({"adp_week_decay": "x"}, 1.0),
+    ],
+)
+def test_the_trained_adp_decay_is_read_back_and_defaults_to_cumulative(
+    tmp_path: Path, info: dict[str, object], want: float
+) -> None:
+    (tmp_path / "report.json").write_text(json.dumps({"info": info}))
+    assert trained_adp_decay(tmp_path) == want
+
+
+def test_a_folder_without_a_report_was_trained_on_cumulative_tables(tmp_path: Path) -> None:
+    assert trained_adp_decay(tmp_path) == 1.0
+
+
+def test_the_report_records_the_adp_decay_the_run_used(result: PipelineResult) -> None:
+    assert result.info["adp_week_decay"] == 1.0

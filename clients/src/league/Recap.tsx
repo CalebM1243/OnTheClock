@@ -37,6 +37,10 @@ export function Recap({ input }: { readonly input: RecapInput }): JSX.Element {
           </li>
         ))}
       </ul>
+      <p class="otl-note">
+        Hindsight: every award looks back at weeks already played. Trade and pickup awards use the
+        Trades and pickups tab's grades.
+      </p>
       <div class="otr-share">
         <button type="button" class="otl-refresh" onClick={copy}>
           Copy as text

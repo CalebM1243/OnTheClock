@@ -187,10 +187,12 @@ describe("draft vs reality page", () => {
         <PickScatter report={REPORT} />
       </>,
     );
+    expect(container.querySelector(".otc-bars")?.getAttribute("aria-label")).toContain(
+      "Team 1 +40.0",
+    );
     const charts = container.querySelectorAll("svg[role='img']");
-    expect(charts).toHaveLength(2);
-    expect(charts[0]?.getAttribute("aria-label")).toContain("Team 1 +40.0");
-    expect(charts[1]?.getAttribute("aria-label")).toContain("3 picks");
+    expect(charts).toHaveLength(1);
+    expect(charts[0]?.getAttribute("aria-label")).toContain("3 picks");
     expect(container.querySelectorAll("circle")).toHaveLength(3);
     expect(container.querySelector(".otv-dot-good")).toBeTruthy();
     expect(container.querySelector(".otv-dot-bad")).toBeTruthy();
@@ -205,7 +207,7 @@ describe("draft vs reality page", () => {
         <PickScatter report={{ ...REPORT, picks: [] }} />
       </>,
     );
-    expect(container.querySelector("svg")).toBeNull();
+    expect(container.querySelector("svg, .otc-bars")).toBeNull();
   });
 
   it("asks for a key, or offers another try", async () => {
@@ -268,5 +270,14 @@ describe("draft vs reality page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Season recap" }));
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
+  });
+
+  it("shows a long team name whole, and every value beside its bar", () => {
+    const longName = "A very long team name indeed, really";
+    const { container } = render(<TeamBars teams={REPORT.teamDrafts} names={{ "1": longName }} />);
+    expect(container.textContent).toContain(longName);
+    expect(container.textContent).not.toContain("…");
+    expect(container.querySelectorAll(".otc-row")).toHaveLength(REPORT.teamDrafts.length);
+    expect(container.querySelector(".otc-val")?.textContent).toMatch(/^[+\u2212-]?\d/);
   });
 });

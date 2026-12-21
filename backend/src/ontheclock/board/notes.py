@@ -1,0 +1,133 @@
+"""A person's own notes and tags on players, kept per account.
+
+Free text the person wrote, so it is bounded, sealed with the server's data key when
+there is one (like imported drafts), listed and deleted by its owner, and dropped with
+the account (registered in :mod:`ontheclock.account_data`). A server with no accounts
+file keeps notes in memory for the shared key's caller only.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ontheclock.sealing import DataKey, SealError, is_sealed
+
+TAGS = ("target", "avoid", "sleeper", "watch")
+MAX_NOTE = 500
+MAX_NOTES_PER_ACCOUNT = 400
+NOTES_FILE = "notes.sqlite3"
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS notes (
+    account TEXT NOT NULL,
+    player TEXT NOT NULL,
+    tag TEXT,
+    note TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (account, player)
+);
+"""
+
+
+class NoteLimitError(ValueError):
+    """The account holds as many notes as it may."""
+
+
+@dataclass(frozen=True)
+class Note:
+    player_id: str
+    tag: str | None
+    note: str
+    updated_at: datetime
+
+
+class NoteStore:
+    """Notes in one SQLite file (``None``: in memory). Safe to call from any thread."""
+
+    def __init__(self, path: Path | None = None, key: DataKey | None = None) -> None:
+        self._key = key
+        self._lock = threading.Lock()
+        if path is not None:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        self._db = sqlite3.connect(
+            str(path) if path is not None else ":memory:",
+            check_same_thread=False,
+            isolation_level=None,
+        )
+        self._db.executescript(_SCHEMA)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    def _seal(self, account: str, player: str, text: str) -> str:
+        return text if self._key is None else self._key.seal(text, f"note:{account}:{player}")
+
+    def _open(self, account: str, player: str, text: str) -> str | None:
+        """The note's text; ``None`` when it is sealed and this server can't open it."""
+        if not is_sealed(text):
+            return text
+        if self._key is None:
+            return None
+        try:
+            return self._key.open(text, f"note:{account}:{player}")
+        except SealError:
+            return None
+
+    def put(self, account: str, player: str, tag: str | None, note: str) -> Note:
+        """Save (replace) the note on a player. Both empty deletes it instead."""
+        if tag is not None and tag not in TAGS:
+            raise ValueError(f"tag must be one of {', '.join(TAGS)}")
+        note = note.strip()
+        if len(note) > MAX_NOTE:
+            raise ValueError(f"a note is at most {MAX_NOTE} characters")
+        now = datetime.now(UTC)
+        with self._lock:
+            if tag is None and not note:
+                self._db.execute(
+                    "DELETE FROM notes WHERE account = ? AND player = ?", (account, player)
+                )
+                return Note(player, None, "", now)
+            exists = self._db.execute(
+                "SELECT 1 FROM notes WHERE account = ? AND player = ?", (account, player)
+            ).fetchone()
+            if exists is None and self._count(account) >= MAX_NOTES_PER_ACCOUNT:
+                raise NoteLimitError(f"at most {MAX_NOTES_PER_ACCOUNT} players can have notes")
+            self._db.execute(
+                "INSERT INTO notes (account, player, tag, note, updated_at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT (account, player) DO UPDATE SET tag = excluded.tag, "
+                "note = excluded.note, updated_at = excluded.updated_at",
+                (account, player, tag, self._seal(account, player, note), now.isoformat()),
+            )
+        return Note(player, tag, note, now)
+
+    def all(self, account: str) -> list[Note]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT player, tag, note, updated_at FROM notes WHERE account = ? "
+                "ORDER BY updated_at DESC",
+                (account,),
+            ).fetchall()
+        notes = []
+        for player, tag, sealed, at in rows:
+            text = self._open(account, player, sealed)
+            if text is not None:
+                notes.append(Note(player, tag, text, datetime.fromisoformat(at)))
+        return notes
+
+    def _count(self, account: str) -> int:
+        row = self._db.execute("SELECT COUNT(*) FROM notes WHERE account = ?", (account,))
+        return int(row.fetchone()[0])
+
+    def count(self, account: str) -> int:
+        with self._lock:
+            return self._count(account)
+
+    def delete_account(self, account: str) -> int:
+        with self._lock:
+            cursor = self._db.execute("DELETE FROM notes WHERE account = ?", (account,))
+            return cursor.rowcount

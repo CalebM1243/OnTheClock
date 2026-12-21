@@ -220,6 +220,19 @@ describe("Overlay", () => {
     expect(port.said).toHaveLength(2);
   });
 
+  it("hears the browser say the network is back by itself, on any draft page, until stopped", async () => {
+    // ESPN's draft room had no one listening: its panel waited out the whole back-off.
+    const r = rig();
+    await r.start();
+    const port = r.port;
+    window.dispatchEvent(new Event("online"));
+    expect(port.said.at(-1)).toEqual({ kind: "online" });
+    r.overlay.stop();
+    const said = port.said.length;
+    window.dispatchEvent(new Event("online"));
+    expect(port.said).toHaveLength(said);
+  });
+
   it("remembers the person's team for the draft", async () => {
     const r = rig();
     await r.start();

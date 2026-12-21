@@ -5,7 +5,10 @@ import type { TextStore } from "../src/dashboard/remembered";
 import {
   call,
   leagueTeams,
+  dollars,
   makePick,
+  nominate,
+  placeBid,
   playersLeft,
   problemFor,
   startPractice,
@@ -46,11 +49,20 @@ function state(extra: Partial<PracticeState> = {}): PracticeState {
     clock: { pickNo: 3, round: 1, roundPick: 3, slot: 3, managerId: "m3" },
     clockTeam: "You",
     recent: [
-      { pickNo: 1, round: 1, team: "Team 1", isYou: false, name: "Bijan Robinson", position: "RB" },
+      {
+        pickNo: 1,
+        round: 1,
+        team: "Team 1",
+        isYou: false,
+        name: "Bijan Robinson",
+        position: "RB",
+        price: null,
+      },
     ],
     mine: [],
     leaguemates: [],
     notes: ["Every computer seat starts from the average drafter."],
+    auction: null,
     ...extra,
   };
 }
@@ -235,5 +247,215 @@ describe("the practice page", () => {
     await screen.findByText("You're on the clock.");
     const body = JSON.parse(seen.find((s) => s.method === "POST")?.body ?? "{}");
     expect(body).toMatchObject({ sleeperLeague: "1180000000000000001", team: "4" });
+  });
+});
+
+function auctionState(extra: Partial<NonNullable<PracticeState["auction"]>> = {}): PracticeState {
+  return state({
+    clock: null,
+    clockTeam: null,
+    auction: {
+      budget: 200,
+      budgetLeft: 180,
+      maxBid: 166,
+      spotsLeft: 15,
+      phase: "bid",
+      block: {
+        playerId: "4866",
+        name: "Saquon Barkley",
+        position: "RB",
+        nflTeam: "PHI",
+        nominator: "Team 4",
+      },
+      lastSale: { name: "Bijan Robinson", team: "Team 1", price: 61, yourBid: 40 },
+      ...extra,
+    },
+  });
+}
+
+function page(fetch: PracticeFetch): void {
+  render(
+    <PracticeApp
+      serverUrl={BASE}
+      storage={memory({ "ontheclock.practice.v1": DRAFT })}
+      fetch={fetch}
+      createClient={() => ({
+        start: () => undefined,
+        stop: () => undefined,
+        retry: () => undefined,
+      })}
+    />,
+  );
+}
+
+describe("a practice auction", () => {
+  it("reads a typed most-to-pay", () => {
+    expect(dollars("12", 50)).toBe(12);
+    expect(dollars(" $7 ", 50)).toBe(7);
+    expect(dollars("0", 50)).toBe(0);
+    expect(dollars("51", 50)).toBeNull();
+    expect(dollars("1.5", 50)).toBeNull();
+    expect(dollars("", 50)).toBeNull();
+    expect(dollars("-3", 50)).toBeNull();
+  });
+
+  it("sends a nomination and a bid", async () => {
+    const { fetch, seen } = server(() => ({ status: 200, body: auctionState() }));
+    const api = { fetch, baseUrl: BASE, token: "k" };
+    expect((await nominate(api, DRAFT, "9509", 25)).ok).toBe(true);
+    expect((await placeBid(api, DRAFT, 0)).ok).toBe(true);
+    expect(seen.map((s) => [s.method, s.url.split("/").pop()])).toEqual([
+      ["POST", "nominate"],
+      ["POST", "bid"],
+    ]);
+    expect(JSON.parse(seen[0]?.body ?? "{}")).toEqual({ playerId: "9509", maxBid: 25 });
+    expect(JSON.parse(seen[1]?.body ?? "{}")).toEqual({ maxBid: 0 });
+  });
+
+  it("shows who is up, the money and the last sale, and bids", async () => {
+    const { fetch, seen } = server((one) =>
+      one.url.includes("/players")
+        ? { status: 200, body: { players: PLAYERS } }
+        : { status: 200, body: auctionState() },
+    );
+    page(fetch);
+    await screen.findByText(/Up for bids:/);
+    screen.getByText(/put up by Team 4/);
+    screen.getByText(/Last sale: Bijan Robinson to Team 1 for \$61\. You bid \$40\./);
+    screen.getByText(/most you can bid/);
+    const putUp = await screen.findByRole("button", { name: "Put up Ja'Marr Chase" });
+    expect((putUp as HTMLButtonElement).disabled).toBe(true);
+    const field = screen.getByLabelText("The most you'll pay");
+    fireEvent.input(field, { target: { value: "500" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    await screen.findByText(/at most \$166, or pass/);
+    expect(seen.some((s) => s.url.endsWith("/bid"))).toBe(false);
+    fireEvent.input(field, { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Bid" }));
+    await waitFor(() => expect(seen.some((s) => s.url.endsWith("/bid"))).toBe(true));
+    expect(JSON.parse(seen.find((s) => s.url.endsWith("/bid"))?.body ?? "{}")).toEqual({
+      maxBid: 30,
+    });
+  });
+
+  it("passes", async () => {
+    const { fetch, seen } = server((one) =>
+      one.url.includes("/players")
+        ? { status: 200, body: { players: PLAYERS } }
+        : { status: 200, body: auctionState({ lastSale: null }) },
+    );
+    page(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Pass" }));
+    await waitFor(() => expect(seen.some((s) => s.url.endsWith("/bid"))).toBe(true));
+    expect(JSON.parse(seen.find((s) => s.url.endsWith("/bid"))?.body ?? "{}")).toEqual({
+      maxBid: 0,
+    });
+  });
+
+  it("puts a player up at the most the person typed", async () => {
+    const nominating = auctionState({ phase: "nominate", block: null });
+    const { fetch, seen } = server((one) =>
+      one.url.includes("/players")
+        ? { status: 200, body: { players: PLAYERS } }
+        : { status: 200, body: nominating },
+    );
+    page(fetch);
+    await screen.findByText("Your turn to put a player up.");
+    const button = await screen.findByRole("button", { name: "Put up Ja'Marr Chase" });
+    fireEvent.click(button);
+    await screen.findByText(/First say the most you'll pay/);
+    fireEvent.input(screen.getByLabelText("The most you'll pay"), { target: { value: "45" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(seen.some((s) => s.url.endsWith("/nominate"))).toBe(true));
+    expect(JSON.parse(seen.find((s) => s.url.endsWith("/nominate"))?.body ?? "{}")).toEqual({
+      playerId: "9509",
+      maxBid: 45,
+    });
+  });
+
+  it("lists what each team paid", async () => {
+    const done = auctionState({ phase: null, block: null });
+    const { fetch } = server((one) =>
+      one.url.includes("/players")
+        ? { status: 200, body: { players: PLAYERS } }
+        : {
+            status: 200,
+            body: {
+              ...done,
+              mine: [{ ...state().recent[0]!, isYou: true, team: "You", price: 52 }],
+            },
+          },
+    );
+    page(fetch);
+    const team = await screen.findByRole("region", { name: "Your team" });
+    expect(team.textContent).toContain("$52");
+  });
+});
+
+describe("practicing an ESPN league", () => {
+  function setupPage(fetch: PracticeFetch): void {
+    render(
+      <PracticeApp
+        serverUrl={BASE}
+        storage={memory()}
+        fetch={fetch}
+        createClient={() => ({
+          start: () => undefined,
+          stop: () => undefined,
+          retry: () => undefined,
+        })}
+      />,
+    );
+  }
+
+  it("lists the leagues the extension sent and starts with the chosen one", async () => {
+    const leagues = [
+      {
+        leagueId: "11",
+        name: "Work league",
+        season: 2026,
+        teams: 10,
+        draftType: "snake",
+        yourTeam: "Tacos",
+      },
+      {
+        leagueId: "22",
+        name: "Family",
+        season: 2026,
+        teams: 12,
+        draftType: "auction",
+        yourTeam: null,
+      },
+    ];
+    const { fetch, seen } = server((one) => {
+      if (one.url.endsWith("/espn-leagues")) return { status: 200, body: leagues };
+      if (one.url.includes("/players")) return { status: 200, body: { players: PLAYERS } };
+      return { status: 201, body: state() };
+    });
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    const choice = await screen.findByLabelText("Which ESPN league?");
+    screen.getByRole("option", { name: "Work league (10 teams, snake, you: Tacos)" });
+    fireEvent.change(choice, { target: { value: "22" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByText("You're on the clock.");
+    const started = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ espnLeague: "22" });
+  });
+
+  it("says how to send a league when there is none", async () => {
+    const { fetch } = server(() => ({ status: 200, body: [] }));
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    await screen.findByText(/Open your league on fantasy.espn.com/);
+    const start = screen.getByRole("button", { name: "Start the practice draft" });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says when the leagues can't be read", async () => {
+    const { fetch } = server(() => ({ status: 401, body: {} }));
+    setupPage(fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    await screen.findByText(/Sign in first/);
   });
 });

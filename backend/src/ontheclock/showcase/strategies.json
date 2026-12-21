@@ -105,6 +105,31 @@
    "withOdds": []
   },
   {
+   "id": "waiver-handcuff",
+   "name": "Waiver handcuff",
+   "rule": "Add your starting running back's backup off waivers: the waiver helper raises a backup's estimate by about a quarter of the starter's points per game when the starter may be out.",
+   "verdict": "noise",
+   "finding": "No effect in the realistic test (2025 only; 2026 waivers are not finished). A midweek waiver run cannot know who is inactive on Sunday, so the helper only sees that the starter missed his last game, and that moved its lineups by 0.0 points over the 17 weeks, with an interval from about -0.3 to +0.3. It gained about 0.5 points a week only in the unrealistic mode that already knows game-day inactives. Handcuffs are not worth a special waiver rule, and the code for it is being removed.",
+   "results": [
+    {
+     "season": "2025",
+     "seats": 3017,
+     "weeks": 17,
+     "points": {
+      "value": 0.0,
+      "low": -0.3,
+      "high": 0.3
+     },
+     "playoffs": {
+      "value": 0.1,
+      "low": 0.0,
+      "high": 0.3
+     }
+    }
+   ],
+   "withOdds": []
+  },
+  {
    "id": "bench-wr",
    "name": "Extra bench WR",
    "rule": "Spend the fourth-to-last pick on one more wide receiver.",
@@ -542,15 +567,6 @@
      }
     }
    ],
-   "withOdds": []
-  },
-  {
-   "id": "waiver-handcuff",
-   "name": "Waiver handcuff",
-   "rule": "Pick up your starting running back's backup off waivers instead of the usual best pickup.",
-   "verdict": "pending",
-   "finding": "Pending data: this needs the in-season waiver crawl, which is still being gathered.",
-   "results": [],
    "withOdds": []
   }
  ]

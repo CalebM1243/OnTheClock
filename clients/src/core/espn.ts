@@ -133,7 +133,7 @@ export function playersUrl(room: DraftRoom): string {
   return `${READS}/${room.season}/players?view=players_wl`;
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);

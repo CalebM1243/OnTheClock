@@ -2,19 +2,29 @@
 import type { JSX } from "preact";
 
 import type { TransactionCard } from "../core/api.gen";
+import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
+import { DivergingBars } from "./DivergingBars";
 import { lastWeek, teamSeries } from "./insights";
 
-const GOOD = "#4ade80";
-const BAD = "#ff8a7a";
-// Distinct, colour-blind-friendly line colours; lines are also labelled at their ends.
-const LINES = ["#ffb224", "#5eb6ff", "#c58bff", "#4ade80", "#ff8a7a"];
+const GAIN = "var(--ot-gain)";
+// Series colours from the shared chart palette (the chart palette of the shared look); every line is
+// also named, with its final value, in the legend under the chart.
+const LINES = [
+  "var(--ot-accent)",
+  "var(--ot-series-2)",
+  "var(--ot-pos-k)",
+  "var(--ot-gain)",
+  "var(--ot-loss)",
+];
 
 function label(names: Readonly<Partial<Record<string, string>>> | undefined, team: number): string {
   return names?.[String(team)] ?? `Team ${team}`;
 }
 
-function short(text: string): string {
-  return text.length > 14 ? `${text.slice(0, 13)}…` : text;
+export function signed(value: number): string {
+  const text = Math.abs(value).toFixed(1);
+  if (Number(text) === 0) return text;
+  return `${value > 0 ? "+" : "\u2212"}${text}`;
 }
 
 export function Charts(props: { readonly card: TransactionCard }): JSX.Element | null {
@@ -31,57 +41,99 @@ export function Charts(props: { readonly card: TransactionCard }): JSX.Element |
 function NetBars(props: { readonly card: TransactionCard }): JSX.Element {
   const { card } = props;
   const rows = [...card.teams].sort((a, b) => b.total - a.total);
-  const max = Math.max(1, ...rows.map((t) => Math.abs(t.total)));
-  const rowH = 30;
-  const left = 120;
-  const width = 640;
-  const mid = left + (width - left) / 2;
-  const half = (width - left) / 2 - 56;
-  const height = rows.length * rowH + 8;
   return (
     <section class="ots-card" aria-labelledby="otl-bars-title">
       <h2 id="otl-bars-title">Net points from moves, by team</h2>
-      <svg
-        class="otl-chart"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`Net starting-lineup points from trades and pickups. ${rows
+      <DivergingBars
+        summary={`Net starting-lineup points from trades and pickups. ${rows
           .map((t) => `${label(card.teamNames, t.team)} ${t.total.toFixed(1)}`)
           .join(", ")}.`}
-      >
-        <line x1={mid} x2={mid} y1={0} y2={height} stroke="#3a4350" />
-        {rows.map((t, i) => {
-          const w = (Math.abs(t.total) / max) * half;
-          const y = i * rowH + 4;
-          const up = t.total >= 0;
-          return (
-            <g key={t.team}>
-              <text x={left - 8} y={y + 17} text-anchor="end" fill="#cfd6df" font-size="13">
-                {short(label(card.teamNames, t.team))}
-              </text>
-              <rect
-                x={up ? mid : mid - w}
-                y={y}
-                width={Math.max(w, 1)}
-                height={22}
-                rx={4}
-                fill={up ? GOOD : BAD}
-              />
-              <text
-                x={up ? mid + w + 6 : mid - w - 6}
-                y={y + 16}
-                text-anchor={up ? "start" : "end"}
-                fill="#eef1f5"
-                font-size="13"
-              >
-                {`${up ? "+" : ""}${t.total.toFixed(1)}`}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+        rows={rows.map((t) => ({
+          key: t.team,
+          name: label(card.teamNames, t.team),
+          value: t.total,
+          text: signed(t.total),
+        }))}
+      />
       <p class="otl-note">Green: the team's moves added points. Red: they cost points.</p>
     </section>
+  );
+}
+
+const H = 280;
+const PAD = { left: 52, right: 26, top: 14, bottom: 30 };
+
+interface Line {
+  readonly team: number;
+  readonly values: readonly number[];
+}
+
+function RaceLines(props: {
+  readonly w: number;
+  readonly weeks: number;
+  readonly series: readonly Line[];
+  readonly shown: readonly Line[];
+  readonly ticks: readonly number[];
+  readonly lo: number;
+  readonly hi: number;
+  readonly colourOf: (i: number) => string;
+  readonly endOf: (s: Line) => number;
+}): JSX.Element {
+  const { w, weeks, series, shown, ticks, lo, hi, colourOf, endOf } = props;
+  const x = (week: number) => PAD.left + ((week - 1) / (weeks - 1)) * (w - PAD.left - PAD.right);
+  const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (H - PAD.top - PAD.bottom);
+  const path = (values: readonly number[]) =>
+    values
+      .map((v, i) => `${i === 0 ? "M" : "L"}${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`)
+      .join(" ");
+  const step = Math.max(1, Math.ceil(weeks / Math.max(2, Math.floor(w / 64))));
+  return (
+    <>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line
+            class={t === 0 ? "otc-zero" : "otc-grid"}
+            x1={PAD.left}
+            x2={w - PAD.right}
+            y1={y(t)}
+            y2={y(t)}
+          />
+          <text class="otc-tick" x={PAD.left - 8} y={y(t) + 4} text-anchor="end">
+            {t > 0 ? `+${tickText(t)}` : tickText(t)}
+          </text>
+        </g>
+      ))}
+      {Array.from({ length: weeks }, (_, i) => i + 1)
+        .filter((wk) => (wk - 1) % step === 0)
+        .map((wk) => (
+          <text key={wk} class="otc-tick" x={x(wk)} y={H - 8} text-anchor="middle">
+            {`Wk ${wk}`}
+          </text>
+        ))}
+      {series
+        .filter((s) => !shown.includes(s))
+        .map((s) => (
+          <path
+            key={s.team}
+            d={path(s.values)}
+            fill="none"
+            stroke="var(--ot-axis)"
+            stroke-width={1.5}
+          />
+        ))}
+      {shown.map((s, i) => (
+        <g key={s.team}>
+          <path
+            d={path(s.values)}
+            fill="none"
+            stroke={colourOf(i)}
+            stroke-width={2.5}
+            stroke-linejoin="round"
+          />
+          <circle cx={x(weeks)} cy={y(endOf(s))} r={4} fill={colourOf(i)} />
+        </g>
+      ))}
+    </>
   );
 }
 
@@ -90,102 +142,49 @@ function Race(props: { readonly card: TransactionCard }): JSX.Element | null {
   const series = teamSeries(card);
   const weeks = lastWeek(card);
   if (weeks < 2) return null;
-  const ranked = [...series].sort(
-    (a, b) => (b.values[weeks - 1] ?? 0) - (a.values[weeks - 1] ?? 0),
-  );
+  const endOf = (s: { readonly values: readonly number[] }): number => s.values[weeks - 1] ?? 0;
+  const ranked = [...series].sort((a, b) => endOf(b) - endOf(a));
   const shown = [...ranked.slice(0, 3), ...ranked.slice(-2)].filter(
     (s, i, all) => all.findIndex((o) => o.team === s.team) === i,
   );
   const all = series.flatMap((s) => s.values);
-  const hi = Math.max(1, ...all);
-  const lo = Math.min(0, ...all);
-  const w = 640;
-  const h = 260;
-  const padL = 44;
-  const padR = 110;
-  const padT = 12;
-  const padB = 28;
-  const x = (week: number) => padL + ((week - 1) / (weeks - 1)) * (w - padL - padR);
-  const y = (v: number) => padT + ((hi - v) / (hi - lo)) * (h - padT - padB);
-  const path = (values: readonly number[]) =>
-    values
-      .map((v, i) => `${i === 0 ? "M" : "L"}${x(i + 1).toFixed(1)},${y(v).toFixed(1)}`)
-      .join(" ");
-  const ticks = [lo, 0, hi].filter((t, i, a) => a.indexOf(t) === i);
+  const ticks = niceTicks(Math.min(0, ...all), Math.max(1, ...all), 4);
+  const lo = Math.min(0, ...all, ...ticks);
+  const hi = Math.max(1, ...all, ...ticks);
+  const colourOf = (i: number): string => LINES[i % LINES.length] ?? GAIN;
+  const summary = `Running total of points gained from moves, over ${weeks} weeks. ${shown
+    .map((s) => `${label(card.teamNames, s.team)} ends at ${endOf(s).toFixed(1)}`)
+    .join(", ")}.`;
   return (
     <section class="ots-card" aria-labelledby="otl-race-title">
       <h2 id="otl-race-title">How the gains built up, week by week</h2>
-      <svg
-        class="otl-chart"
-        viewBox={`0 0 ${w} ${h}`}
-        role="img"
-        aria-label={`Running total of points gained from moves, over ${weeks} weeks. ${shown
-          .map(
-            (s) =>
-              `${label(card.teamNames, s.team)} ends at ${(s.values[weeks - 1] ?? 0).toFixed(1)}`,
-          )
-          .join(", ")}.`}
-      >
-        <Axes ticks={ticks} weeks={weeks} x={x} y={y} left={padL} right={w - padR} height={h} />
-        {series
-          .filter((s) => !shown.includes(s))
-          .map((s) => (
-            <path key={s.team} d={path(s.values)} fill="none" stroke="#3a4350" stroke-width={1.5} />
-          ))}
-        {shown.map((s, i) => {
-          const colour = LINES[i % LINES.length] ?? GOOD;
-          const end = s.values[weeks - 1] ?? 0;
-          return (
-            <g key={s.team}>
-              <path
-                d={path(s.values)}
-                fill="none"
-                stroke={colour}
-                stroke-width={3}
-                stroke-linejoin="round"
-              />
-              <circle cx={x(weeks)} cy={y(end)} r={4} fill={colour} />
-              <text x={x(weeks) + 8} y={y(end) + 4} fill={colour} font-size="12">
-                {short(label(card.teamNames, s.team))}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+      <ChartBox height={H} label={summary}>
+        {(w) => (
+          <RaceLines
+            w={w}
+            weeks={weeks}
+            series={series}
+            shown={shown}
+            ticks={ticks}
+            lo={lo}
+            hi={hi}
+            colourOf={colourOf}
+            endOf={endOf}
+          />
+        )}
+      </ChartBox>
+      <LineLegend
+        items={shown.map((s, i) => ({
+          key: s.team,
+          colour: colourOf(i),
+          name: label(card.teamNames, s.team),
+          value: signed(endOf(s)),
+        }))}
+      />
       <p class="otl-note">
         Each line adds up everything a team's trades and pickups were worth so far. The three best
         and two worst teams are colored; the rest are gray.
       </p>
     </section>
-  );
-}
-
-function Axes(props: {
-  readonly ticks: readonly number[];
-  readonly weeks: number;
-  readonly x: (week: number) => number;
-  readonly y: (value: number) => number;
-  readonly left: number;
-  readonly right: number;
-  readonly height: number;
-}): JSX.Element {
-  const { ticks, weeks, x, y, left: padL, right, height: h } = props;
-  const w = right;
-  return (
-    <>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={padL} x2={w} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#5a6573" : "#2a323d"} />
-          <text x={padL - 6} y={y(t) + 4} text-anchor="end" fill="#a7b1bf" font-size="12">
-            {Math.round(t)}
-          </text>
-        </g>
-      ))}
-      {[1, Math.ceil(weeks / 2), weeks].map((wk) => (
-        <text key={wk} x={x(wk)} y={h - 8} text-anchor="middle" fill="#a7b1bf" font-size="12">
-          {`Wk ${wk}`}
-        </text>
-      ))}
-    </>
   );
 }

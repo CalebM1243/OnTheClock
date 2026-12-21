@@ -1,0 +1,27 @@
+/** The Playoff odds tab's styles (added after the shared ones). */
+export const ODDS_CSS = `
+.otl-chart { width: 100%; min-width: 600px; height: auto; margin: var(--ot-space-3) 0 var(--ot-space-1); background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otl-grid { stroke: var(--ot-grid); stroke-width: 1; }
+.otl-axis { fill: var(--ot-muted); font-size: 11px; }
+.otl-line path { stroke-linejoin: round; stroke-linecap: round; }
+.otl-other path { stroke: var(--ot-other); stroke-width: 1.5; }
+.otl-other .otl-end { fill: var(--ot-faint); font-size: 11px; }
+.otl-mine path { stroke: var(--ot-series-1); stroke-width: 3.5; }
+.otl-mine circle:not(.otl-swing) { fill: var(--ot-series-1); }
+.otl-mine .otl-end { fill: var(--ot-accent); font-size: 12px; font-weight: 700; }
+.otl-picked path { stroke: var(--ot-series-2); stroke-width: 3; stroke-dasharray: 8 4; }
+.otl-picked rect { fill: var(--ot-series-2); }
+.otl-picked .otl-end { fill: var(--ot-link); font-size: 12px; font-weight: 700; }
+.otl-swing { fill: none; stroke: var(--ot-text); stroke-width: 2; }
+.otl-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--ot-space-2) 0 var(--ot-space-3); }
+.otl-legend button { min-height: 40px; padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text-2); font-size: var(--ot-text-sm); cursor: pointer; }
+.otl-legend button:hover { border-color: var(--ot-muted); }
+.otl-legend button[aria-pressed="true"] { border-color: var(--ot-link); background: var(--ot-raised); color: var(--ot-link); font-weight: 700; }
+.otl-sub { margin: var(--ot-space-1) 0 var(--ot-space-2); font-size: var(--ot-text-base); }
+.otl-swings { margin: 0 0 var(--ot-space-3); padding-left: 20px; color: var(--ot-text-2); }
+.otl-details summary { min-height: var(--ot-control); display: flex; align-items: center; cursor: pointer; color: var(--ot-link); }
+.otl-scroll { overflow-x: auto; }
+.otl-odds-table th, .otl-odds-table td { white-space: nowrap; }
+.otl-odds-table td.num { text-align: right; }
+.otl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+`;

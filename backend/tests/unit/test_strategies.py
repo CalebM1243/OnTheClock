@@ -166,12 +166,15 @@ def test_the_doc_table_matches_the_file(page: Strategies) -> None:
         if not strategy.results:
             assert not any(cells[1:])
             continue
-        assert cells[1:] == [
-            _iv(shown["2025"].points),
-            _iv(shown["2025"].playoffs),
-            _iv(shown["2026"].points),
-            _iv(shown["2026"].playoffs),
-        ]
+        expected: list[str] = []
+        for season in ("2025", "2026"):
+            # a strategy measured in one season (the waiver one) leaves the other's cells empty
+            expected += (
+                [_iv(shown[season].points), _iv(shown[season].playoffs)]
+                if season in shown
+                else ["", ""]
+            )
+        assert cells[1:] == expected
 
 
 def test_the_doc_is_from_the_files_date(page: Strategies) -> None:

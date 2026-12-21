@@ -7,7 +7,7 @@ import contextlib
 import logging
 import secrets
 import sqlite3
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,16 +28,23 @@ from ontheclock.api import (
     admin_captures,
     admin_models,
     auth,
+    board,
     channel,
     draft_report,
+    dynasty,
     espn,
     imports,
     keepers,
+    playoff_odds,
     powerrank,
     practice,
+    rewind,
+    rivalries,
+    scouting,
     sheet,
     sleeper,
     stats,
+    trades,
     transactions,
     waivers,
     web,
@@ -51,6 +58,9 @@ from ontheclock.api.security import (
     bearer,
     may_read_owned,
 )
+from ontheclock.board.adp_history import ADP_FILE, AdpHistory
+from ontheclock.board.notes import NOTES_FILE, NoteStore
+from ontheclock.board.snapshots import AdpSnapshotLoop
 from ontheclock.config import Settings, get_settings
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
@@ -62,6 +72,11 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.rewind.service import RewindService
+from ontheclock.rivalry.store import RivalryStore
+from ontheclock.scouting.service import Models as ScoutingModels
+from ontheclock.scouting.service import ScoutingService
+from ontheclock.scouting.store import ReportStore
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sessions import DraftHub, SessionLimits
 from ontheclock.sessions.advice import (
@@ -88,6 +103,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_store import EspnWaiverStore
 
@@ -130,6 +146,7 @@ def create_app(
                 else contextlib.nullcontext()
             ) as accounts,
             _import_store(settings) as imported,
+            _board_stores(app, settings),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
@@ -258,16 +275,24 @@ def create_app(
     web.add_security_headers(app, hsts=production)
     for router in (
         sleeper.router,
+        dynasty.router,
         waivers.router,
         transactions.router,
+        rewind.router,
+        rivalries.router,
         keepers.router,
+        playoff_odds.router,
         powerrank.router,
         draft_report.router,
+        trades.router,
+        board.router,
         channel.router,
         espn.router,
         imports.router,
+        scouting.router,
         espn.channel_router,
         practice.router,
+        practice.espn_router,
         practice.channel_router,
         sheet.router,
     ):
@@ -289,6 +314,42 @@ def _data_key(settings: Settings) -> DataKey | None:
     return DataKey(settings.data_key.get_secret_value())
 
 
+@contextlib.contextmanager
+def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
+    """The prep board's per-account notes and the public ADP history: files beside the
+    accounts file when there is one (else memory only), open while the server runs."""
+    beside = settings.accounts_db
+    notes = NoteStore(
+        None if beside is None else beside.with_name(NOTES_FILE), key=_data_key(settings)
+    )
+    app.state.notes = notes
+    app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
+    try:
+        yield
+    finally:
+        app.state.notes = None
+        app.state.adp_history = None
+        notes.close()
+
+
+def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN leagues kept for the trade analyzer (docs/TRADES.md)."""
+    app.state.espn_trades = TradeLeagueStore()
+
+    def trades_count(account_id: int) -> int:
+        return get_trade_store_of(app).count(caller_key(account_id))
+
+    def trades_forget(account_id: int) -> int:
+        return get_trade_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-trades",
+        "ESPN leagues read for the trade analyzer (server memory only)",
+        count=trades_count,
+        forget=trades_forget,
+    )
+
+
 def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
     """A practice draft keeps its board (and a league's names) in memory while held."""
 
@@ -303,11 +364,95 @@ def _add_practice_data(app: FastAPI, holders: AccountDataHolders) -> None:
         held = practice()
         return 0 if held is None else held.end_client(caller_key(account_id))
 
+    def leagues_count(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.count(caller_key(account_id))
+
+    def leagues_forget(account_id: int) -> int:
+        held = practice()
+        return 0 if held is None else held.espn_leagues.forget(caller_key(account_id))
+
     holders.register(
         "practice-drafts",
         "Practice drafts being held (server memory only)",
         count=practice_count,
         forget=practice_forget,
+    )
+    holders.register(
+        "practice-espn-leagues",
+        "ESPN leagues sent for practice drafts (server memory only)",
+        count=leagues_count,
+        forget=leagues_forget,
+    )
+
+
+def _add_odds_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """ESPN leagues' weekly playoff odds, kept in memory per person and league."""
+
+    def odds_count(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).count(caller_key(account_id))
+
+    def odds_forget(account_id: int) -> int:
+        return playoff_odds.get_odds_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-playoff-odds",
+        "ESPN league playoff odds by week (server memory only)",
+        count=odds_count,
+        forget=odds_forget,
+    )
+
+
+def _register_rivalries(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN head-to-head records kept per account (rivalry/store.py)."""
+    app.state.espn_rivalries = RivalryStore()
+
+    def rivalry_count(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).count(caller_key(account_id))
+
+    def rivalry_forget(account_id: int) -> int:
+        return rivalries.get_rivalry_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-rivalries",
+        "ESPN league head-to-head records (server memory only)",
+        count=rivalry_count,
+        forget=rivalry_forget,
+    )
+
+
+def _register_scouting(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN scouting reports kept per account (scouting/store.py)."""
+    app.state.espn_scouting = ReportStore()
+
+    def scouting_count(account_id: int) -> int:
+        return scouting.get_report_store_of(app).count(caller_key(account_id))
+
+    def scouting_forget(account_id: int) -> int:
+        return scouting.get_report_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-scouting",
+        "ESPN leagues' scouting reports (server memory only)",
+        count=scouting_count,
+        forget=scouting_forget,
+    )
+
+
+def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The prep board's per-account notes (board/notes.py)."""
+
+    def notes_count(account_id: int) -> int:
+        return board.get_notes_of(app).count(caller_key(account_id))
+
+    def notes_forget(account_id: int) -> int:
+        return board.get_notes_of(app).delete_account(caller_key(account_id))
+
+    holders.register(
+        "board-notes",
+        "Your notes and tags on players (prep board)",
+        count=notes_count,
+        forget=notes_forget,
     )
 
 
@@ -324,6 +469,8 @@ def _add_account_data(app: FastAPI) -> None:
     def espn_forget(account_id: int) -> int:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
 
+    _add_trade_data(app, holders)
+
     app.state.espn_transactions = CardStore()
 
     def card_count(account_id: int) -> int:
@@ -332,6 +479,8 @@ def _add_account_data(app: FastAPI) -> None:
     def card_forget(account_id: int) -> int:
         return transactions.get_card_store_of(app).forget(caller_key(account_id))
 
+    _register_rivalries(app, holders)
+    _register_scouting(app, holders)
     app.state.power_store = PowerStore()
 
     def power_count(account_id: int) -> int:
@@ -346,12 +495,15 @@ def _add_account_data(app: FastAPI) -> None:
         count=power_count,
         forget=power_forget,
     )
+
+    _register_board_notes(app, holders)
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",
         count=card_count,
         forget=card_forget,
     )
+
     holders.register(
         "espn-waivers",
         "ESPN leagues read for waiver advice (server memory only)",
@@ -372,6 +524,7 @@ def _add_account_data(app: FastAPI) -> None:
         return 0 if live is None else live.end_client(caller_key(account_id))
 
     _add_practice_data(app, holders)
+    _add_odds_data(app, holders)
 
     holders.register(
         "espn-live-drafts",
@@ -379,6 +532,8 @@ def _add_account_data(app: FastAPI) -> None:
         count=drafts_count,
         forget=drafts_forget,
     )
+
+    _add_rewind_holder(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -411,6 +566,28 @@ def _add_account_data(app: FastAPI) -> None:
         forget=imports_forget,
     )
     app.state.account_data = holders
+
+
+def _add_rewind_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    """Draft rewinds asked for (:mod:`ontheclock.rewind`), kept in memory."""
+
+    def rewinds() -> RewindService | None:
+        return getattr(app.state, "rewind", None)
+
+    def rewind_count(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.count(caller_key(account_id))
+
+    def rewind_forget(account_id: int) -> int:
+        service = rewinds()
+        return 0 if service is None else service.forget(caller_key(account_id))
+
+    holders.register(
+        "draft-rewinds",
+        "Past drafts you rewound against the advice (server memory only)",
+        count=rewind_count,
+        forget=rewind_forget,
+    )
 
 
 def _add_signin(app: FastAPI, settings: Settings) -> None:
@@ -537,6 +714,8 @@ async def _predictions(
         app.state.models_status = await _check_models(store, settings.models_dir)
     if store is not None and settings.models_dir is not None and _uploads_on(settings):
         app.state.model_swapper = ModelSwapper(settings.models_dir, store)
+    # The scouting report reads past drafts at the same patient pace, from the same models.
+    app.state.scouting = _scouting_service(settings, reader, store)
     return _prediction_service(
         settings, reader, projections, store, lambda: getattr(app.state, "espn_feeds", None)
     )
@@ -589,6 +768,22 @@ def _imports_for_deletion(
         return contextlib.nullcontext()
 
 
+def _scouting_service(
+    settings: Settings, reader: SleeperClient, store: ModelStore | None
+) -> ScoutingService:
+    """Pre-draft scouting reports (docs/SCOUTING.md): past drafts only with the
+    exclusion list, as the predictions' history."""
+    history = None
+    if settings.profile_exclusions_file is not None and settings.history_seasons > 0:
+        history = HistorySettings(
+            exclusions_file=settings.profile_exclusions_file,
+            salt_file=settings.profile_salt_file,
+            seasons=settings.history_seasons,
+        )
+    models = None if store is None else ScoutingModels(store.loaded, store.predictor_for)
+    return ScoutingService(reader, history, models)
+
+
 def _history_on(settings: Settings) -> bool:
     """Whether past drafts are read for the drafts followed (models are needed too)."""
     return settings.profile_exclusions_file is not None and settings.history_seasons > 0
@@ -610,6 +805,10 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         app.include_router(admin.router)
     if _uploads_on(settings):
         app.include_router(admin_models.router)
+    if settings.rewind_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(rewind.admin_router)
     if settings.captures_dir is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
@@ -829,19 +1028,37 @@ def _advice_parts(
     timed: Callable[[float], None] | None = None,
 ) -> tuple[AdviceService, ReportService]:
     """The advice service and the draft reports worked out from its numbers, both
-    kept on the app. ``timed`` is told how long each piece of advice took."""
+    kept on the app (with the projections, which the dynasty trade chart reads too).
+    ``timed`` is told how long each piece of advice took."""
     advice = _advice_service(settings, projections, predictions, client, timed)
     reports = ReportService(advice)
+    app.state.projections = projections
     app.state.advice = advice
     app.state.reports = reports
+    # The prep board's daily ADP copy, from the projections advice already holds.
+    app.state.adp_snapshots = (
+        None
+        if projections is None
+        else asyncio.create_task(
+            AdpSnapshotLoop(advice, lambda: getattr(app.state, "adp_history", None)).run(),
+            name="adp-snapshots",
+        )
+    )
     return advice, reports
 
 
 async def _close_advice(app: FastAPI, advice: AdviceService, reports: ReportService) -> None:
+    """The advice, the draft reports and the draft rewinds' worker process."""
+    task: asyncio.Task[None] | None = getattr(app.state, "adp_snapshots", None)
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     # The cheat sheet's made-up drafts first: they are advised like the others.
     await sheet.get_sheet_sessions_of(app).close()
     await reports.close()
     await advice.close()
+    rewind.close_service(app)
 
 
 def _channel_limits(settings: Settings) -> ChannelLimits:

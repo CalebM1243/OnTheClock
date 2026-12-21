@@ -10,6 +10,7 @@
  * Everything it depends on is passed in, so the tests run it without a browser
  * extension around it.
  */
+import { tagsById, type PlayerTag } from "../core/tags";
 import { render } from "preact";
 
 import type { Presence } from "../core/api.gen";
@@ -95,7 +96,9 @@ export class Overlay {
   private generation = 0;
   private dead = false;
   private facts: WorkerFacts | null = null;
+  private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
+  private readonly onOnline = (): void => this.online();
 
   constructor(private readonly deps: OverlayDeps) {}
 
@@ -104,6 +107,9 @@ export class Overlay {
   start(): void {
     if (this.urlTimer !== null || this.dead) return;
     this.urlTimer = this.deps.setInterval(() => this.sync(), URL_CHECK_MS);
+    // A dropped network comes back: connect now instead of after the back-off. Here,
+    // so every draft page (Sleeper and ESPN alike) has it.
+    this.deps.document.defaultView?.addEventListener("online", this.onOnline);
     this.sync();
   }
 
@@ -112,6 +118,7 @@ export class Overlay {
     this.dead = true;
     if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
     this.urlTimer = null;
+    this.deps.document.defaultView?.removeEventListener("online", this.onOnline);
     this.unmount();
   }
 
@@ -239,6 +246,7 @@ export class Overlay {
           onCopyDiagnostics={() => this.copyDiagnostics()}
           onCollapse={(collapsed) => this.setCollapsed(collapsed)}
           onOpenSettings={() => this.say({ kind: "openSettings" })}
+          tags={this.tags}
           {...(this.deps.now ? { now: this.deps.now } : {})}
         />
       </>,
@@ -374,6 +382,10 @@ export class Overlay {
         });
       else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
+      else if (message.kind === "tags") {
+        this.tags = tagsById(message.tags);
+        this.draw();
+      }
     });
     port.onDisconnect(() => {
       if (this.port === port) this.portLost();

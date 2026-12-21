@@ -196,3 +196,23 @@ async def test_the_number_of_seasons_is_bounded(
     with pytest.raises(ValueError, match="max_seasons must be in 1"):
         await load_league_history(sleeper_client, LEAGUE, max_seasons=seasons)
     assert fake.calls == []
+
+
+async def test_the_own_season_counts_once_its_draft_is_finished(
+    fake: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake.add_past_season(SCENARIO, league_id=LAST_YEAR, season="2026")
+    # The league's own draft is still going: nothing of it, and no note about it.
+    history = await load_league_history(sleeper_client, LEAGUE, include_own=True)
+    assert ([d.season for d in history.drafts], history.notes) == (["2026"], ())
+    # Finished (as in the off-season, before next season's league exists): it comes first.
+    own = load_sleeper(SCENARIO, "draft")
+    fake.responses[f"/league/{LEAGUE}/drafts"] = [own | {"status": "complete"}]
+    history = await load_league_history(sleeper_client, LEAGUE, include_own=True)
+    assert [d.season for d in history.drafts] == [own["season"], "2026"]
+    one = await load_league_history(sleeper_client, LEAGUE, include_own=True, max_seasons=1)
+    assert [d.season for d in one.drafts] == [own["season"]]
+    # Without asking, the own season is never read.
+    assert [d.season for d in (await load_league_history(sleeper_client, LEAGUE)).drafts] == [
+        "2026"
+    ]
