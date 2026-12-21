@@ -300,5 +300,43 @@ on none of the 23 stats, as it must. The blend baseline is not meaningful under 
 placebo (its weights are fitted on real history and applied to shuffled rates), so only
 the comparison with the position mean is read.
 
-Not in this layer: rookies (#419), games played (#418) and the conversion to fantasy
-points (#420).
+Not in this layer: rookies and players who changed teams (#419), games played (see the next section) and
+the conversion to fantasy points (#420).
+
+## The games-played layer (`ontheclock projection games`)
+
+Games missed are most of a season's error and repeat only weakly, so this layer predicts a
+**distribution** over the share of the team's games a player plays (six bins: under 20%,
+20-45%, 45-70%, 70-90%, 90-100%, every game), not a point. A multinomial logistic fit on
+position, age (and its square), the last two seasons' share of team games and whether last
+season was lost (share under 50%), trained on earlier seasons' veterans of the harness
+population. It is scored by log score and CRPS (ranked probability score over the ordered
+bins), paired and clustered by team, against:
+
+- `flat`: the position's pooled distribution over earlier seasons;
+- `history`: the player's own last three seasons' bins, mixed with the flat distribution.
+
+Test seasons 2015-2025, veterans only (rookies are #419). Positive = model better:
+
+| vs | metric | all | QB | RB | WR | TE |
+|---|---|---|---|---|---|---|
+| flat | log score | +0.026 [+0.015, +0.038], 9/11 | +0.038* | +0.025* | +0.032* | +0.002 |
+| flat | CRPS | +0.030 [+0.020, +0.042], 10/11 | +0.034* | +0.036* | +0.032* | +0.010 |
+| history | log score | +0.207 [+0.178, +0.236], 11/11 | +0.18* | +0.20* | +0.23* | +0.18* |
+| history | CRPS | +0.072 [+0.054, +0.089], 11/11 | +0.06* | +0.07* | +0.08* | +0.04* |
+
+(`*` = interval above 0.) The gain over a flat position distribution is small, which is the
+finding: last season's games repeat weakly, and a player's own history alone is *worse*
+than flat (pooled log score -1.89 against -1.71; model -1.68). TE shows no gain. Placebo
+(histories rotated between players of a position and season): the model loses to flat
+(-0.009 [-0.015, -0.003], 3/11 seasons), as it must. The printed reliability table
+compares the mean predicted probability of each bin with its observed frequency; the
+model is a little low on the 70-90% bin (0.20 against 0.25) and high on full seasons
+(0.31 against 0.27), which is the drift between seasons that a fit on earlier ones cannot
+see.
+
+It changes no point projection. The acceptance rule of #418 is met (pooled interval above
+0 against both baselines), so the only consumer is the Monte Carlo spread of the assembly
+item (#420). A preseason injury-status feature (#408) would be one more column of the same
+fit; free data has no preseason status (see "nflverse data"), so it waits for the dated
+Sleeper snapshots and is scored on 2025 and 2026 only.

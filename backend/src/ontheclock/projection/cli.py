@@ -13,6 +13,10 @@
         score the player usage and efficiency layer (per game played) against last
         year's rate and the position mean, with an ablation of each piece
 
+    ontheclock projection games --data data/nflverse --seasons 2015-2025
+        score the games-played distribution (log score and CRPS) against a flat
+        position distribution and the player's own history
+
     ontheclock projection team-layer --data data/nflverse --seasons 2015-2025
         score the team volume model (pass attempts and carries per game) against the
         league mean and last year's rate
@@ -35,6 +39,7 @@ from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
 from ontheclock.projection.actuals import SCORINGS
 from ontheclock.projection.asof import SeasonStore, TeamMode, build_asof, team_assignment_report
 from ontheclock.projection.baselines import POSITIONS, baselines
+from ontheclock.projection.games import games_backtest
 from ontheclock.projection.harness import (
     bias_report,
     biased,
@@ -76,6 +81,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     _add_backtest(commands)
     _add_team_layer(commands)
     _add_usage(commands)
+    _add_games(commands)
     teams = commands.add_parser("teams", help="compare the two team-assignment rules")
     teams.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     teams.add_argument("--seasons", type=parse_seasons, required=True)
@@ -162,6 +168,45 @@ def _usage(args: argparse.Namespace) -> int:
             "comparisons": rows,
         }
         args.out.write_text(json.dumps(_clean(report), indent=1, allow_nan=False) + "\n")
+    return 0
+
+
+def _add_games(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    gl = commands.add_parser("games", help="score the games-played distribution")
+    gl.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
+    gl.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
+    gl.add_argument("--first-season", type=int, default=2012, help="oldest history season")
+    gl.add_argument("--resamples", type=_resamples, default=2000)
+    gl.add_argument("--placebo", action="store_true", help="shuffle players' histories")
+
+
+def _games(args: argparse.Namespace) -> int:
+    try:
+        result = games_backtest(
+            Cache(args.data),
+            args.seasons,
+            first_season=args.first_season,
+            resamples=args.resamples,
+            placebo=args.placebo,
+        )
+    except (NflverseError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    if args.placebo:
+        print("PLACEBO: player histories shuffled between players")
+    print("pooled scores (log score: higher is better; crps: lower is better)")
+    for name, scores in result.scores.items():
+        print(f"{name:8} log_score {scores['log_score']:8.4f}  crps {scores['crps']:7.4f}")
+    print("\nmodel minus baseline (positive = model better)")
+    for c in result.comparisons:
+        print(
+            f"{c.metric:9} vs {c.baseline:8} {c.position or 'all':3} {c.diff.mean:8.4f} "
+            f"[{c.diff.low:8.4f}, {c.diff.high:8.4f}]{'*' if c.wins else ' '} "
+            f"{c.seasons_better:2}/{c.seasons:<2} n={c.n}"
+        )
+    print("\nreliability of the model (bin, mean predicted, observed frequency, rows)")
+    for b, predicted, observed, n in result.reliability:
+        print(f"{b}  {predicted:6.3f}  {observed:6.3f}  {n}")
     return 0
 
 
@@ -308,6 +353,8 @@ def run(args: argparse.Namespace) -> int:
         return _team_layer(args)
     if args.command == "usage":
         return _usage(args)
+    if args.command == "games":
+        return _games(args)
     cache = Cache(args.data)
     print("season  played_last_year  week1  same  moved  new  missing_from_week1")
     try:
