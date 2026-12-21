@@ -372,27 +372,40 @@ as squared error per game. Compared:
   and round (rounds 1-3, the rest pooled);
 - `team_features`: the ablation, the pick curve plus the three team features.
 
-Test classes 2015-2025 (first history season 2012; classes 2013 on train). Counting
-stats where the model wins (interval below 0 and better in at least 8 of 11 classes):
+Test classes 2015-2025 with history from 2002 (fetch 1999-2011 first: `ontheclock nflverse
+fetch --seasons 1999-2011 --tables player_stats rosters`; classes 2003 on train, so the
+early test years have 150+ rookies, not a handful). Counting stats where the challenger
+wins (interval below 0 and better in at least 8 of 11 classes):
 
-| comparison | wins |
+| comparison | wins (23 stats) |
 |---|---|
-| `model` vs `position_mean` | 12 of 23 stats: RB carries, rushing yards, rushing TDs, targets, receptions, receiving yards, receiving TDs; WR targets, receptions, receiving yards; TE targets, receptions |
-| `model` vs `round_mean` | 2 of 23: WR targets and receptions (most others lean the model's way; none loses significantly) |
-| `team_features` vs `model` | 0 of 23, and the TE target and reception errors are worse (3/11 and 2/11 classes better) |
+| `model` vs `position_mean` | 18: every stat except QB interceptions, carries, rushing yards and rushing TDs, and TE receiving TDs |
+| `model` vs `round_mean` | 3: QB attempts, TE targets, TE receiving yards |
+| `team_features` vs `model` | 1: WR targets (-0.71 [-1.33, -0.10], 9/11) |
 
-So the draft slot carries the signal, the pick is a small step over the round, and the
-team features add nothing measurable: they stay only as the ablation row. QBs have too few
-rookies (44 scored) to show anything. Placebo (draft slots and team features rotated
-between rookies of a position): `model` beats `position_mean` on none of 23 stats, as it
-must. The reverse check (fit on later classes, test earlier ones; not causal, it is the
-both-direction check #419 asks for) agrees: `model` beats `position_mean` on 8 of 23 stats,
-all RB and WR; QB and TE are too thin to say. Raw output is in
-`/mnt/project-files/projection-research/stat-model/rookies/`.
+So the draft slot carries the signal, a smooth pick curve beats the round means on a few
+stats, and the team features add nothing reliable. The one team-feature win is about what
+chance gives across 23 stats (one expected at the 5% level) and it does not replicate:
+with the classes fitted the other way round the same comparison is worse, +0.15 [+0.00,
++0.31], 1 of 10 classes better. They stay only as the ablation row. QBs have 44 scored
+rookies. Placebo (draft slots and team features rotated between rookies of a position):
+`model` beats `position_mean` on none of 23 stats, as it must. The reverse check (fit later
+classes, test earlier ones; not causal, it is the both-direction check #419 asks for)
+agrees: `model` beats `position_mean` on 8 of 23 stats, all RB or WR.
 
-Not measurable yet: the **vacated share** of the issue (opportunity of players who left the
-team). Free data has no free-agency or trade dates before the cutoff, so departures are
-unknown as of the preseason; the incumbent share is the closest as-of proxy and it adds
-nothing. Dated Sleeper snapshots (#427) would make it measurable on 2025 and 2026 only.
-The 2015-2025 scores were seen while the layer was built, so the held-out check is 2026
-once its games are in. Veterans who changed team are measured separately.
+Sensitivity to the history window: with history from 2012 only (classes 2013 on) the model
+beat `position_mean` on 12 of 23 stats, `round_mean` on 1 (WR targets; WR receptions at
+-0.15 [-0.32, +0.00] is a knife edge, not a win) and `team_features` beat it on none. The
+shorter window is a power artifact: early test years fit on a handful of rookies per
+position. Raw output for both windows, the placebo and the reverse run is in
+`/mnt/project-files/projection-research/stat-model/rookies/` (`*-2002.txt` is the headline).
+
+**Vacated share.** The issue asks for the opportunity of players who left the team. Free
+agency exits are not in free data before the cutoff, but trades are: nflverse
+`trades/trades.csv` has `trade_date` and a PFR id per player (about 300 trades a season,
+roughly half with player ids), so trade departures before the cutoff are knowable. A
+trade-departure term is the next step for this layer and is not built here; the incumbent
+share (a proxy that ignores departures) adds nothing. Free-agent departures would come
+from the dated Sleeper snapshots (#427), scored on 2025 and 2026 only. The 2015-2025
+scores were seen while the layer was built, so the held-out check is 2026 once its games
+are in. Veterans who changed team are measured separately.

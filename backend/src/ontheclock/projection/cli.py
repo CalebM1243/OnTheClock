@@ -123,6 +123,7 @@ def _add_usage(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     ul.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
     ul.add_argument("--first-season", type=int, default=2012, help="oldest history season")
     ul.add_argument("--resamples", type=_resamples, default=2000)
+    ul.add_argument("--team-mode", choices=[m.value for m in TeamMode], default="prior_team")
     ul.add_argument("--placebo", action="store_true", help="show models shuffled history")
     ul.add_argument("--out", type=Path, help="write the comparisons as JSON")
 
@@ -140,6 +141,7 @@ def _usage(args: argparse.Namespace) -> int:
             first_season=args.first_season,
             resamples=args.resamples,
             placebo=args.placebo,
+            team_mode=TeamMode(args.team_mode),
         )
     except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
@@ -190,7 +192,9 @@ def _add_rookies(commands: argparse._SubParsersAction[argparse.ArgumentParser]) 
     rk = commands.add_parser("rookies", help="score first-year stats from draft slot and team")
     rk.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     rk.add_argument("--seasons", type=parse_seasons, required=True, help="test classes")
-    rk.add_argument("--first-season", type=int, default=2012, help="oldest history season")
+    rk.add_argument(
+        "--first-season", type=int, default=2002, help="oldest history season (more classes)"
+    )
     rk.add_argument("--resamples", type=_resamples, default=2000)
     rk.add_argument("--placebo", action="store_true", help="rotate draft slots between rookies")
     rk.add_argument("--reverse", action="store_true", help="fit later classes (not causal)")

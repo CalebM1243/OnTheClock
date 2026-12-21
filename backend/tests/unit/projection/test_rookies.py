@@ -15,6 +15,7 @@ from ontheclock.projection.asof import (
     DraftPick,
     PlayerWeek,
     TeamMode,
+    build_asof,
 )
 from ontheclock.projection.rookies import (
     FEATURES,
@@ -113,6 +114,14 @@ def test_class_of_builds_team_features_from_last_season_only() -> None:
     assert out["n3"].incumbent_share == 0.0  # BBB has no data
     assert out["n3"].group_volume == 0.0
     assert out["n3"].ahead == 0
+
+
+def test_a_team_with_players_but_no_volume_has_no_incumbent_share() -> None:
+    history = [_week("w1", 2021, k, "AAA", "WR", receiving_yards=40.0) for k in range(1, 6)]
+    draft = [DraftPick(2022, 1, 12, "AAA", "n1", "WR", "n1")]
+    got = class_of(_asof(draft, history))
+    assert got[0].incumbent_share == 0.0  # yards but no targets: nothing to divide by
+    assert got[0].group_volume == 0.0
 
 
 def test_the_class_ignores_rows_of_its_own_season() -> None:
@@ -284,6 +293,7 @@ def test_the_acceptance_rule_needs_the_interval_and_eight_of_eleven() -> None:
     assert not _comparison(-0.1, 7).wins
     assert not _comparison(0.1, 11).wins
     assert not _comparison(-0.1, 0, seasons=0).wins
+    assert not _comparison(0.0, 11).wins  # an interval that touches zero is not a win
 
 
 def test_predict_class_scores_rounds_one_to_three_and_needs_every_model() -> None:
@@ -357,6 +367,23 @@ def test_backtest_reads_the_test_season_only_after_predicting(
     assert "truth2018" not in events
     assert {(c.challenger, c.baseline) for c in result.comparisons} <= set(PAIRS)
     assert {c.round for c in result.comparisons} <= {"all", "1", "2", "3"}
+
+
+def test_backtest_builds_classes_from_the_second_history_season(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[int] = []
+    real = build_asof
+
+    def spy(cache: object, season: int, **kw: object) -> AsOfData:
+        seen.append(season)
+        return real(cache, season, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("ontheclock.projection.rookies.build_asof", spy)
+    with world(tmp_path, seasons=range(2012, 2018), per_position=10) as cache:
+        rookie_backtest(cache, [2016, 2017], first_season=2012, resamples=20)
+    # the first history season has no earlier season to read team features from
+    assert sorted(seen) == [2013, 2014, 2015, 2016, 2017]
 
 
 def test_backtest_placebo_and_reverse_run(tmp_path: Path) -> None:

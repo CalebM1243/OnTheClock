@@ -23,7 +23,7 @@ from datetime import date
 import numpy as np
 
 from ontheclock.nflverse.cache import Cache
-from ontheclock.projection.asof import AsOfData, PlayerWeek, SeasonStore, build_asof
+from ontheclock.projection.asof import AsOfData, PlayerWeek, SeasonStore, TeamMode, build_asof
 from ontheclock.projection.baselines import POSITIONS
 from ontheclock.projection.harness import MIN_SEASONS_WON, shuffled_history
 from ontheclock.projection.stats import Estimate, cluster_mean_ci
@@ -568,8 +568,7 @@ def _score_season(
         last = real_last[(pid, season - 1)]
         if actual is None or actual.games < MIN_GAMES:
             continue
-        assigned = asof.teams.get(pid)
-        mover = bool(assigned and assigned.team != actual.team)
+        mover = actual.team != last.team  # changed team since last season, known or not
         for stat in STATS_BY_POSITION[last.position]:
             column = _stat_column(stat)
             truth_value = actual.per_game(column)
@@ -604,9 +603,14 @@ def usage_backtest(
     placebo: bool = False,
     seed: int = 0,
     variants: Sequence[Variant] = VARIANTS,
+    team_mode: TeamMode = TeamMode.PRIOR_TEAM,
     store: SeasonStore | None = None,
 ) -> UsageResult:
-    """Per-game stat error of every variant and baseline, per position and stat."""
+    """Per-game stat error of every variant and baseline, per position and stat.
+
+    ``team_mode`` is how each player's team is assigned: ``prior_team`` (last year's, so
+    movers are unknown) or ``week1_roster`` (the week-1 roster, which knows most moves but
+    leaks late cuts: an upper bound for what a dated preseason roster could give)."""
     store = store or SeasonStore(cache)
     by_year: dict[int, dict[tuple[str, int], PlayerSeason]] = {}
 
@@ -617,7 +621,9 @@ def usage_backtest(
 
     errors: dict[tuple[str, str, str], _Err] = defaultdict(dict)
     for season in sorted(seasons):
-        asof = build_asof(cache, season, first_season=first_season, store=store)
+        asof = build_asof(
+            cache, season, team_mode=team_mode, first_season=first_season, store=store
+        )
         for year in range(first_season, season):  # history only: never the test season
             lines_of(year)
         shown = shuffled_history(asof, random.Random(f"{seed}/{season}")) if placebo else asof  # noqa: S311
