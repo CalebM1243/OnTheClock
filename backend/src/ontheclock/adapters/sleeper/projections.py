@@ -378,6 +378,12 @@ def position_of(row: SleeperStatRow) -> Position | None:
     return next((position for position in listed if position is not None), None)
 
 
+def _injury_of(row: SleeperStatRow) -> str | None:
+    status = row.player.injury_status if row.player is not None else None
+    status = status.strip()[:40] if status else None
+    return status or None
+
+
 def _name(row: SleeperStatRow) -> str:
     player = row.player
     if player is None:
@@ -447,6 +453,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
             position=position_of(row),
             points=points,
             nfl_team=team_code(row.player.team) if row.player is not None else None,
+            injury=_injury_of(row),
         )
     updated = [row.updated_at for row in rows if row.updated_at]
     return ProjectionBoard(

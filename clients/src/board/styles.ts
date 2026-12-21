@@ -28,6 +28,9 @@ export const BOARD_CSS = `
 .otb-tier-1 { --tier: var(--ot-accent); } .otb-tier-2 { --tier: var(--ot-pos-qb); } .otb-tier-3 { --tier: var(--ot-pos-wr); } .otb-tier-4 { --tier: var(--ot-pos-rb); }
 .otb-tier-5 { --tier: var(--ot-pos-k); } .otb-tier-6 { --tier: var(--ot-accent-text); } .otb-tier-7 { --tier: var(--ot-pos-teal); } .otb-tier-8 { --tier: var(--ot-pos-orange); }
 .otb-tier h3, .otb-group h3 { margin: 0 0 6px; display: flex; align-items: baseline; gap: 10px; font-size: 16px; }
+.otb-tier-out { --tier: var(--ot-muted); opacity: .85; }
+.otb-injured { color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 700; }
+.otb-hurt { color: var(--ot-text-2); }
 .otb-tier-badge { color: var(--tier); font-weight: 800; letter-spacing: .02em; text-transform: uppercase; font-size: 14px; }
 .otb-tier-size { color: var(--ot-muted); font-weight: 500; font-size: 13px; }
 .otb-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

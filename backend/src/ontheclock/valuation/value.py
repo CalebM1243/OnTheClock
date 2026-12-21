@@ -33,6 +33,14 @@ MAX_PLAYERS = 5_000
 MAX_POINTS = 5_000.0
 
 
+UNAVAILABLE = frozenset({"IR", "Out", "PUP"})
+"""Injury statuses (Sleeper's words) of a player who is not playing: injured reserve,
+out, or physically unable to perform. A draft board tiers them apart from the healthy
+players, whose projections they would otherwise sit among (a quarterback on injured
+reserve is not a top-of-the-board quarterback). ``Questionable`` and ``Doubtful`` are
+only a badge."""
+
+
 class Baseline(DomainModel):
     """A player's projected season points in this league's scoring, before research."""
 
@@ -44,6 +52,14 @@ class Baseline(DomainModel):
     nfl_team: str | None = Field(default=None, pattern=r"^[A-Z]{2,3}$")
     """The player's NFL team as the source lists it (``None``: a free agent, or not
     given)."""
+    injury: str | None = Field(default=None, max_length=40)
+    """The player's injury status as the source lists it (``IR``, ``Out``, ``Questionable``
+    ...); ``None``: healthy or not given."""
+
+    @property
+    def unavailable(self) -> bool:
+        """Whether the status means he is not playing now (:data:`UNAVAILABLE`)."""
+        return self.injury in UNAVAILABLE
 
 
 @dataclass(frozen=True)

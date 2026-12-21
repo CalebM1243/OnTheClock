@@ -45,6 +45,16 @@ export function tiersOf(players: readonly BoardPlayer[], position: PositionFilte
   return tiers;
 }
 
+/** Whether the player is listed as not playing (injured reserve, out, or physically unable
+ * to perform): the server leaves these out of the tiers (tier 0). */
+export function isUnavailable(player: BoardPlayer): boolean {
+  return player.overallTier === 0;
+}
+
+export function injuryText(player: BoardPlayer): string {
+  return `${player.name} is listed ${player.injury ?? "injured"}: not in the tiers, whatever his projection says.`;
+}
+
 export interface Gaps {
   readonly sleepers: BoardPlayer[];
   readonly overvalued: BoardPlayer[];

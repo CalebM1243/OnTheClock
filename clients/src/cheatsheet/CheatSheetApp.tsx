@@ -336,6 +336,9 @@ function PlayerName(props: { readonly row: Row; readonly auction: boolean }): JS
     <span class="cs-player">
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
+      {row.injury !== undefined && row.injury !== null && (
+        <small class="cs-injury"> ({row.injury})</small>
+      )}
       {props.auction && row.price !== null && (
         <small class="cs-price">
           {" "}
@@ -362,6 +365,14 @@ function PositionCard(props: {
           ))}
         </p>
       ))}
+      {props.group.out.length > 0 && (
+        <p class="cs-tier cs-out">
+          <b>Injured</b>
+          {props.group.out.map((row) => (
+            <PlayerName key={row.id} row={row} auction={props.auction} />
+          ))}
+        </p>
+      )}
     </section>
   );
 }

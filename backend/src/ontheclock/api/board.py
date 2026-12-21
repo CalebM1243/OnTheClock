@@ -60,6 +60,10 @@ class BoardPlayer(DomainModel):
     adp_gap: float | None
     """ADP minus value rank: positive, the room takes him later than the model would."""
     label: Literal["sleeper", "overvalued"] | None
+    injury: str | None = None
+    """His injury status (``IR``, ``Out``, ``PUP``, ``Questionable`` ...); ``None``:
+    healthy. With ``IR``, ``Out`` or ``PUP`` his tiers are 0: he is listed after the
+    tiered players, not among them."""
     adp_change: float | None = None
     """Places gained on the list over ``adp_days`` days (negative: fell); ``None``: no
     history for him yet."""
@@ -178,6 +182,7 @@ async def board(
                     adp=row.adp,
                     adp_gap=None if row.adp_gap is None else round(row.adp_gap, 1),
                     label=row.label,
+                    injury=row.injury,
                     adp_change=None if move is None else round(move.change, 1),
                 )
             )

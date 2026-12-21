@@ -26,6 +26,15 @@ export interface Row {
   readonly bidUpTo: number | null;
   /** His place on the draft room's list, when known. */
   readonly adp: number | null;
+  /** His injury status as the projections list it (`IR`, `Questionable` ...), when any. */
+  readonly injury?: string | null;
+}
+
+/** Statuses of a player who is not playing: left out of the tiers, listed apart. */
+const UNAVAILABLE: ReadonlySet<string> = new Set(["IR", "Out", "PUP"]);
+
+export function isUnavailable(row: Row): boolean {
+  return row.injury !== undefined && row.injury !== null && UNAVAILABLE.has(row.injury);
 }
 
 export interface Tier {
@@ -36,6 +45,8 @@ export interface Tier {
 export interface PositionTiers {
   readonly position: Position;
   readonly tiers: readonly Tier[];
+  /** Players listed injured reserve / out / PUP: not in the tiers. */
+  readonly out: readonly Row[];
 }
 
 export interface Window {
@@ -54,6 +65,8 @@ export interface Window {
 const POSITIONS: readonly Position[] = ["QB", "RB", "WR", "TE", "K", "DEF"];
 const TARGETS_PER_WINDOW = 4;
 const FALLS_PER_WINDOW = 2;
+/** Injured players listed apart per position, at most. */
+const OUT_SHOWN = 5;
 /** A tier break needs a drop of this share of the position's best value. */
 const TIER_DROP = 0.08;
 
@@ -73,6 +86,7 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       price: p.price ?? priced.get(p.playerId)?.price ?? null,
       bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
       adp: p.adp,
+      injury: p.injury ?? null,
     }));
   }
   if (auction !== null) {
@@ -177,13 +191,17 @@ export function tiersByPosition(
   context: DraftContext,
 ): readonly PositionTiers[] {
   const counts = shownPerPosition(context);
-  return POSITIONS.filter((p) => counts[p] > 0).map((position) => ({
-    position,
-    tiers: tiersOf(
-      rows.filter((r) => r.position === position),
-      counts[position],
-    ),
-  }));
+  return POSITIONS.filter((p) => counts[p] > 0).map((position) => {
+    const ofPosition = rows.filter((r) => r.position === position);
+    return {
+      position,
+      tiers: tiersOf(
+        ofPosition.filter((r) => !isUnavailable(r)),
+        counts[position],
+      ),
+      out: ofPosition.filter(isUnavailable).slice(0, OUT_SHOWN),
+    };
+  });
 }
 
 /** A rough chance a player of this ADP is still there at `pickNo` (a logistic curve

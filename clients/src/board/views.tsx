@@ -8,6 +8,8 @@ import {
   changeText,
   gaps,
   gapText,
+  injuryText,
+  isUnavailable,
   movers,
   POSITIONS,
   roundPick,
@@ -68,12 +70,26 @@ export function TiersView(props: ListProps): JSX.Element {
         </label>
       </div>
       <p class="otb-count" role="status">
-        {shown.length} players in {tiers.length} tiers
+        {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
       </p>
+      {tiers.some((t) => t.number === 0) && (
+        <p class="otb-count">
+          Players listed out, on injured reserve or PUP are kept out of the tiers
+          {board.standsInFor !== null
+            ? `; these statuses are from ${board.season}, which stands in for ${board.standsInFor} until its own projections are out`
+            : ""}
+          . They go back in the tiers when their status clears.
+        </p>
+      )}
       {tiers.map((tier) => (
-        <div key={tier.number} class={`otb-tier otb-tier-${((tier.number - 1) % 8) + 1}`}>
+        <div
+          key={tier.number}
+          class={`otb-tier ${tier.number === 0 ? "otb-tier-out" : `otb-tier-${((tier.number - 1) % 8) + 1}`}`}
+        >
           <h3>
-            <span class="otb-tier-badge">Tier {tier.number}</span>
+            <span class="otb-tier-badge">
+              {tier.number === 0 ? "Injured, not tiered" : `Tier ${tier.number}`}
+            </span>
             <span class="otb-tier-size">
               {tier.players.length} player{tier.players.length === 1 ? "" : "s"}
             </span>
@@ -251,6 +267,15 @@ function Badges(props: {
         <span class={`otb-badge ${rising ? "otb-rise" : "otb-fall"}`}>
           {rising ? "↑" : "↓"} {move}
         </span>
+      )}
+      {isUnavailable(player) && (
+        <span class="otb-badge otb-injured" title={injuryText(player)}>
+          ✚ {player.injury}
+          <span class="otb-sr">: {injuryText(player)}</span>
+        </span>
+      )}
+      {player.injury !== null && !isUnavailable(player) && (
+        <span class="otb-badge otb-hurt">✚ {player.injury}</span>
       )}
       {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}
     </span>
