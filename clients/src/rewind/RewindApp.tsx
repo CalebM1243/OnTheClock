@@ -381,8 +381,14 @@ function Fairness(props: { readonly rewind: DraftRewindOut }): JSX.Element {
  * focusing it, says who each side took. */
 function EdgeStrip(props: { readonly rewind: DraftRewindOut }): JSX.Element {
   const { picks } = props.rewind;
+  const [shown, setShown] = useState<number | null>(null);
   const most = Math.max(1, ...picks.map((p) => p.valueGap ?? 0));
   const differed = picks.filter((p) => !p.agreed).length;
+  const tipOf = (pick: RewindPickOut): string =>
+    pick.agreed
+      ? `Pick ${pick.pickNo}: same player, ${pick.real.name}`
+      : `Pick ${pick.pickNo}: you took ${pick.real.name}, advice took ${pick.advised.name}${pick.valueGap === null ? "" : ` (edge ${signed(pick.valueGap)})`}`;
+  const shownPick = shown === null ? undefined : picks[shown];
   return (
     <div class="otw-strip">
       <p class="otw-strip-head">
@@ -391,31 +397,30 @@ function EdgeStrip(props: { readonly rewind: DraftRewindOut }): JSX.Element {
           {differed} of {picks.length} picks
         </span>
       </p>
-      <div class="otw-strip-bars">
-        {picks.map((pick) => {
-          const tip = pick.agreed
-            ? `Pick ${pick.pickNo}: same player, ${pick.real.name}`
-            : `Pick ${pick.pickNo}: you took ${pick.real.name}, advice took ${pick.advised.name}${pick.valueGap === null ? "" : ` (edge ${signed(pick.valueGap)})`}`;
-          return (
-            <span
-              key={pick.pickNo}
-              class={`otw-bar ${pick.agreed ? "otw-bar-same" : ""}`}
-              role="img"
-              tabIndex={0}
-              data-tip={tip}
-              aria-label={tip}
-            >
-              <i
-                style={{
-                  height: pick.agreed
-                    ? "3px"
-                    : `${Math.max(8, ((pick.valueGap ?? 0) / most) * 100)}%`,
-                }}
-              />
-            </span>
-          );
-        })}
+      <div class="otw-strip-bars" onPointerLeave={() => setShown(null)}>
+        {picks.map((pick, index) => (
+          <button
+            key={pick.pickNo}
+            type="button"
+            class={`otw-bar ${pick.agreed ? "otw-bar-same" : ""} ${shown === index ? "otw-bar-on" : ""}`}
+            aria-label={tipOf(pick)}
+            onPointerEnter={() => setShown(index)}
+            onFocus={() => setShown(index)}
+            onClick={() => setShown(index)}
+          >
+            <i
+              style={{
+                height: pick.agreed
+                  ? "3px"
+                  : `${Math.max(8, ((pick.valueGap ?? 0) / most) * 100)}%`,
+              }}
+            />
+          </button>
+        ))}
       </div>
+      <p class="otw-strip-read" aria-hidden="true">
+        {shownPick === undefined ? "Point at a bar, or tap one." : tipOf(shownPick)}
+      </p>
     </div>
   );
 }
