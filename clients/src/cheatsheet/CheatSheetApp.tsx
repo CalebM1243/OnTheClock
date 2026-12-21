@@ -404,7 +404,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
   const context = snapshot.context;
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
-  const groups = tiersByPosition(rows, context);
+  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
   const windows = windowsOf(upcoming, rows, report);
   return (
