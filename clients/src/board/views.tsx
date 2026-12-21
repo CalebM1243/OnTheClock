@@ -9,7 +9,7 @@ import {
   gaps,
   gapText,
   injuryText,
-  isUnavailable,
+  listedOut,
   movers,
   POSITIONS,
   roundPick,
@@ -72,7 +72,7 @@ export function TiersView(props: ListProps): JSX.Element {
       <p class="otb-count" role="status">
         {shown.length} players in {tiers.filter((t) => t.number > 0).length} tiers
       </p>
-      {tiers.some((t) => t.number === 0) && <InjuredNote board={board} />}
+      {tiers.some((t) => t.number === 0) && <InjuredNote />}
       <div class="otb-cols" aria-hidden="true">
         <span>#</span>
         <span>Player</span>
@@ -111,15 +111,11 @@ export function TiersView(props: ListProps): JSX.Element {
   );
 }
 
-function InjuredNote(props: { readonly board: BoardOut }): JSX.Element {
-  const { board } = props;
+function InjuredNote(): JSX.Element {
   return (
     <p class="otb-count">
-      Players listed out, on injured reserve or PUP are kept out of the tiers
-      {board.standsInFor !== null
-        ? `; these statuses are from ${board.season}, which stands in for ${board.standsInFor} until its own projections are out`
-        : ""}
-      . They go back in the tiers when their status clears.
+      Players listed out, on injured reserve or PUP are kept out of the tiers. They go back in the
+      tiers when their status clears.
     </p>
   );
 }
@@ -330,14 +326,14 @@ function Badges(props: {
           {rising ? "↑" : "↓"} {move}
         </span>
       )}
-      {isUnavailable(player) && (
+      {listedOut(player) && (
         <span class="otb-badge otb-injured" title={injuryText(player)}>
           ✚ {player.injury}
           {props.asOf !== null && ` (as of ${props.asOf})`}
           <span class="otb-sr">: {injuryText(player)}</span>
         </span>
       )}
-      {player.injury !== null && !isUnavailable(player) && (
+      {player.injury !== null && !listedOut(player) && (
         <span class="otb-badge otb-hurt">✚ {player.injury}</span>
       )}
       {note?.tag && <span class={`otb-badge otb-tag-${note.tag}`}>{TAG_LABEL[note.tag]}</span>}

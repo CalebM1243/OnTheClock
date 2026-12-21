@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -459,6 +460,44 @@ def test_status_text_is_matched_in_any_case_and_a_suspension_stays_tiered() -> N
     assert by_id["sleeper:p1"].overall_tier == 0
     assert by_id["sleeper:p2"].overall_tier >= 1  # suspended: back on a known date
     assert Baseline(player_id="x", position=Position.QB, points=1.0, injury="out").unavailable
+
+
+def test_statuses_of_a_season_that_stands_in_are_only_badged() -> None:
+    baselines = [
+        Baseline(
+            player_id=f"sleeper:p{n}", name=f"P{n}", position=Position.QB, points=300.0 - 10 * n
+        )
+        for n in range(4)
+    ]
+    valued = value_board(baselines, (), Demand({RosterSlot.QB: 2})).players
+    rows = tiers.build_rows(valued, {}, {}, injuries={"sleeper:p0": "IR"}, demote=False)
+    assert [r.player_id for r in rows] == [f"sleeper:p{n}" for n in range(4)]  # nobody moved
+    assert rows[0].overall_tier == 1
+    assert rows[0].injury == "IR"  # for the badge
+
+
+def test_the_board_route_only_badges_injuries_when_projections_stand_in(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    rows = _board_rows()
+    rows[0]["player"]["injury_status"] = "IR"
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked = "2028" in str(request.url)
+        return httpx.Response(200, json=[] if asked else rows)
+
+    fake_sleeper.router.get(url__startswith="https://api.sleeper.com/projections/").mock(
+        side_effect=answer
+    )
+    with _api() as api:
+        own = api.get("/api/v1/board", params={"scoring": "ppr", "season": "2027"}).json()
+        stand = api.get("/api/v1/board", params={"scoring": "ppr", "season": "2028"}).json()
+    assert own["standsInFor"] is None
+    assert own["players"][-1]["playerId"] == "sleeper:p000"  # demoted
+    assert stand["standsInFor"] == "2028"
+    first = {p["playerId"]: p for p in stand["players"]}["sleeper:p000"]
+    assert first["injury"] == "IR"
+    assert first["overallTier"] >= 1  # statuses of last season: badge only
 
 
 def test_nobody_healthy_means_no_tiers_and_no_crash() -> None:

@@ -270,20 +270,19 @@ describe("BoardApp", () => {
     expect(screen.queryByText(/as of 2026/)).toBeNull(); // the draft's own season: no caveat
   });
 
-  it("says which season an injury status is from when the projections stand in", async () => {
+  it("only badges a status from a season that stands in, and keeps the rank", async () => {
     const injured: BoardOut = {
       ...BOARD,
       season: "2026",
       standsInFor: "2027",
-      players: [
-        player(1),
-        player(5, { name: "Hurt Star", overallTier: 0, positionTier: 0, injury: "IR" }),
-      ],
+      players: [player(1), player(5, { name: "Hurt Star", injury: "IR" })],
     };
     const { fetch } = server(injured);
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(screen.getByText(/✚ IR \(as of 2026\)/)).toBeTruthy();
+    expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
+    expect(screen.queryByText("Injured, not tiered")).toBeNull();
   });
 
   it("remembers the format and asks again when it changes", async () => {

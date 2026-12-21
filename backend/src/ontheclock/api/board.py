@@ -62,7 +62,8 @@ class BoardPlayer(DomainModel):
     label: Literal["sleeper", "overvalued"] | None
     injury: str | None = None
     """His injury status (``IR``, ``Out``, ``PUP``, ``Questionable`` ...); ``None``:
-    healthy. With ``IR``, ``Out`` or ``PUP`` his tiers are 0: he is listed after the
+    healthy. With ``IR``, ``Out`` or ``PUP`` on the draft's own season's projections his
+    tiers are 0 (on a stand-in season's they stay, for the badge only): he is listed after the
     tiered players, not among them."""
     adp_change: float | None = None
     """Places gained on the list over ``adp_days`` days (negative: fell); ``None``: no
