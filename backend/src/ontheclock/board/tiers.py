@@ -95,6 +95,7 @@ def build_rows(
     teams: Mapping[str, str | None],
     limit: int = MAX_ROWS,
     injuries: Mapping[str, str | None] | None = None,
+    demote: bool = True,
 ) -> list[Row]:
     """The board's rows, best value first. ``players`` are in value order (a
     :class:`~ontheclock.valuation.value.ValueBoard`'s); ``adp`` and ``teams`` are by
@@ -103,9 +104,10 @@ def build_rows(
     ``injuries`` gives injury statuses by player id. A player whose status is in
     :data:`~ontheclock.valuation.value.UNAVAILABLE` is not tiered with the healthy
     players: his rows come last with tier 0 (ranked after every healthy player), and the tiers
-    are made from the healthy rows alone."""
+    are made from the healthy rows alone. With ``demote`` false the status is only
+    carried for a badge and nobody is moved."""
     injuries = injuries or {}
-    out = {pid for pid, status in injuries.items() if is_unavailable(status)}
+    out = {pid for pid, status in injuries.items() if demote and is_unavailable(status)}
     # Healthy first, then the unavailable, each in value order: the ranks run on without a
     # gap, and an injured star does not take a place among the healthy.
     players = [p for p in players if p.player_id not in out] + [

@@ -169,6 +169,12 @@ describe("tiers", () => {
     expect(noneHurt?.out).toEqual([]);
     expect(noneHurt?.tiers.flatMap((t) => t.rows.map((r) => r.id))).toEqual(["c", "d"]); // suspended stays
   });
+  it("keeps an injured player in the tiers when the projections stand in", () => {
+    const rows = [{ ...row("hurt", "QB", 50), injury: "IR" }, row("well", "QB", 30)];
+    const qb = tiersByPosition(rows, context(), true)[0];
+    expect(qb?.tiers.flatMap((t) => t.rows.map((r) => r.id))).toEqual(["hurt", "well"]);
+    expect(qb?.out).toEqual([]);
+  });
   it("makes a block per position the league starts", () => {
     const rows = [row("a", "QB", 5), row("b", "RB", 5), row("c", "K", 1)];
     const groups = tiersByPosition(rows, context());

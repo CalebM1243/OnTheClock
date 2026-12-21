@@ -193,6 +193,9 @@ export function shownPerPosition(context: DraftContext): Record<Position, number
 export function tiersByPosition(
   rows: readonly Row[],
   context: DraftContext,
+  /** The projections are a stand-in season's: its injury statuses only badge (nobody is
+   * moved out of the tiers on a status from a season that is over). */
+  standsIn = false,
 ): readonly PositionTiers[] {
   const counts = shownPerPosition(context);
   return POSITIONS.filter((p) => counts[p] > 0).map((position) => {
@@ -200,10 +203,10 @@ export function tiersByPosition(
     return {
       position,
       tiers: tiersOf(
-        ofPosition.filter((r) => !isUnavailable(r)),
+        ofPosition.filter((r) => standsIn || !isUnavailable(r)),
         counts[position],
       ),
-      out: ofPosition.filter(isUnavailable).slice(0, OUT_SHOWN),
+      out: standsIn ? [] : ofPosition.filter(isUnavailable).slice(0, OUT_SHOWN),
     };
   });
 }

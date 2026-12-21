@@ -81,14 +81,17 @@ def make_board(
     }
     team_of = {b.player_id: b.nfl_team for b in projected.baselines}
     injuries = {b.player_id: b.injury for b in projected.baselines}
-    rows = build_rows(valued.players, adp, team_of, injuries=injuries)
+    # Statuses of a season standing in for the drafted one are about a season that is
+    # over (a star on injured reserve in December may be back in August): badge only.
+    stands_in = inputs.payload.season != season
+    rows = build_rows(valued.players, adp, team_of, injuries=injuries, demote=not stands_in)
     return Board(
         rows=rows,
         moves=history.moves(inputs.payload.season, field, today),
         history_days=history.days_kept(inputs.payload.season),
         list_field=field,
         season=projected.season,
-        stands_in_for=season if inputs.payload.season != season else None,
+        stands_in_for=season if stands_in else None,
         source=projected.source,
         research_used=bool(findings),
         replacement={p.value: v for p, v in valued.replacement.items()},

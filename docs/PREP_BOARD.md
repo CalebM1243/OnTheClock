@@ -16,8 +16,10 @@ route `api/board.py`). It answers "who do I want, and when?" before the draft st
   (tier 0, listed last as "Injured, not tiered", no sleeper/overvalued label) and the
   cheat sheet lists him apart (any letter case); `Questionable`, `Doubtful` and `Sus`
   (suspended, back on a known date) stay in the tiers, with a badge. This is the
-  platform's status when the projections were read: before a season the board stands in
-  with the season being played, so the badge says "as of 2026" and a returning player's status needs a check.
+  platform's status when the projections were read. Before a season the board stands in
+  with the season being played; those statuses are about a season that is over, so then
+  nobody is moved: the badge says "as of 2026" and the player keeps his rank (the cheat sheet too). Players are
+  moved only on the draft's own season's projections.
 * **Sleepers and overvalued.** `gap = ADP - value rank` on Sleeper's draft list for the
   format (`LIST_FIELDS`). A label needs a gap of at least 10 picks *and* at least 20% of
   the ADP, so 10 picks counts at pick 30 but not at pick 120.

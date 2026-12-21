@@ -51,8 +51,17 @@ export function isUnavailable(player: BoardPlayer): boolean {
   return player.overallTier === 0;
 }
 
+/** Whether his status says he is not playing, in any letter case. Unlike `isUnavailable`
+ * this is also true when the server only badged him (statuses of a season that is over). */
+export function listedOut(player: BoardPlayer): boolean {
+  return ["IR", "OUT", "PUP"].includes((player.injury ?? "").trim().toUpperCase());
+}
+
 export function injuryText(player: BoardPlayer): string {
-  return `${player.name} is listed ${player.injury ?? "injured"}: not in the tiers, whatever his projection says.`;
+  const status = player.injury ?? "injured";
+  return isUnavailable(player)
+    ? `${player.name} is listed ${status}: not in the tiers, whatever his projection says.`
+    : `${player.name} was listed ${status} last season: still ranked, check his status.`;
 }
 
 export interface Gaps {
