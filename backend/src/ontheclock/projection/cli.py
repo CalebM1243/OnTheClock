@@ -147,13 +147,20 @@ def _usage(args: argparse.Namespace) -> int:
     if args.out:
         rows = [
             {
-                "position": c.position, "stat": c.stat, "model": c.model, "baseline": c.baseline,
+                "position": c.position, "stat": c.stat, "model": c.model,
+                "baseline": c.baseline, "subset": c.subset,
                 "mean": c.diff.mean, "low": c.diff.low, "high": c.diff.high,
                 "better": c.seasons_better, "seasons": c.seasons, "n": c.n, "wins": c.wins,
             }
             for c in result.comparisons
         ]  # fmt: skip
-        report = {"seasons": list(result.seasons), "placebo": args.placebo, "comparisons": rows}
+        uses = {f"{p}/{st}": ch for (p, st), ch in sorted(result.choices().items())}
+        report = {
+            "seasons": list(result.seasons),
+            "placebo": args.placebo,
+            "uses": uses,
+            "comparisons": rows,
+        }
         args.out.write_text(json.dumps(_clean(report), indent=1, allow_nan=False) + "\n")
     return 0
 

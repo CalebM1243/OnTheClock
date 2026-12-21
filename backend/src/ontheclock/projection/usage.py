@@ -13,6 +13,7 @@ Variants exist only for the ablation table (docs/PROJECTIONS.md): which piece he
 
 from __future__ import annotations
 
+import math
 import random
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -24,7 +25,7 @@ import numpy as np
 from ontheclock.nflverse.cache import Cache
 from ontheclock.projection.asof import AsOfData, PlayerWeek, SeasonStore, build_asof
 from ontheclock.projection.baselines import POSITIONS
-from ontheclock.projection.harness import shuffled_history
+from ontheclock.projection.harness import MIN_SEASONS_WON, shuffled_history
 from ontheclock.projection.stats import Estimate, cluster_mean_ci
 from ontheclock.projection.team import TeamModel
 
@@ -33,7 +34,7 @@ MIN_GAMES = 4
 who barely played are noise)."""
 CANDIDATE_GAMES = 8
 """Games last season for a player to be scored this season."""
-OPP = {"pass_attempts": "attempts", "carries": "carries", "targets": "targets"}
+OPP = {"attempts": "attempts", "carries": "carries", "targets": "targets"}
 """Opportunity name -> player stat column."""
 RATES: tuple[tuple[str, str, str], ...] = (
     ("completions", "completions", "attempts"),
@@ -222,7 +223,6 @@ class UsageModel:
             for stat, _num, den in RATES:
                 r = rates.predict(seasons, pid, last.position, stat, s)
                 pred[stat] = pred[den] * r
-            pred["pass_attempts"] = pred["attempts"]
             out[pid] = pred
         return out
 
@@ -416,7 +416,11 @@ class _RateFit:
 
 # ------------------------------------------------------------------ backtest
 
-BASELINES = ("last_year", "position_mean")
+BASELINES = ("last_year", "position_mean", "shrunk_last_year")
+"""The bars: the player's own last-season rate, the position mean, and the blend of the two
+whose weight is fitted per position and stat on earlier seasons (the strongest bar)."""
+STRONGEST = "shrunk_last_year"
+SUBSETS = ("all", "stayers", "movers")
 
 
 @dataclass(frozen=True)
@@ -431,12 +435,15 @@ class UsageComparison:
     seasons: int
     n: int
     mean_actual: float
+    subset: str = "all"
 
     @property
     def wins(self) -> bool:
-        """The acceptance rule: the model is used for this stat only when the interval is
-        entirely below zero; otherwise the baseline stands."""
-        return self.diff.high < 0
+        """The acceptance rule, the same as the pass rule of the harness: the interval is
+        entirely below zero and the model is better in at least 8 of 11 test seasons
+        (scaled for fewer). Otherwise the baseline stands."""
+        needed = math.ceil(MIN_SEASONS_WON * self.seasons - 1e-9)
+        return self.diff.high < 0 and self.seasons_better >= needed
 
 
 @dataclass(frozen=True)
@@ -445,9 +452,25 @@ class UsageResult:
     seasons: tuple[int, ...]
     placebo: bool
 
+    def choices(self) -> dict[tuple[str, str], str]:
+        """Per position and stat, what the layer uses: ``full`` only where it beats the
+        strongest baseline under the acceptance rule, else the baseline itself."""
+        out: dict[tuple[str, str], str] = {}
+        for c in self.comparisons:
+            if c.model == "full" and c.baseline == STRONGEST and c.subset == "all":
+                out[(c.position, c.stat)] = "full" if c.wins else STRONGEST
+        return out
 
-_Err = dict[tuple[int, str], tuple[str, float, float]]
-"""(season, player) -> (team, error, actual)."""
+
+@dataclass(frozen=True)
+class _Obs:
+    team: str
+    error: float
+    actual: float
+    mover: bool
+
+
+_Err = dict[tuple[int, str], _Obs]
 
 
 def _compare(
@@ -458,11 +481,14 @@ def _compare(
     a: _Err,
     b: _Err,
     resamples: int,
+    subset: str = "all",
 ) -> UsageComparison | None:
-    keys = sorted(a.keys() & b.keys())
+    keys = sorted(
+        k for k in a.keys() & b.keys() if subset == "all" or (a[k].mover == (subset == "movers"))
+    )
     if not keys:
         return None
-    diffs = [a[k][1] ** 2 - b[k][1] ** 2 for k in keys]
+    diffs = [a[k].error ** 2 - b[k].error ** 2 for k in keys]
     by_season: dict[int, list[float]] = defaultdict(list)
     for k, d in zip(keys, diffs, strict=True):
         by_season[k[0]].append(d)
@@ -471,12 +497,55 @@ def _compare(
         stat,
         model,
         baseline,
-        cluster_mean_ci(diffs, [(k[0], a[k][0]) for k in keys], resamples=resamples),
+        cluster_mean_ci(diffs, [(k[0], a[k].team) for k in keys], resamples=resamples),
         sum(1 for v in by_season.values() if sum(v) / len(v) < 0),
         len(by_season),
         len(keys),
-        float(np.mean([a[k][2] for k in keys])),
+        float(np.mean([a[k].actual for k in keys])),
+        subset,
     )
+
+
+def _candidates(
+    last: Mapping[tuple[str, int], PlayerSeason],
+    cur: Mapping[tuple[str, int], PlayerSeason],
+    season: int,
+) -> list[tuple[PlayerSeason, PlayerSeason]]:
+    """(last season, this season) of every player the layer is scored on: at least
+    ``CANDIDATE_GAMES`` last season, at least ``MIN_GAMES`` this season."""
+    out: list[tuple[PlayerSeason, PlayerSeason]] = []
+    for (pid, year), ps in last.items():
+        if year != season - 1 or ps.games < CANDIDATE_GAMES or ps.position not in POSITIONS:
+            continue
+        now = cur.get((pid, season))
+        if now is not None and now.games >= MIN_GAMES:
+            out.append((ps, now))
+    return out
+
+
+def blend_weight(
+    by_year: Mapping[int, Mapping[tuple[str, int], PlayerSeason]],
+    position: str,
+    column: str,
+    season: int,
+    first_season: int,
+) -> float:
+    """The weight on last season's rate in ``w * last + (1 - w) * position mean``, by
+    least squares over the transitions ``Y-1 -> Y`` for ``first_season + 2 <= Y < season``
+    (clipped to 0..1; 1 when there is nothing to fit)."""
+    num = den = 0.0
+    for year in range(first_season + 2, season):
+        last, cur = by_year.get(year - 1), by_year.get(year)
+        if last is None or cur is None:
+            continue
+        mean = _position_means(last, year).get((position, column), 0.0)
+        for before, now in _candidates(last, cur, year):
+            if before.position != position:
+                continue
+            gap = before.per_game(column) - mean
+            num += gap * (now.per_game(column) - mean)
+            den += gap * gap
+    return min(1.0, max(0.0, num / den)) if den > 0 else 1.0
 
 
 def usage_backtest(
@@ -492,13 +561,21 @@ def usage_backtest(
 ) -> UsageResult:
     """Per-game stat error of every variant and baseline, per position and stat."""
     store = store or SeasonStore(cache)
+    by_year: dict[int, dict[tuple[str, int], PlayerSeason]] = {}
+
+    def lines_of(year: int) -> dict[tuple[str, int], PlayerSeason]:
+        if year not in by_year:
+            by_year[year] = player_seasons(store.weeks(year))
+        return by_year[year]
+
     errors: dict[tuple[str, str, str], _Err] = defaultdict(dict)
     for season in sorted(seasons):
         asof = build_asof(cache, season, first_season=first_season, store=store)
+        for year in range(first_season, season):  # history only: never the test season
+            lines_of(year)
         shown = shuffled_history(asof, random.Random(f"{seed}/{season}")) if placebo else asof  # noqa: S311
         real_last = player_seasons(asof.history)
         shown_last = player_seasons(shown.history)
-        truth = player_seasons(store.weeks(season))
         pids = sorted(
             pid
             for (pid, year), ps in real_last.items()
@@ -506,11 +583,16 @@ def usage_backtest(
         )
         predictions = {v.name: UsageModel(v).predict(shown, pids) for v in variants}
         means = _position_means(shown_last, season)
+        # the real season is read only after every prediction is made
+        truth = lines_of(season)
+        weights: dict[tuple[str, str], float] = {}
         for pid in pids:
             actual = truth.get((pid, season))
             last = real_last[(pid, season - 1)]
             if actual is None or actual.games < MIN_GAMES:
                 continue
+            assigned = asof.teams.get(pid)
+            mover = bool(assigned and assigned.team != actual.team)
             for stat in STATS_BY_POSITION[last.position]:
                 column = _stat_column(stat)
                 truth_value = actual.per_game(column)
@@ -518,14 +600,21 @@ def usage_backtest(
                     v: p[pid][stat] if pid in p else None for v, p in predictions.items()
                 }
                 shown_ps = shown_last.get((pid, season - 1))
-                row["last_year"] = shown_ps.per_game(column) if shown_ps else None
-                row["position_mean"] = means.get((last.position, column))
+                last_rate = shown_ps.per_game(column) if shown_ps else None
+                mean = means.get((last.position, column))
+                row["last_year"] = last_rate
+                row["position_mean"] = mean
+                if last_rate is not None and mean is not None:
+                    key = (last.position, column)
+                    if key not in weights:
+                        weights[key] = blend_weight(
+                            by_year, last.position, column, season, first_season
+                        )
+                    row[STRONGEST] = weights[key] * last_rate + (1 - weights[key]) * mean
                 for name, value in row.items():
                     if value is not None:
-                        errors[(last.position, stat, name)][(season, pid)] = (
-                            actual.team,
-                            value - truth_value,
-                            truth_value,
+                        errors[(last.position, stat, name)][(season, pid)] = _Obs(
+                            actual.team, value - truth_value, truth_value, mover
                         )
     out: list[UsageComparison] = []
     for position in POSITIONS:
@@ -533,17 +622,19 @@ def usage_backtest(
             pairs = [(v.name, b) for v in variants for b in BASELINES]
             pairs += [(v.name, "full") for v in variants if v.name != "full"]
             for model, baseline in pairs:
-                found = _compare(
-                    position,
-                    stat,
-                    model,
-                    baseline,
-                    errors[(position, stat, model)],
-                    errors[(position, stat, baseline)],
-                    resamples,
-                )
-                if found is not None:
-                    out.append(found)
+                for subset in SUBSETS if model == "full" and baseline in BASELINES else ("all",):
+                    found = _compare(
+                        position,
+                        stat,
+                        model,
+                        baseline,
+                        errors[(position, stat, model)],
+                        errors[(position, stat, baseline)],
+                        resamples,
+                        subset,
+                    )
+                    if found is not None:
+                        out.append(found)
     return UsageResult(out, tuple(sorted(seasons)), placebo)
 
 
