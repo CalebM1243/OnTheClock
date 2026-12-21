@@ -59,3 +59,22 @@ async def test_a_full_registry_still_refuses_a_client_with_no_draft_of_its_own()
     with pytest.raises(TooManyPracticeDraftsError):
         await held.create(settings, owner=None, client="other")  # nothing of its own to replace
     assert held.get(first.draft_id) is first
+
+
+async def test_a_full_registry_evicts_only_the_askers_own_oldest_draft() -> None:
+    table = make_table(300, key="2027/ppr")
+    service = PredictionService(
+        lambda _c: LivePredictor(follower(6.0), table, runs=50, max_rounds=None, team_range=None),
+        PredictionLimits(runs=50, workers=1),
+    )
+    held = PracticeDrafts(
+        service, None, season=lambda: "2027", seed=7,
+        limits=PracticeLimits(per_client=1, max_drafts=2),
+    )  # fmt: skip
+    settings = PracticeSettings(teams=4, bench=6, slot=2)
+    mine = await held.create(settings, owner=None, client="c")
+    theirs = await held.create(settings, owner=None, client="d")  # the registry is now full
+    newer = await held.create(settings, owner=None, client="c")
+    assert held.get(mine.draft_id) is None
+    assert held.get(theirs.draft_id) is theirs
+    assert held.get(newer.draft_id) is newer
