@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
+import { barPercent, dropText } from "../src/board/views";
 import {
   boardPath,
   DEFAULT_FORMAT,
@@ -39,7 +40,6 @@ function player(n: number, extra: Partial<BoardPlayer> = {}): BoardPlayer {
     adpGap: 0,
     label: null,
     adpChange: null,
-    injury: null,
     ...extra,
   };
 }
@@ -200,22 +200,23 @@ function server(notes: NoteOut[] = []): { fetch: BoardFetch; puts: unknown[] } {
   return { fetch, puts };
 }
 
-describe("BoardApp", () => {
-  it("says in words when Sleeper lists a player as out", async () => {
-    const { fetch } = server();
-    const withInjury = async (url: string): ReturnType<typeof fetch> => {
-      const answer = await fetch(url, { headers: {} });
-      if (!url.includes("/api/v1/board?")) return answer;
-      const body = (await answer.json()) as typeof BOARD;
-      const [first, ...rest] = body.players;
-      const changed = { ...body, players: [{ ...first!, injury: "IR" }, ...rest] };
-      return { status: 200, json: () => Promise.resolve(changed) };
-    };
-    render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={withInjury} />);
-    await screen.findByText("Overall tiers");
-    expect(screen.getByText("On injured reserve")).toBeTruthy();
+describe("the board's rows", () => {
+  const at = (value: number): ReturnType<typeof player> => player(1, { value });
+  it("says how far value falls to the next tier, and nothing when it barely does", () => {
+    expect(dropText([at(120), at(100)], [at(88.4)])).toBe("next tier is 12 lower");
+    expect(dropText([at(120), at(100)], [at(99.6)])).toBe("");
+    expect(dropText([at(120)], undefined)).toBe("");
+    expect(dropText([], [at(50)])).toBe("");
   });
+  it("keeps a value bar between 2 and 100 percent of the top player's", () => {
+    expect(barPercent(50, 100)).toBe(50);
+    expect(barPercent(0, 100)).toBe(2);
+    expect(barPercent(-5, 100)).toBe(2);
+    expect(barPercent(150, 100)).toBe(100);
+  });
+});
 
+describe("BoardApp", () => {
   it("shows tiers, the other views, and saves a note with its badge", async () => {
     const { fetch, puts } = server();
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);

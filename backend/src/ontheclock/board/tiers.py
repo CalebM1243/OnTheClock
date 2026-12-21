@@ -33,9 +33,6 @@ MIN_PICKS = 10
 MIN_SHARE = 0.2
 """...and at least this share of the player's ADP."""
 NO_LABEL_FOR = frozenset({"K", "DEF"})
-OUT_STATUSES = frozenset({"IR", "OUT", "PUP", "SUS"})
-"""Sleeper injury statuses of players who are not playing now (upper-cased): on injured
-reserve, out, on the PUP list or suspended. Doubtful and Questionable are not shown."""
 """Kickers and defenses get no sleeper/overvalued label: everyone drafts them last
 whatever they are worth, so a kicker 200 picks "late" says nothing useful (on the real
 2026 payload, they were most of the sleepers list without this)."""
@@ -88,8 +85,6 @@ class Row:
     adp: float | None
     adp_gap: float | None
     label: Label | None
-    injury: str | None = None
-    """Why he is not playing now (``IR``, ``Out``, ``PUP``, ``Sus``), as Sleeper says it."""
 
 
 def build_rows(
@@ -97,7 +92,6 @@ def build_rows(
     adp: Mapping[str, float],
     teams: Mapping[str, str | None],
     limit: int = MAX_ROWS,
-    injuries: Mapping[str, str] | None = None,
 ) -> list[Row]:
     """The board's rows, best value first. ``players`` are in value order (a
     :class:`~ontheclock.valuation.value.ValueBoard`'s); ``adp`` and ``teams`` are by
@@ -139,7 +133,6 @@ def build_rows(
                 adp=place,
                 adp_gap=gap,
                 label=label,
-                injury=(injuries or {}).get(player.player_id),
             )
         )
     return rows

@@ -40,7 +40,7 @@ export interface Geometry {
 export function geometry(width: number): Geometry {
   const w = Math.max(240, Math.round(width));
   const stacked = w < STACK_BELOW;
-  const plotLeft = stacked ? LEFT_PAD : Math.min(190, Math.round(w * 0.3));
+  const plotLeft = stacked ? LEFT_PAD : Math.min(200, Math.round(w * 0.3));
   return {
     width: w,
     stacked,

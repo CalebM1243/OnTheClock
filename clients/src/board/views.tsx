@@ -98,9 +98,17 @@ export function TiersView(props: ListProps): JSX.Element {
   );
 }
 
+/** A value bar's width in percent of the top player's: never under 2 (so it shows) or over 100. */
+export function barPercent(value: number, top: number): number {
+  return Math.max(2, Math.min(100, (value / top) * 100));
+}
+
 /** How far value falls from this tier's last player to the next tier's first: the
  * cost of waiting a tier. Empty for the last tier. */
-function dropText(tier: readonly BoardPlayer[], next: readonly BoardPlayer[] | undefined): string {
+export function dropText(
+  tier: readonly BoardPlayer[],
+  next: readonly BoardPlayer[] | undefined,
+): string {
   const last = tier[tier.length - 1];
   const first = next?.[0];
   if (last === undefined || first === undefined) return "";
@@ -234,7 +242,7 @@ export function PlayerRow(props: {
           title={`Value ${player.value.toFixed(1)} (the top player is ${top.toFixed(0)})`}
         >
           <span class="otb-bar" aria-hidden="true">
-            <i style={{ width: `${Math.max(2, Math.min(100, (player.value / top) * 100))}%` }} />
+            <i style={{ width: `${barPercent(player.value, top)}%` }} />
           </span>
           <span class="otb-valnum">
             <small>value </small>
@@ -267,14 +275,6 @@ export function PlayerRow(props: {
   );
 }
 
-/** What each of Sleeper's not-playing statuses says in words. */
-const OUT_TEXT: Readonly<Record<string, string>> = {
-  IR: "On injured reserve",
-  OUT: "Out",
-  PUP: "On the PUP list",
-  SUS: "Suspended",
-};
-
 function Badges(props: {
   readonly player: BoardPlayer;
   readonly days: number | null;
@@ -286,11 +286,6 @@ function Badges(props: {
   const rising = (player.adpChange ?? 0) > 0;
   return (
     <span class="otb-badges">
-      {player.injury !== null && player.injury !== undefined && (
-        <span class="otb-badge otb-out" title={`Sleeper lists him as ${player.injury} right now`}>
-          {OUT_TEXT[player.injury.toUpperCase()] ?? `Out: ${player.injury}`}
-        </span>
-      )}
       {player.label !== null && (
         <span class={`otb-badge otb-${player.label}`} title={gap}>
           {player.label === "sleeper" ? "▲ Sleeper" : "▼ Overvalued"}

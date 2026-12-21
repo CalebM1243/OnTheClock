@@ -248,10 +248,52 @@ function rateCell(rate: SeasonRate): string {
   return `${pct(rate.advice, 1)} vs ${pct(rate.manager, 1)} (${points(rate.advice - rate.manager)}, interval ${points(rate.low)} to ${points(rate.high)})`;
 }
 
+/** A season row's scope as a short chart label: "test part" or "12-team". */
+function scopeLabel(scope: string): string {
+  const first = scope.split(",")[0] ?? scope;
+  return first.replace(/-team leagues$/, "-team");
+}
+
 function seasonsHeadline(seasons: Seasons): string {
   const row = seasons.rows[0];
   if (row === undefined) return "";
   return `Advice made the playoffs in ${pct(row.playoffs.advice)} of ${row.season} seasons, the real managers in ${pct(row.playoffs.manager)}`;
+}
+
+function SeasonsTable({ seasons }: { readonly seasons: Seasons }): JSX.Element {
+  return (
+    <details>
+      <summary>Table</summary>
+      <table>
+        <thead>
+          <tr>
+            <th>Season</th>
+            <th>Seats</th>
+            <th>Weekly win rate</th>
+            <th>Made the playoffs</th>
+            <th>Won the title</th>
+            <th>By luck alone</th>
+          </tr>
+        </thead>
+        <tbody>
+          {seasons.rows.map((row) => (
+            <tr key={`${row.season} ${row.scope}`}>
+              <td>
+                {row.season}, {row.scope}
+              </td>
+              <td>{row.seats}</td>
+              <td>{rateCell(row.winRate)}</td>
+              <td>{rateCell(row.playoffs)}</td>
+              <td>{rateCell(row.title)}</td>
+              <td>
+                playoffs {pct(row.chancePlayoffs, 1)}, title {pct(row.chanceTitle, 1)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
 }
 
 function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element {
@@ -263,12 +305,13 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
         headline={seasonsHeadline(seasons)}
         sub="Share of league seasons, advice against the manager who really drafted that seat."
       />
+      <h4>Made the playoffs</h4>
       <Sized>
         {(g) => (
           <PairedBars
             g={g}
             groups={seasons.rows.map((row) => ({
-              label: `${row.season} playoffs, ${row.scope.split(",")[0]}`,
+              label: `${row.season}, ${scopeLabel(row.scope)}`,
               ours: row.playoffs.advice,
               other: row.playoffs.manager,
             }))}
@@ -280,12 +323,13 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
           />
         )}
       </Sized>
+      <h4>Won the title</h4>
       <Sized>
         {(g) => (
           <PairedBars
             g={g}
             groups={seasons.rows.map((row) => ({
-              label: `${row.season} title, ${row.scope.split(",")[0]}`,
+              label: `${row.season}, ${scopeLabel(row.scope)}`,
               ours: row.title.advice,
               other: row.title.manager,
             }))}
@@ -299,37 +343,7 @@ function SeasonsSection({ seasons }: { readonly seasons: Seasons }): JSX.Element
       </Sized>
       <Legend names={["Advice", "Real manager"]} />
       <Fold meaning={seasons.meaning} notes={seasons.notes} path={seasons.source}>
-        <details>
-          <summary>Table</summary>
-          <table>
-            <thead>
-              <tr>
-                <th>Season</th>
-                <th>Seats</th>
-                <th>Weekly win rate</th>
-                <th>Made the playoffs</th>
-                <th>Won the title</th>
-                <th>By luck alone</th>
-              </tr>
-            </thead>
-            <tbody>
-              {seasons.rows.map((row) => (
-                <tr key={`${row.season} ${row.scope}`}>
-                  <td>
-                    {row.season}, {row.scope}
-                  </td>
-                  <td>{row.seats}</td>
-                  <td>{rateCell(row.winRate)}</td>
-                  <td>{rateCell(row.playoffs)}</td>
-                  <td>{rateCell(row.title)}</td>
-                  <td>
-                    playoffs {pct(row.chancePlayoffs, 1)}, title {pct(row.chanceTitle, 1)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
+        <SeasonsTable seasons={seasons} />
       </Fold>
     </section>
   );

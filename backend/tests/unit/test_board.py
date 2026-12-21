@@ -223,21 +223,6 @@ def test_the_board_tiers_every_projected_player(fake_sleeper: FakeSleeperAPI) ->
         assert "league" not in json.dumps(body).lower()
 
 
-def test_a_player_sleeper_lists_as_out_carries_the_reason(fake_sleeper: FakeSleeperAPI) -> None:
-    rows = _board_rows()
-    for index, status in ((0, "IR"), (1, "Out"), (2, "PUP"), (3, "Sus"), (4, "Questionable")):
-        rows[index]["player"]["injury_status"] = status
-    rows[5]["player"]["injury_status"] = "Doubtful"
-    serve_projections(fake_sleeper, rows)
-    with _api() as api:
-        body = api.get("/api/v1/board", params={"scoring": "ppr"}).json()
-    injury = {p["playerId"]: p["injury"] for p in body["players"]}
-    assert [injury[f"sleeper:p00{n}"] for n in range(6)] == ["IR", "Out", "PUP", "Sus", None, None]
-    assert injury["sleeper:p010"] is None
-    # He is still ranked where his projection puts him: the board shows it, it doesn't judge it.
-    assert [p["valueRank"] for p in body["players"]] == list(range(1, len(body["players"]) + 1))
-
-
 def test_a_second_day_of_adp_shows_the_movers(fake_sleeper: FakeSleeperAPI) -> None:
     rows = _board_rows()
     serve_projections(fake_sleeper, rows)
