@@ -4,10 +4,13 @@ Games missed are most of a season's error and repeat only weakly from year to ye
 the layer predicts a distribution over the share of the team's games a player plays, in
 six bins, from as-of data only: position, age, the last two seasons' share of games and
 whether last season was a lost one. A multinomial logistic fit, trained on earlier
-seasons' veterans, scored by log score and CRPS against two baselines (docs/PROJECTIONS.md):
+seasons' veterans, scored by log score and CRPS against three baselines (docs/PROJECTIONS.md):
 
 * ``flat``: the position's pooled distribution over earlier seasons;
-* ``history``: the player's own last three seasons' bins mixed with the position's.
+* ``history``: the player's own last three seasons' bins mixed with the position's (a weak
+  baseline: three observations against two pseudo-seasons of flat, untuned);
+* ``lastbin``: the empirical distribution of this season's bin given the position and last
+  season's bin, fitted on the same earlier seasons (the strongest of the three).
 
 It changes no point projection; the only consumer is the Monte Carlo spread (#420).
 A preseason injury-status feature (#408) would be one more column of the same fit; free
@@ -143,6 +146,22 @@ def history_distribution(row: GameRow, flat: np.ndarray, weight: float = 2.0) ->
         counts = counts.copy()
         counts[b] += 1.0
     return counts / counts.sum()
+
+
+def lastbin_tables(rows: Sequence[GameRow]) -> dict[tuple[str, int], np.ndarray]:
+    """(position, last season's bin) -> add-one smoothed distribution of this season's bin."""
+    counts: dict[tuple[str, int], np.ndarray] = {}
+    for r in rows:
+        table = counts.setdefault((r.position, r.bins[0]), np.ones(BINS))
+        table[r.actual] += 1.0
+    return {k: v / v.sum() for k, v in counts.items()}
+
+
+def lastbin_distribution(
+    row: GameRow, tables: Mapping[tuple[str, int], np.ndarray], flat: np.ndarray
+) -> np.ndarray:
+    """The ``lastbin`` baseline for one row (the flat distribution if the cell is empty)."""
+    return tables.get((row.position, row.bins[0]), flat)
 
 
 def log_score(probs: np.ndarray, actual: int) -> float:
@@ -286,6 +305,48 @@ class GameResult:
     seasons: tuple[int, ...]
 
 
+NAMES = ("model", "flat", "history", "lastbin")
+BASELINES = ("flat", "history", "lastbin")
+
+
+def seasons_better(per_season: Mapping[int, Sequence[float]]) -> int:
+    """In how many seasons the mean paired difference is above zero."""
+    return sum(1 for v in per_season.values() if sum(v) / len(v) > 0)
+
+
+def _compare(
+    scored: Mapping[str, Mapping[tuple[int, str], _Score]],
+    baseline: str,
+    metric: str,
+    sign: float,
+    pos: str | None,
+    resamples: int,
+) -> GameComparison | None:
+    model = scored["model"]
+    keys = [
+        k
+        for k in sorted(model.keys() & scored[baseline].keys())
+        if pos is None or model[k].position == pos
+    ]
+    if not keys:
+        return None
+    diffs = [sign * (_value(model[k], metric) - _value(scored[baseline][k], metric)) for k in keys]
+    per_season: dict[int, list[float]] = defaultdict(list)
+    for k, d in zip(keys, diffs, strict=True):
+        per_season[k[0]].append(d)
+    interval = cluster_mean_ci(diffs, [(k[0], model[k].team) for k in keys], resamples=resamples)
+    return GameComparison(
+        metric,
+        "model",
+        baseline,
+        pos,
+        interval,
+        seasons_better(per_season),
+        len(per_season),
+        len(keys),
+    )
+
+
 def games_backtest(
     cache: Cache,
     test_seasons: Sequence[int],
@@ -308,19 +369,36 @@ def games_backtest(
     by_season: dict[int, list[GameRow]] = defaultdict(list)
     for r in all_rows:
         by_season[r.season].append(r)
-    names = ("model", "flat", "history")
-    scored: dict[str, dict[tuple[int, str], _Score]] = {n: {} for n in names}
+    return score_rows(by_season, test_seasons, resamples=resamples)
+
+
+def training_rows(by_season: Mapping[int, Sequence[GameRow]], season: int) -> list[GameRow]:
+    """Rows of the seasons strictly before ``season``: the only rows a fit may see."""
+    return [r for s, rs in by_season.items() if s < season for r in rs]
+
+
+def score_rows(
+    by_season: Mapping[int, Sequence[GameRow]],
+    test_seasons: Sequence[int],
+    *,
+    resamples: int = 2000,
+) -> GameResult:
+    """Fit on every earlier season's rows, score each test season, compare with the
+    baselines (paired, clustered by team)."""
+    scored: dict[str, dict[tuple[int, str], _Score]] = {n: {} for n in NAMES}
     cal: list[list[float]] = [[0.0, 0.0, 0.0] for _ in range(BINS)]
     for season in sorted(test_seasons):
-        train = [r for s, rs in by_season.items() if s < season for r in rs]
+        train = training_rows(by_season, season)
         model = GameModel().fit(train)
         flats = {p: flat_distribution(train, p) for p in POSITIONS}
-        for r in by_season[season]:
+        tables = lastbin_tables(train)
+        for r in by_season.get(season, ()):
             flat = flats[r.position]
             predicted = model.predict(r)
             dists: dict[str, np.ndarray] = {
                 "flat": flat,
                 "history": history_distribution(r, flat),
+                "lastbin": lastbin_distribution(r, tables, flat),
                 "model": flat if predicted is None else predicted,
             }
             for name, probs in dists.items():
@@ -332,47 +410,19 @@ def games_backtest(
                 cal[b][0] += float(probs[b])
                 cal[b][1] += 1.0 if r.actual == b else 0.0
                 cal[b][2] += 1.0
-    comparisons: list[GameComparison] = []
-    for baseline in ("flat", "history"):
-        for metric, sign in (("log_score", 1.0), ("crps", -1.0)):
-            for pos in (None, *POSITIONS):
-                keys = [
-                    k
-                    for k in sorted(scored["model"].keys() & scored[baseline].keys())
-                    if pos is None or scored["model"][k].position == pos
-                ]
-                if not keys:
-                    continue
-                diffs = [
-                    sign
-                    * (_value(scored["model"][k], metric) - _value(scored[baseline][k], metric))
-                    for k in keys
-                ]
-                per_season: dict[int, list[float]] = defaultdict(list)
-                for k, d in zip(keys, diffs, strict=True):
-                    per_season[k[0]].append(d)
-                comparisons.append(
-                    GameComparison(
-                        metric,
-                        "model",
-                        baseline,
-                        pos,
-                        cluster_mean_ci(
-                            diffs,
-                            [(k[0], scored["model"][k].team) for k in keys],
-                            resamples=resamples,
-                        ),
-                        sum(1 for v in per_season.values() if sum(v) / len(v) > 0),
-                        len(per_season),
-                        len(keys),
-                    )
-                )
+    comparisons = [
+        c
+        for baseline in BASELINES
+        for metric, sign in (("log_score", 1.0), ("crps", -1.0))
+        for pos in (None, *POSITIONS)
+        if (c := _compare(scored, baseline, metric, sign, pos, resamples)) is not None
+    ]
     pooled = {
         n: {
             "log_score": float(np.mean([v.log_score for v in scored[n].values()])),
             "crps": float(np.mean([v.crps for v in scored[n].values()])),
         }
-        for n in names
+        for n in NAMES
         if scored[n]
     }
     reliability = [(b, c[0] / c[2], c[1] / c[2], int(c[2])) for b, c in enumerate(cal) if c[2] > 0]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import math
 import random
 from pathlib import Path
@@ -8,6 +9,7 @@ import numpy as np
 import pytest
 
 from ontheclock.cli import main
+from ontheclock.projection.asof import AsOfData, PlayerId, PlayerWeek, TeamAssignment, TeamMode
 from ontheclock.projection.games import (
     BINS,
     EDGES,
@@ -20,8 +22,13 @@ from ontheclock.projection.games import (
     game_rows,
     games_backtest,
     history_distribution,
+    lastbin_distribution,
+    lastbin_tables,
     log_score,
+    score_rows,
+    seasons_better,
     shuffled_rows,
+    training_rows,
 )
 
 from .world import world
@@ -45,7 +52,8 @@ def row(
 @pytest.mark.parametrize(
     ("games", "total", "want"),
     [(0, 17, 0), (3, 17, 0), (4, 17, 1), (7, 17, 1), (8, 17, 2), (11, 17, 2), (12, 17, 3),
-     (15, 17, 3), (16, 17, 4), (17, 17, 5), (15, 16, 4), (16, 16, 5), (0, 0, 0)],
+     (15, 17, 3), (16, 17, 4), (17, 17, 5), (15, 16, 4), (16, 16, 5), (0, 0, 0),
+     (19, 20, 4), (20, 20, 5)],
 )  # fmt: skip
 def test_bins_by_share_of_team_games(games: int, total: int, want: int) -> None:
     assert bin_of(games, total) == want
@@ -145,8 +153,8 @@ def test_game_rows_and_backtest_on_a_small_league(tmp_path: Path) -> None:
         result = games_backtest(cache, [2018, 2019], first_season=2012, resamples=30)
         fake = games_backtest(cache, [2018, 2019], first_season=2012, resamples=30, placebo=True)
     assert result.seasons == (2018, 2019)
-    assert set(result.scores) == {"model", "flat", "history"}
-    assert {c.baseline for c in result.comparisons} == {"flat", "history"}
+    assert set(result.scores) == {"model", "flat", "history", "lastbin"}
+    assert {c.baseline for c in result.comparisons} == {"flat", "history", "lastbin"}
     assert {c.metric for c in result.comparisons} == {"log_score", "crps"}
     assert len(result.reliability) == BINS
     assert sum(b[1] for b in result.reliability) == pytest.approx(1.0)
@@ -168,3 +176,149 @@ def test_games_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
     with pytest.raises(SystemExit):
         main(["projection", "games", "--data", str(tmp_path), "--seasons", "2020",
               "--resamples", "0"])  # fmt: skip
+
+
+# ---- pins: the leak guards, the denominators, the baselines and the acceptance counts ----
+
+
+def test_seasons_better_counts_seasons_with_a_positive_mean() -> None:
+    per_season = {
+        2020: [1.0, -0.5],
+        2021: [-1.0, 0.5],
+        2022: [0.1],
+        2023: [-2.0, -1.0],
+        2024: [0.0],
+    }
+    assert seasons_better(per_season) == 2  # +0.25 and +0.1; a mean of exactly zero is not better
+    assert seasons_better({2020: [-1.0]}) == 0
+
+
+def test_training_rows_are_only_earlier_seasons() -> None:
+    by_season = {y: [row(f"p{y}", season=y)] for y in (2018, 2019, 2020, 2021)}
+    assert [r.season for r in training_rows(by_season, 2020)] == [2018, 2019]
+    assert training_rows(by_season, 2018) == []
+
+
+def _persistence_rows(season: int, n: int, *, flipped: bool) -> list[GameRow]:
+    """Players whose bin repeats last season's (or, flipped, is the opposite end)."""
+    out = []
+    for i in range(n):
+        last = (0, 5)[i % 2]
+        actual = (5 - last) if flipped else last
+        out.append(
+            row(f"{season}-{i}", s1=0.2 if last == 0 else 1.0, actual=actual, season=season,
+                bins=(last,), team=f"T{i % 7}")
+        )  # fmt: skip
+    return out
+
+
+def test_the_test_seasons_own_labels_never_reach_the_fit() -> None:
+    """The earlier seasons say 'last year repeats'; the test season does the opposite. The
+    model must lose to the lastbin baseline, and its predictions must not move with the
+    test season's labels (a fit that saw them would move)."""
+    train = {y: _persistence_rows(y, 80, flipped=False) for y in (2016, 2017, 2018, 2019)}
+    opposite = {**train, 2020: _persistence_rows(2020, 80, flipped=True)}
+    same = {**train, 2020: _persistence_rows(2020, 80, flipped=False)}
+    lost = score_rows(opposite, [2020], resamples=50)
+    kept = score_rows(same, [2020], resamples=50)
+    assert [r[1] for r in lost.reliability] == pytest.approx([r[1] for r in kept.reliability])
+    assert lost.scores["model"]["log_score"] < lost.scores["flat"]["log_score"]
+    assert kept.scores["model"]["log_score"] > kept.scores["flat"]["log_score"]
+    assert kept.scores["lastbin"]["log_score"] > lost.scores["lastbin"]["log_score"]
+    versus = {(c.baseline, c.metric): c for c in lost.comparisons if c.position is None}
+    assert not versus[("flat", "log_score")].wins
+    assert versus[("flat", "log_score")].seasons_better == 0
+
+
+def test_lastbin_baseline_is_the_smoothed_conditional_distribution() -> None:
+    rows = [row(f"a{i}", actual=5, bins=(5,)) for i in range(3)] + [row("b", actual=0, bins=(5,))]
+    rows.append(row("c", position="WR", actual=2, bins=(0,)))
+    tables = lastbin_tables(rows)
+    assert set(tables) == {("RB", 5), ("WR", 0)}
+    assert tables[("RB", 5)][5] == pytest.approx(4 / 10)  # 3 + 1 smoothing over 4 + 6
+    assert tables[("RB", 5)][0] == pytest.approx(2 / 10)
+    flat = np.full(BINS, 1 / BINS)
+    assert lastbin_distribution(row(bins=(5,)), tables, flat)[5] == pytest.approx(0.4)
+    assert lastbin_distribution(row(position="TE", bins=(3,)), tables, flat) is flat
+
+
+def _history(pid: str, games_by_year: dict[int, int], position: str = "WR") -> list[PlayerWeek]:
+    return [
+        PlayerWeek(pid, pid, position, year, wk, "AAA", "X", {"receiving_yards": 50.0})
+        for year, games in games_by_year.items()
+        for wk in range(1, games + 1)
+    ]
+
+
+def _asof(season: int, weeks: list[PlayerWeek]) -> AsOfData:
+    pids = {w.player_id for w in weeks}
+    return AsOfData(
+        season, dt.date(season, 8, 20), TeamMode.PRIOR_TEAM, tuple(weeks), (), (), (),
+        {p: PlayerId(p, p, "WR", "1998-01-01", "", "") for p in pids},
+        {p: TeamAssignment("AAA", "prior_season") for p in pids},
+    )  # fmt: skip
+
+
+def test_each_share_and_the_label_use_that_seasons_own_game_count() -> None:
+    """17 team games from 2021, 16 before: season 2022 looks back at 2021 (17), 2020 (16)
+    and 2019 (16); the label is the 2022 season itself (17)."""
+    from ontheclock.projection.games import _season_rows
+
+    weeks = _history("p", {2019: 16, 2020: 16, 2021: 16})
+    out = _season_rows(_asof(2022, weeks), {"p": 16}, {"WR": 1})
+    assert len(out) == 1
+    got = out[0]
+    assert got.share1 == pytest.approx(16 / 17)
+    assert got.share2 == pytest.approx(1.0)
+    assert got.bins == (4, 5, 5)  # 16 of 17 is under 100%; 16 of 16 is a full season
+    assert got.actual == 4  # 16 games of 17 in 2022
+    early = _season_rows(
+        _asof(2021, _history("p", {2018: 16, 2019: 16, 2020: 16})), {"p": 16}, {"WR": 1}
+    )
+    assert early[0].bins == (5, 5, 5)
+    assert early[0].actual == 4  # 2021 is already a 17-game season
+
+
+def test_a_player_without_last_season_gets_no_row_and_missing_lags_are_left_out() -> None:
+    from ontheclock.projection.games import _season_rows
+
+    # q's only line is two seasons back: in the population, but with no last season
+    weeks = _history("p", {2020: 10, 2021: 12}) + _history("q", {2020: 16})
+    out = {r.player_id: r for r in _season_rows(_asof(2022, weeks), {}, {"WR": 5})}
+    assert set(out) == {"p"}
+    assert out["p"].bins == (bin_of(12, 17), bin_of(10, 16))  # no third season
+    assert out["p"].actual == 0  # absent from the season's actuals: played nothing
+    # (a drafted rookie is skipped by ``c.rookie`` and, having no lines, again by the
+    # ``one is None`` guard: the first is an equivalent mutant, pinned here.)
+
+
+def test_the_backtest_builds_rows_from_the_third_season_of_history(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    seen: list[list[int]] = []
+
+    def fake_rows(cache: object, seasons: object, **kw: object) -> list[GameRow]:
+        seen.append(list(seasons))  # type: ignore[call-overload]
+        return []
+
+    monkeypatch.setattr("ontheclock.projection.games.game_rows", fake_rows)
+    from ontheclock.projection.games import games_backtest as run
+
+    result = run(object(), [2018, 2019], first_season=2012, resamples=10)  # type: ignore[arg-type]
+    assert seen == [[2014, 2015, 2016, 2017, 2018, 2019]]
+    assert result.comparisons == []
+
+
+def test_the_intercept_is_not_penalised() -> None:
+    rows = [row(f"p{i}", actual=5) for i in range(300)]
+    heavy = GameModel(ridge=1e6).fit(rows)
+    probs = heavy.predict(row())
+    assert probs is not None
+    assert probs[5] > 0.9  # a penalised intercept would stay near the uniform 1/6
+
+
+def test_the_placebo_pool_of_one_is_left_alone_even_among_others() -> None:
+    rows = [row("only", "QB", s1=0.4), row("a", "RB", s1=0.1), row("b", "RB", s1=0.9)]
+    out = shuffled_rows(rows, random.Random(3))  # noqa: S311
+    assert out[0] == rows[0]
+    assert (out[1].share1, out[2].share1) == (0.9, 0.1)

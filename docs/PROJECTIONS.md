@@ -314,7 +314,11 @@ population. It is scored by log score and CRPS (ranked probability score over th
 bins), paired and clustered by team, against:
 
 - `flat`: the position's pooled distribution over earlier seasons;
-- `history`: the player's own last three seasons' bins, mixed with the flat distribution.
+- `history`: the player's own last three seasons' bins, mixed with the flat distribution
+  (a weak baseline: three observations against two pseudo-seasons of flat, untuned, so the
+  +0.207 below says how bad raw history is, not how good the model is);
+- `lastbin`: the empirical distribution of this season's bin given the position and last
+  season's bin (add-one smoothed), fitted on the same earlier seasons.
 
 Test seasons 2015-2025, veterans only (rookies are #419). Positive = model better:
 
@@ -324,16 +328,26 @@ Test seasons 2015-2025, veterans only (rookies are #419). Positive = model bette
 | flat | CRPS | +0.030 [+0.020, +0.042], 10/11 | +0.034* | +0.036* | +0.032* | +0.010 |
 | history | log score | +0.207 [+0.178, +0.236], 11/11 | +0.18* | +0.20* | +0.23* | +0.18* |
 | history | CRPS | +0.072 [+0.054, +0.089], 11/11 | +0.06* | +0.07* | +0.08* | +0.04* |
+| lastbin | log score | +0.042 [+0.027, +0.056], 10/11 | +0.08* | +0.03* | +0.03* | +0.06* |
+| lastbin | CRPS | +0.024 [+0.014, +0.034], 11/11 | +0.03 | +0.03* | +0.02* | +0.02 |
 
 (`*` = interval above 0.) The gain over a flat position distribution is small, which is the
 finding: last season's games repeat weakly, and a player's own history alone is *worse*
-than flat (pooled log score -1.89 against -1.71; model -1.68). TE shows no gain. Placebo
+than flat (pooled log score -1.89 against -1.71; model -1.68; `lastbin` -1.72, its cells
+are too thin to beat flat). The acceptance rule is the interval above 0 pooled and better
+in at least 8 of 11 seasons against the best baseline by pooled score (flat: 9/11 and
+10/11). TE shows no gain over flat. Placebo
 (histories rotated between players of a position and season): the model loses to flat
 (-0.009 [-0.015, -0.003], 3/11 seasons), as it must. The printed reliability table
 compares the mean predicted probability of each bin with its observed frequency; the
 model is a little low on the 70-90% bin (0.20 against 0.25) and high on full seasons
 (0.31 against 0.27), which is the drift between seasons that a fit on earlier ones cannot
 see.
+
+`EDGES` and `RIDGE` were set by hand and not searched over or tuned, but the 2015-2025
+scores were seen while the layer was built, so they are exploratory: the held-out check is
+2026, scored once its games are in. The model's weaker year pairs (RB 6/11, QB 7/11 against
+flat) are why the layer is a spread input, not a point forecast.
 
 It changes no point projection. The acceptance rule of #418 is met (pooled interval above
 0 against both baselines), so the only consumer is the Monte Carlo spread of the assembly
