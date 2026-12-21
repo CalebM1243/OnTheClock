@@ -25,6 +25,8 @@
     ontheclock dynasty curves --stats data/stats-history --players players.json --until 2022
                                                    fit age curves, check them on later seasons
     ontheclock jobs run --data data                 run queued jobs (data/jobs/queue) one at a time
+    ontheclock nflverse fetch|check --out data/nflverse --seasons 2015-2025
+                                                   download and check free nflverse tables
     ontheclock admin accounts create <name> --server https://...
                                                    give someone a key to a deployed server
 
@@ -41,6 +43,7 @@ from ontheclock import admin_cli, sleeper_cli
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.dynasty import cli as dynasty_cli
 from ontheclock.jobs import cli as jobs_cli
+from ontheclock.nflverse import cli as nflverse_cli
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.recommend import keepers_cli
 from ontheclock.research import cli as research_cli
@@ -61,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     jobs_cli.add_parser(platforms)
     dynasty_cli.add_parser(platforms)
     keepers_cli.add_parser(platforms)
+    nflverse_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -78,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         "jobs": jobs_cli.run,
         "dynasty": dynasty_cli.run,
         "keepers": keepers_cli.run,
+        "nflverse": nflverse_cli.run,
     }
     try:
         return runs[args.platform](args)
