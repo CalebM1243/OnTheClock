@@ -228,25 +228,44 @@ def _provenance(cache: Cache, keys: list[tuple[str, int | None]]) -> dict[str, s
     return out
 
 
-def _history(cache: Cache, season: int, first: int) -> Iterator[PlayerWeek]:
+class SeasonStore:
+    """Parsed weekly stats per season, kept in memory so a many-season backtest parses
+    each file once. Holds past seasons only as asked: :meth:`weeks` is what
+    :func:`build_asof` calls for seasons before the projected one."""
+
+    def __init__(self, cache: Cache) -> None:
+        self.cache = cache
+        self._weeks: dict[int, tuple[PlayerWeek, ...]] = {}
+
+    def weeks(self, season: int) -> tuple[PlayerWeek, ...]:
+        if season not in self._weeks:
+            self._weeks[season] = tuple(_parse_season(self.cache, season))
+        return self._weeks[season]
+
+
+def _history(store: SeasonStore, season: int, first: int) -> Iterator[PlayerWeek]:
     for past in range(first, season):
-        for raw in cache.rows("player_stats", past):
-            row = _canonical(raw)
-            if row.get("season_type") != "REG":
-                continue
-            row_season, week = _int(row.get("season", "")), _int(row.get("week", ""))
-            if row_season != past or week is None or not row.get("player_id"):
-                continue
-            yield PlayerWeek(
-                player_id=row["player_id"],
-                name=row.get("player_display_name") or row.get("player_name", ""),
-                position=row.get("position", ""),
-                season=past,
-                week=week,
-                team=row.get("team", ""),
-                opponent=row.get("opponent_team", ""),
-                stats={c: _number(row.get(c, "")) for c in STAT_COLUMNS},
-            )
+        yield from store.weeks(past)
+
+
+def _parse_season(cache: Cache, past: int) -> Iterator[PlayerWeek]:
+    for raw in cache.rows("player_stats", past):
+        row = _canonical(raw)
+        if row.get("season_type") != "REG":
+            continue
+        row_season, week = _int(row.get("season", "")), _int(row.get("week", ""))
+        if row_season != past or week is None or not row.get("player_id"):
+            continue
+        yield PlayerWeek(
+            player_id=row["player_id"],
+            name=row.get("player_display_name") or row.get("player_name", ""),
+            position=row.get("position", ""),
+            season=past,
+            week=week,
+            team=row.get("team", ""),
+            opponent=row.get("opponent_team", ""),
+            stats={c: _number(row.get(c, "")) for c in STAT_COLUMNS},
+        )
 
 
 def _schedule(cache: Cache, season: int, first: int) -> tuple[list[Game], list[ScheduledGame]]:
@@ -362,6 +381,7 @@ def build_asof(
     *,
     team_mode: TeamMode = TeamMode.PRIOR_TEAM,
     first_season: int = NFL_FIRST_SEASON,
+    store: SeasonStore | None = None,
 ) -> AsOfData:
     """Everything knowable at ``cutoff_date(season)``, read from the fetched cache.
 
@@ -372,7 +392,7 @@ def build_asof(
     """
     if season <= first_season:
         raise ValueError("season must be after first_season: no history to learn from")
-    history = tuple(_history(cache, season, first_season))
+    history = tuple(_history(store or SeasonStore(cache), season, first_season))
     games, upcoming = _schedule(cache, season, first_season)
     draft = _draft(cache, season)
     teams = _prior_teams(history, season)

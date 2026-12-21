@@ -14,7 +14,7 @@ from ontheclock.nflverse.tables import BASE_URL
 STATS_HEADER = (
     "player_id,player_name,player_display_name,position,season,week,season_type,team,"
     "opponent_team,attempts,passing_yards,carries,rushing_yards,rushing_tds,targets,"
-    "receptions,receiving_yards,receiving_tds,fantasy_points_ppr"
+    "receptions,receiving_yards,receiving_tds,fantasy_points_ppr,fantasy_points"
 )
 SCHEDULE_HEADER = (
     "game_id,season,game_type,week,gameday,away_team,away_score,home_team,home_score,"
@@ -35,10 +35,12 @@ def stat_row(
     position: str = "RB",
     carries: str = "10",
     yards: str = "40",
+    ppr: str = "12.5",
+    std: str = "10.5",
 ) -> str:
     return (
         f"{pid},{pid} N,{pid} Name,{position},{season},{week},{kind},{team},BBB,"
-        f",,{carries},{yards},1,3,2,15,0,12.5"
+        f",,{carries},{yards},1,3,2,15,0,{ppr},{std}"
     )
 
 
