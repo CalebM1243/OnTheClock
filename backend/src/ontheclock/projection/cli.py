@@ -17,6 +17,10 @@
         score the games-played distribution (log score and CRPS) against a flat
         position distribution and the player's own history
 
+    ontheclock projection rookies --data data/nflverse --seasons 2015-2025
+        score first-year per-game stats from draft slot and team (rookies of rounds 1-3)
+        against the position mean and the round mean; --reverse fits later classes
+
     ontheclock projection team-layer --data data/nflverse --seasons 2015-2025
         score the team volume model (pass attempts and carries per game) against the
         league mean and last year's rate
@@ -49,6 +53,7 @@ from ontheclock.projection.harness import (
     strongest,
     summarize,
 )
+from ontheclock.projection.rookies import rookie_backtest
 from ontheclock.projection.stats import MAX_RESAMPLES
 from ontheclock.projection.team import team_backtest
 from ontheclock.projection.usage import usage_backtest
@@ -82,6 +87,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     _add_team_layer(commands)
     _add_usage(commands)
     _add_games(commands)
+    _add_rookies(commands)
     teams = commands.add_parser("teams", help="compare the two team-assignment rules")
     teams.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     teams.add_argument("--seasons", type=parse_seasons, required=True)
@@ -117,6 +123,7 @@ def _add_usage(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     ul.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
     ul.add_argument("--first-season", type=int, default=2012, help="oldest history season")
     ul.add_argument("--resamples", type=_resamples, default=2000)
+    ul.add_argument("--team-mode", choices=[m.value for m in TeamMode], default="prior_team")
     ul.add_argument("--placebo", action="store_true", help="show models shuffled history")
     ul.add_argument("--out", type=Path, help="write the comparisons as JSON")
 
@@ -134,6 +141,7 @@ def _usage(args: argparse.Namespace) -> int:
             first_season=args.first_season,
             resamples=args.resamples,
             placebo=args.placebo,
+            team_mode=TeamMode(args.team_mode),
         )
     except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
@@ -178,6 +186,46 @@ def _add_games(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     gl.add_argument("--first-season", type=int, default=2012, help="oldest history season")
     gl.add_argument("--resamples", type=_resamples, default=2000)
     gl.add_argument("--placebo", action="store_true", help="shuffle players' histories")
+
+
+def _add_rookies(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    rk = commands.add_parser("rookies", help="score first-year stats from draft slot and team")
+    rk.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
+    rk.add_argument("--seasons", type=parse_seasons, required=True, help="test classes")
+    rk.add_argument(
+        "--first-season", type=int, default=2002, help="oldest history season (more classes)"
+    )
+    rk.add_argument("--resamples", type=_resamples, default=2000)
+    rk.add_argument("--placebo", action="store_true", help="rotate draft slots between rookies")
+    rk.add_argument("--reverse", action="store_true", help="fit later classes (not causal)")
+
+
+def _rookies(args: argparse.Namespace) -> int:
+    try:
+        result = rookie_backtest(
+            Cache(args.data),
+            args.seasons,
+            first_season=args.first_season,
+            resamples=args.resamples,
+            placebo=args.placebo,
+            direction="reverse" if args.reverse else "forward",
+        )
+    except (NflverseError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    if args.placebo:
+        print("PLACEBO: draft slots and team features rotated between rookies")
+    if args.reverse:
+        print("REVERSE: fitted on LATER classes (a diagnostic, not a causal test)")
+    print("model minus baseline, squared error per game (negative = model better)")
+    for c in result.comparisons:
+        print(
+            f"{c.position:3} {c.stat:16} {c.challenger:13} vs {c.baseline:13} rd {c.round:3} "
+            f"{c.diff.mean:9.3f} "
+            f"[{c.diff.low:8.3f}, {c.diff.high:8.3f}]{'*' if c.wins else ' '} "
+            f"{c.seasons_better:2}/{c.seasons:<2} n={c.n}"
+        )
+    return 0
 
 
 def _games(args: argparse.Namespace) -> int:
@@ -355,6 +403,8 @@ def run(args: argparse.Namespace) -> int:
         return _usage(args)
     if args.command == "games":
         return _games(args)
+    if args.command == "rookies":
+        return _rookies(args)
     cache = Cache(args.data)
     print("season  played_last_year  week1  same  moved  new  missing_from_week1")
     try:
