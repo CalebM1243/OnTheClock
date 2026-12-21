@@ -42,6 +42,13 @@ def test_the_draft_season_turns_over_in_october() -> None:
     assert draft_season(date(2026, 10, 1)) == "2027"
 
 
+def test_a_twenty_team_sheet_is_made_and_a_twenty_first_team_is_refused() -> None:
+    context = sheet_context(SheetSettings(teams=20, slot=20), "2027")
+    assert context.settings.teams == 20
+    with pytest.raises(ValueError, match="teams"):
+        SheetSettings(teams=21, slot=1)
+
+
 def test_settings_make_a_draft_with_no_league_and_the_same_id_for_any_slot() -> None:
     one = SheetSettings(teams=10, slot=3)
     other = one.model_copy(update={"slot": 9})

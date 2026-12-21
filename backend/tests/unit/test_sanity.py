@@ -108,7 +108,7 @@ def test_a_league_builds_its_lineup_rounds_and_scoring() -> None:
     "bad",
     [
         {"teams": 1},
-        {"teams": 17},
+        {"teams": 21},
         {"bench": -1},
         {"keepers": 5},
         {"flex": 4},
