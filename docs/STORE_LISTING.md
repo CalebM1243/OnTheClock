@@ -66,7 +66,10 @@ is published: no rebuild on anyone's computer.
 > • Opponents: who each team is likely to take before you pick again
 > • Snake, auction and keeper drafts, redraft and dynasty
 > • A post-draft report: grades, power ranking and season odds
-> • In season, waiver suggestions for your Sleeper and ESPN leagues
+> • Practice drafts, a keeper value calculator and a printable backup cheat sheet
+> • In season, a League page for your Sleeper and ESPN leagues: waiver suggestions,
+> a report card for every trade and pickup, a trade analyzer, power rankings,
+> playoff odds, rivalries and a luck score
 > • A phone page for drafting away from your computer
 >
 > It only reads. It never makes a pick, a bid or any other change in your league, and
@@ -111,14 +114,14 @@ pages, so nothing in them suggests either company made it.
 **Permission justifications** (the manifest asks for these and nothing else;
 `tests/webstore.test.ts` fails if that changes without this list changing):
 
-| Permission                                                                | Justification to paste                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                                                                 | Keeps the extension's settings, the user's sign-in and the panel's layout on their computer.                                                                                           |
-| `identity`                                                                | Sign in with Google: chrome.identity.launchWebAuthFlow opens Google's sign-in and returns to the extension.                                                                            |
-| `activeTab`                                                               | When the toolbar button is clicked, shows help that fits the page it was clicked on (a draft room, a league page, or elsewhere).                                                       |
-| Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                            |
-| Optional host permission `https://*/*` (and localhost)                    | Asked only when the user types the address of their own OnTheClock server in the settings; never at install.                                                                           |
-| Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters and free agents the waiver advice needs; show the panel beside the board. |
+| Permission                                                                | Justification to paste                                                                                                                                                                                                |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                                                 | Keeps the extension's settings, the user's sign-in and the panel's layout on their computer.                                                                                                                          |
+| `identity`                                                                | Sign in with Google: chrome.identity.launchWebAuthFlow opens Google's sign-in and returns to the extension.                                                                                                           |
+| `activeTab`                                                               | When the toolbar button is clicked, shows help that fits the page it was clicked on (a draft room, a league page, or elsewhere).                                                                                      |
+| Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                                                           |
+| Optional host permission `https://*/*` (and localhost)                    | Asked only when the user types the address of their own OnTheClock server in the settings; never at install.                                                                                                          |
+| Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters, free agents, trades, transactions and standings the League page needs; show the panel beside the board. |
 
 **Remote code:** No, I am not using remote code. (All code is in the package; the
 server sends only data.)
@@ -129,8 +132,8 @@ server sends only data.)
   in with Google).
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
-- Website content: **yes** (draft boards, rosters and player lists on Sleeper and ESPN
-  fantasy football pages).
+- Website content: **yes** (draft boards, rosters, player lists, trades and standings on
+  Sleeper and ESPN fantasy football pages; the privacy policy lists each read).
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 
@@ -215,5 +218,27 @@ said.
 7. **The trademarks.** The listing names Sleeper and ESPN only to say what it works
    with, uses no logos, and says it isn't affiliated. Keep it that way; the store
    removes listings that look like they come from another company.
-8. **The public health page** (security review I2): put `/healthz`'s live-draft count
-   behind a token before a _public_ listing.
+8. **The public health page** (security review I2): fixed in code (PR 257): with
+   `ONTHECLOCK_STATUS_TOKEN` set on Railway (and `OTC_STATUS_TOKEN` in GitHub's secrets,
+   MONITORING.md "The status token"), `/healthz` shows no details to the public. Check
+   the token is set before a _public_ listing.
+
+## Checklist for the operator (12-21)
+
+Everything that can be done without your accounts or money is done: the store build and
+its checks run on every merge, the listing text, permission answers and pictures are
+above, the privacy policy and terms cover the League page's data, and the self-delete
+page works. What is left is yours, in this order (backlog issues in brackets):
+
+1. Set the Railway secrets: `ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, the status
+   token [#216].
+2. Pick the removal-request address and put it in the privacy policy and terms
+   placeholders [#217, #218].
+3. Decide on a developer account and its one-time fee [#221].
+4. Read Sleeper's API terms and ESPN's site terms, and have a lawyer glance at the legal
+   pages, before a _public_ listing [#222]. An _Unlisted_ listing for invited people
+   needs less.
+5. After the first upload, add the store's extension id to `ONTHECLOCK_EXTENSION_IDS`.
+6. The pictures show the draft panel only. If you want the League page in the store,
+   run `npm run build && npm run store:images` after adding a shot to `SHOTS` in
+   `clients/scripts/store-images.mjs`; the existing five are still accurate.
