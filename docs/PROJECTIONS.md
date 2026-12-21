@@ -231,3 +231,74 @@ carries +1.7 [+1.1, +2.3], 1 of 11), as it must. Raw output is in the project fi
 
 A head-coach-change term got a coefficient of -0.10 attempts per game and no MSE change,
 so it was dropped. Old team codes (OAK, SD, STL) are mapped to LV, LAC and LA.
+
+## The usage layer (`ontheclock projection usage`)
+
+Turns team volume into a player's stats **per game played** (games played are a separate
+layer): per-game opportunities are the player's predicted share of the team's attempts,
+carries or targets times the team layer's `ridge_level` volume, and each stat is
+opportunities times an efficiency rate (completions, yards and touchdowns per attempt;
+yards and touchdowns per carry; catches, yards and touchdowns per target).
+
+- **Shares**: a ridge per position and opportunity on the player's share (per game played)
+  in each of the last two seasons, fitted on earlier seasons only. Shares are not
+  constrained to add up to the team total: per-game-played shares are not additive (they
+  would have to be weighted by the games each player is expected to play), so the
+  constraint belongs to the assembly item (#420), where the games distribution lives.
+- **Efficiency**: the player's pooled last-two-season rate shrunk toward the position's
+  last-three-season rate, `(n r + k r0) / (n + k)`, with `k` picked per position and rate
+  from earlier transitions (grid 0 to 1,600 opportunities).
+- **Population**: players with at least 8 games last season (position as of last season)
+  who played at least 4 games in the test season; the stat is per game played. This drops
+  exactly the players whose role vanished in camp or who were hurt early, so these are
+  conditional errors, not draft-time errors; games played are scored in their own layer.
+  The score mixes stayers with players who changed teams in the test season (scored with
+  their prior team's volume); the table below is also split into the two.
+- **Baselines** (all fitted from earlier seasons only): `last_year` (the player's own
+  last-season rate per game), `position_mean` (the position's mean per game), and
+  `shrunk_last_year`, `w * last_year + (1 - w) * position_mean` with one least-squares
+  weight `w` per position and stat fitted on earlier transitions (clipped to 0..1). The
+  last is the strongest bar, the same lesson as the harness (`shrunk` there): a one-
+  parameter regression to the mean already beats raw last year on most stats (the review
+  that asked for it counted 20 of 23).
+- **Acceptance rule** (the harness's pass rule): the model is used for a stat only when
+  its paired, team-clustered MSE difference against `shrunk_last_year` has an interval
+  entirely below 0 **and** it is better in at least 8 of 11 test seasons; otherwise the
+  layer uses `shrunk_last_year` for that stat. About 20 stats are judged at 95% each, so
+  expect about one false win in 20 without correction; the wins below are large.
+
+Test seasons 2015-2025, history from 2012 (raw JSON and text in the project files under
+`projection-research/stat-model/`). `full` against `shrunk_last_year`, MSE per game:
+
+| Stat | full minus blend, all [interval], seasons better | Layer uses |
+|---|---|---|
+| RB rushing TDs | -0.0042 [-0.0071, -0.0013], 9/11 | **full** |
+| WR receiving TDs | -0.0037 [-0.0051, -0.0024], 11/11 | **full** |
+| TE receiving TDs | -0.0021 [-0.0036, -0.0006], 10/11 | **full** |
+| RB receiving TDs | -0.0005 [-0.0009, -0.0001], 7/11 | blend (7 of 11) |
+| QB interceptions | -0.0053 [-0.0109, +0.0004], 7/11 | blend |
+| RB rushing yards | +14.6 [+0.5, +29.2], 5/11 | blend (full is worse) |
+| the other 16 stats | intervals include 0 | blend |
+
+So the touchdown rates are the one thing the layer adds; shares, the team layer and the age
+term add nothing measurable per game over a one-parameter shrink. Against raw `last_year`
+(the weaker bar of an earlier draft of this layer) `full` looked better on 16 of 23 stats;
+that was mostly the regression to the mean that the blend gives with one parameter.
+Stayers and movers (by stat, full minus blend): the TD gains hold for both; for movers the
+model is ahead of the blend on several volume stats (for example QB attempts -11.4,
+RB rushing yards -13.8, TE receiving yards -4.9, n = 68 to 350 rows, not significant),
+while for stayers it is level or behind (RB rushing yards +23.9). Movers are the players
+who most need a layer that knows the new team (#419).
+
+**Ablation** against `full` (positive = removing the piece hurts): the share ridge matters
+only against *unshrunk* last year; the touchdown shrinkage is what the wins above come
+from (removing it costs +0.006 to +0.008 on RB rushing and WR receiving TDs); the team layer
+and age change almost nothing per game. The full table is in the JSON.
+
+**Placebo** (player histories shuffled within position): `full` beats `position_mean`
+on none of the 23 stats, as it must. The blend baseline is not meaningful under the
+placebo (its weights are fitted on real history and applied to shuffled rates), so only
+the comparison with the position mean is read.
+
+Not in this layer: rookies (#419), games played (#418) and the conversion to fantasy
+points (#420).

@@ -9,6 +9,10 @@
         score the naive baselines over rolling test seasons (as-of data only), with
         paired, team-clustered intervals; --placebo shows each model shuffled history
 
+    ontheclock projection usage --data data/nflverse --seasons 2015-2025
+        score the player usage and efficiency layer (per game played) against last
+        year's rate and the position mean, with an ablation of each piece
+
     ontheclock projection team-layer --data data/nflverse --seasons 2015-2025
         score the team volume model (pass attempts and carries per game) against the
         league mean and last year's rate
@@ -42,6 +46,7 @@ from ontheclock.projection.harness import (
 )
 from ontheclock.projection.stats import MAX_RESAMPLES
 from ontheclock.projection.team import team_backtest
+from ontheclock.projection.usage import usage_backtest
 
 
 def _resamples(text: str) -> int:
@@ -70,6 +75,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     commands = proj.add_subparsers(dest="command", required=True)
     _add_backtest(commands)
     _add_team_layer(commands)
+    _add_usage(commands)
     teams = commands.add_parser("teams", help="compare the two team-assignment rules")
     teams.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
     teams.add_argument("--seasons", type=parse_seasons, required=True)
@@ -97,6 +103,66 @@ def _add_team_layer(commands: argparse._SubParsersAction[argparse.ArgumentParser
     tl.add_argument("--first-season", type=int, default=2012, help="oldest history season")
     tl.add_argument("--resamples", type=_resamples, default=2000)
     tl.add_argument("--placebo", action="store_true", help="shuffle which team owns which history")
+
+
+def _add_usage(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    ul = commands.add_parser("usage", help="score the player usage and efficiency layer")
+    ul.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache directory")
+    ul.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
+    ul.add_argument("--first-season", type=int, default=2012, help="oldest history season")
+    ul.add_argument("--resamples", type=_resamples, default=2000)
+    ul.add_argument("--placebo", action="store_true", help="show models shuffled history")
+    ul.add_argument("--out", type=Path, help="write the comparisons as JSON")
+
+
+def _usage(args: argparse.Namespace) -> int:
+    if args.out is not None:
+        folder = args.out.resolve().parent
+        if not folder.is_dir() or not os.access(folder, os.W_OK):
+            print(f"failed: cannot write to {folder}", file=sys.stderr)
+            return 1
+    try:
+        result = usage_backtest(
+            Cache(args.data),
+            args.seasons,
+            first_season=args.first_season,
+            resamples=args.resamples,
+            placebo=args.placebo,
+        )
+    except (NflverseError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    if args.placebo:
+        print("PLACEBO: player histories shuffled between players")
+    print("MSE difference per game played (negative = first is better); * = interval below 0")
+    print(
+        "pos stat             model         vs            diff [interval]            seasons    n"
+    )
+    for c in result.comparisons:
+        print(
+            f"{c.position:3} {c.stat:16} {c.model:13} {c.baseline:13} {c.diff.mean:9.3f} "
+            f"[{c.diff.low:8.3f}, {c.diff.high:8.3f}]{'*' if c.wins else ' '} "
+            f"{c.seasons_better:2}/{c.seasons:<2} {c.n:5}"
+        )
+    if args.out:
+        rows = [
+            {
+                "position": c.position, "stat": c.stat, "model": c.model,
+                "baseline": c.baseline, "subset": c.subset,
+                "mean": c.diff.mean, "low": c.diff.low, "high": c.diff.high,
+                "better": c.seasons_better, "seasons": c.seasons, "n": c.n, "wins": c.wins,
+            }
+            for c in result.comparisons
+        ]  # fmt: skip
+        uses = {f"{p}/{st}": ch for (p, st), ch in sorted(result.choices().items())}
+        report = {
+            "seasons": list(result.seasons),
+            "placebo": args.placebo,
+            "uses": uses,
+            "comparisons": rows,
+        }
+        args.out.write_text(json.dumps(_clean(report), indent=1, allow_nan=False) + "\n")
+    return 0
 
 
 def _team_layer(args: argparse.Namespace) -> int:
@@ -240,6 +306,8 @@ def run(args: argparse.Namespace) -> int:
         return _backtest(args)
     if args.command == "team-layer":
         return _team_layer(args)
+    if args.command == "usage":
+        return _usage(args)
     cache = Cache(args.data)
     print("season  played_last_year  week1  same  moved  new  missing_from_week1")
     try:
