@@ -63,7 +63,7 @@ def check_cache(cache: Cache, tables: list[str], seasons: list[int]) -> list[Pro
 def _check_schedule(cache: Cache, seasons: list[int]) -> list[Problem]:
     games: Counter[int] = Counter()
     for row in cache.rows("schedules"):
-        if row.get("game_type") == "REG" and row["season"].isdigit():
+        if row.get("game_type") == "REG" and row["season"].isdecimal():
             games[int(row["season"])] += 1
     out: list[Problem] = []
     for season in seasons:
