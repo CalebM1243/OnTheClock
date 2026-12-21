@@ -424,9 +424,26 @@ def assert_no_future(data: AsOfData) -> None:
             if assigned.source == "week1_roster":
                 raise LeakError(f"{pid} has a week-1 team in prior-team mode")
     for label in data.provenance:
-        table, _, year = label.partition("/")
-        if table in ("player_stats",) and year and int(year) >= s:
-            raise LeakError(f"{label} was read while projecting {s}")
+        if not _allowed_read(label, s, data.team_mode):
+            raise LeakError(f"{label} was read while projecting {s} in {data.team_mode} mode")
+
+
+def _allowed_read(label: str, season: int, mode: TeamMode) -> bool:
+    """Every file a build may read, by mode. Anything else (play by play, injuries,
+    snaps, a later season's roster, the wrong season's weekly roster) is a leak."""
+    table, _, year = label.partition("/")
+    if not year:
+        return table in ("schedules", "draft_picks")  # whole-file reads, filtered by content
+    if not year.isdecimal():
+        return False
+    y = int(year)
+    if table == "player_stats":
+        return y < season
+    if table == "rosters":
+        return y <= season  # ids and birth dates only; no roster team is read
+    if table == "weekly_rosters":
+        return mode is TeamMode.WEEK1_ROSTER and y == season
+    return False
 
 
 @dataclass(frozen=True)

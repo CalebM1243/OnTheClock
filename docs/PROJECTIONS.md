@@ -67,10 +67,15 @@ the last Friday before ISO week 35 (2025-08-22, 2026-08-21):
   is never read from there;
 - a team per player under one of two rules, and the rule that gave each one.
 
-`assert_no_future` re-checks the finished dataset (history, games, schedule, draft, the
-cutoff, the team rule and the files recorded in `provenance`), so a later change that
-lets the future in fails a test. `provenance` holds the sha256 and fetch time of each
-file read.
+`assert_no_future` re-checks the finished dataset on every build (history, games,
+schedule, draft, the cutoff, the team rule), so a later change that lets the future in
+fails a test. It also checks `provenance`, which holds the sha256 and fetch time of each
+file read, against an allowlist per team rule. In `prior_team` mode a build may read only
+`player_stats` for seasons before the projected one, `rosters` up to it, and the whole
+files `schedules` and `draft_picks` (those two are filtered by content, so their checks
+are on the rows); `week1_roster` adds `weekly_rosters` for the projected season and
+nothing else. Any other table or season (play by play, injuries, snap counts, a later
+roster) raises `LeakError`, so a new input has to be added to the allowlist on purpose.
 
 ### The two team rules
 
@@ -95,3 +100,6 @@ per-season table (2025: 1,996 played in 2024; 1,219 same team; 432 moved; 345 mi
 - Draft-day team for rookies is exact; trades of drafted players before the cutoff are
   not seen under `prior_team`.
 - Player ids are matched on GSIS; a player whose id changed would look like a new player.
+- Ids and birth dates come from `rosters/S`, a current copy of that season's roster, so a
+  player first signed after the cutoff has an id there (no team, no outcome). "Has an id"
+  never means "was on a roster at the cutoff".

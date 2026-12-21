@@ -270,3 +270,88 @@ def test_team_report_counts_moves_and_cuts(tmp_path: Path) -> None:
     assert (report.same_team, report.moved, report.missing_from_week1) == (1, 1, 1)
     assert report.new_to_the_league == 1  # the veteran; the rookie is not counted
     assert report.week1_players == 4
+
+
+# --------------------------------------------------- review round 1: the audit's allowlist
+
+
+@pytest.mark.parametrize(
+    "label",
+    [
+        "pbp/2024",
+        "injuries/2023",
+        "snap_counts/2024",
+        "depth_charts/2023",
+        "rosters/2025",
+        "weekly_rosters/2024",
+        "player_stats/2024",
+        "player_stats/abc",
+        "mystery",
+    ],
+)
+def test_audit_allowlist_in_prior_team_mode(clean: AsOfData, label: str) -> None:
+    leaky = dataclasses.replace(clean, provenance={**clean.provenance, label: "x y"})
+    with pytest.raises(LeakError, match="was read while projecting 2024"):
+        assert_no_future(leaky)
+
+
+@pytest.mark.parametrize("label", ["weekly_rosters/2023", "weekly_rosters/2025", "pbp/2023"])
+def test_audit_allowlist_in_week1_mode(clean: AsOfData, label: str) -> None:
+    base = dataclasses.replace(clean, team_mode=TeamMode.WEEK1_ROSTER)
+    assert_no_future(dataclasses.replace(base, provenance={"weekly_rosters/2024": "x y"}))
+    with pytest.raises(LeakError):
+        assert_no_future(dataclasses.replace(base, provenance={label: "x y"}))
+
+
+def test_audit_allows_exactly_what_a_build_reads(clean: AsOfData) -> None:
+    ok = {
+        "player_stats/2023": "a b",
+        "rosters/2023": "a b",
+        "rosters/2024": "a b",
+        "schedules": "a b",
+        "draft_picks": "a b",
+    }
+    assert_no_future(dataclasses.replace(clean, provenance=ok))
+
+
+def test_every_build_runs_the_audit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(data: AsOfData) -> None:
+        raise LeakError("audit ran")
+
+    monkeypatch.setattr("ontheclock.projection.asof.assert_no_future", boom)
+    with cache_of(tmp_path, stats={2023: []}) as cache, pytest.raises(LeakError, match="audit ran"):
+        build_asof(cache, 2024, first_season=2023)
+
+
+def test_week1_team_beats_the_draft_team_for_a_rookie(tmp_path: Path) -> None:
+    weekly = {2024: ["2024,TRD,WR,r,1,ACT"]}  # traded before week 1
+    draft = ["2024,1,5,DRF,r,WR,Rookie"]
+    with cache_of(tmp_path, stats={2023: []}, weekly=weekly, draft=draft) as cache:
+        week1 = build_asof(cache, 2024, team_mode=TeamMode.WEEK1_ROSTER, first_season=2023)
+        prior = build_asof(cache, 2024, first_season=2023)
+    assert week1.teams["r"] == TeamAssignment("TRD", "week1_roster")
+    assert prior.teams["r"] == TeamAssignment("DRF", "draft")
+
+
+def test_a_blank_team_row_does_not_replace_the_last_known_team(tmp_path: Path) -> None:
+    stats = {2023: [stat_row("p", 2023, 1, "AAA"), stat_row("p", 2023, 17, "")]}
+    with cache_of(tmp_path, stats=stats) as cache:
+        data = build_asof(cache, 2024, first_season=2023)
+    assert data.teams["p"] == TeamAssignment("AAA", "prior_season")
+
+
+def test_roster_provenance_covers_first_season_to_the_projected_season(tmp_path: Path) -> None:
+    rosters = {y: [f"{y},AAA,RB,p,Pat,1999-01-02,s,e"] for y in (2022, 2023, 2024, 2025)}
+    with cache_of(tmp_path, stats={2023: []}, rosters=rosters) as cache:
+        data = build_asof(cache, 2024, first_season=2023)
+    assert sorted(k for k in data.provenance if k.startswith("rosters")) == [
+        "rosters/2023",
+        "rosters/2024",
+    ]
+
+
+def test_games_before_the_first_season_are_dropped(tmp_path: Path) -> None:
+    games = [game_row(2022, 1, "AAA", "BBB"), game_row(2023, 1, "AAA", "BBB")]
+    with cache_of(tmp_path, stats={2023: []}, games=games) as cache:
+        data = build_asof(cache, 2024, first_season=2023)
+    assert [g.season for g in data.games] == [2023]
