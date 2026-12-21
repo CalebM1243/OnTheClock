@@ -637,3 +637,17 @@ def test_usage_command_takes_a_team_mode_and_prints_the_subset(
     assert " stayers " in out
     with pytest.raises(SystemExit):
         main([*args, "--team-mode", "nonsense"])
+
+
+def test_the_mover_label_follows_the_real_last_team_under_the_placebo() -> None:
+    """The placebo shows the models someone else's history, but a row is a mover by the
+    player's real last team and the test season's team, never by the shuffled one."""
+    from ontheclock.projection.usage import _score_season
+
+    real = {("p", 2022): _season("p", 2022, "AAA", targets=50.0)}
+    shown = {("p", 2022): _season("p", 2022, "ZZZ", targets=10.0)}  # another player's history
+    truth = {("p", 2023): _season("p", 2023, "AAA", targets=80.0)}
+    predictions = {"full": {"p": dict.fromkeys(STATS_BY_POSITION["WR"], 6.0)}}
+    errors: dict[tuple[str, str, str], dict[tuple[int, str], _Obs]] = defaultdict(dict)
+    _score_season(errors, 2023, ["p"], real, shown, predictions, truth, {}, 2012)
+    assert errors[("WR", "targets", "full")][(2023, "p")].mover is False  # AAA to AAA

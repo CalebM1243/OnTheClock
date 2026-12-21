@@ -295,12 +295,21 @@ player the team on the week-1 roster instead of last season's, so the layer pric
 at his new team's volume. That roster is known only in September and leaks late cuts, so
 it is an upper bound on what a dated preseason roster could give. A mover is a player whose
 team changed since last season (66 to 354 per position and stat, 2015-2025). Full minus
-blend for movers, with the new team known against not known: the TD gains hold in both
-(RB rushing TDs -0.007 [-0.012, -0.002], 9/11; WR receiving TDs -0.002 [-0.004, -0.000],
-9/11) and every volume stat stays inside noise (QB attempts -9.0 [-26.4, +5.9] against
--11.3 [-25.4, +0.5]; RB carries +0.2 against -0.3; WR targets +0.01 against -0.00; TE
-receiving yards -8.3 against -4.8). So the new team does not help per game over a
-one-parameter shrink, and the movers part of #419 closes with no gain; the rookie layer
+blend for movers (intervals below 0 as printed, 1,000 resamples): with last year's team,
+RB rushing TDs -0.006 [-0.012, -0.002] 10/11 (the one win by the 8-of-11 rule), QB carries
+-0.24 [-0.47, -0.04] 6/11 and RB receiving TDs -0.0007 [-0.0013, -0.0001] 6/11 (below zero,
+not enough seasons); with the new team known, RB rushing TDs -0.007 [-0.012, -0.002] 9/11 and
+WR receiving TDs -0.002 [-0.004, -0.000] 9/11 are wins and RB receiving TDs is again below
+zero in 6/11. About two of the 46 intervals would fall below 0 by chance, which is what the
+non-TD ones look like; a rerun with another resampling seed moves edge cases (TE receptions
+is on the edge in some runs). Volume stats stay inside noise: QB attempts -9.0 [-26.4, +5.9]
+against -11.3 [-25.4, +0.5]; RB carries +0.2 against -0.3; WR targets +0.01 against -0.00;
+TE receiving yards -8.3 against -4.8. The mover flag is read from the test season's team
+(it only labels the rows; the model never sees it), and the blend baseline is the same in
+both modes. The only difference between the modes is WR receiving TDs crossing the line when
+the new team is known (an edge, from -0.0020 [-0.004, 0.000] to -0.0022 [-0.004, -0.000]). So
+the new team does not help volume per game over a one-parameter shrink, and the movers part
+of #419 closes with no gain; the rookie layer
 is where team context was tried (and added nothing either). Raw output:
 `/mnt/project-files/projection-research/stat-model/movers/`.
 
