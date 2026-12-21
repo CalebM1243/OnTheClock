@@ -350,3 +350,13 @@ def strongest(bt: Backtest, names: Sequence[str] | None = None) -> str:
         return sum(errors) / len(errors) if errors else math.inf
 
     return min(names, key=mse)
+
+
+def passes_against_strongest(bt: Backtest, model: str, *, resamples: int = 2000) -> bool:
+    """The pass rule on the pooled row against :func:`strongest` among the *other* models:
+    the only comparison a real model's verdict may rest on, so nobody can pick the
+    baseline after seeing the result. ``model`` must be scored in ``bt`` too."""
+    others = [name for name in bt.rows if name != model]
+    if model not in bt.rows or not others:
+        raise ValueError("need the model and at least one baseline")
+    return passes(compare(bt, model, strongest(bt, others), resamples=resamples))

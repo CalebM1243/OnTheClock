@@ -10,7 +10,14 @@ import pytest
 
 from ontheclock.nflverse.cache import Cache
 from ontheclock.projection.actuals import SeasonLine, actuals, season_lines
-from ontheclock.projection.asof import AsOfData, PlayerWeek, SeasonStore, TeamMode, build_asof
+from ontheclock.projection.asof import (
+    AsOfData,
+    DraftPick,
+    PlayerWeek,
+    SeasonStore,
+    TeamMode,
+    build_asof,
+)
 from ontheclock.projection.baselines import (
     Candidate,
     Projection,
@@ -20,6 +27,7 @@ from ontheclock.projection.baselines import (
 )
 from ontheclock.projection.harness import (
     Backtest,
+    Bias,
     Comparison,
     Row,
     compare,
@@ -561,7 +569,19 @@ def test_the_age_factor_skips_a_bucket_whose_earlier_rate_is_zero() -> None:
     from ontheclock.projection.baselines import AgeCurve
 
     def weeks(pid: str, year: int, pts: float) -> list[PlayerWeek]:
-        return [PlayerWeek(pid, "n", "RB", year, w, "A", "B", {"ppr": pts}) for w in range(1, 9)]
+        return [
+            PlayerWeek(
+                pid,
+                "n",
+                "RB",
+                year,
+                w,
+                "A",
+                "B",
+                {"fantasy_points_ppr": pts, "fantasy_points": pts},
+            )
+            for w in range(1, 9)
+        ]
 
     history = tuple(weeks("z", 2019, 0.0) + weeks("z", 2020, 5.0))
     from ontheclock.projection.asof import PlayerId
@@ -571,3 +591,137 @@ def test_the_age_factor_skips_a_bucket_whose_earlier_rate_is_zero() -> None:
         {"z": PlayerId("z", "z", "RB", "1995-01-01", "", "")}, {},
     )  # fmt: skip
     assert AgeCurve()._fit(asof) == {}  # nothing to divide by
+
+
+# ------------------------------------------------ round 3 pins (PR 439)
+
+
+def _hand_asof(
+    weeks: dict[tuple[str, int], float], draft: tuple[DraftPick, ...] = (), season: int = 2021
+) -> AsOfData:
+    """RB players with eight games a season at the given points per game."""
+    history = tuple(
+        PlayerWeek(
+            pid, pid, "RB", year, week, "A", "B", {"fantasy_points_ppr": ppg, "fantasy_points": ppg}
+        )
+        for (pid, year), ppg in weeks.items()
+        for week in range(1, 9)
+    )
+    return AsOfData(
+        season, __import__("datetime").date(season, 8, 20), TeamMode.PRIOR_TEAM,
+        history, (), (), draft, {}, {},
+    )  # fmt: skip
+
+
+def test_the_fit_leaves_out_the_rookie_class_of_the_year_it_projects() -> None:
+    from ontheclock.projection.baselines import Shrunk
+
+    weeks: dict[tuple[str, int], float] = {}
+    for pid in ("v0", "v1", "v2", "v3"):
+        weeks[(pid, 2018)] = 10.0
+        weeks[(pid, 2019)] = 20.0 if pid == "v0" else 10.0
+        weeks[(pid, 2020)] = 10.0
+    plain = Shrunk().factors(_hand_asof(weeks))
+    # v0 is drafted in 2019: a rookie that year, so not one of that year's veterans
+    pick = DraftPick(2019, 1, 1, "A", "v0", "RB", "v0")
+    flagged = Shrunk().factors(_hand_asof(weeks, (pick,)))
+    assert flagged["RB"] < plain["RB"]  # v0's 2x jump no longer inflates the factor
+
+
+def test_the_population_looks_back_two_seasons_only() -> None:
+    weeks = {("old", 2018): 40.0, ("a", 2019): 10.0, ("b", 2020): 10.0}  # old: only S-3
+    ids = {c.player_id for c in population(_hand_asof(weeks))}
+    assert ids == {"a", "b"}
+
+
+@pytest.mark.parametrize(("n_seasons", "looked_at"), [(2, 1), (3, 1), (4, 2), (5, 2)])
+def test_strongest_looks_at_exactly_the_first_half(n_seasons: int, looked_at: int) -> None:
+    from ontheclock.projection.harness import strongest
+
+    seasons = tuple(range(2020, 2020 + n_seasons))
+
+    def rows(errors: list[float]) -> list[Row]:
+        return [_row("p", 10.0 + e, 10.0, season=y) for y, e in zip(seasons, errors, strict=True)]
+
+    # a is better exactly on the first ``looked_at`` seasons, b on the rest
+    a = rows([1.0] * looked_at + [9.0] * (n_seasons - looked_at))
+    b = rows([2.0] * looked_at + [0.0] * (n_seasons - looked_at))
+    assert strongest(_backtest({"a": a, "b": b}, seasons=seasons)) == "a"
+    a2 = rows([1.0] * (looked_at + 1) + [9.0] * (n_seasons - looked_at - 1))
+    b2 = rows([2.0] * (looked_at + 1) + [0.0] * (n_seasons - looked_at - 1))
+    if looked_at + 1 < n_seasons:  # the next season is already in the second half
+        assert strongest(_backtest({"a": a2, "b": b2}, seasons=seasons)) == "a"
+
+
+def test_the_bias_gate_lets_exactly_a_quarter_through() -> None:
+    from ontheclock.projection.harness import MIN_BIAS_ROWS, biased
+
+    def groups(error: float) -> list[Bias]:
+        return [Bias("RB", True, MIN_BIAS_ROWS, 100.0, error)]
+
+    assert biased(groups(25.0)) == []
+    assert biased(groups(-25.0)) == []
+    assert biased(groups(25.01)) != []
+    assert biased(groups(-25.01)) != []
+    assert biased([Bias("RB", True, MIN_BIAS_ROWS - 1, 100.0, 90.0)]) == []
+    assert biased([Bias("RB", True, MIN_BIAS_ROWS, 0.0, 1.0)]) != []  # no level to judge by
+
+
+def test_the_placebo_pool_is_the_last_three_seasons() -> None:
+    def week(pid: str, season: int) -> PlayerWeek:
+        return PlayerWeek(pid, "n", "RB", season, 1, "A", "B", {"x": 1.0})
+
+    ids = ["r0", "r1", "t0", "t1"]
+    weeks = [week(p, 2020) for p in ids[:2]] + [week(p, 2018) for p in ids[2:]] + [week("u0", 2017)]
+    asof = AsOfData(
+        2021, __import__("datetime").date(2021, 8, 20), TeamMode.PRIOR_TEAM,
+        tuple(weeks), (), (), (), {}, {},
+    )  # fmt: skip
+    for seed in range(10):
+        out = shuffled_history(asof, random.Random(seed))  # noqa: S311
+        mapping = {a.player_id: b.player_id for a, b in zip(weeks, out.history, strict=True)}
+        assert all(mapping[p] != p for p in ids)  # S-1 and S-3 players are shuffled
+        assert mapping["u0"] == "u0"  # last played S-4: outside the pool
+
+
+def test_json_passes_flag_is_true_on_the_pooled_row_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from ontheclock.cli import main
+    from ontheclock.projection import cli as projection_cli
+
+    monkeypatch.setattr(projection_cli, "passes", lambda _c: True)
+    out = tmp_path / "r.json"
+    with world(tmp_path / "d", seasons=range(2012, 2016)):
+        main(
+            ["projection", "backtest", "--data", str(tmp_path / "d"), "--seasons", "2015",
+             "--first-season", "2012", "--resamples", "20", "--out", str(out)]
+        )  # fmt: skip
+    flags = {(c["position"], c["passes"]) for c in json.loads(out.read_text())["comparisons"]}
+    assert ("all", True) in flags
+    assert ("RB", False) in flags
+    assert ("all", False) not in flags
+    assert ("RB", True) not in flags
+
+
+def test_passes_against_strongest_uses_the_pooled_row_and_the_other_models() -> None:
+    from ontheclock.projection.harness import passes_against_strongest
+
+    seasons = tuple(range(2010, 2021))
+
+    def rows(error: float) -> list[Row]:
+        return [
+            _row(f"p{i}", 10.0 + error, 10.0, season=y, team=f"T{i % 5}")
+            for y in seasons
+            for i in range(20)
+        ]
+
+    bt = _backtest({"good": rows(0.0), "ok": rows(3.0), "bad": rows(6.0)}, seasons=seasons)
+    assert passes_against_strongest(bt, "good", resamples=50)
+    assert not passes_against_strongest(bt, "bad", resamples=50)
+    with pytest.raises(ValueError, match="at least one baseline"):
+        passes_against_strongest(_backtest({"only": rows(0.0)}, seasons=seasons), "only")
+    with pytest.raises(ValueError, match="at least one baseline"):
+        passes_against_strongest(bt, "missing")

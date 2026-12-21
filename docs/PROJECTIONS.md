@@ -150,8 +150,10 @@ collects that: its veteran bias is within +/-5 points. It beats `last_year` by -
 
 **The bar for a real model is the strongest baseline**: the baseline with the lowest pooled
 MSE on the first half of the test seasons (printed by the run, `strongest_baseline` in the
-JSON; `shrunk` today), chosen before the rest are looked at. A model passes against it on
-the pooled row by the pass rule above. A season's error is about 80 points, mostly games
+JSON; `shrunk` today), chosen before the rest are looked at. The pick is made on test seasons (the first half), which can only favour the baseline.
+A model's verdict is `passes_against_strongest`: the pass rule above on the pooled row
+against the strongest of the other models, so nobody picks the baseline after seeing the
+result. A season's error is about 80 points, mostly games
 missed. `three_year` is worse than `last_year` (+277 [+42, +520], 4 of 11): more years of
 rate do not help while games missed dominate.
 
