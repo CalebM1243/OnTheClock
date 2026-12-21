@@ -88,6 +88,14 @@ COLUMN_ALIASES: Mapping[str, str] = {
 """Older nflverse player-stat layouts used other names for some columns."""
 
 
+TEAM_ALIASES: Mapping[str, str] = {"OAK": "LV", "SD": "LAC", "STL": "LA"}
+"""Franchises that moved are kept under one code (their current one) in every table."""
+
+
+def norm_team(code: str) -> str:
+    return TEAM_ALIASES.get(code, code)
+
+
 class TeamMode(StrEnum):
     PRIOR_TEAM = "prior_team"
     """The team a player last played for, plus the draft team of this year's rookies.
@@ -292,8 +300,8 @@ def _parse_season(cache: Cache, past: int) -> Iterator[PlayerWeek]:
             position=row.get("position", ""),
             season=past,
             week=week,
-            team=row.get("team", ""),
-            opponent=row.get("opponent_team", ""),
+            team=norm_team(row.get("team", "")),
+            opponent=norm_team(row.get("opponent_team", "")),
             stats={c: _number(row.get(c, "")) for c in STAT_COLUMNS},
         )
 
@@ -317,8 +325,8 @@ def _schedule(cache: _Reads, season: int, first: int) -> tuple[list[Game], list[
                     row_season,
                     week,
                     row.get("gameday", ""),
-                    row["away_team"],
-                    row["home_team"],
+                    norm_team(row["away_team"]),
+                    norm_team(row["home_team"]),
                     away,
                     home,
                 )
@@ -331,8 +339,8 @@ def _schedule(cache: _Reads, season: int, first: int) -> tuple[list[Game], list[
                     row_season,
                     week,
                     row.get("gameday", ""),
-                    row["away_team"],
-                    row["home_team"],
+                    norm_team(row["away_team"]),
+                    norm_team(row["home_team"]),
                 )
             )
     return played, upcoming
@@ -349,7 +357,7 @@ def _draft(cache: _Reads, season: int) -> list[DraftPick]:
                 row_season,
                 rnd,
                 pick,
-                row.get("team", ""),
+                norm_team(row.get("team", "")),
                 row.get("gsis_id", ""),
                 row.get("position", ""),
                 row.get("pfr_player_name", ""),
@@ -401,7 +409,7 @@ def _week1_teams(cache: _Reads, season: int) -> dict[str, TeamAssignment]:
         if _int(row.get("week", "")) != 1 or row.get("status") == "CUT":
             continue
         if row.get("gsis_id") and row.get("team"):
-            out[row["gsis_id"]] = TeamAssignment(row["team"], "week1_roster")
+            out[row["gsis_id"]] = TeamAssignment(norm_team(row["team"]), "week1_roster")
     return out
 
 

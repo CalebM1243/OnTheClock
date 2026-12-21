@@ -187,3 +187,47 @@ Guards added after review (PR 439):
 Known limits: `cutoff_date` is documentation only (stats are cut at the season boundary,
 the draft is in April); `team_games` counts 16 vs 17 only and ignores the 2022 cancelled
 game and strike years.
+
+The baselines are weak by design (a season's error is about 95 points, mostly games
+missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
+seasons) and on RB and WR; `three_year` does not beat `last_year` (more years of rate do
+not help while games missed dominate). The placebo more than doubles the error and drops
+the rank correlation to about zero, so the harness is not leaking. The first real model
+(team layer, shares, games) has to beat `age_curve`, the strongest of the three.
+
+## The team layer (`ontheclock projection team-layer`)
+
+The first piece of the stat model predicts each team's pass attempts and carries per game
+from its own last two seasons (ridge regression, ridge 1.0, intercept unshrunk). Run it
+with `ontheclock projection team-layer --data data/nflverse --seasons 2015-2025`
+(`--placebo` shuffles which team owns which history).
+
+Two models, one decision made before looking at the test seasons: `ridge` (above) and
+`ridge_level`, which predicts the deviation from last season's league mean from the
+teams' deviations in the last two seasons, so a league-wide shift moves the forecast.
+Test seasons 2015-2025, history from 2012, paired and clustered by team (MSE differences,
+negative is better):
+
+| Target | ridge vs last year | ridge vs league mean | ridge_level vs league mean | ridge_level vs ridge |
+| --- | --- | --- | --- | --- |
+| pass attempts | -4.2 [-5.9, -2.7], 10/11 | -1.2 [-2.4, -0.1], 9/11 | -1.6 [-2.9, -0.6], 11/11 | -0.39 [-0.70, -0.10], 7/11 |
+| carries | -3.2 [-4.8, -1.8], 11/11 | -1.4 [-2.5, -0.5], 10/11 | -1.3 [-2.4, -0.5], 9/11 | +0.08 [-0.05, +0.22], 6/11 |
+
+**Bias.** The run prints mean predicted minus actual per game, pooled and by season.
+`ridge` runs high on pass attempts (+0.63 pooled; +1.4 to +1.7 in 2022 and 2024-2025,
++0.5 in 2023): league pass volume rose over those years while the fitted intercept is an
+average over earlier years. Last year's rate and the league mean sit at +0.26 pooled
+(+0.7 to +1.6 in 2017, 2021-2022, 2024-2025). `ridge_level` removes the extra drift
+(+0.26 pooled, the same level as last year's league mean, since the deviations sum to
+zero); what is left is the league-wide rise itself, which no history-only level model
+sees coming. Carries are flat (-0.08 and -0.01). `ridge_level` is the team layer used
+downstream: better than `ridge` on pass attempts (CI below 0, 7 of 11 seasons), level on
+carries.
+
+**Placebo** (team histories rotated between teams, no team keeps its own): `ridge` loses
+to the league mean on both targets (pass attempts +3.0 [+1.9, +3.9], 0 of 11 seasons;
+carries +1.7 [+1.1, +2.3], 1 of 11), as it must. Raw output is in the project files under
+`projection-research/stat-model/`.
+
+A head-coach-change term got a coefficient of -0.10 attempts per game and no MSE change,
+so it was dropped. Old team codes (OAK, SD, STL) are mapped to LV, LAC and LA.
