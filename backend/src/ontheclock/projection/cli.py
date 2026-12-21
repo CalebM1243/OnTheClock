@@ -96,23 +96,44 @@ def _add_team_layer(commands: argparse._SubParsersAction[argparse.ArgumentParser
     tl.add_argument("--seasons", type=parse_seasons, required=True, help="test seasons")
     tl.add_argument("--first-season", type=int, default=2012, help="oldest history season")
     tl.add_argument("--resamples", type=_resamples, default=2000)
+    tl.add_argument("--placebo", action="store_true", help="shuffle which team owns which history")
 
 
 def _team_layer(args: argparse.Namespace) -> int:
     try:
-        rows = team_backtest(
-            Cache(args.data), args.seasons, first_season=args.first_season, resamples=args.resamples
+        result = team_backtest(
+            Cache(args.data),
+            args.seasons,
+            first_season=args.first_season,
+            resamples=args.resamples,
+            placebo=args.placebo,
         )
     except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
+    if args.placebo:
+        print("PLACEBO: team histories shuffled between teams")
     print("target         model        vs           mse diff [interval]        seasons better  mae")
-    for c in rows:
+    for c in result.comparisons:
         print(
             f"{c.target:14} {c.model:12} {c.baseline:12} {c.diff.mean:8.2f} "
             f"[{c.diff.low:7.2f}, {c.diff.high:7.2f}]  {c.seasons_better:2}/{c.seasons:<2}  "
             f"{c.model_mae:.2f} vs {c.baseline_mae:.2f}"
         )
+    print("\nbias (mean predicted minus actual, per game)")
+    for b in result.pooled_bias:
+        print(
+            f"{b.position:28} n={b.n:4} mean actual {b.mean_actual:6.2f}  bias {b.mean_error:+6.2f}"
+        )
+    print("\nbias by season")
+    keys = sorted({(sb.model, sb.target) for sb in result.season_bias})
+    for model, target in keys:
+        cells = " ".join(
+            f"{sb.season}:{sb.mean_error:+.2f}"
+            for sb in result.season_bias
+            if (sb.model, sb.target) == (model, target)
+        )
+        print(f"{model}/{target}: {cells}")
     return 0
 
 
