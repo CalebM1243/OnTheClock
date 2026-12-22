@@ -480,12 +480,16 @@ competition for the same defense are only partly modelled.
 
 ## Who is never dropped
 
-Projections cover QB, RB, WR, TE, K and DEF. A player at any other position (a
-defensive player), or whose position isn't known, counts as 0 points only because we
-can't value him, so he is never offered as a drop, in waiver moves, trending players or
-a trade's forced drops. His roster spot counts as taken. A team with nobody else worth
-dropping gets no move. The Waivers tab says so in leagues that start defensive players.
-This applies to ESPN leagues too, even where ESPN itself projects them.
+Projections cover QB, RB, WR, TE, K and DEF. In a league that starts defensive players,
+a player at any other position, or whose position isn't known, counts as 0 points only
+because we can't value him, so he is never offered as a drop, in waiver moves, trending
+players or a trade's forced drops. His roster spot counts as taken. A team with nobody
+else worth dropping gets no move, and the Waivers tab says why. This applies to ESPN
+leagues too, even where ESPN itself projects them. In a league with no defensive slot
+nothing is protected: a defender can't start there, so he is a fair drop.
+
+A two-way player Sleeper lists as a defender (Travis Hunter: DB, also WR) is treated as
+his offensive position in every league, and valued on it.
 
 ## Position limits
 

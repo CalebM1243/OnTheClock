@@ -4,14 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import pytest
+
+from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, Trending, advise
+from ontheclock.waivers.live import LiveAdvice, LivePlayer, Trending, advise, live_players
 from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.rules import over_limit, position_limits
+from ontheclock.waivers.stats import SeasonStats
 
 POSITIONS = {
     "q": Position.QB,
@@ -35,8 +40,8 @@ def _advise(
     roster: list[str],
     points: Mapping[str, float],
     *,
-    slots: tuple[str, ...] = ("QB", "RB"),
-    bench: int = 1,
+    slots: tuple[str, ...] = ("QB", "RB", "IDP_FLEX"),
+    bench: int = 0,
     limits: Mapping[Position, int] | None = None,
     unknown: tuple[str, ...] = (),
     unlisted: Mapping[str, LivePlayer] | None = None,
@@ -70,12 +75,11 @@ def test_the_only_droppable_player_is_the_drop() -> None:
     points = {"q1": 20.0, "r1": 3.0, "d1": 0.0, "r9": 15.0}
     advice = _advise(["q1", "r1", "d1"], points, unknown=("d1",))
     assert _moves(advice) == [("r9", "r1", None)]
-    assert not advice.has_defenders  # no IDP slot, and his position isn't known
 
 
 def test_a_defensive_player_is_never_the_drop_even_when_he_counts_nothing() -> None:
     points = {"q1": 20.0, "r1": 10.0, "r2": 5.0, "d1": 0.0, "r9": 30.0}
-    advice = _advise(["q1", "r1", "r2", "d1"], points, bench=2)
+    advice = _advise(["q1", "r1", "r2", "d1"], points, bench=1)
     assert _moves(advice)[0] == ("r9", "r2", None)
     assert advice.has_defenders
 
@@ -91,8 +95,8 @@ def test_nothing_droppable_but_protected_players_and_starters_means_no_move() ->
 
 
 def test_a_roster_of_only_protected_players_gets_no_move_and_no_drop() -> None:
-    points = {"d1": 0.0, "l1": 0.0, "r9": 30.0}
-    advice = _advise(["d1", "l1"], points, bench=0, unknown=("d1",), trending=("r9",))
+    points = {"d1": 0.0, "d2": 0.0, "l1": 0.0, "r9": 30.0}
+    advice = _advise(["d1", "d2", "l1"], points, unknown=("d1",), trending=("r9",))
     assert advice.moves == ()
     (trend,) = advice.trending
     assert trend.drop is None
@@ -131,7 +135,7 @@ def test_with_no_same_position_drop_worth_it_the_move_is_noted() -> None:
 
 def test_a_limit_already_exceeded_is_noted_even_on_a_same_position_swap() -> None:
     points = {"q1": 5.0, "q2": 4.0, "q9": 25.0, "r1": 12.0}
-    advice = _advise(["q1", "q2", "r1"], points, bench=1, limits={Position.QB: 1})
+    advice = _advise(["q1", "q2", "r1"], points, limits={Position.QB: 1})
     (add, drop, limit), *_ = _moves(advice)
     assert (add, limit) == ("q9", 1)
     assert drop in ("q1", "q2")
@@ -162,13 +166,17 @@ def test_over_limit_counts_the_drop_and_the_bye() -> None:
 # -------------------------------------------------------------------------- trades
 
 
-def _league(players: Mapping[str, LivePlayer], unseated: Mapping[str, Position]) -> TradeLeague:
+def _league(
+    players: Mapping[str, LivePlayer],
+    unseated: Mapping[str, Position],
+    seats: tuple[RosterSlot, ...] = (RosterSlot.RB, RosterSlot.IDP_FLEX),
+) -> TradeLeague:
     return TradeLeague(
         week=2,
         regular_weeks=3,
         playoff_teams=2,
         playoff_weeks=1,
-        seats=(RosterSlot.RB,),
+        seats=seats,
         roster_cap=3,
         players=players,
         teams=(TradeTeam("1", "A", ()), TradeTeam("2", "B", ())),
@@ -198,3 +206,69 @@ def test_a_player_on_bye_can_be_a_forced_drop() -> None:
     kept, dropped = Lineups(PlayerPoints(league), draws=0).fit({"r1", "w1"}, 1)
     assert dropped == ["w1"]
     assert kept == {"r1"}
+
+
+# ------------------------------------------------------- no defensive slot, two-way
+
+OFFENCE = ("QB", "RB", "WR")
+BOTH_KINDS = [OFFENCE, (*OFFENCE, "IDP_FLEX")]
+
+
+def test_without_a_defensive_slot_a_defender_is_a_fair_drop() -> None:
+    points = {"q1": 20.0, "r1": 10.0, "d1": 0.0, "r9": 30.0}
+    advice = _advise(["q1", "r1", "d1"], points, slots=("QB", "RB"), bench=1, unknown=("d1",))
+    assert _moves(advice)[0] == ("r9", "d1", None)
+    assert not advice.has_defenders
+    lineups = Lineups(PlayerPoints(_league(_players({"r1": 8.0}), {}, (RosterSlot.RB,))), draws=0)
+    assert lineups.fit({"d1", "r1"}, 1)[1] == ["d1"]
+
+
+def _two_way_row(points: float) -> list[SleeperStatRow]:
+    player = {"first_name": "T", "last_name": "H", "position": "DB", "team": "JAX",
+              "fantasy_positions": ["DB", "WR"]}  # fmt: skip
+    return STAT_ROWS.validate_python(
+        [{"player_id": "two", "stats": {"pts_std": points}, "player": player}]
+    )
+
+
+@pytest.mark.parametrize("slots", BOTH_KINDS)
+@pytest.mark.parametrize(("points", "dropped"), [(40.0, False), (0.0, True)])
+def test_a_two_way_player_is_judged_on_his_offensive_value(
+    slots: tuple[str, ...], points: float, dropped: bool
+) -> None:
+    two = live_players(_two_way_row(points), None, _two_way_row(points * 17), league_scoring(0.0))
+    assert two["two"].position is Position.WR
+    players = {**_players({"q1": 20.0, "r1": 12.0, "w1": 15.0, "w9": 25.0}), **two}
+    advice = advise(
+        week=2,
+        roster_positions=[*slots, *["BN"] * (4 - len(slots))],
+        roster=["q1", "r1", "w1", "two"],
+        rostered=frozenset({"q1", "r1", "w1", "two"}),
+        players=players,
+        budget_left=None,
+        projections_at=None,
+    )
+    assert [p for p in advice.starters if p == "two"] == ([] if dropped else ["two"])
+    drops = [m.drop.player_id for m in advice.moves if m.drop is not None]
+    assert ("two" in drops) is dropped
+
+
+def test_the_backtest_reads_a_two_way_player_as_offence_too() -> None:
+    stats = SeasonStats.build([_two_way_row(9.0)], _two_way_row(90.0), league_scoring(0.0))
+    assert stats.positions["two"] is Position.WR
+
+
+@pytest.mark.parametrize(
+    ("limit", "held", "over"),
+    [(1, 0, False), (1, 1, True), (3, 2, False), (3, 3, True), (3, 4, True)],
+)
+def test_the_limit_counts_every_player_held_there(limit: int, held: int, over: bool) -> None:
+    roster = [f"q{i}" for i in range(held)]
+    positions = dict.fromkeys([*roster, "new"], Position.QB)
+    view = SeatView(2, (2,), frozenset(), frozenset(), None, 9, (RosterSlot.QB,), positions,
+                    knowledge=None, position_limits={Position.QB: limit})  # type: ignore[arg-type]  # fmt: skip
+    assert over_limit(view, roster, "new", None) == (limit if over else None)
+
+
+def test_a_limit_of_one_is_a_limit() -> None:
+    assert position_limits({"position_limit_qb": 1.0}) == {Position.QB: 1}

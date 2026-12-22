@@ -5,21 +5,28 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.replay import SeatView
 
 VALUED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF})
-"""The positions our projections cover. A player at any other (a defensive player), or
-whose position we don't know, counts as 0 points, which says nothing about him: he is
-never offered as a drop, and keeps his roster spot."""
+"""The positions our projections cover. In a league that starts defensive players, one
+at any other position, or whose position we don't know, counts as 0 points, which says
+nothing about him: he is never offered as a drop, and keeps his roster spot."""
+IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
 
 
 def position_of(view: SeatView, player: str) -> Position | None:
     return view.positions.get(player) or view.unseated.get(player)
 
 
+def may_drop(seats: Collection[RosterSlot], position: Position | None) -> bool:
+    """Where no slot starts a defensive player, one is worth nothing to the team, so
+    anyone may be dropped."""
+    return IDP_SLOTS.isdisjoint(seats) or position in VALUED
+
+
 def droppable(view: SeatView, player: str) -> bool:
-    return position_of(view, player) in VALUED
+    return may_drop(view.seats, position_of(view, player))
 
 
 def over_limit(view: SeatView, roster: Collection[str], add: str, drop: str | None) -> int | None:

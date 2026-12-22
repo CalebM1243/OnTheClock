@@ -13,8 +13,8 @@ out at random by that chance (the same draws for him on any roster), and the bes
 lineups are averaged: a bench player is worth the starts he really gets.
 
 **Roster limit.** A side that ends up with more players than the roster allows drops
-the players its lineup misses least until it fits (the drops are reported). A player
-we can't value (:data:`ontheclock.waivers.rules.VALUED`) is never one of them.
+the players its lineup misses least until it fits (the drops are reported). Where defensive
+players start, one we can't value is never one of them (:mod:`ontheclock.waivers.rules`).
 
 On its own this view picked real trade winners no better than adding up the players'
 points; blended with that sum it did better (docs/TRADES.md, :mod:`analysis`).
@@ -31,7 +31,7 @@ import numpy as np
 from ontheclock.domain.enums import Position
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.replay import best_lineup
-from ontheclock.waivers.rules import VALUED
+from ontheclock.waivers.rules import may_drop
 
 WIRE_DEPTH = 10
 """Free agents averaged into one position's replacement level. Chosen on the trade
@@ -162,7 +162,9 @@ class Lineups:
             candidates = [
                 p
                 for p in sorted(kept)
-                if (self._positions.get(p) or self.league.unseated.get(p)) in VALUED
+                if may_drop(
+                    self.league.seats, self._positions.get(p) or self.league.unseated.get(p)
+                )
             ]
             if not candidates:
                 break

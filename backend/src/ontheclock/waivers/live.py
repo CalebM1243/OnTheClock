@@ -17,14 +17,19 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
-from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
-from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.adapters.sleeper.projections import (
+    SleeperStatRow,
+    league_points,
+    league_table,
+)
+from ontheclock.adapters.sleeper.projections import position_of as row_position
+from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
-from ontheclock.domain.nfl import normalize_position, normalize_team
+from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
-from ontheclock.waivers.rules import over_limit, position_of
+from ontheclock.waivers.rules import IDP_SLOTS, over_limit
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
     DEFAULT_REGULAR_WEEKS,
@@ -70,8 +75,6 @@ DEFAULT_FINAL_WEEK = final_week(DEFAULT_REGULAR_WEEKS, playoff_weeks(DEFAULT_PLA
 MAX_SEATS = 40
 """Most starting seats a lineup may have: the lineup search grows with it, and real
 leagues have well under 20."""
-DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
-IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
 
 
 @dataclass(frozen=True)
@@ -172,7 +175,7 @@ def live_players(
         players[row.player_id] = LivePlayer(
             player_id=row.player_id,
             name=" ".join(x for x in (p.first_name, p.last_name) if x) or row.player_id,
-            position=normalize_position(p.position),
+            position=row_position(row),
             team=team,
             injury=p.injury_status,
             this_week=league_points(row, table) or 0.0,
@@ -272,8 +275,8 @@ class LiveAdvice:
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
     has_defenders: bool = False
-    """The league starts, or the team holds, individual defensive players: the page
-    says they are never suggested as drops."""
+    """The league starts individual defensive players: the page says they are never
+    suggested as drops."""
 
 
 def advise(
@@ -350,8 +353,7 @@ def advise(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
         stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
-        has_defenders=not IDP_SLOTS.isdisjoint(seats)
-        or any(position_of(view, p) in DEFENDERS for p in roster),
+        has_defenders=not IDP_SLOTS.isdisjoint(seats),
     )  # fmt: skip
 
 
