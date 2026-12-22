@@ -195,8 +195,9 @@ four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
-Claims the best pair worth at least 10 points, then the next on the new roster (two at
-most a week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
+Claims the best pair worth at least 10 points (less in the league's last three weeks,
+see "The floor near the season's end"), then the next on the new roster (two at most a
+week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
 move in a $100 league and $120 in a $1,000 league), at most half the budget left.
 
 Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
@@ -239,6 +240,59 @@ were tried.
   with `reports`, leagues only resampled, so not a proven gain either.
 
 The replay numbers elsewhere on this page were made with the old choice.
+
+**The floor near the season's end (22 December 2026, issue #506).** A move's gain sums
+only the weeks left, but the floor stayed at 10 points, so in a league's final week one
+week had to bring all 10 and the helper went quiet in the fantasy playoffs. The floor is
+now 10 points over the full four weeks and the same per week counted when fewer are left:
+8.1 with three weeks left, 5.8 with two, 3.1 with one (`Helper.floor`). A defense keeps the
+full 10 in every week: which one to play for a week is the betting-line pick's question (see
+"Streaming a defense"), and a move here that shares a player with that pick would hide it.
+
+Measured with injury reports and the second look on leagues carried through their last
+playoff week: 960 made-up 12-team leagues (160 on each of 2020-2024 and 2026, eleven rivals
+running the helper, one tested seat) and 240 real 2025 tune leagues (480 seats). The rule,
+written beforehand: up in at least 5 of the 6 made-up seasons, with a range above 0 when
+leagues and players are resampled. Points a week, shrinking floor less fixed floor of 10:
+
+| | Difference | Leagues and players | Seasons up |
+|---|---|---|---|
+| Made-up leagues, last three weeks | **+0.98** | [+0.31, +1.81] | 6 of 6 |
+| Made-up leagues, whole season | +0.19 | [+0.06, +0.34] | 6 of 6 |
+| Same without holding defenses to 10, last three weeks | +0.95 | [+0.18, +1.85] | 6 of 6 |
+| Real 2025 tune leagues without holding defenses to 10, whole season | +0.12 | [-0.38, +0.88] | |
+
+The made-up leagues pass. The real season agrees in direction but can't prove it alone; its
+last three weeks were +0.17, +1.73 and -0.17. Most of the made-up gain comes in the final
+week (+2.08). About 0.4 more moves a season.
+
+**The floor's level stays at 10 for now.** Eight levels were tried, each fixed and shrinking
+(16 variants). Shrinking floors less the fixed 10, points a week over the whole season:
+
+| Floor | Made-up, mean of 6 seasons | Leagues and players | Seasons up | Real 2025 tune | Moves a season (made-up) |
+|---|---|---|---|---|---|
+| 2 | +1.13 | [-1.13, +3.51] | 5 | +1.06 | 13.9 |
+| 4 | +1.25 | [-0.49, +3.22] | 6 | +1.07 | 9.7 |
+| 5 | +1.36 | [-0.27, +3.07] | 6 | +1.20 | 8.5 |
+| 6 | +1.34 | [-0.01, +2.70] | 6 | +0.93 | 7.4 |
+| 7 | +1.17 | [-0.05, +2.39] | 6 | +0.82 | 6.1 |
+| 8 | +0.80 | [-0.11, +1.78] | 6 | +0.71 | 4.6 |
+| 10 | +0.18 | [+0.03, +0.35] | 6 | +0.12 | 3.1 |
+| 12 | -0.18 | [-0.90, +0.58] | 2 | -0.56 | 2.3 |
+
+The rule picks 6 (the level nearest 10 within 0.05 of the best), and it misses the range test
+by 0.01, so it is not proven. A lower floor doesn't help in weeks 1 to 4 (-0.30 at 6) and
+gains about 2 points a week from week 5 to 14. The 2025 held-out part was not opened.
+
+Kickers and defenses blur this. With their moves left out, floors of 5, 6 and 7 beat 10 by
++0.92 [+0.11, +1.81], +0.83 [+0.18, +1.57] and +0.74 [+0.17, +1.38] on the made-up leagues,
+up in 6 of 6 seasons, and by +0.99, +0.70 and +0.55 on 2025 tune (ranges include 0). That
+was a planned split, not the test, so it is a lead: ask again once their estimate is
+corrected (issue #605).
+
+Limits: the made-up leagues' rivals follow one rule, 2026 has only 13 weeks of stats (its
+"last weeks" are not real playoff weeks), and Sleeper may have revised its old preseason
+projections. Scripts, the plan and outputs: `/mnt/project-files/swarm-1222/waiver-floor/`.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
@@ -331,6 +385,7 @@ ready to advise**, and the League page keeps its "not proven" label. Files and s
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
+The 2026 leagues are sealed and read once: [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md).
 
 ## In-season projections
 
@@ -528,8 +583,8 @@ opened.
 
 ## Streaming a defense
 
-A move has to add 10 points over four weeks, so the helper never suggests a one-week
-defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
+A defense move has to add 10 points in every week, so the helper never suggests a
+one-week defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
 the answer's `streams`, and its own block on the Waivers tab. It does not count against
 the helper's moves, and it changes none of them.
 
@@ -648,6 +703,17 @@ on Sleeper IR and PUP, plus Out, Doubtful, Suspended, NA, COV and DNR where the 
 `reserve_allow_*` setting is on, in `reserve_slots` slots. A player whose status we don't
 know (or whose setting the league doesn't send) is left where he is. Taxi slots are not
 touched.
+
+**Games already started.** From a player's kickoff (nflverse's schedule file, US Eastern
+times, `waivers/matchup.py`) he can score nothing more this week. A free agent who has
+played counts 0 this week and his later weeks as before; a move that still clears the
+floor says "from next week". Your own starters who have played keep their slot and are
+never offered as a drop, and only the open slots are filled, from players who haven't
+played. The lineup comes from Sleeper's `starters`, or from the extension's `lineup`
+(ESPN's `lineupSlotId` and `lineupLocked`); without it (an older extension) your own
+roster is valued as before. ESPN's kept answer is worked out again when more games have
+started since. When the schedule can't be read, answers are as before. The news alerts
+use the same numbers.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
@@ -804,15 +870,52 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
+## Guillotine leagues: late-season bids
+
+In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
+lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
+or more points a week (else $1), and repeat up to three times. Earlier in the season, and on
+Sleeper, the moves are the usual ones: nothing else is tested.
+
+### The test
+
+`python -m ontheclock.waivers.guillotine_backtest` (design and pass rule in issue #554,
+written before the code): twelve made-up teams draft on preseason projections; from week 5 the
+lowest score is out each week and its players go to a blind-bid run. Rivals follow made-up
+habits ($1 bids, today's helper, big bids on the best released player, steady spending).
+Weeks are scored with real results, dealt among similar players in each world so ranges see
+that leagues share a season.
+
+Seasons 2023-2026, late phase, 2,400 leagues, read once on 22 December 2026 (code at `c483ab23`):
+
+| Claims by | Titles per 100 |
+|---|---|
+| the simple rule | 29.0 |
+| a season-simulating engine | 25.2 |
+| today's helper | 17.5 |
+| nobody | 13.9 |
+
+The simple rule beat today's helper by 11.5 [8.0, 15.0] and no claims by 15.1 [11.7, 18.5]
+(97.5% ranges), in all four seasons. It beat the engine by 3.7 [0.6, 6.8], so the engine was
+not shipped. The engine's chances of being knocked out missed by 11 points in the highest
+group (said 49%, happened 38%) in the first scoring, which left the last week's forecasts
+out, so none are shown from it.
+
+**Limits**: rivals are made up and mostly bid little, and no real guillotine leagues were
+found to measure how people bid, so a quarter of your money may win by more than needed or
+too little. The test had no kickers or defenses and used the backtest's projections, not
+ESPN's.
+
 ## Sleeper guillotine ("Chopped") leagues
 
 Sleeper's own format: every team plays the whole league each week, the lowest score is
 out and that roster goes to waivers
 ([Sleeper's page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)).
 
-**Unverified.** These come from other public projects, not from a raw answer we have looked
-at: `league.settings.type == 3` means Chopped, `roster.settings.eliminated` is the week a
-team was chopped, and `league.settings.last_chopped_leg` is the last chop. The first type 3
+Checked on 2026-12-22 against one real 18-team 2026 league: `league.settings.type == 3`
+means Chopped, `roster.settings.eliminated` is the week a team was chopped (its roster is
+then empty), and `league.settings.last_chopped_leg` is the last chop. The first type 3
 league the server or a crawl reads is logged once: the names and types of its settings and
 roster settings, no values and no ids.
 
@@ -828,3 +931,37 @@ roster settings, no values and no ids.
 * **League page**: the Waivers tab shows the guillotine card; tabs that assume head-to-head
   games show a note (`GET /api/v1/sleeper/leagues/{id}/format`). A commissioner-run
   guillotine league set up as redraft is not detected.
+
+## This week's numbers without Sleeper (built, not yet on the pages)
+
+`waivers/own_week/` is our own forecast of this week's PPR points for QB, RB, WR and TE, a
+fixed linear formula per position over free data. It is meant to stand in only when
+Sleeper's weekly numbers can't be read (issue #619). The League pages do not use it yet.
+
+Squared error of this week's points, for players who played (lower is better). The
+constants were fitted on seasons through 2024 and the test was run once.
+
+| | 2025 | 2026, weeks 2-13 |
+|---|---|---|
+| `FORM`, as the site runs it | 43.47 | 44.99 |
+| Weekly expert ranks (Friday) | 41.63 | 43.27 |
+| This forecast | 41.12 | 42.53 |
+
+**It has not been compared with Sleeper's own weekly number**: no dated copy of that
+exists before week 15 of 2026.
+
+**The port.** Run from the downloaded files over 2025 weeks 2-17 (3,597 player-weeks, with
+the game weather the research saw), 98.8% of players come within 0.05 points of the
+research's numbers. 99.5% do when the week's players and positions are also taken from who
+played, which the research knew and a live forecast can't.
+
+**Inputs.** nflverse weekly stats, snap counts, weekly rosters, injury reports and
+schedule; ffopportunity expected points; DynastyProcess player ids and FantasyPros ranks.
+If stats or expected points are behind the last finished week, or there are no preseason
+ranks, there is no forecast. A missing injury report, roster or line has a stand-in
+(Sleeper's tags and teams, the team's own average). Weather is unknown before a game and
+counts as calm.
+
+**The preseason ranks** are only online until week 1, so `OwnWeekStore.refresh` has to run
+from mid-August to keep a copy. They are for personal use only: never committed, never
+sent in a response.

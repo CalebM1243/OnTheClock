@@ -226,13 +226,16 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     assert shown["rosPoints"] > 0
 
 
-@pytest.mark.parametrize(("status", "noted"), [("Questionable", True), ("Out", False)])
+@pytest.mark.parametrize(
+    ("status", "points", "noted"),
+    [("Questionable", 9.0, True), ("Out", 9.0, False), (None, 0.0, False)],
+)
 def test_a_player_in_ir_who_is_projected_to_play_is_named(
-    league: FakeSleeperAPI, status: str, noted: bool
+    league: FakeSleeperAPI, status: str | None, points: float, noted: bool
 ) -> None:
     """Waivers counts him as coming back; Lineup left him out without a word."""
     rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
-    row = {"player_id": "back", "stats": {"pts_std": 9.0},
+    row = {"player_id": "back", "stats": {"pts_std": points},
            "player": {"first_name": "Coming", "last_name": "Back", "position": "WR",
                       "team": "KC", "injury_status": status}}  # fmt: skip
     for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):

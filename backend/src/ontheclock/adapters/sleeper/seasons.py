@@ -54,7 +54,7 @@ Hasher = Callable[[str | None], str | None]
 Json = Any
 
 GUILLOTINE_TYPE = 3
-"""Sleeper's "Chopped" league type (from other public projects; unverified)."""
+"""Sleeper's "Chopped" league type (checked on one real 2026 league)."""
 KIND_CODES = {
     0: LeagueKindCode.REDRAFT,
     1: LeagueKindCode.KEEPER,

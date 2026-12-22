@@ -25,12 +25,13 @@ Games already started are not counted yet.
 
 ## Guillotine leagues
 
-A guillotine (ESPN Knockout) league has no opponent: the week's lowest score is out. There
+A guillotine (ESPN Knockout, Sleeper Chopped) league has no opponent: the week's lowest score is out. There
 the tab shows the chance to **survive the week** where the win chance goes, empty or injured
 starters first, the changes (each with its change in survival chance), a riskier or safer
 player by the same 0.5-point floor, and every living team's chance of going out. A team
 that is already out is told so and gets no advice. Which league is a guillotine league, and
-who is still in, comes from `waivers/elimination.py`.
+who is still in, comes from `waivers/elimination.py` (ESPN) and
+`waivers/elimination_sleeper.py` (Sleeper).
 
 * Each rival plays its set starters (its best lineup when they weren't sent). If one has a
   hole, a second number says what my chance is once they fill it.
@@ -41,8 +42,6 @@ who is still in, comes from `waivers/elimination.py`.
   projected under a point could read as worse than an empty seat.
 * The scores are the same model as the win odds below. The survival odds themselves have
   **not** been checked against real guillotine seasons.
-
-Sleeper's guillotine leagues are not read yet.
 
 ## Method
 
@@ -70,7 +69,7 @@ The search is bounded: at most starters times bench single swaps.
 
 * Sleeper: the league, its rosters, users and this week's matchups, with the projections
   the waiver helper keeps.
-* Guillotine leagues (ESPN) have no opponent, so there are no win odds (see above); a team
+* Guillotine leagues have no opponent, so there are no win odds (see above); a team
   that is out is told so.
 * ESPN: the extension's league snapshot, which now carries each team's starters and the
   opponent from the league's schedule. An older extension sends neither: the tab then

@@ -124,7 +124,8 @@ export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => strin
             ? `, moving ${label(move.toIr)} to IR`
             : "";
       const limit = limitText(move.overLimit, move.add);
-      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks).${limit && ` ${limit}`}`;
+      const when = move.fromNextWeek ? ", from next week (his game has started)" : "";
+      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${when}).${limit && ` ${limit}`}`;
     }
     case "sit":
       return alert.inLineup

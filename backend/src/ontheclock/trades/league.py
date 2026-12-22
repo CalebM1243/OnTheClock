@@ -79,6 +79,11 @@ class TradeLeague:
     outlook: Outlook | None = None
     """What each player is expected to score (``None``: ``LiveKnowledge`` of
     ``players``)."""
+    redraft: bool = True
+    """``False`` for keeper, dynasty and best-ball leagues (Sleeper says which)."""
+    adp: Mapping[str, float] = field(default_factory=dict)
+    """Where each player went in drafts of this kind of league before the season
+    (used by trade ideas)."""
     unseated: Mapping[str, Position] = field(default_factory=dict)
     """Positions of players ``players`` leaves out (live Sleeper: a bye)."""
 
