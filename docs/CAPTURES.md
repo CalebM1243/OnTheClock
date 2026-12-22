@@ -45,6 +45,33 @@ slow a draft down.
 A product that shows trending data must credit Sleeper (its API terms). These
 captures are for backtests, not shown to anyone.
 
+## ESPN's weekly numbers
+
+In an ESPN league the waiver and trade pages value later weeks from ESPN's own average
+per game, which ESPN rewrites every week and keeps no old copy of. So that a season can
+be measured (ESPN's number, this season's games, or a mix?), the server keeps one copy
+per account and NFL week of what the extension already sends with a League page read
+(issue #602). Nothing extra is asked of ESPN, nothing is shown to anyone and no advice
+changes.
+
+* `/data/espn-numbers/<account number>/<season>/w05.json.gz`, beside the captures; kept
+  when captures are, and only for a signed-in account.
+* Per player: ESPN id, position, injury status, this week's projection, season total
+  left, average per game. With them the season, week, time read, the week's first
+  kickoff and the league's `scoringType` (the snapshot carries no scoring rules; the
+  numbers are already in the league's scoring). No team, roster, owner, league name or
+  league id, and no player names.
+* The last read before the week's first kickoff wins (nflverse's schedule). If the
+  schedule can't be read, the first copy is kept, with `firstKickoff` null: check
+  `takenAt` against the schedule before using it.
+* One copy per account and week: with two ESPN leagues, the one read last wins, and the
+  file doesn't say which league it was.
+* At most 20 MB in all, and nothing is written below the captures' free-disk floor. A
+  failed write never fails the League page. Deleted with the account.
+* `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
+  `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
+  files are replaced within a week and deleted with accounts.
+
 ## Proof of when
 
 `manifest.jsonl` has one line per capture that reached Sleeper:
