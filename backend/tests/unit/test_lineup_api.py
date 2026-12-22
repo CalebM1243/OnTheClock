@@ -10,7 +10,10 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -221,3 +224,30 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
     assert (shown["name"], shown["position"]) == ("Off Week", "WR")
     assert shown["rosPoints"] > 0
+
+
+@pytest.mark.parametrize(("status", "noted"), [("Questionable", True), ("Out", False)])
+def test_a_player_in_ir_who_is_projected_to_play_is_named(
+    league: FakeSleeperAPI, status: str, noted: bool
+) -> None:
+    """Waivers counts him as coming back; Lineup left him out without a word."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    row = {"player_id": "back", "stats": {"pts_std": 9.0},
+           "player": {"first_name": "Coming", "last_name": "Back", "position": "WR",
+                      "team": "KC", "injury_status": status}}  # fmt: skip
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(
+            side_effect=lambda request: httpx.Response(200, json=[*PROJECTED, row])
+        )
+    rosters[0].update(players=[*rosters[0]["players"], "back"], reserve=["back"])
+    body = _read(league, _matchups(["q1", "r1", "w1"], ["q2"])).json()
+    assert any("Coming Back is in an IR slot" in n for n in body["notes"]) is noted
+
+
+def test_an_espn_ir_player_who_is_projected_to_play_is_named() -> None:
+    raw = _espn()
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    healthy = mine["starters"][0]
+    mine["reserve"] = [healthy]
+    name = next(p["fullName"] for p in raw["players"] if p["id"] == healthy)
+    assert any(f"{name} is in an IR slot" in n for n in advise(_week(raw)).notes)

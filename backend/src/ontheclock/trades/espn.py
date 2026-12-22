@@ -32,6 +32,7 @@ def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeL
             reserve=tuple(str(p) for p in t.reserve),
             wins=(t.wins or 0) + 0.5 * t.ties,
             losses=(t.losses or 0) + 0.5 * t.ties,
+            ties=t.ties,
             points_for=t.points_for or 0.0,
             mine=t.id == snapshot.team_id,
         )

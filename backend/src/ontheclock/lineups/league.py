@@ -25,6 +25,8 @@ class LineupTeam:
     """Whom the team has set to start, ``0`` for an empty slot; ``None`` when not known."""
     in_slot_order: bool = False
     """Whether ``starters`` lists one entry per seat, in the seats' order (Sleeper)."""
+    ir: tuple[str, ...] = ()
+    """Players in an injured-reserve slot (no taxi squad)."""
 
 
 @dataclass(frozen=True)

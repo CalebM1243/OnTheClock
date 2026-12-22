@@ -135,6 +135,7 @@ def _team(roster: Mapping[str, Any], names: Mapping[str, str], user_id: str | No
         wins=stats.get("wins", 0.0) + 0.5 * stats.get("ties", 0.0),
         losses=stats.get("losses", 0.0) + 0.5 * stats.get("ties", 0.0),
         points_for=points,
+        ties=stats.get("ties", 0.0),
         mine=user_id is not None and user_id in owners,
     )
 

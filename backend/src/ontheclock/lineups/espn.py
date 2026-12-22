@@ -84,6 +84,7 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
             (t.name or "").strip() or f"Team {t.id}",
             tuple(str(p) for p in t.players if p not in away),
             starters,
+            ir=tuple(str(p) for p in t.reserve),
         )
 
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)

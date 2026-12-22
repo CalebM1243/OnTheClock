@@ -186,7 +186,7 @@ def test_an_espn_league_is_kept_for_the_analyzer() -> None:
         body = api.get(f"{route}/trade-league").json()
         assert [t["label"] for t in body["teams"]] == ["Team 3", "Team 5"]
         assert body["teams"][0]["mine"] is True
-        assert body["teams"][0]["record"] == "6.5-2.5"
+        assert body["teams"][0]["record"] == "6-2-1"
         names = {p["name"] for p in body["teams"][0]["players"]}
         assert "Player 2" in names
         trade = {"teamA": "3", "teamB": "5", "aGives": ["2"], "bGives": ["11"]}
@@ -341,3 +341,20 @@ def test_an_espn_trade_deadline_reaches_the_page() -> None:
             out = api.get(f"{path}/trade-league").json()
             assert out["deadlineAt"] == expected
             assert out["deadlineWeek"] is None
+
+
+def test_a_record_with_ties_reads_as_the_platforms_write_it(league: FakeSleeperAPI) -> None:
+    """A 4-9-1 team read "4.5-9.5" here and "4-9-1" on every other page."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["settings"].update(wins=4, losses=9, ties=1)
+    with _api() as api:
+        body = api.get(f"{ROUTE}/trade-league").json()
+    assert [t["record"] for t in body["teams"]] == ["4-9-1", "5-3"]
+
+
+def test_an_espn_record_with_ties_reads_the_same_way() -> None:
+    raw = _snapshot()
+    raw["teams"][0].update(wins=4, losses=9, ties=1)
+    read = espn_trade_league(EspnWaiverSnapshot.model_validate(raw), AT)
+    assert read.teams[0].record == "4-9-1"
+    assert (read.teams[0].wins, read.teams[0].losses) == (4.5, 9.5)

@@ -432,6 +432,13 @@ def advise(week: LineupWeek) -> Advice:
             "Your set lineup wasn't sent, so only the best lineup is shown. "
             "Update the extension to compare them."
         )
+    # The Waivers tab counts him as coming back; here he can't start until he has.
+    notes.extend(
+        f"{week.players[p].name} is in an IR slot but is projected to play. He is left out "
+        "of these lineups until you move him off IR."
+        for p in mine.ir[:MAX_PLAYERS_SHOWN]
+        if roster.points(p) > 0
+    )
     theirs, theirs_best = _opponent(week, roster, notes)
     survival: Survival | None = None
     rivals: list[tuple[str, Spread, Spread]] = []

@@ -18,6 +18,9 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
 6. The best lineup.
 
+A player in an IR slot who is projected to play is named in a note: he is left out of
+these lineups until he is moved off IR (the Waivers tab counts him as coming back).
+
 Games already started are not counted yet.
 
 ## Guillotine leagues
