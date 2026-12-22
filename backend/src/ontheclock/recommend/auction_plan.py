@@ -158,7 +158,7 @@ class _Position:
     """The most of the position that can start."""
     bench: int
     """The most of it on the bench: the plan's room, or more where it takes that to keep
-    all those held."""
+    all those held and one more."""
     ids: list[str]
     held: list[bool]
     value: Table
@@ -207,7 +207,9 @@ class _Plan:
             takes_extra = self.extra if index < 3 else (shape.superflex if index == _QB else 0)
             starters = min(_MOST_STARTERS, shape.base[index] + takes_extra)
             room = _BENCH_ROOM[index] + (1 if index == _QB and shape.superflex else 0)
-            bench = max(room, len(held) - starters)
+            # One place past what it takes to keep those held, so that a player who starts
+            # ahead of one of them can still be bought. Past the room a backup is worth 0.
+            bench = max(room, len(held) - starters + 1)
             over = super_waiver if index == _QB else flex_waiver
             floor = np.array(
                 [waiver[index] if s <= shape.base[index] else over for s in range(1, starters + 1)],
@@ -223,7 +225,9 @@ class _Plan:
                     ids=[a.player_id for a, _ in players],
                     held=[own for _, own in players],
                     value=points[:, None] - floor[None, :],
-                    backup=_backups(model, levels, position, [a.points for a, _ in players], bench),
+                    backup=_backups(
+                        model, levels, position, [a.points for a, _ in players], bench, room
+                    ),
                     price=np.array(
                         [1.0 if own else prices.get(a.player_id, 1.0) for a, own in players]
                     ),
@@ -237,8 +241,10 @@ def _backups(
     position: Position,
     points: Sequence[float],
     bench: int,
+    room: int,
 ) -> Table:
-    """``[player, depth]``: each player's worth as the first, second, ... backup."""
+    """``[player, depth]``: each player's worth as the first, second, ... backup of
+    ``bench``, 0 from the plan's ``room`` on."""
     worth = np.zeros((len(points), bench), np.float32)
     if position in (Position.K, Position.DEF) or not bench:
         return worth
@@ -253,7 +259,7 @@ def _backups(
             * scarce
             * expected_over(mean, spread, levels.of(position) * BAR)
         )
-        for depth in range(bench):
+        for depth in range(min(bench, room)):
             share = 1.0 if depth < 2 else 0.5 if depth < 3 else 0.25
             worth[n, depth] = needed[depth] * over * scarce + breakout * share
     return worth

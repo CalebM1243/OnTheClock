@@ -324,7 +324,7 @@ def test_a_backup_counts_by_depth_and_by_his_chance_to_break_out() -> None:
         wire_access={RB: 0.25},
     )
     model = TeamModel(roster(RB=2, BENCH=4), levels)
-    worth = auction_plan._backups(model, levels, RB, [200.0], 4)[0]
+    worth = auction_plan._backups(model, levels, RB, [200.0], 4, 4)[0]
     scarce = 0.75
     over = 200.0 - 110.0
     breakout = model.settings.breakout_capture * scarce * expected_over(200.0, 80.0, 1.1 * 150.0)
@@ -332,7 +332,9 @@ def test_a_backup_counts_by_depth_and_by_his_chance_to_break_out() -> None:
         needed = chance_needed(model.expected_out(RB), depth)
         assert worth[depth] == pytest.approx(needed * over * scarce + share * breakout, rel=1e-5)
     # Kickers and defenses are never worth a bench place.
-    assert not auction_plan._backups(model, levels, K, [200.0], 4).any()
+    assert not auction_plan._backups(model, levels, K, [200.0], 4, 4).any()
+    # Past the room a backup counts for nothing.
+    assert not auction_plan._backups(model, levels, RB, [200.0], 4, 2)[0, 2:].any()
 
 
 def test_the_advice_hands_the_plan_the_room_and_the_teams_money(
@@ -541,12 +543,18 @@ def test_what_a_starter_counts_for_in_a_superflex() -> None:
     assert backs.value[0, 1] - plan.superflex_cost == 260.0 - 220.0
 
 
-def test_a_position_that_is_full_is_not_bought_again() -> None:
-    """Room for two backup quarterbacks in a superflex, however many are held: letting the
-    room grow with those held, simulated 14-team rooms ended with six quarterbacks."""
+def test_a_full_position_bids_only_on_a_player_who_would_start() -> None:
+    """Room for two backup quarterbacks in a superflex. Letting it grow with those held,
+    simulated 14-team rooms ended with six quarterbacks; letting none past it would be a
+    cap on the position, and turn down a better passer than any held."""
     lineup = roster(QB=1, RB=1, SUPER_FLEX=1, BENCH=5)
-    available = [asset("new", 340.0, QB), asset("r", 200.0)]
-    prices = {"new": 2.0, "r": 2.0}
     held = [asset(f"q{n}", 300.0 - n, QB) for n in range(4)]
-    assert bids(available, prices, mine=held[:3], lineup=lineup, spots=3)["new"] > 0
-    assert bids(available, prices, mine=held, lineup=lineup, spots=3)["new"] == 0.0
+    prices = {"new": 2.0, "r": 2.0}
+
+    def bid(points: float, count: int) -> float:
+        available = [asset("new", points, QB), asset("r", 200.0)]
+        return bids(available, prices, mine=held[:count], lineup=lineup, spots=3)["new"]
+
+    assert bid(250.0, 3) > 0  # a third backup's place is there
+    assert bid(250.0, 4) == 0.0  # weaker than all four: nothing
+    assert bid(380.0, 4) > 0  # he would start

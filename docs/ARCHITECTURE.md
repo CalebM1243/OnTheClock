@@ -2090,6 +2090,10 @@ bid, and up to five players to nominate.
     tables are folded together over spots and flex places used, quarterbacks last
     because a superflex place is worth less to anyone else. A test checks the tables
     against trying every roster.
+  * The bench of a position holds a set number of backups (QB 1, or 2 in superflex; RB and
+    WR 4; TE 1; none for K and DEF). That is a limit of the plan, not a cap: a player who
+    would start ahead of one already held still gets a bid, and past that room a backup
+    is worth 0.
   * A bid is $1 plus the most `x` for which the plan with him, one spot and `x` less
     money, is at least as good as without him; $0 if owning him for $1 does not beat
     passing. Money the plan cannot use has no value, so it goes into the bids.
