@@ -8,8 +8,7 @@ Nothing is paid for and no account is needed: the authorities below answer anyon
 What is stamped is the ASCII text ``SEQ:HASH`` (the line :command:`news collect` prints).
 The signed answer (a ``.tsr`` file, with the authority's certificates inside) is kept
 under ``anchors/``. This module checks that an answer is for the digest it was asked about
-and reads its time. The authority's signature is checked with ``openssl ts -verify``
-(docs/PROJECTIONS.md); it is not re-implemented here.
+and reads its time; :mod:`ontheclock.news.trust` checks the authority's signature.
 """
 
 from __future__ import annotations
@@ -17,19 +16,59 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
+from ontheclock.news.roots import (
+    DIGICERT_ROOT_SHA256,
+    DIGICERT_TRUSTED_ROOT_G4,
+    FREETSA_ROOT_SHA256,
+)
+
 MAX_ANSWER_BYTES = 200_000
 TIMEOUT_SECONDS = 30.0
+DEADLINE_SECONDS = 60.0
+MAX_SKEW = timedelta(minutes=1)
 
-# Free, public, https. Each is asked; one answer is enough to count.
-AUTHORITIES: dict[str, str] = {
-    "digicert": "https://timestamp.digicert.com",
-    "freetsa": "https://freetsa.org/tsr",
-}
+
+@dataclass(frozen=True)
+class Authority:
+    """A free public timestamp authority and the terms it was used under."""
+
+    name: str
+    url: str
+    terms: str
+    terms_checked: date
+    root_sha256: str  # of the root's PEM file (see roots.py)
+    root_pem: str | None = None  # shipped here, or None: fetched from ``root_url``
+    root_url: str | None = None
+
+
+AUTHORITIES: tuple[Authority, ...] = (
+    Authority(
+        "digicert",
+        "https://timestamp.digicert.com",
+        "DigiCert's page (knowledge.digicert.com, RFC 3161 time-stamp authority server) says "
+        "only that it offers a timestamp server; it states nothing on who may use it or on "
+        "limits. One request a day is made, nothing is redistributed.",
+        date(2026, 12, 22),
+        DIGICERT_ROOT_SHA256,
+        root_pem=DIGICERT_TRUSTED_ROOT_G4,
+    ),
+    Authority(
+        "freetsa",
+        "https://freetsa.org/tsr",
+        "FreeTSA's policy page (freetsa.org/freetsa.html): commercial use allowed, at most "
+        "one request a second per IP, best effort with no uptime guarantee. One request a "
+        "day is made.",
+        date(2026, 12, 22),
+        FREETSA_ROOT_SHA256,
+        root_url="https://freetsa.org/files/cacert.pem",
+    ),
+)
 
 _SHA256_OID = bytes.fromhex("0609608648016503040201")
 _NULL = b"\x05\x00"
@@ -120,7 +159,15 @@ class Stamp:
 
 def parse_answer(answer: bytes) -> Stamp:
     """What a ``TimeStampResp`` says: the digest it covers, the time and the nonce.
-    Raises :class:`AnchorError` unless the authority granted the stamp."""
+    Raises :class:`AnchorError` (and nothing else, whatever the bytes) unless the authority
+    granted the stamp."""
+    try:
+        return _parse(answer)
+    except (ValueError, IndexError, UnicodeDecodeError, OverflowError):
+        raise AnchorError("the answer is not a readable timestamp") from None
+
+
+def _parse(answer: bytes) -> Stamp:
     top = _children(_expect(_children(answer), 0, 0x30))
     status = _children(_expect(top, 0, 0x30))
     code = int.from_bytes(_expect(status, 0, 0x02), "big", signed=True)
@@ -135,7 +182,7 @@ def parse_answer(answer: bytes) -> Stamp:
     digest = _expect(imprint, 1, 0x04)
     if _expect(_children(_expect(imprint, 0, 0x30)), 0, 0x06) != _SHA256_OID[2:]:
         raise AnchorError("the answer is not for a SHA-256 digest")
-    when = _expect(info, 4, 0x18).decode("ascii")
+    when = _expect(info, 4, 0x18).decode("ascii", errors="replace")
     nonce = next((int.from_bytes(b, "big") for t, b in info[5:] if t == 0x02), None)
     return Stamp(digest, _generalized(when), nonce)
 
@@ -167,22 +214,32 @@ def request_stamp(
     owned = client is None
     http = client or httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False)
     try:
-        response = http.post(
-            url,
-            content=build_request(imprint, nonce),
-            headers={"Content-Type": "application/timestamp-query"},
-        )
+        answer = _post(http, url, build_request(imprint, nonce))
     except httpx.HTTPError as exc:
         raise AnchorError(f"{type(exc).__name__}") from None
     finally:
         if owned:
             http.close()
-    if response.status_code != 200:
-        raise AnchorError(f"HTTP {response.status_code}")
-    answer = response.content
-    if not answer or len(answer) > MAX_ANSWER_BYTES:
-        raise AnchorError("the answer is empty or too large")
     return answer, check_answer(answer, imprint, nonce)
+
+
+def _post(http: httpx.Client, url: str, query: bytes) -> bytes:
+    """The answer's bytes: read in pieces, stopped at the size limit and the deadline."""
+    started = time.monotonic()
+    headers = {"Content-Type": "application/timestamp-query"}
+    with http.stream("POST", url, content=query, headers=headers) as response:
+        if response.status_code != 200:
+            raise AnchorError(f"HTTP {response.status_code}")
+        body = bytearray()
+        for piece in response.iter_bytes():
+            body += piece
+            if len(body) > MAX_ANSWER_BYTES:
+                raise AnchorError("the answer is empty or too large")
+            if time.monotonic() - started > DEADLINE_SECONDS:
+                raise AnchorError("the answer took too long")
+    if not body:
+        raise AnchorError("the answer is empty or too large")
+    return bytes(body)
 
 
 ANCHORS = "anchors.jsonl"

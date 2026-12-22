@@ -11,7 +11,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -19,10 +19,18 @@ from typing import Literal
 import httpx
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
-from ontheclock.news.anchor import ANCHOR_DIR, Anchor, AnchorError, imprint_of, request_stamp
-from ontheclock.news.evidence import Digest, EvidenceError, EvidenceStore
+from ontheclock.news.anchor import (
+    ANCHOR_DIR,
+    Anchor,
+    AnchorError,
+    Authority,
+    imprint_of,
+    request_stamp,
+)
+from ontheclock.news.evidence import ROOTS, Digest, EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher, FetchError, NotPublishedError
 from ontheclock.news.sources import Source
+from ontheclock.news.trust import check_signature, fetch_root, pinned_roots
 
 Status = Literal["saved", "unchanged", "too soon", "not published", "failed"]
 
@@ -70,7 +78,7 @@ def collect(
     sources: Sequence[Source],
     seasons: Sequence[int],
     clock: Callable[[], datetime],
-    authorities: Mapping[str, str] | None = None,
+    authorities: Sequence[Authority] = (),
     http: httpx.Client | None = None,
 ) -> Run:
     """Read each source (``clock`` is read after each answer arrives, so a line is
@@ -90,32 +98,61 @@ def collect(
     with store.locked():
         results = [_one(store, fetcher, source, season, clock) for source, season in work]
         digest = store.checkpoint(_aware(clock()).date())
-        anchors = _stamp(store, digest, authorities or {}, http)
+        anchors = _stamp(store, fetcher, digest, authorities, http)
     return Run(results, digest, anchors)
 
 
 def _stamp(
-    store: EvidenceStore, digest: Digest, authorities: Mapping[str, str], http: httpx.Client | None
+    store: EvidenceStore,
+    fetcher: Fetcher,
+    digest: Digest,
+    authorities: Sequence[Authority],
+    http: httpx.Client | None,
 ) -> list[str]:
     seq, head = digest.through_seq, digest.head_hash
     if seq == 0:
         return []
     done = {a.authority for a in store.anchors()[0] if (a.seq, a.head) == (seq, head)}
     lines: list[str] = []
-    for name, url in authorities.items():
-        if name in done:
-            lines.append(f"anchor {name}: already stamped seq {seq}")
+    for authority in authorities:
+        if authority.name in done:
+            lines.append(f"anchor {authority.name}: already stamped seq {seq}")
             continue
         try:
-            answer, stamp = request_stamp(url, imprint_of(seq, head), http)
-            file = f"{ANCHOR_DIR}/{seq}-{name}.tsr"
-            sha = hashlib.sha256(answer).hexdigest()
-            store.add_anchor(Anchor(seq, head, name, stamp.gen_time, file, sha), answer)
+            lines.append(_stamp_with(store, fetcher, authority, digest, http))
         except (AnchorError, EvidenceError, OSError) as exc:
-            lines.append(f"anchor {name}: failed ({exc})")
-        else:
-            lines.append(f"anchor {name}: stamped seq {seq} at {stamp.gen_time:%Y-%m-%d %H:%M} UTC")
+            lines.append(f"anchor {authority.name}: failed ({exc})")
     return lines
+
+
+def _stamp_with(
+    store: EvidenceStore,
+    fetcher: Fetcher,
+    authority: Authority,
+    digest: Digest,
+    http: httpx.Client | None,
+) -> str:
+    """Stamp the head with one authority and keep the answer. The answer's signature is
+    checked first when the authority's root is at hand (it is fetched once if need be); a
+    bad one is never kept."""
+    seq, head = digest.through_seq, digest.head_hash
+    folder = store.root / ROOTS
+    roots = pinned_roots(authority, folder)
+    if roots is None:
+        try:
+            fetch_root(authority, fetcher, folder)
+            roots = pinned_roots(authority, folder)
+        except AnchorError:
+            roots = None  # the stamp is still kept; verify says it was not signature-checked
+    answer, stamp = request_stamp(authority.url, imprint_of(seq, head), http)
+    if roots is not None:
+        check_signature(answer, roots, stamp.gen_time)
+    file = f"{ANCHOR_DIR}/{seq}-{authority.name}.tsr"
+    sha = hashlib.sha256(answer).hexdigest()
+    store.add_anchor(Anchor(seq, head, authority.name, stamp.gen_time, file, sha), answer)
+    checked = "signature checked" if roots is not None else "signature NOT checked yet (no root)"
+    when = f"{stamp.gen_time:%Y-%m-%d %H:%M} UTC"
+    return f"anchor {authority.name}: stamped seq {seq} at {when}, {checked}"
 
 
 def _aware(when: datetime) -> datetime:

@@ -26,29 +26,36 @@ from __future__ import annotations
 import contextlib
 import gzip
 import hashlib
+import itertools
 import json
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+from cryptography import x509
+
 from ontheclock.adapters.sleeper.snapshots import SnapshotError, exclusive_lock
 from ontheclock.news.anchor import (
     ANCHOR_DIR,
     ANCHORS,
+    AUTHORITIES,
+    MAX_SKEW,
     Anchor,
     AnchorError,
     check_answer,
     imprint_of,
 )
+from ontheclock.news.trust import check_signature, pinned_roots
 
 GENESIS = "0" * 64
 LOG = "evidence.jsonl"
 DIGESTS = "digests.jsonl"
 LOCK = ".evidence.lock"
+ROOTS = "roots"
 MAX_LOG_BYTES = 200_000_000
 MAX_LINE_BYTES = 64_000
 MAX_BODY_BYTES = 600_000_000
@@ -58,6 +65,42 @@ _SOURCE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 
 class EvidenceError(Exception):
     """A log, file or fetch the store cannot use."""
+
+
+def _check_time(stamped: datetime, record: Record, now: datetime) -> None:
+    """A stamp cannot be older than the line it covers, nor from the future."""
+    if stamped < record.fetched_at - MAX_SKEW:
+        raise AnchorError("it is older than the line it stamps")
+    if stamped > now + MAX_SKEW:
+        raise AnchorError("it is dated in the future")
+
+
+def _anchor_order(anchors: list[Anchor]) -> list[str]:
+    """A later line cannot have been stamped before an earlier one."""
+    out: list[str] = []
+    ordered = sorted(anchors, key=lambda a: a.seq)
+    for before, after in itertools.pairwise(ordered):
+        if after.gen_time < before.gen_time - MAX_SKEW:
+            out.append(f"anchor for seq {after.seq} is dated before the one for seq {before.seq}")
+    return out
+
+
+def _anchor_notes(records: list[Record], anchors: list[Anchor], unchecked: int) -> list[str]:
+    if not anchors:
+        if records:
+            return ["no timestamp anchors: only a checkpoint copied out proves anything"]
+        return []
+    latest = max(anchors, key=lambda a: a.gen_time)
+    notes = [
+        f"{len(anchors)} timestamp anchor(s); latest covers seq {latest.seq}, "
+        f"stamped {latest.gen_time:%Y-%m-%d %H:%M} UTC by {latest.authority}"
+    ]
+    if unchecked:
+        notes.append(
+            f"{unchecked} anchor(s) NOT signature-checked: no pinned root for that authority "
+            "here (run `ontheclock news collect` once with network access to fetch it)"
+        )
+    return notes
 
 
 def _parse_anchor(line: str) -> Anchor:
@@ -357,44 +400,69 @@ class EvidenceStore:
             part.unlink(missing_ok=True)
         self._append_line(self.root / ANCHORS, anchor.to_json(), _parse_anchor)
 
-    def _check_anchors(self, records: list[Record]) -> tuple[list[str], list[str]]:
+    def _trusted_roots(self) -> tuple[dict[str, Sequence[x509.Certificate]], list[str]]:
+        """The pinned roots of each authority that has one here, and problems with roots."""
+        roots: dict[str, Sequence[x509.Certificate]] = {}
         problems: list[str] = []
+        for authority in AUTHORITIES:
+            try:
+                found = pinned_roots(authority, self.root / ROOTS)
+            except AnchorError as exc:
+                problems.append(str(exc))
+                continue
+            if found is not None:
+                roots[authority.name] = found
+        return roots, problems
+
+    def _check_anchors(
+        self,
+        records: list[Record],
+        trust: Mapping[str, Sequence[x509.Certificate]] | None,
+        now: datetime,
+    ) -> tuple[list[str], list[str]]:
+        roots, problems = (dict(trust), []) if trust is not None else self._trusted_roots()
         notes: list[str] = []
         try:
             anchors, cut_off = self.anchors()
         except EvidenceError as exc:
-            return [str(exc)], notes
+            return [*problems, str(exc)], notes
         if cut_off:
             notes.append(f"the last line of {ANCHORS} is cut off and was ignored")
+        unchecked = 0
         for anchor in anchors:
-            problems += self._check_anchor(anchor, records)
-        if records and not anchors:
-            notes.append("no timestamp anchors: only a checkpoint copied out proves anything")
-        elif anchors:
-            latest = max(anchors, key=lambda a: a.gen_time)
-            notes.append(
-                f"{len(anchors)} timestamp anchor(s); latest covers seq {latest.seq}, "
-                f"stamped {latest.gen_time:%Y-%m-%d %H:%M} UTC by {latest.authority}"
-            )
-        return problems, notes
+            found, checked = self._check_anchor(anchor, records, roots.get(anchor.authority), now)
+            problems += found
+            unchecked += not checked
+        problems += _anchor_order(anchors)
+        return problems, notes + _anchor_notes(records, anchors, unchecked)
 
-    def _check_anchor(self, anchor: Anchor, records: list[Record]) -> list[str]:
+    def _check_anchor(
+        self,
+        anchor: Anchor,
+        records: list[Record],
+        roots: Sequence[x509.Certificate] | None,
+        now: datetime,
+    ) -> tuple[list[str], bool]:
+        """(problems, whether the authority's signature was checked)."""
         name = f"anchor {anchor.authority} for seq {anchor.seq}"
         if not 1 <= anchor.seq <= len(records) or records[anchor.seq - 1].hash != anchor.head:
-            return [f"{name}: the log no longer holds that line"]
+            return [f"{name}: the log no longer holds that line"], False
         path = self.root / anchor.file
         if anchor.file != f"{ANCHOR_DIR}/{anchor.seq}-{anchor.authority}.tsr" or not path.is_file():
-            return [f"{name}: the signed answer is missing"]
+            return [f"{name}: the signed answer is missing"], False
         answer = path.read_bytes()
         if hashlib.sha256(answer).hexdigest() != anchor.sha256:
-            return [f"{name}: the signed answer was changed"]
+            return [f"{name}: the signed answer was changed"], False
         try:
             stamp = check_answer(answer, imprint_of(anchor.seq, anchor.head))
+            if stamp.gen_time != anchor.gen_time:
+                raise AnchorError("the time on the line is not the time in the answer")
+            _check_time(stamp.gen_time, records[anchor.seq - 1], now)
+            if roots is not None:
+                check_signature(answer, roots, stamp.gen_time)
         except AnchorError as exc:
-            return [f"{name}: {exc}"]
-        if stamp.gen_time != anchor.gen_time:
-            return [f"{name}: the time on the line is not the time in the answer"]
-        return []
+            return [f"{name}: {exc}"], roots is not None
+        return [], roots is not None
 
     def _write_body(self, target: Path, body: bytes) -> None:
         if target.exists():
@@ -434,7 +502,14 @@ class EvidenceStore:
 
     # ------------------------------------------------------------------ checking
 
-    def verify(self, *, expect: tuple[int, str] | None = None, recent: int | None = None) -> Report:
+    def verify(
+        self,
+        *,
+        expect: tuple[int, str] | None = None,
+        recent: int | None = None,
+        trust: Mapping[str, Sequence[x509.Certificate]] | None = None,
+        now: datetime | None = None,
+    ) -> Report:
         """Every problem found: a broken chain, a line that is not exactly what the store
         writes, a changed or missing body, a checkpoint that no longer matches the log.
         ``expect`` is a checkpoint copied out earlier, ``(seq, hash)``: the log must still
@@ -459,7 +534,9 @@ class EvidenceStore:
                 except EvidenceError as exc:
                     problems.append(f"seq {record.seq}: {exc}")
         problems += self._check_digests(records, digest_lines)
-        anchor_problems, anchor_notes = self._check_anchors(records)
+        anchor_problems, anchor_notes = self._check_anchors(
+            records, trust, now or datetime.now(UTC)
+        )
         problems += anchor_problems
         if expect is not None:
             seq, digest = expect

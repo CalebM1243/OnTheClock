@@ -131,7 +131,7 @@ def _collect(args: argparse.Namespace) -> int:
         sources = pick(args.sources)
         store = EvidenceStore(args.out)
         run = collect(
-            store, Fetcher(), sources, seasons, _now, None if args.no_anchor else AUTHORITIES
+            store, Fetcher(), sources, seasons, _now, () if args.no_anchor else AUTHORITIES
         )
         size = _size_of(args.out)
     except (ValueError, EvidenceError, SnapshotError, OSError) as error:

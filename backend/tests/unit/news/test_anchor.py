@@ -3,8 +3,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
+from datetime import UTC, date, datetime
 
 import httpx
 import pytest
@@ -22,9 +21,6 @@ from ontheclock.news.anchor import (
     parse_answer,
     request_stamp,
 )
-from ontheclock.news.collect import Run, collect
-from ontheclock.news.evidence import EvidenceStore
-from ontheclock.news.fetch import Fetcher
 from tests.unit.news.real_answer import REAL
 
 HEAD = "ab" * 32
@@ -48,7 +44,7 @@ def fake_answer(
         + _tlv(0x30, _tlv(0x06, b"\x2a\x03") + _tlv(0xA0, _tlv(0x04, _tlv(0x30, info))))
     )
     token = _tlv(0x30, _tlv(0x06, b"\x2a\x02") + _tlv(0xA0, _tlv(0x30, signed)))
-    return _tlv(0x30, _tlv(0x30, _tlv(0x02, bytes([status]))) + token)
+    return _tlv(0x30, _tlv(0x30, _tlv(0x02, status.to_bytes(1, "big", signed=True))) + token)
 
 
 def test_the_request_has_the_digest_and_a_minimal_nonce() -> None:
@@ -180,9 +176,35 @@ def test_request_stamp_refuses_bad_answers() -> None:
         request_stamp("http://tsa.example/tsr", imprint, client_for(boom))
 
 
-def test_the_default_authorities_are_free_and_https() -> None:
-    assert set(anchor.AUTHORITIES) == {"digicert", "freetsa"}
-    assert all(url.startswith("https://") for url in anchor.AUTHORITIES.values())
+def test_the_default_authorities_are_free_https_and_have_their_terms_on_record() -> None:
+    assert [a.name for a in anchor.AUTHORITIES] == ["digicert", "freetsa"]
+    for authority in anchor.AUTHORITIES:
+        assert authority.url.startswith("https://")
+        assert authority.terms
+        assert authority.terms_checked == date(2026, 12, 22)
+        assert len(authority.root_sha256) == 64
+        assert (authority.root_pem is None) != (authority.root_url is None)
+    digicert, freetsa = anchor.AUTHORITIES
+    assert digicert.root_pem is not None
+    assert hashlib.sha256(digicert.root_pem.encode()).hexdigest() == digicert.root_sha256
+    assert freetsa.root_url == "https://freetsa.org/files/cacert.pem"
+    assert freetsa.root_sha256 == "2151b61137ffa86bf664691ba67e7da0b19f98c758e3d228d5d8ebf27e044438"
+
+
+def test_digicerts_shipped_root_is_the_published_one() -> None:
+    from cryptography.hazmat.primitives import hashes
+
+    from ontheclock.news.trust import load_roots
+
+    (root,) = load_roots(anchor.AUTHORITIES[0].root_pem or "")
+    assert root.fingerprint(hashes.SHA256()).hex().upper() == (
+        "552F7BDCF1A7AF9E6CE672017F4F12ABF77240C78E761AC203D1D9D20AC89988"
+    )
+    assert (
+        root.subject.rfc4514_string()
+        == "CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US"
+    )
+    assert root.not_valid_after_utc.year == 2038
 
 
 def test_an_anchor_line_round_trips_and_rejects_anything_else() -> None:
@@ -205,173 +227,6 @@ def test_an_anchor_line_round_trips_and_rejects_anything_else() -> None:
     for text in ("", "nope", "[]", "5"):
         with pytest.raises(AnchorError):
             Anchor.from_json(text)
-
-
-# --------------------------------------------------------- the store and the run
-
-
-def authority_handler(requests: list[str], fail: frozenset[str] = frozenset()) -> Handler:
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request.url.host)
-        if request.url.host in fail:
-            return httpx.Response(503)
-        _, content, _ = anchor._read(request.content, 0)
-        items = anchor._children(content)
-        imprint = anchor._children(items[1][1])[1][1]
-        return httpx.Response(200, content=fake_answer(imprint, int.from_bytes(items[2][1], "big")))
-
-    return handler
-
-
-AUTH = {"a": "https://a.example/tsr", "b": "https://b.example/tsr"}
-T0 = datetime(2027, 3, 1, 9, 0, tzinfo=UTC)
-
-
-def filled(root: Path) -> EvidenceStore:
-    store = EvidenceStore(root)
-    for i in range(3):
-        store.append("s", f"https://x/{i}", f"body {i}".encode(), T0 + timedelta(days=i))
-    store.checkpoint(date(2027, 3, 3))
-    return store
-
-
-def run_collect(store: EvidenceStore, handler: Handler, authorities: dict[str, str] = AUTH) -> Run:
-    return collect(
-        store,
-        Fetcher(),
-        [],
-        [2027],
-        lambda: T0 + timedelta(days=3),
-        authorities,
-        client_for(handler),
-    )
-
-
-def test_a_run_stamps_the_head_with_every_authority_once(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    seen: list[str] = []
-    run = run_collect(store, authority_handler(seen))
-    assert seen == ["a.example", "b.example"]
-    assert run.anchors == [
-        "anchor a: stamped seq 3 at 2027-03-01 09:30 UTC",
-        "anchor b: stamped seq 3 at 2027-03-01 09:30 UTC",
-    ]
-    anchors, cut = store.anchors()
-    assert not cut
-    assert [(a.seq, a.authority, a.file) for a in anchors] == [
-        (3, "a", "anchors/3-a.tsr"),
-        (3, "b", "anchors/3-b.tsr"),
-    ]
-    assert (tmp_path / "anchors/3-a.tsr").read_bytes()
-    report = store.verify()
-    assert report.problems == []
-    assert any("2 timestamp anchor(s); latest covers seq 3" in n for n in report.notes)
-    # the same head is not stamped twice
-    again = run_collect(store, authority_handler(seen))
-    assert again.anchors == ["anchor a: already stamped seq 3", "anchor b: already stamped seq 3"]
-    assert seen == ["a.example", "b.example"]
-    assert len(store.anchors()[0]) == 2
-
-
-def test_one_authority_failing_does_not_stop_the_other_or_the_run(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    run = run_collect(store, authority_handler([], fail=frozenset({"a.example"})))
-    assert run.anchors[0] == "anchor a: failed (HTTP 503)"
-    assert run.anchors[1].startswith("anchor b: stamped")
-    assert [a.authority for a in store.anchors()[0]] == ["b"]
-    assert not (tmp_path / "anchors/3-a.tsr").exists()
-    # next run: the missing one is tried again, the stamped one is not
-    later = run_collect(store, authority_handler([]))
-    assert later.anchors[0].startswith("anchor a: stamped")
-    assert later.anchors[1] == "anchor b: already stamped seq 3"
-
-
-def test_a_new_head_is_stamped_again_and_an_empty_log_is_not(tmp_path: Path) -> None:
-    empty = EvidenceStore(tmp_path / "empty")
-    seen: list[str] = []
-    assert run_collect(empty, authority_handler(seen)).anchors == []
-    assert seen == []
-    store = filled(tmp_path / "s")
-    run_collect(store, authority_handler(seen))
-    store.append("s", "https://x/4", b"more", T0 + timedelta(days=4))
-    run_collect(store, authority_handler(seen))
-    assert sorted((a.seq, a.authority) for a in store.anchors()[0]) == [
-        (3, "a"), (3, "b"), (4, "a"), (4, "b"),
-    ]  # fmt: skip
-    assert store.verify().problems == []
-
-
-def test_no_authorities_means_no_requests_and_a_note(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    run = run_collect(store, authority_handler([]), authorities={})
-    assert run.anchors == []
-    assert store.verify().notes == [
-        "no timestamp anchors: only a checkpoint copied out proves anything"
-    ]
-
-
-def test_verify_catches_every_way_an_anchor_can_be_wrong(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    run_collect(store, authority_handler([]), authorities={"a": AUTH["a"]})
-    tsr = tmp_path / "anchors/3-a.tsr"
-    good = tsr.read_bytes()
-    line = (tmp_path / "anchors.jsonl").read_text()
-
-    def problems() -> list[str]:
-        return store.verify().problems
-
-    assert problems() == []
-    tsr.write_bytes(good + b"\x00")
-    assert any("signed answer was changed" in p for p in problems())
-    tsr.write_bytes(fake_answer(imprint_of(3, "cd" * 32), 1))  # another digest, own sha on line
-    anchors = store.anchors()[0][0]
-    swapped = Anchor(3, HEAD, "a", WHEN, anchors.file, hashlib.sha256(tsr.read_bytes()).hexdigest())
-    (tmp_path / "anchors.jsonl").write_text(swapped.to_json() + "\n")
-    assert any("the log no longer holds that line" in p for p in problems())
-    right = Anchor(3, store.records()[2].hash, "a", WHEN, anchors.file, swapped.sha256)
-    (tmp_path / "anchors.jsonl").write_text(right.to_json() + "\n")
-    assert any("different digest" in p for p in problems())
-    tsr.write_bytes(good)
-    (tmp_path / "anchors.jsonl").write_text(line)
-    assert problems() == []
-    tsr.unlink()
-    assert any("signed answer is missing" in p for p in problems())
-    tsr.write_bytes(good)
-    wrong_time = Anchor(
-        3, anchors.head, "a", WHEN + timedelta(days=1), anchors.file, anchors.sha256
-    )
-    (tmp_path / "anchors.jsonl").write_text(wrong_time.to_json() + "\n")
-    assert any("time on the line" in p for p in problems())
-    wrong_file = Anchor(3, anchors.head, "a", anchors.gen_time, "anchors/other.tsr", anchors.sha256)
-    (tmp_path / "anchors.jsonl").write_text(wrong_file.to_json() + "\n")
-    assert any("signed answer is missing" in p for p in problems())
-    (tmp_path / "anchors.jsonl").write_text(line + "garbage\n" + line)
-    assert any("bad anchor line" in p for p in problems())
-    # a line for a seq the log does not have (the log was cut back)
-    store.log.write_text("\n".join(store.log.read_text().splitlines()[:1]) + "\n")
-    (tmp_path / "anchors.jsonl").write_text(line)
-    assert any("the log no longer holds that line" in p for p in problems())
-
-
-def test_a_cut_off_last_anchor_line_is_a_note_then_cut_before_the_next(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    run_collect(store, authority_handler([]), authorities={"a": AUTH["a"]})
-    with (tmp_path / "anchors.jsonl").open("ab") as handle:
-        handle.write(b'{"authority": "b", "fi')
-    report = store.verify()
-    assert report.problems == []
-    assert any("anchors.jsonl is cut off" in n for n in report.notes)
-    run_collect(store, authority_handler([]), authorities=AUTH)
-    assert [a.authority for a in store.anchors()[0]] == ["a", "b"]
-    assert store.verify().problems == []
-
-
-def test_an_anchor_line_must_be_exactly_what_the_store_writes(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    run_collect(store, authority_handler([]), authorities={"a": AUTH["a"]})
-    line = (tmp_path / "anchors.jsonl").read_text().strip()
-    (tmp_path / "anchors.jsonl").write_text(line.replace('", "', '","') + "\n")
-    assert any("not exactly what the store writes" in p for p in store.verify().problems)
 
 
 def test_the_length_encoding_edges() -> None:
@@ -413,24 +268,3 @@ def test_our_own_client_follows_no_redirects_and_times_out(
     with pytest.raises(AnchorError, match="HTTP 302"):
         request_stamp("https://tsa.example/tsr", imprint_of(3, HEAD))
     assert seen == {"timeout": 30.0, "follow_redirects": False}
-
-
-def test_the_note_names_the_latest_stamp_not_the_first(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    head = store.records()[2].hash
-    for authority, when in (("early", WHEN), ("late", WHEN + timedelta(hours=5))):
-        answer = fake_answer(imprint_of(3, head), 1, when.strftime("%Y%m%d%H%M%SZ"))
-        file = f"anchors/3-{authority}.tsr"
-        sha = hashlib.sha256(answer).hexdigest()
-        store.add_anchor(Anchor(3, head, authority, when, file, sha), answer)
-    notes = store.verify().notes
-    assert any("by late" in n and "14:30 UTC" in n for n in notes)
-
-
-def test_an_anchor_for_the_same_seq_but_another_head_does_not_count(tmp_path: Path) -> None:
-    store = filled(tmp_path)
-    answer = fake_answer(imprint_of(3, HEAD), 1)
-    sha = hashlib.sha256(answer).hexdigest()
-    store.add_anchor(Anchor(3, HEAD, "a", WHEN, "anchors/3-a.tsr", sha), answer)
-    run = run_collect(store, authority_handler([]), authorities={"a": AUTH["a"]})
-    assert run.anchors[0].startswith("anchor a: stamped seq 3")  # not "already stamped"

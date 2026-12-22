@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -168,12 +168,12 @@ def test_recent_must_be_one_or_more(bad: str) -> None:
         main(["news", "verify", "--recent", bad])
 
 
-def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str]) -> None:
+def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str], when: datetime) -> None:
     from ontheclock.news.anchor import request_stamp
-    from tests.unit.news.test_anchor import authority_handler
+    from tests.unit.news.test_anchor_store import AUTH, tsa_handler
 
-    monkeypatch.setattr(news_cli, "AUTHORITIES", {"a": "https://a.example/tsr"})
-    http = httpx.Client(transport=httpx.MockTransport(authority_handler(seen)))
+    monkeypatch.setattr(news_cli, "AUTHORITIES", AUTH[:1])
+    http = httpx.Client(transport=httpx.MockTransport(tsa_handler(seen, when=when)))
     monkeypatch.setattr(
         "ontheclock.news.collect.request_stamp",
         lambda url, imprint, client=None: request_stamp(url, imprint, http),
@@ -182,15 +182,17 @@ def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str]) -> None:
 
 def test_collect_stamps_the_head_unless_told_not_to(
     tmp_path: Path,
-    clock: None,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    now = datetime.now(UTC)  # verify holds a stamp to the real clock
+    monkeypatch.setattr(news_cli, "_now", lambda: now)
     seen: list[str] = []
-    stamping_fixture(monkeypatch, seen)
+    stamping_fixture(monkeypatch, seen, now + timedelta(seconds=5))
     monkeypatch.setattr(news_cli, "Fetcher", lambda: fake_fetcher({"trades.csv": TRADES}))
     out = str(tmp_path / "n")
-    base = ["news", "collect", "--out", out, "--sources", "nflverse.trades", "--seasons", "2027"]
+    year = str(now.year)
+    base = ["news", "collect", "--out", out, "--sources", "nflverse.trades", "--seasons", year]
     assert main([*base, "--no-anchor"]) == 0
     assert seen == []
     assert "anchor " not in capsys.readouterr().out
@@ -198,4 +200,6 @@ def test_collect_stamps_the_head_unless_told_not_to(
     assert seen == ["a.example"]
     assert "anchor a: stamped seq 1 at " in capsys.readouterr().out
     assert main(["news", "verify", "--out", out]) == 0
-    assert "1 timestamp anchor(s); latest covers seq 1" in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert "1 timestamp anchor(s); latest covers seq 1" in shown
+    assert "1 anchor(s) NOT signature-checked" in shown  # this test authority is not a pinned one
