@@ -334,6 +334,8 @@ export interface PanelView {
   readonly connection: ConnectionView;
   /** False until the first board has arrived. */
   readonly hasBoard: boolean;
+  /** True when the server or the platform says the board shown may be missing picks. */
+  readonly boardBehind: boolean;
   readonly league: string | null;
   readonly teams: readonly TeamChoice[];
   readonly me: MyTeamView | null;
@@ -526,7 +528,10 @@ function myTeam(snapshot: DraftSnapshot, slot: number, managerId: string): MyTea
 export function estimateSecondsLeft(snapshot: DraftSnapshot, nowMs: number): number | null {
   const timer = snapshot.context.settings.pickTimerSeconds;
   if (snapshot.status !== "drafting" || timer === null || !(timer > 0)) return null;
-  const last = snapshot.picks.at(-1);
+  // A keeper league's board already holds the keepers' picks, later rounds included,
+  // and theirs are not the picks the clock runs from.
+  const upTo = snapshot.onTheClock?.pickNo ?? Number.POSITIVE_INFINITY;
+  const last = snapshot.picks.findLast((pick) => !pick.isKeeper && pick.pickNo < upTo);
   const startText =
     last === undefined ? snapshot.context.startTime : (last.pickedAt ?? last.observedAt);
   if (startText === null || startText === undefined) return null;
@@ -1607,6 +1612,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   return {
     connection,
     hasBoard: false,
+    boardBehind: false,
     league: null,
     teams: [],
     me: null,
@@ -1678,6 +1684,11 @@ function answers(
   nflTeams: ReadonlyMap<string, string>,
   nowMs: number,
 ): Pick<PanelView, "advice" | "odds"> {
+  // The last answers were for a pick before the draft ended; no newer ones are coming.
+  if (snapshot.status === "complete") {
+    const over = "The draft is over.";
+    return { advice: noAdvice("none", over), odds: noOdds("none", over) };
+  }
   if (!hasTeams) {
     const why = noOrderYet(snapshot);
     return { advice: noAdvice("noTeam", why), odds: noOdds("noTeam", why) };
@@ -1698,6 +1709,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
   return {
     connection,
     hasBoard: true,
+    boardBehind: state.live.feed === "stopped" || snapshot.stale,
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
