@@ -176,17 +176,7 @@ class ReportService:
         )
         return ServedReport(
             report=report,
-            projections=ProjectionsUsed(
-                season=board.season,
-                source=board.source,
-                as_of=board.as_of,
-                players=len(board.baselines),
-                rules_not_applied=board.rules_not_applied,
-                standard_stats_unpaid=board.standard_stats_unpaid,
-                stands_in_for=(
-                    engine.context.season if engine.context.season != payload.season else None
-                ),
-            ),
+            projections=ProjectionsUsed.of(board, payload, engine.context.season),
             research=researched.summary if researched is not None else None,
         )
 

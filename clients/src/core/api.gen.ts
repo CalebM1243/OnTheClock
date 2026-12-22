@@ -155,6 +155,7 @@ export interface BoardOut {
   readonly standsInFor: string | null;
   readonly superflex: boolean;
   readonly teams: number;
+  readonly unread: boolean;
 }
 
 export interface BoardPlayer {
@@ -636,6 +637,7 @@ export interface KeeperPlanOut {
   readonly source: string | null;
   readonly standsInFor: string | null;
   readonly unit: string;
+  readonly unread: boolean;
 }
 
 export interface KeeperRequest {
@@ -1055,6 +1057,7 @@ export type Presence = (typeof Presence_VALUES)[number];
  */
 export interface ProjectionsUsed {
   readonly asOf: string | null;
+  readonly daysOld: number | null;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
@@ -1062,6 +1065,7 @@ export interface ProjectionsUsed {
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+  readonly unread: boolean;
 }
 
 /**

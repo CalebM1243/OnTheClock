@@ -86,6 +86,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     advice_cores,
+    current_date,
     current_draft_season,
 )
 from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
@@ -96,6 +97,7 @@ from ontheclock.sessions.history import (
     PlatformHistory,
     SleeperHistory,
 )
+from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
 from ontheclock.sessions.predictions import (
     ModelStore,
@@ -912,7 +914,13 @@ def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionSt
     (``client`` uses the background share)."""
     if settings.advice_projections != "sleeper":
         return None
-    return ProjectionStore(client.get_season_projections, _advice_limits(settings))
+    store = ProjectionStore(
+        client.get_season_projections,
+        _advice_limits(settings),
+        kept=KeptCopies(settings.kept_dir),
+    )
+    store.load_kept(current_date())
+    return store
 
 
 def _prediction_service(
@@ -1010,6 +1018,11 @@ def _advice_service(
     """Pick advice from Sleeper's projections (when held) and the research folder's
     checked findings (when there is one). It holds Sleeper's player list (read at most
     once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
+    players = SleeperPlayerList(
+        client.get_raw_players if settings.espn_player_list else None,
+        kept=KeptCopies(settings.kept_dir),
+    )
+    players.load_kept()
     return AdviceService(
         projections,
         predictions,
@@ -1020,7 +1033,7 @@ def _advice_service(
         )
         if settings.research_dir is not None
         else None,
-        players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
+        players=players,
         timed=timed,
         news=checks_from_settings(settings),
     )

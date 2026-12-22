@@ -1161,3 +1161,39 @@ def test_the_scoring_check_adds_up_over_leagues() -> None:
     one = scoring_check(make_season(stats), stats)
     both = _scoring([make_season(stats), make_season(stats)], lambda _: stats)
     assert (both.compared, both.matched) == (2 * one.compared, 2 * one.matched)
+
+
+@pytest.mark.parametrize(("total", "dollars"), [(100, 12), (200, 24), (1000, 120)])
+def test_bids_are_the_same_share_of_any_budget(total: int, dollars: int) -> None:
+    assert Helper()._bid(12.0, total, total) == dollars
+
+
+def test_the_bid_scale_is_the_full_budget_and_the_cap_is_what_is_left() -> None:
+    helper = Helper()
+    assert helper._bid(12.0, 500, 1000) == 120  # half spent: still the full-budget scale
+    assert helper._bid(12.0, 100, 1000) == 50  # never over half of what is left
+    assert helper._bid(12.0, 0, 1000) == 0
+    assert helper._bid(12.0, None, 1000) == 0  # a waiver-order league
+
+
+@pytest.mark.parametrize("total", [None, 0, -5])
+def test_a_missing_budget_total_counts_as_100(total: int | None) -> None:
+    assert Helper()._bid(12.0, 40, total) == 12
+
+
+def test_the_replay_shows_the_strategy_the_full_budget() -> None:
+    stats = make_stats()
+    season = make_season(stats, settings={"waiver_type": 2, "waiver_budget": 1000})
+    league = ReplayLeague.build(season, stats)
+    seen: list[tuple[int | None, int | None]] = []
+
+    class Spy:
+        name = "spy"
+
+        def claims(self, view: SeatView) -> list[Claim]:
+            seen.append((view.budget, view.budget_total))
+            return []
+
+    replay(league, 1, Spy(), Knowledge(stats))
+    assert seen
+    assert set(seen) == {(1000, 1000)}
