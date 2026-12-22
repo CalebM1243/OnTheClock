@@ -440,7 +440,7 @@ def test_a_guillotine_card_is_the_same_after_a_restart(
     """The made-up part: the real league read as a Knockout, my team in or out."""
     jake = accounts["jake"]
     # Kicker and defense values on both sides; the restarted server's first read is too slow.
-    reads = iter([{}, None])
+    reads: Iterator[dict[str, float] | None] = iter([{}, None])
 
     async def read(*args: object) -> dict[str, float] | None:
         return next(reads, {})
