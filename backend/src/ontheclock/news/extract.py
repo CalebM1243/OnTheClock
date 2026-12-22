@@ -17,7 +17,6 @@ import contextlib
 import hashlib
 import json
 import os
-import re
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -37,19 +36,18 @@ from ontheclock.news.batches import (
     read_items,
     read_roster,
     render,
-    roster_record,
+    roster_records,
 )
 from ontheclock.news.events import (
     Event,
     EventError,
     EvidenceIndex,
     Scope,
-    _flat,
-    _surname,
     check_evidence,
     parse_events,
 )
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
+from ontheclock.news.gdelt import names_player
 
 PROMPT_VERSION = "extract_v1"
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -169,8 +167,8 @@ def make_plan(request: Request) -> Plan:
     name = run_id(request)
     folder = request.out / RUNS / name
     saved = _read(folder / "plan.json")
-    roster_line = roster_record(records, saved["roster_seq"] if saved else None)
-    roster = read_roster(store, roster_line)
+    roster_lines = roster_records(records, saved["roster_seqs"] if saved else None)
+    roster = read_roster(store, roster_lines)
     seqs = None
     if saved:
         seqs = frozenset(ref[0] for entry in saved["batches"] for ref in entry["refs"])
@@ -186,7 +184,7 @@ def make_plan(request: Request) -> Plan:
     batches, unnamed = make_batches(items, roster, limit, read)
     if saved:
         batches = _from_saved(saved, batches)
-    hide = roster_line.fetched_at > request.cutoff
+    hide = roster_lines[-1].fetched_at > request.cutoff
     day = request.cutoff.astimezone(UTC).date().isoformat()
     batches = [replace(b, cutoff=day, hide_team=hide) for b in batches]
     fetched = {r.seq: r.fetched_at for r in records}
@@ -194,7 +192,7 @@ def make_plan(request: Request) -> Plan:
     notes = [
         text
         for count, text in (
-            (bad, f"{bad} line(s) of news bodies could not be read"),
+            (bad, f"{bad} news item(s) or day(s) could not be read"),
             (unnamed, f"{unnamed} item(s) name no player with a Sleeper id"),
             (
                 late,
@@ -210,7 +208,7 @@ def make_plan(request: Request) -> Plan:
         "model": request.model,
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": _sha(prompt_text()),
-        "roster_seq": roster_line.seq,
+        "roster_seqs": [r.seq for r in roster_lines],
         "skipped": sorted([team, key] for team, key in read),
         "batches": [{"name": b.name, "team": b.team, "refs": b.refs} for b in batches],
     }
@@ -221,27 +219,20 @@ def make_plan(request: Request) -> Plan:
 
 
 def _mismatch(event: Event, batch: Batch) -> str:
-    """Why the event is not about what this agent was given, or ''. The log-wide check
-    (:func:`check_evidence`) cannot tell one item of a day from another; this can."""
-    names = {p.id: p.name for p in batch.players}
+    """Why the event is not about what this agent was given, or ''. Whether the cited
+    item says it is :func:`check_evidence`'s part."""
     if event.scope is Scope.PLAYER:
+        names = {p.id: p.name for p in batch.players}
         if event.player_id not in names:
             return "player_id is not one of the players given"
-        if _surname(event.player_name) != _surname(names[event.player_id]):
-            return "player_name is not the name of that player_id"
-        word = _surname(names[event.player_id]) or ""
-    else:
-        if not batch.hide_team and event.team != batch.team:
-            return "a team event must be about the team given"
-        word = ""  # check_evidence looks for the team
-    for evidence in event.evidence:
-        texts = [_flat(f"{i.title}\n{i.desc}") for i in batch.items if i.seq == evidence.seq]
-        quote = _flat(evidence.quote)
-        holding = [t for t in texts if quote in t]
-        if not holding:
-            return f"the quote is not in any item given with seq {evidence.seq}"
-        if word and not any(re.search(rf"\b{re.escape(word)}\b", t) for t in holding):
-            return "the quoted item never mentions who the event is about"
+        said, listed = event.player_name or "", names[event.player_id]
+        if not (names_player(listed, said) and names_player(said, listed)):
+            return "player_name is not the full name of that player_id"
+    elif not batch.hide_team and event.team != batch.team:
+        return "a team event must be about the team given"
+    given = set(batch.refs)
+    if any((e.seq, e.item) not in given for e in event.evidence):
+        return "the evidence cites an item (seq and item) that was not given"
     return ""
 
 

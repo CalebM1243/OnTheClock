@@ -24,6 +24,7 @@ from tests.unit.news.fake_claude import (
     GOOD_KC,
     ITEMS,
     JORDAN,
+    ROSTER_URL,
     Fake,
     build_store,
     injury,
@@ -208,7 +209,7 @@ def test_valid_events_are_kept_after_three_tries_and_the_rest_logged(out: Path, 
     assert outcome.code == 0
     assert len(fake.calls("KC")) == 3
     assert events(out) == ["101"]
-    assert "not in any item" in record(out, "KC-1")["rejected"][0]
+    assert "not in item 1" in record(out, "KC-1")["rejected"][0]
 
 
 @pytest.mark.parametrize(
@@ -216,9 +217,11 @@ def test_valid_events_are_kept_after_three_tries_and_the_rest_logged(out: Path, 
     [
         (injury("103", "Casey Placeholder", CASEY), "not one of the players given"),
         (injury("102", "Sam Sample", JORDAN), "not one of the players given"),
-        (injury("101", "Sam Sample", JORDAN), "not the name of that player_id"),
-        (injury("101", "Jordan Example", CASEY), "not in any item given"),
-        (injury("101", "Jordan Example", JORDAN, seq=1), "not in any item given"),
+        (injury("101", "Sam Sample", JORDAN), "not the full name of that player_id"),
+        (injury("101", "Jordan Example", CASEY), "quote is not in item 1"),
+        (injury("101", "Jordan Example", JORDAN, seq=1), "that was not given"),
+        (injury("101", "Jordan Example", CASEY, item=2), "that was not given"),
+        (injury("101", "Example", JORDAN), "not the full name"),
         (
             {
                 "class": "qb_change",
@@ -255,7 +258,7 @@ def test_a_quote_about_another_player_of_the_same_day_is_refused(
     fake.set(teams={"KC": [say(injury("102", "Sam Sample", "He hurt his hip badly"))]})
     extract.extract(request(out, fake))
     assert events(out) == []
-    assert "never mentions who" in record(out, "KC-1")["rejected"][0]
+    assert "never names" in record(out, "KC-1")["rejected"][0]
 
 
 def test_a_timeout_uses_one_of_the_three_calls(out: Path, fake: Fake) -> None:
@@ -495,26 +498,26 @@ def test_one_players_news_alone_too_big_is_split_by_item(tmp_path: Path, fake: F
 
 
 @pytest.mark.parametrize(
-    "line",
+    ("line", "day_lost"),
     [
-        "not json",
-        "[1]",
-        '{"item": 1}',
-        json.dumps(news(0, "Jordan Example", "00-1")),
-        json.dumps(news(5, "Jordan Example", "00-1", players="00-1")),
-        json.dumps(news(5, "Jordan Example", "00-1") | {"title": 7}),
-        json.dumps(news(5, "Jordan Example", "00-1", stored_at="2026-08-14T12:00:00")),
+        ("not json", True),
+        ("[1]", True),
+        ('{"item": 1}', True),
+        (json.dumps(news(0, "Jordan Example", "00-1")), False),
+        (json.dumps(news(5, "Jordan Example", "00-1", stored_at="2026-08-14T12:00:00")), False),
+        (json.dumps(news(5, "Jordan Example", "00-1", stored_at=7)), False),
     ],
 )
-def test_an_unreadable_news_line_is_counted_not_sent(tmp_path: Path, fake: Fake, line: str) -> None:
+def test_unreadable_news_is_counted_not_sent(
+    tmp_path: Path, fake: Fake, line: str, day_lost: bool
+) -> None:
     out = tmp_path / "news"
     store = build_store(out, [])
     body = line + "\n" + json.dumps(news(2, CASEY, "00-3")) + "\n"
     store.append("gdelt.gal", DAY_URL.replace("14", "15"), body.encode(), datetime.now(UTC))
     outcome = extract.dry_run(request(out, fake))
-    assert any("1 line(s) of news bodies could not be read" in t for t in outcome.lines)
-    assert any("DEN-1: 1 items" in t for t in outcome.lines)
-    assert any("logged after the cutoff" in t for t in outcome.lines)
+    assert any("1 news item(s) or day(s) could not be read" in t for t in outcome.lines)
+    assert any("DEN-1: 1 items" in t for t in outcome.lines) is not day_lost
 
 
 def test_a_day_logged_twice_uses_the_newest_copy(tmp_path: Path, fake: Fake) -> None:
@@ -705,3 +708,32 @@ def test_a_page_with_new_words_at_the_same_address_is_read_again(out: Path, fake
     )
     later = extract.dry_run(request(out, fake, cutoff=CUTOFF + timedelta(days=1)))
     assert [line.split(", ")[0] for line in later.lines if "items," in line] == ["KC-1: 1 items"]
+
+
+def test_a_player_only_in_last_seasons_roster_is_read_without_a_team(
+    tmp_path: Path, fake: Fake
+) -> None:
+    out = tmp_path / "news"
+    store = build_store(out, [news(1, "Old Timer retires", "00-9")])
+    last = "season,team,position,gsis_id,full_name,sleeper_id\n2025,KC,WR,00-9,Old Timer,109\n"
+    url = ROSTER_URL.replace("2026", "2025")
+    store.append("nflverse.rosters.2025", url, last.encode(), datetime.now(UTC))
+    outcome = extract.dry_run(request(out, fake))
+    assert any(line.startswith("NONE-1: 1 items") for line in outcome.lines)
+
+
+def test_a_team_event_is_accepted_on_the_nickname(tmp_path: Path, fake: Fake) -> None:
+    out = tmp_path / "news"
+    title = "Chiefs open a competition at quarterback"
+    build_store(out, [news(1, title, "00-1")])
+    event = {
+        "class": "qb_change",
+        "team": "KC",
+        "detail": "competition",
+        "confidence": "medium",
+        "evidence": injury("101", "x y", title)["evidence"],
+    }
+    fake.set(default=say(event))
+    extract.extract(request(out, fake))
+    written = json.loads((folder(out) / "events.json").read_text())
+    assert [(e["team"], e["evidence"][0]["item"]) for e in written] == [("KC", 1)]

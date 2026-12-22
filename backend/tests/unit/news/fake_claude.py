@@ -82,6 +82,8 @@ def news(number: int, title: str, *players: str, **changes: Any) -> dict[str, An
         "title": title,
         "desc": f"{title}, the team said.",
         "players": list(players),
+        "published": "2026-08-14T11:00:00+00:00",
+        "dated": True,
     }
     return item | changes
 
@@ -89,20 +91,22 @@ def news(number: int, title: str, *players: str, **changes: Any) -> dict[str, An
 ITEMS = [news(1, JORDAN, "00-1"), news(2, CASEY, "00-3")]
 
 
-def injury(player: str, name: str, quote: str, seq: int = 2, **changes: Any) -> dict[str, Any]:
+def injury(
+    player: str, name: str, quote: str, seq: int = 2, item: int = 1, **changes: Any
+) -> dict[str, Any]:
     event = {
         "class": "injury",
         "player_id": player,
         "player_name": name,
         "detail": "out_short",
         "confidence": "medium",
-        "evidence": [{"seq": seq, "url": DAY_URL, "quote": quote}],
+        "evidence": [{"seq": seq, "item": item, "url": DAY_URL, "quote": quote}],
     }
     return event | changes
 
 
 GOOD_KC = injury("101", "Jordan Example", JORDAN)
-GOOD_DEN = injury("103", "Casey Placeholder", CASEY)
+GOOD_DEN = injury("103", "Casey Placeholder", CASEY, item=2)
 
 
 def build_store(out: Path, items: list[dict[str, Any]] | None = None) -> EvidenceStore:

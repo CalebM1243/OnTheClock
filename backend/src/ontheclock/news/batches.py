@@ -19,12 +19,12 @@ from datetime import datetime
 
 from ontheclock.domain.nfl import NFL_TEAMS, normalize_team
 from ontheclock.news.evidence import EvidenceError, EvidenceStore, Record
+from ontheclock.news.gdelt import GdeltError, parse_day
+from ontheclock.news.gdelt import Item as Article
+from ontheclock.news.sources import GDELT
 
-NEWS_SOURCE = "gdelt.gal"
 ROSTER_SOURCE = "nflverse.rosters"
 NO_TEAM = "NONE"
-MAX_TITLE = 300
-MAX_DESC = 1_000
 _ID = re.compile(r"[0-9]{1,12}")
 
 Ref = tuple[int, int]
@@ -85,42 +85,34 @@ class Batch:
         return [item.ref for item in self.items]
 
 
-def _item(raw: object, record: Record) -> Item | None:
-    if not isinstance(raw, dict):
-        return None
+def _item(raw: Article, record: Record) -> Item | None:
+    """The collector's item, as the runner uses it; None for one with a time or number
+    it cannot stand on."""
     try:
-        number, players = raw["item"], raw["players"]
-        stored = datetime.fromisoformat(raw["stored_at"])
-        title, desc = raw["title"], raw.get("desc") or ""
-    except (KeyError, TypeError, ValueError):
+        stored = datetime.fromisoformat(raw.stored_at)
+    except (TypeError, ValueError):
         return None
-    if type(number) is not int or number < 1 or not isinstance(players, list):
+    if type(raw.item) is not int or raw.item < 1 or stored.tzinfo is None:
         return None
-    if not isinstance(title, str) or not isinstance(desc, str) or stored.tzinfo is None:
-        return None
-    ids = tuple(p for p in players if isinstance(p, str))
-    published = raw.get("published")
-    if not isinstance(published, str) or raw.get("dated") is False:
-        published = ""
     return Item(
         record.seq,
-        number,
+        raw.item,
         record.url,
         stored,
-        title[:MAX_TITLE],
-        desc[:MAX_DESC],
-        ids,
-        published[:40],
-        str(raw.get("url") or ""),
+        str(raw.title),
+        str(raw.desc),
+        tuple(str(p) for p in raw.players),
+        str(raw.published) if raw.dated else "",
+        str(raw.url),
     )
 
 
 def read_items(
     store: EvidenceStore, records: Iterable[Record], seqs: frozenset[int] | None = None
 ) -> tuple[list[Item], int]:
-    """Every item of the news lines, and how many lines of a body could not be read. The
-    lines are the newest of each day, or exactly ``seqs`` (a saved run's)."""
-    news = [r for r in records if r.source == NEWS_SOURCE]
+    """Every item of the news lines, and how many items or whole days could not be read.
+    The lines are the newest of each day, or exactly ``seqs`` (a saved run's)."""
+    news = [r for r in records if r.source == GDELT.id]
     if seqs is None:
         lines = list({r.url: r for r in news}.values())
     else:
@@ -128,13 +120,13 @@ def read_items(
     items: list[Item] = []
     bad = 0
     for record in sorted(lines, key=lambda r: r.seq):
-        for line in store.load(record).decode("utf-8", errors="replace").split("\n"):
-            if not line.strip():
-                continue
-            try:
-                item = _item(json.loads(line), record)
-            except ValueError:
-                item = None
+        try:
+            found = parse_day(store.load(record))
+        except GdeltError:
+            bad += 1
+            continue
+        for raw in found:
+            item = _item(raw, record)
             if item is None:
                 bad += 1
             else:
@@ -142,18 +134,28 @@ def read_items(
     return items, bad
 
 
-def roster_record(records: Iterable[Record], seq: int | None = None) -> Record:
-    """The roster line to use: line ``seq``, or the newest one of the latest season."""
+def roster_records(records: Iterable[Record], seqs: Sequence[int] | None = None) -> list[Record]:
+    """The roster lines to use, oldest season first: lines ``seqs``, or the newest one of
+    each of the two latest seasons (as the collector names players)."""
     rosters = [r for r in records if r.source.startswith(ROSTER_SOURCE)]
-    if seq is not None:
-        rosters = [r for r in rosters if r.seq == seq]
-    if not rosters:
+    if seqs is not None:
+        rosters = [r for r in rosters if r.seq in seqs]
+    newest = {r.source: r for r in sorted(rosters, key=lambda r: r.seq)}
+    if not newest:
         raise EvidenceError("the log holds no roster: run `ontheclock news collect` first")
-    return max(rosters, key=lambda r: (r.source, r.seq))
+    return [newest[source] for source in sorted(newest)[-2:]]
 
 
-def read_roster(store: EvidenceStore, record: Record) -> dict[str, Player | None]:
-    """gsis id to player; None for a player without a Sleeper id (no event can name him)."""
+def read_roster(store: EvidenceStore, lines: Sequence[Record]) -> dict[str, Player | None]:
+    """gsis id to player, the last line winning; None for a player without a Sleeper id
+    (no event can name him). Someone only in an earlier season's roster has no team."""
+    out: dict[str, Player | None] = {}
+    for record in lines:
+        out.update(_roster(store, record, current=record is lines[-1]))
+    return out
+
+
+def _roster(store: EvidenceStore, record: Record, *, current: bool) -> dict[str, Player | None]:
     text = store.load(record).decode("utf-8", errors="replace")
     out: dict[str, Player | None] = {}
     for row in csv.DictReader(io.StringIO(text)):
@@ -165,7 +167,7 @@ def read_roster(store: EvidenceStore, record: Record) -> dict[str, Player | None
         if not _ID.fullmatch(sleeper) or not name:
             out.setdefault(gsis, None)
             continue
-        team = normalize_team(row.get("team")) or ""
+        team = (normalize_team(row.get("team")) or "") if current else ""
         out[gsis] = Player(
             sleeper, name, row.get("position") or "", team if team in NFL_TEAMS else NO_TEAM
         )

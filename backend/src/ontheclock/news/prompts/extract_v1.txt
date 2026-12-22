@@ -18,12 +18,14 @@ Each event is an object with:
                  team, the league or the player). Only one site reporting something is not a
                  reason for "low": repeats were removed, and a local reporter is often the
                  only source.
-  "evidence"     1 to 5 objects, each with exactly "seq", "url" and "quote". seq and url are
-                 copied from the item. quote is copied word for word from that one item's
-                 title or desc, 8 to 400 characters, and names the player it is about
-                 (for a team event, the team's code or one of its players).
+  "evidence"     1 to 5 objects, each with exactly "seq", "item", "url" and "quote". seq,
+                 item and url are copied from one item. quote is copied word for word from
+                 that item's title or desc (one of the two, not across both), 8 to 400
+                 characters. For a player event that item's title or desc must hold the
+                 player's full name; for a team event, the team's nickname (such as
+                 "Chiefs").
   "player_id"    for a player event: an id from the data's player list
-  "player_name"  for a player event: that player's name as listed
+  "player_name"  for a player event: that player's full name, as listed
   "team"         for a team event, and for departure (old team) and arrival (new team):
                  the team code
   "detail"       from the class's list, and only for classes that have one
