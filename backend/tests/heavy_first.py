@@ -8,7 +8,7 @@ this puts the slow files at the front.
 """
 
 # Slowest first, from ``--junitxml`` times summed by file (12-22). Only the order of the
-# run depends on this list: a file left off it still runs. Add one that takes 25 s or more.
+# run depends on this list: a file left off it still runs. Add a new one that takes 25 s or more.
 HEAVY_FILES = (
     "unit/test_prediction_seats.py",
     "unit/test_recommend_whole_draft.py",
