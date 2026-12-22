@@ -495,7 +495,7 @@ class FakePlatform:
 
 def _reader(platform: FakePlatform) -> SleeperRoomList:
     store = ProjectionStore(platform.fetch, AdviceLimits(timeout_seconds=5.0))
-    return SleeperRoomList(store, seasons=lambda: ("2026", "2027"))
+    return SleeperRoomList(store, today=lambda: date(2026, 12, 1))
 
 
 def _sleeper(season: str = "2027", **overrides: Any) -> DraftContext:

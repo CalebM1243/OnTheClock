@@ -69,7 +69,7 @@ describe("sayPresence", () => {
   });
 
   it.each([
-    [401, "access token"],
+    [401, "access key"],
     [404, "not following this draft"],
     [429, "Too many requests"],
     [503, "HTTP 503"],

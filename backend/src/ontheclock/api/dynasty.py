@@ -34,7 +34,7 @@ from ontheclock.dynasty.trade_value import (
 from ontheclock.sessions.advice import (
     ProjectionStore,
     ProjectionsUnavailableError,
-    current_seasons,
+    current_draft_season,
 )
 
 router = APIRouter(
@@ -131,9 +131,10 @@ async def _chart(request: Request, fmt: TradeFormat) -> tuple[Chart, str]:
     if store is None:
         raise HTTPException(503, NOT_READY)
     curves = load_chart_file().formats[fmt]
-    playing, upcoming = current_seasons()
-    # Every season's payload carries the platform's current list; next season's first.
-    for season in (upcoming, playing):
+    drafted = current_draft_season()
+    # Every season's payload carries the platform's current list: the draft season's
+    # first, then the one before (not yet projected, or not readable).
+    for season in (drafted, str(int(drafted) - 1)):
         try:
             payload = await store.payload(season)
         except ProjectionsUnavailableError:
