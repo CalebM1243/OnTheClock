@@ -154,3 +154,9 @@ def test_coverage_counts_teams_in_a_past_window(
     assert "--to is before --from" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         main([*args, "--from", "March", "--to", "2027-03-31"])
+
+
+@pytest.mark.parametrize("bad", ["0", "-3", "x"])
+def test_recent_must_be_one_or_more(bad: str) -> None:
+    with pytest.raises(SystemExit):
+        main(["news", "verify", "--recent", bad])

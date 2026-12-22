@@ -37,6 +37,13 @@ def _iso(text: str) -> date:
         raise argparse.ArgumentTypeError(f"{text!r} is not a date like 2025-08-20") from None
 
 
+def _positive(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return value
+
+
 def _checkpoint(text: str) -> tuple[int, str]:
     seq, _, digest = text.partition(":")
     if not seq.isdecimal() or not int(seq) or not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -64,7 +71,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         help="a checkpoint copied out earlier: the log must still hold that line",
     )
     verify.add_argument(
-        "--recent", type=int, metavar="N", help="re-read the bodies of the last N lines only"
+        "--recent", type=_positive, metavar="N", help="re-read the bodies of the last N lines only"
     )
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")

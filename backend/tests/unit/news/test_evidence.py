@@ -421,3 +421,17 @@ def test_a_damaged_digest_line_in_the_middle_is_damage(tmp_path: Path) -> None:
     with pytest.raises(EvidenceError, match="bad digest line"):
         store.digests()
     assert store.verify().problems[0].startswith("bad digest line")
+
+
+def test_a_garbled_last_line_that_ends_in_a_newline_is_damage(tmp_path: Path) -> None:
+    store = store_of(tmp_path)
+    _three(store)
+    store.checkpoint(date(2027, 3, 3))
+    for path, read in ((store.log, store.records), (store.digests_file, store.digests)):
+        original = path.read_bytes()
+        path.write_bytes(
+            original + b'{"seq": 4, "sour\n'
+        )  # complete line, garbled: not a crash cut
+        with pytest.raises(EvidenceError):
+            read()
+        path.write_bytes(original)
