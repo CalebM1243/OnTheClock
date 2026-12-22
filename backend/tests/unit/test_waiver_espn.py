@@ -146,6 +146,20 @@ def test_a_non_finite_average_falls_back_and_is_never_accepted(average: float) -
         _per_game(seasonPerGame=average)
 
 
+def test_an_average_below_the_total_over_the_weeks_left_gives_way_to_it() -> None:
+    # A team defense: ESPN's average is its total over 17 games, with 4 weeks left.
+    assert _per_game(seasonPerGame=84 / 17) == pytest.approx(84 / 4)
+
+
+def test_an_older_extension_reaches_advice_and_trades_at_the_snapshots_week() -> None:
+    """Player 7's total (17) is spread over the 4 weeks left at period 15, in the waiver
+    advice and in the trade analyzer alike."""
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(period=15))
+    advised = next(p for p in espn_advice(snapshot, AT).roster if p.player_id == "7")
+    assert advised.per_game == pytest.approx(17 / 4)
+    assert espn_trade_league(snapshot, AT).players["7"].per_game == pytest.approx(17 / 4)
+
+
 def test_the_average_reaches_alerts_and_trades() -> None:
     """Later weeks count at ESPN's average: in the news alerts' points at stake and in
     the trade analyzer's player values."""
@@ -160,8 +174,8 @@ def test_the_average_reaches_alerts_and_trades() -> None:
         league = espn_trade_league(snapshot, AT)
         return stake, league.players["7"].per_game
 
-    low, high = both(2.0), both(40.0)
-    assert low[1] == 2.0
+    low, high = both(5.0), both(40.0)  # above 17 points over 5 weeks left
+    assert low[1] == 5.0
     assert high[1] == 40.0
     assert high[0] > low[0]
 

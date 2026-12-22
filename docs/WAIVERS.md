@@ -405,10 +405,11 @@ what the server made of it.
   the league's regular-season length and playoff teams. No account ids, no manager
   names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
-  ESPN's season projection covers only the games still to play, so later weeks use ESPN's
-  average per game for it. An older extension doesn't send that average: the total is
-  then divided by the weeks left (18 - period + 1), which is at most one too many before
-  a team's bye; injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
+  ESPN's season projection covers only the games still to play, so a later week is worth the
+  larger of ESPN's average per game for it and the total divided by the weeks left
+  (18 - period + 1, which is at most one too many before a team's bye). The second matters
+  for team defenses, whose ESPN average stays the total over 17 games all season, and is
+  all an older extension, which sends no average, has; injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
   lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
   data age is when the extension read ESPN.

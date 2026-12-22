@@ -78,8 +78,8 @@ class EspnSnapshotPlayer(ExtensionModel):
     """ESPN's season projection, in the league's scoring. During the season it covers
     only the games still to play."""
     season_per_game: Points | None = None
-    """ESPN's own average per game for that projection; ``None`` from older
-    extensions."""
+    """ESPN's own average per game for that projection (not for team defenses, see
+    :func:`_per_game`); ``None`` from older extensions."""
 
 
 class EspnWaiverSnapshot(ExtensionModel):
@@ -139,13 +139,16 @@ def roster_positions(counts: Mapping[int, int]) -> list[str]:
 
 
 def _per_game(player: EspnSnapshotPlayer, period: int) -> float:
-    """ESPN's average per game still to play. Without one (an older extension), the
-    rest-of-season total over the weeks left. That total leaves out the bye, so before a
-    team's bye the divisor is at most one too high."""
+    """The larger of ESPN's average per game and the rest-of-season total over the weeks
+    left. For a team defense ESPN's average stays the total over 17 games all season, so
+    it falls far too low. The total over the weeks left counts the bye and missed games
+    as zeros, so it is at most about one game too low (too high a divisor). Without a
+    usable average (an older extension) it is the value."""
+    spread = (player.season_projected or 0.0) / max(1, NFL_WEEKS + 1 - period)
     average = player.season_per_game
     if average is not None and math.isfinite(average) and average > 0:
-        return average
-    return (player.season_projected or 0.0) / max(1, NFL_WEEKS + 1 - period)
+        return max(average, spread)
+    return spread
 
 
 def live_player(player: EspnSnapshotPlayer, period: int) -> LivePlayer:

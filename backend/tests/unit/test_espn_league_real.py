@@ -94,9 +94,18 @@ def test_the_real_leagues_later_weeks_are_on_the_scale_of_this_week(
             del player["seasonPerGame"]
     snapshot = EspnWaiverSnapshot.model_validate(raw)
     players = [live_player(p, snapshot.period) for p in snapshot.players]
-    ratios = [p.per_game / p.this_week for p in players if p.injury is None and p.this_week > 5]
-    assert len(ratios) > 100
-    assert 0.9 <= statistics.median(ratios) <= 1.1
+    ratios: dict[str, list[float]] = {}
+    for p in players:
+        if p.injury is None and p.this_week > 5:
+            ratios.setdefault(str(p.position), []).append(p.per_game / p.this_week)
+    everyone = [r for found in ratios.values() for r in found]
+    assert len(everyone) > 100
+    assert 0.9 <= statistics.median(everyone) <= 1.1
+    # Each position on its own: team defenses alone can be wrong without moving the whole.
+    assert len(ratios) == 6, ratios.keys()
+    for position, found in ratios.items():
+        assert len(found) >= 10, position
+        assert 0.85 <= statistics.median(found) <= 1.15, position
 
 
 def test_the_real_league_gets_news_alerts(api: TestClient) -> None:
