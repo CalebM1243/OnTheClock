@@ -63,8 +63,8 @@ def test_a_snake_league() -> None:
     assert context.manager("11").user_id is None
     assert context.owner_of_pick(1) == "5"
     assert context.owner_of_pick(20) == "5"  # snake
-    # A 100-199 yard rushing bonus has no Sleeper key.
-    assert unmapped == (37,)
+    # A 1-point safety has no Sleeper key.
+    assert unmapped == (209,)
     # Limits are left out until it is known that ESPN's room enforces them.
     assert context.roster.position_limits == {}
 
@@ -122,6 +122,15 @@ def test_every_translated_key_is_a_sleeper_stat_key() -> None:
     known = set(STANDARD) | {
         "rec", "bonus_rec_te", "fum", "fgm_50_59", "fgm_60p", "fgmiss_0_19",
         "fgmiss_20_29", "fgmiss_30_39", "fgmiss_40_49", "fgmiss_50p",
+        # All seen in Sleeper's 2025 results payload.
+        "pass_att", "pass_cmp", "pass_inc", "pass_fd", "pass_sack", "pass_td_40p",
+        "pass_td_50p", "bonus_pass_yd_300", "bonus_pass_yd_400", "rush_att", "rush_fd",
+        "rush_td_40p", "rush_td_50p", "bonus_rush_yd_100", "bonus_rush_yd_200", "rec_tgt",
+        "rec_fd", "rec_td_40p", "rec_td_50p", "bonus_rec_yd_100", "bonus_rec_yd_200",
+        "kr_yd", "pr_yd", "def_kr_yd", "def_pr_yd", "fgm", "fga", "xpa", "def_pass_def",
+        "def_2pt", "pts_allow", "yds_allow", "yds_allow_0_100", "yds_allow_100_199",
+        "yds_allow_200_299", "yds_allow_300_349", "yds_allow_350_399",
+        "yds_allow_400_449", "yds_allow_450_499", "yds_allow_500_549", "yds_allow_550p",
     }  # fmt: skip
     for keys in SCORING.values():
         for key, factor in keys:
@@ -308,9 +317,68 @@ def test_defense_scoring_comes_from_the_d_st_override() -> None:
     assert raw["pts_allow_28_34"] == -1.0
     # A quarterback's interception is the base points, not the D/ST's.
     assert raw["pass_int"] == -2.0
-    # D/ST stats that only have an override and no mapping are reported, not dropped
-    # silently (yards-allowed bands, return touchdowns).
-    assert {92, 124, 128, 136, 101} <= set(unmapped)
+    # Return touchdowns pay the returner and the D/ST under their own keys, once each.
+    assert (raw["st_td"], raw["def_st_td"], raw["def_td"]) == (6.0, 6.0, 6.0)
+    assert raw["fum_rec_td"] == 6.0
+    assert raw["def_2pt"] == 2.0
+    # Points-allowed and yards-allowed bands.
+    assert (raw["pts_allow_14_20"], raw["pts_allow_35p"]) == (1.0, -3.0)
+    assert (raw["yds_allow_0_100"], raw["yds_allow_550p"]) == (5.0, -7.0)
+    # Only the 1-point safety and the 46+ points band (ESPN pays more than 35-45,
+    # which Sleeper has no band for) are left, reported rather than dropped.
+    assert unmapped == (125, 209)
+    assert raw["espn_stat_209"] == 1.0
+
+
+def _items(*items: dict[str, object]) -> list[EspnScoringItem]:
+    return [EspnScoringItem.model_validate(item) for item in items]
+
+
+def test_first_downs_game_bonuses_and_long_touchdowns_are_read() -> None:
+    scoring, unmapped = map_scoring(
+        _items(
+            {"statId": 211, "points": 0.5},
+            {"statId": 212, "points": 0.5},
+            {"statId": 213, "points": 0.5},
+            {"statId": 17, "points": 3},
+            {"statId": 37, "points": 2},
+            {"statId": 57, "points": 4},
+            {"statId": 45, "points": 2},
+            {"statId": 23, "points": 0.1},
+            {"statId": 54, "points": 1},
+            {"statId": 114, "points": 0.04},
+        )
+    )
+    assert unmapped == ()
+    assert scoring.raw == {
+        "pass_fd": 0.5,
+        "rush_fd": 0.5,
+        "rec_fd": 0.5,
+        "bonus_pass_yd_300": 3.0,
+        "bonus_rush_yd_100": 2.0,
+        "bonus_rec_yd_200": 4.0,
+        "rec_td_40p": 2.0,
+        "rush_att": 0.1,
+        "rec": 0.2,
+        "kr_yd": 0.04,
+        "def_kr_yd": 0.04,
+    }
+
+
+def test_position_premiums_and_passer_overrides() -> None:
+    scoring, _ = map_scoring(
+        _items(
+            {"statId": 53, "points": 0.5, "pointsOverrides": {"2": 0.25, "4": 1, "6": 1.5}},
+            {"statId": 4, "points": 4, "pointsOverrides": {"0": 6}},
+            {"statId": 25, "points": 6, "pointsOverrides": {"0": 9}},
+        )
+    )
+    raw = scoring.raw
+    assert (raw["bonus_rec_rb"], raw["bonus_rec_wr"], raw["bonus_rec_te"]) == (-0.25, 0.5, 1.0)
+    assert scoring.te_reception_bonus == 1.0
+    assert raw["pass_td"] == 6.0
+    # A rushing touchdown is not only a passer's: its base value stands.
+    assert raw["rush_td"] == 6.0
 
 
 def test_a_defense_projects_its_standard_points_in_espn_scoring() -> None:
@@ -587,3 +655,50 @@ def test_flags_espn_leaves_out_read_as_no() -> None:
     )
     assert (detail.picks[0].keeper, detail.picks[0].reserved_for_keeper) == (False, False)
     assert keeper_picks(league) == []
+
+
+@pytest.mark.parametrize(
+    ("item", "paid"),
+    [
+        ({"statId": 25, "points": 6, "pointsOverrides": {"0": 9}}, 9.0),
+        ({"statId": 42, "points": 0.1, "pointsOverrides": {"6": 0.2}}, 0.2),
+        ({"statId": 25, "points": 0, "pointsOverrides": {"2": 6}}, 6.0),
+        ({"statId": 24, "points": 0.1, "pointsOverrides": {"2": 0}}, 0.1),
+        ({"statId": 3, "points": 0.04, "pointsOverrides": {"2": 0.1}}, 0.1),
+        ({"statId": 101, "points": 6, "pointsOverrides": {"2": 8}}, 8.0),
+    ],
+)
+def test_a_position_override_no_key_can_say_is_reported(
+    item: dict[str, object], paid: float
+) -> None:
+    scoring, unmapped = map_scoring(_items(item))
+    assert unmapped == (item["statId"],)
+    assert scoring.raw[f"espn_stat_{item['statId']}"] == paid
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"statId": 25, "points": 6, "pointsOverrides": {"16": 2}},
+        {"statId": 25, "points": 6, "pointsOverrides": {"2": 6}},
+        {"statId": 4, "points": 4, "pointsOverrides": {"0": 6}},
+        {"statId": 86, "points": 1, "pointsOverrides": {"17": 2}},
+        {"statId": 53, "points": 1, "pointsOverrides": {"2": 0.5, "4": 2, "6": 1.5}},
+        {"statId": 99, "points": 0, "pointsOverrides": {"16": 1, "2": 3}},
+    ],
+)
+def test_an_override_that_is_read_or_changes_nothing_is_not_reported(
+    item: dict[str, object],
+) -> None:
+    assert map_scoring(_items(item))[1] == ()
+
+
+def test_a_kickers_override_and_a_d_st_return_touchdown_are_what_is_paid() -> None:
+    scoring, _ = map_scoring(
+        _items(
+            {"statId": 86, "points": 1, "pointsOverrides": {"17": 2}},
+            {"statId": 101, "points": 6, "pointsOverrides": {"16": 3}},
+        )
+    )
+    raw = scoring.raw
+    assert (raw["xpm"], raw["st_td"], raw["def_st_td"]) == (2.0, 6.0, 3.0)

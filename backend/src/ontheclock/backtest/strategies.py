@@ -21,7 +21,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
-from ontheclock.prediction.live import LivePredictor
+from ontheclock.prediction.live import LivePredictor, RebuildMemo
 from ontheclock.recommend.live import advise_draft
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.recommend.team import TeamSettings
@@ -110,6 +110,7 @@ class AdviceDrafter:
         self.rng = rng
         self.settings = settings
         self.team = team
+        self._memo = RebuildMemo()
         self.fell_back = 0
         """Picks the advice had no option for, made by the ADP drafter instead."""
         self.would_last: dict[str, float] = {}
@@ -128,7 +129,7 @@ class AdviceDrafter:
     ) -> PlayerRef:
         report = None
         if self.predictor is not None:
-            report = self.predictor.predict(engine, manager, rng=self.rng)
+            report = self.predictor.predict(engine, manager, rng=self.rng, memo=self._memo)
         baselines = self.baselines
         if gone:
             baselines = [b for b in baselines if b.player_id.removeprefix("sleeper:") not in gone]

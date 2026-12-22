@@ -2,7 +2,8 @@
 (``ontheclock backtest chance-fit``).
 
 Each week of 2020-2024, the top players of each position (by the in-season points
-estimate at that week) whose team plays (byes left out, from the schedule): did he play
+estimate at that week) whose team plays (byes left out, from the schedule; so are players
+no roster of the season names, whose "on no roster" would only mean a missing id): did he play
 that week, and each of the next :data:`HORIZON` weeks his team plays? Ridge-penalised
 logistic regression. The error reported is leave-one-season-out (each season predicted
 by the others' fit) beside the ``results`` news estimate's on the same rows; the
@@ -63,7 +64,10 @@ def rows_for(season: int, stats: SeasonStats, reports: rp.SeasonReports) -> dict
             here = [
                 p
                 for p, q in stats.positions.items()
-                if q is position and stats.has_game(p, week) and not reports.on_bye(p, week, week)
+                if q is position
+                and stats.has_game(p, week)
+                and not reports.on_bye(p, week, week)
+                and reports.listed(p)
             ]
             here.sort(key=lambda p: (-knowledge.per_game(p, week), p))
             for player in here[:count]:

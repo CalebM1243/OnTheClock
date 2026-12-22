@@ -64,11 +64,6 @@ role change, a coach's remark), and each week's projections as they stood. The s
 in-season captures (docs/CAPTURES.md) keep real dated projections and injury status from
 December 2026 on, for later replays.
 
-The weekly stats payloads also name each player's team as of the download, not of the
-game, so `results` and `inactives` news count every team as playing every week: they
-don't see byes, and count a bye as a missed game. Only `reports` news takes byes from the
-schedule.
-
 ## The backtest
 
 ```powershell
@@ -133,19 +128,17 @@ games plus real points, 0.92 / 0.25 to play by his last game). Three news modes:
   games played; weeks ahead from the state (weeks on reserve, ruled out once or more,
   questionable, listed, not listed) x log(weeks ahead), the streak, the share and the
   four-game reserve minimum. Defences play whenever their team does. Brier score on the
-  season left out of each fit (byes excluded): this week 0.033 against 0.091 for
-  `results` news, better in 5 of 5 seasons; weeks ahead 0.095 against 0.126 (Wednesday)
-  and 0.099 against 0.147 (before kickoff).
+  season left out of each fit (byes excluded): this week 0.026 against 0.083 for
+  `results` news, better in 5 of 5 seasons. Weeks ahead the reports add little: 0.122
+  against 0.125 (Wednesday, 4 of 5 seasons) and 0.123 against 0.137 (before kickoff, 5
+  of 5).
 
-Two limits of `reports`, each measured by taking the liberty away (2025 tune part below,
-with the second look, helper minus real managers, all / active: -0.47 / -4.80 as shipped):
-
-* nflverse's roster status is the week's final one, so a Saturday move (a reserve
-  placement or a practice-squad call-up) is known to the Friday look a day early. Hidden
-  from it: -0.51 / -4.83.
-* The second look and the lineup decide about Thursday's to Saturday's players with
-  Friday's reports already in hand (a drop or a bench swap after that player's game).
-  Those players locked first: -0.58 / -4.90.
+Two limits of `reports`: nflverse's roster status is the week's final one, so a Saturday
+move (a reserve placement or a practice-squad call-up) is known to the Friday look a day
+early; and the second look and the lineup decide about Thursday's to Saturday's players
+with Friday's reports already in hand (a drop or a bench swap after that player's game).
+Taking either away cost about 0.1 points a week when measured (before the bye-week fix,
+issue #480).
 
 **Second look** (`--second-look`, `reports` news only). After Wednesday's claims the
 strategy runs again, on what is known before Sunday, over players no team held at the end
@@ -164,25 +157,25 @@ only.
 **What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
 seats not used to choose any setting, helper with `--usage`, points a week:
 
-| Helper minus real managers | All managers | Active managers (396 seats) |
+| Helper minus real managers | All managers | Active managers |
 |---|---|---|
-| `results` news | -11.64 [-17.47, -5.74] | -15.80 [-22.31, -9.57] |
-| `results` news, byes known (a diagnostic, not an option) | -6.68 [-13.06, -0.53] | -11.01 [-17.94, -3.98] |
-| `reports` | -1.46 [-7.93, +5.52] | -5.82 [-13.12, +1.77] |
-| `reports` + second look | -0.47 [-7.00, +6.64] | -4.80 [-12.52, +2.82] |
+| `results` news | -3.92 [-10.03, +2.76] | -8.13 [-15.23, -0.87] |
+| `reports` | -1.05 [-7.43, +5.73] | -5.32 [-12.23, +1.70] |
+| `reports` + second look | -0.05 [-6.47, +6.80] | -4.27 [-11.26, +3.07] |
 
 | Step (same seats) | All managers | Active managers |
 |---|---|---|
-| Knowing byes | +4.95 [+3.46, +6.47] | +4.79 [+3.23, +6.41] |
-| Injury reports and roster status, on top of byes | +5.22 [+3.45, +7.24] | +5.19 [+3.13, +7.34] |
-| Second look | +0.99 [+0.07, +1.98] | +1.02 [-0.07, +2.10] |
+| Injury reports and roster status | +2.88 [+1.31, +4.53] | +2.82 [+1.11, +4.69] |
+| Second look | +0.99 [+0.00, +2.04] | +1.05 [-0.06, +2.23] |
 
-So about half of the gain over `results` news is only knowing byes. The reports are a
-clear gain; the second look is not proven for active managers. The gap to real managers
-is now too uncertain to say which side is ahead for all managers, and **the helper is
-still not ready to advise**: one season, tune part only, and the held-out part has not
-been read for this mode. The earlier verdicts below (`results` and `inactives` news) were
-measured without byes, which counts against the helper.
+The reports are a clear gain; the second look is not proven. The gap
+to real managers is too uncertain to say which side is ahead for all managers, and **the
+helper is still not ready to advise**: one season, tune part only, and the held-out part
+has not been read for this mode. The earlier verdicts below (12-16 to 12-19) were
+measured before byes were counted (issue #480), which counted against the helper.
+
+Before that fix `results` news stood at -11.64 on these seats, and most of the gap the
+reports seemed to close was byes.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that
@@ -371,6 +364,112 @@ outputs and commands: `/mnt/project-files/waivers/projections-344/`. The helper'
 was tuned on the old estimate and is worth re-tuning on the tune part. Trade replay (76
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
+
+### The form estimate on a live league (issues #353 and #459)
+
+Sleeper's season projection stays as it was at draft day: the payload saved in December
+2026 orders players like the late-August expert consensus (rank correlation RB 0.96,
+WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
+
+- **This week** is Sleeper's own weekly projection, unchanged.
+- **Later weeks** come from the form estimate above, built from this season's real
+  stats (`waivers/live_form.py`). On 2020-2024, points per game over the next 5 weeks
+  had a squared error of 20.12 from the preseason number alone (built from preseason
+  expert ranks) and 16.95 from form (difference -3.17 [-3.84, -2.51], better in 5 of 5
+  seasons).
+- **Just back.** A player with no injury tag whom Sleeper projects to score this week is
+  not held to the games he just missed (his share of games played still counts). On
+  2020-2024, players averaging 8+ PPR points back after missing 3 or more games
+  (153 returns) then played 75% to 85% of their next five weeks; counting the misses
+  gave them 33% to 54%, and this rule gives 70% to 82%.
+- **Weeks played** are read from
+  `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
+  latest are final (read once more if the copy held was read before that); the latest is
+  read again every 6 hours, past Sleeper's edge cache, for stat corrections. Each row's
+  own team is used (the one the player had that week), so byes aren't counted as missed
+  games. Only weeks before the one being decided
+  are read.
+- **Fallback.** If a week can't be read, is empty, or the whole read takes over 8
+  seconds, the page uses the season projection for later weeks, logs it, and tries
+  again a minute later (weeks already read are kept).
+- **Switch.** `ONTHECLOCK_IN_SEASON_FORM=false` goes back to the season projection.
+
+ESPN leagues don't use it (ESPN players aren't matched to Sleeper's stats): their later
+weeks come from ESPN's own numbers ("ESPN leagues" below).
+
+### Coming back from injury
+
+For a player who can't play this week, the chance he plays a later week is the share of
+such players who really did (issue #459; ESPN leagues too):
+
+| Weeks ahead | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9+ |
+|---|---|---|---|---|---|---|---|---|---|
+| Injured reserve, PUP (2022-2024) | .07 | .15 | .24 | .33 | .40 | .45 | .49 | .53 | .56 |
+| Out, suspended, not active (2020-2024) | .37 | .61 | .69 | .72 | .72 | .72 | .72 | .72 | .72 |
+
+Suspended and not-active players weren't measured and use the second row. Against the
+earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
+by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+
+## Streaming a defense
+
+A move has to add 10 points over four weeks, so the helper never suggests a one-week
+defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
+the answer's `streams`, and its own block on the Waivers tab. It does not count against
+the helper's moves, and it changes none of them.
+
+**Weights** (frozen), in Sleeper's default scoring and not rescaled for a league's own
+table: `16.268 - 0.361 x (total/2 - spread/2) + 0.080 x spread - 0.304 x home`, where
+`spread` is the points the team is favoured by, `total` the game's over/under and `home`
+1 or 0.
+
+**Rules.** Per starting DEF spot, the best free one against the roster's, shown only
+when at least 1 point better. The drop is the current one (a spare first). FAAB leagues
+bid $0. With an empty spot and a full roster the page says someone must be dropped. A
+swap whose add or drop is already in one of the helper's moves is left out. A defense on
+bye scores 0 and is never offered; so is one on another roster or whose game has
+started. No line, or no fresh copy of the lines, means no suggestion.
+
+**The lines** are the current week's rows of nflverse's `schedules/games.csv` (CC BY
+4.0; `spread_line` is positive when the home team is favoured), read by the server, kept
+3 hours (12 while re-reads fail), refused over 16 MB or after 5 seconds, and dropped
+when nflverse hasn't republished the file for 3 days. They are posted for the coming
+week only. The page shows the source and when they were read.
+
+**What the gain rests on** is the 13 seasons below, not the 2025 replay. Every league in
+one season shares the same 32 defenses, so one season can't prove a gain this size.
+
+**Replay** (`--strategies helper,stream --games games.csv`; 2025 tune part, `results`
+news), stream on less stream off, lineup points a week:
+
+| defense, 2025 | points a week | 95% interval |
+|---|---|---|
+| all 1,957 seats, resampling leagues only | +0.63 | [+0.48, +0.84], far too narrow |
+| 982 seats in leagues that start a defense, leagues and team-weeks | +1.24 | [-0.66, +3.31] |
+
+Of the +1.24, +0.70 comes from weeks when the old defense had a bye and +0.54 from the
+rest. That was measured before the backtest's helper could see byes (PR 488, since
+merged), so the bye share is likely too high. About 3 extra adds a season.
+
+**Kickers are not streamed: it is not shown to help.** In the same replay the kicker
+swap was -0.43 a week [-0.51, -0.35] (leagues only, so also too narrow), while the 13
+seasons said +11 a season [+4, +19]. Its weights (in issue 474) ignore how good the
+kicker is. The scripts are in the project files (`replay_stream.py` for the kicker
+arm, `replay_stream_def_weeks.py` for the defense table).
+
+**Expect a small gain.** Issue 474 measured, on 213 real drafted leagues, +12 points a
+season [+8, +16] for rosters drafted by our own advice from streaming kicker and defense
+together, and +34.5 [+29, +40] for real managers' rosters. The often-quoted +42 is from
+simulated drafts against holding one defense all season.
+
+**How the line was chosen** (2012-2024, each season predicted by a model fitted on
+earlier ones): mean squared error against the defense's own form -2.20 [-2.77, -1.65],
+better in 13 of 13 seasons; correlation with the result 0.28, against 0.14 for own form.
+
+**Limits.** The measurements used closing lines (a waiver run sees earlier ones; a line
+off by a random 1.5 points changed nothing, off by 3 the gain fell about a third),
+rivals' weekly pickups were their real claims or simulated, and waiver order and
+competition for the same defense are only partly modelled.
 
 ## The waiver page
 
