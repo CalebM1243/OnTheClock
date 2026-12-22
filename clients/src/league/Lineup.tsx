@@ -98,6 +98,11 @@ function Swap(props: { readonly swap: LineupSwapOut; readonly ranges?: boolean }
     <>
       {swap.start !== null && line("Start", swap.start)}
       {swap.sit !== null && line("Sit", swap.sit)}
+      {swap.moves.map((move) => (
+        <p key={move.player.playerId} class="otl-line">
+          <span class="otl-verb">Move</span> {move.player.name} to {move.slot.replace("_", " ")}
+        </p>
+      ))}
       <p class="otl-effect">
         {pointsChange(swap.pointsChange)}
         {swap.oddsChange !== null && ` · ${chanceChange(swap.oddsChange)}`}

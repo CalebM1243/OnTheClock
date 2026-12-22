@@ -624,6 +624,7 @@ export function lineupAdvice(extremes = false) {
         sit,
         pointsChange,
         oddsChange,
+        moves: [],
     });
     return {
         week: 9,

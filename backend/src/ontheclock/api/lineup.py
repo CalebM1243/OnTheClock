@@ -53,12 +53,19 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores more than this."""
 
 
+class LineupMoveOut(DomainModel):
+    player: LineupPlayerOut
+    slot: str
+
+
 class LineupSwapOut(DomainModel):
     start: LineupPlayerOut | None
     sit: LineupPlayerOut | None
     points_change: float
     odds_change: float | None
     """Change in the chance to win (0.01 is one point); ``None`` without odds."""
+    moves: list[LineupMoveOut]
+    """Starters who must change slot to make room."""
 
 
 class LineupHoleOut(DomainModel):
@@ -136,6 +143,11 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             sit=player(s.sit),
             points_change=round(s.points, 1),
             odds_change=odds(s.odds),
+            moves=[
+                LineupMoveOut(player=moved, slot=slot)
+                for p, slot in s.moves
+                if (moved := player(p)) is not None
+            ],
         )
 
     upside = None

@@ -9,7 +9,9 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 1. The chance your set lineup wins, and the chance with the changes below.
 2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes).
 3. **Changes to make**: from your set lineup to the one with the most projected points,
-   as start/sit pairs. A change worth under 0.05 points is not suggested.
+   as start/sit pairs that can each be seated, keeping positions together. When a starter
+   has to move to another slot to make room, the step says so. A change worth under 0.05
+   points is not suggested.
 4. **More upside / safer**: the one swap that raises the win chance most, only when it
    raises it by at least 0.5 points of percent and the player coming in projects no more
    than the one going out. Usually there is none.

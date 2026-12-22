@@ -34,16 +34,32 @@ const LINEUP: LineupOut = {
       slot: "RB",
       player: p("Hurt Back", 0, "Out"),
       reason: "Out",
-      fix: { start: p("Fresh Back"), sit: null, pointsChange: 10, oddsChange: 0.08 },
+      fix: { start: p("Fresh Back"), sit: null, pointsChange: 10, oddsChange: 0.08, moves: [] },
     },
     { slot: "K", player: null, reason: "empty", fix: null },
   ],
-  changes: [{ start: p("Good One"), sit: p("Poor One"), pointsChange: 4, oddsChange: 0.03 }],
+  changes: [
+    {
+      start: p("Good One"),
+      sit: p("Poor One"),
+      pointsChange: 4,
+      oddsChange: 0.03,
+      moves: [{ player: p("Shifted"), slot: "SUPER_FLEX" }],
+    },
+  ],
   upside: {
     kind: "more upside",
-    swap: { start: p("Wild Card"), sit: p("Steady"), pointsChange: -0.1, oddsChange: 0.007 },
+    swap: {
+      start: p("Wild Card"),
+      sit: p("Steady"),
+      pointsChange: -0.1,
+      oddsChange: 0.007,
+      moves: [],
+    },
   },
-  closeCalls: [{ start: p("Near"), sit: p("Far"), pointsChange: -0.6, oddsChange: -0.005 }],
+  closeCalls: [
+    { start: p("Near"), sit: p("Far"), pointsChange: -0.6, oddsChange: -0.005, moves: [] },
+  ],
   best: [
     { slot: "SUPER_FLEX", player: p("Flexed", 12, "Questionable") },
     { slot: "K", player: null },
@@ -98,6 +114,7 @@ describe("the Lineup tab's words", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).toContain("SUPER FLEX");
     expect(text).toContain("never changes your lineup");
+    expect(text).toContain("Move Shifted to SUPER FLEX");
     expect(text).toContain("Projections 10 min old");
   });
 

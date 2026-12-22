@@ -714,6 +714,11 @@ export interface LineupHoleOut {
   readonly slot: string;
 }
 
+export interface LineupMoveOut {
+  readonly player: LineupPlayerOut;
+  readonly slot: string;
+}
+
 export interface LineupOut {
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
@@ -752,6 +757,7 @@ export interface LineupSeatOut {
 }
 
 export interface LineupSwapOut {
+  readonly moves: readonly LineupMoveOut[];
   readonly oddsChange: number | null;
   readonly pointsChange: number;
   readonly sit: LineupPlayerOut | null;

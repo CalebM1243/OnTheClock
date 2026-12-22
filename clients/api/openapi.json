@@ -3853,6 +3853,24 @@
     "title": "LineupHoleOut",
     "type": "object"
    },
+   "LineupMoveOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "player",
+     "slot"
+    ],
+    "title": "LineupMoveOut",
+    "type": "object"
+   },
    "LineupOut": {
     "additionalProperties": false,
     "properties": {
@@ -4121,6 +4139,13 @@
    "LineupSwapOut": {
     "additionalProperties": false,
     "properties": {
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/LineupMoveOut"
+      },
+      "title": "Moves",
+      "type": "array"
+     },
      "oddsChange": {
       "anyOf": [
        {
@@ -4161,7 +4186,8 @@
      "start",
      "sit",
      "pointsChange",
-     "oddsChange"
+     "oddsChange",
+     "moves"
     ],
     "title": "LineupSwapOut",
     "type": "object"

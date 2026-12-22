@@ -20,6 +20,7 @@ from ontheclock.lineups.odds import (
     win_chance,
 )
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.replay import best_lineup
 
 QB, RB, WR, TE = Position.QB, Position.RB, Position.WR, Position.TE
 
@@ -317,3 +318,91 @@ def test_a_big_league_is_quick() -> None:
     started = time.perf_counter()
     advise(built)
     assert time.perf_counter() - started < 0.3
+
+
+# ------------------------------------------------ every step listed can be seated
+
+
+def test_a_shuffle_is_named() -> None:
+    seats = (RosterSlot.RB, RosterSlot.FLEX)
+    mine = [pl("hurt", RB, 10, "Out"), pl("flexed", RB, 9), pl("wr", WR, 8)]
+    advice = advise(week(seats, mine, ["hurt", "flexed"]))
+    (hole,) = advice.holes
+    assert hole.fix is not None
+    assert (hole.fix.start, hole.fix.moves) == ("wr", (("flexed", "RB"),))
+
+
+def test_changes_keep_positions_together() -> None:
+    seats = (RosterSlot.QB, RosterSlot.SUPER_FLEX, RosterSlot.RB)
+    mine = [
+        pl("q1", QB, 10), pl("r1", RB, 5), pl("r2", RB, 6),
+        pl("q2", QB, 24), pl("r3", RB, 20),
+    ]  # fmt: skip
+    advice = advise(week(seats, mine, ["q1", "r1", "r2"]))
+    assert all(c.points > 0 for c in advice.changes)
+
+
+def test_a_hole_is_never_filled_by_somebody_who_cannot_sit_there() -> None:
+    seats = (RosterSlot.QB, RosterSlot.WR)
+    advice = advise(week(seats, [pl("w1", WR, 10), pl("w2", WR, 9)], ["0", "w1"]))
+    (hole,) = advice.holes
+    assert (hole.slot, hole.fix) == ("QB", None)
+
+
+def _check_steps(week_: LineupWeek) -> None:
+    advice = advise(week_)
+    mine = week_.players
+    assert week_.mine.starters is not None
+
+    def points(p: str) -> float:
+        known = mine[p]
+        return 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
+
+    def seatable(lineup: set[str], moves: tuple[tuple[str, str], ...]) -> bool:
+        for player, slot in moves:
+            assert mine[player].position in RosterSlot(slot).eligible
+        ids = sorted(lineup)
+        positions = {p: pos for p in ids if (pos := mine[p].position) is not None}
+        seated = best_lineup(week_.seats, ids, positions, dict.fromkeys(ids, 1.0))
+        return len(seated) == len(ids)
+
+    current = {p for p in week_.mine.starters if p != "0"}
+    scoring = {p for p in current if points(p) > 0}
+    end = set(scoring)
+    for hole in advice.holes:
+        if hole.fix is not None:
+            assert hole.fix.start is not None
+            assert hole.fix.points > 0
+            assert seatable(scoring | {hole.fix.start}, hole.fix.moves)
+            end.add(hole.fix.start)
+    filled = set(end)
+    for change in advice.changes:
+        assert change.start is not None
+        assert change.sit is not None
+        assert change.points >= 0
+        assert seatable((filled - {change.sit}) | {change.start}, change.moves)
+        end = (end - {change.sit}) | {change.start}
+    assert sum(points(p) for p in end) == pytest.approx(advice.points_best)
+
+
+def test_all_the_steps_add_up_to_the_best_lineup() -> None:
+    rng = random.Random(4)  # noqa: S311 - made-up rosters
+    slots = [
+        RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.WR,
+        RosterSlot.TE, RosterSlot.FLEX, RosterSlot.SUPER_FLEX, RosterSlot.K,
+    ]  # fmt: skip
+    for _ in range(1500):
+        seats = tuple(rng.sample(slots, rng.randint(1, len(slots))))
+        mine = [
+            pl(f"p{i}", rng.choice([QB, RB, WR, TE, Position.K]), rng.choice(
+                [0.0, round(rng.uniform(1, 30), 1)]
+            ))
+            for i in range(rng.randint(1, 16))
+        ]  # fmt: skip
+        # A legal set lineup: a random player who fits, or nobody, in each seat.
+        set_to: list[str] = []
+        for slot in seats:
+            fit = [p for p in mine if p.position in slot.eligible and p.player_id not in set_to]
+            empty = not fit or rng.random() < 0.15
+            set_to.append("0" if empty else rng.choice(fit).player_id)
+        _check_steps(week(seats, mine, set_to))
