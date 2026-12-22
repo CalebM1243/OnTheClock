@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, timedelta
 
+import pytest
+
+from ontheclock.waivers.own_week import forecast, model
 from ontheclock.waivers.own_week.data import Game, Injury, Inputs, Line, Roster, Season, Snap
 
 YEAR = 2025
@@ -142,3 +145,97 @@ def scrambled(before: Inputs, week: int) -> Inputs:
             Injury(i.week, i.player, "Out", "") if i.week > week else i for i in before.injuries
         ],
     )
+
+
+def rich_inputs() -> Inputs:
+    """Ten weeks with a change of quarterback, a player who misses weeks and returns, a
+    trade, a zero-point game, and more than 24 earlier games."""
+    weeks = 10
+
+    def lines(year: int, count: int) -> list[Line]:
+        out = []
+        for week in range(1, count + 1):
+            for player in PLAYERS:
+                # q1 is hurt in weeks 3-4; q2 starts then, and again from week 7
+                qb_out = year == YEAR and (
+                    (player == "q1" and (week in (3, 4) or week >= 7))
+                    or (player == "q2" and week not in (3, 4) and week < 7)
+                )
+                if qb_out or (player == "q2" and year < YEAR):
+                    continue
+                if year == YEAR and player == "w1" and week in (4, 5):
+                    continue
+                x = _line(player, week, 1.0 + (week % 5) * 0.17 + (year - YEAR) * 0.05)
+                if player == "q2":
+                    x = replace(x, attempts=28.0, epa=4.0)
+                if year == YEAR and player == "r2" and week >= 6:  # traded
+                    x = replace(x, team="AAA", opponent="BBB")
+                if year == YEAR and player == "t1" and week == 3:  # on the field, no stat
+                    x = replace(x, ppr=0.0, carries=0.0, targets=0.0)
+                out.append(x)
+        return out
+
+    def season(year: int, count: int) -> Season:
+        held = lines(year, count)
+        stats = [x for x in held if x.ppr or x.targets]
+        return Season(
+            year,
+            stats,
+            {(x.week, x.player): (x.ppr * 0.8 + x.week % 4, x.team) for x in stats},
+            [
+                Snap(x.week, "pfr-" + x.player, x.team, x.position, 40.0, 0.3 + 0.04 * x.week)
+                for x in held
+            ],
+        )
+
+    schedule = [
+        replace(
+            g,
+            qb=("q2" if g.week in (3, 4) or g.week >= 7 else "q1") if g.team == "AAA" else "q3",
+            dome=g.week == 8,
+        )
+        for g in games(weeks)
+    ]
+    squad = [
+        replace(r, team="AAA") if r.player == "r2" and r.week >= 6 else r for r in rosters(weeks)
+    ]
+    squad = [replace(r, entry_year=YEAR) if r.player == "w2" else r for r in squad]
+    injured = [
+        Injury(1, "r1", "Out", ""),
+        Injury(3, "q1", "Out", ""),
+        Injury(4, "q1", "Out", ""),
+        Injury(4, "w1", "Out", ""),
+        Injury(5, "w1", "Doubtful", ""),
+        Injury(6, "w1", "Questionable", "Limited Participation"),
+        Injury(9, "r1", "Questionable", "Did Not Participate"),
+        Injury(9, "t1", "", "Full Participation"),
+    ]
+    return replace(
+        inputs(weeks),
+        season=season(YEAR, weeks),
+        earlier=[season(YEAR - 1, 17), season(YEAR - 2, 12)],
+        games=schedule,
+        rosters=squad,
+        injuries=injured,
+    )
+
+
+GOLDEN_WEEKS = (1, 3, 5, 6, 8, 9, 10)
+
+
+def all_features(data: Inputs, week: int) -> dict[str, dict[str, float | None]]:
+    """Every formula input and the outputs, by Sleeper id."""
+    seen: list[dict[str, float | None]] = []
+    real = model.predict
+
+    def spy(position: str, r: dict[str, float | None]) -> float:
+        seen.append(dict(r))
+        return real(position, r)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(model, "predict", spy)
+        made = forecast(data, week)
+    return {
+        sid: {**f, "points": p.points, "chance": p.chance}
+        for (sid, p), f in zip(made.players.items(), seen, strict=True)
+    }

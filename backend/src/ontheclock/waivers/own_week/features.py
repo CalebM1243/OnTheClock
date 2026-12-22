@@ -424,12 +424,16 @@ def _week_rows(
     return {p: r for p, r in out.items() if r.status not in GONE}
 
 
-def _report(injury: Injury | None, status: str) -> dict[str, float]:
+def _report(injury: Injury | None, status: str, tag: str = "") -> dict[str, float]:
     report = injury.report if injury else ""
     practice = injury.practice if injury else ""
     return {
         "q": float(report == "Questionable"),
-        "out": float(report in ("Out", "Doubtful") or status in RESERVE),
+        "out": float(
+            report in ("Out", "Doubtful")
+            or status in RESERVE
+            or tag.strip().lower() in model.SITTING
+        ),
         "dnp": float(practice.startswith("Did Not")),
         "lim": float(practice.startswith("Limited")),
         "full": float(practice.startswith("Full")),
@@ -463,24 +467,35 @@ def forecast(
     playing = {g.team: g for g in inputs.games if g.week == week}
 
     injuries: dict[tuple[int, str], Injury] = {(i.week, i.player): i for i in inputs.injuries}
-    reported = any(i.week == week for i in inputs.injuries)
 
     def sleeper_id(player: str) -> str:
         row = facts.get(player)
         return (row.sleeper_id if row else "") or inputs.sleeper_ids.get(player, "")
 
-    def injury(w: int, player: str) -> Injury | None:
-        if w == week and not reported:
-            tag = tags.get(sleeper_id(player), "")
-            return Injury(w, player, tag, "") if tag else None
-        return injuries.get((w, player))
+    def tag_of(player: str) -> str:
+        return tags.get(sleeper_id(player), "")
 
     base = _week_rows(inputs, week, week, history, teams)
+    # teams report on different days: a team without a final status yet goes by the tags
+    reported = {
+        base[i.player].team
+        for i in inputs.injuries
+        if i.week == week and i.report and i.player in base
+    }
+
+    def injury(w: int, player: str) -> Injury | None:
+        held = injuries.get((w, player))
+        if w != week or (player in base and base[player].team in reported):
+            return held
+        tag = tag_of(player)
+        return Injury(w, player, tag, held.practice if held else "") if tag else held
+
     healthy: dict[str, dict[int, dict[str, float]]] = defaultdict(dict)
     for w in range(1, week + 1):
         rows = base if w == week else _week_rows(inputs, w, week, history, teams)
         for player, row in rows.items():
-            if row.position != "QB" or _report(injury(w, player), row.status)["out"]:
+            tag = tag_of(player) if w == week else ""
+            if row.position != "QB" or _report(injury(w, player), row.status, tag)["out"]:
                 continue
             known = facts.get(player)
             number = known.draft_number if known else None
@@ -493,7 +508,7 @@ def forecast(
             continue
         team_weeks = [g.week for g in by_team[row.team]]
         f = _player(history.get(player, ()), year, week, row.team, team_weeks)
-        f.update(_report(injury(week, player), row.status))
+        f.update(_report(injury(week, player), row.status, tag_of(player)))
         features[player] = f
 
     # teammates out now who played lately, and teammates back now who missed games lately
@@ -580,6 +595,6 @@ def forecast(
             player,
             row.position,
             model.predict(row.position, f),
-            model.chance_to_play(f, full=bool(f["full"]), tag=tags.get(sid)),
+            model.chance_to_play(f, full=bool(f["full"]), tag=tag_of(player)),
         )
     return Forecast(year, week, out)

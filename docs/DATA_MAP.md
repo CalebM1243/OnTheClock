@@ -33,6 +33,7 @@ Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the op
 | Live news findings: time, draft tag, player id, outcome, cost, the finding | server | `<live news dir>/findings.jsonl` (+ one rotated `.1`) | until the size cap rotates it out | draft named by an HMAC under a per-run random key (fixed here) | no (holds no account) | "who else sees it" |
 | In-season captures of Sleeper (projections, player status, trending) | server, from Sleeper | `/data/captures` | for backtests | n/a | n/a: no person or league in them | not needed |
 | Models | operator | `/data/models` | until replaced | n/a | n/a: averages | not needed |
+| Weekly stand-in forecast (`waivers/own_week`, not yet connected): public nflverse, ffopportunity and DynastyProcess files, and the preseason FantasyPros ranks. **The ranks are for personal use only**: never committed, never sent in a response | server, downloaded from GitHub | the stand-in's cache directory | replaced daily in season; ranks one file a season | n/a | n/a: no person or league in them | not needed |
 | Advice worker hand-off (projection rows only) | server | a temp dir, 3 files at most, removed on shutdown | minutes | n/a | n/a: no person or league | not needed |
 
 Deleting rows: all four SQLite files run with `secure_delete`, and the three with a

@@ -1,10 +1,21 @@
+import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from ontheclock.waivers.own_week import UnavailableError, forecast, model
 from ontheclock.waivers.own_week.data import Injury, Inputs, Season
-from tests.own_week_helpers import inputs, scrambled, sleeper
+from tests.own_week_helpers import (
+    GOLDEN_WEEKS,
+    all_features,
+    inputs,
+    rich_inputs,
+    scrambled,
+    sleeper,
+)
+
+GOLDEN = Path(__file__).parents[2] / "fixtures" / "own_week" / "golden_features.json"
 
 
 def test_every_rostered_player_of_a_playing_team_gets_a_number() -> None:
@@ -126,3 +137,43 @@ def test_no_preseason_ranks_or_no_games() -> None:
         forecast(replace(inputs(), ranks={}), 5)
     with pytest.raises(UnavailableError, match="no games"):
         forecast(inputs(), 12)
+
+
+@pytest.mark.parametrize("week", GOLDEN_WEEKS)
+def test_every_input_of_the_formula_is_unchanged(week: int) -> None:
+    """Stored from the code that was checked against the research on 2025 (PR 631). A
+    change here changes the forecast: run that check again before storing new numbers."""
+    want = json.loads(GOLDEN.read_text())[str(week)]
+    got = all_features(rich_inputs(), week)
+    assert got.keys() == want.keys()
+    for sid, features in want.items():
+        assert got[sid].keys() == features.keys(), sid
+        for name, value in features.items():
+            expected = None if value is None else pytest.approx(value, abs=1e-6)
+            assert got[sid][name] == expected, (sid, name)
+
+
+def test_a_team_that_has_not_reported_goes_by_the_tags() -> None:
+    data = replace(
+        inputs(),
+        injuries=[
+            Injury(5, "w2", "Questionable", "Limited Participation"),  # AAA has reported
+            Injury(5, "t1", "", "Did Not Participate"),  # BBB has only practised
+        ],
+    )
+    tags = {sleeper("w1"): "Questionable", sleeper("t1"): "Questionable", sleeper("r2"): "Out"}
+    f = _features(data, tags=tags)
+    assert f[sleeper("w1")]["q"] == 0  # his team's report is the newer word
+    assert (f[sleeper("t1")]["q"], f[sleeper("t1")]["dnp"]) == (1, 1)
+    assert f[sleeper("r2")]["out"] == 1
+    assert f[sleeper("t1")]["v_csh"] > 0  # type: ignore[operator]
+
+
+@pytest.mark.parametrize("tag", ["IR", "PUP", "Sus", "Out"])
+@pytest.mark.parametrize("reported", [False, True])
+def test_a_sitting_tag_takes_him_out_of_the_plans(tag: str, reported: bool) -> None:
+    held = [Injury(5, "w1", "Questionable", "")] if reported else []
+    f = _features(replace(inputs(), injuries=held), tags={sleeper("q1"): tag})
+    assert f[sleeper("q1")]["out"] == 1
+    assert f[sleeper("q1")]["isqb1"] == 0
+    assert f[sleeper("q2")]["isqb1"] == 1

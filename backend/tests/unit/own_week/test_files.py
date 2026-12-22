@@ -273,3 +273,19 @@ def test_damaged_saved_ranks(tmp_path: Path, site: Site) -> None:
     store.refresh(YEAR)
     (tmp_path / f"preseason-ranks-{YEAR}.json").write_text("{")
     assert store.load(YEAR).ranks == {}
+
+
+def test_an_older_scrape_does_not_replace_the_ranks_held(tmp_path: Path, site: Site) -> None:
+    store = _store(tmp_path, site)
+    store.refresh(YEAR)
+    older = _files(ranks_date="2025-08-20")["db_fpecr_latest.csv"]
+    site.files["db_fpecr_latest.csv"] = older.replace(b"fp-q1,QB,3.0", b"fp-q1,QB,99.0")
+    store.refresh(YEAR)
+    assert store.load(YEAR).ranks["q1"] == 1
+
+
+def test_the_spread_is_turned_round_for_the_away_team(tmp_path: Path, site: Site) -> None:
+    store = _store(tmp_path, site)
+    store.refresh(YEAR)
+    spreads = {g.team: g.spread for g in store.load(YEAR).games if g.week == 1}
+    assert spreads == {"AAA": 3.0, "BBB": -3.0}
