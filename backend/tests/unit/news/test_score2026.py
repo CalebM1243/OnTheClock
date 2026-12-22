@@ -6,7 +6,8 @@ import csv
 import io
 import json
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from ontheclock.news.events import Event, parse_event
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.gdelt import Article, build_body
 from ontheclock.news.score2026 import (
+    KINDS,
     Labels,
     Player,
     Result,
@@ -372,7 +374,7 @@ class Season:
             players = NAMES if position == "WR" else ["0"]
             lines += [f"/{page}.php,rp,{position},9{i},{team},{i},{day}" for i in players]
         # a later, in-season sheet that must not be read
-        lines.append("/ppr-wr-cheatsheets.php,rp,WR,91,KCC,50,2026-09-20")
+        lines.append("/ppr-wr-cheatsheets.php,rp,WR,91,KCC,50,2026-08-22")
         self.ranks.write_text("\n".join(lines) + "\n")
 
     def write_week(self, number: int, /, **change: Any) -> None:
@@ -402,7 +404,6 @@ class Season:
 def season(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Season:
     monkeypatch.setattr(news_cli, "_now", lambda: datetime(2027, 1, 8, tzinfo=UTC))
     monkeypatch.setattr(score2026, "MIN_PLAYED", 5)
-    monkeypatch.setattr(score2026, "DRAWS", 100)
     return Season(tmp_path)
 
 
@@ -539,3 +540,325 @@ def test_l1_points_fall_with_rank() -> None:
     for position in score2026.POSITIONS:
         assert score2026.l1_points(position, 1) > score2026.l1_points(position, 24) > 0
     assert score2026.l1_points("RB", 10_000) == 0.0
+
+
+# ------------------------------------------------ the whole report against plain loops
+
+# Written from docs/NEWS_TEST_2026.md in plain loops, with its numbers as literals, so that
+# a slip in how the report is put together shows before the one run on real results.
+CURVE = {
+    "QB": (-9.940211308461853, -23.74495103799345, 380.99143700958496),
+    "RB": (-13.52061425549864, 14.637833470720382, 256.49978970936763),
+    "WR": (-9.705239506960295, -7.347603099217091, 315.4238631758227),
+    "TE": (24.97862224963498, -167.63475102104138, 402.38096994443174),
+}
+JOINS = {0: (1, 2), 1: (0, 2), 2: (1, 0)}
+DRAWN = 100
+SIDE_NAMES = (
+    "role_change:up",
+    "camp_report:positive",
+    "camp_report:negative",
+    "rookie_role:expected_starter",
+    "rookie_role:rotation",
+    "rookie_role:depth",
+    "qb_change:new_starter",
+    "qb_change:starter_hurt",
+    "qb_change:competition",
+)
+
+
+def mates(pool: Sequence[Player], group: Sequence[bool]) -> list[bool]:
+    hit = {(p.team, p.position) for p, g in zip(pool, group, strict=True) if g and p.team}
+    return [not g and (p.team, p.position) in hit for p, g in zip(pool, group, strict=True)]
+
+
+def plain(
+    pool: Sequence[Player],
+    num: Sequence[float],
+    den: Sequence[float],
+    affected: Sequence[bool],
+    blocked: Sequence[bool],
+    weight: Sequence[int],
+) -> tuple[float, int, int]:
+    total, used, lost = 0.0, 0, 0
+    for position in ("QB", "RB", "WR", "TE"):
+        for band in (0, 1, 2):
+            here = [i for i, p in enumerate(pool) if p.position == position]
+            mine = [i for i in here if pool[i].band == band and affected[i]]
+            count = sum(weight[i] for i in mine)
+            if not count:
+                continue
+            bands = [band]
+            others: list[int] = []
+            for more in (None, *JOINS[band]):
+                if more is not None:
+                    bands.append(more)
+                others = [
+                    i for i in here if pool[i].band in bands and not affected[i] and not blocked[i]
+                ]
+                if sum(weight[i] for i in others) >= 3:
+                    break
+            if sum(weight[i] for i in others) < 3:
+                lost += count
+                continue
+            top = sum(weight[i] * num[i] for i in mine) / sum(weight[i] * den[i] for i in mine)
+            bottom = sum(weight[i] * num[i] for i in others) / sum(
+                weight[i] * den[i] for i in others
+            )
+            total += (top - bottom) * count
+            used += count
+    return (total / used if used else float("nan")), used, lost
+
+
+class Plain:
+    def __init__(self, pool: Sequence[Player], july: Sequence[bool]) -> None:
+        self.pool, self.july = pool, list(july)
+        clusters: dict[str, int] = {}
+        for p in pool:
+            clusters.setdefault(p.team or p.id, len(clusters))
+        self.cluster = [clusters[p.team or p.id] for p in pool]
+        self.count = len(clusters)
+
+    def blocked(self, group: Sequence[bool]) -> list[bool]:
+        return [j or m for j, m in zip(self.july, mates(self.pool, group), strict=True)]
+
+    def measure(
+        self,
+        group: Sequence[bool],
+        num: Sequence[float],
+        den: Sequence[float] | None = None,
+        blocked: Sequence[bool] | None = None,
+        drop: Sequence[bool] | None = None,
+    ) -> Result:
+        n = len(self.pool)
+        den = den or [1.0] * n
+        blocked = self.blocked(group) if blocked is None else blocked
+        keep = [0 if drop and drop[i] else 1 for i in range(n)]
+        group = [bool(g and k) for g, k in zip(group, keep, strict=True)]
+        effect, used, lost = plain(self.pool, num, den, group, blocked, keep)
+        if not used:
+            return Result(0, lost, effect, effect, effect, effect, 0)
+        rng = np.random.default_rng(429)
+        found: list[float] = []
+        redrawn = 0
+        while len(found) < DRAWN:  # a draw with nobody to compare is drawn again
+            chances = np.full(self.count, 1.0 / self.count)
+            for row in rng.multinomial(self.count, chances, size=DRAWN - len(found)):
+                times = [int(row[self.cluster[i]]) * keep[i] for i in range(n)]
+                value = plain(self.pool, num, den, group, blocked, times)[0]
+                if np.isfinite(value):
+                    found.append(value)
+                else:
+                    redrawn += 1
+        low, high = np.percentile(found, [2.5, 97.5])
+        return Result(used, lost, effect, low, high, float(np.std(found, ddof=1)), redrawn)
+
+    def placebo(self, group: Sequence[bool], num: Sequence[float]) -> list[float]:
+        rng = np.random.default_rng(430)
+        n = len(self.pool)
+        labelled = [[False] * n for _ in range(DRAWN)]
+        for position in ("QB", "RB", "WR", "TE"):
+            for band in (0, 1, 2):
+                cell = [
+                    i for i, p in enumerate(self.pool) if p.position == position and p.band == band
+                ]
+                k = sum(group[i] for i in cell)
+                free = [i for i in cell if not self.july[i]]
+                if k:
+                    order = np.argsort(rng.random((DRAWN, len(free))), axis=1)[:, :k]
+                    for row, picks in zip(labelled, order, strict=True):
+                        for pick in picks:
+                            row[free[pick]] = True
+        ones = [1.0] * n
+        return [plain(self.pool, num, ones, row, self.blocked(row), [1] * n)[0] for row in labelled]
+
+
+def printed(name: str, r: Result) -> str:
+    if not r.affected:
+        return f"  {name}: no affected player with a comparison ({r.dropped} dropped)"
+    extra = f", {r.dropped} dropped" if r.dropped else ""
+    extra += f", {r.redrawn} draws redone" if r.redrawn else ""
+    return f"  {name}: {r.effect:+.4f} [{r.low:+.4f}, {r.high:+.4f}], {r.affected} affected{extra}"
+
+
+@pytest.mark.parametrize(("rank_of_affected", "reading"), [(2, "SHOWN"), (90, "DEPENDS")])
+def test_every_printed_line_matches_plain_loops(rank_of_affected: int, reading: str) -> None:
+    rng = np.random.default_rng(5)
+    pool: list[Player] = []
+    for position, count in (("QB", 14), ("RB", 30), ("WR", 36), ("TE", 14)):
+        for i in range(count):
+            team = None if i == 5 else f"T{int(rng.integers(14))}"
+            pool.append(Player(str(len(pool)), "x", position, i * 3 // count, 0.0, team, 8 + i % 9))
+    n = len(pool)
+
+    def some(share: float) -> list[bool]:
+        return [bool(v) for v in rng.random(n) < share]
+
+    affected = some(0.2)
+    pool = [
+        replace(p, projected=float(rng.uniform(150, 250)), rank=None if i == 7 else p.rank)
+        for i, p in enumerate(pool)
+    ]
+    pool = [
+        replace(p, rank=rank_of_affected) if a else p for p, a in zip(pool, affected, strict=True)
+    ]
+    july = [j and not a for j, a in zip(some(0.12), affected, strict=True)]
+    kinds = {k: [a and i % 3 == j for i, a in enumerate(affected)] for j, k in enumerate(KINDS)}
+    undated = [a and v for a, v in zip(affected, some(0.3), strict=True)]
+    newest = [a and v for a, v in zip(affected, some(0.7), strict=True)]
+    sides = {name: some(0.15) for name in SIDE_NAMES}
+    out = some(0.15)
+    season = [float(rng.uniform(100, 260) * (0.4 if a else 1.0)) for a in affected]
+    late = [float(rng.uniform(40, 140) * (0.6 if a else 1.0)) for a in affected]
+
+    def arr(flags: Sequence[bool]) -> np.ndarray[Any, Any]:
+        return np.array(flags, dtype=bool)
+
+    found = Labels(
+        arr(affected),
+        {k: arr(v) for k, v in kinds.items()},
+        arr(july),
+        arr(undated),
+        arr(newest),
+        {k: arr(v) for k, v in sides.items()},
+    )
+    got = score(pool, found, Totals(np.array(season), np.array(late), arr(out)), draws=DRAWN)
+
+    p = Plain(pool, july)
+    projected = [q.projected for q in pool]
+    ratio = [s / q for s, q in zip(season, projected, strict=True)]
+    curve = []
+    for q in pool:
+        if q.rank is None:
+            curve.append(0.0)
+        else:
+            a, b, c = CURVE[q.position]
+            x = float(np.log(q.rank + 3))
+            curve.append(a * x * x + b * x + c)
+    unranked = [c <= 0 for c in curve]
+    against = [0.0 if u else s / c for s, c, u in zip(season, curve, unranked, strict=True)]
+    main = p.measure(affected, ratio)
+    baseline = p.measure(affected, against, drop=unranked)
+    moved = p.placebo(affected, ratio)
+    low = float(np.percentile(moved, 2.5))
+    share = float(np.mean(np.array(moved) <= main.effect))
+    text = verdict(main, low, baseline.effect)
+    assert text.startswith(reading), (main, low, baseline.effect)
+
+    def less(group: Sequence[bool]) -> list[bool]:
+        return [a and not g for a, g in zip(affected, group, strict=True)]
+
+    expected = [
+        "",
+        f"VERDICT: {text}",
+        "",
+        "Main question (actual / projected points, affected minus comparison)",
+        printed("effect", main),
+        f"  placebo: 2.5th percentile {low:+.4f}; share of draws at or below the effect "
+        f"{share:.4f}",
+        printed(f"against the cutoff-date baseline ({sum(unranked)} without a rank)", baseline),
+        "",
+        "Side results (never used to claim a win)",
+    ]
+    for name, group in sides.items():
+        expected.append(printed(name, p.measure(group, ratio, drop=less(group))))
+    for name, group in kinds.items():
+        only = p.measure(group, ratio, blocked=p.blocked(affected), drop=less(group))
+        expected.append(printed(f"{name} only", only))
+    both = p.blocked(affected)
+    dated = [a and not u for a, u in zip(affected, undated, strict=True)]
+    expected.append(f"  affected resting only on undated evidence: {sum(undated)}")
+    expected.append(printed("without them", p.measure(dated, ratio, blocked=both, drop=undated)))
+    healthy = p.measure(affected, ratio, blocked=both, drop=out)
+    expected.append(printed(f"without players out in week 1 ({sum(out)})", healthy))
+    expected.append(
+        printed("newest injury report only", p.measure(newest, ratio, drop=less(newest)))
+    )
+    back = p.measure(affected, ratio, blocked=july)
+    expected.append(printed("same-team players back in comparison", back))
+    scaled = [v / (q * 9 / 17) for v, q in zip(late, projected, strict=True)]
+    expected.append(printed("weeks 9-17 only", p.measure(affected, scaled, blocked=both)))
+    summed = p.measure(affected, season, projected, blocked=both)
+    expected.append(printed("ratio of summed points", summed))
+    assert got == expected
+
+
+# --------------------------------------------------------- the plan's numbers and edges
+
+
+def test_the_plans_constants() -> None:
+    assert (score2026.BOOT_SEED, score2026.PLACEBO_SEED, score2026.DRAWS) == (429, 430, 10_000)
+    assert datetime(2026, 8, 22, tzinfo=UTC) == score2026.CUTOFF
+    assert datetime(2026, 8, 1, tzinfo=UTC) == score2026.AUGUST
+    assert datetime(2026, 7, 1, tzinfo=UTC) == score2026.JULY
+    assert date(2026, 8, 21) == score2026.RANKS_LAST
+    assert date(2027, 1, 7) == score2026.SCORE_FROM
+    assert score2026.WEEKS == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+    assert score2026.LATE_WEEKS == (9, 10, 11, 12, 13, 14, 15, 16, 17)
+    assert (score2026.MAX_ADP, score2026.BAND_EDGES) == (200, (60, 120, 200))
+    assert score2026.JOIN_ORDER == ((1, 2), (0, 2), (1, 0))
+    assert (score2026.MIN_COMPARISON, score2026.MIN_AFFECTED) == (3, 8)
+    assert score2026.DETECTABLE == 2.8
+    assert score2026.L1_CURVE == CURVE
+
+
+def test_eight_affected_players_are_enough() -> None:
+    assert verdict(result(-0.3, -0.5, -0.1, affected=8), -0.2, -0.2).startswith("SHOWN")
+
+
+def test_pool_edges(tmp_path: Path) -> None:
+    rows = [
+        {
+            "player_id": str(i),
+            "season": "2026",
+            "category": "proj",
+            "player": {"position": "RB"},
+            "stats": {"adp_ppr": adp, "pts_ppr": points},
+        }
+        for i, (adp, points) in enumerate(
+            [(60, 1), (60.5, 1), (120, 1), (120.5, 1), (200, 1), (200.5, 1), (5, 0)]
+        )
+    ]
+    path = tmp_path / "p.json"
+    path.write_text(json.dumps(rows))
+    pool, unprojected = score2026.load_pool(path)
+    assert [p.band for p in pool] == [0, 1, 1, 2, 2]
+    assert unprojected == 1
+
+
+def test_an_item_of_1_august_is_in_the_window(tmp_path: Path) -> None:
+    season = Season(tmp_path, stored="2026-08-01T00:00:00+00:00")
+    news = score2026.load_news([season.events], season.evidence)
+    assert (len(news.august), len(news.july)) == (3, 0)
+
+
+def test_only_these_july_events_exclude_an_unaffected_player() -> None:
+    pool = [Player(str(i), "x", "RB", 0, 1.0) for i in (1, 2)]
+    august = [seen(event("injury", detail="out_short"))]
+    july = [
+        seen(event("injury", detail="out_short")),
+        seen(event("role_change", detail="up", player_id="2")),
+    ]
+    assert labels(pool, august, july).july.tolist() == [False, False]
+
+
+def test_scores_on_the_day_and_ranks_by_consensus(
+    season: Season, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(news_cli, "_now", lambda: datetime(2027, 1, 7, tzinfo=UTC))
+    assert main(season.args("--check")) == 0
+    ranks, _ = score2026.load_ranks(season.ranks, season.playerids)
+    assert [ranks[str(i), "WR"][0] for i in (1, 2, 10)] == [1, 2, 10]
+    assert main(season.args("--results", str(season.weekly))) == 0
+
+
+def test_totals_add_the_right_weeks() -> None:
+    pool = [Player("1", "x", "RB", 0, 1.0), Player("2", "x", "RB", 0, 1.0)]
+    weeks = {
+        w: score2026.Week({"1": float(w)}, frozenset({"1"} if w > 1 else {"1", "2"}))
+        for w in range(1, 18)
+    }
+    found = score2026.totals(pool, weeks)
+    assert found.season.tolist() == [153.0, 0.0]
+    assert found.late.tolist() == [117.0, 0.0]
+    assert found.out_week1.tolist() == [False, False]

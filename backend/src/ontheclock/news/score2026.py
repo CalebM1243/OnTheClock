@@ -186,7 +186,7 @@ def _fantasypros_ids(path: Path) -> dict[str, str]:
         for row in csv.DictReader(handle):
             fp = (row.get("fantasypros_id") or "").removesuffix(".0")
             sleeper = (row.get("sleeper_id") or "").removesuffix(".0")
-            if fp.isdigit() and sleeper.isdigit():
+            if re.fullmatch("[0-9]+", fp) and re.fullmatch("[0-9]+", sleeper):
                 out[fp] = sleeper
     if not out:
         raise ScoreError(f"{path.name} maps no FantasyPros id to a Sleeper id")
