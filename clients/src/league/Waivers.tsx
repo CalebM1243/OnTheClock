@@ -575,6 +575,7 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
             ? `Move ${playerLabel(move.toIr)} to IR`
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
+        {move.fromNextWeek && " · from next week (his game has started)"}
       </span>
       <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />

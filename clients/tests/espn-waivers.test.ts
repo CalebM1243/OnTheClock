@@ -13,6 +13,7 @@ import {
   recordOf,
   seasonShape,
   finalPeriod,
+  startingLineup,
   teamNames,
   tradeDeadline,
   waiverSnapshot,
@@ -126,6 +127,29 @@ const FREE_AGENTS = {
   ],
   positionAgainstOpponent: {},
 };
+
+describe("startingLineup", () => {
+  it("lists the starters with their slot and ESPN's lock, not the bench or IR", () => {
+    const locked = entry(espnPlayer(2, 2, 14, 238), 2) as { playerPoolEntry: object };
+    locked.playerPoolEntry = { ...locked.playerPoolEntry, lineupLocked: true };
+    const entries = [
+      entry(espnPlayer(1, 1, 20, 340), 0),
+      locked,
+      entry(espnPlayer(3, 2, 9, 100), 20),
+      entry(espnPlayer(6, 2, 0, 200), 21),
+    ];
+    const league = { teams: [{ id: 3, roster: { entries } }] };
+    expect(startingLineup(league, 3)).toEqual([
+      { playerId: 1, slotId: 0, locked: false },
+      { playerId: 2, slotId: 2, locked: true },
+    ]);
+  });
+
+  it("is empty for a team or roster it can't read", () => {
+    expect(startingLineup({ teams: [{ id: 3 }] }, 3)).toEqual([]);
+    expect(startingLineup({}, 3)).toEqual([]);
+  });
+});
 
 describe("ESPN league pages", () => {
   it("sends the league's scoring rules, leaving out what isn't one", () => {

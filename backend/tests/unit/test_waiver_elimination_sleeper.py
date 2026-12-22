@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.season_crawl import SeasonCrawlFilter, SleeperSeasonCrawler
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind
+from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
@@ -34,6 +36,7 @@ from ontheclock.waivers.elimination_sleeper import (
     roster_players,
     team_names,
 )
+from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.season_graph import add_league, list_leagues, rosters_json, user_id
 
@@ -276,6 +279,35 @@ def test_a_team_that_is_out_gets_no_advice(live: FakeSleeperAPI) -> None:
     assert body["guillotine"]["youAreOut"] is True
     assert body["moves"] == body["roster"] == body["starters"] == body["alerts"] == []
     assert body["budgetLeft"] is None
+
+
+class _Sunday:
+    """Every team has kicked off."""
+
+    def now(self) -> datetime:
+        return datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
+
+    async def week(self, season: int, week: int) -> WeekLines | None:
+        kickoff = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+        return WeekLines({team: Game(None, None, True, kickoff) for team in NFL_TEAMS}, kickoff)
+
+
+@pytest.mark.parametrize("out", [False, True])
+def test_games_under_way_in_a_guillotine_league(live: FakeSleeperAPI, out: bool) -> None:
+    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["starters"] = ["q1", "r1"]
+    rosters[2]["starters"] = ["chopped"]
+    with _api() as api:
+        api.app.state.game_lines = _Sunday()  # type: ignore[attr-defined]
+        body = _advice(api, "gone" if out else "me_user")
+    assert body["guillotine"]["youAreOut"] is out
+    if out:
+        assert body["moves"] == body["starters"] == []
+    else:
+        assert set(body["starters"]) == {"q1", "r1"}
+        assert all(m["fromNextWeek"] for m in body["moves"])
+        assert all(m["drop"] is None or m["drop"]["playerId"] not in {"q1", "r1"}
+                   for m in body["moves"])  # fmt: skip
 
 
 def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> None:

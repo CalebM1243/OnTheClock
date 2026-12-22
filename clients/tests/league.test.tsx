@@ -55,6 +55,7 @@ const ADVICE: WaiverAdvice = {
       overLimit: null,
       gain: 8.25,
       toIr: null,
+      fromNextWeek: false,
     },
   ],
   streams: [],

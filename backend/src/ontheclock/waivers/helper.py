@@ -92,7 +92,7 @@ class Helper:
         worth = _Worth(view, weeks, self.discount)
         hold = _Hold(view)
         roster = set(view.roster)
-        free = set(top_free(view, self.candidates_per_position))
+        free = set(top_free(view, self.candidates_per_position)) | set(view.played)
         budget = view.budget
         floors = {p: self.floor(view, p) for p in free}
         stashed: set[str] = set()
@@ -144,7 +144,9 @@ class Helper:
         worth = _Worth(view, weeks, self.discount)
         held = set(roster)
         base = worth.value(held)
-        cost = {p: base - worth.value(held - {p}) for p in held if droppable(view, p)}
+        cost = {
+            p: base - worth.value(held - {p}) for p in held - set(view.locked) if droppable(view, p)
+        }
         if not cost:
             return None
         # Bench players often cost the lineup nothing: then the one worth least to
@@ -202,7 +204,7 @@ class Helper:
                 if gain >= floors[add] and (best is None or gain > best[0]):
                     best = (gain, add, None)
             return best
-        drops = [p for p in sorted(roster - stashed) if droppable(view, p)]
+        drops = [p for p in sorted(roster - stashed - set(view.locked)) if droppable(view, p)]
         moves: list[tuple[float, str, str]] = []
         for add in sorted(free):
             everyone = roster | {add}
@@ -239,7 +241,7 @@ class Helper:
         position = view.positions.get(add)
         moves = [
             (worth.value((roster | {add}) - {drop}) - base, add, drop)
-            for drop in sorted(roster - stashed)
+            for drop in sorted(roster - stashed - set(view.locked))
             if view.positions.get(drop) is position
         ]
         floor = self.floor(view, add)
@@ -281,10 +283,16 @@ class _Worth:
         """The value, and everyone who starts in at least one of the weeks."""
         players = sorted(roster)
         total = 0.0
+        view = self._view
         used: set[str] = set()
         for i, weight in enumerate(self._weights):
             week_worth = {p: self._of(p)[i] for p in players}
-            starters = best_lineup(self._view.seats, players, self._view.positions, week_worth)
+            # This week a locked starter's slot is taken. His own points are the same
+            # whatever else is done, so they are left out of every value alike.
+            now = self._weeks[i] == view.week and view.locked
+            seats = view.open_seats() if now else view.seats
+            able = [p for p in players if p not in view.locked] if now else players
+            starters = best_lineup(seats, able, view.positions, week_worth)
             total += weight * sum(week_worth[p] for p in starters)
             used.update(starters)
         return total, used
