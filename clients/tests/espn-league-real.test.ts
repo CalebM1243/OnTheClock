@@ -23,6 +23,9 @@ import {
   SCOUTING_SENT,
   type SnapshotMessage,
 } from "../src/extension/espn-league";
+import { webDigest } from "../src/core/espn";
+import { readShare } from "../src/extension/espn-share";
+import type { ReadJson } from "../src/extension/espn-scouting";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, "..", "..", "backend", "tests", "fixtures", "espn", "league");
@@ -97,6 +100,14 @@ async function readLeague(): Promise<{
   return { sent, practice, missing };
 }
 
+/** The captured ESPN answers, as the reads `readShare` makes. */
+const capturedRead: ReadJson = (url, headers) => {
+  const filter = headers["X-Fantasy-Filter"] ?? null;
+  const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
+  const hit = bundle.requests.find((r) => r.path === path && r.filter === filter);
+  return Promise.resolve(hit?.status === 200 ? structuredClone(hit.body) : null);
+};
+
 function golden(name: string, value: unknown): void {
   const file = join(DIR, "snapshots", `${name}.json`);
   const text = `${JSON.stringify(value, null, 1)}\n`;
@@ -124,6 +135,21 @@ describe("the extension on a real ESPN league", () => {
     expect(snapshot.league.teams).toHaveLength(12);
     expect(JSON.stringify(snapshot)).not.toContain(bundle.ownerSwid.replace(/[{}]/g, ""));
     expect(JSON.stringify(snapshot)).not.toMatch(/"owners"|"members"|"primaryOwner"/);
+  });
+
+  it("shares the finished draft with no names or account ids", async () => {
+    const made = await readShare(
+      { leagueId: bundle.leagueId, season: bundle.season },
+      bundle.ownerSwid,
+      capturedRead,
+      webDigest,
+    );
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.seasons.map((s) => s.season)).toEqual([String(bundle.season)]);
+    const text = JSON.stringify(made.snapshot);
+    expect(text).not.toMatch(/[0-9A-F]{8}-[0-9A-F]{4}-/i);
+    expect(text).not.toMatch(/Team \d/);
+    golden("share", made.snapshot);
   });
 
   it("reads only views the capture has, and sends both the waivers read and the history", async () => {

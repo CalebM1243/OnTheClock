@@ -1,6 +1,6 @@
 /**
  * The account page (`/app/account/`): everything the server keeps for this account,
- * and a button that deletes all of it. The privacy notice and the Chrome Web Store's
+ * the league drafts they shared (each deletable) and a button that deletes all of it. The privacy notice and the Chrome Web Store's
  * user-data rules promise that a person can do this themselves.
  *
  * Deleting asks the person to type the account's name first (the server checks it
@@ -9,16 +9,19 @@
 import { Fragment, type JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { AccountDataOut, DeletedOut } from "../core/api.gen";
+import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
 import {
   confirms,
   dayText,
   deleteAccount,
+  deleteImport,
   loadAccount,
+  loadImports,
   type AccountFetch,
   type LoadedAccount,
+  type LoadedImports,
 } from "./load";
 
 export const SIGN_IN_HREF = `/auth/google/start?${new URLSearchParams({ next: "/app/account/" })}`;
@@ -72,6 +75,14 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
           onRetry={() => setAttempt((n) => n + 1)}
           onDelete={(confirm) => deleteAccount(fetch, serverUrl, token, confirm)}
           onDeleted={onDeleted}
+          shared={
+            <SharedDrafts
+              key={token}
+              load={() => loadImports(fetch, serverUrl, token)}
+              remove={(league) => deleteImport(fetch, serverUrl, token, league)}
+              onChange={() => setAttempt((n) => n + 1)}
+            />
+          }
         />
       )}
       <p class="ota-links">
@@ -88,11 +99,19 @@ function Body(props: {
   readonly onRetry: () => void;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly shared: JSX.Element;
 }): JSX.Element {
   const { loaded } = props;
   if (loaded === null) return <p class="ots-status">Loading your account…</p>;
   if (loaded.kind === "ok")
-    return <Account data={loaded.data} onDelete={props.onDelete} onDeleted={props.onDeleted} />;
+    return (
+      <Account
+        data={loaded.data}
+        onDelete={props.onDelete}
+        onDeleted={props.onDeleted}
+        shared={props.shared}
+      />
+    );
   if (loaded.kind === "needs-key") return <SignIn wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "no-account")
     return (
@@ -125,6 +144,7 @@ function Account(props: {
   readonly data: AccountDataOut;
   readonly onDelete: DeleteCall;
   readonly onDeleted: (result: DeletedOut) => void;
+  readonly shared: JSX.Element;
 }): JSX.Element {
   const { data } = props;
   const signedIn = data.sessions.length;
@@ -165,8 +185,82 @@ function Account(props: {
           <a href="../privacy/">privacy policy</a> says what else is kept and why.
         </p>
       </section>
+      {props.shared}
       <DeleteSection name={data.name} onDelete={props.onDelete} onDeleted={props.onDeleted} />
     </div>
+  );
+}
+
+/** The leagues whose past drafts this account shared, each with a delete button. The
+ * server keeps no league names, so they are told apart by seasons and date. */
+function SharedDrafts(props: {
+  readonly load: () => Promise<LoadedImports>;
+  readonly remove: (league: string) => ReturnType<typeof deleteImport>;
+  readonly onChange: () => void;
+}): JSX.Element {
+  const [loaded, setLoaded] = useState<LoadedImports | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void props.load().then((result) => {
+      if (live) setLoaded(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const remove = (league: ImportedLeagueOut): void => {
+    setBusy(league.league);
+    setProblem(null);
+    void props.remove(league.league).then((result) => {
+      setBusy(null);
+      if (result.kind !== "deleted") {
+        setProblem(result.kind === "problem" ? result.message : "Reload the page and sign in.");
+        return;
+      }
+      setLoaded((now) =>
+        now?.kind === "ok"
+          ? { kind: "ok", leagues: now.leagues.filter((l) => l.league !== league.league) }
+          : now,
+      );
+      props.onChange(); // the counts above
+    });
+  };
+  return (
+    <section class="ots-card" aria-labelledby="ota-shared">
+      <h2 id="ota-shared">League drafts you shared</h2>
+      {loaded === null && <p class="ots-status">Loading…</p>}
+      {loaded !== null && loaded.kind !== "ok" && (
+        <p class="ots-meaning">
+          {loaded.kind === "problem" ? loaded.message : "Reload the page and sign in."}
+        </p>
+      )}
+      {loaded?.kind === "ok" && loaded.leagues.length === 0 && (
+        <p>
+          None. To share an ESPN league's past drafts, open the league on ESPN with the extension
+          and press "Share past drafts".
+        </p>
+      )}
+      {loaded?.kind === "ok" && loaded.leagues.length > 0 && (
+        <ul class="ots-notes">
+          {loaded.leagues.map((league) => (
+            <li key={league.league}>
+              {league.platform === "espn" ? "An ESPN league" : "A league"}:{" "}
+              {league.seasons.join(", ")}, saved {dayText(league.addedAt)}.{" "}
+              <button type="button" disabled={busy !== null} onClick={() => remove(league)}>
+                {busy === league.league ? "Deleting…" : "Delete"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem !== null && (
+        <p class="otd-problem" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -303,11 +303,15 @@ Past seasons are read side by side, one try each, all within a 6-second budget (
 There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board, the block and auction advice from the room's sale
 prices.
 
-**Imported league drafts** (`backend/src/ontheclock/imports.py`, `api/imports.py`): the
-past seasons a feed brings are also kept for the account that sent them, in
-`imports.sqlite3` beside the accounts file, so private leagues can later join the data
-set the models learn from. Every id (league, draft, each manager's owner key) is
-replaced by a keyed hash under the server's own `import_salt` (or
+**Shared league drafts** (`backend/src/ontheclock/imports.py`, `api/share.py`,
+`api/imports.py`): a league's past seasons are saved only when a member presses "Share
+past drafts" on its ESPN page and agrees (`clients/src/extension/espn-share-panel.ts`;
+`POST/GET/DELETE /api/v1/espn/leagues/{id}/share`). The extension reads only the league on
+the page, only if the person has a team in it, and sends no team, manager or league name.
+The draft-room and scouting reads then refresh a shared league and save nothing for any
+other. Shared drafts are kept in `imports.sqlite3` beside the accounts file, so private
+leagues can later join the data set the models learn from. Every id (league, draft, each
+manager's owner key) is replaced by a keyed hash under the server's own `import_salt` (or
 `ONTHECLOCK_IMPORT_SALT`); people on the exclusion list are stored as unknown managers,
 and nothing is kept without that list or without an account. The account lists and
 deletes its leagues (`GET`/`DELETE /api/v1/imports`); deleting the account deletes them.

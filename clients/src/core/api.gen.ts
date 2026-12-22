@@ -682,6 +682,12 @@ export interface LeagueReadOut {
   readonly roundsEarlier: number;
 }
 
+export interface LeagueShare {
+  readonly notes: readonly string[];
+  readonly seasons: readonly string[];
+  readonly shared: boolean;
+}
+
 export interface LeaguemateOut {
   readonly budgetLeft: number | null;
   readonly name: string;
