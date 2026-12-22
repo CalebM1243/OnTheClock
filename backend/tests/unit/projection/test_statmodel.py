@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -16,11 +16,20 @@ from ontheclock.projection.asof import (
     TeamAssignment,
     TeamMode,
 )
-from ontheclock.projection.baselines import Candidate, Shrunk, population
-from ontheclock.projection.harness import run_backtest
+from ontheclock.projection.baselines import (
+    Candidate,
+    LastYear,
+    Shrunk,
+    games_share,
+    population,
+    team_games,
+)
+from ontheclock.projection.harness import Backtest, Row, run_backtest
 from ontheclock.projection.statmodel import (
     FULL_STATS,
+    PositionMean,
     StatModel,
+    _history_game_rows,
     expected_games,
     other_points,
     rookie_training,
@@ -81,7 +90,13 @@ def _week(pid: str, season: int, week: int, pos: str, team: str, **stats: float)
     return PlayerWeek(pid, pid, pos, season, week, team, "X", dict(stats))
 
 
-def _steady_asof(season: int = 2023, draft: tuple[DraftPick, ...] = ()) -> AsOfData:
+def _steady_asof(
+    season: int = 2023,
+    draft: tuple[DraftPick, ...] = (),
+    years: Sequence[int] = (2020, 2021, 2022),
+    weeks_in: Mapping[int, int] | None = None,
+    extra: Sequence[PlayerWeek] = (),
+) -> AsOfData:
     """Two teams, three steady seasons: wide receiver 'w' catches 5 of 8 targets for 60
     yards and 0.5 touchdowns a game, runner 'r' carries 15 for 70 yards and 0.5 scores."""
     wr = {
@@ -92,9 +107,9 @@ def _steady_asof(season: int = 2023, draft: tuple[DraftPick, ...] = ()) -> AsOfD
         "carries": 15.0, "rushing_yards": 70.0, "rushing_tds": 0.5,
         "fantasy_points": 10.0, "fantasy_points_ppr": 10.0,
     }  # fmt: skip
-    weeks: list[PlayerWeek] = []
-    for year in (2020, 2021, 2022):
-        for wk in range(1, 15):
+    weeks: list[PlayerWeek] = list(extra)
+    for year in years:
+        for wk in range((weeks_in or {}).get(year, 14) + 1)[1:]:
             for team in ("AAA", "BBB"):
                 weeks.append(_week(f"w{team}", year, wk, "WR", team, **wr))
                 weeks.append(_week(f"r{team}", year, wk, "RB", team, **rb))
@@ -189,7 +204,7 @@ def test_a_rookie_the_layers_cannot_price_falls_back_to_the_strongest_baseline()
     got = model.project(asof, cands)
     assert model.provenance["newbie"].source == "shrunk"
     assert got["newbie"] == Shrunk().project(asof, cands)["newbie"]
-    assert model.provenance["wAAA"].source == "usage"
+    assert model.provenance["wAAA"].source == "veteran"
     assert got["wAAA"].games > 0
 
 
@@ -270,3 +285,218 @@ def test_a_position_with_no_other_points_constant_falls_back(
     got = model.project(asof, [cand])
     assert model.provenance["wAAA"].source == "shrunk"
     assert got["wAAA"] == Shrunk().project(asof, [cand])["wAAA"]
+
+
+# ---------------------------------------------------------------- pins (review of PR 447)
+
+
+def test_other_points_window_and_games_floor_are_exact() -> None:
+    lines = {
+        ("edge", 2020): _season("edge", 2020, games=4, fantasy_points=8.0),  # season - 3, 4 games
+        ("gone", 2019): _season("gone", 2019, games=10, fantasy_points=1000.0),  # season - 4
+    }
+    got = other_points(lines, 2023)
+    # the oldest season in the window and exactly the games floor both count
+    assert got["WR"]["std"] == pytest.approx(8.0 / 4)
+
+
+def test_veterans_read_last_season_only_and_need_the_games_floor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ontheclock.projection.statmodel as sm
+
+    monkeypatch.setattr(sm, "blend_weight", lambda *a, **k: 1.0)  # last season's rate, as is
+    extra = [
+        *(_week("x", 2021, wk, "WR", "AAA", targets=8.0) for wk in range(1, 15)),
+        *(_week("x", 2022, wk, "WR", "AAA", targets=4.0) for wk in range(1, 7)),
+        *(_week("old", 2021, wk, "WR", "AAA", targets=9.0) for wk in range(1, 15)),  # no 2022
+        *(_week("four", 2022, wk, "WR", "AAA", targets=3.0) for wk in range(1, 5)),  # the floor
+        *(_week("three", 2022, wk, "WR", "AAA", targets=3.0) for wk in range(1, 4)),
+        *(_week("kick", 2022, wk, "K", "AAA", targets=1.0) for wk in range(1, 8)),
+    ]
+    asof = _steady_asof(extra=extra)
+    pids = ["x", "old", "four", "three", "kick"]
+    got = veteran_stats(asof, player_seasons(asof.history), pids, first_season=2020)
+    assert set(got) == {"x", "four"}
+    assert got["x"]["targets"] == pytest.approx(4.0)  # 2022, not 2021's 8
+    assert got["four"]["targets"] == pytest.approx(3.0)
+
+
+def test_training_rookies_need_the_games_floor_and_a_missing_line_is_a_zero_share() -> None:
+    extra = [
+        *(_week("four", 2021, wk, "WR", "AAA", targets=3.0) for wk in range(1, 5)),
+        *(_week("three", 2021, wk, "WR", "AAA", targets=3.0) for wk in range(1, 4)),
+    ]
+    draft = (
+        DraftPick(2021, 1, 5, "AAA", "wAAA", "WR", "a"),  # 14 games of 17
+        DraftPick(2021, 1, 9, "BBB", "nobody", "WR", "z"),  # never played: counts as zero games
+        DraftPick(2021, 2, 40, "AAA", "four", "WR", "f"),
+        DraftPick(2021, 2, 41, "BBB", "three", "WR", "t"),
+    )
+    asof = _steady_asof(draft=draft, extra=extra)
+    rows, share = rookie_training(asof, player_seasons(asof.history), first_season=2020)
+    # exactly the games floor trains; one game fewer does not, though it still sets the share
+    assert sorted(r.rookie.player_id for r in rows) == ["four", "wAAA"]
+    assert share[1] == pytest.approx((14 / 17 + 0.0) / 2)
+    assert share[2] == pytest.approx((4 / 17 + 3 / 17) / 2)
+
+
+def test_game_rows_use_the_games_of_their_own_year_and_that_years_schedule() -> None:
+    # last year the players played 10 games, the years before 14: bin 2, not bin 3
+    asof = _steady_asof(weeks_in={2022: 10})
+    rows, share = _history_game_rows(asof, player_seasons(asof.history), 2020)
+    assert {r.actual for r in rows} == {2}
+    assert share == {2: pytest.approx(10 / 17)}
+    # 2019 and 2020 had 16 games, though the season being projected has 17
+    old = _steady_asof(season=2021, years=(2017, 2018, 2019, 2020))
+    rows, share = _history_game_rows(old, player_seasons(old.history), 2017)
+    assert share == {3: pytest.approx(14 / 16)}
+    assert {r.season for r in rows} == {2019, 2020}  # the first two years only feed history
+    by_season = {r.season: len(r.bins) for r in rows}
+    assert by_season == {2019: 2, 2020: 3}  # three seasons of history are visible to a row
+
+
+def test_position_mean_is_last_seasons_regulars_times_the_usual_share() -> None:
+    extra = [
+        *(_week("old", 2021, wk, "WR", "AAA", fantasy_points=30.0, fantasy_points_ppr=40.0)
+          for wk in range(1, 15)),  # a season too early
+        *(_week("few", 2022, wk, "WR", "AAA", fantasy_points=40.0, fantasy_points_ppr=50.0)
+          for wk in range(1, 4)),  # three games: under the floor
+        *(_week("edge", 2022, wk, "WR", "AAA", fantasy_points=19.0, fantasy_points_ppr=24.0)
+          for wk in range(1, 5)),  # exactly the floor: counts
+    ]  # fmt: skip
+    asof = _steady_asof(extra=extra)
+    cands = [
+        Candidate("wAAA", "w", "WR", False, 0),
+        Candidate("te", "te", "TE", False, 0),  # no tight end played: a rate of zero
+        Candidate("newbie", "n", "WR", True, 1),
+    ]
+    got = PositionMean().project(asof, cands)
+    total = games_share(asof, "WR") * team_games(asof, 2023)
+    # two steady receivers score 9 / 14 a game (std / ppr) over 14 games, one more 19 / 24
+    # over 4: the points of 32 games, per game
+    assert got["wAAA"].games == pytest.approx(total)
+    assert got["wAAA"].points["std"] == pytest.approx((28 * 9.0 + 4 * 19.0) / 32 * total)
+    assert got["wAAA"].points["ppr"] == pytest.approx((28 * 14.0 + 4 * 24.0) / 32 * total)
+    assert got["wAAA"].points["half"] == pytest.approx((28 * 11.5 + 4 * 21.5) / 32 * total)
+    assert got["te"].points == {"std": 0.0, "half": 0.0, "ppr": 0.0}
+    assert got["newbie"] == LastYear().project(asof, [cands[2]])["newbie"]
+    # (a skill position check on the lines is not pinned: only candidates read the totals,
+    # and they are skill positions, so dropping it changes nothing)
+
+
+# the gate: the models' own bias is reported, a yardstick's bias fails the run
+
+
+def _fake_backtest(biased: set[str], perfect: str | None = None) -> object:
+    """A ``run_backtest`` stand-in: two seasons, each position with 30 rookies and 10
+    veterans, every model right to within one point (``perfect`` exactly) except the ones in
+    ``biased``, which are 10 points high on rookie running backs."""
+
+    def run(cache: object, seasons: object, models: Mapping[str, object], **kw: object) -> Backtest:
+        rows: dict[str, tuple[Row, ...]] = {}
+        for name in models:
+            made: list[Row] = []
+            for season in (2019, 2020):
+                for pos in ("QB", "RB", "WR", "TE"):
+                    for i in range(40):
+                        rookie = i < 30
+                        actual = 5.0 + i % 7 + (3 if rookie else 0)
+                        wiggle = 0.0 if name == perfect else (1.0 if i % 2 else -1.0)
+                        high = 10.0 if name in biased and pos == "RB" and rookie else 0.0
+                        made.append(
+                            Row(season, f"{pos}{i}", pos, f"T{i % 5}", rookie,
+                                actual + wiggle + high, actual, 15.0, 15)
+                        )  # fmt: skip
+            rows[name] = tuple(made)
+        return Backtest("ppr", (2019, 2020), TeamMode.PRIOR_TEAM, False, rows)
+
+    return run
+
+
+def _run_backtest_command(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fake: object, *flags: str
+) -> int:
+    from ontheclock.projection import cli as projection_cli
+
+    monkeypatch.setattr(projection_cli, "run_backtest", fake)
+    return main(
+        ["projection", "backtest", "--data", str(tmp_path), "--seasons", "2020",
+         "--resamples", "20", *flags]
+    )  # fmt: skip
+
+
+def test_a_biased_stat_model_is_reported_but_does_not_fail_the_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = _fake_backtest({"stat_model", "position_mean"})
+    assert _run_backtest_command(monkeypatch, tmp_path, fake, "--stat-model") == 0
+    out = capsys.readouterr()
+    assert "stat_model" in out.out
+    assert "<-- BIASED" in out.out
+    assert "note: 2 biased group(s) in the models themselves" in out.out
+    assert "failed" not in out.err
+
+
+def test_a_biased_baseline_still_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = _fake_backtest({"last_year"})
+    assert _run_backtest_command(monkeypatch, tmp_path, fake, "--stat-model") == 1
+    assert "1 biased group(s); the yardstick is off" in capsys.readouterr().err
+    # the placebo scrambles histories on purpose: no gate, no marks
+    assert _run_backtest_command(monkeypatch, tmp_path, fake, "--stat-model", "--placebo") == 0
+    assert "<-- BIASED" not in capsys.readouterr().out
+
+
+def test_the_stat_model_is_never_its_own_strongest_baseline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = _fake_backtest(set(), perfect="stat_model")  # the lowest error of all, exactly zero
+    assert _run_backtest_command(monkeypatch, tmp_path, fake, "--stat-model") == 0
+    text = capsys.readouterr().out
+    best = next(ln for ln in text.splitlines() if ln.startswith("strongest baseline"))
+    assert "stat_model" not in best
+    assert "position_mean" not in best
+    assert "stat_model vs stat_model" not in text
+    assert f"stat_model vs {best.rsplit(' ', 1)[1]} all" in text
+
+
+def test_a_pair_is_listed_once_when_the_strongest_is_age_curve() -> None:
+    from ontheclock.projection.cli import _pairs
+
+    pairs = _pairs("age_curve", True)
+    assert len(pairs) == len(set(pairs))
+    assert pairs.count(("stat_model", "age_curve")) == 1
+    assert _pairs("shrunk", True).count(("stat_model", "shrunk")) == 1
+    assert ("stat_model", "position_mean") in pairs
+    assert ("shrunk", "position_mean") in pairs
+    assert ("stat_model", "last_year") not in _pairs("age_curve", False)  # only with the model
+    assert len(_pairs("shrunk", False)) == 6
+
+
+def test_the_report_splits_veterans_and_rookies_and_writes_them(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    fake = _fake_backtest({"stat_model"})  # 10 points high on rookie running backs only
+    out = tmp_path / "r.json"
+    assert (
+        _run_backtest_command(monkeypatch, tmp_path, fake, "--stat-model", "--out", str(out)) == 0
+    )
+    text = capsys.readouterr().out
+    assert "veterans and rookies apart" in text
+    rows = json.loads(out.read_text())["comparisons"]
+    best = json.loads(out.read_text())["strongest_baseline"]
+    split = {
+        (r["rookie"], r["position"]): r
+        for r in rows
+        if r["model"] == "stat_model" and r["baseline"] == best and r["rookie"] is not None
+    }
+    assert len(split) == 10  # veterans and rookies, pooled and for four positions
+    assert "stat_model vs shrunk, veterans and rookies apart" in text
+    assert abs(split[(False, "RB")]["mean"]) < 5  # veterans are fine
+    assert split[(True, "RB")]["mean"] > 50  # about 100 more squared error per biased row
+    assert split[(True, "WR")]["mean"] < 5
+    assert not any(r["passes"] for r in rows if r["rookie"] is not None)

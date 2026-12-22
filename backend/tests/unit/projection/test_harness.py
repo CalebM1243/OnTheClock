@@ -725,3 +725,18 @@ def test_passes_against_strongest_uses_the_pooled_row_and_the_other_models() -> 
         passes_against_strongest(_backtest({"only": rows(0.0)}, seasons=seasons), "only")
     with pytest.raises(ValueError, match="at least one baseline"):
         passes_against_strongest(bt, "missing")
+
+
+def test_compare_can_keep_rookies_or_veterans_only() -> None:
+    def rows(error: float) -> list[Row]:
+        return [
+            Row(2020, "vet", "RB", "A", False, 10.0 + error, 10.0, 15.0, 15),
+            Row(2020, "rook", "RB", "B", True, 10.0 + 2 * error, 10.0, 15.0, 15),
+        ]
+
+    bt = _backtest({"m": rows(1.0), "b": rows(0.0)})
+    assert compare(bt, "m", "b", resamples=20).diff.mean == pytest.approx((1 + 4) / 2)
+    vets = compare(bt, "m", "b", rookie=False, resamples=20)
+    rooks = compare(bt, "m", "b", rookie=True, resamples=20)
+    assert (vets.diff.mean, vets.rookie) == (pytest.approx(1.0), False)
+    assert (rooks.diff.mean, rooks.rookie) == (pytest.approx(4.0), True)

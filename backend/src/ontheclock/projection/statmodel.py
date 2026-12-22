@@ -84,7 +84,7 @@ ROOKIE_FIRST_GAMES = MIN_GAMES
 
 @dataclass(frozen=True)
 class Provenance:
-    """Where each player's number came from (``usage``, ``rookie`` or ``shrunk``)."""
+    """Where each player's number came from (``veteran``, ``rookie`` or ``shrunk``)."""
 
     source: str
 
@@ -279,7 +279,7 @@ class StatModel:
                 source = "rookie"
             else:
                 per_game, expected = stats.get(c.player_id), games.get(c.player_id)
-                source = "usage"
+                source = "veteran"
             if per_game is None or expected is None or c.position not in other:
                 out[c.player_id] = fallback[c.player_id]
                 self.provenance[c.player_id] = Provenance("shrunk")

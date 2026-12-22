@@ -36,6 +36,7 @@ import json
 import math
 import os
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from ontheclock.nflverse.cache import Cache, NflverseError
@@ -45,6 +46,8 @@ from ontheclock.projection.asof import SeasonStore, TeamMode, build_asof, team_a
 from ontheclock.projection.baselines import POSITIONS, baselines
 from ontheclock.projection.games import games_backtest
 from ontheclock.projection.harness import (
+    Backtest,
+    Comparison,
     bias_report,
     biased,
     compare,
@@ -300,6 +303,116 @@ def _team_layer(args: argparse.Namespace) -> int:
     return 0
 
 
+OWN_MODELS = ("stat_model", "position_mean")
+"""Not yardsticks: a model's own bias is a finding, so it never fails the run, and it is
+never the strongest baseline the pass rule is judged against."""
+
+
+def _print_summaries(result: Backtest, models: Mapping[str, object]) -> dict[str, dict[str, float]]:
+    summaries: dict[str, dict[str, float]] = {}
+    print("model        pos    n     mse    mae  spearman  top_hit")
+    for name in models:
+        for pos in (None, *POSITIONS):
+            s = summarize(result, name, pos)
+            print(
+                f"{name:12} {pos or 'all':4} {s.n:5} {s.mse:7.1f} {s.mae:6.2f} "
+                f"{s.spearman:8.3f} {s.top_hit:8.3f}"
+            )
+            summaries[f"{name}/{pos or 'all'}"] = {k: float(v) for k, v in vars(s).items()}
+    return summaries
+
+
+def _print_bias(result: Backtest, models: Mapping[str, object], placebo: bool) -> tuple[int, int]:
+    """Print the bias table; return (biased yardstick groups, biased groups of the models)."""
+    flagged = model_flagged = 0
+    print("\nbias (mean predicted minus actual) by position and rookie/veteran")
+    for name in models:
+        levels = bias_report(result, name)
+        bad = {(b.position, b.rookie) for b in biased(levels)}
+        for b in levels:
+            mark = "  <-- BIASED" if (b.position, b.rookie) in bad and not placebo else ""
+            print(
+                f"{name:12} {b.position:3} {'rookie' if b.rookie else 'vet':6} n={b.n:4} "
+                f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
+            )
+        if placebo:
+            continue
+        # the gate vouches for the yardsticks; a model's own bias is a finding, not a failure
+        if name in OWN_MODELS:
+            model_flagged += len(bad)
+        else:
+            flagged += len(bad)
+    return flagged, model_flagged
+
+
+def _pairs(best: str, stat_model: bool) -> list[tuple[str, str]]:
+    pairs = [
+        ("three_year", "last_year"),
+        ("age_curve", "three_year"),
+        ("age_curve", "last_year"),
+        ("shrunk", "last_year"),
+        ("age_curve", "shrunk"),
+        ("three_year", "shrunk"),
+    ]
+    if stat_model:
+        pairs += [("stat_model", name) for name in ("last_year", "age_curve", "shrunk", best)]
+        pairs += [("stat_model", "position_mean"), ("shrunk", "position_mean")]
+    return list(dict.fromkeys(pairs))  # the strongest can be age_curve: print each pair once
+
+
+def _comparison_row(c: Comparison, pos: str | None) -> dict[str, object]:
+    return {
+        "model": c.model,
+        "baseline": c.baseline,
+        "position": pos or "all",
+        "rookie": c.rookie,
+        "mean": c.diff.mean,
+        "low": c.diff.low,
+        "high": c.diff.high,
+        "better": c.seasons_better,
+        "seasons": c.seasons,
+        "passes": pos is None and c.rookie is None and passes(c),
+    }
+
+
+def _print_comparisons(
+    result: Backtest, pairs: Sequence[tuple[str, str]], resamples: int
+) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    print("\npaired squared-error difference (negative = first is better)")
+    for model, base in pairs:
+        for pos in (None, *POSITIONS):
+            c = compare(result, model, base, position=pos, resamples=resamples)
+            print(
+                f"{model} vs {base} {pos or 'all':4} {c.diff.mean:8.1f} "
+                f"[{c.diff.low:8.1f}, {c.diff.high:8.1f}] better in {c.seasons_better}/{c.seasons} "
+                f"{'PASS' if pos is None and passes(c) else ''}"
+            )
+            rows.append(_comparison_row(c, pos))
+    return rows
+
+
+def _print_splits(result: Backtest, best: str, resamples: int) -> list[dict[str, object]]:
+    """The stat model against ``shrunk`` (the bar on real history) and the strongest
+    baseline, for veterans and for rookies alone, so a gain is seen to come from the players
+    it was fitted on (or not)."""
+    rows: list[dict[str, object]] = []
+    for base in dict.fromkeys(("shrunk", best)):
+        print(f"\nstat_model vs {base}, veterans and rookies apart")
+        for rookie in (False, True):
+            for pos in (None, *POSITIONS):
+                c = compare(
+                    result, "stat_model", base, position=pos, rookie=rookie, resamples=resamples
+                )
+                print(
+                    f"{'rookies' if rookie else 'veterans'} {pos or 'all':4} {c.diff.mean:8.1f} "
+                    f"[{c.diff.low:8.1f}, {c.diff.high:8.1f}] "
+                    f"better in {c.seasons_better}/{c.seasons}"
+                )
+                rows.append(_comparison_row(c, pos))
+    return rows
+
+
 def _backtest(args: argparse.Namespace) -> int:
     if args.out is not None:
         folder = args.out.resolve().parent
@@ -325,69 +438,19 @@ def _backtest(args: argparse.Namespace) -> int:
     except (NflverseError, ValueError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
-    summaries: dict[str, dict[str, float]] = {}
-    comparisons: list[dict[str, object]] = []
     print(
         f"{args.scoring} points, test seasons {result.seasons[0]}-{result.seasons[-1]}"
         f"{', PLACEBO' if args.placebo else ''}"
     )
-    print("model        pos    n     mse    mae  spearman  top_hit")
-    for name in models:
-        for pos in (None, *POSITIONS):
-            s = summarize(result, name, pos)
-            print(
-                f"{name:12} {pos or 'all':4} {s.n:5} {s.mse:7.1f} {s.mae:6.2f} "
-                f"{s.spearman:8.3f} {s.top_hit:8.3f}"
-            )
-            summaries[f"{name}/{pos or 'all'}"] = {k: float(v) for k, v in vars(s).items()}
-    flagged = 0
-    print("\nbias (mean predicted minus actual) by position and rookie/veteran")
-    for name in models:
-        levels = bias_report(result, name)
-        bad = {(b.position, b.rookie) for b in biased(levels)}
-        for b in levels:
-            mark = "  <-- BIASED" if (b.position, b.rookie) in bad and not args.placebo else ""
-            print(
-                f"{name:12} {b.position:3} {'rookie' if b.rookie else 'vet':6} n={b.n:4} "
-                f"mean actual {b.mean_actual:6.1f}  bias {b.mean_error:+7.1f}{mark}"
-            )
-        # the gate vouches for the yardsticks; a model's own bias is a finding, not a failure
-        flagged += 0 if args.placebo or name in ("stat_model", "position_mean") else len(bad)
-    best = strongest(result, [n for n in models if n not in ("stat_model", "position_mean")])
+    summaries = _print_summaries(result, models)
+    flagged, model_flagged = _print_bias(result, models, args.placebo)
+    best = strongest(result, [n for n in models if n not in OWN_MODELS])
     print(f"\nstrongest baseline (lowest MSE on the first half of the test seasons): {best}")
-    pairs = [
-        ("three_year", "last_year"),
-        ("age_curve", "three_year"),
-        ("age_curve", "last_year"),
-        ("shrunk", "last_year"),
-        ("age_curve", "shrunk"),
-        ("three_year", "shrunk"),
-    ]
+    comparisons = _print_comparisons(result, _pairs(best, args.stat_model), args.resamples)
     if args.stat_model:
-        pairs += [("stat_model", name) for name in ("last_year", "age_curve", best)]
-        pairs += [("stat_model", "position_mean"), ("shrunk", "position_mean")]
-    print("\npaired squared-error difference (negative = first is better)")
-    for model, base in pairs:
-        for pos in (None, *POSITIONS):
-            c = compare(result, model, base, position=pos, resamples=args.resamples)
-            print(
-                f"{model} vs {base} {pos or 'all':4} {c.diff.mean:8.1f} "
-                f"[{c.diff.low:8.1f}, {c.diff.high:8.1f}] better in {c.seasons_better}/{c.seasons} "
-                f"{'PASS' if pos is None and passes(c) else ''}"
-            )
-            comparisons.append(
-                {
-                    "model": model,
-                    "baseline": base,
-                    "position": pos or "all",
-                    "mean": c.diff.mean,
-                    "low": c.diff.low,
-                    "high": c.diff.high,
-                    "better": c.seasons_better,
-                    "seasons": c.seasons,
-                    "passes": pos is None and passes(c),
-                }
-            )
+        comparisons += _print_splits(result, best, args.resamples)
+    if model_flagged:
+        print(f"note: {model_flagged} biased group(s) in the models themselves (not a failure)")
     if args.out:
         report = {
             "scoring": args.scoring,
