@@ -116,3 +116,55 @@ def test_a_person_who_is_out_gets_nothing() -> None:
     assert state is not None
     assert late_bids(snapshot, state) is None
     assert league_advice(snapshot, datetime(2026, 12, 22, tzinfo=UTC)).moves == ()
+
+
+def _full_league(teams: int = 6, period: int = 16) -> EspnWaiverSnapshot:
+    """Every team has a full roster of seven (a spare RB on the bench). Each player is
+    worth the same every week, so the gains can be worked out by hand."""
+
+    def player(player_id: int, position: int, points: float) -> dict[str, Any]:
+        entry = _player(player_id, position, points)
+        entry["seasonPerGame"] = points / 0.92  # later weeks count 92% of a game
+        entry["seasonProjected"] = 0.0
+        return entry
+
+    free = ((900, 2, 24.0), (901, 3, 20.0), (902, 4, 11.5), (903, 1, 18.5), (904, 2, 5.0))
+    players = [player(*p) for p in free]
+    rosters = []
+    for team in range(1, teams + 1):
+        ids = [team * 100 + i for i in range(7)]
+        spots = (*SPOTS, (2, 3.0))
+        players += [player(p, pos, pts) for p, (pos, pts) in zip(ids, spots, strict=True)]
+        rosters.append(
+            {"id": team, "players": ids, "faabSpent": 100, "eliminatedInWeek": 0}
+        )  # fmt: skip
+    return _snapshot(teams=4).__class__.model_validate(
+        _snapshot().model_dump(by_alias=True)
+        | {"teams": rosters, "players": players, "period": period}
+    )
+
+
+def _claims(snapshot: EspnWaiverSnapshot) -> list[tuple[str, str | None, int | None, float]]:
+    state = elimination_state(snapshot)
+    assert state is not None
+    moves = late_bids(snapshot, state)
+    assert moves is not None
+    return [(m.add.player_id, m.drop and m.drop.player_id, m.bid, round(m.gain, 2)) for m in moves]
+
+
+def test_three_claims_from_a_full_roster_at_six_teams() -> None:
+    # $400 and three weeks. The RB adds 12 a week (24 for 12): $100, dropping the spare.
+    # Then the WR adds 8 (20 for 12) for a quarter of $300, then the TE 2.5 for a
+    # quarter of $225. The QB (half a point) is a fourth claim, which is never made.
+    assert _claims(_full_league()) == [
+        ("900", "106", 100, 36.0),
+        ("901", "102", 75, 24.0),
+        ("902", "104", 56, 7.5),  # the WR now on the bench
+    ]
+
+
+def test_two_teams_still_get_bids_and_one_does_not() -> None:
+    assert len(_claims(_full_league(teams=2))) == 3
+    state = elimination_state(_full_league(teams=1))
+    assert state is not None
+    assert late_bids(_full_league(teams=1), state) is None
