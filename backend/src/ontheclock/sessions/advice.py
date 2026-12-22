@@ -581,6 +581,17 @@ def season_started(season: str, today: date) -> bool:
     return today >= date(int(season), 9, 1)
 
 
+def stand_in_season(season: str, today: date) -> str | None:
+    """The season that stands in while ``season`` has nothing of its own: the one before,
+    for a season that has not started; ``None`` for one under way or already over."""
+    playing, upcoming = seasons_with_projections(today)
+    if season == upcoming:
+        return playing
+    if season == playing and not season_started(season, today):
+        return str(int(season) - 1)
+    return None
+
+
 MIN_PROJECTED = 10
 """A season's payload with fewer projected players than this is not projected yet."""
 MIN_SHARE = 0.5
@@ -625,9 +636,9 @@ def format_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[s
     return {f"sleeper:{player_id}": place for player_id, place in places.items()}
 
 
-def current_seasons() -> tuple[str, str]:
-    """:func:`seasons_with_projections` for today."""
-    return seasons_with_projections(_today())
+def current_date() -> date:
+    """Today, in UTC."""
+    return _today()
 
 
 def current_draft_season() -> str:
@@ -1015,12 +1026,9 @@ class AdviceService:
         last season's projections are then the best there are. The advice says so
         (``stands_in_for``). Only that one step back: a draft of a season under way
         with nothing to go on is refused."""
-        playing, upcoming = seasons_with_projections(today)
-        if season == upcoming:
-            previous = playing
-        elif season == playing and not season_started(season, today):
-            previous = str(int(season) - 1)
-        else:
+        playing, _ = seasons_with_projections(today)
+        previous = stand_in_season(season, today)
+        if previous is None:
             return await store.payload(season)
         try:
             payload: Payload | None = await store.payload(season)
