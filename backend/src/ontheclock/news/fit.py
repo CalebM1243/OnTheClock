@@ -1,15 +1,15 @@
 """Fit what an injury costs from nflverse history (#422 part B).
 
-The question for each class of injury news: of the points he would have been expected to
-score, what share does a player with that week-1 status go on to score, compared with
-players who were active in week 1?
+The question for each class of injury news: of a season's games, what share does a player
+with that week-1 status go on to play, compared with players who were active in week 1?
 
 * **Population:** QB, RB, WR and TE on a week-1 roster who averaged :data:`MIN_PPG` PPR
   points a game the season before.
-* **Share:** the season's PPR points over that average times the season's games (16 before
-  2021, 17 from 2021). No stat line in the season is no points. It counts both the games
-  missed and the weaker games after a return, because the effect multiplies points. The
-  share of games played is printed beside it.
+* **Share:** weeks with a stat line over the season's games (16 before 2021, 17 from
+  2021). No stat line in the season is no games. The effect multiplies a projection made
+  before the news, so that projection already holds any decline that was expected. The
+  points scored against last season's points a game are printed beside it, for
+  information: they also count what a player had lost before the injury.
 * **Classes:** ``injury:out_short`` is week-1 inactive (``INA``, recorded from 2020);
   ``injury:out_long`` is on a reserve list he can return from (``PUP``, or description
   ``R04``, ``R48``, ``P04``).
@@ -164,18 +164,19 @@ class ClassFit:
     key: str
     n: int
     mean: float | None
-    """Share of expected points relative to players active in week 1, before shrinkage."""
+    """Share of games relative to players active in week 1, before shrinkage."""
     low: float | None
     high: float | None
     share: float | None
     """The priced share, or None."""
     refused: str | None
-    games_mean: float | None = None
-    """The same ratio for games played, for information: it is not what is priced."""
+    points_mean: float | None = None
+    """Points kept against last season's points a game, relative to active players: for
+    information, it is not what is priced."""
     seasons: str = ""
     """The first and last season the class's players come from."""
     eras: str = ""
-    """The points share and count before 17-game seasons and from them, for information."""
+    """The games share and count before 17-game seasons and from them, for information."""
 
 
 def shrink(mean: float, n: int) -> float:
@@ -194,14 +195,14 @@ def interval(values: Mapping[str, list[float]]) -> tuple[float, float]:
     return float(low), float(high)
 
 
-def _eras(chosen: list[Sample], active_points: float) -> str:
+def _eras(chosen: list[Sample], active_games: float) -> str:
     parts = []
     for label, group in (
         ("to 2020", [s for s in chosen if s.season <= 2020]),
         ("from 2021", [s for s in chosen if s.season > 2020]),
     ):
         if group:
-            mean = sum(s.points for s in group) / len(group) / active_points
+            mean = sum(s.games for s in group) / len(group) / active_games
             parts.append(f"{label}: {mean:.2f} (n={len(group)})")
     return ", ".join(parts)
 
@@ -213,9 +214,9 @@ def fit_class(key: str, chosen: list[Sample], active: tuple[float, float]) -> Cl
         return ClassFit(key, 0, None, None, None, None, "no players")
     by_player: dict[str, list[float]] = {}
     for sample in chosen:
-        by_player.setdefault(sample.player_id, []).append(sample.points / active[0])
-    mean = sum(s.points for s in chosen) / n / active[0]
-    games_mean = sum(s.games for s in chosen) / n / active[1]
+        by_player.setdefault(sample.player_id, []).append(sample.games / active[1])
+    mean = sum(s.games for s in chosen) / n / active[1]
+    points_mean = sum(s.points for s in chosen) / n / active[0]
     years = [s.season for s in chosen]
     low, high = interval(by_player)
     refused = None
@@ -225,8 +226,8 @@ def fit_class(key: str, chosen: list[Sample], active: tuple[float, float]) -> Cl
         refused = "the interval reaches 1"
     share = None if refused else shrink(mean, n)
     seasons = f"{min(years)}-{max(years)}"
-    eras = _eras(chosen, active[0])
-    return ClassFit(key, n, mean, low, high, share, refused, games_mean, seasons, eras)
+    eras = _eras(chosen, active[1])
+    return ClassFit(key, n, mean, low, high, share, refused, points_mean, seasons, eras)
 
 
 def fit(population: list[Sample]) -> list[ClassFit]:
@@ -249,7 +250,7 @@ def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
     )
     fitted_on = (
         f"nflverse week-1 status {first}-{last}, {MIN_PPG:g}+ PPR/game the season before; "
-        f"points kept vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
+        f"games share vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
         f"Uses {last} outcomes: do not score these on {last} as unseen."
     )
     text = (
@@ -257,7 +258,7 @@ def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
             {
                 "version": 1,
                 "fitted_on": fitted_on,
-                "effects": {f.key: {"points_share": round(f.share or 0.0, 3)} for f in priced},
+                "effects": {f.key: {"games_share": round(f.share or 0.0, 3)} for f in priced},
             },
             indent=2,
         )

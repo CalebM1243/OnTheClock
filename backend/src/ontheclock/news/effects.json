@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "fitted_on": "nflverse week-1 status 2016-2025, 8+ PPR/game the season before; points kept vs active, shrunk to 1 with weight 10: injury:out_short 2020-2025 n=56 0.47 [0.36,0.59]; injury:out_long 2016-2025 n=20 0.29 [0.16,0.44]. Uses 2025 outcomes: do not score these on 2025 as unseen.",
+  "fitted_on": "nflverse week-1 status 2016-2025, 8+ PPR/game the season before; games share vs active, shrunk to 1 with weight 10: injury:out_short 2020-2025 n=56 0.60 [0.49,0.70]; injury:out_long 2016-2025 n=20 0.41 [0.25,0.58]. Uses 2025 outcomes: do not score these on 2025 as unseen.",
   "effects": {
     "injury:out_short": {
-      "points_share": 0.554
+      "games_share": 0.659
     },
     "injury:out_long": {
-      "points_share": 0.528
+      "games_share": 0.61
     }
   }
 }

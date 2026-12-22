@@ -13,7 +13,7 @@ ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --
     nothing)
 ontheclock news fit-effects --data data/nflverse --out effects.json
     [--first-season 2016 --last-season 2025]
-    fit what an injury costs from week-1 status and the points then scored
+    fit what an injury costs from week-1 status and games played
 """
 
 from __future__ import annotations
@@ -255,8 +255,8 @@ def _fit_effects(args: argparse.Namespace) -> int:
         line = f"{found.key}: n={found.n}"
         if found.mean is not None:
             line += (
-                f" ({found.seasons}) points {found.mean:.2f} [{found.low:.2f}, {found.high:.2f}],"
-                f" games {found.games_mean:.2f}"
+                f" ({found.seasons}) games {found.mean:.2f} [{found.low:.2f}, {found.high:.2f}],"
+                f" points kept {found.points_mean:.2f}"
             )
         price = f"share {found.share:.3f}" if found.share is not None else None
         print(f"{line}; {price or 'not priced: ' + str(found.refused)}")

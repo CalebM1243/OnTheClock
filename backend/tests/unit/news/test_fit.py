@@ -195,22 +195,23 @@ def test_a_players_seasons_are_resampled_together() -> None:
     assert (short.low, short.high) == pytest.approx((0.2, 0.6))
 
 
-def test_points_not_games_are_priced() -> None:
+def test_games_are_priced_and_points_only_reported() -> None:
     hurt = [
         Sample(f"h{i}", 2020 + i % 2, 0.6, 0.3, "INA", ("injury:out_short",)) for i in range(20)
     ]
     healthy = [Sample(f"a{i}", 2020, 0.8, 1.0, "ACT", ()) for i in range(5)]
     short = fit([*healthy, *hurt])[0]
-    assert short.mean == pytest.approx(0.3)
-    assert short.games_mean == pytest.approx(0.75)
-    assert short.share == pytest.approx((20 * 0.3 + 10) / 30)
+    assert short.mean == pytest.approx(0.75)
+    assert (short.low, short.high) == pytest.approx((0.75, 0.75))
+    assert short.points_mean == pytest.approx(0.3)
+    assert short.share == pytest.approx((20 * 0.75 + 10) / 30)
     assert short.seasons == "2020-2021"
-    assert short.eras == "to 2020: 0.30 (n=10), from 2021: 0.30 (n=10)"
+    assert short.eras == "to 2020: 0.75 (n=10), from 2021: 0.75 (n=10)"
 
 
 def test_the_eras_are_split_at_2021() -> None:
-    old = [Sample(f"o{i}", 2020, 0.5, 0.2, "INA", ("injury:out_short",)) for i in range(2)]
-    new = [Sample(f"n{i}", 2021, 0.5, 0.6, "INA", ("injury:out_short",)) for i in range(3)]
+    old = [Sample(f"o{i}", 2020, 0.2, 0.9, "INA", ("injury:out_short",)) for i in range(2)]
+    new = [Sample(f"n{i}", 2021, 0.6, 0.9, "INA", ("injury:out_short",)) for i in range(3)]
     healthy = people(5, 1.0, "ACT", None, "a")
     assert fit([*healthy, *old, *new])[0].eras == "to 2020: 0.20 (n=2), from 2021: 0.60 (n=3)"
     assert fit([*healthy, *new])[0].eras == "from 2021: 0.60 (n=3)"
@@ -238,7 +239,7 @@ def test_only_priced_classes_reach_the_map() -> None:
     ]
     mapped = parse_effects(effect_map_text(fit(population), 2016, 2025))
     assert list(mapped.effects) == ["injury:out_long"]
-    assert mapped.effects["injury:out_long"].points_share == 0.667
+    assert mapped.effects["injury:out_long"].games_share == 0.667
     assert "injury:out_long 2020-2020 n=20 0.50 [0.50,0.50]" in mapped.fitted_on
     assert "2016-2025" in mapped.fitted_on
     assert "do not score these on 2025 as unseen" in mapped.fitted_on
@@ -298,7 +299,7 @@ def test_the_command_writes_a_map_the_loader_accepts(
     assert seen == [(2016, 2025)]
     text = capsys.readouterr().out
     assert (
-        "injury:out_long: n=20 (2020-2020) points 0.50 [0.50, 0.50], games 0.50; share 0.667"
+        "injury:out_long: n=20 (2020-2020) games 0.50 [0.50, 0.50], points kept 0.50; share 0.667"
         in text
     )
     assert "by era, to 2020: 0.50 (n=20)" in text
