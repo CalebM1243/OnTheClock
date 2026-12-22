@@ -2612,6 +2612,11 @@
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "guillotine": {
+      "default": false,
+      "title": "Guillotine",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -4760,6 +4765,77 @@
      "leagueRank"
     ],
     "title": "MarketView",
+    "type": "object"
+   },
+   "MyFeed": {
+    "additionalProperties": false,
+    "description": "One open ESPN draft of the caller's, for another of their devices.",
+    "properties": {
+     "feedId": {
+      "title": "Feedid",
+      "type": "string"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "feedId",
+     "leagueName",
+     "season",
+     "teams",
+     "slot",
+     "picks"
+    ],
+    "title": "MyFeed",
+    "type": "object"
+   },
+   "MyFeeds": {
+    "additionalProperties": false,
+    "properties": {
+     "feeds": {
+      "items": {
+       "$ref": "#/components/schemas/MyFeed"
+      },
+      "title": "Feeds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "feeds"
+    ],
+    "title": "MyFeeds",
     "type": "object"
    },
    "NoteIn": {
@@ -10115,6 +10191,28 @@
      }
     },
     "summary": "Start Feed",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/feeds/mine": {
+   "get": {
+    "description": "The ESPN drafts this account's extension is following now. Read from memory:\nit costs no call to ESPN or Sleeper.",
+    "operationId": "my_feeds_api_v1_espn_feeds_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyFeeds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Feeds",
     "tags": [
      "espn"
     ]

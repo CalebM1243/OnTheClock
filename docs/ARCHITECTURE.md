@@ -285,8 +285,16 @@ pool, their picks skipped when counting turns. Kept players the league lists
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
-NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
-predicted). Predictions use Sleeper ADP for the league's scoring, with ESPN's own
+NFL team, and team defenses by team. Both need Sleeper's list: without it only defenses
+match. Unmatched players stay as `espn:<id>` (shown, never predicted), and pick advice
+also drops every projected player with an unmatched pick's name and position
+(`recommend/taken.py`). While an open feed has no list, the server reads it again after
+15 s, 30 s, then every 60 s, and matches the board again when it arrives. A list of fewer
+than 2,000 players counts as a failed read. The panel warns while more than one drafted
+player in ten is unmatched. A pick that is only a number (not in ESPN's list either) can't be
+kept off the pool by name, so while more than one in ten is, the server sends no
+suggestions and says why. A restarted feed that brings no list uses the last one the same
+client sent for the league. Predictions use Sleeper ADP for the league's scoring, with ESPN's own
 draft ranking for the league's kind (PPR, standard or superflex) as the room's list,
 the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
 rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
@@ -646,6 +654,23 @@ saved and scored as `archetypes_fixed`, so the report shows the gain on the held
 drafts too. `--no-switching` skips all of it. The report's "autopick check" line reads
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
+
+**One room, one style** (`room.py`; fitted in training, used by a model that adopted it).
+Managers in one draft room draft alike, mostly because the styles follow the league's
+format. A model may carry `room_share`: a team's starting point moves that far from its
+own start (the population's shares, or its history prior) to the mean of the other teams'
+current beliefs, and the team's own pick evidence is applied on top. Each of the others
+counts with its real belief, its history included. At a high share a team's own history
+moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
+sharing, 0.0096 without it), but sharing with histories still scored those managers
+better than any lower share or their history alone. Beliefs are stored unshared and shared
+on read by one function, used by the live report and the evaluation alike. A model may
+also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
+defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
+are fitted on the set-aside drafts and each is adopted only if a two-fold cross-fit gains
+with its whole 95% interval below zero; `--no-room-share` skips the step. A model with
+switching rates is left unshared, and so is a room with computer seats (measured on
+league drafts only). The training report's "room sharing" line says what was done.
 
 **The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
 what the model has to guess: a seat marked CPU, a friend who says he is stepping out.

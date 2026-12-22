@@ -30,7 +30,6 @@ from ontheclock.backtest.replay import context_for, left_out, ranking_from, repl
 from ontheclock.backtest.run import (
     ADVICE,
     ADVICE_NO_ODDS,
-    LINEUPS,
     BacktestConfig,
     ReportModel,
     SeasonData,
@@ -61,6 +60,10 @@ them: from the week the payload's ADP dates it to (late August) to the season's 
 week. A draft held earlier would get projections that know news from after it. Older
 payloads were revised during their season and know how it went, so their drafts are
 refused rather than given a flattering number."""
+
+WAYS = ("best", "projected", "wire")
+"""The ways a rewound draft is scored: the backtest's lineups but ``replay``, which the
+rewind page does not show."""
 
 
 class RewindRefusedError(ValueError):
@@ -277,7 +280,7 @@ def rewind_seat(
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
 
     totals: dict[str, RewindTotals] = {}
-    for lineups in LINEUPS if data.weekly else ("best",):
+    for lineups in WAYS if data.weekly else ("best",):
         mode = replace(config, lineups=lineups)
         projected, wire = _lineup_inputs(draft, data, mode, baselines)
 

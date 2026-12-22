@@ -36,7 +36,7 @@ class LineupService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
-        players, read_at, _ = await self._waivers.league_players(league, season, week)
+        players, read_at, *_ = await self._waivers.league_players(league, season, week)
         return sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,

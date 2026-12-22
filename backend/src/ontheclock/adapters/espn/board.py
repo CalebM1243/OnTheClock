@@ -60,7 +60,7 @@ from ontheclock.adapters.espn.frames import (
     State,
     Unknown,
 )
-from ontheclock.adapters.espn.players import PlayerResolver
+from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.events import (
     AuctionBlock,
@@ -223,6 +223,38 @@ class PickTracker:
                 f"{'them' if len(missing) > 1 else 'it'}",
             )
         ]
+
+    # --------------------------------------------------------------- matching
+
+    def rematch(self, index: SleeperIndex, observed_at: datetime) -> list[DraftEvent]:
+        """Sleeper's player list has arrived: match the board's players again. Every pick
+        keeps its number; one whose new match is a player already at another pick keeps
+        what it had."""
+        self.players.use(index)
+        events: list[DraftEvent] = []
+        for pick_no in sorted(self.picks):
+            pick = self.picks[pick_no]
+            player = self.players.resolve(int(pick.player.platform_id))
+            if player == pick.player or (
+                player.player_key != pick.player.player_key
+                and player.player_key in self._pick_of_player
+            ):
+                continue
+            matched = pick.model_copy(update={"player": player})
+            self._store(matched)
+            events.append(PickMade(pick=matched))
+        return events + self._rematch_block(observed_at)
+
+    def _rematch_block(self, observed_at: datetime) -> list[DraftEvent]:
+        block = self.block
+        if block is None or not block.player_key.startswith("espn:"):
+            return []
+        player = self.players.resolve(int(block.player_key.removeprefix("espn:")))
+        shown = player.player_key.removeprefix("sleeper:")
+        if len(shown) > MAX_BLOCK_ID_CHARS:
+            return []
+        updated = block.model_copy(update={"platform_id": shown, "player_key": player.player_key})
+        return self._set_block(updated, observed_at)
 
     # ------------------------------------------------------------------ picks
 

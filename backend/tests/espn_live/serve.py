@@ -31,6 +31,7 @@ from pydantic import SecretStr
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions import advice as advice_module
+from tests.espn_helpers import whole_list
 
 FEED = re.compile(r"/api/v1/espn/feeds/(espn-[0-9a-f]{32})(?:/|$)")
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "espn" / "replay"
@@ -79,7 +80,7 @@ def fake_sleeper() -> Any:
         return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
     fake = FakeSleeper()
-    fake.set("/players/nfl", load("sleeper_players.json"))
+    fake.set("/players/nfl", whole_list(load("sleeper_players.json")))
     projections = load("projections_2026.json")
     fake.projections["2026"] = projections
     return fake

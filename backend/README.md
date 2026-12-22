@@ -818,7 +818,7 @@ The server closes the connection with a code that says why:
 | `4000` | The connection reached its age limit (six hours) | Connect again |
 | `4400` | The first message was not a hello (or it asked for advice without a `slot`) | Fix the client |
 | `4401` | Missing or wrong API token | Fix the token |
-| `4404` | No such draft, or no team in that slot | Check the id and slot |
+| `4404` | No such draft, or no team in that slot; after a `moved` message, an ESPN draft followed under a new id | Check the id and slot; after `moved`, connect to its `draftId` |
 | `4408` | No hello within five seconds | Send it sooner |
 | `4429` | Too many connections or requests from this address, or the server is full | Wait a minute |
 | `4503` | The draft can't be read right now, or the API is closed | Try again later |

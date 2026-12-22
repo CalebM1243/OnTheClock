@@ -474,6 +474,7 @@ export interface EdgeRow {
 }
 
 export interface EspnLeagueKept {
+  readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
@@ -874,6 +875,22 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+/**
+ * One open ESPN draft of the caller's, for another of their devices.
+ */
+export interface MyFeed {
+  readonly feedId: string;
+  readonly leagueName: string | null;
+  readonly picks: number;
+  readonly season: string;
+  readonly slot: number | null;
+  readonly teams: number;
+}
+
+export interface MyFeeds {
+  readonly feeds: readonly MyFeed[];
 }
 
 export interface NoteIn {

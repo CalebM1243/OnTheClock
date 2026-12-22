@@ -29,6 +29,8 @@ class LeagueShape:
 
     teams: int
     lineup_slot_counts: tuple[tuple[int, int], ...]
+    guillotine: bool = False
+    """A Knockout league: no head-to-head games (the League page hides what needs them)."""
 
 
 @dataclass(frozen=True)
