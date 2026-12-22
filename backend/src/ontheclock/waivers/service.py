@@ -25,7 +25,7 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import (
@@ -44,6 +44,7 @@ from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_st
 from ontheclock.waivers.matchup import GameLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
+from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
 from ontheclock.waivers.stats import SeasonStats
 
@@ -114,10 +115,11 @@ class WaiverService:
 
     async def league_players(
         self, league: Mapping[str, Any], season: str, week: int
-    ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook]:
+    ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
-        expected to score."""
+        expected to score. Last, the positions of players this week leaves out (a
+        bye)."""
         this_week = await self._rows(season, week)
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
@@ -129,7 +131,12 @@ class WaiverService:
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
-        return players, this_week.read_at, outlook
+        unseated = {
+            p: pl.position
+            for p, pl in live_players(season_rows.rows, None, [], table).items()
+            if p not in players and pl.position is not None
+        }
+        return players, this_week.read_at, outlook, unseated
 
     async def advice(
         self,
@@ -203,6 +210,7 @@ class WaiverService:
             unlisted=unlisted,
             knowledge=outlook,
             season_end=final_week(regular, playoffs),
+            position_limits=position_limits(settings),
             returning=returning,
             stash=stash,
             open_ir=open_ir,

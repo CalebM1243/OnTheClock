@@ -102,6 +102,9 @@ class SeatView:
                 seats.remove(slot)
         return tuple(seats)
 
+    position_limits: Mapping[Position, int] = field(default_factory=dict)
+    """The most players the league lets a team hold at a position (live Sleeper)."""
+
 
 class Strategy(Protocol):
     @property

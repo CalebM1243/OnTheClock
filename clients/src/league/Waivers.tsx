@@ -31,6 +31,7 @@ import {
 } from "./load";
 
 import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
+import { limitText } from "./news-alerts";
 import type { LeagueAppProps, LeagueTab } from "./types";
 
 export interface PanelProps extends LeagueAppProps {
@@ -332,6 +333,11 @@ function MovesSection(props: {
         against real managers' waiver moves, and this page never makes a claim for you. Check the
         news before you claim: a role can change overnight.
       </p>
+      {advice.hasDefenders && (
+        <p class="otl-note">
+          We don't have projections for defensive players, so we never suggest dropping them.
+        </p>
+      )}
     </section>
   );
 }
@@ -488,6 +494,7 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">{trendWorth(trend)}</span>
+      <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
     </li>
   );
@@ -521,6 +528,9 @@ function IrNotices(props: {
 
 /** How room is made for a player coming out of IR ("" when there is an open spot). */
 function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+  if (back.noRoom) {
+    return " Your roster is full, and we can't suggest who to drop without projections for defensive players, so choose who goes yourself.";
+  }
   if (back.toIr !== null) return ` Move ${playerLabel(back.toIr)} to IR to make room.`;
   return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
 }
@@ -542,9 +552,18 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
         {move.bid !== null && ` · bid $${move.bid}`}
         {move.fromNextWeek && " · from next week (his game has started)"}
       </span>
+      <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />
     </li>
   );
+}
+
+function LimitNote(props: {
+  readonly limit: number | null | undefined;
+  readonly player: WaiverPlayer;
+}) {
+  const text = limitText(props.limit, props.player);
+  return text === "" ? null : <span class="otl-news">{text}</span>;
 }
 
 /** How old Sleeper's numbers on a suggested player are: news may have moved since. */
