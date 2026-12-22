@@ -222,8 +222,9 @@ else. **Set it up once**, from your repository folder (the one linked to Railway
 ```
 
 `setup-pc.ps1` registers all the PC tasks in one go: the job runner
-(`job-runner-task.ps1`), this model promote task and the Sleeper snapshot
-(`snapshot-task.ps1`). It stops at the first one that fails and is safe to run again.
+(`job-runner-task.ps1`), this model promote task, the daily copy of the server's
+in-season captures (`captures-task.ps1`, [CAPTURES.md](CAPTURES.md)) and the Sleeper
+snapshot (`snapshot-task.ps1`). It stops at the first one that fails and is safe to run again.
 `.\deploy\model-promote-task.ps1 -Action Register` sets up this task alone.
 
 For the model promote task, Register makes the token, sets it on the Railway service (Railway restarts the server once),
