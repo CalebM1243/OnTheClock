@@ -1039,6 +1039,7 @@ export type Presence = (typeof Presence_VALUES)[number];
 export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly players: number;
+  readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
   readonly season: string | null;
   readonly source: string | null;
@@ -1387,6 +1388,7 @@ export interface SeasonsRow {
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
   readonly dynasty: DynastyView | null;
+  readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;

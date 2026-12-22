@@ -304,6 +304,11 @@ function checkProjections(problems: string[], value: unknown): void {
     projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
     "projections.standsInFor",
   );
+  need(
+    problems,
+    projections.readAt === undefined || isNullOr(projections.readAt, isText),
+    "projections.readAt",
+  );
 }
 
 /** A dynasty draft's ages and later seasons, as the panel shows them. */
@@ -326,6 +331,11 @@ function checkDynasty(problems: string[], value: unknown): void {
 
 function checkAdvice(problems: string[], message: Json): void {
   need(problems, isNullOr(message.noOddsBecause, isText), "noOddsBecause");
+  // Absent on a server from before injury statuses.
+  if (message.injuries !== undefined) {
+    const injuries = message.injuries;
+    need(problems, isObject(injuries) && Object.values(injuries).every(isText), "injuries");
+  }
   if (message.research !== null && message.research !== undefined) {
     if (need(problems, isObject(message.research), "research is not an object")) {
       const research = message.research as Json;
