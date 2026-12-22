@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from ontheclock.news.anchor import _integer, _tlv
@@ -40,7 +40,7 @@ def _name(common: str) -> x509.Name:
 
 def make_certificate(
     subject: str,
-    key: PrivateKey,
+    key: PrivateKey | ed25519.Ed25519PrivateKey,
     issuer: str,
     signing_key: PrivateKey,
     *,
@@ -86,6 +86,7 @@ class FakeTsa:
         signer_not_after: datetime = LONG_AFTER,
         timestamping: bool = True,
         intermediate: bool = False,
+        intermediates: int = 0,
         root_not_after: datetime = LONG_AFTER,
         usage_oid: x509.ObjectIdentifier = ExtendedKeyUsageOID.TIME_STAMPING,
         use_rsa: bool = False,
@@ -104,13 +105,14 @@ class FakeTsa:
         )
         parent_key, parent_name = self.root_key, f"{name} Root"
         self.chain: list[x509.Certificate] = []
-        if intermediate:
+        for number in range(intermediates + int(intermediate)):
             middle_key = ec.generate_private_key(ec.SECP256R1())
+            middle_name = f"{name} Issuing {number}"
             middle = make_certificate(
-                f"{name} Issuing", middle_key, parent_name, parent_key, ca=True, serial=5
+                middle_name, middle_key, parent_name, parent_key, ca=True, serial=5 + number
             )
             self.chain.append(middle)
-            parent_key, parent_name = middle_key, f"{name} Issuing"
+            parent_key, parent_name = middle_key, middle_name
         self.signer = make_certificate(
             f"{name} Signer",
             self.key,

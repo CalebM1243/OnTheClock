@@ -85,20 +85,31 @@ def _anchor_order(anchors: list[Anchor]) -> list[str]:
     return out
 
 
-def _anchor_notes(records: list[Record], anchors: list[Anchor], unchecked: int) -> list[str]:
-    if not anchors:
-        if records:
-            return ["no timestamp anchors: only a checkpoint copied out proves anything"]
+def _anchor_notes(
+    records: list[Record], anchors: list[Anchor], verified: list[Anchor]
+) -> list[str]:
+    """Only an anchor whose signature was checked and good is called a stamp."""
+    if not records:
         return []
-    latest = max(anchors, key=lambda a: a.gen_time)
-    notes = [
-        f"{len(anchors)} timestamp anchor(s); latest covers seq {latest.seq}, "
-        f"stamped {latest.gen_time:%Y-%m-%d %H:%M} UTC by {latest.authority}"
-    ]
-    if unchecked:
+    if not anchors:
+        return ["no timestamp anchors: only a checkpoint copied out proves anything"]
+    notes: list[str] = []
+    if verified:
+        latest = max(verified, key=lambda a: a.gen_time)
         notes.append(
-            f"{unchecked} anchor(s) NOT signature-checked: no pinned root for that authority "
-            "here (run `ontheclock news collect` once with network access to fetch it)"
+            f"{len(verified)} signature-checked timestamp anchor(s); latest covers seq "
+            f"{latest.seq}, stamped {latest.gen_time:%Y-%m-%d %H:%M} UTC by {latest.authority}"
+        )
+    else:
+        notes.append(
+            "no timestamp anchor is signature-checked: nothing here proves the log was not "
+            "rewritten (only a checkpoint copied out does)"
+        )
+    if len(verified) < len(anchors):
+        notes.append(
+            f"{len(anchors) - len(verified)} anchor(s) NOT signature-checked or not good: no "
+            "pinned root for that authority here (run `ontheclock news collect` once with "
+            "network access to fetch it), or a problem listed above"
         )
     return notes
 
@@ -428,13 +439,14 @@ class EvidenceStore:
             return [*problems, str(exc)], notes
         if cut_off:
             notes.append(f"the last line of {ANCHORS} is cut off and was ignored")
-        unchecked = 0
+        verified: list[Anchor] = []
         for anchor in anchors:
             found, checked = self._check_anchor(anchor, records, roots.get(anchor.authority), now)
             problems += found
-            unchecked += not checked
+            if checked and not found:
+                verified.append(anchor)
         problems += _anchor_order(anchors)
-        return problems, notes + _anchor_notes(records, anchors, unchecked)
+        return problems, notes + _anchor_notes(records, anchors, verified)
 
     def _check_anchor(
         self,

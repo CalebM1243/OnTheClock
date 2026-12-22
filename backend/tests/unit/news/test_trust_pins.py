@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID
 
 from ontheclock.news import anchor
 from ontheclock.news.anchor import AnchorError, imprint_of, parse_answer, request_stamp
-from ontheclock.news.trust import check_signature
+from ontheclock.news.trust import MAX_DEPTH, check_signature, fetch_root
 from tests.unit.news.fake_tsa import (
     SHA1,
     FakeTsa,
@@ -168,3 +169,68 @@ def test_the_answer_has_a_total_deadline_and_an_exact_size_message(
     monkeypatch.undo()
     with pytest.raises(AnchorError, match="empty or too large"):
         request_stamp("https://tsa.example/tsr", IMPRINT, client_for(lambda r: httpx.Response(200)))
+
+
+def test_the_chain_may_have_five_certificates_between_signer_and_root_but_not_six() -> None:
+    assert MAX_DEPTH == 6
+    deep = FakeTsa(name="D", intermediates=MAX_DEPTH - 1)
+    assert check_signature(deep.answer(IMPRINT, 1, WHEN), [deep.root], WHEN)
+    too_deep = FakeTsa(name="E", intermediates=MAX_DEPTH)
+    assert "too long" in refused(too_deep.answer(IMPRINT, 1, WHEN), [too_deep.root])
+
+
+def test_a_signer_with_an_unsupported_key_is_refused_with_the_stage_named() -> None:
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+
+    odd = FakeTsa(name="K")
+    key = ed25519.Ed25519PrivateKey.generate()
+    odd.signer = make_certificate(
+        "K Signer", key, "K Root", odd.root_key, ca=False, timestamping=True, serial=42
+    )
+    message = refused(odd.answer(IMPRINT, 1, WHEN), [odd.root])
+    assert "no certificate in the answer made this signature" in message
+
+
+def test_an_unexpected_failure_names_the_step_it_happened_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import ontheclock.news.trust as trust
+
+    def boom(*args: object) -> None:
+        raise ValueError("odd certificate")
+
+    monkeypatch.setattr(trust, "_check_chain", boom)
+    message = refused(TSA.answer(IMPRINT, 1, WHEN))
+    assert "while checking the certificate chain (ValueError: odd certificate)" in message
+    monkeypatch.undo()
+    monkeypatch.setattr(trust, "_signer_certificate", boom)
+    assert "while verifying the signature" in refused(TSA.answer(IMPRINT, 1, WHEN))
+    monkeypatch.undo()
+
+
+def test_a_root_is_stored_into_a_folder_that_exists_or_not(tmp_path: Path) -> None:
+    from tests.unit.news.test_trust import authority, fetcher_serving
+
+    wanted = authority(TSA.root_sha256, url="https://x.example/root.pem")
+    fetch_root(wanted, fetcher_serving(TSA.root_pem.encode(), []), tmp_path / "new" / "deep")
+    (tmp_path / "there").mkdir()
+    fetch_root(wanted, fetcher_serving(TSA.root_pem.encode(), []), tmp_path / "there")
+    assert (tmp_path / "new/deep/x.pem").is_file()
+    assert (tmp_path / "there/x.pem").is_file()
+
+
+def test_a_length_of_four_bytes_is_the_longest_accepted() -> None:
+    assert anchor._read(b"\x30\x84\x00\x00\x00\x01x", 0) == (0x30, b"x", 7)
+    with pytest.raises(AnchorError, match="bad length"):
+        anchor._read(b"\x30\x85\x00\x00\x00\x00\x01x", 0)
+
+
+def test_the_deadline_is_passed_only_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=fake_answer(IMPRINT, _nonce_in(request.content)))
+
+    monkeypatch.setattr(anchor, "time", SimpleNamespace(monotonic=lambda: 5.0))  # no time passes
+    monkeypatch.setattr(anchor, "DEADLINE_SECONDS", 0.0)
+    assert request_stamp("https://tsa.example/tsr", IMPRINT, client_for(handler))

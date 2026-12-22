@@ -67,13 +67,14 @@ def check_signature(answer: bytes, roots: Sequence[x509.Certificate], when: date
     """Raise :class:`AnchorError` unless ``answer`` is signed by a certificate that chains to
     one of ``roots`` and was valid at ``when`` (the time inside the answer). Returns the
     signer's common name."""
+    stage = ["reading the answer"]  # what was being checked if something unexpected fails
     try:
         with warnings.catch_warnings():
             # a certificate that breaks RFC 5280 (a serial that is not positive) is refused.
             # (Changing this to "ignore" survives the tests: such a certificate is still
             # refused later, because the byte change that made it breaks its own signature.)
             warnings.simplefilter("error", CryptographyDeprecationWarning)
-            return _check(answer, roots, when)
+            return _check(answer, roots, when, stage)
     except (
         CryptographyDeprecationWarning,
         ValueError,
@@ -85,19 +86,24 @@ def check_signature(answer: bytes, roots: Sequence[x509.Certificate], when: date
         UnsupportedAlgorithm,
         x509.InvalidVersion,
     ) as exc:
-        raise AnchorError(f"the signature is not good ({type(exc).__name__})") from None
+        detail = f"{type(exc).__name__}: {exc}"[:120]
+        raise AnchorError(f"the signature is not good while {stage[0]} ({detail})") from None
 
 
-def _check(answer: bytes, roots: Sequence[x509.Certificate], when: datetime) -> str:
+def _check(
+    answer: bytes, roots: Sequence[x509.Certificate], when: datetime, stage: list[str]
+) -> str:
     signed = _signed_data(answer)
     items = _children(signed)
     tst_info = _expect(_children(_expect(_children(_expect(items, 2, 0x30)), 1, 0xA0)), 0, 0x04)
+    stage[0] = "reading the certificates"
     certs = [
         x509.load_der_x509_certificate(_tlv(0x30, body))
         for tag, content in items[3:]
         if tag == 0xA0
         for _, body in _children(content)
     ]
+    stage[0] = "reading the signer"
     info = _children(_expect([i for i in items[3:] if i[0] == 0x31], 0, 0x31))
     sid, digest_alg, attrs_raw, sig_alg, signature = _signer_fields(_children(info[0][1]))
     algo, label = _digest_algorithm(digest_alg)
@@ -106,8 +112,10 @@ def _check(answer: bytes, roots: Sequence[x509.Certificate], when: datetime) -> 
         raise AnchorError("the signed content is not a timestamp")
     if attrs.get(_MESSAGE_DIGEST) != hashlib.new(label, tst_info).digest():
         raise AnchorError("the signature does not cover this timestamp")
+    stage[0] = "verifying the signature"
     signed_bytes = _tlv(0x31, attrs_raw)
     signer = _signer_certificate(certs, sid, signed_bytes, signature, sig_alg, algo)
+    stage[0] = "checking the certificate chain"
     _check_chain(signer, certs, roots, when)
     return signer.subject.rfc4514_string()
 

@@ -201,5 +201,5 @@ def test_collect_stamps_the_head_unless_told_not_to(
     assert "anchor a: stamped seq 1 at " in capsys.readouterr().out
     assert main(["news", "verify", "--out", out]) == 0
     shown = capsys.readouterr().out
-    assert "1 timestamp anchor(s); latest covers seq 1" in shown
-    assert "1 anchor(s) NOT signature-checked" in shown  # this test authority is not a pinned one
+    assert "no timestamp anchor is signature-checked" in shown  # this test authority has no root
+    assert "1 anchor(s) NOT signature-checked or not good" in shown

@@ -607,7 +607,7 @@ Two things do, and `collect` does the first by itself:
   stamp stays good after the authority replaces its certificate); the time is not before
   the line it covers (a minute of clock difference allowed), not in the future, and not
   before an earlier line's stamp. An answer with a bad signature is never kept by `collect`.
-  Not checked: revocation. A stamp that fails (no network, an authority down) is printed
+  `verify` counts only anchors whose signature it checked (`N signature-checked timestamp anchor(s); latest covers seq ...`); when none was, for example before the FreeTSA root has been fetched, it says `no timestamp anchor is signature-checked: nothing here proves the log was not rewritten`. Not checked: revocation. A stamp that fails (no network, an authority down) is printed
   and never fails the run; the next run stamps the head again. `--no-anchor` skips it.
   - Pinned roots are known by the sha256 of their PEM file (`news/roots.py`). DigiCert's
     (Trusted Root G4, fingerprint `55:2F:7B:DC:...:C8:99:88`, valid to 2038) ships in the

@@ -95,7 +95,9 @@ def test_a_run_stamps_the_head_with_every_authority_once(tmp_path: Path) -> None
     ]
     report = store.verify(now=NOW, trust=TRUST)
     assert report.problems == []
-    assert any("2 timestamp anchor(s); latest covers seq 3" in n for n in report.notes)
+    assert any(
+        "2 signature-checked timestamp anchor(s); latest covers seq 3" in n for n in report.notes
+    )
     assert not any("NOT signature-checked" in n for n in report.notes)
     again = run_collect(store, tsa_handler(seen))
     assert again.anchors == ["anchor a: already stamped seq 3", "anchor b: already stamped seq 3"]
@@ -295,7 +297,8 @@ def test_the_note_names_the_latest_stamp_not_the_first(tmp_path: Path) -> None:
     head = store.records()[2].hash
     for name, when in (("early", STAMPED), ("late", STAMPED + timedelta(hours=5))):
         add_forged(store, name, TSA_A.answer(imprint_of(3, head), None, when), when)
-    notes = store.verify(now=NOW + timedelta(days=1)).notes
+    trust = {"early": [TSA_A.root], "late": [TSA_A.root]}
+    notes = store.verify(now=NOW + timedelta(days=1), trust=trust).notes
     assert any("by late" in n and "14:01 UTC" in n for n in notes)
 
 
@@ -451,3 +454,35 @@ def test_an_anchor_that_fails_without_a_root_still_counts_as_unchecked(tmp_path:
     report = store.verify(now=NOW, trust={})
     assert any("older than the line it stamps" in p for p in report.problems)
     assert any("1 anchor(s) NOT signature-checked" in n for n in report.notes)
+
+
+def test_an_unchecked_anchor_is_never_called_a_stamp(tmp_path: Path) -> None:
+    """The probe from the second review: a forged anchor for an authority whose root is
+    not on disk used to read `latest covers seq N, stamped ... by freetsa`."""
+    store = filled(tmp_path)
+    head = store.records()[2].hash
+    forged = fake_answer(imprint_of(3, head), None, "20270304090100Z")
+    add_forged(store, "freetsa", forged, STAMPED)
+    report = store.verify(now=NOW)  # the real registry: no FreeTSA root in this folder
+    assert not any("latest covers" in n for n in report.notes)
+    assert report.notes[0].startswith("no timestamp anchor is signature-checked: nothing here")
+    assert any("1 anchor(s) NOT signature-checked or not good" in n for n in report.notes)
+
+
+def test_a_checked_anchor_next_to_an_unchecked_one_is_reported_alone(tmp_path: Path) -> None:
+    store = filled(tmp_path)
+    run_collect(store, tsa_handler([]), authorities=AUTH[:1])
+    head = store.records()[2].hash
+    add_forged(store, "stranger", fake_answer(imprint_of(3, head), None), STAMPED)
+    notes = store.verify(now=NOW, trust={"a": [TSA_A.root]}).notes
+    assert any("1 signature-checked timestamp anchor(s); latest covers seq 3" in n for n in notes)
+    assert any("1 anchor(s) NOT signature-checked or not good" in n for n in notes)
+    assert not any("by stranger" in n for n in notes)
+
+
+def test_a_bad_anchor_is_not_counted_as_checked(tmp_path: Path) -> None:
+    store = filled(tmp_path)
+    run_collect(store, tsa_handler([]), authorities=AUTH[:1])
+    report = store.verify(now=NOW, trust={"a": [TSA_B.root]})  # the wrong root
+    assert report.problems
+    assert report.notes[0].startswith("no timestamp anchor is signature-checked")
