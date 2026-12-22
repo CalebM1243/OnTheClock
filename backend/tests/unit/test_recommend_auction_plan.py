@@ -539,3 +539,14 @@ def test_what_a_starter_counts_for_in_a_superflex() -> None:
     backs, passers = plan.positions[0], plan.positions[auction_plan._QB]
     assert list(passers.value[0]) == [80.0, 80.0]
     assert backs.value[0, 1] - plan.superflex_cost == 260.0 - 220.0
+
+
+def test_a_position_that_is_full_is_not_bought_again() -> None:
+    """Room for two backup quarterbacks in a superflex, however many are held: letting the
+    room grow with those held, simulated 14-team rooms ended with six quarterbacks."""
+    lineup = roster(QB=1, RB=1, SUPER_FLEX=1, BENCH=5)
+    available = [asset("new", 340.0, QB), asset("r", 200.0)]
+    prices = {"new": 2.0, "r": 2.0}
+    held = [asset(f"q{n}", 300.0 - n, QB) for n in range(4)]
+    assert bids(available, prices, mine=held[:3], lineup=lineup, spots=3)["new"] > 0
+    assert bids(available, prices, mine=held, lineup=lineup, spots=3)["new"] == 0.0

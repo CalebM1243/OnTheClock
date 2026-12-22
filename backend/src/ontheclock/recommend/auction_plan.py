@@ -157,7 +157,8 @@ class _Position:
     starters: int
     """The most of the position that can start."""
     bench: int
-    """The most of it on the bench: the plan's room, or all those held if more."""
+    """The most of it on the bench: the plan's room, or more where it takes that to keep
+    all those held."""
     ids: list[str]
     held: list[bool]
     value: Table
@@ -206,7 +207,7 @@ class _Plan:
             takes_extra = self.extra if index < 3 else (shape.superflex if index == _QB else 0)
             starters = min(_MOST_STARTERS, shape.base[index] + takes_extra)
             room = _BENCH_ROOM[index] + (1 if index == _QB and shape.superflex else 0)
-            bench = max(room, len(held))
+            bench = max(room, len(held) - starters)
             over = super_waiver if index == _QB else flex_waiver
             floor = np.array(
                 [waiver[index] if s <= shape.base[index] else over for s in range(1, starters + 1)],
