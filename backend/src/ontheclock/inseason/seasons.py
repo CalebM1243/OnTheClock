@@ -152,6 +152,7 @@ class TeamRecord(_Model):
     losses: int | None = None
     ties: int | None = None
     points_for: float | None = None
+    points_against: float | None = None
     waiver_budget_used: int | None = None
     waiver_position: int | None = None
     eliminated_week: int | None = None
