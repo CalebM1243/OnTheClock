@@ -724,7 +724,8 @@ before 2016 are refused: their week-1 status was written back from what happened
 
 Read these with care:
 
-- The eras differ: `out_short` players kept 0.31 in 2020 (n=9) and 0.51 from 2021 (n=47).
+- The eras differ: `out_short` players kept 0.31 in 2020 (n=9) and 0.51 from 2021 (n=47);
+  `out_long` 0.15 up to 2020 (n=6) and 0.35 from 2021 (n=14). The fit prints this split.
 - The population counts anyone who played at all the season before. Asking for 8 or more
   games that season gives `out_short` n=43, 0.52 (priced 0.611) and `out_long` n=13, 0.37,
   which the floor of 15 would leave unpriced.

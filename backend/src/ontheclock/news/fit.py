@@ -174,6 +174,8 @@ class ClassFit:
     """The same ratio for games played, for information: it is not what is priced."""
     seasons: str = ""
     """The first and last season the class's players come from."""
+    eras: str = ""
+    """The points share and count before 17-game seasons and from them, for information."""
 
 
 def shrink(mean: float, n: int) -> float:
@@ -190,6 +192,18 @@ def interval(values: Mapping[str, list[float]]) -> tuple[float, float]:
     means = sums[picks].sum(axis=1) / counts[picks].sum(axis=1)
     low, high = np.percentile(means, [2.5, 97.5])
     return float(low), float(high)
+
+
+def _eras(chosen: list[Sample], active_points: float) -> str:
+    parts = []
+    for label, group in (
+        ("to 2020", [s for s in chosen if s.season <= 2020]),
+        ("from 2021", [s for s in chosen if s.season > 2020]),
+    ):
+        if group:
+            mean = sum(s.points for s in group) / len(group) / active_points
+            parts.append(f"{label}: {mean:.2f} (n={len(group)})")
+    return ", ".join(parts)
 
 
 def fit_class(key: str, chosen: list[Sample], active: tuple[float, float]) -> ClassFit:
@@ -211,7 +225,8 @@ def fit_class(key: str, chosen: list[Sample], active: tuple[float, float]) -> Cl
         refused = "the interval reaches 1"
     share = None if refused else shrink(mean, n)
     seasons = f"{min(years)}-{max(years)}"
-    return ClassFit(key, n, mean, low, high, share, refused, games_mean, seasons)
+    eras = _eras(chosen, active[0])
+    return ClassFit(key, n, mean, low, high, share, refused, games_mean, seasons, eras)
 
 
 def fit(population: list[Sample]) -> list[ClassFit]:

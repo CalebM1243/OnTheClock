@@ -260,5 +260,7 @@ def _fit_effects(args: argparse.Namespace) -> int:
             )
         price = f"share {found.share:.3f}" if found.share is not None else None
         print(f"{line}; {price or 'not priced: ' + str(found.refused)}")
+        if found.eras:
+            print(f"    by era, {found.eras}")
     print(f"wrote {args.out}")
     return 0

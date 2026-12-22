@@ -205,6 +205,25 @@ def test_points_not_games_are_priced() -> None:
     assert short.games_mean == pytest.approx(0.75)
     assert short.share == pytest.approx((20 * 0.3 + 10) / 30)
     assert short.seasons == "2020-2021"
+    assert short.eras == "to 2020: 0.30 (n=10), from 2021: 0.30 (n=10)"
+
+
+def test_the_eras_are_split_at_2021() -> None:
+    old = [Sample(f"o{i}", 2020, 0.5, 0.2, "INA", ("injury:out_short",)) for i in range(2)]
+    new = [Sample(f"n{i}", 2021, 0.5, 0.6, "INA", ("injury:out_short",)) for i in range(3)]
+    healthy = people(5, 1.0, "ACT", None, "a")
+    assert fit([*healthy, *old, *new])[0].eras == "to 2020: 0.20 (n=2), from 2021: 0.60 (n=3)"
+    assert fit([*healthy, *new])[0].eras == "from 2021: 0.60 (n=3)"
+
+
+def test_an_interval_ending_exactly_at_one_is_not_priced() -> None:
+    population = [
+        *people(5, 1.0, "ACT", None, "a"),
+        *people(20, 1.0, "INA", "injury:out_short", "i"),
+    ]
+    short = fit(population)[0]
+    assert short.high == 1.0
+    assert short.refused == "the interval reaches 1"
 
 
 def test_no_active_players_is_refused() -> None:
@@ -282,6 +301,7 @@ def test_the_command_writes_a_map_the_loader_accepts(
         "injury:out_long: n=20 (2020-2020) points 0.50 [0.50, 0.50], games 0.50; share 0.667"
         in text
     )
+    assert "by era, to 2020: 0.50 (n=20)" in text
     assert "injury:out_short: n=0; not priced: no players" in text
     assert list(parse_effects(out.read_text()).effects) == ["injury:out_long"]
 
