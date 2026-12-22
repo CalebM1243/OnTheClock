@@ -1038,12 +1038,14 @@ export type Presence = (typeof Presence_VALUES)[number];
  */
 export interface ProjectionsUsed {
   readonly asOf: string | null;
+  readonly daysOld: number | null;
   readonly players: number;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
   readonly season: string | null;
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+  readonly unread: boolean;
 }
 
 /**

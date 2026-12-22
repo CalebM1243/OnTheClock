@@ -245,6 +245,15 @@ backend\.venv\Scripts\ontheclock.exe admin models rollback --server https://<you
 How many drafts one server handles on the free plan, and what limits it:
 [CAPACITY.md](CAPACITY.md).
 
+## Kept copies of Sleeper's data
+
+The server holds Sleeper's season projections and player list in memory, and saves a
+compressed copy of each good read to `/data/kept` on the volume (`ONTHECLOCK_KEPT_DIR`;
+the image sets it). After a restart the copies are used at once while a fresh read is
+made, so a Sleeper outage does not leave an ESPN draft without advice. Two seasons and
+one list are kept, a few megabytes at most. It is public data: no accounts, leagues or
+keys. Deleting the folder is safe.
+
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself

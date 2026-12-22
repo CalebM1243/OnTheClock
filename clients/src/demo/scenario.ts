@@ -474,6 +474,8 @@ const DEMO_PROJECTIONS: ServedAdvice["projections"] = {
   rulesNotApplied: {},
   standardStatsUnpaid: [],
   standsInFor: null,
+  unread: false,
+  daysOld: null,
 };
 const DEMO_RESEARCH: NonNullable<ServedAdvice["research"]> = {
   used: true,

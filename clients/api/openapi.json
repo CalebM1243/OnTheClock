@@ -5508,6 +5508,17 @@
       ],
       "title": "Asof"
      },
+     "daysOld": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Daysold"
+     },
      "players": {
       "title": "Players",
       "type": "integer"
@@ -5558,6 +5569,11 @@
        }
       ],
       "title": "Standsinfor"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [

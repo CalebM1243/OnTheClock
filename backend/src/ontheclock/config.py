@@ -194,6 +194,10 @@ class Settings(BaseSettings):
     """Where draft rewinds keep each season's files (Sleeper's projections and stats,
     and the operator's pack: docs/REWIND.md), on the volume. The image's entrypoint
     sets it to ``/data/rewind``. Not set: rewinds answer 503."""
+    kept_dir: Path | None = None
+    """Where the server keeps a copy of Sleeper's season projections and player list, on
+    the volume, so a restart while Sleeper is down still has them. The image's
+    entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
     captures_max_mb: int = Field(default=200, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
@@ -326,6 +330,7 @@ class Settings(BaseSettings):
         "accounts_db",
         "dashboard_dir",
         "rewind_dir",
+        "kept_dir",
         mode="before",
     )
     @classmethod

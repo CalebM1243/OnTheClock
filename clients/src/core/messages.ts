@@ -304,6 +304,19 @@ function checkProjections(problems: string[], value: unknown): void {
     projections.standsInFor === undefined || isNullOr(projections.standsInFor, isText),
     "projections.standsInFor",
   );
+  // Absent on a server from before kept copies.
+  need(
+    problems,
+    projections.unread === undefined || typeof projections.unread === "boolean",
+    "projections.unread",
+  );
+  need(
+    problems,
+    projections.daysOld === undefined ||
+      projections.daysOld === null ||
+      typeof projections.daysOld === "number",
+    "projections.daysOld",
+  );
 }
 
 /** A dynasty draft's ages and later seasons, as the panel shows them. */

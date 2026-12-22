@@ -241,6 +241,16 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes[1]).toBe(
       "Using 2026 projections: 2027 projections are not out yet.",
     );
+    // The season could not be read at all, and old numbers say how old.
+    early.projections = { ...early.projections, unread: true, daysOld: 1 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes.slice(1, 3)).toEqual([
+      "Could not read this year's projections. Using last year's for now.",
+      "These projections were read 1 day ago.",
+    ]);
+    early.projections = { ...early.projections, unread: false, daysOld: 3 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes).toContain(
+      "These projections were read 3 days ago.",
+    );
     advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
     advice.advice.rosterWithoutProjection = [];
     advice.noOddsBecause = null;

@@ -892,10 +892,16 @@ function adviceNotes(served: ServedAdvice): string[] {
 function sourceNotes(served: ServedAdvice): string[] {
   const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
-  if (standsInFor !== null && standsInFor !== undefined) {
+  if (served.projections.unread) {
+    notes.push("Could not read this year's projections. Using last year's for now.");
+  } else if (standsInFor !== null && standsInFor !== undefined) {
     // A draft held before its season is projected (a mock draft months ahead).
     const used = served.projections.season ?? "last season's";
     notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
+  }
+  const days = served.projections.daysOld;
+  if (days !== null && days !== undefined) {
+    notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
   }
   const research = researchNote(served);
   if (research !== null) notes.push(research);

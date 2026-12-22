@@ -154,7 +154,8 @@ async def board(
     today = datetime.now(UTC).date()
 
     def work() -> BoardOut:
-        history.record(inputs.payload.season, inputs.payload.rows, today)
+        if not inputs.payload.saved_copy:  # saved before a restart: not today's list
+            history.record(inputs.payload.season, inputs.payload.rows, today)
         made = make_board(
             inputs,
             season=wanted,
