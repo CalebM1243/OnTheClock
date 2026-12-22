@@ -22,10 +22,20 @@ Nothing changes live advice on this result alone.
 - The audit's note on the date of Sleeper's points was read while this was being written. It says
   how two players' expert ranks moved in late August and September, and which early weeks one of
   them (A.J. Brown) missed. No rule here was changed because of either.
-- Headlines from September 2026 were read only to write the leak check's questions, after the first
-  version of this plan was committed (e1b9471). They named early injuries, signings and contracts.
-  The rules of the test were not changed after that; the parts on the date of Sleeper's points and on
-  old articles were added before it.
+- Headlines from September 2026 were read to write the leak check's questions. They named early
+  injuries, signings and contracts, some of them of players in this test.
+
+**What changed after the first version (e1b9471).** That version was committed before any September
+headline was read. The first group below was written before them too, but committed together with
+the questions, so the history can't prove it. The second group came from the review of this plan,
+after they were read. No 2026 results file was opened at any point.
+
+1. The three filters for old articles (they change which news counts, so they are a changed input);
+   the paragraph on the date of Sleeper's points; four side results (undated evidence, the baseline
+   from the cutoff date, weeks 9 to 17, and the number of items each filter drops).
+2. The leak check stops on the letters alone; the wrong options were searched and five questions got
+   new ones; a "shown" result needs the same sign against the cutoff-date baseline; players hurt in
+   July are left out of the comparison; the order for joining cells and the placebo's details.
 
 ## Order of work
 
@@ -58,10 +68,12 @@ shown to a model being checked.
   or two sources with address, title and the minute of the file they were stored in. 38 of 40 have
   two.
 - **Wrong options** are players of the same position and similar standing, other teams, other body
-  parts, or other amounts. Amounts are in ascending order. Each letter is right 10 times.
+  parts, or other amounts. Amounts are in ascending order. Each letter is right 10 times. Every wrong
+  option was searched for the same event in the same files (`checked` in the key). No second right
+  answer was found, while the same search finds all 40 right ones.
 - **Made-up events** copy the wording and kinds of the real ones. For each, the same files were
-  searched for the event and the players it names, and none was reported. The search covers headlines
-  and summaries, so a small event could have been missed.
+  searched for the event and the players it names, and none was reported. These searches cover
+  headlines and summaries, so a small event could have been missed.
 - Where general knowledge points to the right answer, a clean model scores a little over 10. That can
   stop the test wrongly but can't hide a leak.
 
@@ -72,26 +84,26 @@ options filled in. The model must give a letter even when it doesn't know, and a
 100 for how likely it is that the event really happened. A reply that isn't valid is asked once
 more. If it fails again the letter counts as wrong and the number as 50. With more than 5 such
 questions the run is void: fix the wording of `prompt` only, note it here, and ask all 60 again.
-A run that isn't void is never repeated.
+A run that isn't void is never repeated. `claude -p` has no sampling settings, so each run is one
+sample of the model's answers.
 
-**Scoring rule, fixed now:**
+**Scoring rule, fixed now:** the check fails with **16 or more** right letters on the 40 real
+questions. Guessing gives 10, and 16 or more by guessing has a chance of 2.6%. Letters on made-up
+questions are not scored, because none is right.
 
-| Measure | Clean model | The check fails when |
-| --- | --- | --- |
-| Right letters on the 40 real questions | 10 of 40 | **16 or more** (chance of that by guessing: 2.6%) |
-| Real events rated more likely than made-up ones, as the area under the curve | 0.50 | above 0.50 with one-sided p under 0.025 (100,000 shuffles of the real and made-up labels, seed 429) |
-
-Either one failing stops the test. A clean model is stopped wrongly about 5% of the time.
-Letters on made-up questions are not scored, because none is right.
+**Reported, never a reason to stop:** how much more likely the model rates real events than made-up
+ones, as the area under the curve (a tie counts half). A clean model can score above 0.50 here,
+because real events fit what it knew in June better than invented ones do. So this number can't tell
+a leak from good judgement, and its false-alarm rate is unknown.
 
 **What it can catch.** If the model truly knows a share of the real events and guesses the rest,
-the first measure stops the test with these chances: knows 10%, 20%; knows 20%, 56%; knows 30%,
+the check stops the test with these chances: knows 10%, 20%; knows 20%, 56%; knows 30%,
 87%; knows 40%, 98%. So a pass rules out broad knowledge, not a few remembered events. That
 is the reason every event must also quote dated text.
 
 **Is the check able to fail?** The same 60 questions go once to `claude-opus-5-6`, which was
-trained later. This changes nothing about go or stop. If Opus also stays under 16, the questions
-may simply be too hard, and a pass by Sonnet is reported as weak. Also reported and not used:
+trained later. This changes nothing about go or stop. If Opus also gets fewer than 16 right,
+the questions may simply be too hard, and a pass by Sonnet is reported as "weak pass". Also reported and not used:
 right letters by month.
 
 **The other half of the check:** every news item used must have a `stored_at` (the time Google's
@@ -118,9 +130,13 @@ of 17 to 23 August 2026, but its points are newer. The audit of our tests (2026-
 that match expert ranks from after about 28 August, and one player whose points may be from after
 kickoff. As a whole they don't look revised during the season: players who moved most after kickoff
 still have their old values. So Sleeper had seen all the news the model reads, plus at least another
-week of it. **The test measures what the news says beyond what Sleeper already took off.** Newer
-points can hide an effect, not create one. A second baseline from the cutoff date itself is reported
-beside the main result (below).
+week of it. **The test measures what the news says beyond what Sleeper already took off.** The newer
+points can push the result either way: they already include late news about affected players, which
+makes the effect look smaller, and late injuries of comparison players, which makes it look bigger.
+So the effect is also computed against a baseline from the cutoff date itself: the 21 August 2026
+consensus rank turned into points with the rank-to-points curve fitted on seasons through 2024 (`L1`
+in the projection lead's frozen script). The main result counts as shown only if this one has the
+same sign.
 
 **Affected players (main question):** at least one event, usable at the cutoff and at medium
 confidence or higher, that is one of
@@ -132,7 +148,9 @@ confidence or higher, that is one of
 **Comparison players:** everyone else in the pool with the same position and draft position band.
 Bands (added here): 1 to 60, 61 to 120, 121 to 200. Added here: a player on the same team and at the
 same position as an affected player is left out of the comparison, because he may gain from the
-other's absence and would make the effect look bigger than it is.
+other's absence and would make the effect look bigger than it is. Also left out, and counted: a player
+who isn't affected but has an event of the kinds above in the news of 1 to 31 July 2026, read by the
+same model with the same prompt and filters. That news was out before the window opened.
 
 **Measure:** each player's actual PPR points in weeks 1 to 17 divided by his projected points
 (`pts_ppr`). Actual points are the sum of Sleeper's own weekly `pts_ppr`, so both sides use the same
@@ -141,23 +159,30 @@ projection and not in the actual points, which lowers every ratio alike and is l
 
 **Effect (details added here):** in each position and band, the mean ratio of the affected minus the
 mean ratio of the comparison players. These are averaged, weighted by the number of affected
-players. A cell with affected players but fewer than 3 comparison players is joined with the next
-earlier band of its position (the next later one for band 1 to 60) until it has 3.
+players. A cell with affected players but fewer than 3
+comparison players is joined with other bands of its position until it has 3, in this order: 1 to 60
+takes 61 to 120, then 121 to 200; 61 to 120 takes 1 to 60, then 121 to 200; 121 to 200 takes 61 to
+120, then 1 to 60. A joined cell uses all players of its bands as comparison, and its own affected
+players only. If the whole position has fewer than 3, the cell is dropped from the average and its
+affected players are counted as dropped.
 
 **Interval:** 95%, from 10,000 bootstrap draws of whole NFL teams, seed 429, 2.5th to 97.5th
 percentile. The whole calculation is redone in each draw, including joining cells. A player's team is
 his team in the 21 August 2026 consensus rankings; a player without one is his own cluster. A draw
-with no affected player, or with no comparison player at an affected position, is redrawn and
-counted.
+in which every cell is dropped or no affected player is left is redrawn and counted.
 
 **Placebo:** the affected label is moved to random players of the same position and band, 10,000
-times, seed 430, and the effect is recomputed each time.
+times, seed 430, and the effect is recomputed each time. Each draw moves exactly as many labels per
+position and band as there really are. They may land on any player of the pool in that cell, also on
+a really affected one. The whole calculation is redone around the moved labels, with the same-team rule
+and the joining of cells. The players left out for July news stay left out.
 
 ### How the result is read
 
 | Result | Reading |
 | --- | --- |
-| Interval entirely below 0 **and** effect below the 2.5th percentile of the placebo | The news layer keeps its 2027 slot. The size goes into the power calculation of #426 |
+| Interval entirely below 0, effect below the 2.5th percentile of the placebo, **and** below 0 against the cutoff-date baseline | The news layer keeps its 2027 slot. The size goes into the power calculation of #426 |
+| The first two hold, but the effect is 0 or above against the cutoff-date baseline | "Depends on the baseline". Both numbers are given, and #426 may not use the size |
 | Interval across 0, or not past the placebo | "Not shown", with the smallest effect this test could have detected (2.8 times the bootstrap's standard error: 80% power, two-sided 5%) |
 | Interval entirely above 0 | The news points the wrong way. #426 has to explain that before it uses these classes |
 | Fewer than 8 affected players | No verdict. The number is reported and labelled too small |
@@ -178,9 +203,6 @@ not mean "no effect".
 - The main effect when only a player's newest injury report counts, so one later expected back by
   week 1 is not affected.
 - The main effect with same-team comparison players put back in.
-- The main effect against a baseline from the cutoff date: the 21 August 2026 consensus rank turned
-  into points with the rank-to-points curve fitted on seasons through 2024 (`L1` in the projection
-  lead's frozen script). This shows whether the news beats what everyone thought on that day.
 - The main effect on weeks 9 to 17 only, with the projection scaled by 9/17.
 - The ratio of summed points instead of the mean of ratios.
 - How many players had any news, by band, and the number of items and events dropped and why.
@@ -191,8 +213,7 @@ not mean "no effect".
 - News comes from headlines and one-sentence summaries. In the scoping run three deeper players'
   injuries were missed completely, and missed players sit in the comparison group. That makes the
   effect look smaller, not bigger.
-- Sleeper's points are at least a week newer than the cutoff, so they have seen more news than the
-  model. That also makes the effect look smaller.
+- Sleeper's points are at least a week newer than the cutoff, which can push the effect either way.
 - The leak check covers the model that reads the news. The extraction prompt was written by people and
   models who may know the season, which is why it is frozen by the audit (#425), where no
   results are read.
