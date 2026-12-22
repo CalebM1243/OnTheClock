@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -241,3 +241,27 @@ def test_an_unreadable_calendar_is_an_error(tmp_path: Path, sleeper: Sleeper) ->
     sleeper.state = {"season": None}
     with pytest.raises(SystemExit, match="weekly:"):
         run(tmp_path)
+
+
+@pytest.mark.parametrize(("minute", "over"), [(-1, False), (0, True)])
+def test_the_last_games_must_be_a_day_past(
+    tmp_path: Path, sleeper: Sleeper, monkeypatch: pytest.MonkeyPatch, minute: int, over: bool
+) -> None:
+    # The rows' last game day is 21 December: over from 13:00 UTC the day after.
+    now = datetime(2026, 12, 22, 13, tzinfo=UTC) + timedelta(minutes=minute)
+    monkeypatch.setattr(sleeper_cli, "_snapshot_now", lambda: now)
+    assert run(tmp_path) == (0 if over else 1)
+    assert bool(saved(tmp_path)) is over
+
+
+def test_a_week_that_appears_while_reading_is_not_replaced(
+    tmp_path: Path, sleeper: Sleeper
+) -> None:
+    def answer(season: str, week: int) -> list[dict[str, Any]]:
+        (tmp_path / "2026-w15.json").write_text("another run's")
+        return week_rows(season, week)
+
+    sleeper.answer = answer
+    assert run(tmp_path) == 1
+    assert (tmp_path / "2026-w15.json").read_text() == "another run's"
+    assert saved(tmp_path) == ["2026-w15.json"]
