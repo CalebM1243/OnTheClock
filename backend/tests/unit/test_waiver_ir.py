@@ -11,7 +11,16 @@ import pytest
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, Trending, advise
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.live import (
+    LiveAdvice,
+    LiveKnowledge,
+    LivePlayer,
+    Trending,
+    _activate,
+    advise,
+)
+from ontheclock.waivers.replay import SeatView, lineup_seats
 from ontheclock.waivers.service import _injured_reserve, ir_allowed
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
@@ -35,6 +44,9 @@ PLAYERS = {
         _player("w2", Position.WR, 2),
         _player("hurt", Position.RB, 0, "Out"),
         _player("back", Position.RB, 13),
+        _player("hurt2", Position.WR, 0, "Out"),
+        _player("maybe", Position.RB, 5, "Doubtful"),
+        _player("scrub", Position.WR, 1),
         _player("fa", Position.RB, 25),
     ]
 }
@@ -92,6 +104,65 @@ def test_an_open_ir_slot_makes_the_room_for_an_add() -> None:
     assert all(_ids(m)[0] != "hurt" for m in advice.moves)
     [trend] = advice.trending
     assert _ids(trend) == (None, "hurt")
+
+
+def _after(
+    roster: list[str], returning: list[str], stash: list[str], open_ir: int = 0
+) -> tuple[set[str], tuple[str, ...], list[tuple[str | None, str | None]]]:
+    """``_activate`` on a five-man roster: who is on it, who may still go to IR, and
+    each return's drop and IR move."""
+    view = SeatView(
+        week=9,
+        remaining=(9, 10, 11, 12),
+        roster=frozenset(roster),
+        free=frozenset(),
+        budget=None,
+        roster_cap=5,
+        seats=lineup_seats(POSITIONS),
+        positions={p: x.position for p, x in PLAYERS.items() if x.position is not None},
+        knowledge=LiveKnowledge(9, PLAYERS),
+    )
+    after, back = _activate(view, returning, stash, open_ir, PLAYERS, Helper())
+    return set(after.roster), after.stash, [_ids(r) for r in back]
+
+
+def test_a_return_frees_a_slot_that_a_later_move_may_use() -> None:
+    roster = ["q1", "r1", "w1", "hurt"]
+    on, waiting, ids = _after(roster, ["back"], ["hurt"])
+    assert (on, waiting, ids) == ({*roster, "back"}, ("hurt",), [(None, None)])
+
+
+def test_a_slot_taken_at_once_is_not_offered_again() -> None:
+    roster = ["q1", "r1", "w1", "hurt", "hurt2"]
+    on, waiting, ids = _after(roster, ["back"], ["hurt", "hurt2"])
+    assert on == {"q1", "r1", "w1", "hurt2", "back"}
+    assert (waiting, ids) == ((), [(None, "hurt")])
+
+
+def test_a_dropped_player_is_gone() -> None:
+    on, waiting, ids = _after(FULL, ["back"], [])
+    assert (on, waiting, ids) == ({"q1", "r1", "w1", "r2", "back"}, (), [("w2", None)])
+
+
+def test_the_returning_player_may_be_the_one_to_cut() -> None:
+    on, _, ids = _after(["q1", "r1", "w1", "r2", "back"], ["scrub"], [])
+    assert ids == [("scrub", None)]
+    assert "scrub" not in on
+
+
+def test_a_second_return_never_cuts_the_first() -> None:
+    roster = ["q1", "r1", "w1", "r2"]
+    # "maybe" comes back into the open spot; then the roster is full, and although
+    # he is worth less than anyone but "scrub", he is not the one to cut.
+    on, _, ids = _after(roster, ["maybe", "scrub"], [])
+    assert ids == [(None, None), ("scrub", None)]
+    assert "maybe" in on
+
+
+def test_a_player_who_may_still_play_is_not_sent_to_ir() -> None:
+    roster = [*FULL[:-1], "maybe"]
+    advice = _advise(roster, stash=["maybe"], open_ir=1)
+    assert all(m.to_ir is None for m in advice.moves)
 
 
 def test_no_slot_and_nobody_to_move_change_nothing() -> None:

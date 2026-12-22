@@ -398,14 +398,18 @@ Never past NFL week 18.
 **IR slots.** Both platforms stop a team adding anyone while a player in an IR slot may
 no longer be there, so the page says **Move X out of IR** first (`irReturns`) and counts
 him on the roster, this week's lineup included. On a full roster, someone who may go to IR
-takes his slot; else it names the drop that costs least. An empty IR slot and a bench
-player who may sit in it make the room for a move (`toIr`) in place of a drop; the moved
-player counts as the other IR players do (the team's, but not in the lineup or the roster
-value), so nothing is claimed for his later return. Who may sit in IR: on ESPN only Out
-and Injury Reserve ([ESPN's help](https://support.espn.com/hc/en-us/articles/115003860512-Move-a-Player-On-or-Off-Injured-Reserve-IR));
+takes his slot; else it names the drop that costs least, never a player just told to come
+out. If that drop is the returning player himself, the page only says to drop him. An
+empty IR slot and a bench player who may sit in it make the room for a move (`toIr`) in
+place of a drop. Only a player expected to score nothing this week is sent to IR. In
+later moves' values, one a move sends there keeps his later weeks (he is still the
+team's); one sent there to make room for a returning player is left out, like the others
+already in IR. Who may sit in IR: on ESPN only Out and Injury Reserve
+([ESPN's help](https://support.espn.com/hc/en-us/articles/115003860512-Move-a-Player-On-or-Off-Injured-Reserve-IR));
 on Sleeper IR and PUP, plus Out, Doubtful, Suspended, NA, COV and DNR where the league's
 `reserve_allow_*` setting is on, in `reserve_slots` slots. A player whose status we don't
-know (or whose setting the league doesn't send) is left where he is. Taxi slots are not touched.
+know (or whose setting the league doesn't send) is left where he is. Taxi slots are not
+touched.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's

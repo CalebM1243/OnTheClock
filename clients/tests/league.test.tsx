@@ -343,6 +343,12 @@ describe("injured reserve", () => {
     expect(text).toContain(`Drop ${playerLabel(benched)} to make room.`);
   });
 
+  it("just says to drop him when he is the one to cut", () => {
+    const text = view({ ...ADVICE, irReturns: [{ player: back, drop: back, toIr: null }] });
+    expect(text).toContain(`Drop ${playerLabel(back)}. He may not stay in IR`);
+    expect(text).not.toContain("out of IR");
+  });
+
   it("prefers an IR slot to a drop, and says nothing about room when there is some", () => {
     const moved = view({ ...ADVICE, irReturns: [{ player: back, drop: null, toIr: benched }] });
     expect(moved).toContain(`Move ${playerLabel(benched)} to IR to make room.`);

@@ -315,8 +315,9 @@ def _activate(
     anyone may go, else from the drop that costs least."""
     roster = set(view.roster)
     free_slots = max(0, open_ir)
-    # Those who won't play this week first: they lose the least by sitting in IR.
-    order = sorted(stash, key=lambda p: (view.knowledge.expected(p, view.week), p))
+    # Only those who can't score this week: nobody in IR does.
+    order = sorted(p for p in stash if view.knowledge.expected(p, view.week) == 0.0)
+    back: set[str] = set()
     out = []
     for pid in sorted(returning):
         free_slots += 1
@@ -324,7 +325,9 @@ def _activate(
         if len(roster) >= view.roster_cap:
             to_ir = next((p for p in order if p in roster), None)
             if to_ir is None:
-                drop = helper.cheapest_drop(view, roster | {pid})
+                # Never one just told to come out; it may be the player himself.
+                drop = helper.cheapest_drop(view, (roster - back) | {pid})
+        back.add(pid)
         roster.add(pid)
         if to_ir is not None:
             # In IR he is like the others there: the team's, but out of the lineup.

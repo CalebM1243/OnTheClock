@@ -319,12 +319,7 @@ export function AdviceView(props: {
           </button>
         </p>
         {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
-        {advice.irReturns.map((back) => (
-          <p key={back.player.playerId} class="otl-window">
-            <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
-            you can't add anyone until he's out.{irRoom(back)}
-          </p>
-        ))}
+        <IrNotices returns={advice.irReturns} />
         {advice.moves.length === 0 ? (
           <p>No add beats your roster by enough to be worth a claim this week.</p>
         ) : (
@@ -417,6 +412,29 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       <span class="otl-why">{trendWorth(trend)}</span>
       <NewsAge player={trend.player} now={props.now} />
     </li>
+  );
+}
+
+/** The players to take out of IR, before any move. */
+function IrNotices(props: { readonly returns: WaiverAdvice["irReturns"] }): JSX.Element {
+  return (
+    <>
+      {props.returns.map((back) => (
+        <p key={back.player.playerId} class="otl-window">
+          {back.drop?.playerId === back.player.playerId ? (
+            <>
+              <strong>Drop {playerLabel(back.player)}</strong>. He may not stay in IR, your roster
+              has no room for him, and you can't add anyone while he's there.
+            </>
+          ) : (
+            <>
+              <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
+              you can't add anyone until he's out.{irRoom(back)}
+            </>
+          )}
+        </p>
+      ))}
+    </>
   );
 }
 
