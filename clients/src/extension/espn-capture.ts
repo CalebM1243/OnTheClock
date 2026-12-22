@@ -12,6 +12,7 @@ import {
   draftedIds,
   draftRoomFromUrl,
   forwardable,
+  isUrgent,
   leagueForServer,
   leagueUrl,
   ownerKeys,
@@ -146,15 +147,26 @@ export class EspnCapture {
     } else if (!this.backlogSeen) {
       return; // it is in the backlog that is on its way
     }
+    this.keep(lines);
+  }
+
+  /** Buffer the lines and pass them on: at once for a pick or a bid, else in a batch. */
+  private keep(lines: readonly unknown[]): void {
     // Any script on the page can post this message, not only our tap: filter again,
     // so a line that must not leave the page never does, whoever sent it.
-    for (const line of lines) for (const kept of forwardable(line)) this.lines.push(kept);
+    let urgent = false;
+    for (const line of lines)
+      for (const kept of forwardable(line)) {
+        this.lines.push(kept);
+        urgent ||= isUrgent(kept);
+      }
     if (this.lines.length > MAX_LINES) {
       const drop = this.lines.length - MAX_LINES;
       this.lines.splice(0, drop);
       this.given = Math.max(0, this.given - drop);
     }
-    this.scheduleFlush();
+    if (urgent) this.flushNow();
+    else this.scheduleFlush();
   }
 
   // ---------------------------------------------------------------- the league
@@ -329,6 +341,14 @@ export class EspnCapture {
       this.flushTimer = null;
       this.flush();
     }, FLUSH_MS);
+  }
+
+  /** A pick or a bid goes without waiting for a batch. No timer at all: a browser holds
+   * a hidden tab's timers back to one a second. */
+  private flushNow(): void {
+    if (this.flushTimer !== null) this.deps.clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    this.flush();
   }
 
   private flush(): void {
