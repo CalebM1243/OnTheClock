@@ -66,7 +66,7 @@ def test_a_feed_from_start_to_board(fake_sleeper: FakeSleeperAPI) -> None:
         assert feed_id.startswith("espn-")
         assert context["platform"] == "espn"
         assert context["draftId"] == feed_id
-        assert started["scoringNotRead"] == [37]
+        assert started["scoringNotRead"] == [209]
         lines = ["STATE 1", owner_line(context, 1, 4429795), owner_line(context, 2, -16008)]
         pushed = api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": lines})
         assert pushed.status_code == 200, pushed.text

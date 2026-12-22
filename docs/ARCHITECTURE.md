@@ -912,9 +912,16 @@ to 30 picks later; a look at the group showed one league shape (26 rounds, 10 te
 kicker or defense, 15 bench spots, tight-end premium). So boards of more than 22 rounds
 are left out of ADP, training and testing (`DatasetConfig.max_rounds`, `dataset.MAX_ROUNDS`,
 `predict train --max-rounds`). Leaving them out costs nothing now, because training
-samples 1,500 drafts and ordinary drafts fill that; giving deep boards their own ADP and
-model is the way back in when there is a reason to serve them. The training report
-records the limit, and the history check and the live path read it from there.
+samples 1,500 drafts and ordinary drafts fill that. Most of these boards look like
+best-ball leagues, not dynasty startups (#395). The training report records the limit,
+and the history check reads it from there.
+
+Live prediction goes further, to 30 rounds (`live.LIVE_MAX_ROUNDS`), or the training
+limit if that is larger. The served model predicts 23-30 round boards a little worse
+than ordinary ones (chance a player lasts, Brier 0.121 and 0.141 against 0.117 and 0.124
+in 2025 and 2026), and with those odds the advice gained 70 to 83 points a season on 288
+held-back deep drafts (#511). Giving deep boards their own ADP table made no measurable
+difference. The backtest and rewind follow the same rule.
 
 The live path applies the same rules (`live.check_predictable`): a dynasty league, a
 draft room on dynasty rankings (`ScoringSettings.platform_label`), an IDP draft, a
@@ -2182,6 +2189,14 @@ payload names it).
   and full PPR from this code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on
   every row. The command prints the check every time, so a change on Sleeper's side
   shows.
+* **What the projections get wrong.** In every payload from 2020 to 2026, first downs
+  are yards / 10 (over twice the real number) and catches are split by length in fixed
+  shares (a tenth of everyone's go 40 yards or more). `scorable_stats` replaces both
+  with 2020 to 2024's real rates by position before a league is paid for them (on the
+  top 150 players of those seasons, first downs went from 61 off per player to 11). It
+  also derives Sleeper's by-position first-down bonus and drops a placeholder "1" under
+  yards allowed on every defense. Rules with no projected stat are listed under the
+  advice in the app.
 * **What the projections leave out.** Kickers are projected for field goals of 40
   yards and more only, so their totals run 30 to 45 points under a real season's.
   Defenses are projected for sacks, interceptions, fumble recoveries and blocked kicks:
