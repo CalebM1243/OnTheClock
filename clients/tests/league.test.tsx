@@ -53,6 +53,7 @@ const ADVICE: WaiverAdvice = {
       bid: 12,
       gain: 8.25,
       toIr: null,
+      fromNextWeek: false,
     },
   ],
   streams: [],

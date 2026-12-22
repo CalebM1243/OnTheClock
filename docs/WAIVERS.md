@@ -523,6 +523,17 @@ on Sleeper IR and PUP, plus Out, Doubtful, Suspended, NA, COV and DNR where the 
 know (or whose setting the league doesn't send) is left where he is. Taxi slots are not
 touched.
 
+**Games already started.** From a player's kickoff (nflverse's schedule file, US Eastern
+times, `waivers/matchup.py`) he can score nothing more this week. A free agent who has
+played counts 0 this week and his later weeks as before; a move that still clears the
+floor says "from next week". Your own starters who have played keep their slot and are
+never offered as a drop, and only the open slots are filled, from players who haven't
+played. The lineup comes from Sleeper's `starters`, or from the extension's `lineup`
+(ESPN's `lineupSlotId` and `lineupLocked`); without it (an older extension) your own
+roster is valued as before. ESPN's kept answer is worked out again when more games have
+started since. When the schedule can't be read, answers are as before. The news alerts
+use the same numbers.
+
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
 injury status) more often when news moves fast (`waivers/news.py`, US Eastern time):

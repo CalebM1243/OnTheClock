@@ -53,7 +53,14 @@ const OUT_ALERT: WaiverAlert = {
   pointsAtStake: 24.6,
   weeks: 6,
   action: "replace",
-  replacement: { add: FIX, drop: player("2", "Ben Bench"), gain: 12.3, bid: 8, toIr: null },
+  replacement: {
+    add: FIX,
+    drop: player("2", "Ben Bench"),
+    gain: 12.3,
+    bid: 8,
+    toIr: null,
+    fromNextWeek: false,
+  },
   adds: null,
 };
 const RISING: WaiverAlert = {

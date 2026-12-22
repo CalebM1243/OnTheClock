@@ -34,7 +34,7 @@ from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.elimination import is_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice, kickoffs
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
@@ -69,6 +69,8 @@ class WaiverMove(DomainModel):
     bid: int | None
     to_ir: WaiverPlayer | None
     """Who to move to an open IR slot to make room, in place of a drop."""
+    from_next_week: bool
+    """His game this week has started: the points all come from later weeks."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -249,6 +251,7 @@ def _move(m: LiveMove) -> WaiverMove:
         gain=round(m.gain, 1),
         bid=m.bid,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
+        from_next_week=m.from_next_week,
     )
 
 
@@ -298,7 +301,7 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     try:
-        advice = await service.advice(league_id, user, refresh=refresh)
+        advice = await service.advice(league_id, user, refresh=refresh, lines=lines)
         return await _streamed(advice, lines)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -390,8 +393,13 @@ async def espn_waivers_from_snapshot(
     snapshot = _parse(EspnWaiverSnapshot, raw)
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
-    advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
-    _keep_waivers(request.app, _caller_key(request), league_id, snapshot, advice, read_at)
+    games = await lines.week(snapshot.season, snapshot.period)
+    now = lines.now()
+    advice = await asyncio.to_thread(espn_advice, snapshot, read_at, games, now)
+    started, _ = kickoffs(snapshot, games, now)
+    _keep_waivers(
+        request.app, _caller_key(request), league_id, snapshot, advice, read_at, started=started
+    )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return await _streamed(advice, lines)
@@ -405,13 +413,24 @@ def _keep_waivers(
     advice: LiveAdvice,
     read_at: datetime,
     age: float = 0.0,
+    started: frozenset[str] = frozenset(),
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
     )
-    get_espn_store_of(app).put(caller, league_id, snapshot.season, advice, read_at, shape, age=age)
+    get_espn_store_of(app).put(
+        caller,
+        league_id,
+        snapshot.season,
+        advice,
+        read_at,
+        shape,
+        age=age,
+        snapshot=snapshot,
+        started=started,
+    )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age)
 
 
@@ -465,4 +484,12 @@ async def espn_waivers_kept(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
-    return await _streamed(kept.advice, lines)
+    advice = kept.advice
+    if kept.snapshot is not None:
+        games = await lines.week(kept.season, advice.week)
+        now = lines.now()
+        started, _ = kickoffs(kept.snapshot, games, now)
+        if games is not None and started != kept.started:
+            advice = await asyncio.to_thread(espn_advice, kept.snapshot, kept.read_at, games, now)
+            store.refreshed(_caller_key(request), kept, advice, started)
+    return await _streamed(advice, lines)

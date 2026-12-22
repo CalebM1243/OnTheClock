@@ -77,7 +77,7 @@ def test_a_better_free_defense_is_suggested_apart_from_the_moves(league: FakeSle
         body = _get(api, lines)
         [stream] = body["streams"]
         without = _get(api, Lines(None))
-    assert lines.asked == [(2026, 15)]
+    assert set(lines.asked) == {(2026, 15)}
     assert (stream["add"]["playerId"], stream["drop"]["playerId"]) == ("BUF", "KC")
     assert stream["current"]["playerId"] == "KC"
     assert stream["addPoints"] > stream["currentPoints"] + 1
@@ -100,11 +100,11 @@ def test_a_defense_another_team_holds_is_never_offered(league: FakeSleeperAPI) -
     assert body["linesAt"] is not None
 
 
-def test_a_league_without_the_spots_never_reads_the_lines(league: FakeSleeperAPI) -> None:  # noqa: F811
+def test_a_league_without_the_spots_streams_nothing(league: FakeSleeperAPI) -> None:  # noqa: F811
     lines = Lines(WEEK)
     with _api() as api:
         body = _get(api, lines)
-    assert lines.asked == []
+    assert set(lines.asked) == {(2026, 15)}  # read for the kickoffs
     assert body["streams"] == []
     assert body["linesAt"] is None
 

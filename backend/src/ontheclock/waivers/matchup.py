@@ -131,6 +131,16 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
     return games if count >= MIN_GAMES else {}
 
 
+def started_players(
+    lines: WeekLines | None, teams: Mapping[str, str | None], now: datetime
+) -> frozenset[str]:
+    """Who (player id -> NFL team) has a game this week that has kicked off; nobody
+    when the week's schedule isn't known."""
+    if lines is None:
+        return frozenset()
+    return frozenset(pid for pid, team in teams.items() if lines.started(team, now))
+
+
 # ---------------------------------------------------------------------- picking
 
 

@@ -350,6 +350,7 @@ export function waiverAdvice() {
                 bid: [12, 3, 0][i],
                 gain: [8.25, 3.4, 0.6][i],
                 toIr: null,
+                fromNextWeek: i === 2,
             }))
             .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
         irReturns: [{ player: player(13), drop: player(12), toIr: null }],

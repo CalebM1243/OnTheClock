@@ -57,7 +57,7 @@ class Helper:
         weeks = view.remaining[: self.horizon]
         worth = _Worth(view, weeks, self.discount)
         roster = set(view.roster)
-        free = set(top_free(view, self.candidates_per_position))
+        free = set(top_free(view, self.candidates_per_position)) | set(view.played)
         budget = view.budget
         stashed: set[str] = set()
         out: list[Claim] = []
@@ -111,7 +111,7 @@ class Helper:
             ahead = sum(view.knowledge.outlook(p, w, view.week) for w in weeks)
             return base - worth.value(held - {p}), ahead, p
 
-        return min(held, key=cost)
+        return min(held - set(view.locked), key=cost)
 
     def _stash_for(self, view: SeatView, roster: set[str], stashed: set[str]) -> str | None:
         """Who goes to IR to make room for an add, when the roster is full."""
@@ -135,7 +135,7 @@ class Helper:
         full = len(roster) - len(stashed) >= view.roster_cap
         if full and self._stash_for(view, roster, stashed) is None:
             # Only the players the roster misses least are offered as drops.
-            held = roster - stashed
+            held = roster - stashed - set(view.locked)
             cost = {p: base - worth.value(roster - {p}) for p in held}
             drops = list(sorted(held, key=lambda p: (cost[p], p))[: self.drops_tried])
         best: tuple[float, str, str | None] | None = None
@@ -175,8 +175,14 @@ class _Worth:
     def value(self, roster: Iterable[str]) -> float:
         players = sorted(roster)
         total = 0.0
+        view = self._view
         for i, weight in enumerate(self._weights):
             week_worth = {p: self._of(p)[i] for p in players}
-            starters = best_lineup(self._view.seats, players, self._view.positions, week_worth)
+            # This week a locked starter's slot is taken. His own points are the same
+            # whatever else is done, so they are left out of every value alike.
+            now = self._weeks[i] == view.week and view.locked
+            seats = view.open_seats() if now else view.seats
+            able = [p for p in players if p not in view.locked] if now else players
+            starters = best_lineup(seats, able, view.positions, week_worth)
             total += weight * sum(week_worth[p] for p in starters)
         return total
