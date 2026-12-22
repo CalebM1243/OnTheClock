@@ -23,11 +23,13 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    lineupAdvice,
     playoffOdds,
     powerRankings,
     practicePlayers,
     practiceState,
     tradeAnalysis,
+    tradeIdeas,
     tradeLeague,
     transactionsCard,
     waiverAdvice,
@@ -44,7 +46,8 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
-    ["waivers", "Waivers", "Show waiver moves"],
+    ["waivers", "Waivers", "Change league"],
+    ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
     ["regret", "Lineup regret", "Points left on the bench"],
@@ -67,7 +70,7 @@ const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 /** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes) {
+async function answerAll(page, extremes, guillotine = false) {
     await page.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
     );
@@ -75,10 +78,12 @@ async function answerAll(page, extremes) {
         const url = new URL(route.request().url());
         const path = url.pathname;
         if (path.includes("/sleeper/leagues/")) {
+            if (path.endsWith("/lineup")) return json(route, lineupAdvice(extremes, guillotine));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
             if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
+            if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
             return json(route, waiverAdvice());
@@ -175,8 +180,14 @@ function screens() {
                             await team.locator(".otl-trade-players input").first().check();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
+                        // A suggested trade fills both sides of the analyzer.
+                        await page.locator(".otl-ideas button").first().click();
+                        await page.getByRole("button", { name: "Analyze trade" }).click();
+                        await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
+                        // A remembered league is one line; the form opens on request.
                         await page.getByRole("button", { name: shown }).click();
+                        await page.getByRole("button", { name: "Show waiver moves" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
@@ -185,6 +196,31 @@ function screens() {
                     }
                 },
             });
+    for (const [state, status, body, text] of [
+        ["empty", 200, { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
+        ["too-slow", 503, { detail: "slow" }, "couldn't look for trades"],
+    ])
+        list.push({
+            name: `league-trade-ideas-${state}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) => json(route, body, status));
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page.getByText(text).waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-lineup-guillotine${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            guillotine: true,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("heading", { name: "Who could go out" }).waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `keepers${extremes ? "-extremes" : ""}`,
@@ -232,7 +268,7 @@ async function main() {
                 const errors = [];
                 page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
                 try {
-                    await answerAll(page, screen.extremes);
+                    await answerAll(page, screen.extremes, screen.guillotine);
                     await page.goto(`${base}${screen.path}`);
                     await remember(page);
                     await screen.act(page);

@@ -8,6 +8,7 @@ import { useState } from "preact/hooks";
 import { loadRemembered, saveRemembered } from "../dashboard/remembered";
 import { loadPlatform, savePlatform, type Platform } from "./load";
 import { OpponentsGate } from "./OpponentsGate";
+import { TabBar } from "./TabBar";
 import { TABS } from "./tabs";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
@@ -43,18 +44,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
           </button>
         ))}
       </div>
-      <div class="ot-tabbar" role="group" aria-label="Section">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-pressed={view === tab.id}
-            onClick={() => setView(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <TabBar tabs={TABS} view={view} onPick={setView} />
       <OpponentsGate
         {...props}
         platform={platform}

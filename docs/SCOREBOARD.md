@@ -194,6 +194,42 @@ headline rule (measured per price band), paired against the advice above:
   a528cc4 (raw files in project files `backtest/auction/raw-v3/`); their headline
   rows match this table's spend-down column.
 
+### Bids from a plan for the whole roster and budget
+
+The bid is now the most money at which owning a player still leads to as good a final
+roster as passing on him ([ARCHITECTURE.md](ARCHITECTURE.md), auction advice). The rows
+above describe the advice before this change. The method was measured in research code
+on the test part, once, with its settings and keep rule fixed beforehand, against main
+at d9b2711 (two seats an auction, headroom per price band, wire lineups):
+
+| Season | Seats | Real points (auctions resampled) | Real points (players resampled) | Luck-free score, by projection rank | by ADP rank |
+| --- | ---: | --- | --- | --- | --- |
+| 2025 research run (weeks 1-17) | 436 | +25.8 [+6, +44] | [-64, +144] | +37.8 ± 4.3 | +16.0 ± 4.6 |
+| 2026 research run (weeks 1-13) | 448 | +8.9 [-6, +25] | [-69, +86] | +55.1 ± 4.8 | +32.1 ± 5.0 |
+
+**Real points alone do not separate the gain from season luck.** Resampling the players
+rather than the auctions puts zero well inside both ranges, and one tight end (Trey
+McBride) is worth more than all of 2025's gain. The case rests on the luck-free score,
+which gives each rostered player the weekly results of 2020-2025 players at his position
+rank, the room's own season left out. It is positive in both seasons whether the
+projections or the draft positions are taken as the truth. It is a model of a season,
+not a season. The plan uses the same headroom table as the replay, which flatters it a
+little; with every rival going up to 50% or 10% over its price instead (tune part) the
+luck-free gain stayed positive in all cases but one (2025, 50%, by ADP: -4). Sixteen
+variants of the plan were tried on the tune part.
+
+The code that ships (commit 31088b16) was replayed against the old price-of-a-point bids
+on the tune part, the same part the settings were chosen on, so this checks that the
+build matches the research and is not fresh evidence of a gain:
+
+| Season | Seats | Real points (auctions resampled) | Real points (players resampled) | Money left of $200, old to new |
+| --- | ---: | --- | --- | --- |
+| 2025 rebuild (tune part) | 316 | +39.8 [+22, +59] | [-46, +166] | $2.3 to $0.9 |
+| 2026 rebuild (tune part) | 242 | +10.5 [-6, +27] | [-61, +87] | $1.5 to $0.8 |
+
+The research code on the same seats gave +43.2 and -3.4. **Here too real points alone do
+not separate the gain from season luck.**
+
 ## Sealed final test
 
 Opened: never. See [BACKTEST.md](BACKTEST.md#tune-test-and-sealed-drafts) for when it

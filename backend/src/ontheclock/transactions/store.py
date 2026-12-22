@@ -41,10 +41,13 @@ class CardStore:
         card: Card,
         read_at: datetime,
         draft: DraftCard | None = None,
+        age: float = 0.0,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptCard(league_id, season, card, read_at, self._monotonic(), draft)
+        leagues[league_id] = KeptCard(
+            league_id, season, card, read_at, self._monotonic() - age, draft
+        )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)

@@ -33,6 +33,8 @@ class Table:
     min_rows_per_season: int
     """Fewer rows than this in a normal season means a truncated or wrong file."""
     note: str = ""
+    base: str = BASE_URL
+    """Where ``patterns`` hang from; a few tables are not nflverse releases."""
 
     @property
     def per_season(self) -> bool:
@@ -41,7 +43,7 @@ class Table:
     def urls(self, season: int | None) -> list[str]:
         if self.per_season and season is None:
             raise ValueError(f"{self.name} is a per-season table: give a season")
-        return [f"{BASE_URL}/{p.format(season=season)}" for p in self.patterns]
+        return [f"{self.base}/{p.format(season=season)}" for p in self.patterns]
 
 
 TABLES: dict[str, Table] = {
@@ -134,3 +136,42 @@ TABLES: dict[str, Table] = {
         ),
     )
 }
+
+
+DYNASTYPROCESS_URL = "https://raw.githubusercontent.com/dynastyprocess/data/master/files"
+
+EXTRA_TABLES: dict[str, Table] = {
+    t.name: t
+    for t in (
+        Table(
+            "ep_weekly",
+            ("latest-data/ep_weekly_{season}.csv",),
+            2006,
+            (("season", "week", "player_id", "posteam", "total_fantasy_points_exp"),),
+            4000,
+            "ffopportunity's expected fantasy points from usage",
+            "https://github.com/ffverse/ffopportunity/releases/download",
+        ),
+        Table(
+            "player_ids",
+            ("db_playerids.csv",),
+            None,
+            (("gsis_id", "sleeper_id", "fantasypros_id", "pfr_id"),),
+            5000,
+            "DynastyProcess player ids across sites",
+            DYNASTYPROCESS_URL,
+        ),
+        Table(
+            "expert_ranks",
+            ("db_fpecr_latest.csv",),
+            None,
+            (("id", "pos", "ecr", "ecr_type", "page_type", "fp_page", "scrape_date"),),
+            1000,
+            "the latest FantasyPros ranks (DynastyProcess). Only the preseason copy is "
+            "used. Personal use only: never committed, never sent in a response",
+            DYNASTYPROCESS_URL,
+        ),
+    )
+}
+"""Read only by name: ``fetch`` without ``--tables`` leaves these out (only the weekly
+stand-in forecast needs them)."""

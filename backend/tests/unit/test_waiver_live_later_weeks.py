@@ -17,6 +17,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.api.waivers import _player as _shown
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
@@ -156,6 +157,8 @@ def test_later_weeks_come_from_this_seasons_games(
 ) -> None:
     form = _form({pid: _player(pid, this_week=0.0 if pid == "none" else 9.0)})
     by_hand = _per_game(points, CARRIES.get(pid, 0.0))
+    if pid != "none":  # this week's projection (9) counts for .36 of an RB's later weeks
+        by_hand = 0.64 * by_hand + 0.36 * 9.0
     assert form.per_game(pid, 4) == pytest.approx(by_hand, abs=1e-6)
     grow = 0.6931471805986  # log(1 + 1 week ahead)
     logit = {0: 1.117 - 0.551 * grow + 0.236 + 1.241, 3: -1.362 + 0.788 * grow}[streak]
@@ -177,7 +180,7 @@ def test_the_first_weeks(week: int) -> None:
     assert form.knowledge.stats.weeks == week - 1
     assert form.outlook("hot", week + 3, week) > 0.0
     if week == 1:
-        assert form.per_game("hot", 1) == pytest.approx(12.0)
+        assert form.per_game("hot", 1) == pytest.approx(0.64 * 12.0 + 0.36 * 9.0)
 
 
 def test_a_healed_player_is_not_held_to_the_games_he_missed() -> None:
@@ -333,7 +336,7 @@ class _Client:
 
 
 def _ask(service: WaiverService) -> object:
-    _, _, outlook = asyncio.run(service.league_players({}, "2026", 4))
+    _, _, outlook, _ = asyncio.run(service.league_players({}, "2026", 4))
     return outlook
 
 
@@ -409,9 +412,13 @@ def stats_reads(fake_sleeper: FakeSleeperAPI) -> list[int]:
         "/state/nfl": {"season": "2026", "season_type": "regular", "week": 4},
         "/user/me_user": {"user_id": ME, "username": "me_user"},
     })  # fmt: skip
-    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+    season_rows = [{**p, "stats": {"pts_std": 17 * p["stats"]["pts_std"]}} for p in PROJECTED]
+    for base, payload in (
+        (DEFAULT_WEEKLY_PROJECTIONS_URL, PROJECTED),
+        (DEFAULT_PROJECTIONS_URL, season_rows),
+    ):
         fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
-            side_effect=lambda request: httpx.Response(200, json=PROJECTED)
+            return_value=httpx.Response(200, json=payload)
         )
     reads: list[int] = []
 
@@ -419,8 +426,12 @@ def stats_reads(fake_sleeper: FakeSleeperAPI) -> list[int]:
         week = int(request.url.path.rsplit("/", 1)[1])
         reads.append(week)
         rows = [
-            {**_projection(pid, "RB", 0), "week": week, "stats": {"pts_std": pts}}
-            for pid, pts in (("r1", 30.0), ("x", 1.0))
+            {
+                **_projection(pid, "RB", 0),
+                "week": week,
+                "stats": {"pts_std": pts, "rush_att": carries},
+            }
+            for pid, pts, carries in (("r1", 30.0, 30.0), ("x", 1.0, 1.0))
         ]
         return httpx.Response(200, json=rows)
 
@@ -476,3 +487,26 @@ def test_the_switch_is_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings(environment="test").in_season_form
     monkeypatch.setenv("ONTHECLOCK_IN_SEASON_FORM", "false")
     assert not Settings(environment="test").in_season_form
+
+
+def test_a_rostered_player_the_week_leaves_out_keeps_his_name_and_later_points() -> None:
+    """A bye: the Trades and Lineup tabs showed his id and counted him worth nothing."""
+    service = WaiverService(_Client())  # type: ignore[arg-type]
+    rosters = [{"players": ["hot", "cold"]}, "junk", {"players": None}]
+    players, _, outlook, unseated = asyncio.run(service.league_players({}, "2026", 4, rosters))
+    cold = players["cold"]
+    assert (cold.name, cold.position, cold.this_week) == ("F cold", Position.RB, 0.0)
+    assert outlook.outlook("cold", 5, 4) > 0.0
+    # Nobody else is filled in: he would be offered as an add.
+    assert "none" not in players
+    assert unseated == {"none": Position.RB}
+    # Rosters that aren't a list are nobody: refused where the league is read.
+    players, *_ = asyncio.run(service.league_players({}, "2026", 4, None))
+    assert "cold" not in players
+
+
+@pytest.mark.parametrize(("injury", "shown"), [("IR", 0.0), ("Out", 0.0), ("Questionable", 9.0)])
+def test_the_waivers_page_shows_nothing_this_week_for_a_ruled_out_player(
+    injury: str, shown: float
+) -> None:
+    assert _shown(_player("x", injury=injury)).projected == shown

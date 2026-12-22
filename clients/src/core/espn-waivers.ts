@@ -3,6 +3,9 @@
  * count, where the league and its free agents are read from, and the snapshot the
  * server gets (`POST /api/v1/espn/leagues/{league}/waivers`, docs/WAIVERS.md).
  *
+ * The snapshot carries each team's starters and the person's opponent this matchup
+ * (the Lineup tab, docs/LINEUP.md).
+ *
  * The snapshot carries no account ids and no manager names: teams are ESPN's team
  * numbers with the team names ESPN shows and their records (for the trade analyzer),
  * players their public ids, names, positions, NFL teams, injury status and ESPN's
@@ -142,6 +145,10 @@ export interface WaiverSnapshot {
   /** Regular-season matchup periods and playoff teams (the trade analyzer's odds). */
   readonly regularWeeks: number | null;
   readonly playoffTeams: number | null;
+  /** Whom the person's team plays this matchup, and how many NFL weeks it lasts (the
+   * Lineup tab's win odds); absent when the schedule couldn't be read. */
+  readonly opponentTeamId?: number;
+  readonly matchupWeeks?: number;
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
   /** The league's first scoring period (a Knockout league may start mid-season). */
@@ -149,16 +156,37 @@ export interface WaiverSnapshot {
   /** ESPN's `scoringType`; with {@link WaiverSnapshot.leagueType}, what marks a
    * Knockout (guillotine) league. */
   readonly scoringType: string | null;
+  /** The league's scoring rules (ESPN's `scoringSettings.scoringItems`), kept with the
+   * server's weekly copy of ESPN's numbers so they can be measured later. */
+  readonly scoringItems: ScoringItem[];
   /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
   readonly leagueType: number | null;
   /** When the league's trades close (epoch ms), or null: no deadline. */
   readonly tradeDeadline: number | null;
+  /** The person's own starting lineup: who has played keeps his slot. */
+  readonly lineup: SnapshotSeat[];
+}
+
+/** One of the person's own starters as ESPN has the lineup now. */
+export interface SnapshotSeat {
+  readonly playerId: number;
+  readonly slotId: number;
+  readonly locked: boolean;
+}
+
+export interface ScoringItem {
+  readonly statId: number;
+  readonly points: number;
+  /** Points by lineup slot id where they differ. */
+  readonly pointsOverrides?: Record<string, number>;
 }
 
 export interface SnapshotTeam {
   readonly id: number;
   readonly players: number[];
   readonly reserve: number[];
+  /** Players set in a starting slot. */
+  readonly starters: number[];
   /** ESPN's team name (never a manager's), and the record so far: the trade
    * analyzer's labels and playoff odds. */
   readonly name?: string;
@@ -176,7 +204,26 @@ export interface SnapshotTeam {
   readonly eliminatedInWeek?: number;
 }
 
+const BENCH_SLOT = 20;
 const IR_SLOT = 21;
+
+/** The team's starters (not bench or IR), with ESPN's `lineupLocked`. */
+export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
+  const team = list(league.teams).find((t) => isObject(t) && int(t.id) === teamId);
+  const roster = isObject(team) && isObject(team.roster) ? team.roster : {};
+  const out: SnapshotSeat[] = [];
+  for (const entry of list(roster.entries).slice(0, 60)) {
+    if (!isObject(entry) || !isObject(entry.playerPoolEntry)) continue;
+    const player = entry.playerPoolEntry.player;
+    const playerId = isObject(player) ? int(player.id) : null;
+    const slotId = int(entry.lineupSlotId);
+    if (playerId === null || slotId === null) continue;
+    if (slotId === BENCH_SLOT || slotId === IR_SLOT) continue;
+    const locked = entry.playerPoolEntry.lineupLocked === true || entry.lineupLocked === true;
+    out.push({ playerId, slotId, locked });
+  }
+  return out;
+}
 
 /** ESPN's projection in the league's scoring for one period (0: the season): its
  * total, or its average per game. */
@@ -277,6 +324,44 @@ export function seasonShape(settings: Json): {
   };
 }
 
+/** This matchup: the other team in the person's game and the NFL weeks it lasts.
+ * `schedule` is the `?view=mStandings` answer; nothing is returned for what can't be
+ * read (a bye has no opponent). */
+export function matchupOf(
+  league: Json,
+  schedule: unknown,
+  teamId: number,
+): Pick<WaiverSnapshot, "opponentTeamId" | "matchupWeeks"> {
+  const status = isObject(league.status) ? league.status : {};
+  const period = int(status.currentMatchupPeriod);
+  if (period === null) return {};
+  const weeks = matchupWeeks(league, period);
+  const other = opponentIn(schedule, period, teamId);
+  return {
+    ...(weeks === null ? {} : { matchupWeeks: weeks }),
+    ...(other === null ? {} : { opponentTeamId: other }),
+  };
+}
+
+function matchupWeeks(league: Json, period: number): number | null {
+  const settings = isObject(league.settings) ? league.settings : {};
+  const shape = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const periods = isObject(shape.matchupPeriods) ? shape.matchupPeriods : {};
+  const weeks = list(periods[String(period)]).length;
+  return weeks >= 1 && weeks <= 18 ? weeks : null;
+}
+
+function opponentIn(schedule: unknown, period: number, teamId: number): number | null {
+  for (const game of list(isObject(schedule) ? schedule.schedule : null).slice(0, 1000)) {
+    if (!isObject(game) || game.matchupPeriodId !== period) continue;
+    const home = isObject(game.home) ? int(game.home.teamId) : null;
+    const away = isObject(game.away) ? int(game.away.teamId) : null;
+    if (home === teamId) return away;
+    if (away === teamId) return home;
+  }
+  return null;
+}
+
 /** `status.finalScoringPeriod`: the fantasy season's last week, or null. */
 export function finalPeriod(league: Json): number | null {
   return statusWeek(league, "finalScoringPeriod");
@@ -292,6 +377,34 @@ function statusWeek(league: Json, key: string): number | null {
 function scoringType(settings: Json): string | null {
   const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
   return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
+}
+
+/** ESPN's limit on scoring rules (the server's). */
+const MAX_SCORING_ITEMS = 400;
+
+function scoringItems(settings: Json): ScoringItem[] {
+  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  return list(scoring.scoringItems)
+    .slice(0, MAX_SCORING_ITEMS)
+    .flatMap((raw) => {
+      if (!isObject(raw)) return [];
+      const statId = int(raw.statId);
+      const points = raw.points;
+      if (statId === null || statId < 0 || !isPoints(points)) return [];
+      const overrides = Object.entries(isObject(raw.pointsOverrides) ? raw.pointsOverrides : {})
+        .filter(
+          (entry): entry is [string, number] => /^\d{1,3}$/.test(entry[0]) && isPoints(entry[1]),
+        )
+        .slice(0, 40);
+      const item = { statId, points };
+      return overrides.length === 0
+        ? [item]
+        : [{ ...item, pointsOverrides: Object.fromEntries(overrides) }];
+    });
+}
+
+function isPoints(value: unknown): value is number {
+  return typeof value === "number" && Math.abs(value) <= 10_000;
 }
 
 function leagueType(league: Json): number | null {
@@ -361,6 +474,23 @@ interface Teams {
   readonly faabSpent: number;
 }
 
+/** One team's players, with who is in an IR slot and who is in a starting one. */
+function rosterOf(team: Json, season: number, period: number) {
+  const players: SnapshotPlayer[] = [];
+  const reserve: number[] = [];
+  const starters: number[] = [];
+  for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
+    const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
+    const player = playerFrom(pool.player, season, period);
+    if (player === null) continue;
+    players.push(player);
+    const slot = int((entry as Json).lineupSlotId);
+    if (slot === IR_SLOT) reserve.push(player.id);
+    else if (slot !== null && slot !== BENCH_SLOT) starters.push(player.id);
+  }
+  return { players, reserve, starters };
+}
+
 /** Every team's roster (IR slots marked) and the players on them. */
 function teamsFrom(league: Json, teamId: number, season: number, period: number): Teams {
   const players = new Map<number, SnapshotPlayer>();
@@ -370,18 +500,12 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
   for (const team of list(league.teams).slice(0, 32)) {
     const id = isObject(team) ? int(team.id) : null;
     if (id === null || !isObject(team)) continue;
-    const ids: number[] = [];
-    const reserve: number[] = [];
-    for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
-      const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
-      const player = playerFrom(pool.player, season, period);
-      if (player === null) continue;
-      players.set(player.id, player);
-      ids.push(player.id);
-      if ((entry as Json).lineupSlotId === IR_SLOT) reserve.push(player.id);
-    }
+    const roster = rosterOf(team, season, period);
+    for (const player of roster.players) players.set(player.id, player);
+    const ids = roster.players.map((p) => p.id);
+    const { reserve, starters } = roster;
     const standing = standingOf(team, settings, period);
-    teams.push({ id, players: ids, reserve, ...recordOf(team), ...standing });
+    teams.push({ id, players: ids, reserve, starters, ...recordOf(team), ...standing });
     if (id === teamId) faabSpent = standing.faabSpent ?? 0;
   }
   return { teams, players, faabSpent };
@@ -396,6 +520,7 @@ export function waiverSnapshot(
   freeAgents: unknown,
   teamId: number,
   season: number,
+  schedule: unknown = null,
 ): { snapshot: WaiverSnapshot } | { problem: string } {
   const period = currentPeriod(league);
   if (!isObject(league) || period === null) return { problem: "no current week in the league" };
@@ -422,11 +547,14 @@ export function waiverSnapshot(
       // Rostered players went in first, so a cut only ever drops free agents.
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
+      ...matchupOf(league, schedule, teamId),
       finalScoringPeriod: finalPeriod(league),
       firstScoringPeriod: statusWeek(league, "firstScoringPeriod"),
       scoringType: scoringType(settings),
+      scoringItems: scoringItems(settings),
       leagueType: leagueType(league),
       tradeDeadline: tradeDeadline(settings),
+      lineup: startingLineup(league, teamId),
     },
   };
 }

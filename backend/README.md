@@ -245,7 +245,12 @@ plan a different one, and drafts the model was trained on would be scored as if 
 never seen them. So keep `report.json` next to the models. It prints the log-loss with no
 history, with same-league history only, and with all history at half, full and double the
 default weights, each with a 95% interval against "no history", overall and for rounds 1
-to 3 (where a starting point matters most). The last line is the verdict. `--out FILE`
+to 3 (where a starting point matters most). The last line is the verdict. `--baseline
+SCALE,CAP` adds fixed weights to hold the current ones against; with
+`--baseline-start-only` that baseline uses history the way it was used before a manager's
+past drafts were kept apart from the room's shared belief (it only matters for a model
+that shares beliefs across a room), so `--baseline 1,0.6 --baseline-start-only` holds the
+two forms against each other at the live weights. `--out FILE`
 saves the numbers as JSON. Run it after `train` and send the output back with the training
 report: it decides whether history stays on by default and how strong it should be.
 
@@ -982,6 +987,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_DEPLOYED_COMMIT` | none | The commit `/healthz` reports, set by the image's entrypoint from the deploy bundle; anything but a hex commit id is ignored |
 | `ONTHECLOCK_CAPTURES_DIR` | none (`/data/captures` in the image) | Where the hourly in-season Sleeper captures are kept. Not set: nothing is captured. See `docs/CAPTURES.md` |
 | `ONTHECLOCK_REWIND_DIR` | none (`/data/rewind` in the image) | Where draft rewinds keep each season's files (Sleeper's projections and stats, and the operator's pack). Not set: rewinds answer 503. See `docs/REWIND.md` |
+| `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `200` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |

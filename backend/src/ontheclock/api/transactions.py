@@ -10,11 +10,13 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -28,9 +30,12 @@ from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
+from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
-from ontheclock.transactions.draft import grade_draft
+from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
     espn_draft_names,
@@ -125,6 +130,26 @@ class WhatIfCellOut(DomainModel):
     """Points added for each extra trade switched off (same order as ``extra_trades``)."""
 
 
+OMITTED_WHEN_OFF: JsonDict = {"x-omitted": True}
+"""Marks a field left out of the answer for a league without the setting it describes, so
+that such a league's answer does not change (``gen-api.mjs`` types it as optional)."""
+
+
+class WhatIfByeOut(DomainModel):
+    week: int
+    team: int
+    score: float
+
+
+class WhatIfMedianOut(DomainModel):
+    """The league also plays the weekly median: in each of ``weeks``, every team gets a
+    second result against the median of all teams' scores that week (the games'
+    and the ``byes``')."""
+
+    weeks: list[int]
+    byes: list[WhatIfByeOut]
+
+
 class WhatIfOut(DomainModel):
     """Everything the page needs to replay the head-to-head season with any set of the
     league's trades switched off, without asking again (docs/TRANSACTIONS.md)."""
@@ -135,6 +160,9 @@ class WhatIfOut(DomainModel):
     cells: list[WhatIfCellOut]
     regular_weeks: int
     playoff_teams: int | None
+    median: WhatIfMedianOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
 
     @classmethod
     def of(cls, w: WhatIf) -> WhatIfOut:
@@ -163,6 +191,14 @@ class WhatIfOut(DomainModel):
             ],
             regular_weeks=w.regular_weeks,
             playoff_teams=w.playoff_teams,
+            median=None
+            if w.median is None
+            else WhatIfMedianOut(
+                weeks=list(w.median.weeks),
+                byes=[
+                    WhatIfByeOut(week=b.week, team=b.team, score=b.score) for b in w.median.byes
+                ],
+            ),
         )  # fmt: skip
 
 
@@ -189,11 +225,16 @@ class LuckOut(DomainModel):
 
     weeks: list[int]
     teams: list[LuckTeamOut]
+    median_game: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The records and expected wins include a game against each week's median."""
 
     @classmethod
     def of(cls, table: LuckTable) -> LuckOut:
         return cls(
             weeks=list(table.weeks),
+            median_game=table.median_game,
             teams=[
                 LuckTeamOut(
                     team=t.team, wins=t.wins, losses=t.losses, ties=t.ties,
@@ -420,7 +461,6 @@ EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 async def espn_transactions_from_history(
     request: Request,
     league_id: EspnLeagueId,
-    store: Annotated[CardStore, Depends(get_card_store)],
 ) -> TransactionCard:
     # One history is held and graded at a time: a second is turned away before its body
     # is read, so queued requests can't pile up in memory.
@@ -440,25 +480,44 @@ async def espn_transactions_from_history(
             raise HTTPException(status_code=408, detail="the history came too slowly") from None
         snapshot = _parse(EspnHistorySnapshot, raw)
         read_at = datetime.now(UTC)
-        try:
-            data, moves, names = espn_input(snapshot)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="unusable league history") from exc
-        if not data.rosters:
-            raise HTTPException(status_code=409, detail="no week has been played yet")
-        report = await asyncio.to_thread(grade_season, data, moves)
-        schedule = espn_schedule(snapshot)
-        whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
-        regret = await asyncio.to_thread(regret_of, data, names, schedule)
-        drafted = await asyncio.to_thread(
-            grade_draft,
-            data,
-            espn_draft_picks(snapshot),
-            espn_draft_names(snapshot, names),
-            auction=snapshot.draft_auction,
-        )
+        graded = await _grade(snapshot, read_at)
     finally:
         slot.release()
+    _keep_history_reads(request.app, _caller_key(request), league_id, graded, read_at)
+    await keep_copy(request, league_id, Kind.HISTORY, raw, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
+    return TransactionCard.of(graded.card, read_at)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Graded:
+    season: int
+    card: Card
+    drafted: DraftCard | None
+    weeks: LeagueWeeks
+    odds: OddsReport | None
+
+
+async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
+    """Everything the League page shows from a history. One at a time: the caller
+    holds the grading slot."""
+    try:
+        data, moves, names = espn_input(snapshot)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="unusable league history") from exc
+    if not data.rosters:
+        raise HTTPException(status_code=409, detail="no week has been played yet")
+    report = await asyncio.to_thread(grade_season, data, moves)
+    schedule = espn_schedule(snapshot)
+    whatif = await asyncio.to_thread(whatif_of, data, moves, schedule, names)
+    regret = await asyncio.to_thread(regret_of, data, names, schedule)
+    drafted = await asyncio.to_thread(
+        grade_draft,
+        data,
+        espn_draft_picks(snapshot),
+        espn_draft_names(snapshot, names),
+        auction=snapshot.draft_auction,
+    )
     card = card_of(
         report,
         names,
@@ -470,18 +529,38 @@ async def espn_transactions_from_history(
         luck=luck_of(schedule),
         regret=regret,
     )
-    store.put(_caller_key(request), league_id, snapshot.season, card, read_at, drafted)
-    # The power rankings tab reads the same upload (only team points per week are kept).
-    get_power_store_of(request.app).put(
-        _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
-    )
     odds = await asyncio.to_thread(espn_report, snapshot, read_at)
-    keep_espn_odds(request.app, _caller_key(request), league_id, snapshot.season, odds)
-    await forget_if_deleted(request.app, _caller_account(request))
-    return TransactionCard.of(card, read_at)
+    return _Graded(snapshot.season, card, drafted, weeks_from_espn(snapshot), odds)
 
 
-@router.get("/espn/leagues/{league_id}/transactions", response_model=TransactionCard)
+def _keep_history_reads(
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    graded: _Graded,
+    read_at: datetime,
+    age: float = 0.0,
+) -> None:
+    get_card_store_of(app).put(
+        caller, league_id, graded.season, graded.card, read_at, graded.drafted, age=age
+    )
+    # The power rankings tab reads the same upload (only team points per week are kept).
+    get_power_store_of(app).put(caller, league_id, graded.season, graded.weeks, read_at, age=age)
+    keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age)
+
+
+async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    snapshot = EspnHistorySnapshot.model_validate_json(copy.payload)
+    async with grading_slot(app):
+        graded = await _grade(snapshot, copy.read_at)
+    return lambda: _keep_history_reads(app, caller, copy.league_id, graded, copy.read_at, age)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/transactions",
+    response_model=TransactionCard,
+    dependencies=[restored(Kind.HISTORY)],
+)
 def espn_transactions_kept(
     request: Request,
     league_id: EspnLeagueId,

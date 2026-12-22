@@ -4,8 +4,10 @@ The extension sends a fresh snapshot whenever the person has an ESPN league page
 open; the League page then shows what the server made of it, on any device of the
 same account. Nothing is written to disk: a restart forgets every league until the
 extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
-dropped. What is kept is the advice (player names and numbers) and the league's shape
-(how many teams and lineup slots, for the cheat sheet's settings), never the snapshot.
+dropped. What is kept is the advice (player names and numbers), the league's shape
+(how many teams and lineup slots, for the cheat sheet's settings) and what the advice
+was worked out from (the snapshot without team names or records), so it can be worked
+out again once a game has kicked off.
 """
 
 from __future__ import annotations
@@ -13,9 +15,11 @@ from __future__ import annotations
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ontheclock.waivers.elimination import GuillotineView
+from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -41,6 +45,10 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    guillotine: GuillotineView | None = None
+    snapshot: EspnWaiverSnapshot | None = None
+    started: frozenset[str] = frozenset()
+    """Who had already kicked off when ``advice`` was worked out."""
 
 
 class EspnWaiverStore:
@@ -56,20 +64,48 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         read_at: datetime,
         shape: LeagueShape | None = None,
+        guillotine: GuillotineView | None = None,
+        age: float = 0.0,
+        snapshot: EspnWaiverSnapshot | None = None,
+        started: frozenset[str] = frozenset(),
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = Kept(league_id, season, advice, read_at, self._monotonic(), shape)
+        if snapshot is not None:
+            bare = {"name": None, "wins": None, "losses": None, "ties": 0, "points_for": None}
+            teams = [t.model_copy(update=bare) for t in snapshot.teams]
+            snapshot = snapshot.model_copy(update={"teams": teams})
+        leagues[league_id] = Kept(
+            league_id,
+            season,
+            advice,
+            read_at,
+            self._monotonic() - age,
+            shape,
+            guillotine,
+            snapshot,
+            started,
+        )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
         while len(self._by_caller) > MAX_CALLERS:
             self._by_caller.popitem(last=False)
 
+    def refreshed(
+        self, caller: str, kept: Kept, advice: LiveAdvice, started: frozenset[str]
+    ) -> None:
+        """``kept``'s advice worked out again; its age and place stay. Nothing happens
+        if a newer snapshot has arrived meanwhile."""
+        leagues = self._by_caller.get(caller)
+        if leagues is not None and leagues.get(kept.league_id) is kept:
+            leagues[kept.league_id] = replace(kept, advice=advice, started=started)
+
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""
         self._expire(caller)
-        return list(reversed(self._by_caller.get(caller, OrderedDict()).values()))
+        found = reversed(self._by_caller.get(caller, OrderedDict()).values())
+        return sorted(found, key=lambda kept: kept.at, reverse=True)
 
     def get(self, caller: str, league_id: str) -> Kept | None:
         self._expire(caller)

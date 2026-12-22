@@ -63,9 +63,11 @@ class EspnPracticeLeagues:
         self._monotonic = monotonic
         self._by_caller: OrderedDict[str, OrderedDict[str, KeptLeague]] = OrderedDict()
 
-    def put(self, caller: str, league_id: str, snapshot: EspnPracticeSnapshot) -> KeptLeague:
+    def put(
+        self, caller: str, league_id: str, snapshot: EspnPracticeSnapshot, age: float = 0.0
+    ) -> KeptLeague:
         kept = KeptLeague(
-            league_id, snapshot.season, snapshot.team_id, snapshot.league, self._monotonic()
+            league_id, snapshot.season, snapshot.team_id, snapshot.league, self._monotonic() - age
         )
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
@@ -79,7 +81,8 @@ class EspnPracticeLeagues:
 
     def leagues(self, caller: str) -> list[KeptLeague]:
         self._expire(caller)
-        return list(reversed(self._by_caller.get(caller, OrderedDict()).values()))
+        found = reversed(self._by_caller.get(caller, OrderedDict()).values())
+        return sorted(found, key=lambda kept: kept.at, reverse=True)
 
     def get(self, caller: str, league_id: str) -> KeptLeague | None:
         self._expire(caller)

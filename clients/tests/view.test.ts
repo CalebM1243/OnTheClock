@@ -241,6 +241,16 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes[1]).toBe(
       "Using 2026 projections: 2027 projections are not out yet.",
     );
+    // The season could not be read at all, and old numbers say how old.
+    early.projections = { ...early.projections, unread: true, daysOld: 1 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes.slice(1, 3)).toEqual([
+      "Could not read the 2027 projections. Using 2026's for now.",
+      "These projections were read 1 day ago.",
+    ]);
+    early.projections = { ...early.projections, unread: false, daysOld: 3 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes).toContain(
+      "These projections were read 3 days ago.",
+    );
     advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
     advice.advice.rosterWithoutProjection = [];
     advice.noOddsBecause = null;
@@ -650,6 +660,12 @@ describe("connectionView", () => {
       connectionView({ phase: "stopped", reason, detail: "<b>server text</b>" }, false).detail ??
         "",
     ).not.toMatch(reason === "unconfigured" ? /never/ : /server text/);
+  });
+
+  it("says what to do about a lost draft on either platform", () => {
+    const view = connectionView({ phase: "stopped", reason: "notFound", detail: "" }, true);
+    expect(view.detail).toContain("sleeper.com/draft/nfl/");
+    expect(view.detail).toContain("ESPN: open Settings and tap the draft again");
   });
 
   it("says why the extension is not set up", () => {

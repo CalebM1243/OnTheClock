@@ -39,6 +39,7 @@ from ontheclock.inseason.seasons import (
     write_seasons,
 )
 from ontheclock.prediction.corpus import UserHasher
+from ontheclock.prediction.forget import ForgottenList, forget_corpus
 from tests.conftest import FakeSleeperAPI
 from tests.season_graph import (
     SECRET_NOTE,
@@ -249,6 +250,37 @@ def test_a_damaged_line_is_skipped_but_a_newer_one_fails(tmp_path: Path) -> None
         fh.write(json.dumps(newer) + "\n")
     with pytest.raises(SeasonTooNewError):
         list(read_seasons(path))
+
+
+def _seasons_of(season: str, count: int = 12) -> list[LeagueSeason]:
+    made = _one_season()
+    return [
+        made.model_copy(update={"season": season, "league_hash": f"d{n}"}) for n in range(count)
+    ]
+
+
+def test_sealed_2026_leagues_are_read_only_when_asked(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    write_seasons(tmp_path, [*_seasons_of("2025"), *_seasons_of("2026")])
+    with caplog.at_level("WARNING"):
+        found = [(s.season, s.league_hash) for s in read_seasons(tmp_path)]
+    assert [h for season, h in found if season == "2025"] == [f"d{n}" for n in range(12)]
+    assert [h for season, h in found if season == "2026"] == ["d2", "d4", "d6", "d10"]
+    assert [r.getMessage() for r in caplog.records] == [
+        "8 sealed league seasons left out (docs/IN_SEASON_TEST_2026.md)"
+    ]
+    assert len(list(read_seasons(tmp_path, open_seal=True))) == 24
+    # A resumed crawl still knows every league it has.
+    assert len(read_league_hashes(tmp_path)) == 24
+
+
+def test_forgetting_someone_keeps_the_sealed_leagues(tmp_path: Path) -> None:
+    write_seasons(tmp_path / "in", _seasons_of("2026"))
+    forgotten = ForgottenList(HASH)
+    result = forget_corpus(tmp_path / "in", tmp_path / "out", forgotten)
+    assert (result.kept, result.dropped) == (12, 0)
+    assert len(list(read_seasons(tmp_path / "out", open_seal=True))) == 12
 
 
 # ---------------------------------------------------------------------- crawler

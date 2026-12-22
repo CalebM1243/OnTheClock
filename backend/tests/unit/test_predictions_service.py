@@ -1307,7 +1307,10 @@ async def test_a_draft_is_rebuilt_once_and_then_carried_forward(
     rebuilt: list[str] = []
 
     def counting(self: LivePredictor, engine: DraftEngine, *args: object) -> object:
-        rebuilt.append(engine.context.draft_id)
+        # Only this test's drafts: a worker thread that an earlier test gave up on may
+        # still be predicting its own "d1", and it calls the patched method too.
+        if any(engine.context is draft.context for draft in (first, second)):
+            rebuilt.append(engine.context.draft_id)
         return rebuild(self, engine, *args)  # type: ignore[arg-type]
 
     monkeypatch.setattr(LivePredictor, "rebuild", counting)

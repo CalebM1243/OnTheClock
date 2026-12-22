@@ -1,0 +1,138 @@
+"""A live Sleeper league's week for one team: the league, its rosters, this week's
+matchups and the projections the waiver service keeps. Read-only."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any
+
+from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
+from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
+from ontheclock.waivers.live import MAX_SEATS, LivePlayer
+from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
+
+NO_OPPONENT = "No opponent this week."
+
+
+class LineupService:
+    def __init__(self, waivers: WaiverService) -> None:
+        self._waivers = waivers
+
+    async def week(self, league_id: str, username: str) -> LineupWeek:
+        client = self._waivers.client
+        league = obj(await client.get_raw(f"/league/{league_id}"))
+        rosters = await client.get_raw(f"/league/{league_id}/rosters")
+        users = await client.get_raw(f"/league/{league_id}/users")
+        state = obj(await client.get_raw_nfl_state())
+        week = state.get("week")
+        season = str(league.get("season") or "")
+        if state.get("season_type") != "regular" or not isinstance(week, int):
+            raise LeagueNotReadyError("lineup advice is for the regular season")
+        if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
+            raise LeagueNotReadyError("this league is not playing this season")
+        user_id = (await client.get_user(username)).user_id
+        matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
+        players, read_at, *_ = await self._waivers.league_players(league, season, week, rosters)
+        return sleeper_week(
+            league=league, rosters=rosters, users=users, matchups=matchups, week=week,
+            players=players, projections_at=read_at, user_id=user_id,
+        )  # fmt: skip
+
+
+def sleeper_week(
+    *,
+    league: Mapping[str, Any],
+    rosters: object,
+    users: object,
+    matchups: object,
+    week: int,
+    players: Mapping[str, LivePlayer],
+    projections_at: datetime | None,
+    user_id: str,
+) -> LineupWeek:
+    read: TradeLeague = sleeper_league(
+        league=league, rosters=rosters, users=users, week=week, players=players,
+        projections_at=projections_at, user_id=user_id,
+    )  # fmt: skip
+    if len(read.seats) > MAX_SEATS:
+        raise UnexpectedPayloadError(f"league lineup: more than {MAX_SEATS} starting seats")
+    mine = next((t for t in read.teams if t.mine), None)
+    if mine is None:
+        raise NotFoundError("that user has no team in this league")
+    entries = {
+        e["roster_id"]: e
+        for e in (matchups if isinstance(matchups, list) else [])
+        if isinstance(e, dict) and type(e.get("roster_id")) is int
+    }
+    raw = (
+        {r.get("roster_id"): r for r in rosters if isinstance(r, dict)}
+        if isinstance(rosters, list)
+        else {}
+    )
+    own = entries.get(int(mine.team_id))
+    other = _partner(own, entries)
+    opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
+    no_odds = NO_OPPONENT if opponent is None else None
+    out = False
+    knockout = None
+    if is_guillotine(league):
+        # Only the lowest score goes out: there is no one team to beat.
+        state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
+        out = state is not None and int(mine.team_id) in state.out
+        opponent, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+        if state is not None and not out:
+            # The chance to survive takes the place of win odds.
+            no_odds = None
+            alive = {str(t.roster_id) for t in state.alive}
+            knockout = Knockout(
+                tuple(
+                    _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id)))
+                    for t in read.teams
+                    if t.team_id in alive and t.team_id != mine.team_id
+                )
+            )
+    return LineupWeek(
+        week=week,
+        seats=read.seats,
+        players=players,
+        mine=_team(mine, own, raw.get(int(mine.team_id))),
+        opponent=None
+        if opponent is None
+        else _team(opponent, entries.get(int(opponent.team_id)), raw.get(int(opponent.team_id))),
+        no_odds=no_odds,
+        projections_at=projections_at,
+        out=out,
+        knockout=knockout,
+    )
+
+
+def _partner(own: Mapping[str, Any] | None, entries: Mapping[int, Mapping[str, Any]]) -> int | None:
+    """The other roster with the same ``matchup_id`` (``None``: a bye or no matchup)."""
+    if own is None or own.get("matchup_id") is None:
+        return None
+    others = [
+        number
+        for number, entry in entries.items()
+        if entry is not own and entry.get("matchup_id") == own["matchup_id"]
+    ]
+    return others[0] if len(others) == 1 else None
+
+
+def _team(
+    team: TradeTeam, matchup: Mapping[str, Any] | None, roster: Mapping[str, Any] | None
+) -> LineupTeam:
+    listed = (matchup or {}).get("starters")
+    if not isinstance(listed, list):
+        listed = (roster or {}).get("starters")
+    starters = (
+        tuple(str(p) if isinstance(p, str | int) else EMPTY for p in listed)
+        if isinstance(listed, list)
+        else None
+    )
+    return LineupTeam(team.team_id, team.label, team.active, starters, in_slot_order=True)

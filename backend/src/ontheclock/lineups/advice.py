@@ -1,0 +1,556 @@
+"""This week's lineup advice for one team (docs/LINEUP.md). Pure: no I/O.
+
+Start from the lineup with the most projected points, show the chance it beats the
+opponent's set lineup (in a guillotine league: the chance it isn't the week's lowest), lead
+with holes in the set lineup, and suggest a riskier (or safer) player only when that really
+raises the chance. The search is bounded: at most starters x bench single swaps.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+from scipy.optimize import linear_sum_assignment
+
+from ontheclock.domain.enums import Position
+from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
+from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
+from ontheclock.lineups.survive import Survival, capped, out_chances
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.replay import best_lineup
+
+MIN_GAIN = 0.005
+"""A riskier or safer player is suggested only when it raises the win chance this much."""
+MIN_POINTS = 0.05
+"""A change from the set lineup worth fewer points than this is not suggested."""
+CLOSE_CALLS = 4
+
+
+@dataclass(frozen=True)
+class Swap:
+    start: str | None
+    sit: str | None
+    """``None``: the slot was empty."""
+    points: float
+    odds: float | None
+    moves: tuple[tuple[str, str], ...] = ()
+    """Starters who must change slot to make room: (player, new slot)."""
+
+
+@dataclass(frozen=True)
+class Hole:
+    slot: str
+    player: str | None
+    """``None``: nobody is set in the slot."""
+    reason: str
+    fix: Swap | None
+    """``None``: nobody on the bench can fill it."""
+
+
+@dataclass(frozen=True)
+class Upside:
+    swap: Swap
+    kind: str
+    """``more upside`` or ``safer``."""
+
+
+@dataclass(frozen=True)
+class Risk:
+    """A living team's chance of going out this week."""
+
+    team: str
+    chance_out: float
+    mine: bool
+
+
+@dataclass(frozen=True)
+class Survive:
+    """A guillotine league's week, for a team still in."""
+
+    teams_left: int
+    chance_set: float
+    chance_best: float
+    chance_if_they_fix: float | None = None
+    """With the suggested lineup, if every rival with a hole fills it."""
+    teams: tuple[Risk, ...] = ()
+    """Highest risk first, mine with its set lineup."""
+
+
+@dataclass(frozen=True)
+class Advice:
+    starters_known: bool
+    best: tuple[tuple[str, str | None], ...]
+    """Slot and player of the suggested lineup, in the league's slot order."""
+    points_set: float
+    points_best: float
+    opponent_points: float | None
+    odds_set: float | None
+    odds_best: float | None
+    odds_if_they_fix: float | None
+    holes: tuple[Hole, ...] = ()
+    changes: tuple[Swap, ...] = ()
+    upside: Upside | None = None
+    close_calls: tuple[Swap, ...] = ()
+    notes: tuple[str, ...] = field(default=())
+    survive: Survive | None = None
+    """Guillotine leagues only. There a swap's ``odds`` is the change in the chance to
+    survive, and the win odds above are ``None``."""
+
+
+class _Roster:
+    """A team's players with their projections and the seats they can fill."""
+
+    def __init__(self, week: LineupWeek) -> None:
+        self.week = week
+        self.positions: dict[str, Position] = {
+            p: pl.position for p, pl in week.players.items() if pl.position is not None
+        }
+
+    def points(self, player_id: str) -> float:
+        player = self.week.players.get(player_id)
+        if player is None or player.chance == 0.0:
+            return 0.0
+        return max(player.this_week, 0.0)
+
+    def spread(self, lineup: Collection[str]) -> Spread:
+        players = (player_spread(self.positions.get(p), self.points(p)) for p in lineup)
+        if self.week.knockout is not None:
+            players = (capped(s) for s in players)
+        return total(players)
+
+    def best(self, active: Sequence[str]) -> set[str]:
+        worth = {p: self.points(p) for p in active}
+        return set(best_lineup(self.week.seats, active, self.positions, worth))
+
+    def fits(self, lineup: Collection[str]) -> bool:
+        """Whether every player of ``lineup`` can be seated at once."""
+        ids = sorted(lineup)
+        seated = best_lineup(self.week.seats, ids, self.positions, dict.fromkeys(ids, 1.0))
+        return len(seated) == len(ids)
+
+    def eligible(self, player_id: str, seat: int) -> bool:
+        return self.positions.get(player_id) in self.week.seats[seat].eligible
+
+    def path(
+        self, placed: Sequence[str | None], player: str, target: int | None
+    ) -> tuple[int, list[tuple[str, int]]] | None:
+        """How ``player`` gets into seat ``target`` (``None``: any empty one) of
+        ``placed``, with the fewest moves: the seat he takes, and who else moves to which
+        seat (in the order they can move); ``None`` when he can't."""
+        seats = self.week.seats
+        order = sorted(range(len(seats)), key=lambda i: (len(seats[i].eligible), i))
+        came: dict[int, str] = {}
+        queue = [player]
+        for mover in queue:
+            for i in order:
+                if i in came or not self.eligible(mover, i):
+                    continue
+                came[i] = mover
+                occupant = placed[i]
+                if occupant is not None:
+                    queue.append(occupant)
+                elif target is None or i == target:
+                    moves: list[tuple[str, int]] = []
+                    seat = i
+                    while came[seat] != player:
+                        moves.append((came[seat], seat))
+                        seat = placed.index(came[seat])
+                    return seat, moves
+        return None
+
+    def place(
+        self, placed: list[str | None], player: str, target: int | None = None
+    ) -> tuple[tuple[str, str], ...] | None:
+        """Seat ``player`` in ``placed`` (in ``target`` if he can get there), moving
+        others as needed: the slot changes, (player, new slot); ``None`` (and nothing
+        changed) when there is no room for him."""
+        path = self.path(placed, player, target)
+        if path is None and target is not None:
+            path = self.path(placed, player, None)
+        if path is None:
+            return None
+        landing, moves = path
+        for mover, seat in moves:
+            placed[placed.index(mover)] = None
+            placed[seat] = mover
+        placed[landing] = player
+        return tuple((p, self.week.seats[i].value) for p, i in moves)
+
+    def moves(
+        self, placed: Sequence[str | None], start: str, sit: str | None
+    ) -> tuple[tuple[str, str], ...]:
+        """The slot changes needed to start ``start`` in place of ``sit``."""
+        target = None if sit is None or sit not in placed else placed.index(sit)
+        moves = self.place([None if p == sit else p for p in placed], start, target)
+        if moves is None:  # only legal swaps are asked about
+            raise RuntimeError(f"no seat for {start} in place of {sit}")
+        return moves
+
+    def seating(self, lineup: Collection[str]) -> list[tuple[str, str | None]]:
+        """Each seat with who of ``lineup`` sits in it, the most seated at once, filling
+        the narrowest slot a player fits first (so a flex takes who is left over)."""
+        seats = self.week.seats
+        order = sorted(range(len(seats)), key=lambda i: (len(seats[i].eligible), i))
+        holder: dict[int, str] = {}
+
+        def place(player: str, seen: set[int]) -> bool:
+            for i in order:
+                if i in seen or self.positions.get(player) not in seats[i].eligible:
+                    continue
+                seen.add(i)
+                if i not in holder or place(holder[i], seen):
+                    holder[i] = player
+                    return True
+            return False
+
+        for player in sorted(lineup, key=lambda p: (-self.points(p), p)):
+            place(player, set())
+        return [(slot.value, holder.get(i)) for i, slot in enumerate(seats)]
+
+
+def _set_lineup(
+    roster: _Roster, team: LineupTeam, set_to: tuple[str, ...]
+) -> tuple[list[str], list[str], list[tuple[int, str]]]:
+    """Who the team starts, the same by seat (``0``: empty), and its holes: (seat, player
+    or ``0``) for each seat that is empty or holds somebody who scores nothing."""
+    seats = roster.week.seats
+    active = set(team.active)
+    starters = list(dict.fromkeys(p for p in set_to if p != EMPTY and p in active))
+    if team.in_slot_order and len(set_to) == len(seats):
+        placed = [(seats[i].value, p) for i, p in enumerate(set_to)]
+    else:
+        placed = [(slot, p or EMPTY) for slot, p in roster.seating(starters)]
+    by_seat = [p if p in active else EMPTY for _, p in placed]
+    by_seat = [EMPTY if p in by_seat[:i] else p for i, p in enumerate(by_seat)]
+    holes = [(i, p) for i, p in enumerate(by_seat) if p == EMPTY or roster.points(p) == 0.0]
+    return starters, by_seat, holes
+
+
+def _reason(player: LivePlayer | None) -> str:
+    if player is None:
+        return "empty"
+    if player.chance == 0.0 and player.injury:
+        return player.injury
+    return "no game or no points projected"
+
+
+class _Planner:
+    """Turns the set lineup and the best one into holes and start/sit pairs."""
+
+    def __init__(
+        self, roster: _Roster, current: list[str], chance: Callable[[Spread], float] | None
+    ) -> None:
+        self.roster = roster
+        self.current = current
+        self.chance = chance
+        """A lineup's chance to win the matchup or survive the week; ``None``: no odds."""
+
+    def odds(self, lineup: Collection[str]) -> float | None:
+        if self.chance is None:
+            return None
+        return self.chance(self.roster.spread(lineup))
+
+    def swap(self, lineup: Collection[str], start: str | None, sit: str | None) -> Swap:
+        after = {p for p in lineup if p != sit} | ({start} if start else set())
+        before, now = self.odds(lineup), self.odds(after)
+        points = self.roster.spread(after).mean - self.roster.spread(lineup).mean
+        return Swap(start, sit, points, None if before is None or now is None else now - before)
+
+    def fills(self, placed: Sequence[str | None], ins: Sequence[str]) -> list[str]:
+        """Which bench players go into empty seats: as many as fit without anybody
+        sitting, those who go straight into one first."""
+        roster = self.roster
+        free = [i for i, p in enumerate(placed) if p is None]
+        direct = {p: any(roster.eligible(p, i) for i in free) for p in ins}
+        trial = list(placed)
+        return [
+            p
+            for p in sorted(ins, key=lambda p: (not direct[p], -roster.points(p), p))
+            if roster.place(trial, p) is not None
+        ]
+
+    def fill_steps(
+        self, fixed: list[str | None], holes: Sequence[int], fills: Sequence[str]
+    ) -> list[tuple[int, str, tuple[tuple[str, str], ...]]]:
+        """(hole seat filled, player, slot changes), one step at a time on ``fixed``
+        (changed in place), the fewest moves first."""
+        roster = self.roster
+        left, open_seats = list(fills), list(holes)
+        steps: list[tuple[int, str, tuple[tuple[str, str], ...]]] = []
+        while left:
+            options = [
+                (len(path[1]), seat, order, player)
+                for order, player in enumerate(left)
+                for seat in open_seats
+                if (path := roster.path(fixed, player, seat)) is not None
+            ]
+            if not options:  # the fills all fit together
+                raise RuntimeError(f"no seat for {left}")
+            _, seat, _, player = min(options)
+            steps.append((seat, player, roster.place(fixed, player, seat) or ()))
+            left.remove(player)
+            open_seats.remove(seat)
+        return steps
+
+    def pairs(
+        self, fixed: Sequence[str | None], outs: Sequence[str], ins: Sequence[str]
+    ) -> list[tuple[str, str]]:
+        """(start, sit) one to one, only pairs that can be seated once the one sitting
+        leaves ``fixed``. Ones that don't lose points and keep
+        the position come first."""
+        roster = self.roster
+        if not outs or not ins:
+            return []
+        cost = np.full((len(ins), len(outs)), 10_000.0)
+        for row, start in enumerate(ins):
+            for col, sit in enumerate(outs):
+                freed = [None if p == sit else p for p in fixed]
+                if roster.path(freed, start, None) is None:
+                    continue
+                worse = roster.points(start) < roster.points(sit)
+                moved = roster.positions.get(start) != roster.positions.get(sit)
+                cost[row, col] = 100.0 * worse + 10.0 * moved
+        rows, cols = linear_sum_assignment(cost)
+        return [
+            (ins[int(r)], outs[int(c)])
+            for r, c in zip(rows, cols, strict=True)
+            if cost[r, c] < 10_000.0
+        ]
+
+
+def _plan(
+    planner: _Planner,
+    by_seat: Sequence[str],
+    holes: list[tuple[int, str]],
+    best: set[str],
+) -> tuple[list[Hole], list[Swap], set[str]]:
+    roster = planner.roster
+    seats = roster.week.seats
+    empty = [i for i, _ in holes]
+    # Who scores stays in the seat he is set in (the platform allows him there).
+    placed = [None if i in empty else p for i, p in enumerate(by_seat)]
+    held = {p for p in placed if p is not None}
+    ins = sorted(best - set(planner.current), key=lambda p: (-roster.points(p), p))
+    fills = planner.fills(placed, ins)
+    fixed = list(placed)  # the lineup once the fixes are made
+    players_in = dict(holes)
+
+    def hole(seat: int, fix: Swap | None) -> Hole:
+        player = players_in[seat]
+        return Hole(
+            seats[seat].value,
+            None if player == EMPTY else player,
+            _reason(roster.week.players.get(player)),
+            fix,
+        )
+
+    found: list[Hole] = []
+    for seat, start, moves in planner.fill_steps(fixed, empty, fills):
+        sit = None if players_in[seat] == EMPTY else players_in[seat]
+        found.append(hole(seat, replace(planner.swap(planner.current, start, sit), moves=moves)))
+        empty.remove(seat)
+    found += [hole(seat, None) for seat in empty]
+    rest = [p for p in ins if p not in fills]
+    outs = sorted(held - best, key=lambda p: (roster.points(p), p))
+    lineup = set(best)
+    changes: list[Swap] = []
+    for start, sit in planner.pairs(fixed, outs, rest):
+        swap = planner.swap(planner.current, start, sit)
+        kept = (lineup - {start}) | {sit}
+        if swap.points < MIN_POINTS and roster.fits(kept):
+            lineup = kept
+        else:
+            changes.append(replace(swap, moves=roster.moves(fixed, start, sit)))
+    changes.sort(key=lambda s: (-s.points, s.start or ""))
+    return found, changes, lineup
+
+
+def _single_swaps(
+    planner: _Planner, lineup: set[str], active: Sequence[str]
+) -> list[tuple[str, str]]:
+    """Every legal (start, sit) swap into ``lineup`` with players who score."""
+    roster = planner.roster
+    bench = [p for p in active if p not in lineup and roster.points(p) > 0.0]
+    out: list[tuple[str, str]] = []
+    for start in sorted(bench):
+        for sit in sorted(lineup):
+            same = roster.positions.get(start) == roster.positions.get(sit)
+            if same or roster.fits((lineup - {sit}) | {start}):
+                out.append((start, sit))
+    return out
+
+
+def _upside(planner: _Planner, swaps: Sequence[tuple[str, str]], lineup: set[str]) -> Upside | None:
+    roster = planner.roster
+    best: Swap | None = None
+    for start, sit in swaps:
+        if roster.points(start) > roster.points(sit):
+            continue
+        swap = planner.swap(lineup, start, sit)
+        if swap.odds is None or swap.odds < MIN_GAIN:
+            continue
+        if best is None or best.odds is None or swap.odds > best.odds:
+            best = swap
+    if best is None or best.start is None or best.sit is None:
+        return None
+    more = roster.spread([best.start]).variance > roster.spread([best.sit]).variance
+    return Upside(best, "more upside" if more else "safer")
+
+
+def _close_calls(
+    planner: _Planner, swaps: Sequence[tuple[str, str]], lineup: set[str], skip: Upside | None
+) -> list[Swap]:
+    """The swaps that cost the least (win chance, else points), one per incoming player."""
+    skipped = None if skip is None else (skip.swap.start, skip.swap.sit)
+    priced = [planner.swap(lineup, a, b) for a, b in swaps if (a, b) != skipped]
+    priced.sort(key=lambda s: (-(s.odds if s.odds is not None else 0.0), -s.points, s.start, s.sit))
+    chosen: dict[str, Swap] = {}
+    for swap in priced:
+        if swap.start is not None and swap.start not in chosen:
+            chosen[swap.start] = swap
+    return list(chosen.values())[:CLOSE_CALLS]
+
+
+def advise(week: LineupWeek) -> Advice:
+    if week.out:
+        return Advice(True, (), 0.0, 0.0, None, None, None, None)
+    roster = _Roster(week)
+    notes: list[str] = []
+    mine = week.mine
+    knockout = week.knockout
+    active = sorted(dict.fromkeys(mine.active))[:MAX_PLAYERS_SHOWN]
+    best = roster.best(active)
+    holes: list[tuple[int, str]] = []
+    if mine.starters is not None:
+        current, by_seat, holes = _set_lineup(roster, mine, mine.starters)
+    else:
+        current = sorted(best)
+        by_seat = [p or EMPTY for _, p in roster.seating(best)]
+        notes.append(
+            "Your set lineup wasn't sent, so only the best lineup is shown. "
+            "Update the extension to compare them."
+        )
+    theirs, theirs_best = _opponent(week, roster, notes)
+    survival: Survival | None = None
+    rivals: list[tuple[str, Spread, Spread]] = []
+    chance: Callable[[Spread], float] | None = None
+    if knockout is not None:
+        rivals = _rivals(roster, knockout.rivals, notes)
+        survival = Survival([now for _, now, _ in rivals])
+        chance = survival.chance
+    elif theirs is not None:
+        opponent = theirs
+
+        def chance(lineup: Spread) -> float:
+            return win_chance(lineup, opponent)
+
+    planner = _Planner(roster, current, chance)
+    found, changes, lineup = _plan(planner, by_seat, holes, best)
+    swaps = _single_swaps(planner, lineup, active)
+    upside = _upside(planner, swaps, lineup)
+    seating = [p for _, p in roster.seating(lineup)]
+
+    def shown(swap: Swap) -> Swap:
+        return replace(swap, moves=roster.moves(seating, swap.start or "", swap.sit))
+
+    calls = _close_calls(planner, swaps, lineup, upside)
+    if upside is not None:
+        upside = replace(upside, swap=shown(upside.swap))
+    survive = None
+    if survival is not None:
+        survive = _survive(roster, survival, rivals, roster.spread(current), roster.spread(lineup))
+    wins = None if knockout is not None else planner
+    return Advice(
+        starters_known=mine.starters is not None,
+        best=tuple(roster.seating(lineup)),
+        points_set=roster.spread(current).mean,
+        points_best=roster.spread(lineup).mean,
+        opponent_points=None if theirs is None else theirs.mean,
+        odds_set=None if wins is None else wins.odds(current),
+        odds_best=None if wins is None else wins.odds(lineup),
+        odds_if_they_fix=(
+            None if theirs_best is None else win_chance(roster.spread(lineup), theirs_best)
+        ),
+        holes=tuple(found),
+        changes=tuple(changes),
+        upside=upside,
+        close_calls=tuple(shown(c) for c in calls),
+        notes=tuple(notes),
+        survive=survive,
+    )
+
+
+def _rivals(
+    roster: _Roster, teams: Sequence[LineupTeam], notes: list[str]
+) -> list[tuple[str, Spread, Spread]]:
+    """Each rival's name, its score as set (its best lineup when not sent), and its
+    score once it fills any hole."""
+    out: list[tuple[str, Spread, Spread]] = []
+    unsent = 0
+    for team in teams:
+        active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+        best = roster.spread(roster.best(active))
+        if team.starters is None:
+            unsent += 1
+            out.append((team.label, best, best))
+            continue
+        current, _, holes = _set_lineup(roster, team, team.starters)
+        spread = roster.spread(current)
+        fixes = bool(holes) and best.mean - spread.mean >= MIN_POINTS
+        out.append((team.label, spread, best if fixes else spread))
+    if unsent:
+        who = "1 team's set lineup" if unsent == 1 else f"{unsent} teams' set lineups"
+        notes.append(f"{who} wasn't sent: the best lineup is assumed.")
+    return out
+
+
+def _survive(
+    roster: _Roster,
+    survival: Survival,
+    rivals: Sequence[tuple[str, Spread, Spread]],
+    set_to: Spread,
+    suggested: Spread,
+) -> Survive:
+    names = [roster.week.mine.label, *(name for name, _, _ in rivals)]
+    spreads = [set_to, *(now for _, now, _ in rivals)]
+    mine = survival.chance(set_to)
+    chances = [1.0 - mine, *out_chances(spreads)[1:]]
+    teams = sorted(
+        (Risk(name, c, i == 0) for i, (name, c) in enumerate(zip(names, chances, strict=True))),
+        key=lambda r: (-r.chance_out, not r.mine, r.team),
+    )
+    fixed = None
+    if any(now != later for _, now, later in rivals):
+        fixed = Survival([later for _, _, later in rivals]).chance(suggested)
+    return Survive(
+        teams_left=len(names),
+        chance_set=mine,
+        chance_best=survival.chance(suggested),
+        chance_if_they_fix=fixed,
+        teams=tuple(teams),
+    )
+
+
+def _opponent(
+    week: LineupWeek, roster: _Roster, notes: list[str]
+) -> tuple[Spread | None, Spread | None]:
+    """The opponent's set lineup's score, and, when it has a hole, their best one's."""
+    team = week.opponent
+    if team is None or week.no_odds is not None:
+        return None, None
+    active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+    best = roster.best(active)
+    if team.starters is None:
+        notes.append(f"{team.label}'s set lineup wasn't sent: their best lineup is assumed.")
+        return roster.spread(best), None
+    current, _, holes = _set_lineup(roster, team, team.starters)
+    spread = roster.spread(current)
+    improved = roster.spread(best)
+    if holes and improved.mean - spread.mean >= MIN_POINTS:
+        return spread, improved
+    return spread, None
+
+
+__all__: Sequence[str] = ["Advice", "Hole", "Risk", "Survive", "Swap", "Upside", "advise"]

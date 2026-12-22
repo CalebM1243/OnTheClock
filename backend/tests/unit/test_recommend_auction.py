@@ -102,7 +102,14 @@ def asset(player_id: str, points: float, position: Position = RB) -> Asset:
 
 
 @pytest.fixture
-def no_spend_down(monkeypatch: pytest.MonkeyPatch) -> None:
+def by_the_point(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Worth by the team's price of a point, as where the roster plan does not reach (the
+    plan has its own tests, ``test_recommend_auction_plan``)."""
+    monkeypatch.setattr(auction_module, "plan_bids", lambda *args, **kwargs: None)
+
+
+@pytest.fixture
+def no_spend_down(by_the_point: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """Players valued at the team's own price of a point alone: on this small board a
     team's spare money outruns what its four spots can use from the first sale, so
     tests of that price turn the spend-down off."""
@@ -324,6 +331,7 @@ def heated_drains(sheet: Any) -> list[str]:
     )
 
 
+@pytest.mark.usefixtures("by_the_point")
 @pytest.mark.parametrize(
     "sales",
     [
@@ -477,6 +485,7 @@ def test_the_spend_down_price_lets_the_money_buy_the_best_players_for_the_spots_
     assert spend_down_rate(30, 0, [10.0]) == 0.0
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_money_to_spare_at_the_last_spot_goes_on_the_best_player_left(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -496,6 +505,7 @@ def test_money_to_spare_at_the_last_spot_goes_on_the_best_player_left(
     assert before.my_dollars_per_point < advice.my_dollars_per_point
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_bids_on_the_best_players_for_the_open_spots_add_up_to_the_money_left() -> None:
     # Two spots open and $40 to spare: the bids on the two best players the team can
     # use come to its money (less rounding), whatever it already holds.
@@ -506,6 +516,7 @@ def test_bids_on_the_best_players_for_the_open_spots_add_up_to_the_money_left() 
     assert sum(o.bid_up_to for o in two) >= advice.budget_left - advice.spots_left
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_with_only_starting_slots_open_only_players_who_fill_one_set_the_price(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -526,6 +537,7 @@ def test_with_only_starting_slots_open_only_players_who_fill_one_set_the_price(
     assert sorted(round(gain, 2) for gain in counted[-1]) == passers
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_early_in_a_twelve_team_auction_the_spend_down_changes_no_bid(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -550,6 +562,7 @@ def test_only_players_the_team_could_keep_are_put_up() -> None:
     assert all(o.player_id not in worthless and o.worth >= 1 for o in advice.nominate)
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_nobody_is_put_up_who_adds_less_than_the_best_player_left_at_a_dollar() -> None:
     # One spot left. The room would pay plenty for the spare passers, but if nobody
     # bids, whoever put a player up keeps him at $1, in the spot a back the room leaves
@@ -637,6 +650,7 @@ def test_a_full_roster_has_nothing_to_buy() -> None:
     assert advice.my_dollars_per_point == 0.0
 
 
+@pytest.mark.usefixtures("by_the_point")
 def test_players_the_room_wants_more_than_the_team_are_the_ones_to_put_up() -> None:
     # m1 has its passer; the other passers are only bench cover to it, and m2 still
     # needs one: put them up and m2 pays for one.

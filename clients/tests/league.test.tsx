@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WaiverAdvice } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { autoRefreshMs, LeagueApp, playerLabel, trendWorth } from "../src/league/LeagueApp";
+import { AdviceView } from "../src/league/Waivers";
 import {
   ageText,
   leagueIdFromInput,
@@ -40,6 +41,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
 }
 
 const ADVICE: WaiverAdvice = {
+  guillotine: null,
   week: 6,
   budgetLeft: 74,
   projectionsAt: "2026-10-14T16:00:00Z",
@@ -50,25 +52,48 @@ const ADVICE: WaiverAdvice = {
       add: player("9", "Cal Pickup", { position: "WR", updatedAt: "2026-10-14T15:00:00Z" }),
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
+      overLimit: null,
       gain: 8.25,
+      toIr: null,
+      fromNextWeek: false,
     },
   ],
   streams: [],
   linesAt: null,
+  hasDefenders: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
   alerts: [],
+  irReturns: [],
   trending: [
     {
       player: player("8", "Dee Hot", { position: "WR", updatedAt: "2026-10-14T17:48:00Z" }),
       adds: 12345,
       gain: 4.5,
       worthClaim: true,
+      overLimit: null,
       drop: player("2", "Ben Bench", { team: null }),
+      toIr: null,
     },
-    { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null, worthClaim: false },
-    { player: player("6", "Fay No"), adds: 800, gain: 0, drop: null, worthClaim: false },
+    {
+      player: player("7", "Eli Meh"),
+      adds: 900,
+      gain: 1.2,
+      drop: null,
+      toIr: null,
+      worthClaim: false,
+      overLimit: null,
+    },
+    {
+      player: player("6", "Fay No"),
+      adds: 800,
+      gain: 0,
+      drop: null,
+      toIr: null,
+      worthClaim: false,
+      overLimit: null,
+    },
   ],
 };
 
@@ -139,7 +164,7 @@ describe("league inputs", () => {
   });
 
   it("says what a trending player is worth to this roster", () => {
-    const base = { player: player("1", "Ann"), adds: 5, drop: null };
+    const base = { player: player("1", "Ann"), adds: 5, drop: null, toIr: null, overLimit: null };
     expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
       "Wouldn't improve your lineup",
     );
@@ -147,6 +172,9 @@ describe("league inputs", () => {
     // The server says whether it clears the floor; a rounded 2.0 may not.
     expect(trendWorth({ ...base, gain: 2, worthClaim: false })).toBe(
       "+2.0 pts for you: not worth a claim yet",
+    );
+    expect(trendWorth({ ...base, gain: 2, worthClaim: true, toIr: player("3", "Cy") })).toBe(
+      `+2.0 pts for you, moving ${playerLabel(player("3", "Cy"))} to IR`,
     );
   });
 
@@ -236,6 +264,38 @@ describe("LeagueApp", () => {
     expect(calls).toEqual([]);
   });
 
+  it("folds a remembered league into one line until asked to change it", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    const { fetch } = server();
+    app(store, fetch);
+    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change league" }));
+    const field = screen.getByLabelText("Sleeper league link or ID");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    await waitFor(() => screen.getByRole("button", { name: "Change league" }));
+  });
+
+  it("fades the edge of the section buttons while more are past it", async () => {
+    const { fetch } = server();
+    app(new Store(), fetch);
+    const bar = screen.getByRole("group", { name: "Section" });
+    const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
+    expect(names.slice(0, 3)).toEqual(["Waivers", "Lineup", "Trade analyzer"]);
+    Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
+    Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
+    for (const [left, more] of [
+      [0, "right"],
+      [400, "left right"],
+      [940, "left"],
+    ] as const) {
+      bar.scrollLeft = left;
+      fireEvent.scroll(bar);
+      await waitFor(() => expect(bar.getAttribute("data-more")).toBe(more));
+    }
+  });
+
   it("asks for the key, then shows moves, roster and data age", async () => {
     const store = new Store();
     const { calls, fetch } = server();
@@ -304,6 +364,65 @@ describe("LeagueApp", () => {
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(calls.length).toBe(2));
+  });
+});
+
+describe("injured reserve", () => {
+  const view = (advice: WaiverAdvice) => {
+    render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);
+    return document.body.textContent;
+  };
+  const back = player("5", "Ira Back");
+  const benched = player("2", "Ben Bench", { team: null });
+
+  it("still shows the moves of an answer with no irReturns", () => {
+    const old = { ...ADVICE, irReturns: undefined } as unknown as typeof ADVICE;
+    expect(view(old)).toContain(`Week ${ADVICE.week} waiver moves`);
+  });
+
+  it("says to take a player out of IR, and how room is made", () => {
+    const text = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: benched, toIr: null, noRoom: false }],
+    });
+    expect(text).toContain(`Move ${playerLabel(back)} out of IR`);
+    expect(text).toContain(`Drop ${playerLabel(benched)} to make room.`);
+  });
+
+  it("just says to drop him when he is the one to cut", () => {
+    const text = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: back, toIr: null, noRoom: false }],
+    });
+    expect(text).toContain(`Drop ${playerLabel(back)}. He may not stay in IR`);
+    expect(text).not.toContain("out of IR");
+  });
+
+  it("prefers an IR slot to a drop, and says nothing about room when there is some", () => {
+    const moved = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: null, toIr: benched, noRoom: false }],
+    });
+    expect(moved).toContain(`Move ${playerLabel(benched)} to IR to make room.`);
+    cleanup();
+    const open = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: null, toIr: null, noRoom: false }],
+    });
+    expect(open).toContain("out of IR");
+    expect(open).not.toContain("to make room");
+  });
+
+  it("says so when the roster is full and nobody can be dropped", () => {
+    const stuck = { player: back, drop: null, toIr: null, noRoom: true };
+    expect(view({ ...ADVICE, irReturns: [stuck] })).toContain("choose who goes yourself");
+  });
+
+  it("shows a move that sends someone to IR in place of a drop", () => {
+    const [move] = ADVICE.moves;
+    if (move === undefined) throw new Error("no move");
+    const text = view({ ...ADVICE, moves: [{ ...move, drop: null, toIr: benched }] });
+    expect(text).toContain(`Move ${playerLabel(benched)} to IR`);
   });
 });
 

@@ -10,10 +10,10 @@ proposes or sends a trade.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
-from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.season_end import final_week
@@ -74,6 +74,13 @@ class TradeLeague:
     outlook: Outlook | None = None
     """What each player is expected to score (``None``: ``LiveKnowledge`` of
     ``players``)."""
+    redraft: bool = True
+    """``False`` for keeper, dynasty and best-ball leagues (Sleeper says which)."""
+    adp: Mapping[str, float] = field(default_factory=dict)
+    """Where each player went in drafts of this kind of league before the season
+    (used by trade ideas)."""
+    unseated: Mapping[str, Position] = field(default_factory=dict)
+    """Positions of players ``players`` leaves out (live Sleeper: a bye)."""
 
     @property
     def last_week(self) -> int:

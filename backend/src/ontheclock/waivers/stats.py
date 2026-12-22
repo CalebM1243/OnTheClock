@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.sleeper.projections import position_of as row_position
 from ontheclock.backtest.scoring import points_by_player, week_points
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
@@ -21,6 +23,8 @@ from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.form import opportunity_points
 
 GAMES_PER_SEASON = 17
+LEVEL_PLAYERS = 24
+"""How many of a position's best preseason projections make up its level."""
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,20 @@ class SeasonStats:
     @property
     def weeks(self) -> int:
         return len(self.points)
+
+    def position_level(self, position: Position) -> float | None:
+        """Mean preseason points per game of the position's :data:`LEVEL_PLAYERS` best
+        projections; ``None`` when nobody at the position has one."""
+        return self._levels.get(position)
+
+    @cached_property
+    def _levels(self) -> Mapping[Position, float]:
+        found: dict[Position, list[float]] = {}
+        for player_id, per_game in self.preseason.items():
+            if (position := self.positions.get(player_id)) is not None:
+                found.setdefault(position, []).append(per_game)
+        best = {p: sorted(v, reverse=True)[:LEVEL_PLAYERS] for p, v in found.items()}
+        return {p: sum(v) / len(v) for p, v in best.items()}
 
     def week_points(self, week: int) -> Mapping[str, float]:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}
@@ -166,6 +184,8 @@ def _scoring_scale(
     plain = points_by_player(preseason, ppr=0.0, scoring=_plain(scoring))
     totals: dict[Position, list[float]] = {}
     for row in preseason:
+        # The listed position on purpose: moving fullbacks in among the running backs
+        # would shift every running back's scale.
         position = normalize_position(row.player.position) if row.player is not None else None
         mine, base = league.get(row.player_id), plain.get(row.player_id)
         if position is None or mine is None or base is None or base <= 0:
@@ -233,7 +253,7 @@ def _note_players(
     for row in rows:
         if row.player is None:
             continue
-        position = normalize_position(row.player.position)
+        position = row_position(row)
         if position is not None:
             positions.setdefault(row.player_id, position)
         team = _team(row)

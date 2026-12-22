@@ -62,6 +62,8 @@ class Claim:
     bid: int = 0
     gain: float = 0.0
     """What the strategy expects the move to add (its own units; shown, not used)."""
+    to_ir: str | None = None
+    """A player to move to an open IR slot, which makes the room instead of a drop."""
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,29 @@ class SeatView:
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
     knowledge: Outlook
+    budget_total: int | None = None
+    """The league's full FAAB budget, not what is left (sets the size of bids)."""
+    stash: tuple[str, ...] = ()
+    """Players of ``roster`` who may move to an open IR slot now, one for each open
+    slot at most, in the order to move them (the backtest knows of none)."""
+    locked: Mapping[str, RosterSlot] = field(default_factory=dict)
+    """Starters whose game this week has started, by the slot each holds: they can't be
+    moved or dropped, and the slot is taken for this week (the backtest decides before
+    any game, so it has none)."""
+
+    played: tuple[str, ...] = ()
+    """Free agents whose game has started, still worth a look for the weeks after."""
+
+    def open_seats(self) -> tuple[RosterSlot, ...]:
+        """This week's starting slots no locked player holds."""
+        seats = list(self.seats)
+        for slot in self.locked.values():
+            if slot in seats:
+                seats.remove(slot)
+        return tuple(seats)
+
+    position_limits: Mapping[Position, int] = field(default_factory=dict)
+    """The most players the league lets a team hold at a position (live Sleeper)."""
 
 
 class Strategy(Protocol):
@@ -300,7 +325,7 @@ def replay(
         view = SeatView(
             week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
             None if state.budget is None else state.budget - state.spent, league.roster_cap,
-            league.seats, league.stats.positions, knowledge,
+            league.seats, league.stats.positions, knowledge, league.season.faab_budget,
         )  # fmt: skip
         for claim in strategy.claims(view):
             _settle(league, seat, week, claim, state, free)

@@ -4,7 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   WaiverAdvice,
@@ -13,6 +13,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   ESPN_CHOICE_KEY,
@@ -30,6 +31,7 @@ import {
 } from "./load";
 
 import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
+import { limitText } from "./news-alerts";
 import type { LeagueAppProps, LeagueTab } from "./types";
 
 export interface PanelProps extends LeagueAppProps {
@@ -43,6 +45,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState({ n: 0, refresh: false });
   const [waited, setWaited] = useState(0);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (choice === null) return undefined;
@@ -85,12 +88,25 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const choose = (next: LeagueChoice): void => {
     saveChoice(storage, next);
     setChoice(next);
+    setEditing(false);
     setAttempt((a) => ({ n: a.n + 1, refresh: false }));
   };
   const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
   return (
     <>
-      <LeagueForm choice={choice} onChoose={choose} />
+      {choice === null || editing || loaded?.kind === "problem" ? (
+        <LeagueForm choice={choice} onChoose={choose} focus={editing} />
+      ) : (
+        // Once chosen, the form is one line: the advice comes first.
+        <p class="otl-league">
+          <span>
+            Sleeper user <strong>{choice.username}</strong>
+          </span>
+          <button type="button" class="ot-btn" onClick={() => setEditing(true)}>
+            Change league
+          </button>
+        </p>
+      )}
       {choice !== null && (
         <Body
           loaded={loaded}
@@ -215,7 +231,13 @@ export function EspnPanel(props: PanelProps): JSX.Element {
 function LeagueForm(props: {
   readonly choice: LeagueChoice | null;
   readonly onChoose: (choice: LeagueChoice) => void;
+  /** Opened by "Change league": the button is gone, so move the focus here. */
+  readonly focus: boolean;
 }): JSX.Element {
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.focus) first.current?.focus();
+  }, []);
   const [league, setLeague] = useState(props.choice?.leagueId ?? "");
   const [user, setUser] = useState(props.choice?.username ?? "");
   const [problem, setProblem] = useState("");
@@ -238,6 +260,7 @@ function LeagueForm(props: {
       <label>
         Sleeper league link or ID
         <input
+          ref={first}
           inputMode="url"
           autocomplete="off"
           maxLength={200}
@@ -296,6 +319,50 @@ function Body(props: {
   );
 }
 
+/** This week's claims, with the injured reserve notices that block them. */
+function MovesSection(props: {
+  readonly advice: WaiverAdvice;
+  readonly now: number;
+  readonly onRefresh: () => void;
+}): JSX.Element {
+  const { advice } = props;
+  const age = ageText(advice.projectionsAt, props.now);
+  const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
+  return (
+    <section class="ots-card" aria-labelledby="otl-moves-title">
+      <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
+      <p class="otl-age">
+        {age === "" ? "Projection age unknown." : `Projections ${age}.`}
+        {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
+        <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+          Refresh
+        </button>
+      </p>
+      {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+      <IrNotices returns={advice.irReturns} />
+      {advice.moves.length === 0 ? (
+        <p>No add beats your roster by enough to be worth a claim this week.</p>
+      ) : (
+        <ol class="otl-moves">
+          {advice.moves.map((move) => (
+            <MoveItem key={move.add.playerId} move={move} now={props.now} />
+          ))}
+        </ol>
+      )}
+      <p class="otl-note">
+        Moves come from projected points over the next few weeks. They are still being tested
+        against real managers' waiver moves, and this page never makes a claim for you. Check the
+        news before you claim: a role can change overnight.
+      </p>
+      {advice.hasDefenders && (
+        <p class="otl-note">
+          We don't have projections for defensive players, so we never suggest dropping them.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function AdviceView(props: {
   readonly advice: WaiverAdvice;
   readonly now: number;
@@ -303,44 +370,29 @@ export function AdviceView(props: {
   readonly seen?: SeenStore | undefined;
 }): JSX.Element {
   const { advice } = props;
-  const age = ageText(advice.projectionsAt, props.now);
-  const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
   const starters = new Set(advice.starters);
+  // A knocked-out team has nothing to claim: no moves card, no news about its players.
+  const out = advice.guillotine?.youAreOut === true;
+  const guillotine = advice.guillotine ?? null;
+  // The table of teams leads only when there's no advice of your own to put above it.
+  const guillotineFirst = out || guillotine?.over === true;
   return (
     <>
-      <AlertsSection
-        key={props.seen?.key}
-        advice={advice}
-        seen={props.seen}
-        now={props.now}
-        label={playerLabel}
-      />
-      <section class="ots-card" aria-labelledby="otl-moves-title">
-        <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
-        <p class="otl-age">
-          {age === "" ? "Projection age unknown." : `Projections ${age}.`}
-          {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
-          <button type="button" class="otl-refresh" onClick={props.onRefresh}>
-            Refresh
-          </button>
-        </p>
-        {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
-        {advice.moves.length === 0 ? (
-          <p>No add beats your roster by enough to be worth a claim this week.</p>
-        ) : (
-          <ol class="otl-moves">
-            {advice.moves.map((move) => (
-              <MoveItem key={move.add.playerId} move={move} now={props.now} />
-            ))}
-          </ol>
-        )}
-        <p class="otl-note">
-          Moves come from projected points over the next few weeks. They are still being tested
-          against real managers' waiver moves, and this page never makes a claim for you. Check the
-          news before you claim: a role can change overnight.
-        </p>
-      </section>
-      <StreamSection advice={advice} now={props.now} />
+      {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
+      {!out && (
+        <>
+          <AlertsSection
+            key={props.seen?.key}
+            advice={advice}
+            seen={props.seen}
+            now={props.now}
+            label={playerLabel}
+          />
+          <MovesSection advice={advice} now={props.now} onRefresh={props.onRefresh} />
+          <StreamSection advice={advice} now={props.now} />
+        </>
+      )}
+      {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
@@ -447,7 +499,12 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
 }
 
 export function trendWorth(trend: WaiverTrend): string {
-  const drop = trend.drop === null ? "" : `, dropping ${playerLabel(trend.drop)}`;
+  const drop =
+    trend.drop !== null
+      ? `, dropping ${playerLabel(trend.drop)}`
+      : trend.toIr
+        ? `, moving ${playerLabel(trend.toIr)} to IR`
+        : "";
   if (trend.gain <= 0) return "Wouldn't improve your lineup";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
@@ -462,9 +519,45 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">{trendWorth(trend)}</span>
+      <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
     </li>
   );
+}
+
+/** The players to take out of IR, before any move. */
+function IrNotices(props: {
+  /** Missing from an answer saved or served before the field existed. */
+  readonly returns: WaiverAdvice["irReturns"] | undefined;
+}): JSX.Element {
+  return (
+    <>
+      {(props.returns ?? []).map((back) => (
+        <p key={back.player.playerId} class="otl-window">
+          {back.drop?.playerId === back.player.playerId ? (
+            <>
+              <strong>Drop {playerLabel(back.player)}</strong>. He may not stay in IR, your roster
+              has no room for him, and you can't add anyone while he's there.
+            </>
+          ) : (
+            <>
+              <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
+              you can't add anyone until he's out.{irRoom(back)}
+            </>
+          )}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** How room is made for a player coming out of IR ("" when there is an open spot). */
+function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+  if (back.noRoom) {
+    return " Your roster is full, and we can't suggest who to drop without projections for defensive players, so choose who goes yourself.";
+  }
+  if (back.toIr !== null) return ` Move ${playerLabel(back.toIr)} to IR to make room.`;
+  return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
 }
 
 function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
@@ -476,12 +569,26 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       </strong>
       <span class="otl-gain">+{move.gain.toFixed(1)} pts</span>
       <span class="otl-why">
-        {move.drop === null ? "Into an open spot" : `Drop ${playerLabel(move.drop)}`}
+        {move.drop !== null
+          ? `Drop ${playerLabel(move.drop)}`
+          : move.toIr
+            ? `Move ${playerLabel(move.toIr)} to IR`
+            : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
+        {move.fromNextWeek && " · from next week (his game has started)"}
       </span>
+      <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />
     </li>
   );
+}
+
+function LimitNote(props: {
+  readonly limit: number | null | undefined;
+  readonly player: WaiverPlayer;
+}) {
+  const text = limitText(props.limit, props.player);
+  return text === "" ? null : <span class="otl-news">{text}</span>;
 }
 
 /** How old Sleeper's numbers on a suggested player are: news may have moved since. */

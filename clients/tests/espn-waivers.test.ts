@@ -6,12 +6,14 @@ import {
   FREE_AGENTS_FALLBACK,
   MAX_SNAPSHOT_PLAYERS,
   freeAgentsRequest,
+  matchupOf,
   leaguePageFromUrl,
   leagueViewsUrl,
   ownTeam,
   recordOf,
   seasonShape,
   finalPeriod,
+  startingLineup,
   teamNames,
   tradeDeadline,
   waiverSnapshot,
@@ -126,7 +128,58 @@ const FREE_AGENTS = {
   positionAgainstOpponent: {},
 };
 
+describe("startingLineup", () => {
+  it("lists the starters with their slot and ESPN's lock, not the bench or IR", () => {
+    const locked = entry(espnPlayer(2, 2, 14, 238), 2) as { playerPoolEntry: object };
+    locked.playerPoolEntry = { ...locked.playerPoolEntry, lineupLocked: true };
+    const entries = [
+      entry(espnPlayer(1, 1, 20, 340), 0),
+      locked,
+      entry(espnPlayer(3, 2, 9, 100), 20),
+      entry(espnPlayer(6, 2, 0, 200), 21),
+    ];
+    const league = { teams: [{ id: 3, roster: { entries } }] };
+    expect(startingLineup(league, 3)).toEqual([
+      { playerId: 1, slotId: 0, locked: false },
+      { playerId: 2, slotId: 2, locked: true },
+    ]);
+  });
+
+  it("is empty for a team or roster it can't read", () => {
+    expect(startingLineup({ teams: [{ id: 3 }] }, 3)).toEqual([]);
+    expect(startingLineup({}, 3)).toEqual([]);
+  });
+});
+
 describe("ESPN league pages", () => {
+  it("sends the league's scoring rules, leaving out what isn't one", () => {
+    const answer = waiverSnapshot(
+      {
+        ...LEAGUE,
+        settings: {
+          ...LEAGUE.settings,
+          scoringSettings: {
+            scoringItems: [
+              { statId: 53, points: 1, pointsOverrides: { "6": 1.5, x: 2, "4": "3" }, id: 9 },
+              { statId: 4, points: -2, pointsOverrides: {} },
+              { statId: "5", points: 1 },
+              { statId: 6 },
+              null,
+            ],
+          },
+        },
+      },
+      null,
+      3,
+      2026,
+    );
+    if (!("snapshot" in answer)) throw new Error(answer.problem);
+    expect(answer.snapshot.scoringItems).toEqual([
+      { statId: 53, points: 1, pointsOverrides: { "6": 1.5 } },
+      { statId: 4, points: -2 },
+    ]);
+  });
+
   it("reads the league from a league page's address, never a draft room's", () => {
     const dec = new Date("2026-12-15T00:00:00Z");
     expect(
@@ -169,6 +222,11 @@ describe("ESPN league pages", () => {
       value: 2,
       additionalValue: ["102026", "11202614"],
     });
+  });
+
+  it("finds a team the person co-owns", () => {
+    const other = "{11111111-2222-3333-4444-555555555555}";
+    expect(ownTeam({ teams: [{ id: 7, owners: [other, ME] }] }, ME)).toBe(7);
   });
 
   it("finds the person's own team by the account id, in the page", () => {
@@ -242,8 +300,9 @@ describe("ESPN league pages", () => {
       if (!("snapshot" in made)) throw new Error(made.problem);
       return made.snapshot;
     };
-    expect(of({}).teams[0]).toEqual({ id: 3, players: [], reserve: [] });
+    expect(of({}).teams[0]).toEqual({ id: 3, players: [], reserve: [], starters: [] });
     expect(of({}).scoringType).toBeNull();
+    expect(of({}).scoringItems).toEqual([]);
     expect(of({}).leagueType).toBeNull();
     // Budget received in a trade can take the counter below zero.
     expect(of({ transactionCounter: { acquisitionBudgetSpent: -50 } }).faabSpent).toBe(-50);
@@ -254,6 +313,7 @@ describe("ESPN league pages", () => {
       id: 3,
       players: [],
       reserve: [],
+      starters: [],
     });
   });
 
@@ -279,12 +339,12 @@ describe("ESPN league pages", () => {
           ties: 1,
           pointsFor: 1500.46,
         },
-        { id: 5, players: [11], reserve: [] },
+        { id: 5, players: [11], reserve: [], starters: [] },
       ],
       regularWeeks: 14,
       playoffTeams: 6,
     });
-    expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [] });
+    expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [], starters: [] });
     expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);
     expect(snap.players[0]).toEqual({
       id: 1,
@@ -360,6 +420,7 @@ describe("LeagueReader", () => {
     expect(calls.map((c) => c.url.split("?")[1])).toEqual([
       "view=mSettings&view=mRoster&view=mTeam&view=mStatus",
       "view=kona_player_info&scoringPeriodId=14",
+      "view=mStandings",
     ]);
     expect(calls[1]?.headers["X-Fantasy-Filter"]).toContain("FREEAGENT");
     expect(sent.map((m) => m.route)).toEqual(["practice", undefined]);
@@ -494,10 +555,10 @@ describe("LeagueReader", () => {
     await r.check();
     tick(REFRESH_MS - 1);
     await r.check();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     tick(1);
     await r.check();
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("sends nothing without the person's team, or off a league page", async () => {
@@ -608,5 +669,33 @@ describe("the worker's side", () => {
       }),
     ).toEqual([{ id: 1, name: "Big Dogs" }]);
     expect(teamNames(null)).toEqual([]);
+  });
+});
+
+describe("this matchup, for the Lineup tab", () => {
+  const league = {
+    status: { currentMatchupPeriod: 15 },
+    settings: { scheduleSettings: { matchupPeriods: { "14": [14], "15": [15, 16] } } },
+  };
+  const schedule = {
+    schedule: [
+      { matchupPeriodId: 14, home: { teamId: 3 }, away: { teamId: 9 } },
+      { matchupPeriodId: 15, home: { teamId: 5 }, away: { teamId: 3 } },
+    ],
+  };
+
+  it("names the other team and the matchup's length", () => {
+    expect(matchupOf(league, schedule, 3)).toEqual({ opponentTeamId: 5, matchupWeeks: 2 });
+    expect(matchupOf(league, schedule, 5)).toEqual({ opponentTeamId: 3, matchupWeeks: 2 });
+  });
+
+  it("says nothing it cannot read", () => {
+    expect(matchupOf(league, null, 3)).toEqual({ matchupWeeks: 2 });
+    expect(matchupOf(league, { schedule: [null, { matchupPeriodId: 15 }] }, 3)).toEqual({
+      matchupWeeks: 2,
+    });
+    const bye = { schedule: [{ matchupPeriodId: 15, home: { teamId: 3 } }] };
+    expect(matchupOf(league, bye, 3)).toEqual({ matchupWeeks: 2 });
+    expect(matchupOf({}, schedule, 3)).toEqual({});
   });
 });

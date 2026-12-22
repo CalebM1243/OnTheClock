@@ -8,10 +8,11 @@
  * sent on the platform.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   TradeAnalysisOut,
+  TradeIdeaOut,
   TradeLeagueOut,
   TradePlayerOut,
   TradeSideOut,
@@ -20,6 +21,7 @@ import type {
 import { ANALYZER_CSS } from "./analyzer.styles";
 import { loadChoice, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { TradeIdeas } from "./TradeIdeas";
 import {
   analyzeTrade,
   loadTradeLeague,
@@ -106,6 +108,14 @@ function useTradePicks(league: TradeLeagueOut, onChange: () => void) {
       }
       onChange();
     },
+    /** Both sides of a suggested trade, ready to analyze. */
+    fill: (idea: TradeIdeaOut): void => {
+      setTeamA(mine?.teamId ?? "");
+      setTeamB(idea.teamId);
+      setGivesA(new Set(idea.gives.map((p) => p.playerId)));
+      setGivesB(new Set(idea.gets.map((p) => p.playerId)));
+      onChange();
+    },
     pickB: (id: string): void => {
       setTeamB(id);
       setGivesB(new Set());
@@ -149,6 +159,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
           {deadline}
         </p>
       )}
+      <Suggestions {...props} onFill={picks.fill} />
       <section class="ots-card" aria-labelledby="otl-trade-title">
         <h2 id="otl-trade-title">Trade analyzer</h2>
         <p>
@@ -180,6 +191,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
         <button
           type="button"
           class="otl-analyze"
+          data-analyze
           disabled={!ready || result === "busy"}
           onClick={analyze}
         >
@@ -188,6 +200,33 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       </section>
       {result !== null && result !== "busy" && <Result result={result} />}
     </>
+  );
+}
+
+/** The trades worth offering, for a Sleeper league where the person's team is known.
+ * Opening one fills the analyzer and brings its button into view. */
+function Suggestions(
+  props: TradeAnalyzerProps & {
+    readonly league: TradeLeagueOut;
+    readonly onFill: (idea: TradeIdeaOut) => void;
+  },
+): JSX.Element | null {
+  const mine = props.league.teams.find((t) => t.mine);
+  if (props.platform !== "sleeper" || mine === undefined) return null;
+  const { serverUrl, fetch, token, leagueId, onFill } = props;
+  const open = (idea: TradeIdeaOut): void => {
+    onFill(idea);
+    document.querySelector("[data-analyze]")?.scrollIntoView?.({ block: "center" });
+  };
+  return (
+    <TradeIdeas
+      serverUrl={serverUrl}
+      fetch={fetch}
+      token={token}
+      leagueId={leagueId}
+      teamId={mine.teamId}
+      onOpen={open}
+    />
   );
 }
 
@@ -280,6 +319,11 @@ export function teamName(team: TradeTeamOut): string {
 
 function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   const { result } = props;
+  // The answer is below two long lists of players: bring it into view.
+  const shown = useRef<HTMLElement>(null);
+  useEffect(() => {
+    shown.current?.scrollIntoView?.({ block: "nearest" });
+  }, [result]);
   if (result.kind !== "ok") {
     return (
       <p class="otd-problem" role="alert">
@@ -291,7 +335,7 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   }
   const { analysis } = result;
   return (
-    <section class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
+    <section ref={shown} class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
       <h2 id="otl-trade-result">What this trade changes</h2>
       <p class="otl-trade-confidence">{confidenceLine(analysis)}</p>
       <div class="otl-trade-cols">

@@ -67,6 +67,8 @@ class LiveAlert:
     replacement: LiveMove | None = None
     adds: int | None = None
     """Adds across Sleeper in the last day (rising only)."""
+    over_limit: int | None = None
+    """Rising: the league's limit at his position, when claiming him would go over it."""
 
 
 def injury_alerts(
@@ -108,8 +110,11 @@ def stake_weeks(week: int, last_week: int) -> int:
 
 
 def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
+    if pid in view.locked:
+        return True
     worth = {p: healthy.expected(p, view.week) for p in view.roster}
-    return pid in best_lineup(view.seats, sorted(view.roster), view.positions, worth)
+    able = sorted(view.roster - set(view.locked))
+    return pid in best_lineup(view.open_seats(), able, view.positions, worth)
 
 
 def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
@@ -158,6 +163,7 @@ def rising_alerts(
                 AlertAction.CLAIM,
                 weeks,
                 adds=t.adds,
+                over_limit=t.over_limit,
             )
         )
     return out

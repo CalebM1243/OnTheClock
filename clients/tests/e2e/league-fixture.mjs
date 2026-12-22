@@ -343,19 +343,27 @@ export function waiverAdvice() {
         roster: Array.from({ length: 15 }, (_, i) =>
             player(i, i === 6 ? { injury: "Out", team: null } : {}),
         ),
-        moves: [0, 1, 2].map((i) => ({
-            add: player(i + 20),
-            drop: player(i + 10),
-            bid: [12, 3, 0][i],
-            gain: [8.25, 3.4, 0.6][i],
-        })),
+        moves: [0, 1, 2]
+            .map((i) => ({
+                add: player(i + 20),
+                drop: player(i + 10),
+                bid: [12, 3, 0][i],
+                gain: [8.25, 3.4, 0.6][i],
+                overLimit: null,
+                toIr: null,
+                fromNextWeek: i === 2,
+            }))
+            .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
+        irReturns: [{ player: player(13), drop: player(12), toIr: null, noRoom: false }],
         trendingAt: "2026-12-15T17:30:00Z",
         trending: [0, 1, 2, 3].map((i) => ({
             player: player(i + 30),
             adds: [12345, 4300, 900, 12][i],
             gain: [4.5, 2.1, 1.2, 0][i],
             worthClaim: i < 2,
+            overLimit: null,
             drop: i < 2 ? player(i + 10) : null,
+            toIr: null,
         })),
     };
 }
@@ -423,6 +431,7 @@ export function keeperPlan(extremes = false) {
         season: "2027",
         source: "sleeper",
         standsInFor: null,
+        unread: false,
         research: false,
         rounds: 15,
     };
@@ -568,10 +577,30 @@ export function tradeLeague() {
         teams: NAMES.map((label, i) => ({
             teamId: String(i + 1),
             label,
-            mine: i === 0,
+            mine: i === 2,
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],
             players: Array.from({ length: 12 }, (_, k) => p(i + 1, k)),
+        })),
+    };
+}
+export function tradeIdeas(extremes = false) {
+    const [mine, ...others] = tradeLeague().teams;
+    const gives = [mine.players[1], ...(extremes ? [mine.players[2]] : [])];
+    return {
+        week: 10,
+        weeksCounted: 7,
+        hidden: false,
+        unavailable: null,
+        projectionsAt: "2026-12-15T12:00:00Z",
+        ideas: others.slice(0, 3).map((team, i) => ({
+            teamId: team.teamId,
+            label: team.label,
+            gives,
+            gets: [team.players[i]],
+            drops: extremes ? [team.players[i + 1]] : [],
+            yourWeekly: extremes ? 123.4 : 3.2 - i,
+            theirWeekly: -1.4,
         })),
     };
 }
@@ -603,5 +632,91 @@ export function tradeAnalysis(extremes = false) {
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
             side(b, [b.players[0], b.players[1]], [a.players[0]], big),
         ],
+    };
+}
+
+/** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
+ * `extremes`: very long names, certain odds, and nothing to change. */
+export function lineupAdvice(extremes = false, guillotine = false) {
+    const player = (name, position, projected, injury = null) => ({
+        playerId: name,
+        name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
+        position,
+        team: "KC",
+        injury,
+        projected,
+        low: Math.round(projected * 3) / 10,
+        high: Math.round(projected * 18) / 10,
+    });
+    const swap = (start, sit, pointsChange, oddsChange) => ({
+        start,
+        sit,
+        pointsChange,
+        oddsChange,
+        moves: [],
+    });
+    const advice = {
+        week: 9,
+        team: "Your team",
+        opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
+        noOdds: null,
+        notes: [],
+        startersKnown: true,
+        oddsSet: extremes ? 0.001 : 0.31,
+        oddsBest: extremes ? 0.999 : 0.42,
+        oddsIfTheyFix: 0.4,
+        pointsSet: 96.4,
+        pointsBest: 110.2,
+        opponentPoints: 118.6,
+        holes: [
+            {
+                slot: "RB",
+                player: player("Devon Pryce", "RB", 0, "Out"),
+                reason: "Out",
+                fix: swap(player("Jamal Frost", "RB", 9.8), null, 9.8, 0.08),
+            },
+            { slot: "DEF", player: null, reason: "empty", fix: null },
+        ],
+        changes: [
+            swap(player("Aiden Cross", "WR", 13.1), player("Colt Reyes", "WR", 9.1), 4, 0.03),
+        ],
+        upside: {
+            kind: "more upside",
+            swap: swap(
+                player("Silas Boone", "QB", 17.9),
+                player("Eli Marsh", "TE", 18),
+                -0.1,
+                0.007,
+            ),
+        },
+        closeCalls: [
+            swap(player("Nate Okafor", "WR", 8.4), player("Tyrell Hobbs", "WR", 9), -0.6, -0.005),
+        ],
+        best: ["QB", "RB", "RB", "WR", "WR", "TE", "SUPER_FLEX", "K", "DEF"].map((slot, i) => ({
+            slot,
+            player: slot === "DEF" ? null : player(`Player ${i + 1}`, "WR", 18 - i),
+        })),
+        projectionsAt: "2026-12-15T12:00:00Z",
+    };
+    if (!guillotine) return advice;
+    const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
+    return {
+        ...advice,
+        opponent: null,
+        opponentPoints: null,
+        oddsSet: null,
+        oddsBest: null,
+        oddsIfTheyFix: null,
+        survive: {
+            teamsLeft: names.length,
+            chanceSet: extremes ? 0.001 : 0.82,
+            chanceBest: extremes ? 0.999 : 0.93,
+            chanceIfTheyFix: 0.91,
+            teams: names.map((name, i) => ({
+                team: extremes ? `The Extraordinarily Long Team Name Number ${i}` : name,
+                chanceOut: [0.41, 0.29, 0.18, 0.12][i],
+                mine: i === 2,
+            })),
+        },
     };
 }

@@ -43,7 +43,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -102,6 +102,12 @@ class PriorConfig:
     """Picks in a draft for it to count in full; fewer count in proportion."""
     max_drafts: int = 6
     """Most recent drafts used per manager."""
+    apart: bool = True
+    """With a model that shares beliefs across a room: keep what the history says
+    about the manager on top of the shared start (:class:`ontheclock.prediction.room.
+    Apart`). ``False`` is the form before it, where the history only moves the team's
+    own start and the room all but replaces it; kept so the two can be held against
+    each other (:mod:`ontheclock.prediction.history_check`)."""
 
     def __post_init__(self) -> None:
         weights = (self.league_weight, self.same_format_weight, self.other_format_weight)
@@ -280,6 +286,35 @@ def evidence_weight(evidence: StyleEvidence, config: PriorConfig, current_season
     return float(config.weight_of(evidence.kind) * config.season_decay**age * fullness)
 
 
+def from_league(
+    evidence: Iterable[StyleEvidence], current_season: str, config: PriorConfig | None = None
+) -> bool:
+    """Whether any of ``evidence`` that counts is a past draft of this same league."""
+    config = config or PriorConfig()
+    return any(
+        e.kind is EvidenceKind.LEAGUE and evidence_weight(e, config, current_season) > 0
+        for e in evidence
+    )
+
+
+class Starts(dict[str, Array]):
+    """:func:`starting_points`' priors (manager id -> log-probabilities), which also
+    say whose past drafts are this league's own: what a model that shares beliefs
+    across the room needs to keep each history apart from the room."""
+
+    def __init__(
+        self, priors: Mapping[str, Array] | None = None, same_league: Iterable[str] = ()
+    ) -> None:
+        super().__init__(priors or {})
+        self.same_league = frozenset(same_league)
+
+    def without(self, manager_id: str) -> Starts:
+        """These priors with one manager left out, still saying whose history is the
+        league's own (a plain ``dict`` of them would lose that)."""
+        kept = {k: v for k, v in self.items() if k != manager_id}
+        return Starts(kept, self.same_league - {manager_id})
+
+
 def blend(
     model: LogitMixture,
     evidence: Sequence[StyleEvidence],
@@ -364,6 +399,37 @@ class HistoryReport(DomainModel):
         return f"past drafts: {matched} {_drafts(own, 'league draft')} and {other} ({seasons})"
 
 
+def _manager_starts(
+    model: LogitMixture,
+    by_account: Mapping[str, Sequence[str]],
+    evidence: Mapping[str, Sequence[StyleEvidence]],
+    season: str,
+    config: PriorConfig,
+) -> tuple[dict[str, Array], dict[str, ManagerStart]]:
+    """The priors :func:`starting_points` returns and each manager's line of its
+    report, from the evidence found per account."""
+    priors: dict[str, Array] = {}
+    league: set[str] = set()
+    starts: dict[str, ManagerStart] = {}
+    for account, manager_ids in by_account.items():
+        items = evidence.get(account, [])
+        log_start, pull, used = blend(model, items, season, config)
+        for manager_id in manager_ids:
+            if pull > 0:
+                priors[manager_id] = log_start
+                if from_league(items, season, config):
+                    league.add(manager_id)
+            starts[manager_id] = ManagerStart(
+                manager_id=manager_id,
+                matched=bool(items),
+                drafts_used=used,
+                picks_used=sum(e.picks for e in items),
+                weight=round(pull, 4),
+                style_probabilities=tuple(round(float(p), 4) for p in np.exp(log_start)),
+            )
+    return (Starts(priors, league) if config.apart else priors), starts
+
+
 def starting_points(
     model: PickModel,
     context: DraftContext,
@@ -377,11 +443,12 @@ def starting_points(
     """Starting style probabilities for the managers of a live draft.
 
     Returns ``priors`` for :meth:`LivePredictor.predict` (manager id -> log
-    probabilities; only managers whose history changed something) and a report of what
-    was matched. Each past draft is replayed with its own season's ADP table from
-    ``book``; a draft whose season has no table is left out and noted, and so is a
-    draft of a kind the model was not trained on (``dataset``, by default the training
-    defaults) or one that can't be replayed. History never raises for a bad past draft.
+    probabilities; only managers whose history changed something; a :class:`Starts`
+    unless ``config.apart`` is off) and a report of what was matched. Each past draft
+    is replayed with its own season's ADP table from ``book``; a draft whose season has
+    no table is left out and noted, and so is a draft of a kind the model was not
+    trained on (``dataset``, by default the training defaults) or one that can't be
+    replayed. History never raises for a bad past draft.
 
     Accounts in ``exclude`` (people who asked not to be profiled) start from the
     population whatever the past drafts hold, and the report does not single them out:
@@ -445,22 +512,7 @@ def starting_points(
         for account, item in found.items():
             evidence.setdefault(account, []).append(item)
 
-    priors: dict[str, Array] = {}
-    starts: dict[str, ManagerStart] = {}
-    for account, manager_ids in by_account.items():
-        items = evidence.get(account, [])
-        log_start, pull, used = blend(model, items, context.season, config)
-        for manager_id in manager_ids:
-            if pull > 0:
-                priors[manager_id] = log_start
-            starts[manager_id] = ManagerStart(
-                manager_id=manager_id,
-                matched=bool(items),
-                drafts_used=used,
-                picks_used=sum(e.picks for e in items),
-                weight=round(pull, 4),
-                style_probabilities=tuple(round(float(p), 4) for p in np.exp(log_start)),
-            )
+    priors, starts = _manager_starts(model, by_account, evidence, context.season, config)
     managers = tuple(
         starts.get(m.platform_id, ManagerStart(manager_id=m.platform_id, matched=False))
         for m in teams

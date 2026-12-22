@@ -27,34 +27,41 @@ Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the op
 | Sessions: SHA-256 of the token, kind, times | sign-in | `accounts.sqlite3` | 30 days idle, 180 days max | hash only | yes | "If you use it" |
 | Invite list (emails) | operator | `accounts.sqlite3` | until removed | AES-256-GCM | the person's own entry, on self-delete | "If you use it" |
 | `league-imports`: an ESPN league's past drafts (players, picks, settings; league, draft and owner ids as keyed hashes; no names) | extension, once a league member presses "Share past drafts" on the ESPN league page and agrees; the draft room and scouting report then only refresh it | `imports.sqlite3` | 3 years after that season was last read, or until deleted there or on the account page | AES-256-GCM, ids HMAC (`ONTHECLOCK_IMPORT_SALT`) | yes | "If you draft in a league…" and "If you use it" |
+| `espn-season-numbers`: one copy per league and NFL week of the league's scoring rules and ESPN player ids, positions, injury statuses, this week's and the season's projection, average per game, `scoringType`; leagues told apart by a salted hash of the id; no team, roster, owner, league name or league id (issue #602, [CAPTURES.md](CAPTURES.md)) | extension on an ESPN league page (same upload as the waiver advice) | `/data/espn-numbers/<account number>/` | until the account is deleted (3 MB an account, 20 MB in all) | no: no names or league details; account number plain | yes | "If you use it" |
 | `board-notes`: a person's own notes and tags on players | dashboard (prep board) | `notes.sqlite3` | until cleared | note text AES-256-GCM (`ONTHECLOCK_DATA_KEY`); player id and tag plain | yes | "If you use it" |
+| `espn-league-copies`: the last ESPN league page reads, as the extension sent them (rosters, records, team names, weekly points, moves, league settings), and the scouting report worked out from them (never its past drafts) | extension on an ESPN league page | `espn_leagues.sqlite3` | 7 days (practice league 14), 10 leagues and 8 MB an account, 50 MB in all | AES-256-GCM (`ONTHECLOCK_DATA_KEY`), league id as an HMAC; account number and kind of page plain; nothing is written without the key | yes | "If you use it" and "If you draft…" |
 | Live news spend: today's and this month's dollars, per account under an HMAC tag | server | `<live news dir>/spend.json` (+ `.salt`) | the current day (account lines), month total | tags keyed | no (one day, a dollar figure under a keyed tag) | "who else sees it" |
 | Live news findings: time, draft tag, player id, outcome, cost, the finding | server | `<live news dir>/findings.jsonl` (+ one rotated `.1`) | until the size cap rotates it out | draft named by an HMAC under a per-run random key (fixed here) | no (holds no account) | "who else sees it" |
 | In-season captures of Sleeper (projections, player status, trending) | server, from Sleeper | `/data/captures` | for backtests | n/a | n/a: no person or league in them | not needed |
 | Models | operator | `/data/models` | until replaced | n/a | n/a: averages | not needed |
+| Weekly stand-in forecast (`waivers/own_week`, not yet connected): public nflverse, ffopportunity and DynastyProcess files, and the preseason FantasyPros ranks. **The ranks are for personal use only**: never committed, never sent in a response | server, downloaded from GitHub | the stand-in's cache directory | replaced daily in season; ranks one file a season | n/a | n/a: no person or league in them | not needed |
 | Advice worker hand-off (projection rows only) | server | a temp dir, 3 files at most, removed on shutdown | minutes | n/a | n/a: no person or league | not needed |
 
-Deleting rows: all three SQLite files run with `secure_delete`, and the two with a
+Deleting rows: all four SQLite files run with `secure_delete`, and the three with a
 write-ahead log truncate it after a delete, and after plain emails are sealed (`ontheclock/sqlite_erase.py`), so a deleted account's
 name, email ciphertext and imported drafts are overwritten in the files, not only marked
 free (fixed here; before, a copy of the volume taken after a deletion still held them).
 What was deleted before that is erased too: the first time the server opens each file, it
 rewrites it whole (`erase_earlier`) and marks it as done.
 
-## In the server's memory only (gone on a restart)
+## In the server's memory
+
+Gone on a restart, except that the ESPN league page rows come back from
+`espn-league-copies` above when the server has a data key.
 
 Per account (account-data holders):
 
 | Holder | What | Sent by | Kept for | Notice |
 |---|---|---|---|---|
 | `espn-waivers` | ESPN waiver advice: the league's lineup settings, every team's player ids and display names, free agents, projections; the person's roster | extension on an ESPN league page | 7 days, 10 leagues | "If you use it" and "If you draft…" |
+| `espn-lineups` | this week for the lineup tab: the lineup slots, every team's player ids, starters and display names, projections and the person's opponent | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-transactions` | graded trades, pickups and draft picks, team names | extension (league history upload) | 7 days, 10 leagues | "If you draft…" |
 | `espn-power-rankings` | each team's points per week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
 | `espn-playoff-odds` | each team's playoff and title odds after each week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
 | `espn-trades` | the league as the trade analyzer reads it: rosters, records, team names | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-rivalries` | each pair of teams' head-to-head record, team names | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-scouting` | the scouting report: each team's drafting habits, team names (never the drafts) | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
-| `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet | "If you draft…" (added here) |
+| `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet. The league's number and ESPN's player list are remembered after that, for a reload, until a restart or the account is deleted | "If you draft…" (added here) |
 | `practice-espn-leagues` | an ESPN league's settings and team names for practice drafts | extension on a league page | 14 days, 10 leagues | "If you draft…" (added here) |
 | `practice-drafts` | practice drafts being held (board, the league's names) | dashboard | while held | "If you draft…" (added here) |
 | `draft-rewinds` | the result of rewinding a past Sleeper draft | dashboard | until a restart or the season's files change; 64 results or fewer in all | "If you use it" |

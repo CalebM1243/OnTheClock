@@ -38,6 +38,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [SCOREBOARD.md](SCOREBOARD.md) | The current numbers: advice edge, head to head, auction, pick prediction, speed |
 | [BACKTEST.md](BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair |
+| [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md) | The plan for the one test of waiver and trade advice on 2026 leagues, and the seal on them |
 | [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
 | [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |
@@ -68,6 +69,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | Doc | What it covers |
 |---|---|
 | [WAIVERS.md](WAIVERS.md) | The waiver helper and its backtest |
+| [LINEUP.md](LINEUP.md) | Lineup advice with win odds against this week's opponent |
 | [TRADES.md](TRADES.md) | The trade analyzer: a proposed trade's value to both teams before it is sent |
 | [RIVALRIES.md](RIVALRIES.md) | Head-to-head rivalries across seasons |
 | [TRANSACTIONS.md](TRANSACTIONS.md) | The transaction report card: every trade and pickup graded, and What if |
