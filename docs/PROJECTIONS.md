@@ -435,3 +435,93 @@ share (a proxy that ignores departures) adds nothing. Free-agent departures woul
 from the dated Sleeper snapshots (#427), scored on 2025 and 2026 only. The 2015-2025
 scores were seen while the layer was built, so the held-out check is 2026 once its games
 are in. Veterans who changed team are measured separately.
+
+## The stat model (`ontheclock projection backtest --stat-model`)
+
+The layers assembled into a season points projection for the harness population
+(`projection/statmodel.py`), as of the preseason and from earlier seasons only:
+
+- **stats per game**: veterans get the usage layer where it beat the one-parameter blend
+  (RB rushing TDs, WR and TE receiving TDs) and the blend of last season's rate and the
+  position mean on every other stat; rookies get the pick curve of the rookie layer;
+- **games**: veterans the expected share of team games from the games distribution (the
+  mean share of each bin, from earlier seasons), rookies the mean first-year share of earlier
+  classes by round (all picks of rounds 1-3, so players who never play count as zero);
+- **points**: the stat line times nflverse's scoring (the answer key's weights; receptions
+  add 1, 0.5 or 0) plus a position constant for what no layer models (fumbles lost,
+  two-point conversions, a receiver's carries), fitted on the last three seasons, times
+  expected games;
+- a player a layer cannot price falls back to the `shrunk` baseline (`provenance` says
+  which: `veteran` for every veteran the model priced, though only three of its stats come
+  from the usage layer, `rookie`, or `shrunk`).
+
+The run flags a biased rookie group of the stat model itself (`<-- BIASED`) without failing,
+and prints a one-line count of them at the end; a biased baseline still fails it.
+
+Scored on 2015-2025 with history from 2002 (fetch 1999-2011 first, see the rookie layer),
+PPR points, the same population and answer key as the baselines:
+
+| model | MSE all | QB | RB | WR | TE | Spearman | top-tier hit |
+|---|---|---|---|---|---|---|---|
+| last_year | 7,895 | 11,554 | 8,476 | 7,267 | 4,734 | 0.545 | 0.610 |
+| position_mean (no player history) | 8,600 | | | | | 0.267 | 0.588 |
+| shrunk (strongest) | 6,332 | 9,542 | 6,808 | 5,801 | 3,576 | 0.564 | 0.616 |
+| stat_model | 6,214 | 9,343 | 6,772 | 5,621 | 3,538 | 0.592 | 0.613 |
+
+Paired, team-clustered squared-error difference, negative = the stat model is better:
+against `last_year` -1,681 [-2,092, -1,302] (11/11 seasons) and against `age_curve`
+-1,398 [-1,806, -965] (11/11), both pass; against **`shrunk`, the strongest baseline, -118
+[-299, +66], better in 8 of 11 seasons: no significant gain**. By position: WR -180
+[-384, +17] (7/11), QB -199 [-1,030, +589], RB -36, TE -38 (all inside noise). The model
+ranks a little better (Spearman +0.03) and picks no more of the top tier. So as a season
+points projector alone, the stat model equals the best one-parameter baseline. **No single
+piece is credited with the small gap**: no ablation (each piece swapped back to its
+`shrunk` equivalent) was run, and the split below and the placebo say the gap is not
+evidence about player history.
+
+Split against `shrunk`, all 11 seasons (the run prints it, `veterans` and `rookies` rows):
+
+| | veterans | rookies |
+|---|---|---|
+| all | -117 [-321, +89] (9/11) | -123 [-409, +162] (6/11) |
+| QB | -71 | -761 [-1,772, +252] (8/11) |
+| RB | -46 | **+53** (5/11, worse) |
+| WR | -235 [-465, -6] (8/11) | **+111** (4/11, worse) |
+| TE | +18 | -296 [-539, -90] (9/11) |
+
+Of the 8 position cells about one interval is expected to clear zero by chance; the two
+that do (WR veterans, TE rookies) show gains of the same size on shuffled history below
+(-135 and -199), so they are not evidence about player history. The rookie pick curve, in particular, is better than
+a position mean (rookie layer) but not better than the `shrunk` baseline's rookie mean for
+running backs and receivers.
+
+**Placebo** (each player's history rotated to another player of the position, drafts, teams
+and ages untouched; 500 resamples): the stat model scores 16,593 MSE (real 6,214), `shrunk`
+16,743, and a `position_mean` reference that uses no player history at all, 9,081. Two
+checks follow:
+
+- the stat model loses to the `position_mean` reference by +7,511 [+6,761, +8,279] (0 of 11
+  seasons better), as a model built on history must when the history belongs to someone
+  else. This catches a gross leak (a model reading its own season would beat the reference);
+  it is insensitive to a small one, since a leak would have to be as large as most of the
+  signal to show;
+- the sharper number is the stat model against `shrunk` on the shuffled history: **-151
+  [-282, -34], better in 9 of 11 seasons, which the pass rule would call a pass**: veterans
+  -207 [-338, -89] (8/11), rookies +173 [-108, +445] (4/11) over all 11 seasons; by position
+  QB -776, RB -98, WR +1, TE -85. That gap is as large as the real-history gap (-118). A
+  shuffled player's history cannot carry information about him, so this gain comes from the
+  parts that do not read the player (the games share by position, the constants, position
+  means), not from anything learned from a player's own history, and the same parts are
+  likely behind much of the real gap. A gain over `shrunk` on real history is only
+  credible once it is clearly larger than this placebo gap; it is not.
+
+Known weakness, left as measured: **rookies are projected low** (RB -40, WR -21 points a
+season; the `shrunk` baseline's own rookie means are low too, -26 and -13) and the
+harness's bias gate flags RB rookies. Rookies now play more and score more than the
+average of all earlier classes since 2002 that the curve and the games share are fitted on
+(a drift), so a recency window is the obvious variant; it was not tried here because the
+2015-2025 numbers have been seen, and it would have to be fixed first and scored on 2026.
+For the same reason the model does not fall back to `shrunk` for running back and receiver
+rookies: that choice would be made on seen data, so it is left for the 2026 held-out check.
+Veterans are about 5-10 points low, within the baseline's own bias.
+

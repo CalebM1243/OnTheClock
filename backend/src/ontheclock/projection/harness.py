@@ -244,6 +244,8 @@ class Comparison:
     """Mean of (model error squared - baseline error squared): negative = model better."""
     seasons_better: int
     seasons: int
+    rookie: bool | None = None
+    """True: rookies only, False: veterans only, None: both."""
 
 
 def compare(
@@ -252,11 +254,21 @@ def compare(
     baseline: str,
     *,
     position: str | None = None,
+    rookie: bool | None = None,
     resamples: int = 2000,
     seed: int = 0,
 ) -> Comparison:
-    a = [r for r in bt.rows[model] if position in (None, r.position)]
-    b = [r for r in bt.rows[baseline] if position in (None, r.position)]
+    """Paired comparison on the players both were scored on; ``rookie`` keeps only rookies
+    (True) or only veterans (False)."""
+
+    def keep(name: str) -> list[Row]:
+        return [
+            r
+            for r in bt.rows[name]
+            if position in (None, r.position) and rookie in (None, r.rookie)
+        ]
+
+    a, b = keep(model), keep(baseline)
     if [(r.season, r.player_id) for r in a] != [(r.season, r.player_id) for r in b]:
         raise ValueError("model and baseline were not scored on the same players")
     diffs = [
@@ -275,6 +287,7 @@ def compare(
         cluster_mean_ci(diffs, clusters, resamples=resamples, seed=seed),
         better,
         len(per_season),
+        rookie,
     )
 
 

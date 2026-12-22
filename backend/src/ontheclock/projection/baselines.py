@@ -104,11 +104,10 @@ def games_share(asof: AsOfData, position: str, quotas: Mapping[str, int] = DEFAU
     seasons: the as-of expectation of how much of a season a fantasy-relevant player
     plays."""
     shares: list[float] = []
+    lines = season_lines(asof.history)  # once, not per year
     for year in range(asof.season - 3, asof.season):
         year_lines = [
-            line
-            for (pid, y), line in season_lines(asof.history).items()
-            if y == year and line.position == position
+            line for (pid, y), line in lines.items() if y == year and line.position == position
         ]
         top = sorted(year_lines, key=lambda line: -line.ppr)[: quotas.get(position, 24)]
         if top:
