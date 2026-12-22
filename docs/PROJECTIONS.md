@@ -950,5 +950,5 @@ enforced per evidence folder. A second folder is outside what any tool can see, 
 the printed block before the deadline**: it shows which seal counts.
 
 CI rehearses all of this on made-up values with a throwaway timestamp authority
-(`tests/unit/news/test_seal.py`). The real scoring measure comes with the protocol
-document, which is not written yet.
+(`tests/unit/news/test_seal.py`). The cutoffs, deadlines, pass rules and the summer calendar
+are in [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md).
