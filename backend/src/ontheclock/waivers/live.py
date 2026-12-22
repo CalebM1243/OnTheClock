@@ -15,14 +15,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
+from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
@@ -39,6 +39,21 @@ STATUS_CHANCE: Mapping[str, float] = {
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
+RESERVE_RETURN = (0.07, 0.15, 0.24, 0.33, 0.40, 0.45, 0.49, 0.53, 0.56)
+"""Share of players on injured reserve who really played 1, 2, ... weeks later (the
+last number also for every week after), 2022-2024 (issue #459)."""
+RULED_OUT_RETURN = (0.37, 0.61, 0.69, 0.72)
+"""The same for players ruled out but not on reserve, 2020-2024 (issue #459)."""
+RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
+    "ir": RESERVE_RETURN,
+    "pup": RESERVE_RETURN,
+    "out": RULED_OUT_RETURN,
+    "sus": RULED_OUT_RETURN,
+    "na": RULED_OUT_RETURN,
+}
+"""Chance to play a later week for a player who can't play this one, by status. It
+covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
+they are taken to come back as players ruled out do."""
 HELPER = Helper()
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
@@ -67,8 +82,27 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
 
     @property
+    def status(self) -> str:
+        return (self.injury or "").strip().lower()
+
+    @property
     def chance(self) -> float:
-        return STATUS_CHANCE.get((self.injury or "").strip().lower(), 1.0)
+        return STATUS_CHANCE.get(self.status, 1.0)
+
+    def return_chance(self, ahead: int) -> float | None:
+        """For a player who can't play this week, the chance he plays ``ahead`` (1 or
+        more) weeks later; ``None`` for everyone else."""
+        table = RETURN_CHANCES.get(self.status)
+        return None if table is None else table[min(max(1, ahead), len(table)) - 1]
+
+
+class LiveOutlook(Outlook, Protocol):
+    """A live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveOutlook:
+        """This outlook as if ``player_id`` had never been hurt: ``players`` has his
+        status cleared."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -96,8 +130,13 @@ class LiveKnowledge:
             return self.expected(player_id, now)
         if week == now + 1 and player.plays_next_week is False:
             return 0.0
-        chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
+        chance = player.return_chance(week - now)
+        if chance is None:
+            chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
         return chance * player.per_game
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveKnowledge:
+        return replace(self, players=players)
 
 
 def live_players(
@@ -217,12 +256,16 @@ def advise(
     trending: Trending | None = None,
     helper: Helper = HELPER,
     last_week: int | None = None,
+    knowledge: LiveOutlook | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
-    week (``None``: the platforms' default, 14)."""
+    week (``None``: the platforms' default, 14). ``knowledge``: what each player is
+    expected to score, built from the same ``players`` (``None``:
+    :class:`LiveKnowledge`)."""
     seats = lineup_seats(roster_positions)
-    knowledge = LiveKnowledge(week, players)
+    if knowledge is None:
+        knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(

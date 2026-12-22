@@ -182,7 +182,10 @@ def _player(p: LivePlayer) -> WaiverPlayer:
 def get_waivers(request: Request) -> WaiverService:
     service: WaiverService | None = getattr(request.app.state, "waivers", None)
     if service is None:
-        service = WaiverService(request.app.state.sleeper_client)
+        service = WaiverService(
+            request.app.state.sleeper_client,
+            in_season_form=request.app.state.settings.in_season_form,
+        )
         request.app.state.waivers = service
     return service
 

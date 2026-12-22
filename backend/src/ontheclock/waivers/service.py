@@ -11,6 +11,7 @@ rosters) is read on every ask: claims and drops change it by the minute.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -23,16 +24,20 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
+    LiveKnowledge,
+    LiveOutlook,
     LivePlayer,
     Trending,
     advise,
     live_players,
     trending_adds,
 )
+from ontheclock.waivers.live_form import WeeklyStatsStore, live_form
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
 
@@ -52,7 +57,13 @@ TRENDING_READ_SECONDS = 5.0
 holding an answer up for (the client alone can retry for half a minute)."""
 TRENDING_RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long requests go without asking Sleeper again."""
+WEEKLY_READ_SECONDS = 8.0
+"""The longest an answer waits for this season's weekly stats, all weeks together. Weeks
+read before the time ran out are kept, so a slow first read finishes over later asks."""
+WEEKLY_RETRY_SECONDS = 60.0
+"""After a failed weekly read, how long answers go without trying again."""
 MAX_WEEK = 18
+_log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
 
@@ -74,6 +85,7 @@ class WaiverService:
         *,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        in_season_form: bool = True,
     ) -> None:
         self._client = client
         self._monotonic = monotonic
@@ -83,6 +95,8 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
+        self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
+        self._weekly_failed: float | None = None
 
     @property
     def client(self) -> SleeperClient:
@@ -90,9 +104,10 @@ class WaiverService:
 
     async def league_players(
         self, league: Mapping[str, Any], season: str, week: int
-    ) -> tuple[dict[str, LivePlayer], datetime | None]:
-        """Everyone this week's projections list, in the league's scoring, and when the
-        projections were read (the kept copies, as for advice)."""
+    ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook]:
+        """Everyone this week's projections list, in the league's scoring, when the
+        projections were read (the kept copies, as for advice), and what each player is
+        expected to score."""
         this_week = await self._rows(season, week)
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
@@ -103,7 +118,8 @@ class WaiverService:
         players = live_players(
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
-        return players, this_week.read_at
+        outlook = await self._outlook(season, week, players, this_week, season_rows, table)
+        return players, this_week.read_at, outlook
 
     async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's
@@ -144,6 +160,7 @@ class WaiverService:
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -156,10 +173,48 @@ class WaiverService:
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
             last_week=last_regular_week(settings),
+            knowledge=outlook,
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
         )
+
+    async def _outlook(
+        self,
+        season: str,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        this_week: _Kept,
+        season_rows: _Kept,
+        scoring: ScoringSettings,
+    ) -> LiveOutlook:
+        """This week from Sleeper's projection, later weeks from this season's games
+        (:mod:`ontheclock.waivers.live_form`). Switched off, or when the weekly stats
+        can't be read in time, :class:`~ontheclock.waivers.live.LiveKnowledge`."""
+        plain = LiveKnowledge(week, players)
+        if self._weekly is None:
+            return plain
+        failed = self._weekly_failed
+        if failed is not None and self._monotonic() - failed < WEEKLY_RETRY_SECONDS:
+            return plain
+        try:
+            weekly = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
+            form = await asyncio.to_thread(
+                live_form,
+                week=week,
+                weekly=weekly,
+                season=season_rows.rows,
+                players=players,
+                scoring=scoring,
+                this_week=this_week.rows,
+                sleeper_weight=1.0,
+            )
+        except Exception:  # an extra input: it must never fail the page
+            _log.warning("weekly stats unavailable, using season projections", exc_info=True)
+            self._weekly_failed = self._monotonic()
+            return plain
+        self._weekly_failed = None
+        return form
 
     async def _rows(
         self,

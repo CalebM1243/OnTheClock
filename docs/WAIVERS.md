@@ -298,6 +298,44 @@ was tuned on the old estimate and is worth re-tuning on the tune part. Trade rep
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
 
+### The form estimate on a live league (issues #353 and #459)
+
+Sleeper's season projection stays as it was at draft day: the payload saved in December
+2026 orders players like the late-August expert consensus (rank correlation RB 0.96,
+WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
+
+- **This week** is Sleeper's own weekly projection, unchanged.
+- **Later weeks** come from the form estimate above, built from this season's real
+  stats (`waivers/live_form.py`). On 2020-2024, points per game over the next 5 weeks
+  had a squared error of 20.12 from the preseason number alone (built from preseason
+  expert ranks) and 16.95 from form (difference -3.17 [-3.84, -2.51], better in 5 of 5
+  seasons).
+- **Weeks played** are read from
+  `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
+  latest are final and read once; the latest is read again every 6 hours, past
+  Sleeper's edge cache, for stat corrections. Only weeks before the one being decided
+  are read.
+- **Fallback.** If a week can't be read, is empty, or the whole read takes over 8
+  seconds, the page uses the season projection for later weeks, logs it, and tries
+  again a minute later (weeks already read are kept).
+- **Switch.** `ONTHECLOCK_IN_SEASON_FORM=false` goes back to the season projection.
+
+ESPN leagues keep the season projection: ESPN players aren't matched to Sleeper's stats.
+
+### Coming back from injury
+
+For a player who can't play this week, the chance he plays a later week is the share of
+such players who really did (issue #459; ESPN leagues too):
+
+| Weeks ahead | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9+ |
+|---|---|---|---|---|---|---|---|---|---|
+| Injured reserve, PUP (2022-2024) | .07 | .15 | .24 | .33 | .40 | .45 | .49 | .53 | .56 |
+| Out, suspended, not active (2020-2024) | .37 | .61 | .69 | .72 | .72 | .72 | .72 | .72 | .72 |
+
+Suspended and not-active players weren't measured and use the second row. Against the
+earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
+by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID

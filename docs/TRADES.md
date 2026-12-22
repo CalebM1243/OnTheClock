@@ -44,9 +44,10 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 
 **Players' points** (`trades/points.py`). For each week from now to the end of the
 regular season (the playoff weeks when it is over), each player's expected points that
-week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
-injury status, next week's schedule, then the season projection per game with a
-recovering chance to play). Added up over the players a side gets, minus those it gives.
+week: the waiver helper's numbers (this week's projection with the injury status, next
+week's schedule, then points per game with a chance to play; for Sleeper the later weeks
+come from this season's games, for ESPN from the season projection: docs/WAIVERS.md,
+"The form estimate on a live league"). Added up over the players a side gets, minus those it gives.
 
 **Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
 roster can field (flex and superflex slots included), from the same numbers, with two
@@ -105,7 +106,7 @@ Tune weights, winner rate over the sum (correlation): 0.1 +0.5 (0.354), 0.25 +1.
 (0.356), 0.5 +1.1 (0.347), 1.0 +0.9 (0.329). **0.25 was picked as the tune part's
 correlation maximum** (it was also the earlier small check's pick); by winner rate 0.5
 is 0.07 points higher on tune, within noise. Test was not used to choose. One gap: these use projections rebuilt from past
-games, while the live page uses Sleeper's weekly projections and injury tags.
+games, while the live page uses Sleeper's weekly projection for this week and its injury tags.
 
 First check, 2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
 2025, preseason projections 2025, 16 Dec 2026:
