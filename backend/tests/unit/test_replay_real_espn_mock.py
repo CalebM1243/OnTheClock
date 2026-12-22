@@ -109,7 +109,7 @@ def test_a_real_espn_mock_draft_gets_sane_advice_in_time_at_every_turn(
     to_espn = espn_ids()
     to_sleeper = {espn: key for key, espn in to_espn.items()}
     unmatched = [player for _team, player in real if player not in to_sleeper]
-    assert len(unmatched) <= 1  # Travis Hunter: ESPN lists a WR, Sleeper a CB
+    assert unmatched == []  # Travis Hunter too: a DB at Sleeper who also plays WR
     league = espn_league(
         teams=list(range(1, TEAMS + 1)),
         pick_order=list(range(1, TEAMS + 1)),

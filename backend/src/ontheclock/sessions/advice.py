@@ -90,7 +90,7 @@ from typing import NamedTuple, Protocol
 
 from pydantic import Field
 
-from ontheclock.adapters.espn.players import SleeperIndex
+from ontheclock.adapters.espn.players import SleeperIndex, is_unnamed
 from ontheclock.adapters.sleeper.projections import (
     LIST_FIELDS,
     MAX_ROWS,
@@ -702,6 +702,20 @@ def check_advisable(context: DraftContext) -> None:
         raise AdviceUnavailableError("there are projections for Sleeper and ESPN drafts only")
 
 
+UNIDENTIFIED = (
+    "ESPN's player list didn't load, so it isn't known who has been drafted. No "
+    "suggestions until it does: reload the draft room, and pick from ESPN's own list."
+)
+
+
+def _check_identified(engine: DraftEngine) -> None:
+    """No suggestions while more than one drafted player in ten is only a number (see
+    :func:`~ontheclock.adapters.espn.players.is_unnamed`): most would be gone already."""
+    picks = engine.picks
+    if sum(is_unnamed(pick.player) for pick in picks) * 10 > len(picks):
+        raise AdviceUnavailableError(UNIDENTIFIED)
+
+
 class AdviceService:
     """Advice for followed drafts (see the module docstring)."""
 
@@ -807,6 +821,7 @@ class AdviceService:
         if self._closed:
             raise AdviceBusyError("the server is shutting down")
         # The board as it is now, after the waits above.
+        _check_identified(session.engine)
         version = session.engine.version
         # What the numbers come from: the projections and the findings on top of them.
         # The third part: which read of the player list the ages come from (0: none),

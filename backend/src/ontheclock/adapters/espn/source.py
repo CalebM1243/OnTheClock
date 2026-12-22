@@ -105,6 +105,8 @@ a player up, who bid): one we can't read means a change."""
 
 FEED_ID_PREFIX = "espn-"
 FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
+MAX_KEPT_LISTS = 16
+"""Player lists kept for a restarted feed that couldn't read its own."""
 MAX_QUEUED_EVENTS = 20_000
 """Far more than one draft makes (every pick twice over). A source whose consumer stopped
 reading can't make the server hold more."""
@@ -398,10 +400,8 @@ class EspnDraftSource:
                 if not self.tracker.missing():
                     events.append(SourceRecovered())
         for event in events:
-            if self._queue.qsize() >= MAX_QUEUED_EVENTS:
-                self._overflowed = True
+            if not self._enqueue(event):
                 break
-            self._queue.put_nowait(event)
         self._synced.set()
         self._wake.set()
         return PushResult(
@@ -410,6 +410,21 @@ class EspnDraftSource:
             missing=self.tracker.missing(),
             complete=self.tracker.complete,
         )
+
+    def rematch(self, index: SleeperIndex) -> None:
+        """Match the board's players again, now that Sleeper's player list is here."""
+        if self._closed:
+            return
+        for event in self.tracker.rematch(index, self._now()):
+            self._enqueue(event)
+        self._wake.set()
+
+    def _enqueue(self, event: DraftEvent) -> bool:
+        if self._queue.qsize() >= MAX_QUEUED_EVENTS:
+            self._overflowed = True
+            return False
+        self._queue.put_nowait(event)
+        return True
 
     def _heard(self, frame: Frame) -> None:
         """Count what the room said about picks: read, or a pick line that could not be
@@ -477,6 +492,10 @@ class EspnFeed:
     :mod:`.history`), newest first; ``team_managers`` hold owner keys. In memory only."""
     history_notes: tuple[str, ...] = field(default=(), repr=False, compare=False)
     """Why a past season the extension sent was left out."""
+    listed: tuple[EspnPlayer, ...] = field(default=(), repr=False, compare=False)
+    sent_history: tuple[EspnPastSeason, ...] = field(default=(), repr=False, compare=False)
+    """The player list and past seasons as sent, to match again if Sleeper's list was
+    missing when the feed started (see :meth:`rematch`)."""
     _tokens: float = field(default=-1.0, repr=False)
     _tokens_at: float = field(default=0.0, repr=False)
 
@@ -495,6 +514,19 @@ class EspnFeed:
             self._tokens -= 1.0
             return None
         return (1.0 - self._tokens) / limits.batches_per_second
+
+    def rematch(self, index: SleeperIndex) -> None:
+        """Sleeper's player list has arrived after the feed started: the board, ESPN's
+        ranking and the past drafts are matched again."""
+        self.source.rematch(index)
+        context = self.source.context
+        self.room_list = room_places(self.listed, self.players, rank_type(context))
+        self.history, self.history_notes = past_drafts(
+            self.sent_history,
+            index,
+            league_id=self.league_key[0],
+            current_season=self.league_key[1],
+        )
 
     def allows(self, write_key: str | None) -> bool:
         if not write_key:
@@ -526,6 +558,8 @@ class EspnFeeds:
         self._now = now
         self._token = token
         self._feeds: dict[str, EspnFeed] = {}
+        self._lists: dict[tuple[str, str, str], tuple[EspnPlayer, ...]] = {}
+        """The last player list each client sent for a league and season."""
 
     def __len__(self) -> int:
         self._prune()
@@ -554,6 +588,19 @@ class EspnFeeds:
         if feed is None:
             raise NotFoundError("no such ESPN draft feed (it may have ended)")
         return feed.source
+
+    def _player_list(
+        self, key: tuple[str, str, str], sent: Sequence[EspnPlayer]
+    ) -> Sequence[EspnPlayer]:
+        """``sent``, kept for later; or, with none, what the same client sent for the
+        same league before (a reload whose read of ESPN's list failed)."""
+        if not sent:
+            return self._lists.get(key, ())
+        self._lists.pop(key, None)
+        self._lists[key] = tuple(sent)
+        while len(self._lists) > MAX_KEPT_LISTS:
+            del self._lists[next(iter(self._lists))]
+        return sent
 
     def create(
         self,
@@ -595,6 +642,7 @@ class EspnFeeds:
         context, unmapped = build_context(
             league, draft_id=feed_id, league_id=league_id, season=season
         )
+        players = self._player_list((client, league_id, season), players)
         resolver = PlayerResolver(index, catalog_from(players))
         past, past_notes = past_drafts(history, index, league_id=league_id, current_season=season)
         source = EspnDraftSource(
@@ -617,6 +665,8 @@ class EspnFeeds:
             room_list=room_places(players, resolver, rank_type(context)),
             history=past,
             history_notes=past_notes,
+            listed=tuple(players) if index is None else (),
+            sent_history=tuple(history) if index is None else (),
         )
         self._feeds[feed_id] = feed
         log.info(
@@ -626,6 +676,11 @@ class EspnFeeds:
             context.settings.rounds, len(feed.room_list), len(past),
         )  # fmt: skip
         return feed
+
+    def without_player_list(self) -> list[EspnFeed]:
+        """The feeds that have had no Sleeper player list to match with."""
+        self._prune()
+        return [feed for feed in self._feeds.values() if not feed.players.has_index]
 
     def take_batch(self, feed: EspnFeed) -> float | None:
         """Count a batch against the feed's rate: None to go ahead, else seconds to wait."""

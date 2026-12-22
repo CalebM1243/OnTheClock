@@ -47,6 +47,8 @@ from ontheclock.backtest.replay import (
     replay,
 )
 from ontheclock.backtest.scoring import (
+    ReplayLeague,
+    ReplaySeason,
     WireWeeks,
     league_scoring,
     points_by_player,
@@ -64,6 +66,7 @@ from ontheclock.backtest.season import (
 from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
+from ontheclock.domain.nfl import normalize_position
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
@@ -84,7 +87,7 @@ from ontheclock.workers import run_jobs
 ADVICE = "advice"
 ADVICE_NO_ODDS = "advice-no-odds"
 ADP = "adp"
-LINEUPS = ("best", "projected", "wire")
+LINEUPS = ("best", "projected", "wire", "replay")
 """How a week's lineup is set; see :attr:`BacktestConfig.lineups`."""
 ACTUAL = "actual"
 STRATEGIES = (ADVICE, ADVICE_NO_ODDS, ADP, ACTUAL)
@@ -129,7 +132,9 @@ class BacktestConfig:
     """How a week's lineup is set when scoring with weekly stats: ``best`` (best ball,
     with hindsight), ``projected`` (by preseason projections among the players who
     played, without hindsight) or ``wire`` (``projected``, and a starting slot nobody
-    on the roster can fill goes to the best free agent by projection who played)."""
+    on the roster can fill goes to the best free agent by projection who played) or
+    ``replay`` (lineups by estimates that move toward each week's results, free agents
+    sometimes replacing weak starters; :class:`ontheclock.backtest.scoring.ReplayLeague`)."""
     part: str | None = None
     """``"tune"`` or ``"test"``: only that part of the usable drafts, split by a hash of
     the draft id (:data:`ontheclock.sealed.TUNE_SHARE` tune). Choose the advice's
@@ -147,7 +152,7 @@ class BacktestConfig:
     season_worlds: int = SEASON_WORLDS
     """Other ways the season could have gone, on which every drafted roster is scored
     again for the season-luck range of a comparison (:mod:`ontheclock.backtest.luck`).
-    0 leaves it out. Needs weekly stats and ``projected`` or ``wire`` lineups."""
+    0 leaves it out. Needs weekly stats and lineups other than ``best``."""
     open_seal: bool = False
     """Replay ONLY the sealed drafts (:func:`is_sealed`). Off, they are left out of
     every run. Open the seal only for a major go/no-go decision, once, after every
@@ -386,6 +391,8 @@ class SeasonData:
     )
     _players: dict[str, PlayerRef] | None = None
     _wire: OrderedDict[ScoringKey, WireWeeks] = field(default_factory=OrderedDict)
+    _replays: OrderedDict[ScoringKey, ReplaySeason] = field(default_factory=OrderedDict)
+    _weekly_positions: dict[str, Position] | None = None
     _deals: tuple[tuple[int, int], tuple[dict[str, str], ...]] | None = None
     """The worlds' deals, with the seed and number they were made for."""
 
@@ -408,6 +415,11 @@ class SeasonData:
         """How teams are scored, in words, for ``lineups`` (see :class:`BacktestConfig`)."""
         if not self.weekly:
             return "season totals"
+        if lineups == "replay":
+            return (
+                f"weekly, {len(self.weekly)} weeks, lineups by estimates that follow the"
+                " season, free agents sometimes replacing weak starters"
+            )
         if lineups == "projected":
             return f"weekly, {len(self.weekly)} weeks, lineups set by preseason projections"
         if lineups == "wire":
@@ -443,6 +455,35 @@ class SeasonData:
             return WireWeeks.build(self.actual(ppr, te, table), positions, projected)
 
         return _remember(self._wire, _scoring_key(ppr, te, table), make)
+
+    def replay_season(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> ReplaySeason:
+        """The season as the replay score reads it, in a league's scoring. Players
+        nobody projected are in it too, at the position their weekly stats give."""
+
+        def make() -> ReplaySeason:
+            projected = {
+                one.player_id.removeprefix("sleeper:"): one.points
+                for one in self.baselines(ppr, te, table)
+            }
+            positions = self._positions_played() | {
+                p: one.position for p, one in self.players().items()
+            }
+            return ReplaySeason.build(self.actual(ppr, te, table), positions, projected)
+
+        return _remember(self._replays, _scoring_key(ppr, te, table), make)
+
+    def _positions_played(self) -> dict[str, Position | None]:
+        if self._weekly_positions is None:
+            self._weekly_positions = {
+                row.player_id: position
+                for rows in self.weekly
+                for row in rows
+                if row.player is not None
+                and (position := normalize_position(row.player.position)) is not None
+            }
+        return dict(self._weekly_positions)
 
     def deals(self, count: int, seed: int) -> tuple[dict[str, str], ...]:
         """``count`` other ways the season could have gone, each as player -> the player
@@ -859,33 +900,53 @@ def _seat_result(
     )
 
 
-def _world_scorer(
+WeekScorer = Callable[[Sequence[str]], list[float]]
+"""A roster's score in each week of one season."""
+
+
+def _scorers(
     draft: CorpusDraft,
     data: SeasonData,
     config: BacktestConfig,
     positions: Mapping[str, Position | None],
-    projected: Mapping[str, float] | None,
-) -> Callable[[Sequence[str]], tuple[float, ...]]:
-    """A roster's points in each world of the season, by the run's own lineup rule and
-    with the same players taken. Nothing is redrafted. Empty without worlds: none asked
-    for, no weekly stats, or best-ball lineups (which no projection sets)."""
-    if projected is None or not config.season_worlds:
-        return lambda roster: ()
-    worlds = tuple(
-        data.worlds(
-            config.season_worlds, config.seed, draft.ppr, draft.te_premium, draft.scoring_table
-        )
-    )
+    baselines: Sequence[Baseline],
+) -> tuple[WeekScorer, Callable[[Sequence[str]], tuple[float, ...]]]:
+    """A roster's points in each week by ``config.lineups``, and its season total in
+    each world of the season: the same rule with the same players taken, nothing
+    redrafted. No worlds if none were asked for, without weekly stats, or with best-ball
+    lineups (which no projection sets)."""
+    scoring = (draft.ppr, draft.te_premium, draft.scoring_table)
+    weeks = data.actual(*scoring)
     taken = frozenset(pick.player_id for pick in draft.picks)
-    wires = [w.wire.with_taken(taken) if config.lineups == "wire" else None for w in worlds]
+    wanted = config.season_worlds if data.weekly and config.lineups != "best" else 0
+    real: WeekScorer
+    worlds: list[WeekScorer] = []
+    if config.lineups == "replay" and data.weekly:
+        league = ReplayLeague(data.replay_season(*scoring), draft.roster_slots, taken)
+        real = league.team_weeks
+        if wanted:
+            worlds = [league.dealt(s).team_weeks for s in data.deals(wanted, config.seed)]
+    else:
+        projected, wire = _lineup_inputs(draft, data, config, baselines)
 
-    def score(roster: Sequence[str]) -> tuple[float, ...]:
-        return tuple(
-            sum(team_weeks(draft.roster_slots, roster, positions, world.weeks, projected, wire))
-            for world, wire in zip(worlds, wires, strict=True)
-        )
+        def by_projection(
+            weekly: Sequence[Mapping[str, float]], free: WireWeeks | None
+        ) -> WeekScorer:
+            return lambda roster: team_weeks(
+                draft.roster_slots, roster, positions, weekly, projected, free
+            )
 
-    return score
+        real = by_projection(weeks, wire)
+        if wanted:
+            worlds = [
+                by_projection(world.weeks, None if wire is None else world.wire.with_taken(taken))
+                for world in data.worlds(wanted, config.seed, *scoring)
+            ]
+
+    def in_worlds(roster: Sequence[str]) -> tuple[float, ...]:
+        return tuple(sum(score(roster)) for score in worlds)
+
+    return real, in_worlds
 
 
 def _seats(draft: CorpusDraft, config: BacktestConfig) -> list[int]:
@@ -907,23 +968,18 @@ def replay_draft(
         raise ValueError(f"draft {draft.draft_hash} has no ADP from earlier weeks")
     players = data.players()
     baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
-    weeks = data.actual(draft.ppr, draft.te_premium, draft.scoring_table)
     ranking = ranking_from(
         (entry.player_id for entry in table.entries),
         players,
         extra=[one.player_id.removeprefix("sleeper:") for one in baselines],
     )
     positions = _positions(draft, players)
-    projected, wire = _lineup_inputs(draft, data, config, baselines)
-
-    def score_weeks(roster: Sequence[str]) -> list[float]:
-        return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
+    score_weeks, in_worlds = _scorers(draft, data, config, positions, baselines)
 
     # The league as it really drafted: what every strategy's seat is placed against.
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
     league = _League.of(draft, {team: score_weeks(roster) for team, roster in real.items()}, config)
 
-    in_worlds = _world_scorer(draft, data, config, positions, projected)
     rows: list[SeatResult] = []
     fell_back = 0
     for seat in _seats(draft, config):
@@ -962,19 +1018,14 @@ def _replay_auction(
     pay = config.auction or PAY_RULES[0]
     players = data.players()
     baselines = data.baselines(draft.ppr, draft.te_premium, draft.scoring_table)
-    weeks = data.actual(draft.ppr, draft.te_premium, draft.scoring_table)
     adp = {player_key(entry.player_id): entry.adp for entry in table.entries}
     positions = _positions(draft, players)
-    projected, wire = _lineup_inputs(draft, data, config, baselines)
-
-    def score_weeks(roster: Sequence[str]) -> list[float]:
-        return team_weeks(draft.roster_slots, roster, positions, weeks, projected, wire)
+    score_weeks, in_worlds = _scorers(draft, data, config, positions, baselines)
 
     real = replay_auction(draft, 1, None, players=players)
     league = _League.of(
         draft, {team: score_weeks(roster) for team, roster in real.rosters.items()}, config
     )
-    in_worlds = _world_scorer(draft, data, config, positions, projected)
     rows: list[SeatResult] = []
     fell_back = 0
     for seat in _seats(draft, config):

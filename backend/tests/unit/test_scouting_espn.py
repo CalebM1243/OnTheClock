@@ -19,7 +19,7 @@ from ontheclock.scouting.report import ScoutingReport
 from ontheclock.scouting.service import ESPN_EARLY, UNREADABLE
 from ontheclock.scouting.store import KEEP_SECONDS, MAX_LEAGUES_PER_CALLER, ReportStore
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import TEAM_IDS, espn_past_season, owner_key
+from tests.espn_helpers import TEAM_IDS, espn_past_season, owner_key, whole_list
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 from tests.unit.test_accounts import ADMIN
 from tests.unit.test_espn_history import sleeper_index_payload
@@ -49,7 +49,7 @@ def snapshot(*seasons: str, season: int = 2026) -> dict[str, Any]:
 
 
 def api(fake_sleeper: FakeSleeperAPI, tmp_path: Path, **settings: object) -> TestClient:
-    fake_sleeper.responses["/players/nfl"] = sleeper_index_payload()
+    fake_sleeper.responses["/players/nfl"] = whole_list(sleeper_index_payload())
     values: dict[str, object] = {
         "environment": "test",
         "api_requests_per_minute": 100_000,
