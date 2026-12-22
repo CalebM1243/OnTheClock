@@ -536,3 +536,62 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+## Guillotine leagues: bids that keep you alive
+
+In a guillotine (Knockout) league a move is worth what it adds to the chance of being the
+last team standing, not lineup points. `waivers/survival.py` plays the rest of the season
+many times over: waiver runs, free pickups, lineups, scores and the knock-out, week by week.
+`waivers/survival_espn.py` runs it from the ESPN snapshot (the League page part is issue
+#555).
+
+### Method
+
+* **Projections** are the live engine's (`LiveKnowledge`), lineups the usual slot rules.
+* **Luck**: a player's weekly score is drawn around his projection with a spread
+  `a + b x mean` by position (QB 5.6 + 0.1m, RB 3.7 + 0.29m, WR 3.3 + 0.32m,
+  TE 2.15 + 0.42m, fitted on 2020-2022 weekly PPR points; K 4.5 and DEF 6 are guesses).
+  Injuries last: a player out one week tends to stay out.
+* **Plans**: keep the money, or claim; claims are added one at a time (up to three) while the
+  chance to win rises at all. Every plan meets the same injuries, scores and rival habits, so
+  a difference is the plan's alone. The answer's numbers come from worlds the plan was not
+  picked in, with their 95% error.
+* **Too close to call**: the chosen plan's gain is inside its error, or turns negative under
+  another reasonable guess about rivals or luck (`ALTERNATIVES`).
+
+### Guesses about other people
+
+All are in `survival.Assumptions` and returned with every answer. Rivals take part in a run
+3 times in 4, claim up to two players and bid 0-50% of their money, scaled by how much the
+player helps. Later in a run I claim up to three players at a quarter of my money for one
+adding 2 points a week ($1 for less), and all of it in the last week. Teams fill a hole with a
+free agent 90% (me) or 60% (rivals) of weeks. NFL teams rest starters in week 18 15% of the
+time. **None of these is measured on real guillotine leagues**: none were found in the 2025
+crawl of 10,530 readable Sleeper leagues.
+
+### The test
+
+`python -m ontheclock.waivers.survival_backtest` (design and pass rule in issue #554,
+written before the code): twelve made-up teams draft on preseason projections; from week 5 the
+lowest score is out each week and its players go to a blind-bid run. Rivals follow habits the
+engine does not know ($1 bids, today's helper, big bids on the best released player, steady
+spending). One seat uses an arm: no claims, today's helper, a simple rule (add who lifts the
+lineup most, bid 25% if he adds 2+ points a week) or the engine. Weeks are scored with real
+results, dealt among similar players in each world so ranges see that leagues share a season.
+
+Tune seasons 2020-2022, late phase (from six teams left), titles per 100 leagues. Seven
+versions were tried. What helped: rivals assumed to bid less, all claims settled blind by
+price, and taking any gain instead of one over its error. More worlds and dearer tie-break
+bids did not.
+
+| Dummy checks (52 leagues) | titles per 100 |
+|---|---|
+| engine told the coming scores (must pass) | 81 |
+| engine | 40 |
+| no claims | 14 |
+| random claims with the engine's bids (must fail) | 10 |
+| engine on projections shuffled within position (must fail) | 0 |
+
+The test plan asked that cheaper test settings pick the same first claim as fuller ones in
+90% of cases. They agreed in 47% of 80 (the plans' win chances were within 0.7 points: many
+claims are near ties), so the shipped settings are the tested ones.
