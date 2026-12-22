@@ -238,6 +238,9 @@ def live(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
         fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
             side_effect=lambda request: httpx.Response(200, json=projected)
         )
+    fake_sleeper.router.get(url__regex=r".*/stats/nfl/.*").mock(
+        return_value=httpx.Response(200, json=[])
+    )
     return fake_sleeper
 
 
@@ -298,22 +301,48 @@ def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
     assert form.json() == {"guillotine": False}
 
 
-@pytest.mark.parametrize(
-    ("user", "out", "why"), [("me_user", False, GUILLOTINE), ("gone", True, KNOCKED_OUT)]
-)
-def test_the_lineup_tab_has_no_opponent(
-    live: FakeSleeperAPI, user: str, out: bool, why: str
-) -> None:
-    league = live.responses[f"/league/{LEAGUE}"]
-    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
-    rows: dict[str, Any] = {}
+def _lineup(api: TestClient, user: str) -> dict[str, Any]:
+    response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/lineup", params={"user": user})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_the_lineup_tab_shows_the_chance_to_survive(live: FakeSleeperAPI) -> None:
+    # Sleeper pairs nobody in these leagues; a stray pairing must not make an opponent.
+    live.responses[f"/league/{LEAGUE}/matchups/15"] = [
+        {"roster_id": n, "matchup_id": 1, "starters": starters}
+        for n, starters in ((1, ["q1", "r1"]), (2, ["0", "theirs"]), (3, ["chopped"]))
+    ]
+    with _api() as api:
+        body = _lineup(api, "me_user")
+    assert (body["noOdds"], body["opponent"], body["oddsBest"]) == (None, None, None)
+    survive = body["survive"]
+    assert survive["teamsLeft"] == 2
+    assert {t["team"] for t in survive["teams"]} == {"Mine", "Team 2"}
+    assert sum(t["chanceOut"] for t in survive["teams"]) == pytest.approx(1, abs=0.01)
+    assert 0 < survive["chanceBest"] < 1
+
+
+def test_a_chopped_team_gets_no_lineup(live: FakeSleeperAPI) -> None:
+    live.responses[f"/league/{LEAGUE}/matchups/15"] = []
+    with _api() as api:
+        body = _lineup(api, "gone")
+    assert body["noOdds"] == KNOCKED_OUT
+    assert "survive" not in body or body["survive"] is None
+
+
+def test_nobody_readable_as_in_still_has_no_opponent(live: FakeSleeperAPI) -> None:
+    rosters: list[dict[str, Any]] = [
+        {"roster_id": n, "owner_id": str(n), "players": [], "settings": {"eliminated": 3}}
+        for n in (1, 2)
+    ]
+    rosters[0]["owner_id"] = ME
     week = sleeper_week(
-        league=league, rosters=rosters, users=[], week=15, players=rows, projections_at=None,
-        matchups=[{"roster_id": n, "matchup_id": 1} for n in (1, 3)],
-        user_id=live.responses[f"/user/{user}"]["user_id"],
+        league=_league(), rosters=rosters, users=[], week=15, players={}, projections_at=None,
+        matchups=[], user_id=ME,
     )  # fmt: skip
-    assert week.opponent is None
-    assert (week.out, week.no_odds) == (out, why)
+    assert (week.knockout, week.opponent, week.no_odds) == (None, None, GUILLOTINE)
 
 
 # --------------------------------------------------------------------------- crawl
