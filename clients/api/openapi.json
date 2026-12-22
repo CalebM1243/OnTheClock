@@ -9702,6 +9702,17 @@
         "type": "null"
        }
       ]
+     },
+     "weeksLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeksleft"
      }
     },
     "required": [
@@ -9709,7 +9720,8 @@
      "drop",
      "gain",
      "bid",
-     "toIr"
+     "toIr",
+     "weeksLeft"
     ],
     "title": "WaiverMove",
     "type": "object"

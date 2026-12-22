@@ -53,6 +53,7 @@ const ADVICE: WaiverAdvice = {
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
       overLimit: null,
+      weeksLeft: null,
       gain: 8.25,
       toIr: null,
     },

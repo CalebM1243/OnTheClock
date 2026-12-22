@@ -82,6 +82,7 @@ def test_a_quarter_of_the_money_for_a_big_gain_and_a_dollar_for_a_small_one() ->
     assert moves[0].gain > moves[1].gain > 0
     advice = league_advice(snapshot, datetime(2026, 12, 22, tzinfo=UTC))
     assert advice.moves == moves
+    assert [m.weeks_left for m in moves] == [3, 3]  # weeks 16 to 18
 
 
 def test_no_free_player_who_helps_means_no_claim() -> None:

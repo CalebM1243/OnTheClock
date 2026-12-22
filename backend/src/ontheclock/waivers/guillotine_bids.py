@@ -138,6 +138,7 @@ def late_bids(snapshot: EspnWaiverSnapshot, state: EliminationState) -> tuple[Li
             drop=players.get(c.drop) if c.drop else None,
             gain=c.gain * weeks,
             bid=c.bid,
+            weeks_left=weeks,
         )
         for c in simple_claims(view)
     )

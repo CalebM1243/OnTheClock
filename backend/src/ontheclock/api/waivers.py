@@ -79,6 +79,8 @@ class WaiverMove(DomainModel):
     """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: WaiverPlayer | None
     """Who to move to an open IR slot to make room, in place of a drop."""
+    weeks_left: int | None
+    """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -331,6 +333,7 @@ def _move(m: LiveMove) -> WaiverMove:
         add=_player(m.add),
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
+        weeks_left=m.weeks_left,
         bid=m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
