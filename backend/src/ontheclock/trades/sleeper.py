@@ -14,10 +14,10 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.trades.league import LAST_NFL_WEEK, TradeLeague, TradeTeam
+from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
-from ontheclock.waivers.season_end import sleeper_season
+from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
 MAX_TEAMS = 32
