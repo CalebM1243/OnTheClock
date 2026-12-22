@@ -4,6 +4,7 @@ with waiver strategies against the real managers. See docs/WAIVERS.md."""
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from collections import OrderedDict
@@ -13,14 +14,19 @@ from pathlib import Path
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_seasons
+from ontheclock.nflverse.cache import NflverseError
+from ontheclock.nflverse.cli import DEFAULT_OUT
+from ontheclock.waivers import reports_fit
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Estimate, News
 from ontheclock.waivers.projection_check import check_projections
 from ontheclock.waivers.replay import Strategy
+from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
+from ontheclock.waivers.stream_replay import StreamingHelper, season_lines
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 STATS_CACHE = 16
@@ -36,6 +42,7 @@ STRATEGIES: dict[str, Callable[[], Strategy]] = {
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _add_projections_parser(commands)
+    _add_chance_fit_parser(commands)
     waivers = commands.add_parser(
         "waivers", help="replay real league seasons with waiver strategies vs real managers"
     )
@@ -63,7 +70,13 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     waivers.add_argument(
         "--strategies",
         default="nothing,simple,helper",
-        help="comma-separated: nothing, simple, helper, late (the helper on week-old news)",
+        help="comma-separated: nothing, simple, helper, late (the helper on week-old news), "
+        "stream (the helper plus the defense stream; needs --games)",
+    )
+    waivers.add_argument(
+        "--games",
+        type=Path,
+        help="nflverse's schedule file (schedules/games.csv): the lines the stream reads",
     )
     waivers.add_argument("--seats", type=int, help="seats per league (default: every seat)")
     waivers.add_argument("--max-leagues", type=int)
@@ -83,7 +96,75 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         default=Estimate.FORM.value,
         help="how points per game and the chance to play are estimated (knowledge.Estimate)",
     )
+    waivers.add_argument(
+        "--nflverse",
+        type=Path,
+        default=DEFAULT_OUT,
+        help="`nflverse fetch` folder, for --news reports",
+    )
+    waivers.add_argument(
+        "--second-look",
+        action="store_true",
+        help="run the strategies again before Sunday on players nobody held or claimed "
+        "(needs --news reports)",
+    )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
+
+
+def _add_chance_fit_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    fit = commands.add_parser(
+        "chance-fit",
+        help="fit the chance-to-play models on 2020-2024 injury reports (waivers/reports.py)",
+    )
+    fit.add_argument(
+        "--weekly-stats",
+        type=Path,
+        action="append",
+        required=True,
+        help="folder of weekly stats payloads named <season>-w01.json ...; repeatable",
+    )
+    fit.add_argument(
+        "--projections",
+        action="append",
+        required=True,
+        help="SEASON=preseason projections payload, for each of 2020-2024",
+    )
+    fit.add_argument("--nflverse", type=Path, default=DEFAULT_OUT, help="`nflverse fetch` folder")
+
+
+def run_chance_fit(args: argparse.Namespace) -> int:
+    projections: dict[int, Path] = {}
+    for item in args.projections:
+        season, _, path = item.partition("=")
+        if not season.isdecimal() or not path:
+            raise SystemExit(f"--projections: give SEASON=FILE, not {item!r}")
+        projections[int(season)] = Path(path)
+    if missing := [s for s in reports_fit.SEASONS if s not in projections]:
+        raise SystemExit(f"--projections: missing {', '.join(map(str, missing))}")
+    rows: dict[str, list[reports_fit.Row]] = {name: [] for name in reports_fit.MODELS}
+    for season in reports_fit.SEASONS:
+        first = f"{season}-w01.json"
+        folder = next((f for f in args.weekly_stats if (f / first).is_file()), None)
+        if folder is None:
+            raise SystemExit(f"no {first} in --weekly-stats")
+        stats = SeasonStats.build(
+            _weekly(folder, str(season)), _payload(projections[season]), league_scoring(1.0)
+        )
+        reports = _reports(args.nflverse, str(season))
+        for name, found in reports_fit.rows_for(season, stats, reports).items():
+            rows[name] += found
+        print(f"{season} read", file=sys.stderr)
+    print(reports_fit.report({name: reports_fit.fit(rows[name]) for name in rows}))
+    return 0
+
+
+def _reports(root: Path, season: str) -> SeasonReports:
+    try:
+        return SeasonReports.load(root, int(season))
+    except (NflverseError, ValueError) as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def _payload(path: Path) -> list[SleeperStatRow]:
@@ -215,16 +296,29 @@ def run_projections(args: argparse.Namespace) -> int:
     return 0
 
 
-def _strategies(text: str) -> list[Strategy]:
+def _strategies(text: str, games: Path | None, season: str) -> list[Strategy]:
     names = [n.strip() for n in text.split(",") if n.strip()]
-    unknown = [n for n in names if n not in STRATEGIES]
+    known = [*STRATEGIES, "stream"]
+    unknown = [n for n in names if n not in known]
     if unknown or not names or len(set(names)) != len(names):
-        raise SystemExit(f"--strategies: pick from {', '.join(STRATEGIES)}, each once")
-    return [STRATEGIES[n]() for n in names]
+        raise SystemExit(f"--strategies: pick from {', '.join(known)}, each once")
+    return [_stream(games, season) if n == "stream" else STRATEGIES[n]() for n in names]
+
+
+def _stream(games: Path | None, season: str) -> Strategy:
+    if games is None or not games.is_file():
+        raise SystemExit("--strategies stream needs --games <schedules games.csv>")
+    if games.stat().st_size > MAX_PAYLOAD_BYTES:
+        raise SystemExit(f"{games} is larger than {MAX_PAYLOAD_BYTES // 2**20} MB")
+    with games.open(newline="", encoding="utf-8") as handle:
+        lines = season_lines(csv.DictReader(handle), int(season))
+    if not lines:
+        raise SystemExit(f"{games} has no {season} weeks")
+    return StreamingHelper(lines)
 
 
 def run(args: argparse.Namespace) -> int:
-    strategies = _strategies(args.strategies)
+    strategies = _strategies(args.strategies, args.games, args.season)
     excluded = set().union(*(read_league_hashes(folder) for folder in args.exclude))
     seasons = [
         s
@@ -248,11 +342,13 @@ def run(args: argparse.Namespace) -> int:
             seed=args.seed,
             usage=1.0 if args.usage else 0.0,
             estimate=Estimate(args.estimate),
+            second_look=args.second_look,
         )
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
+    reports = _reports(args.nflverse, args.season) if config.news is News.REPORTS else None
     print(_scoring(seasons, stats_for).summary(), file=sys.stderr)
-    report = run_waiver_backtest(seasons, stats_for, strategies, config)
+    report = run_waiver_backtest(seasons, stats_for, strategies, config, reports)
     print(report.summary())
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

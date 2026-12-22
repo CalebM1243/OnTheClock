@@ -60,7 +60,7 @@ from ontheclock.adapters.espn.frames import (
     State,
     Unknown,
 )
-from ontheclock.adapters.espn.players import PlayerResolver
+from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform
 from ontheclock.domain.events import (
     AuctionBlock,
@@ -176,10 +176,10 @@ class PickTracker:
                 events += self._init_frame(frame, observed_at)
             case Selecting():
                 self.clock = Clocked(frame.team_id, frame.millis, observed_at)
-                events += self._drafting()
+                events += self.drafting()
             case State():
                 if frame.value == 1:
-                    events += self._drafting()
+                    events += self.drafting()
             case Autodraft():
                 self.autodraft[frame.team_id] = frame.on
             case Clock():
@@ -201,7 +201,8 @@ class PickTracker:
         previous, self.status = self.status, status
         return StatusChanged(previous=previous, current=status)
 
-    def _drafting(self) -> list[DraftEvent]:
+    def drafting(self) -> list[DraftEvent]:
+        """The draft is under way (a pick or a clock was heard)."""
         if self.status in (DraftStatus.PRE_DRAFT, DraftStatus.PAUSED):
             return [self._status(DraftStatus.DRAFTING)]
         return []
@@ -222,6 +223,38 @@ class PickTracker:
                 f"{'them' if len(missing) > 1 else 'it'}",
             )
         ]
+
+    # --------------------------------------------------------------- matching
+
+    def rematch(self, index: SleeperIndex, observed_at: datetime) -> list[DraftEvent]:
+        """Sleeper's player list has arrived: match the board's players again. Every pick
+        keeps its number; one whose new match is a player already at another pick keeps
+        what it had."""
+        self.players.use(index)
+        events: list[DraftEvent] = []
+        for pick_no in sorted(self.picks):
+            pick = self.picks[pick_no]
+            player = self.players.resolve(int(pick.player.platform_id))
+            if player == pick.player or (
+                player.player_key != pick.player.player_key
+                and player.player_key in self._pick_of_player
+            ):
+                continue
+            matched = pick.model_copy(update={"player": player})
+            self._store(matched)
+            events.append(PickMade(pick=matched))
+        return events + self._rematch_block(observed_at)
+
+    def _rematch_block(self, observed_at: datetime) -> list[DraftEvent]:
+        block = self.block
+        if block is None or not block.player_key.startswith("espn:"):
+            return []
+        player = self.players.resolve(int(block.player_key.removeprefix("espn:")))
+        shown = player.player_key.removeprefix("sleeper:")
+        if len(shown) > MAX_BLOCK_ID_CHARS:
+            return []
+        updated = block.model_copy(update={"platform_id": shown, "player_key": player.player_key})
+        return self._set_block(updated, observed_at)
 
     # ------------------------------------------------------------------ picks
 
@@ -270,13 +303,13 @@ class PickTracker:
                 return self._sold(frame, observed_at)
             case Nomination():
                 self.nominator = frame.team_id
-                return self._drafting() + self._set_block(None, observed_at)
+                return self.drafting() + self._set_block(None, observed_at)
             case Bid():
                 self.stats.bids += 1
                 if self._sold_already(frame.player_id):
-                    return self._drafting()
+                    return self.drafting()
                 block = self._block_of(frame, observed_at)
-                return self._drafting() + self._set_block(block, observed_at)
+                return self.drafting() + self._set_block(block, observed_at)
 
     def _sold(self, frame: Sold, observed_at: datetime) -> list[DraftEvent]:
         events = self._selected(frame.team_id, frame.player_id, observed_at, price=frame.price)
@@ -356,7 +389,7 @@ class PickTracker:
         pick = self._pick(pick_no, team_id, player_id, observed_at, price=price)
         self._store(pick)
         self.stats.picks += 1
-        events: list[DraftEvent] = self._drafting()
+        events: list[DraftEvent] = self.drafting()
         events.append(PickMade(pick=pick))
         return events
 
@@ -528,16 +561,18 @@ class PickTracker:
             return []
         events: list[DraftEvent] = []
         first_change = self._first_change(wanted, prices)
-        if first_change is None:
-            for pick_no in sorted(wanted):
-                if pick_no in self.picks:
-                    continue
-                team_id, player_id = wanted[pick_no]
-                self._add_unless_placed(
-                    self._pick(pick_no, team_id, player_id, observed_at, price=prices.get(pick_no)),
-                    events,
-                )
-        else:
+        # Fill what is missing ahead of any change (every pick, with none).
+        for pick_no in sorted(wanted):
+            if first_change is not None and pick_no >= first_change:
+                break
+            if pick_no in self.picks:
+                continue
+            team_id, player_id = wanted[pick_no]
+            self._add_unless_placed(
+                self._pick(pick_no, team_id, player_id, observed_at, price=prices.get(pick_no)),
+                events,
+            )
+        if first_change is not None:
             later = {n: p for n, p in self.picks.items() if n >= first_change}
             self.picks = {n: p for n, p in self.picks.items() if n < first_change}
             self._pick_of_player = {p.player.player_key: n for n, p in self.picks.items()}

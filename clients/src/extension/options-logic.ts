@@ -69,8 +69,7 @@ const SIGN_IN_PATH = "signin";
 export async function save(deps: OptionsDeps, serverUrl: string, token: string): Promise<Outcome> {
   const checked = checkServerUrl(serverUrl.trim() === "" ? DEFAULT_SERVER_URL : serverUrl);
   if (!checked.ok) return { kind: "bad", text: checked.problem };
-  if (token.trim().length > 512)
-    return { kind: "bad", text: "That token is too long to be right." };
+  if (token.trim().length > 512) return { kind: "bad", text: "That key is too long to be right." };
   if (!(await allowed(deps, checked.origin))) {
     return {
       kind: "bad",
@@ -165,7 +164,7 @@ export async function checkSetup(
       text:
         google === false
           ? "The server answered, but no access key is saved yet. Paste your access key (otc_…) in step 1 above, then save."
-          : "The server answered, but you're not signed in yet. Sign in with Google above (or enter an access key under the advanced settings).",
+          : 'The server answered, but you\'re not signed in yet. Sign in with Google above (or enter your access key under "Another server, or an access key").',
       ready: false,
     };
   }
@@ -237,7 +236,7 @@ function refusedText(key: string, signedIn: boolean): string {
   if (!key.startsWith("otc_")) {
     return "The server didn't accept that access key. Access keys start with otc_: check you copied all of it.";
   }
-  return "The server didn't accept that access key. Check you copied all of it, or ask for a new one.";
+  return "The server didn't accept that access key. Check you copied all of it, or ask the person who invited you for a new one.";
 }
 
 /** Run `work` with a signal that gives up after six seconds; a throw becomes `offline`

@@ -100,6 +100,12 @@ def test_an_overspent_budget_has_nothing_left_to_bid() -> None:
     assert all(m.bid == 0 for m in advice.moves)
 
 
+def test_a_counter_below_zero_adds_to_the_budget() -> None:
+    """Budget received in a trade: ESPN's Budget column is the budget less the counter."""
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(faabBudget=100, faabSpent=-50))
+    assert espn_advice(snapshot, AT).budget_left == 150
+
+
 def test_a_player_without_a_name_is_shown_by_his_id() -> None:
     snap = EspnWaiverSnapshot.model_validate(_snapshot())
     nameless = snap.players[0].model_copy(update={"full_name": ""})

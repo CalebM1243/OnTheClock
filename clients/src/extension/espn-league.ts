@@ -23,6 +23,7 @@ import {
   historySnapshot,
   parseTransactions,
   parseGames,
+  parsePairings,
   rosterUrl,
   scheduleUrl,
   teamWeeks,
@@ -40,6 +41,7 @@ import {
   type RivalrySnapshot,
 } from "../core/espn-rivalry";
 import {
+  FREE_AGENTS_FALLBACK,
   freeAgentsRequest,
   leaguePageFromUrl,
   leagueViewsUrl,
@@ -177,8 +179,7 @@ export class LeagueReader {
     this.deps.log?.(this.practiceOutcome);
     const period = (league as { scoringPeriodId?: unknown }).scoringPeriodId;
     if (!Number.isInteger(period)) return "waivers: no current week in the league";
-    const request = freeAgentsRequest(page, period as number);
-    const freeAgents = await this.json(request.url, { "X-Fantasy-Filter": request.filter });
+    const freeAgents = await this.readFreeAgents(page, period as number);
     const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season);
     if ("problem" in made) return `waivers: ${made.problem}`;
     let result: string;
@@ -202,6 +203,17 @@ export class LeagueReader {
       this.deps.log?.(this.scoutingOutcome);
     }
     return result;
+  }
+
+  /** This period's free agents; the shorter list when ESPN doesn't give the long one. */
+  private async readFreeAgents(page: LeaguePage, period: number): Promise<unknown> {
+    const ask = async (limit?: number) => {
+      const request = freeAgentsRequest(page, period, limit);
+      return this.json(request.url, { "X-Fantasy-Filter": request.filter });
+    };
+    const answer = await ask();
+    const listed = (answer as { players?: unknown } | null)?.players;
+    return Array.isArray(listed) ? answer : ask(FREE_AGENTS_FALLBACK);
   }
 
   /** The season so far (rosters, points, moves) for the transaction report card:
@@ -236,6 +248,9 @@ export class LeagueReader {
     const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
     // The draft is a bonus: without it the report card still works.
     const drafted = draftOf(await this.json(draftUrl(page), {}), league);
+    // The schedule is extra: a failed read only leaves the what-if standings out, and
+    // makes the playoff odds draw the opponents of the weeks left at random.
+    const schedule = await this.json(scheduleUrl(page), {});
     const made = historySnapshot(
       page.season,
       league,
@@ -243,9 +258,9 @@ export class LeagueReader {
       transactions,
       known,
       feed === null ? [] : parseActivity(feed),
-      // The schedule is extra: a failed read only leaves the what-if standings out.
-      parseGames(await this.json(scheduleUrl(page), {})),
+      parseGames(schedule),
       drafted,
+      parsePairings(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

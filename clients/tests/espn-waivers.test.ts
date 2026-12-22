@@ -2,13 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   currentPeriod,
+  FREE_AGENTS as ASKED,
+  FREE_AGENTS_FALLBACK,
+  MAX_SNAPSHOT_PLAYERS,
   freeAgentsRequest,
   leaguePageFromUrl,
   leagueViewsUrl,
   ownTeam,
   recordOf,
   seasonShape,
+  finalPeriod,
   teamNames,
+  tradeDeadline,
   waiverSnapshot,
 } from "../src/core/espn-waivers";
 import {
@@ -179,6 +184,79 @@ describe("ESPN league pages", () => {
     expect(accountId("")).toBeNull();
   });
 
+  it("sends a guillotine league's format, who is out, money and waiver rank", () => {
+    // Twelve made-up teams, eight out, four alive with 180 / 145 / 34 / 0 of 1000 left.
+    const alive: [number, number, number][] = [
+      [1, 820, 4],
+      [2, 855, 1],
+      [3, 966, 2],
+      [4, 1000, 3],
+    ];
+    const teams = Array.from({ length: 12 }, (_, i) => {
+      const [, spent, rank] = alive[i] ?? [0, 500, i + 1];
+      return {
+        id: i + 1,
+        waiverRank: rank,
+        eliminationMatchupPeriod: i < 4 ? 0 : i + 4,
+        transactionCounter: { acquisitionBudgetSpent: spent },
+        roster: { entries: i < 4 ? [entry(espnPlayer(100 + i, 2, 1, 10))] : [] },
+        owners: ["{11111111-0000-4000-8000-ABCDEFABCDEF}"],
+        location: "Team",
+        nickname: String(i + 1),
+      };
+    });
+    const league = {
+      ...LEAGUE,
+      scoringPeriodId: 16,
+      status: { firstScoringPeriod: 8, finalScoringPeriod: 18, createdAsLeagueType: 6 },
+      settings: {
+        ...LEAGUE.settings,
+        scoringSettings: { scoringType: "WEEKLY_ALL_PLAY_POINTS" },
+        scheduleSettings: { matchupPeriods: { "8": [8], "15": [15] } },
+      },
+      teams,
+    };
+    const made = waiverSnapshot(league, null, 1, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    const snap = made.snapshot;
+    expect(snap).toMatchObject({
+      scoringType: "WEEKLY_ALL_PLAY_POINTS",
+      leagueType: 6,
+      firstScoringPeriod: 8,
+      finalScoringPeriod: 18,
+      faabSpent: 820,
+    });
+    expect(snap.teams.slice(0, 4).map((t) => [t.faabSpent, t.waiverRank])).toEqual(
+      alive.map(([, spent, rank]) => [spent, rank]),
+    );
+    expect(snap.teams.map((t) => t.eliminatedInWeek)).toEqual([
+      0, 0, 0, 0, 8, 9, 10, 11, 12, 13, 14, 15,
+    ]);
+    expect(JSON.stringify(snap)).not.toContain("ABCDEF");
+  });
+
+  it("copes with odd or missing guillotine fields", () => {
+    const team = (extra: object) => ({ id: 3, roster: { entries: [] }, ...extra });
+    const of = (extra: object) => {
+      const made = waiverSnapshot({ ...LEAGUE, teams: [team(extra)] }, null, 3, 2026);
+      if (!("snapshot" in made)) throw new Error(made.problem);
+      return made.snapshot;
+    };
+    expect(of({}).teams[0]).toEqual({ id: 3, players: [], reserve: [] });
+    expect(of({}).scoringType).toBeNull();
+    expect(of({}).leagueType).toBeNull();
+    // Budget received in a trade can take the counter below zero.
+    expect(of({ transactionCounter: { acquisitionBudgetSpent: -50 } }).faabSpent).toBe(-50);
+    expect(of({ transactionCounter: { acquisitionBudgetSpent: 1e12 } }).faabSpent).toBe(100_000);
+    expect(of({ eliminated: true }).teams[0]?.eliminatedInWeek).toBe(13);
+    expect(of({ eliminated: false }).teams[0]?.eliminatedInWeek).toBe(0);
+    expect(of({ eliminationMatchupPeriod: 99, waiverRank: 0 }).teams[0]).toEqual({
+      id: 3,
+      players: [],
+      reserve: [],
+    });
+  });
+
   it("trims the league to the snapshot: player and team names, never a manager's", () => {
     const made = waiverSnapshot(LEAGUE, FREE_AGENTS, 3, 2026);
     if (!("snapshot" in made)) throw new Error(made.problem);
@@ -290,6 +368,84 @@ describe("LeagueReader", () => {
     expect(waivers?.leagueId).toBe("1249989");
     expect((waivers?.snapshot as { teamId: number }).teamId).toBe(3);
     expect(r.outcome).toBe("sent");
+  });
+
+  /** A reader whose free agents answers come from `reply`, by how many were asked. */
+  function freeAgentReader(reply: (limit: number) => ReturnType<typeof answer>) {
+    const limits: number[] = [];
+    const sent: SnapshotMessage[] = [];
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url, init) => {
+        if (!url.includes("kona_player_info")) return answer(LEAGUE);
+        const filter = JSON.parse(init.headers["X-Fantasy-Filter"] ?? "{}") as {
+          players: { limit: number };
+        };
+        limits.push(filter.players.limit);
+        return reply(filter.players.limit);
+      },
+      send: (message) => {
+        sent.push(message);
+        return Promise.resolve("sent");
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+    });
+    const playerIds = () =>
+      (sent.at(-1)?.snapshot as { players: { id: number }[] }).players.map((p) => p.id);
+    return { r, limits, playerIds };
+  }
+
+  function freeList(count: number) {
+    return {
+      players: Array.from({ length: count }, (_, i) => ({
+        player: espnPlayer(100_000 + i, 3, 5, 80),
+      })),
+    };
+  }
+
+  it("asks for the long free agent list and sends every one once", async () => {
+    const { r, limits, playerIds } = freeAgentReader((n) => answer(freeList(n)));
+    await r.check();
+    expect(limits).toEqual([ASKED]);
+    expect(playerIds()).toHaveLength(4 + ASKED);
+    expect(new Set(playerIds()).size).toBe(4 + ASKED);
+  });
+
+  it.each([
+    ["an error", () => answer(null, false)],
+    ["no player list", () => answer({ messages: ["limit too high"] })],
+    ["a network failure", () => Promise.reject(new Error("aborted"))],
+  ])("falls back to the short list on %s", async (_, failed) => {
+    const { r, limits, playerIds } = freeAgentReader((n) =>
+      n === FREE_AGENTS_FALLBACK ? answer(freeList(n)) : failed(),
+    );
+    await r.check();
+    expect(limits).toEqual([ASKED, FREE_AGENTS_FALLBACK]);
+    expect(playerIds()).toHaveLength(4 + FREE_AGENTS_FALLBACK);
+  });
+
+  it("asks only twice and still sends the rosters when both lists fail", async () => {
+    const { r, limits, playerIds } = freeAgentReader(() => answer(null, false));
+    await r.check();
+    expect(limits).toEqual([ASKED, FREE_AGENTS_FALLBACK]);
+    expect(playerIds()).toEqual([1, 2, 6, 11]);
+  });
+
+  it("keeps the snapshot within the server's player limit, rostered players first", () => {
+    const teams = Array.from({ length: 32 }, (_, t) => ({
+      id: t + 1,
+      roster: {
+        entries: Array.from({ length: 60 }, (_e, i) => entry(espnPlayer(t * 60 + i + 1, 2, 1, 10))),
+      },
+    }));
+    const made = waiverSnapshot({ ...LEAGUE, teams }, freeList(ASKED), 3, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.players).toHaveLength(MAX_SNAPSHOT_PLAYERS);
+    expect(made.snapshot.players.slice(0, 1920).every((p) => p.id <= 1920)).toBe(true);
   });
 
   it("sends the league's settings and teams for practice drafts, without account ids", async () => {
@@ -411,6 +567,20 @@ describe("the worker's side", () => {
     ).toContain("422");
   });
 
+  it("reads the trade deadline, and none from a missing or odd value", () => {
+    const at = 1_796_230_800_000;
+    expect(tradeDeadline({ tradeSettings: { deadlineDate: at } })).toBe(at);
+    for (const tradeSettings of [
+      undefined,
+      {},
+      { deadlineDate: 0 },
+      { deadlineDate: "x" },
+      { deadlineDate: 1e18 },
+    ]) {
+      expect(tradeDeadline({ tradeSettings })).toBeNull();
+    }
+  });
+
   it("reads records and the season's shape, and skips odd values", () => {
     expect(recordOf({})).toEqual({});
     expect(
@@ -419,6 +589,12 @@ describe("the worker's side", () => {
       wins: 3,
     });
     expect(recordOf({ record: { overall: { pointsFor: 1e9 } } })).toEqual({});
+    for (const period of [1, 17, 25]) {
+      expect(finalPeriod({ status: { finalScoringPeriod: period } })).toBe(period);
+    }
+    for (const status of [undefined, {}, { finalScoringPeriod: 0 }, { finalScoringPeriod: 26 }]) {
+      expect(finalPeriod({ status })).toBeNull();
+    }
     expect(seasonShape({})).toEqual({ regularWeeks: null, playoffTeams: null });
     expect(
       seasonShape({ scheduleSettings: { matchupPeriodCount: 40, playoffTeamCount: 4 } }),

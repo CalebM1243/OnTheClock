@@ -211,6 +211,7 @@ export const POWER_CSS = `
 `;
 
 export const powerTab: LeagueTab = {
+  needsOpponents: true,
   id: "power",
   label: "Power rankings",
   panel: (props) => <PowerPanel {...props} />,

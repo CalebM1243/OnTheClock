@@ -35,6 +35,14 @@ Both shortfalls are about the same for every kicker and every defense, so value 
 replacement within the position is little affected; raw kicker or defense points must
 not be compared with other positions' or with real seasons.
 
+**What the projections get wrong** (every season's payload, 2020 to 2026, against the
+same seasons' results): first downs are projected as yards / 10, more than twice the
+real number, and receptions are split by length in fixed shares (a tenth of everyone's
+catches go 40 yards or more; really it is 1 to 3 in 100). Neither is in ``pts_std``, but
+leagues that pay for them would rank players by the error, so both are replaced by real
+rates (:func:`scorable_stats`). The same function drops a placeholder for defenses and
+fills in the stats that are only a sum or difference of projected ones.
+
 What this cannot do is named in the result instead of guessed: a league rule for a
 stat no projection has (a bonus for a 100-yard game, points per sack taken, points
 allowed) moves nobody's points. Rules for individual defensive players (``idp_*``)
@@ -204,6 +212,9 @@ class SleeperStatRow(SleeperModel):
     player_id: SleeperId = Field(min_length=1, max_length=40)
     stats: Annotated[dict[str, float], BeforeValidator(_amounts)] = Field(default_factory=dict)
     player: SleeperStatPlayer | None = None
+    team: LooseText = None
+    """The row's own team: in weekly stats the one he had that week, while
+    ``player.team`` is his team when the payload was read."""
     company: LooseText = None
     """Who supplied the numbers to Sleeper."""
     category: LooseText = None
@@ -335,13 +346,82 @@ def _long_kick_rate(table: Mapping[str, float]) -> float | None:
     return table.get(_LONG_KICK_SPLIT[0])
 
 
+FIRST_DOWNS_PER_PASS_YARD = 0.0421
+"""This and the rates below: all of 2020 to 2024's results, by position."""
+FIRST_DOWNS_PER_CARRY: Mapping[Position, float] = MappingProxyType(
+    {Position.QB: 0.30, Position.RB: 0.194}
+)
+"""Passers and backs; carries tell more than yards for them."""
+FIRST_DOWNS_PER_RUSH_YARD = 0.047
+"""Everyone else (receivers and tight ends rarely carry)."""
+FIRST_DOWNS_PER_REC_YARD: Mapping[Position, float] = MappingProxyType(
+    {Position.RB: 0.0402, Position.WR: 0.0418, Position.TE: 0.0441}
+)
+
+RECEPTION_BANDS = ("rec_0_4", "rec_5_9", "rec_10_19", "rec_20_29", "rec_30_39", "rec_40p")
+RECEPTION_SHARES: Mapping[Position, tuple[float, ...]] = MappingProxyType(
+    {
+        Position.RB: (0.300, 0.361, 0.210, 0.039, 0.012, 0.007),
+        Position.WR: (0.146, 0.334, 0.330, 0.104, 0.037, 0.033),
+        Position.TE: (0.181, 0.378, 0.306, 0.088, 0.021, 0.010),
+    }
+)
+"""Share of a player's catches in each of :data:`RECEPTION_BANDS`."""
+
+_FIRST_DOWN_BONUS: Mapping[Position, str] = MappingProxyType(
+    {
+        Position.QB: "bonus_fd_qb",
+        Position.RB: "bonus_fd_rb",
+        Position.WR: "bonus_fd_wr",
+        Position.TE: "bonus_fd_te",
+    }
+)
+
+
+def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
+    """The row's stats as a league should be paid for them. Results are returned as
+    they are; projections are corrected (see the module docstring)."""
+    if row.category != "proj":
+        return row.stats
+    stats = dict(row.stats)
+    # A 1 on every defense, whatever its yards: not a forecast of anything.
+    stats.pop("yds_allow_0_100", None)
+    if row.week is None:
+        stats.pop("pts_allow_0", None)  # the same placeholder, in season payloads
+    position = position_of(row)
+    if "pass_fd" in stats:
+        stats["pass_fd"] = FIRST_DOWNS_PER_PASS_YARD * stats.get("pass_yd", 0.0)
+    if "rush_fd" in stats:
+        per_carry = FIRST_DOWNS_PER_CARRY.get(position) if position is not None else None
+        if per_carry is not None and "rush_att" in stats:
+            stats["rush_fd"] = per_carry * stats["rush_att"]
+        else:
+            stats["rush_fd"] = FIRST_DOWNS_PER_RUSH_YARD * stats.get("rush_yd", 0.0)
+    receiver = position if position is not None and position in RECEPTION_SHARES else Position.WR
+    if "rec_fd" in stats:
+        stats["rec_fd"] = FIRST_DOWNS_PER_REC_YARD[receiver] * stats.get("rec_yd", 0.0)
+    for band, share in zip(RECEPTION_BANDS, RECEPTION_SHARES[receiver], strict=True):
+        if band in stats:
+            stats[band] = share * stats.get("rec", 0.0)
+    if "pass_att" in stats and "pass_cmp" in stats:
+        stats["pass_inc"] = stats["pass_att"] - stats["pass_cmp"]
+    bonus = _FIRST_DOWN_BONUS.get(position) if position is not None else None
+    if bonus is not None:
+        # Sleeper's "first down, by position": a passer's throws and runs, else runs
+        # and catches.
+        parts = ("pass_fd", "rush_fd") if position is Position.QB else ("rush_fd", "rec_fd")
+        if any(part in stats for part in parts):
+            stats[bonus] = math.fsum(stats.get(part, 0.0) for part in parts)
+    return stats
+
+
 def league_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | None:
     """The row's season points in the league's scoring; ``None`` for a player Sleeper
     has no projection for (no ``pts_std``)."""
     standard = row.stats.get("pts_std")
     if standard is None:
         return None
-    return _points(standard, row.stats, _differences(table), _long_kick_rate(table))
+    return _points(standard, scorable_stats(row), _differences(table), _long_kick_rate(table))
 
 
 def _points(
@@ -434,7 +514,8 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
     left_out: Counter[str] = Counter()
     without = 0
     for row in rows:
-        seen_stats.update(row.stats)
+        stats = scorable_stats(row)
+        seen_stats.update(stats)
         standard = row.stats.get("pts_std")
         if standard is None:
             without += 1
@@ -443,7 +524,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
         if key in baselines:
             left_out["listed twice"] += 1
             continue
-        points = _points(standard, row.stats, differences, long_kick)
+        points = _points(standard, stats, differences, long_kick)
         if not abs(points) <= MAX_POINTS:
             left_out["points out of range"] += 1
             continue

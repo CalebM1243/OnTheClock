@@ -285,8 +285,16 @@ pool, their picks skipped when counting turns. Kept players the league lists
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
-NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
-predicted). Predictions use Sleeper ADP for the league's scoring, with ESPN's own
+NFL team, and team defenses by team. Both need Sleeper's list: without it only defenses
+match. Unmatched players stay as `espn:<id>` (shown, never predicted), and pick advice
+also drops every projected player with an unmatched pick's name and position
+(`recommend/taken.py`). While an open feed has no list, the server reads it again after
+15 s, 30 s, then every 60 s, and matches the board again when it arrives. A list of fewer
+than 2,000 players counts as a failed read. The panel warns while more than one drafted
+player in ten is unmatched. A pick that is only a number (not in ESPN's list either) can't be
+kept off the pool by name, so while more than one in ten is, the server sends no
+suggestions and says why. A restarted feed that brings no list uses the last one the same
+client sent for the league. Predictions use Sleeper ADP for the league's scoring, with ESPN's own
 draft ranking for the league's kind (PPR, standard or superflex) as the room's list,
 the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
 rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
@@ -303,11 +311,15 @@ Past seasons are read side by side, one try each, all within a 6-second budget (
 There are no cross-league profiles for ESPN (no lookup of a member's other leagues), and auctions get the board, the block and auction advice from the room's sale
 prices.
 
-**Imported league drafts** (`backend/src/ontheclock/imports.py`, `api/imports.py`): the
-past seasons a feed brings are also kept for the account that sent them, in
-`imports.sqlite3` beside the accounts file, so private leagues can later join the data
-set the models learn from. Every id (league, draft, each manager's owner key) is
-replaced by a keyed hash under the server's own `import_salt` (or
+**Shared league drafts** (`backend/src/ontheclock/imports.py`, `api/share.py`,
+`api/imports.py`): a league's past seasons are saved only when a member presses "Share
+past drafts" on its ESPN page and agrees (`clients/src/extension/espn-share-panel.ts`;
+`POST/GET/DELETE /api/v1/espn/leagues/{id}/share`). The extension reads only the league on
+the page, only if the person has a team in it, and sends no team, manager or league name.
+The draft-room and scouting reads then refresh a shared league and save nothing for any
+other. Shared drafts are kept in `imports.sqlite3` beside the accounts file, so private
+leagues can later join the data set the models learn from. Every id (league, draft, each
+manager's owner key) is replaced by a keyed hash under the server's own `import_salt` (or
 `ONTHECLOCK_IMPORT_SALT`); people on the exclusion list are stored as unknown managers,
 and nothing is kept without that list or without an account. The account lists and
 deletes its leagues (`GET`/`DELETE /api/v1/imports`); deleting the account deletes them.
@@ -643,6 +655,23 @@ drafts too. `--no-switching` skips all of it. The report's "autopick check" line
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
 
+**One room, one style** (`room.py`; fitted in training, used by a model that adopted it).
+Managers in one draft room draft alike, mostly because the styles follow the league's
+format. A model may carry `room_share`: a team's starting point moves that far from its
+own start (the population's shares, or its history prior) to the mean of the other teams'
+current beliefs, and the team's own pick evidence is applied on top. Each of the others
+counts with its real belief, its history included. At a high share a team's own history
+moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
+sharing, 0.0096 without it), but sharing with histories still scored those managers
+better than any lower share or their history alone. Beliefs are stored unshared and shared
+on read by one function, used by the live report and the evaluation alike. A model may
+also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
+defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
+are fitted on the set-aside drafts and each is adopted only if a two-fold cross-fit gains
+with its whole 95% interval below zero; `--no-room-share` skips the step. A model with
+switching rates is left unshared, and so is a room with computer seats (measured on
+league drafts only). The training report's "room sharing" line says what was done.
+
 **The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
 what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
 `PUT .../drafts/{id}/presence?slot=N` (Sleeper) and `PUT .../feeds/{id}/presence?slot=N`
@@ -908,9 +937,16 @@ to 30 picks later; a look at the group showed one league shape (26 rounds, 10 te
 kicker or defense, 15 bench spots, tight-end premium). So boards of more than 22 rounds
 are left out of ADP, training and testing (`DatasetConfig.max_rounds`, `dataset.MAX_ROUNDS`,
 `predict train --max-rounds`). Leaving them out costs nothing now, because training
-samples 1,500 drafts and ordinary drafts fill that; giving deep boards their own ADP and
-model is the way back in when there is a reason to serve them. The training report
-records the limit, and the history check and the live path read it from there.
+samples 1,500 drafts and ordinary drafts fill that. Most of these boards look like
+best-ball leagues, not dynasty startups (#395). The training report records the limit,
+and the history check reads it from there.
+
+Live prediction goes further, to 30 rounds (`live.LIVE_MAX_ROUNDS`), or the training
+limit if that is larger. The served model predicts 23-30 round boards a little worse
+than ordinary ones (chance a player lasts, Brier 0.121 and 0.141 against 0.117 and 0.124
+in 2025 and 2026), and with those odds the advice gained 70 to 83 points a season on 288
+held-back deep drafts (#511). Giving deep boards their own ADP table made no measurable
+difference. The backtest and rewind follow the same rule.
 
 The live path applies the same rules (`live.check_predictable`): a dynasty league, a
 draft room on dynasty rankings (`ScoringSettings.platform_label`), an IDP draft, a
@@ -1147,15 +1183,25 @@ games and no points. Both halves fall back, and both say so:
 * **Predictions** use the latest earlier season's draft positions in the league's
   scoring format (`live.adp_for`), at most two seasons old and never a later season's.
   Every report's `adp_key` names the table used ("2026/ppr").
-* **Advice** uses the projections of the season being played when next season's
-  payload cannot be read, has fewer than ten projected players, or has fewer than
-  half as many as the season being played (projections can come out in batches, and
-  a board of the first batch is worse than last season's whole one)
-  (`AdviceService._payload_for`). `projections.stands_in_for` holds the draft's own
-  season, and the panel prints "Using 2026 projections: 2027 projections are not out
-  yet." Research findings are read for the season whose projections are used. Only
-  next season falls back: a draft of the season being played with no projections is
-  refused as before.
+* **Advice** uses the projections of the season before when the draft's season has not
+  started (before 1 September) and its payload cannot be read, has fewer than ten
+  projected players, or has fewer than half as many as the season before (projections
+  can come out in batches, and a board of the first batch is worse than last season's
+  whole one) (`AdviceService._payload_for`). A payload with 300 projected players is
+  used without reading the earlier one. `projections.stands_in_for` holds the draft's
+  own season, and the panel prints "Using 2026 projections: 2027 projections are not out
+  yet." Research findings are read for the season whose projections are used. A draft
+  of a season under way with no projections is refused.
+* **Injury statuses** come with the projections and are shown, never counted:
+  `injuries` in the advice (player key to the source's word) and `projections.read_at`.
+  The panel tags IR, PUP, Out, Doubtful, Suspended and, quietly, Questionable beside
+  the name (`clients/src/core/injury.ts`). None are sent while the season before stands
+  in. While a draft is being followed, projections an hour old are still served and
+  read again behind the answer (`projections_live_ttl_seconds`); with no draft open the
+  longer `advice_projections_hours` holds.
+* **The draft season** (`draft_season`: what the cheat sheet, prep board, keeper
+  calculator, dynasty chart and practice drafts are made for) is this calendar year
+  until October, then next year.
 
 What this does not do: rookies of the new season are in neither table (they count
 as unknown players when drafted), and players who changed teams keep last season's
@@ -2196,6 +2242,14 @@ payload names it).
   and full PPR from this code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on
   every row. The command prints the check every time, so a change on Sleeper's side
   shows.
+* **What the projections get wrong.** In every payload from 2020 to 2026, first downs
+  are yards / 10 (over twice the real number) and catches are split by length in fixed
+  shares (a tenth of everyone's go 40 yards or more). `scorable_stats` replaces both
+  with 2020 to 2024's real rates by position before a league is paid for them (on the
+  top 150 players of those seasons, first downs went from 61 off per player to 11). It
+  also derives Sleeper's by-position first-down bonus and drops a placeholder "1" under
+  yards allowed on every defense. Rules with no projected stat are listed under the
+  advice in the app.
 * **What the projections leave out.** Kickers are projected for field goals of 40
   yards and more only, so their totals run 30 to 45 points under a real season's.
   Defenses are projected for sacks, interceptions, fumble recoveries and blocked kicks:

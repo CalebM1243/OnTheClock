@@ -51,7 +51,7 @@
     <body>
         <main>
             <h1>Privacy policy: what OnTheClock keeps about you, and how to have it removed</h1>
-            <p class="updated">Last updated December 15, 2026.</p>
+            <p class="updated">Last updated December 22, 2026.</p>
             <p>
                 OnTheClock is a draft helper for fantasy football on Sleeper and ESPN. It guesses
                 which players the other managers in a draft will take, from how people draft. This
@@ -101,10 +101,12 @@
                     worked out for that draft and is not saved.
                 </li>
                 <li>
-                    Your league's earlier drafts may be kept to improve the predictions. They are
-                    kept without names: every account and league id is replaced by a keyed hash that
-                    can't be turned back into the id, and team names are never kept. They are kept
-                    encrypted.
+                    Your league's earlier drafts are saved only if a member of the league presses
+                    "Share past drafts" on its ESPN page and agrees. They are saved without names:
+                    every account and league id is replaced by a keyed hash that can't be turned
+                    back into the id, and team names are never kept. They are kept encrypted, may be
+                    used to improve the predictions, and the person who shared them can delete them
+                    there or on the account page.
                 </li>
                 <li>
                     Public Sleeper drafts are collected the same way, without names, to teach the
@@ -125,7 +127,22 @@
                     numbers, players and auction prices) for the draft-vs-reality tab. Only the
                     graded cards (the moves, the graded picks, their points and the team names) are
                     kept, in the server's memory for up to seven days, and they are deleted with
-                    your account.
+                    your account. From the same ESPN read, the power rankings keep each team's
+                    points per week and the playoff odds tab keeps each team's odds after each week,
+                    the same way (memory only, up to seven days, deleted with the account).
+                </li>
+                <li>
+                    In an ESPN draft room it sends the league's draft settings, its teams' names and
+                    ESPN's player list (never a manager's name or ESPN account), then the room's
+                    picks as they happen. The server keeps them in memory only while the draft is
+                    followed (at most 12 hours, or half an hour after the draft tab closes), for the
+                    account that started it.
+                </li>
+                <li>
+                    A practice draft started from an ESPN league page sends the league's settings
+                    and its teams' names, which the server keeps in memory for up to 14 days (or
+                    until a restart) so the practice draft can use them, for the person's account
+                    only, and deletes with the account.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record
@@ -134,15 +151,23 @@
                     can use it, and it is deleted with your account. It never proposes or sends a
                     trade.
                 </li>
+                <li>
+                    The rivalries tab reads who played whom and the scores, this season and earlier
+                    ones, and the scouting report reads the league's past drafts. From ESPN, only
+                    each pair of teams' head-to-head record and each team's drafting habits, with
+                    the team names, are kept: in the server's memory for up to seven days, for the
+                    account of the person using it, and deleted with that account.
+                </li>
             </ul>
 
             <h2>If you use it</h2>
             <ul>
                 <li>
-                    Your account holds a name the operator chose for you and a fingerprint of your
-                    access key (never the key itself), plus when it was made and last used. If you
-                    sign in with Google, it also holds your Google email address and Google account
-                    id.
+                    Your account holds a name (the operator's choice, or with Google sign-in the
+                    part of your email address before the @, which is not encrypted) and a
+                    fingerprint of your access key (never the key itself), plus when it was made and
+                    last used. If you sign in with Google, it also holds your Google email address
+                    and Google account id.
                 </li>
                 <li>
                     Signing in creates a session that expires on its own. The server keeps only a
@@ -153,8 +178,13 @@
                     in. Removing you takes your email off that list too.
                 </li>
                 <li>
-                    The server doesn't keep request logs with your address or the drafts you follow.
-                    Your access key stays in your browser.
+                    The hosting company (Railway) records every request to the server: your IP
+                    address, your browser's name, the time and the address asked for, which can hold
+                    the id of a draft or league. It deletes these records after 90 days, and the
+                    operator can't turn them off or remove one sooner. The server itself keeps no
+                    such record: league, draft and account ids, usernames, emails and IP addresses
+                    are taken out of its own log lines before they are written. Your access key
+                    stays in your browser.
                 </li>
                 <li>
                     When you open an ESPN fantasy football league page (not a draft), the extension
@@ -165,8 +195,19 @@
                     leagues); a restart clears it.
                 </li>
                 <li>
-                    Deleting your account deletes the league drafts it brought in. A league's past
-                    season that no draft has brought in again for three years is deleted on its own.
+                    Notes and tags you put on players on the prep board are kept on the server's
+                    disk, encrypted, until you clear them or delete your account.
+                </li>
+                <li>
+                    When you rewind one of your past drafts, the server reads that draft from
+                    Sleeper and keeps the result in its memory, for your account only, until a
+                    restart or until you delete your account.
+                </li>
+                <li>
+                    Deleting your account deletes the league drafts it shared. A league's past
+                    season that hasn't been read again for three years is deleted on its own.
+                    Deleted accounts and drafts are overwritten in the server's files, not just
+                    marked as deleted.
                 </li>
             </ul>
 
@@ -212,6 +253,13 @@
                     ESPN's and Sleeper's image servers (a.espncdn.com, sleepercdn.com). Those
                     servers see your IP address and which players' pictures are shown; no page
                     address is sent with them.
+                </li>
+                <li>
+                    If the operator turns on news checks during drafts, the server asks Anthropic's
+                    API to search the news about a few players (their names, positions and NFL teams
+                    only, nothing about you or your league). It keeps what each check found and
+                    cost, naming the draft only by a code that can't be turned back into it, and how
+                    much each account's checks cost today, under a keyed code.
                 </li>
                 <li>
                     No one else: nothing is sold, rented, or given to advertisers or data brokers.

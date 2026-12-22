@@ -9,14 +9,16 @@ older extension that sends none); never a manager's name. The person's own is ma
 
 from __future__ import annotations
 
-import math
-from datetime import datetime
+from datetime import UTC, datetime
 
-from ontheclock.trades.league import DEFAULT_REGULAR_WEEKS, TradeLeague, TradeTeam
-from ontheclock.waivers.espn import EspnWaiverSnapshot, live_player, roster_positions
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.waivers.espn import (
+    EspnWaiverSnapshot,
+    live_player,
+    roster_positions,
+    season_shape,
+)
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
-
-DEFAULT_PLAYOFF_TEAMS = 6
 
 
 def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeLeague:
@@ -35,17 +37,22 @@ def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeL
         )
         for t in snapshot.teams
     )
-    playoff_teams = snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS
+    regular, playoff_teams, playoffs = season_shape(snapshot)
     rostered = frozenset(p for t in teams for p in t.players)
     return TradeLeague(
         week=snapshot.period,
-        regular_weeks=snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
+        regular_weeks=regular,
         playoff_teams=playoff_teams,
-        playoff_weeks=math.ceil(math.log2(min(playoff_teams, len(teams)) or 2)),
+        playoff_weeks=playoffs,
         seats=lineup_seats(positions),
         roster_cap=sum(1 for p in positions if p not in NOT_ROSTER),
         players=players,
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=read_at,
+        deadline_at=(
+            datetime.fromtimestamp(snapshot.trade_deadline / 1000, UTC)
+            if snapshot.trade_deadline
+            else None
+        ),
     )

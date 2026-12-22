@@ -4,8 +4,10 @@ as :class:`~ontheclock.playoffodds.weekly.SeasonGames`.
 
 Only the weeks the extension's history counts as finished are used; a game listed with
 points in a later (running) week is ignored, so the odds never see a half-played week.
-Pairings of weeks not played yet are not sent, so those weeks get a random round-robin
-in the simulation. ESPN divisions are not read yet.
+Weeks not played yet use the league's published pairings (sent without scores). A week
+whose pairings are missing, partial, repeated or name an unknown team gets a random
+round-robin in the simulation, as do all of them for an older extension. ESPN divisions
+are not read yet.
 """
 
 from __future__ import annotations
@@ -14,15 +16,23 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.weekly import SeasonGames
 
-__all__ = ["EspnGame", "espn_games"]
+__all__ = ["EspnGame", "EspnPairing", "espn_games"]
 
 DEFAULT_PLAYOFF_TEAMS = 4
 """ESPN's default playoff field, used when the league's settings were not sent."""
+
+
+@dataclass(frozen=True)
+class EspnPairing:
+    week: int
+    home: int
+    away: int
 
 
 @dataclass(frozen=True)
@@ -41,8 +51,10 @@ def espn_games(
     finished: int,
     regular_weeks: int,
     playoff_teams: int | None,
+    pairings: Sequence[EspnPairing] = (),
 ) -> tuple[SeasonGames, int, list[int]]:
-    """``teams``: every team id in the league; ``finished``: the last finished week.
+    """``teams``: every team id in the league; ``finished``: the last finished week;
+    ``pairings``: the schedule of weeks not played yet.
     Returns the games, the weeks played, and the team ids in row order.
 
     Raises :class:`NotASeasonError` when there are too few teams or no finished game."""
@@ -69,6 +81,7 @@ def espn_games(
     if not played:
         raise NotASeasonError("no week has been played yet")
     done = played[-1]
+    _schedule_ahead(opponent, pairings, index, done)
     # A team on a bye (or missing from a week) scores its own average there: the
     # simulation's model and the points tiebreak then treat the week as neutral.
     known = points[:, :done]
@@ -79,3 +92,26 @@ def espn_games(
     mean = np.where(count > 0, total / np.maximum(count, 1), league)
     filled = np.where(np.isnan(points), mean[:, None], points)
     return SeasonGames(filled, opponent, fmt), done, ids
+
+
+def _schedule_ahead(
+    opponent: NDArray[np.int64],
+    pairings: Sequence[EspnPairing],
+    index: dict[int, int],
+    done: int,
+) -> None:
+    """Fill the regular weeks after ``done`` from ``pairings``. A week is used only when
+    it pairs every team once (one sits out in an odd league); otherwise it stays unknown."""
+    weeks: dict[int, list[tuple[int, int]]] = {}
+    for p in pairings:
+        if done < p.week <= len(opponent):
+            weeks.setdefault(p.week, []).append((p.home, p.away))
+    for week, pairs in weeks.items():
+        named = {t for pair in pairs for t in pair}
+        complete = len(pairs) == len(index) // 2 and len(named) == 2 * len(pairs)
+        if not complete or not named <= index.keys():
+            continue
+        row = opponent[week - 1]
+        row[:] = -1
+        for home, away in pairs:
+            row[index[home]], row[index[away]] = index[away], index[home]

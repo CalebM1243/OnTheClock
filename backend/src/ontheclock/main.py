@@ -41,6 +41,7 @@ from ontheclock.api import (
     rewind,
     rivalries,
     scouting,
+    share,
     sheet,
     sleeper,
     stats,
@@ -67,6 +68,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
@@ -85,9 +87,9 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     advice_cores,
-    current_seasons,
+    current_draft_season,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -131,9 +133,13 @@ def create_app(
     # client use it); it logs the same line per request.
     for noisy in ("httpx", "httpcore", "httpx2", "httpcore2"):
         logging.getLogger(noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
+    # No league, draft or account id or email in any line the server writes (the notice
+    # promises no log of the drafts people follow): see ontheclock.log_privacy.
+    redact_server_logs()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        redact_server_logs()  # again: handlers set up since create_app are covered too
         with (
             # Errors logged anywhere count toward the server's health alert.
             counting_errors(_started_monitor(app)),
@@ -239,6 +245,7 @@ def create_app(
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
+                await app.state.espn_matcher.close()
                 espn_feeds.close()
                 await espn_hub.close()
                 await sleeper_players.close()
@@ -293,6 +300,7 @@ def create_app(
         espn.router,
         imports.router,
         scouting.router,
+        share.router,
         espn.channel_router,
         practice.router,
         practice.espn_router,
@@ -1099,6 +1107,9 @@ def espn_parts(
         # as one of its account's drafts, unless a channel of that account holds it.
         if isinstance(feed.owner, Caller):
             drafts.forget(feed.owner, feed.feed_id)
+            # Still held by a viewer's channel (a phone about to be sent on to the
+            # feed that replaced this one): it no longer counts either.
+            drafts.end(feed.owner, feed.feed_id)
 
     feeds = EspnFeeds(limits, on_end=given_back)
     hub = DraftHub(
@@ -1113,8 +1124,19 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        feed = feeds.get(feed_id)
+        # A replaced feed's session can outlive it for a moment: it stays its owner's.
+        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
         return feed is None or may_read_owned(feed.owner, caller)
+
+    def moved_to(
+        caller: Caller, draft_id: str, manager_id: str | None
+    ) -> tuple[str, int | None] | None:
+        newer = feeds.moved_to(draft_id)
+        if newer is None or not may_read_owned(newer.owner, caller):
+            return None
+        team = manager_id if manager_id is not None else str(newer.team_id)
+        columns = newer.source.context.slot_to_manager_id
+        return newer.feed_id, next((s for s, m in columns.items() if m == team), None)
 
     channels = channels_for(
         hub,
@@ -1125,6 +1147,7 @@ def espn_parts(
         reports=reports,
         drafts=drafts,
         may_read=may_read,
+        moved_to=moved_to,
     )
     return feeds, hub, channels, advice.players
 
@@ -1148,6 +1171,7 @@ def _start_espn(
     )
     app.state.espn_feeds = espn_feeds
     advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_matcher = FeedMatcher(sleeper_players, espn_feeds, rematched=predictions.reread)
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players
@@ -1195,9 +1219,7 @@ def practice_parts(
     limits = PracticeLimits(
         max_drafts=settings.practice_max_drafts, per_client=settings.practice_per_client
     )
-    drafts = PracticeDrafts(
-        predictions, sleeper, season=lambda: current_seasons()[1], limits=limits
-    )
+    drafts = PracticeDrafts(predictions, sleeper, season=current_draft_season, limits=limits)
     hub = DraftHub(
         drafts.source_for,
         SessionLimits(

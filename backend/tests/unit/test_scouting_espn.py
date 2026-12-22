@@ -19,7 +19,7 @@ from ontheclock.scouting.report import ScoutingReport
 from ontheclock.scouting.service import ESPN_EARLY, UNREADABLE
 from ontheclock.scouting.store import KEEP_SECONDS, MAX_LEAGUES_PER_CALLER, ReportStore
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import TEAM_IDS, espn_past_season, owner_key
+from tests.espn_helpers import TEAM_IDS, espn_past_season, owner_key, whole_list
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 from tests.unit.test_accounts import ADMIN
 from tests.unit.test_espn_history import sleeper_index_payload
@@ -49,7 +49,7 @@ def snapshot(*seasons: str, season: int = 2026) -> dict[str, Any]:
 
 
 def api(fake_sleeper: FakeSleeperAPI, tmp_path: Path, **settings: object) -> TestClient:
-    fake_sleeper.responses["/players/nfl"] = sleeper_index_payload()
+    fake_sleeper.responses["/players/nfl"] = whole_list(sleeper_index_payload())
     values: dict[str, object] = {
         "environment": "test",
         "api_requests_per_minute": 100_000,
@@ -195,7 +195,13 @@ def test_an_accounts_drafts_are_kept_and_its_report_is_its_own(
         caleb, friend = new_account(client), new_account(client, "friend")
         sent = client.post(PATH, json=snapshot("2026", "2025"), headers=caleb)
         assert sent.status_code == 200, sent.text
-        # The drafts are kept for the account like the draft room's (no league id shown).
+        assert client.get(IMPORTS, headers=caleb).json() == []  # not shared: nothing kept
+        shared = {"season": 2026, "seasons": snapshot("2025")["seasons"]}
+        share_path = PATH.removesuffix("scouting") + "share"
+        assert client.post(share_path, json=shared, headers=caleb).status_code == 200
+        sent = client.post(PATH, json=snapshot("2026", "2025"), headers=caleb)
+        assert sent.status_code == 200, sent.text
+        # Shared: the report's read refreshes it (no league id shown).
         (league,) = client.get(IMPORTS, headers=caleb).json()
         assert (league["platform"], league["seasons"]) == ("espn", ["2026", "2025"])
         kept = client.get("/api/v1/account", headers=caleb).json()["kept"]

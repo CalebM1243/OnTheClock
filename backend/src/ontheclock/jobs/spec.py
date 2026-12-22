@@ -125,6 +125,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "no-switching": FLAG,
             "no-empty-seats": FLAG,
             "no-stacks": FLAG,
+            "no-room-share": FLAG,
             "seed": SEED,
             "workers": WORKERS,
         },
@@ -187,7 +188,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "projections": PATH_IN,
             "stats": PATH_IN,
             "weekly-stats": PATH_IN,
-            "lineups": _choice("best", "projected", "wire"),
+            "lineups": _choice("best", "projected", "wire", "replay"),
             "last-week": _int(1, 18),
             "weeks": _text(r"20\d{2}-W\d{2}:20\d{2}-W\d{2}"),
             "models": PATH_IN,
@@ -200,6 +201,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "time-budget-min": _float(1, 14 * 60),
             "seed": SEED,
             "schedules": _int(0, 10_000),
+            "season-worlds": _int(0, 500),
             "part": _choice("tune", "test"),
             "auction": _choice("max", "next"),
             "auction-margin": _float(0, 10),
@@ -252,6 +254,18 @@ COMMANDS: dict[str, CommandSpec] = {
         options={
             "season": Opt("text", pattern=r"20\d{2}", repeat=True),
             "out": Opt("path_dir"),
+        },
+    ),
+    "sleeper leak-check": CommandSpec(
+        argv=("sleeper", "leak-check"),
+        required=frozenset({"captures", "season", "week"}),
+        default_hours=0.5,
+        max_hours=1,
+        options={
+            "captures": PATH_IN,
+            "season": SEASON,
+            "week": Opt("int", 1, 18, repeat=True),
+            "out": PATH_OUT,
         },
     ),
     "sleeper crawl": CommandSpec(

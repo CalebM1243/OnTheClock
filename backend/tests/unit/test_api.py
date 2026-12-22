@@ -1405,8 +1405,8 @@ PROJECTIONS_URL = "https://api.sleeper.com/projections/"
 def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
     """The fixture drafts are of the 2027 season, and advice is for the season being
     played and the next: these tests must not start failing when the calendar moves."""
-    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
-    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 8, 20))
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 9, 5))
+    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 9, 5))
 
 
 def projection_rows() -> list[dict[str, Any]]:
@@ -1487,6 +1487,7 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
         assert advice["advice"]["candidates"] == 120
         assert {"playerId", "name", "position", "points", "teamValue", "score"} <= set(options[0])
         assert all(option["playerId"].startswith("sleeper:p") for option in options)
+        assert body["injuries"] == {}
         assert body["projections"] == {
             "season": "2027",
             "source": "madeup",
@@ -1496,7 +1497,9 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
             "rulesNotApplied": {"bonus_rec_te": 0.5, "pass_int": -2.0},
             "standardStatsUnpaid": body["projections"]["standardStatsUnpaid"],
             "standsInFor": None,  # the draft's own season's projections
+            "readAt": body["projections"]["readAt"],
         }
+        assert body["projections"]["readAt"] is not None
         assert "sack" in body["projections"]["standardStatsUnpaid"]
         # The made-up league pays a point per catch.
         best = max(options, key=lambda option: option["points"])

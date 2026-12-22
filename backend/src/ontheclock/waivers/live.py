@@ -15,15 +15,21 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
+from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.season_end import (
+    DEFAULT_PLAYOFF_TEAMS,
+    DEFAULT_REGULAR_WEEKS,
+    final_week,
+    playoff_weeks,
+)
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 if TYPE_CHECKING:
@@ -39,11 +45,27 @@ STATUS_CHANCE: Mapping[str, float] = {
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
+RESERVE_RETURN = (0.07, 0.15, 0.24, 0.33, 0.40, 0.45, 0.49, 0.53, 0.56)
+"""Share of players on injured reserve who really played 1, 2, ... weeks later (the
+last number also for every week after), 2022-2024 (issue #459)."""
+RULED_OUT_RETURN = (0.37, 0.61, 0.69, 0.72)
+"""The same for players ruled out but not on reserve, 2020-2024 (issue #459)."""
+RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
+    "ir": RESERVE_RETURN,
+    "pup": RESERVE_RETURN,
+    "out": RULED_OUT_RETURN,
+    "sus": RULED_OUT_RETURN,
+    "na": RULED_OUT_RETURN,
+}
+"""Chance to play a later week for a player who can't play this one, by status. It
+covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
+they are taken to come back as players ruled out do."""
 HELPER = Helper()
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
 shown with what each would be worth to this roster."""
+DEFAULT_FINAL_WEEK = final_week(DEFAULT_REGULAR_WEEKS, playoff_weeks(DEFAULT_PLAYOFF_TEAMS))
 MAX_SEATS = 40
 """Most starting seats a lineup may have: the lineup search grows with it, and real
 leagues have well under 20."""
@@ -67,8 +89,27 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
 
     @property
+    def status(self) -> str:
+        return (self.injury or "").strip().lower()
+
+    @property
     def chance(self) -> float:
-        return STATUS_CHANCE.get((self.injury or "").strip().lower(), 1.0)
+        return STATUS_CHANCE.get(self.status, 1.0)
+
+    def return_chance(self, ahead: int) -> float | None:
+        """For a player who can't play this week, the chance he plays ``ahead`` (1 or
+        more) weeks later; ``None`` for everyone else."""
+        table = RETURN_CHANCES.get(self.status)
+        return None if table is None else table[min(max(1, ahead), len(table)) - 1]
+
+
+class LiveOutlook(Outlook, Protocol):
+    """A live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveOutlook:
+        """This outlook as if ``player_id`` had never been hurt: ``players`` has his
+        status cleared."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -96,8 +137,13 @@ class LiveKnowledge:
             return self.expected(player_id, now)
         if week == now + 1 and player.plays_next_week is False:
             return 0.0
-        chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
+        chance = player.return_chance(week - now)
+        if chance is None:
+            chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
         return chance * player.per_game
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveKnowledge:
+        return replace(self, players=players)
 
 
 def live_players(
@@ -185,6 +231,18 @@ class Trending:
 
 
 @dataclass(frozen=True)
+class StreamPool:
+    """What a defense stream is picked from (:mod:`ontheclock.waivers.matchup`): the
+    lineup's DEF spots, the team's defenses and the free ones."""
+
+    spots: int
+    full: bool
+    """Whether the roster has no open spot (an add then needs a drop)."""
+    mine: tuple[LivePlayer, ...]
+    free: tuple[LivePlayer, ...]
+
+
+@dataclass(frozen=True)
 class LiveAdvice:
     week: int
     starters: tuple[str, ...]
@@ -203,6 +261,9 @@ class LiveAdvice:
     alerts: tuple[LiveAlert, ...] = ()
     """News that changes a player's value (:class:`~ontheclock.waivers.alerts.LiveAlert`):
     biggest first."""
+    season: int | None = None
+    """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
+    stream_pool: StreamPool | None = None
 
 
 def advise(
@@ -217,17 +278,26 @@ def advise(
     trending: Trending | None = None,
     helper: Helper = HELPER,
     last_week: int | None = None,
+    season: int | None = None,
+    unlisted: Mapping[str, LivePlayer] | None = None,
+    knowledge: LiveOutlook | None = None,
+    season_end: int = DEFAULT_FINAL_WEEK,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
-    week (``None``: the platforms' default, 14)."""
+    week (``None``: the platforms' default, 14). ``unlisted``: players this week's
+    projections leave out (a bye), so the stream still knows the team's defense.
+    ``season_end``: the last week of the fantasy season, playoffs included; no move is
+    valued on a week after it. ``knowledge``: what each player is expected to score,
+    built from the same ``players`` (``None``: :class:`LiveKnowledge`)."""
     seats = lineup_seats(roster_positions)
-    knowledge = LiveKnowledge(week, players)
+    if knowledge is None:
+        knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(
         week=week,
-        remaining=tuple(range(week, week + helper.horizon)),
+        remaining=tuple(range(week, min(week + helper.horizon, season_end + 1))),
         roster=frozenset(roster),
         free=frozenset(players) - rostered,
         budget=budget_left,
@@ -262,8 +332,25 @@ def advise(
     )
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
-        None if trending is None else trending.read_at, alerts=alerts,
+        None if trending is None else trending.read_at, alerts=alerts, season=season,
+        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
     )  # fmt: skip
+
+
+def _stream_pool(
+    roster_positions: Sequence[str],
+    roster: Sequence[str],
+    free: frozenset[str],
+    players: Mapping[str, LivePlayer],
+    unlisted: Mapping[str, LivePlayer],
+) -> StreamPool:
+    mine = (players.get(p) or unlisted.get(p) for p in sorted(roster))
+    return StreamPool(
+        sum(1 for s in roster_positions if s == Position.DEF.value),
+        len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
+        tuple(p for p in mine if p is not None and p.position is Position.DEF),
+        tuple(players[p] for p in sorted(free) if players[p].position is Position.DEF),
+    )
 
 
 def _trends(

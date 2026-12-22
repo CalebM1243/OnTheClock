@@ -8,6 +8,7 @@ import {
   DRAFT_PAGE_PATTERNS,
 } from "./dev-reload";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
+import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { hintForPage, PAGE_HINT_KEY, type PageHint } from "./page-hint";
 import { PORT_NAME } from "./protocol";
@@ -176,3 +177,24 @@ function openSettingsWith(hint: PageHint): void {
 // draft room, or where to find one). `activeTab` lets the browser name the page for
 // this click only.
 chrome.action.onClicked.addListener((tab) => openSettingsWith(hintForPage(tab.url)));
+
+// "Share past drafts" on an ESPN league page (espn-share.ts): the person's own request,
+// carried to the server from here, where the token stays.
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  const request = shareMessage(message);
+  if (request === null) return false;
+  if (sender.id !== chrome.runtime.id || !ESPN_LEAGUE_PAGE.test(sender.tab?.url ?? "")) {
+    return false;
+  }
+  void loadServerSettings(chrome.storage.local)
+    .then((settings) => {
+      const checked = serverFor(settings);
+      const server = checked.ok ? { ...checked, token: settings.token } : checked;
+      return callShare(server, request, (url, init) =>
+        fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      );
+    })
+    .catch(() => ({ ok: false as const, problem: "The saved settings could not be read." }))
+    .then(reply);
+  return true; // the answer comes later
+});

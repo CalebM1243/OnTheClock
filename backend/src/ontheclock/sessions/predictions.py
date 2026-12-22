@@ -67,8 +67,10 @@ from ontheclock.prediction.live import (
     AvailabilityReport,
     LivePredictor,
     PredictionUnavailableError,
+    RebuildMemo,
     adp_for,
     check_predictable,
+    live_max_rounds,
     load_book,
 )
 from ontheclock.prediction.models import PickModel, load_model
@@ -245,7 +247,8 @@ class ModelStore:
         return self._load()
 
     def predictor_for(self, context: DraftContext) -> LivePredictor:
-        model, book, max_rounds = self._load()
+        model, book, trained = self._load()
+        max_rounds = live_max_rounds(trained)
         team_range = self._team_range
         check_predictable(context, max_rounds=max_rounds, team_range=team_range)
         return LivePredictor(
@@ -339,6 +342,8 @@ class _Draft:
     """When the latest read ended without a list (it is read again some time later)."""
     asked_at: float = 0.0
     """When a report for it was last asked for (it is dropped once idle)."""
+    memo: RebuildMemo = field(default_factory=RebuildMemo)
+    """The draft so far as the model last read it (dropped with the draft)."""
 
 
 class PredictionService:
@@ -409,6 +414,21 @@ class PredictionService:
             draft.reading.cancel()
         if draft.listing is not None:
             draft.listing.cancel()
+
+    def reread(self, draft_id: str) -> None:
+        """The draft's room list and past drafts have changed (an ESPN draft's players
+        were matched again): both are read again, and reports worked out anew."""
+        draft = self._drafts.get(draft_id)
+        if draft is None:
+            return
+        for job in draft.running.values():
+            job.stop.set()
+        for task in (draft.listing, draft.reading):
+            if task is not None:
+                task.cancel()
+        draft.listing, draft.room_list, draft.unlisted_at = None, None, None
+        draft.reading, draft.history, draft.priors = None, None, {}
+        self._outdate(draft)
 
     # ----------------------------------------------------------- the room's list
 
@@ -796,6 +816,7 @@ class PredictionService:
                 job.stop.is_set,
                 said,
                 room_list,
+                draft.memo,
             )
         except BaseException:
             self._free.release()
@@ -838,6 +859,7 @@ class PredictionService:
         stop: Callable[[], bool] | None = None,
         presence: Mapping[str, Presence] | None = None,
         room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
     ) -> AvailabilityReport:
         """On a worker thread. Touches nothing but its own copy of the engine (the
         starting styles are never changed once they exist, only replaced)."""
@@ -852,6 +874,7 @@ class PredictionService:
             stop=stop,
             presence=presence,
             room_list=room_list,
+            memo=memo,
         )
 
     async def close(self) -> None:

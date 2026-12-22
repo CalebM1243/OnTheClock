@@ -20,7 +20,12 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
 from ontheclock.prediction.adp import AdpTable
-from ontheclock.prediction.live import PredictionUnavailableError, adp_for, load_book
+from ontheclock.prediction.live import (
+    PredictionUnavailableError,
+    adp_for,
+    live_max_rounds,
+    load_book,
+)
 from ontheclock.prediction.models import PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.sanity.leagues import GRIDS, Grid, League
@@ -106,7 +111,10 @@ def run(args: argparse.Namespace) -> int:
 
         adp = from_book
 
-        limits = (trained_max_rounds(args.models), trained_team_range(args.models))
+        limits = (
+            live_max_rounds(trained_max_rounds(args.models)),
+            trained_team_range(args.models),
+        )
     config = SanityConfig(
         drafts=args.drafts,
         seats=args.seats,

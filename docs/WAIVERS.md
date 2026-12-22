@@ -56,10 +56,13 @@ Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.
 
-**What it can't see.** Sleeper keeps no old injury news and rewrites old projections,
-so replays of 2025 and 2026 see news only through what happened (who played, and how
-much). The server's in-season captures (docs/CAPTURES.md) keep real dated projections
-and injury status from December 2026 on, for later replays.
+**What it can't see.** Sleeper keeps no old injury news and rewrites old projections.
+nflverse does publish each week's official injury report (final status and practice level)
+and weekly roster (reserve, practice squad, with Sleeper ids), which the `reports` news
+mode below reads. What still can't be replayed: news that is not in those two tables (a
+role change, a coach's remark), and each week's projections as they stood. The server's
+in-season captures (docs/CAPTURES.md) keep real dated projections and injury status from
+December 2026 on, for later replays.
 
 ## The backtest
 
@@ -68,6 +71,11 @@ ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
     --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
     --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json] `
     [--exclude data\sleeper-seasons-test2]
+
+# With injury reports and a second look before Sunday:
+ontheclock nflverse fetch --out data\nflverse --seasons 2025 `
+    --tables injuries weekly_rosters schedules
+ontheclock backtest waivers ... --news reports --second-look [--nflverse data\nflverse]
 ```
 
 Each chosen seat of each league is played by every strategy and compared with what
@@ -93,10 +101,10 @@ really filed), which favours the seat. Which week's games a run comes before is 
 
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
-(which teams play). Its expected points for a player are his points per game times
+(which teams play), plus in `reports` news the reports named below. Its expected points for a player are his points per game times
 his chance to play, both from the fitted in-season estimate (`form`, see "In-season
 projections" below; `--estimate simple` replays the first one: the projection worth 4
-games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
+games plus real points, 0.92 / 0.25 to play by his last game). Three news modes:
 
 * `results` (default): the chance to play comes only from games (the run of team
   games he missed, the share he played, how far ahead; 0 on a bye).
@@ -110,6 +118,64 @@ games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
   12-15 sections below (40 test-crawl leagues) predate the fix and overstate the
   mode. Real news is noisier, so `inactives - results` is an upper bound on what
   reacting fast to news is worth.
+* `reports` (`ontheclock.waivers.reports`): the official injury report and weekly roster
+  status. Wednesday claims read them through last week only; the second look and the
+  lineup read this week's too. The roster file's active/inactive split is the game-day
+  inactive list, which nobody has at either time, so both are read as "on the roster".
+  Byes come from the schedule. The chance to play is logistic, fitted on 2020-2024
+  (`ontheclock backtest chance-fit`, which prints the constants): this week from status x
+  practice level, on the roster / reserve / other, games missed in a row and share of
+  games played; weeks ahead from the state (weeks on reserve, ruled out once or more,
+  questionable, listed, not listed) x log(weeks ahead), the streak, the share and the
+  four-game reserve minimum. Defences play whenever their team does. Brier score on the
+  season left out of each fit (byes excluded): this week 0.026 against 0.083 for
+  `results` news, better in 5 of 5 seasons. Weeks ahead the reports add little: 0.122
+  against 0.125 (Wednesday, 4 of 5 seasons) and 0.123 against 0.137 (before kickoff, 5
+  of 5).
+
+Two limits of `reports`: nflverse's roster status is the week's final one, so a Saturday
+move (a reserve placement or a practice-squad call-up) is known to the Friday look a day
+early; and the second look and the lineup decide about Thursday's to Saturday's players
+with Friday's reports already in hand (a drop or a bench swap after that player's game).
+Taking either away cost about 0.1 points a week when measured (before the bye-week fix,
+issue #480).
+
+**Second look** (`--second-look`, `reports` news only). After Wednesday's claims the
+strategy runs again, on what is known before Sunday, over players no team held at the end
+of last week or of this week (the seat's real manager included), nobody claimed in this
+week's run, and whose team plays Sunday or Monday. It bids nothing.
+
+**Active managers.** Every report repeats its table for seats whose real manager made 10
+or more adds and left at most 3 starting slots empty over the replayed weeks. The average
+over all managers includes the ones who stopped playing, so it flatters the helper.
+
+**Ranges.** The 95% intervals on points per week resample leagues and, separately,
+players: the same few hundred players decide every league, so resampling leagues alone
+gives ranges several times too narrow. Playoff and all-play intervals resample leagues
+only.
+
+**What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
+seats not used to choose any setting, helper with `--usage`, points a week:
+
+| Helper minus real managers | All managers | Active managers |
+|---|---|---|
+| `results` news | -3.92 [-10.03, +2.76] | -8.13 [-15.23, -0.87] |
+| `reports` | -1.05 [-7.43, +5.73] | -5.32 [-12.23, +1.70] |
+| `reports` + second look | -0.05 [-6.47, +6.80] | -4.27 [-11.26, +3.07] |
+
+| Step (same seats) | All managers | Active managers |
+|---|---|---|
+| Injury reports and roster status | +2.88 [+1.31, +4.53] | +2.82 [+1.11, +4.69] |
+| Second look | +0.99 [+0.00, +2.04] | +1.05 [-0.06, +2.23] |
+
+The reports are a clear gain; the second look is not proven. The gap
+to real managers is too uncertain to say which side is ahead for all managers, and **the
+helper is still not ready to advise**: one season, tune part only, and the held-out part
+has not been read for this mode. The earlier verdicts below (12-16 to 12-19) were
+measured before byes were counted (issue #480), which counted against the helper.
+
+Before that fix `results` news stood at -11.64 on these seats, and most of the gap the
+reports seemed to close was byes.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that
@@ -251,9 +317,10 @@ resampling players.
 
 * *Chance to play*: a logistic fit on 2020-2024 weekly stats (all clean for this:
   results, not projections) by team games missed in a row (0, 1, 2, 3+), weeks ahead,
-  and the share of team games played. The first estimate was far off both ways: a
-  player who played last week plays the next 82-88% of the time (not 92%), one who
-  missed one game plays 66% (not 25%), and four or more in a row 19-31%.
+  and the share of team games played. A player who played his team's last game plays
+  the next about 92% of the time, one who missed one 35%, two 28%, three or more 21%.
+  A bye is not a team game: each week's teams are the ones the stats rows were played
+  for (issue #480; before that fix byes counted as missed games).
 * *Points per game*: each game counts as a mix of his real points and his
   opportunity points (targets, air yards, carries, red-zone looks and passes, priced by
   a least-squares fit on 2021-2024: standard points plus expected catches times the
@@ -298,16 +365,134 @@ was tuned on the old estimate and is worth re-tuning on the tune part. Trade rep
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
 
+### The form estimate on a live league (issues #353 and #459)
+
+Sleeper's season projection stays as it was at draft day: the payload saved in December
+2026 orders players like the late-August expert consensus (rank correlation RB 0.96,
+WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
+
+- **This week** is Sleeper's own weekly projection, unchanged.
+- **Later weeks** come from the form estimate above, built from this season's real
+  stats (`waivers/live_form.py`). On 2020-2024, points per game over the next 5 weeks
+  had a squared error of 20.12 from the preseason number alone (built from preseason
+  expert ranks) and 16.95 from form (difference -3.17 [-3.84, -2.51], better in 5 of 5
+  seasons).
+- **Just back.** A player with no injury tag whom Sleeper projects to score this week is
+  not held to the games he just missed (his share of games played still counts). On
+  2020-2024, players averaging 8+ PPR points back after missing 3 or more games
+  (153 returns) then played 75% to 85% of their next five weeks; counting the misses
+  gave them 33% to 54%, and this rule gives 70% to 82%.
+- **Weeks played** are read from
+  `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
+  latest are final (read once more if the copy held was read before that); the latest is
+  read again every 6 hours, past Sleeper's edge cache, for stat corrections. Each row's
+  own team is used (the one the player had that week), so byes aren't counted as missed
+  games. Only weeks before the one being decided
+  are read.
+- **Fallback.** If a week can't be read, is empty, or the whole read takes over 8
+  seconds, the page uses the season projection for later weeks, logs it, and tries
+  again a minute later (weeks already read are kept).
+- **Switch.** `ONTHECLOCK_IN_SEASON_FORM=false` goes back to the season projection.
+
+ESPN leagues don't use it (ESPN players aren't matched to Sleeper's stats): their later
+weeks come from ESPN's own numbers ("ESPN leagues" below).
+
+### Coming back from injury
+
+For a player who can't play this week, the chance he plays a later week is the share of
+such players who really did (issue #459; ESPN leagues too):
+
+| Weeks ahead | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9+ |
+|---|---|---|---|---|---|---|---|---|---|
+| Injured reserve, PUP (2022-2024) | .07 | .15 | .24 | .33 | .40 | .45 | .49 | .53 | .56 |
+| Out, suspended, not active (2020-2024) | .37 | .61 | .69 | .72 | .72 | .72 | .72 | .72 | .72 |
+
+Suspended and not-active players weren't measured and use the second row. Against the
+earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
+by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+
+## Streaming a defense
+
+A move has to add 10 points over four weeks, so the helper never suggests a one-week
+defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
+the answer's `streams`, and its own block on the Waivers tab. It does not count against
+the helper's moves, and it changes none of them.
+
+**Weights** (frozen), in Sleeper's default scoring and not rescaled for a league's own
+table: `16.268 - 0.361 x (total/2 - spread/2) + 0.080 x spread - 0.304 x home`, where
+`spread` is the points the team is favoured by, `total` the game's over/under and `home`
+1 or 0.
+
+**Rules.** Per starting DEF spot, the best free one against the roster's, shown only
+when at least 1 point better. The drop is the current one (a spare first). FAAB leagues
+bid $0. With an empty spot and a full roster the page says someone must be dropped. A
+swap whose add or drop is already in one of the helper's moves is left out. A defense on
+bye scores 0 and is never offered; so is one on another roster or whose game has
+started. No line, or no fresh copy of the lines, means no suggestion.
+
+**The lines** are the current week's rows of nflverse's `schedules/games.csv` (CC BY
+4.0; `spread_line` is positive when the home team is favoured), read by the server, kept
+3 hours (12 while re-reads fail), refused over 16 MB or after 5 seconds, and dropped
+when nflverse hasn't republished the file for 3 days. They are posted for the coming
+week only. The page shows the source and when they were read.
+
+**What the gain rests on** is the 13 seasons below, not the 2025 replay. Every league in
+one season shares the same 32 defenses, so one season can't prove a gain this size.
+
+**Replay** (`--strategies helper,stream --games games.csv`; 2025 tune part, `results`
+news), stream on less stream off, lineup points a week:
+
+| defense, 2025 | points a week | 95% interval |
+|---|---|---|
+| all 1,957 seats, resampling leagues only | +0.63 | [+0.48, +0.84], far too narrow |
+| 982 seats in leagues that start a defense, leagues and team-weeks | +1.24 | [-0.66, +3.31] |
+
+Of the +1.24, +0.70 comes from weeks when the old defense had a bye and +0.54 from the
+rest. That was measured before the backtest's helper could see byes (PR 488, since
+merged), so the bye share is likely too high. About 3 extra adds a season.
+
+**Kickers are not streamed: it is not shown to help.** In the same replay the kicker
+swap was -0.43 a week [-0.51, -0.35] (leagues only, so also too narrow), while the 13
+seasons said +11 a season [+4, +19]. Its weights (in issue 474) ignore how good the
+kicker is. The scripts are in the project files (`replay_stream.py` for the kicker
+arm, `replay_stream_def_weeks.py` for the defense table).
+
+**Expect a small gain.** Issue 474 measured, on 213 real drafted leagues, +12 points a
+season [+8, +16] for rosters drafted by our own advice from streaming kicker and defense
+together, and +34.5 [+29, +40] for real managers' rosters. The often-quoted +42 is from
+simulated drafts against holding one defense all season.
+
+**How the line was chosen** (2012-2024, each season predicted by a model fitted on
+earlier ones): mean squared error against the defense's own form -2.20 [-2.77, -1.65],
+better in 13 of 13 seasons; correlation with the result 0.28, against 0.14 for own form.
+
+**Limits.** The measurements used closing lines (a waiver run sees earlier ones; a line
+off by a random 1.5 points changed nothing, off by 3 the gain fell about a third),
+rivals' weekly pickups were their real claims or simulated, and waiver order and
+competition for the same defense are only partly modelled.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
 and your Sleeper username; the page remembers both in this browser and uses the
 dashboard's access key. It shows this week's best moves from the helper above (add,
-drop, FAAB bid in FAAB leagues, points gained over the next four weeks), the roster
+drop, FAAB bid in FAAB leagues, points gained over the next four weeks, see below), the roster
 with this week's projected points and expected lineup, players' injury status, and
 how old the projections are (with a Refresh button). It is read-only: it never makes
 a claim. The moves are not yet shown to beat real managers; the page says so until
 the backtest does.
+
+**Which weeks count.** A move is worth what it adds over this week and the next three,
+but never a week after the league's **final** fantasy week, playoffs included
+(`waivers/season_end.py`, the trade analyzer's too): in week 17 of a league ending
+there only week 17 counts, so gains and bids shrink as the season runs out, and after
+the final there are no moves. Sleeper: from `playoff_week_start`, `playoff_teams` (no
+more than the league's teams) and `playoff_round_type` (one week a round, a two-week
+final, or two weeks every round, as the community documents it; not yet checked against
+real leagues' matchup weeks). ESPN: the league's
+`status.finalScoringPeriod`, else (an older extension) the regular season plus one week
+a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
+Never past NFL week 18.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
@@ -390,20 +575,43 @@ what the server made of it.
 * **Reading** (`clients/src/extension/espn-league.ts`, shapes in
   `clients/src/core/espn-waivers.ts`): on any `fantasy.espn.com/football/` page with a
   `leagueId` that is not a draft room, the extension reads the league
-  (`mSettings`, `mRoster`, `mTeam`, `mStatus`) and this scoring period's 100 most-owned
+  (`mSettings`, `mRoster`, `mTeam`, `mStatus`) and this scoring period's 250 most-owned
   free agents and players on waivers (`kona_player_info`, with ESPN's season and
   period projections in the league's scoring), then again every 30 minutes while the
   page stays open, and soon after the page moves to another league. The person's own
   team is the one whose owners include the account id in the page's `SWID` cookie,
   compared in the page; it never leaves it.
+* **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
+  minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
+  leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
+  the list 11.5% of the time at 100, 4.1% at 150, 2.8% at 200 and 2.1% at 250 or more; the
+  points lost per move fell from 0.74 to 0.19. If ESPN doesn't answer the long list, the
+  extension asks for 100 as before. Not yet tried on a live league.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
   team, injury status, this period's and the season's projection (with ESPN's average
   per game for it); for the trade
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
-  the league's regular-season length and playoff teams. No account ids, no manager
-  names, no league name.
+  the league's regular-season length, playoff teams and final scoring period. No account
+  ids, no manager names, no league name.
+* **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
+  `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
+  `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
+  `eliminationMatchupPeriod`, or its `eliminated` flag). `faabSpent` is ESPN's own counter
+  (`acquisitionBudgetSpent`): budget traded between teams and commissioner edits are netted
+  into it, so budget less the counter is ESPN's Budget column, and it can be below zero.
+  League type 6 marks a Knockout league on its own. Without a type, the scoring type
+  `WEEKLY_ALL_PLAY_POINTS` decides; with another type (ESPN's plain all-play leagues score
+  the same way) only an all-play league that has knocked a team out counts.
+  `waivers/elimination.py:elimination_state` gives the teams alive, weeks left to the final
+  scoring period, and each living team's money and waiver rank. A team ESPN says nothing
+  about is out only if its roster is empty after the first week; when unsure it is still
+  in. The League page shows a note instead of the tabs that assume head-to-head games
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
+  themselves don't yet treat these leagues differently. The elimination field names come
+  from third-party readers of ESPN's answers and have not been checked against a raw
+  answer of a real Knockout league. Older extensions send none of this.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left

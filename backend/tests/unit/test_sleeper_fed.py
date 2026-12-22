@@ -265,7 +265,7 @@ async def test_an_auction_block_that_sleeper_contradicts_distrusts_the_feed(
 
     def check(_fake: FakeSleeperAPI) -> None:
         source.accept_feed(all_picks[:10], lying)
-        source._check_fed_block(SleeperDraft.model_validate(truth))
+        source._check_fed_block(SleeperDraft.model_validate(truth), source._fed, driver.now)
         results.append(source.accept_feed(all_picks[:10], lying))
 
     driver.fake.responses[PICKS] = all_picks[:10]
@@ -458,6 +458,107 @@ async def test_a_fed_block_that_the_next_draft_read_contradicts_distrusts_the_fe
     # The refresh of the draft at about 30 s finds the block is not what Sleeper says.
     assert next(at for at, taken in answers.items() if not taken) <= 40
     assert not any(taken for at, taken in answers.items() if 40 <= at <= 140)
+
+
+def bid_at(draft: dict[str, Any], moment: int, dollars: int) -> dict[str, Any]:
+    """The draft as Sleeper has it right after a bid at ``moment`` (epoch ms)."""
+    meta = dict(draft.get("metadata") or {}) | {
+        "nominated_player_id": "5004",
+        "highest_offer": str(dollars),
+        "offering_slot": "2",
+        "last_action_at": str(moment),
+    }
+    return draft | {"metadata": meta}
+
+
+@pytest.mark.parametrize(
+    ("fed_moment", "fed_dollars", "trusted"),
+    [
+        (1_000, 5, True),  # read before the latest bid: merely old
+        (2_000, 9, True),  # the same as Sleeper's
+        (2_000, 50, False),  # nothing happened since, yet another bid
+        (3_000, 9, False),  # an action Sleeper doesn't know of
+    ],
+)
+async def test_a_fed_block_is_a_lie_only_if_time_cannot_explain_it(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    fed_moment: int,
+    fed_dollars: int,
+    trusted: bool,
+) -> None:
+    from ontheclock.adapters.sleeper.schemas import SleeperDraft
+
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    seen: dict[str, bool] = {}
+
+    def check(_f: FakeSleeperAPI) -> None:
+        fed = bid_at(draft, fed_moment, fed_dollars)
+        source.accept_feed(picks[:4], fed)
+        real = SleeperDraft.model_validate(bid_at(draft, 2_000, 9))
+        source._draft_read_at = driver.now
+        source._check_fed_block(real, source._fed, driver.now)
+        seen["taken"] = source.accept_feed(picks[:4], fed)
+        seen["used"] = source._fed_draft() is not None
+
+    driver.at(1.0, check)
+    driver.at(20.0, finish(picks))
+    await collect(source)
+    # A feed from before Sleeper's last answer is kept (its picks count) but not shown.
+    assert seen == {"taken": trusted, "used": trusted and fed_moment >= 2_000}
+
+
+async def test_bidding_that_moves_between_feed_and_check_costs_no_distrust(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    answers: list[bool] = []
+
+    def turn(step: int) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            # The extension's read is one bid behind Sleeper every time it arrives.
+            answers.append(source.accept_feed(picks[:4], bid_at(draft, step, step)))
+            fake.responses[AUCTION_DRAFT] = bid_at(draft, step + 1, step + 1)
+
+        return apply
+
+    for i in range(1, 60):
+        driver.at(i * 2.5, turn(i))
+    driver.at(160.0, finish(picks))
+    await collect(source)
+    assert all(answers)
+
+
+async def test_a_liar_one_step_behind_sleeper_is_shown_and_not_distrusted(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    """The exposure accepted while access is by invitation (docs/SECURITY.md): in a
+    lively auction a made-up bid that claims a time the server has not seen cannot be
+    told from an honest read that is one bid behind."""
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    taken: list[bool] = []
+    shown: list[bool] = []
+
+    def turn(step: int) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            taken.append(source.accept_feed(picks[:4], bid_at(draft, step, 999)))
+            fake.responses[AUCTION_DRAFT] = bid_at(draft, step + 1, 5)
+
+        return apply
+
+    def look(_f: FakeSleeperAPI) -> None:
+        shown.append(source._block is not None and source._block.bid == 999)
+
+    for i in range(1, 60):
+        driver.at(i * 2.5, turn(i))
+        driver.at(i * 2.5 + 1, look)
+    driver.at(160.0, finish(picks))
+    await collect(source)
+    assert all(taken)
+    assert sum(shown) > len(shown) * 0.8
 
 
 async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(

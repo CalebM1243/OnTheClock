@@ -538,3 +538,15 @@ def test_the_odds_reach_the_advice_on_espn_too() -> None:
     by_id = {option.player_id: option for option in result.advice.options}
     assert (by_id["sleeper:w2"].stays, by_id["sleeper:q2"].stays) == (0.1, 1.0)
     assert result.advice.looked_ahead
+
+
+def test_a_player_listed_twice_for_one_team_counts_once() -> None:
+    """Found by the fuzz tests: a source that lists one player at two picks of the same
+    team (the engine keeps both and notes it) made the advice raise "a player is on
+    the team twice" for that team for the rest of the draft."""
+    engine = drafted(context_for(), "r1", "q1", "w1", "r1")  # m1 makes picks 1 and 4
+    assert any("drafted twice" in note for note in engine.snapshot().anomalies)
+    result = advise_draft(engine, "m1", BASELINES, team=PLAIN, settings=BY_SCORE)
+    assert result.pick_no == 5
+    assert RosterSlot.RB not in result.advice.open_slots  # r1 fills the RB slot, once
+    assert "sleeper:r1" not in {option.player_id for option in result.advice.options}

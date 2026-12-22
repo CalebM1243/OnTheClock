@@ -37,6 +37,7 @@ from numpy.typing import NDArray
 from ontheclock.prediction.calibration import LATE_FROM, AvailabilityCalibration
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
+from ontheclock.prediction.room import corpus_features, shared_belief, shared_beliefs
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.training import replay
@@ -389,6 +390,23 @@ def evaluate(
     }
 
 
+def _start_beliefs(
+    models: Mapping[str, PickModel], draft: CorpusDraft, spec: DraftSpec
+) -> tuple[dict[str, dict[int, Array]], dict[str, dict[int, Array]]]:
+    """Per mixture model: where each team's belief starts, and the beliefs to update
+    (kept unshared; sharing is applied on read)."""
+    features = corpus_features(draft)
+    starts = {
+        name: {
+            t: m.start(empty_seat=draft.team_managers.get(t + 1) is None, format_features=features)
+            for t in range(spec.teams)
+        }
+        for name, m in models.items()
+        if isinstance(m, LogitMixture)
+    }
+    return starts, {name: dict(by_team) for name, by_team in starts.items()}
+
+
 def _evaluate_draft(
     models: Mapping[str, PickModel],
     accs: dict[str, _Acc],
@@ -412,13 +430,7 @@ def _evaluate_draft(
     taken_at = {
         universe.index[p.player_id]: p.pick_no for p in draft.picks if p.player_id in universe.index
     }
-    posteriors: dict[str, dict[int, Array]] = {
-        name: {
-            t: m.start(empty_seat=draft.team_managers.get(t + 1) is None) for t in range(spec.teams)
-        }
-        for name, m in models.items()
-        if isinstance(m, LogitMixture)
-    }
+    starts, posteriors = _start_beliefs(models, draft, spec)
     windows = 0
     for step in replay(draft, universe, spec):
         pick_no = step.pick.pick_no
@@ -432,7 +444,9 @@ def _evaluate_draft(
                         :, 0, :
                     ]
                     prior = posteriors[name][step.team]
-                    mix = model.weights(prior)
+                    mix = model.weights(
+                        shared_belief(model, posteriors[name], starts[name], step.team)
+                    )
                     lp = np.logaddexp.reduce(comp + mix[:, None], axis=0)
                     if config.score_picks and model.switching is not None:
                         # The chance he was away, judged before the pick, against
@@ -492,7 +506,11 @@ def _evaluate_draft(
                 upcoming,
                 runs=config.sim_runs,
                 rng=sim_rngs[name],
-                log_posteriors=posteriors.get(name),
+                log_posteriors=(
+                    shared_beliefs(model, posteriors[name], starts[name])
+                    if isinstance(model, LogitMixture)
+                    else None
+                ),
             )
             p = result.p_available[avail]
             acc = accs[name]

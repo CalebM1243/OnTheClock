@@ -7,7 +7,6 @@ names. Read-only.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -15,14 +14,11 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.trades.league import (
-    DEFAULT_REGULAR_WEEKS,
-    LAST_NFL_WEEK,
-    TradeLeague,
-    TradeTeam,
-)
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
+from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
 MAX_TEAMS = 32
@@ -48,10 +44,10 @@ class TradeService:
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = None if username is None else (await client.get_user(username)).user_id
-        players, read_at = await self._waivers.league_players(league, season, week)
+        players, read_at, outlook = await self._waivers.league_players(league, season, week)
         return sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,
-            projections_at=read_at, user_id=user_id,
+            projections_at=read_at, user_id=user_id, outlook=outlook,
         )  # fmt: skip
 
 
@@ -64,6 +60,7 @@ def sleeper_league(
     players: Mapping[str, LivePlayer],
     projections_at: datetime | None,
     user_id: str | None,
+    outlook: Outlook | None = None,
 ) -> TradeLeague:
     if not isinstance(rosters, list) or not 2 <= len(rosters) <= MAX_TEAMS:
         raise UnexpectedPayloadError("rosters are not a list of 2 to 32 teams")
@@ -75,21 +72,23 @@ def sleeper_league(
     settings = finite_numbers(league.get("settings"))
     names = _team_names(users)
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
-    playoff_teams = max(2, int(settings.get("playoff_teams", 6)))
-    start = int(settings.get("playoff_week_start", DEFAULT_REGULAR_WEEKS + 1))
-    regular = start - 1 if 2 <= start <= LAST_NFL_WEEK else DEFAULT_REGULAR_WEEKS
+    regular, playoff_teams, playoffs = sleeper_season(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
+    # A week number; 0 or 99 (or nothing) is a league without a deadline.
+    deadline = int(settings.get("trade_deadline", 0))
     return TradeLeague(
         week=week,
         regular_weeks=regular,
         playoff_teams=playoff_teams,
-        playoff_weeks=math.ceil(math.log2(min(playoff_teams, len(teams)) or 2)),
+        playoff_weeks=playoffs,
         seats=seats,
         roster_cap=sum(1 for p in positions if p not in NOT_ROSTER),
         players=players,
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
+        deadline_week=deadline if 1 <= deadline <= LAST_NFL_WEEK else None,
+        outlook=outlook,
     )
 
 

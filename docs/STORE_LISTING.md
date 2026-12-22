@@ -121,7 +121,7 @@ pages, so nothing in them suggests either company made it.
 | `activeTab`                                                               | When the toolbar button is clicked, shows help that fits the page it was clicked on (a draft room, a league page, or elsewhere).                                                                                      |
 | Host permission `https://ontheclock-production.up.railway.app/*`          | OnTheClock's own server: the extension sends it the draft's picks and gets the advice back.                                                                                                                           |
 | Optional host permission `https://*/*` (and localhost)                    | Asked only when the user types the address of their own OnTheClock server in the settings; never at install.                                                                                                          |
-| Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters, free agents, trades, transactions and standings the League page needs; show the panel beside the board. |
+| Content scripts on sleeper.com, sleeper.app and fantasy.espn.com/football | Read the draft room as it happens (picks, teams, clock, auction bids) and, on ESPN league pages, the rosters, free agents, trades, transactions and standings the League page needs; show the panel beside the board. ESPN league pages also get a "Share past drafts" button; only when pressed, it reads the league's finished drafts, shows what sharing does and, if the person agrees, sends them to be saved. |
 
 **Remote code:** No, I am not using remote code. (All code is in the package; the
 server sends only data.)
@@ -132,8 +132,9 @@ server sends only data.)
   in with Google).
 - Authentication information: **yes** (the sign-in session the extension keeps;
   never a Sleeper or ESPN password or cookie).
-- Website content: **yes** (draft boards, rosters, player lists, trades and standings on
-  Sleeper and ESPN fantasy football pages; the privacy policy lists each read).
+- Website content: **yes** (draft boards, rosters, weekly lineups and points, player lists,
+  team names, trades, pickups and standings on Sleeper and ESPN fantasy football pages; the
+  privacy policy lists each read, and docs/DATA_MAP.md what the server does with it).
 - Not collected: health, financial and payment, personal communications, location,
   web history, user activity (clicks, keystrokes, mouse movement).
 

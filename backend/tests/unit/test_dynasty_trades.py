@@ -441,6 +441,10 @@ def test_the_trade_fit_command(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert set(chart.formats) == set(TradeFormat)
     one_qb = chart.formats[TradeFormat.ONE_QB]
     assert one_qb.players.at(1) > one_qb.players.at(50) > 0
+    # The margin rows add up the held-out made-up trades (here 2022's alone).
+    made_up = int(printed.split("made-up trades: ")[1].split(";")[0])
+    assert one_qb.margins[0].trades == made_up > 0
+    assert one_qb.margins[0].right > 0.5
     with pytest.raises(SystemExit, match="not a folder"):
         cli.main(["dynasty", "trade-fit", "--adp", str(tmp_path / "none"), "--stats",
                   str(stats), "--out", str(out_file)])  # fmt: skip
@@ -754,7 +758,7 @@ def test_the_list_falls_back_to_the_other_season(
     sizes: dict[str, int],
     season: str | None,
 ) -> None:
-    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+    monkeypatch.setattr(dynasty_api, "current_draft_season", lambda: "2027")
     fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
         side_effect=_by_season(sizes)
     )
@@ -770,7 +774,7 @@ def test_the_list_falls_back_to_the_other_season(
 def test_an_unreadable_season_falls_back_too(
     fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+    monkeypatch.setattr(dynasty_api, "current_draft_season", lambda: "2027")
 
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/2027"):

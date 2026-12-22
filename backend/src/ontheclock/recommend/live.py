@@ -36,6 +36,7 @@ from ontheclock.recommend.picks import (
     OptionFinding,
     advise,
 )
+from ontheclock.recommend.taken import gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
@@ -277,7 +278,7 @@ def advise_draft(
     settings = settings or LIVE_ADVICE
 
     everyone, stray = adjust(baselines, findings, combining)
-    taken = engine.taken_player_keys()
+    taken = gone_keys(engine, everyone)
     available = {key: one for key, one in everyone.items() if key not in taken}
     demand = Demand.from_open_slots((state.open_slots for state in snapshot.teams), context.roster)
     levels = replacement_levels(
@@ -292,8 +293,14 @@ def advise_draft(
 
     mine: list[Asset] = []
     unknown: list[str] = []
+    held: set[str] = set()
     for entry in me.entries:
         player = entry.player
+        if player.player_key in held:
+            # The source listed one player twice for this team (the engine notes it as
+            # an anomaly). He is one player on the roster: count him once.
+            continue
+        held.add(player.player_key)
         known = everyone.get(player.player_key)
         if known is not None:
             mine.append(_asset(player.player_key, known, fallback=player.position))

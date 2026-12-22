@@ -188,10 +188,11 @@ the superflex ADP for everyone. So `train` leaves out boards of more than 22 rou
 (`--max-rounds`, 0 for no limit), `stats` counts them as "deep board", and `formats`
 keeps comparing them so the decision can be checked again on the next crawl. Nothing
 is lost by it today: training samples 1,500 drafts and the ordinary ones fill that.
+Live drafts are still predicted up to 30 rounds (see `live.LIVE_MAX_ROUNDS`).
 
 `sleeper predict` refuses a live draft the models were never fitted on (a dynasty
-league, a draft room running on dynasty rankings, an IDP draft, a board deeper than the
-training run's `--max-rounds`, scoring out of range) and says so, instead of giving
+league, a draft room running on dynasty rankings, an IDP draft, a board deeper than 30
+rounds (or than the training run's `--max-rounds`, if that is more), scoring out of range) and says so, instead of giving
 numbers that only look like predictions.
 
 `train` does the whole build order and prints a report:
@@ -817,7 +818,7 @@ The server closes the connection with a code that says why:
 | `4000` | The connection reached its age limit (six hours) | Connect again |
 | `4400` | The first message was not a hello (or it asked for advice without a `slot`) | Fix the client |
 | `4401` | Missing or wrong API token | Fix the token |
-| `4404` | No such draft, or no team in that slot | Check the id and slot |
+| `4404` | No such draft, or no team in that slot; after a `moved` message, an ESPN draft followed under a new id | Check the id and slot; after `moved`, connect to its `draftId` |
 | `4408` | No hello within five seconds | Send it sooner |
 | `4429` | Too many connections or requests from this address, or the server is full | Wait a minute |
 | `4503` | The draft can't be read right now, or the API is closed | Try again later |
@@ -960,6 +961,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
+| `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
 | `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |

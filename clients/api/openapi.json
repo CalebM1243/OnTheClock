@@ -2582,7 +2582,13 @@
      "withOdds": {
       "$ref": "#/components/schemas/Interval"
      },
+     "withOddsAnySeason": {
+      "$ref": "#/components/schemas/Interval"
+     },
      "withoutOdds": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "withoutOddsAnySeason": {
       "$ref": "#/components/schemas/Interval"
      }
     },
@@ -2594,6 +2600,8 @@
      "seats",
      "withOdds",
      "withoutOdds",
+     "withOddsAnySeason",
+     "withoutOddsAnySeason",
      "betterSeat",
      "firstPlaceAdvice",
      "firstPlaceManager"
@@ -2604,6 +2612,11 @@
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "guillotine": {
+      "default": false,
+      "title": "Guillotine",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"
@@ -3648,6 +3661,35 @@
     "title": "LeagueReadOut",
     "type": "object"
    },
+   "LeagueShare": {
+    "additionalProperties": false,
+    "properties": {
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "seasons": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Seasons",
+      "type": "array"
+     },
+     "shared": {
+      "title": "Shared",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "shared",
+     "seasons"
+    ],
+    "title": "LeagueShare",
+    "type": "object"
+   },
    "LeaguemateOut": {
     "additionalProperties": false,
     "properties": {
@@ -4321,6 +4363,77 @@
      "leagueRank"
     ],
     "title": "MarketView",
+    "type": "object"
+   },
+   "MyFeed": {
+    "additionalProperties": false,
+    "description": "One open ESPN draft of the caller's, for another of their devices.",
+    "properties": {
+     "feedId": {
+      "title": "Feedid",
+      "type": "string"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "feedId",
+     "leagueName",
+     "season",
+     "teams",
+     "slot",
+     "picks"
+    ],
+    "title": "MyFeed",
+    "type": "object"
+   },
+   "MyFeeds": {
+    "additionalProperties": false,
+    "properties": {
+     "feeds": {
+      "items": {
+       "$ref": "#/components/schemas/MyFeed"
+      },
+      "title": "Feeds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "feeds"
+    ],
+    "title": "MyFeeds",
     "type": "object"
    },
    "NoteIn": {
@@ -5474,6 +5587,18 @@
      "players": {
       "title": "Players",
       "type": "integer"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
      },
      "rulesNotApplied": {
       "additionalProperties": {
@@ -7178,6 +7303,13 @@
        }
       ]
      },
+     "injuries": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Injuries",
+      "type": "object"
+     },
      "noOddsBecause": {
       "anyOf": [
        {
@@ -8076,6 +8208,29 @@
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
+     "deadlineAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineat"
+     },
+     "deadlineWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineweek"
+     },
      "maxPlayers": {
       "default": 10,
       "title": "Maxplayers",
@@ -8608,6 +8763,18 @@
       ],
       "title": "Budgetleft"
      },
+     "linesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Linesat"
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/WaiverMove"
@@ -8661,6 +8828,13 @@
        "type": "string"
       },
       "title": "Starters",
+      "type": "array"
+     },
+     "streams": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverStream"
+      },
+      "title": "Streams",
       "type": "array"
      },
      "trending": {
@@ -8887,6 +9061,69 @@
      "perGame"
     ],
     "title": "WaiverPlayer",
+    "type": "object"
+   },
+   "WaiverStream": {
+    "additionalProperties": false,
+    "description": "A defense worth swapping in for this week only, by the betting line.",
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "addPoints": {
+      "title": "Addpoints",
+      "type": "number"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "currentPoints": {
+      "title": "Currentpoints",
+      "type": "number"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "needsDrop": {
+      "title": "Needsdrop",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "add",
+     "addPoints",
+     "current",
+     "currentPoints",
+     "drop",
+     "needsDrop",
+     "bid"
+    ],
+    "title": "WaiverStream",
     "type": "object"
    },
    "WaiverTrend": {
@@ -9557,6 +9794,28 @@
     ]
    }
   },
+  "/api/v1/espn/feeds/mine": {
+   "get": {
+    "description": "The ESPN drafts this account's extension is following now. Read from memory:\nit costs no call to ESPN or Sleeper.",
+    "operationId": "my_feeds_api_v1_espn_feeds_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyFeeds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Feeds",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
   "/api/v1/espn/feeds/{feed_id}/frames": {
    "post": {
     "description": "The draft room's lines, in the order they arrived, from the extension that\nstarted the feed.",
@@ -10130,6 +10389,126 @@
     "summary": "Espn Scouting From Snapshot",
     "tags": [
      "scouting"
+    ]
+   }
+  },
+  "/api/v1/espn/leagues/{league_id}/share": {
+   "delete": {
+    "description": "Delete what this account holds of the league. Works while saving is off.",
+    "operationId": "stop_sharing_api_v1_espn_leagues__league_id__share_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stop Sharing",
+    "tags": [
+     "imports"
+    ]
+   },
+   "get": {
+    "operationId": "share_status_api_v1_espn_leagues__league_id__share_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueShare"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Share Status",
+    "tags": [
+     "imports"
+    ]
+   },
+   "post": {
+    "description": "Save the league's finished drafts for this account. Calling this is the consent.",
+    "operationId": "share_league_api_v1_espn_leagues__league_id__share_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeagueShare"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Share League",
+    "tags": [
+     "imports"
     ]
    }
   },

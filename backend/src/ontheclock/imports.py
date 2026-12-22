@@ -7,6 +7,11 @@ they can join the data set the models learn from, which otherwise has only publi
 Sleeper drafts. Caleb asked for that (December 2026): our users play with the same
 people year after year, and their private leagues are the drafts we can't crawl.
 
+**Only what a person chose to share is kept.** A league is first stored by the "Share
+past drafts" button on its ESPN page (``POST /api/v1/espn/leagues/{id}/share``), after
+the person reads what it does. The automatic reads (draft room, scouting report) only
+refresh a league the account already shares.
+
 What is kept, and what is not:
 
 * **No account ids, names or league ids.** A draft is stored in the corpus format with
@@ -57,6 +62,7 @@ from pathlib import Path
 
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
 from ontheclock.sealing import DataKey, SealError, is_sealed
+from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -140,6 +146,7 @@ class ImportStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
+            erase_deleted(self._db)  # deleted drafts leave no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
@@ -149,6 +156,7 @@ class ImportStore:
                 )
             self._db.executescript(_SCHEMA)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            erase_earlier(self._db)
             self.expire()
             if self.readable:
                 self._check_and_seal()
@@ -270,12 +278,17 @@ class ImportStore:
         drafts: Iterable[CorpusDraft],
         *,
         excluded: frozenset[str] = frozenset(),
+        only_existing: bool = False,
     ) -> int:
         """Keep ``drafts`` (one league's seasons, with raw manager keys) for
         ``account``, replacing what it held for the same seasons. Managers in
         ``excluded`` (raw keys of people who asked not to be profiled) are stored as
         unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
-        league past the limit."""
+        league past the limit.
+
+        ``only_existing``: a refresh. Write only while the account still holds the
+        league, decided in the same transaction as the write, so a delete that lands
+        first is never undone."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
@@ -294,6 +307,8 @@ class ImportStore:
                     "SELECT DISTINCT league FROM imports WHERE account = ?", (account,)
                 )
             }
+            if only_existing and league not in leagues:
+                return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
             db.executemany(
@@ -324,25 +339,49 @@ class ImportStore:
             ).rowcount
         if gone:
             log.info("deleted %d imported drafts older than the retention limit", gone)
+            self._erase_log()
         return gone
 
     def delete(self, account: str, league: str) -> int:
         """Forget one imported league of ``account``; returns the drafts deleted."""
         with self._writing() as db:
-            return db.execute(
+            gone = db.execute(
                 "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
             ).rowcount
+        self._erase_log()
+        return gone
 
     def delete_account(self, account: str) -> int:
         with self._writing() as db:
-            return db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+            gone = db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+        self._erase_log()
+        return gone
 
     def delete_league(self, league: str) -> int:
         """Forget a league for every account (the operator, asked by a league member)."""
         with self._writing() as db:
-            return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+            gone = db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+        self._erase_log()
+        return gone
+
+    def _erase_log(self) -> None:
+        """No older copy of a deleted draft's pages stays in the log file."""
+        with self._lock:
+            erase_log(self._db)
 
     # ------------------------------------------------------------------ reading
+
+    def seasons(self, account: str, league: str) -> tuple[str, ...]:
+        """The seasons kept for one of ``account``'s leagues, newest first. Empty means
+        the account does not share that league."""
+        self._require_readable()
+        self.expire()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT season FROM imports WHERE account = ? AND league = ? ORDER BY season DESC",
+                (account, league),
+            ).fetchall()
+        return tuple(row[0] for row in rows)
 
     def leagues(self, account: str) -> list[ImportedLeague]:
         self._require_readable()

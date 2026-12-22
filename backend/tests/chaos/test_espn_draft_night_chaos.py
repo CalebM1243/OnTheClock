@@ -15,6 +15,7 @@ does, while, one after another:
 * the server is killed outright (SIGKILL), then restarted as a deploy does (SIGTERM),
   each with picks made while it is down;
 * the network goes dead without a word, with a pick made meanwhile, and comes back;
+* the room's own socket rejoins past picks never heard, then the server restarts;
 * the tab is reloaded: a new page starts again, and the room's INIT replays the board.
 
 After each, the panel must show the true board and fresh advice for it within a time
@@ -54,7 +55,7 @@ from tests.chaos.harness import (
     write_times,
 )
 from tests.chaos.proxy import ChaosProxy
-from tests.espn_helpers import LINEUP, espn_league
+from tests.espn_helpers import LINEUP, espn_league, whole_list
 from tests.espn_replay import FOLDER, espn_ids, load, snake_team
 from tests.replay_helpers import write_models
 
@@ -152,7 +153,7 @@ def world(tmp_path: Path) -> Iterator[tuple[Room, Server, ChaosProxy]]:
         encoding="utf-8",
     )
     with FakeSleeper() as fake:
-        fake.set("/players/nfl", load("sleeper_players.json"))
+        fake.set("/players/nfl", whole_list(load("sleeper_players.json")))
         fake.projections["2026"] = rows
         server = Server(f"http://127.0.0.1:{fake.port}", models, tmp_path / "server.log")
         server.start()
@@ -268,6 +269,19 @@ def _draft_night(room: Room, server: Server, proxy: ChaosProxy) -> None:
     mark = panel.mark()
     proxy.resume()
     _fresh(room, mark, "after the network returned", RECOVER_SECONDS)
+
+    # The room's own socket drops and rejoins: its INIT is the only word on the picks
+    # missed. Then a deploy: the new feed is sent both of the room's INITs at once.
+    room.say([room.init()])
+    room.made += 3
+    mark = panel.mark()
+    room.say([room.init(), f"SELECTING {room.on_clock} 30000"])
+    _fresh(room, mark, "after the room rejoined", BOARD_SECONDS)
+    server.stop(signal.SIGTERM)
+    _picks(room, 1)
+    mark = panel.mark()
+    server.start()
+    _fresh(room, mark, "a restart after the room rejoined", BACK_SECONDS)
 
     # The tab is reloaded: the new page starts again and the room's INIT replays the
     # board, then the draft goes on.

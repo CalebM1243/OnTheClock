@@ -1,6 +1,7 @@
 /**
  * The trade analyzer: pick players from two teams and see, for each side, one number:
- * the change in its best starting lineup over the rest of the regular season plus a
+ * the change in its best starting lineup over the rest of the regular season (the playoffs,
+ * once it is over) plus a
  * quarter of the players' projected points in minus out (the blend measured best on
  * real trades, docs/TRADES.md), with both parts. Playoff odds stay off (not measured).
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
@@ -140,14 +141,21 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
     const { fetch, serverUrl, token, platform, leagueId } = props;
     void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then(setResult);
   };
+  const deadline = deadlineNotice(league, Date.now());
   return (
     <>
+      {deadline !== null && (
+        <p class="otl-note" role="status">
+          {deadline}
+        </p>
+      )}
       <section class="ots-card" aria-labelledby="otl-trade-title">
         <h2 id="otl-trade-title">Trade analyzer</h2>
         <p>
           Pick the players each team would give. You'll see, for each team, how many projected
-          points the trade is worth to it over the rest of the regular season. It's an estimate from
-          this week's projections, and nothing is sent to your league.
+          points the trade is worth to it over the rest of the regular season (the playoffs, once it
+          is over). It's an estimate from this week's projections, and nothing is sent to your
+          league.
         </p>
         <div class="otl-trade-cols">
           <TeamPicker
@@ -181,6 +189,30 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
       {result !== null && result !== "busy" && <Result result={result} />}
     </>
   );
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/** What to say about the league's trade deadline at `now` (epoch ms), or null: there is
+ * none, or it is more than seven days away. A day is shown in the reader's time zone. */
+export function deadlineNotice(league: TradeLeagueOut, now: number): string | null {
+  const passed = "Your league's trade deadline has passed.";
+  const at = typeof league.deadlineAt === "string" ? Date.parse(league.deadlineAt) : NaN;
+  if (Number.isFinite(at)) {
+    if (now > at) return passed;
+    if (at - now > WEEK_MS) return null;
+    const day = new Date(at).toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    });
+    return `Trades close ${day}.`;
+  }
+  // Sleeper gives only a week: trades stay open through that week's last game.
+  const week = league.deadlineWeek;
+  if (typeof week !== "number") return null;
+  if (league.week > week) return passed;
+  return league.week === week ? `Trades close after the last game of week ${week}.` : null;
 }
 
 function TeamPicker(props: {
@@ -355,6 +387,7 @@ function TradePanel(props: TabProps): JSX.Element {
 }
 
 export const tradeTab: LeagueTab = {
+  needsOpponents: true,
   id: "trade",
   label: "Trade analyzer",
   panel: (props) => <TradePanel {...props} />,
