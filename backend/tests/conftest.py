@@ -17,7 +17,7 @@ import respx
 from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from ontheclock.prediction import forget
-from tests.heavy_first import HEAVY_FILES
+from tests.heavy_first import HEAVY_FILES, shard_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
@@ -28,11 +28,28 @@ def load_sleeper(scenario: str, name: str) -> Any:
     return json.loads((SLEEPER_FIXTURES / scenario / f"{name}.json").read_text())
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Slow files first (tests/heavy_first.py); the order inside a file is kept."""
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Keep this shard's files (``OTC_TEST_SHARD``, CI), then slow files first
+    (tests/heavy_first.py); the order inside a file is kept."""
     root = Path(__file__).parent
+    if shard := os.environ.get("OTC_TEST_SHARD"):
+        keep_shard(config, items, root, shard)
     rank = {root / name: place for place, name in enumerate(HEAVY_FILES)}
     items.sort(key=lambda item: rank.get(item.path, len(rank)))
+
+
+def keep_shard(config: pytest.Config, items: list[pytest.Item], root: Path, shard: str) -> None:
+    """``shard`` is "1/2": the first of two. Anything else stops the run."""
+    number, _, count = shard.partition("/")
+    if not (number.isdigit() and count.isdigit() and 1 <= int(number) <= int(count)):
+        raise pytest.UsageError(f"OTC_TEST_SHARD must be like 1/2, not {shard!r}")
+    kept: list[pytest.Item] = []
+    left: list[pytest.Item] = []
+    for item in items:
+        name = item.path.relative_to(root).as_posix()
+        (kept if shard_of(name, int(count)) == int(number) else left).append(item)
+    config.hook.pytest_deselected(items=left)
+    items[:] = kept
 
 
 @dataclass
