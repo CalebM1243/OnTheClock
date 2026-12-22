@@ -62,7 +62,11 @@ class SeasonStatuses:
             self.players[pick.player_id] = (pick.name, pick.position)
             self.picks[pick.player_id].append(min(pick.pick_no, UNDRAFTED_PICK))
             self.late += pick.status_late
-            if week_over is None or (pick.status is None and pick.injury_status is None):
+            if (
+                draft.start_week is None
+                or week_over is None
+                or (pick.status is None and pick.injury_status is None)
+            ):
                 continue
             if pick.news_updated is not None and pick.news_updated >= week_over:
                 self.after_week += 1
