@@ -136,3 +136,20 @@ with its own chain.
 On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 -Action
 Register` after the model promote task has made the token) does this every day into
 `data\server-captures`; output goes to `task.log` there.
+
+## Are past weekly projections safe to backtest on?
+
+Once a week's games are over (a day after the last), compare the captures taken before
+kickoff with what Sleeper answers for that week now:
+
+```
+ontheclock sleeper leak-check --captures data/server-captures --season 2026 --week 15
+```
+
+A player's "before" is the newest capture from before 13:00 UTC on their game day.
+`--week` repeats. The verdict is `time-safe` when at least 99% of the players who played
+have the same projected stats (draft positions aside), `not time-safe` below that, and
+`cannot tell` with under 100 such players. It also reports the players who did not play
+(a backtest must not learn who sat from a projection removed afterwards) and how much
+projections ordinarily move between two pre-game captures. The PC job queue runs it as
+`sleeper leak-check`, with paths inside `data`.

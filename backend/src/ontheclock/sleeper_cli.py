@@ -56,7 +56,7 @@ from ontheclock.domain.events import (
 )
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
-from ontheclock.inseason import seasons_cli
+from ontheclock.inseason import leak, seasons_cli
 from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
 from ontheclock.inseason.capture import capture_once
 from ontheclock.inseason.capture import failed as capture_failed
@@ -723,6 +723,36 @@ def _captures(args: argparse.Namespace) -> int:
         raise SystemExit(f"captures: {exc}") from None
 
 
+async def _fetch_week(season: str, week: int) -> tuple[object, object]:
+    async with SleeperClient() as client:
+        return (
+            await client.get_raw_week_projections(season, week),
+            await client.get_raw_week_stats(season, week),
+        )
+
+
+def _leak_check(args: argparse.Namespace) -> int:
+    """Exit 0 once every week has a result, whatever it says."""
+    if args.out is not None and args.out.exists():
+        raise SystemExit(f"leak-check: {args.out} already exists")
+    store = CaptureStore(args.captures)
+    lines: list[str] = []
+    try:
+        for week in sorted(set(args.week)):
+            projections, stats = asyncio.run(_fetch_week(args.season, week))
+            report = leak.compare(store, args.season, week, projections, stats, _snapshot_now())
+            lines += [*report.lines(), ""]
+            print("\n".join(report.lines()), end="\n\n")
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text("\n".join(lines), encoding="utf-8")
+    except AdapterError as exc:
+        raise SystemExit(f"leak-check: could not read from Sleeper: {exc}") from None
+    except (leak.LeakCheckError, SnapshotError, ValueError, OSError) as exc:
+        raise SystemExit(f"leak-check: {exc}") from None
+    return 0
+
+
 def _exclude(args: argparse.Namespace) -> None:
     """Put a Sleeper account on the exclusion list. Prints no id."""
     try:
@@ -941,6 +971,17 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     captures.add_argument(
         "--list", action="store_true", help="print the manifest, health and record check"
     )
+    check = commands.add_parser(
+        "leak-check",
+        help="compare captured pre-game weekly projections with Sleeper's answer after "
+        "the games (docs/CAPTURES.md)",
+    )
+    check.add_argument(
+        "--captures", type=Path, required=True, help="a capture folder, or a copy of one"
+    )
+    check.add_argument("--season", required=True, help="e.g. 2026")
+    check.add_argument("--week", type=int, action="append", required=True, help="repeatable")
+    check.add_argument("--out", type=Path, help="also write the report to this new file")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -967,6 +1008,8 @@ def run(args: argparse.Namespace) -> int:
         return _snapshot(args)
     elif args.command == "captures":
         return _captures(args)
+    elif args.command == "leak-check":
+        return _leak_check(args)
     elif args.command == "stats":
         _stats(args)
     elif args.command == "predict":
