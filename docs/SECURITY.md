@@ -233,6 +233,23 @@ Known and accepted while access is invite-only; decide again before open sign-up
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
   today. Before anything does, have the export compare copies from different accounts.
 
+### Rechecked the same afternoon
+
+What merged after that review was read and attacked the same way: sharing past ESPN drafts,
+copying the captures to the PC, following an ESPN draft on a phone, Knockout leagues, the
+log cleaner and the CI changes.
+
+* **Shared drafts.** One account can't see, refresh or delete what another shared; the
+  operator's export needs the admin token. Neither the league's number nor owner keys are
+  on the disk or in the log, and deleting the account removes the rows from the file.
+* **An ESPN draft on a phone.** Only the account that started a draft is listed it, may
+  watch it, or is told which one took over after a reload. The write key is never listed.
+* **The captures copy.** Needs the models or admin token and serves nothing outside its
+  folder. The PC checks every name and hash, follows no redirect, and keeps the token out
+  of the command line and the log. The files hold no person or league.
+* **Forgotten with the account.** The league numbers and player lists remembered for a
+  reload are now dropped when the account is deleted (they were in memory until a restart).
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

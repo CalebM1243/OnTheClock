@@ -750,6 +750,37 @@ added to the evidence log as source `news.run`. `--dry-run` prints the calls, ch
 and estimated tokens and calls nothing. The prompt is `news/prompts/extract_v1.txt`; a
 change to it is a new version and so a new run id.
 
+## Auditing the agents (`ontheclock news audit`)
+
+```
+ontheclock news audit --out data/news --run RUN_ID [RUN_ID ...] [--agree-with RUN_ID] [--dry-run]
+```
+
+Outcomes cannot test the agents on past news, but faithfulness can be checked (#425). Name the
+run ids of the pass to audit (the folder names under `data/news/runs/`). A judge of a
+different model (`claude-opus-5-6` by default) sees the claim, the quoted words, the
+article and the class definitions, and nothing else.
+
+- **Precision:** 200 events, at least 15 of each class (all of a smaller one), drawn with a
+  fixed seed. 30 planted mistakes (a real event with its class, detail or player changed)
+  are mixed in; if the judge catches fewer than 27, the result does not count.
+- **Pass mark:** 95% supported ("unclear" counts against), both of the sampled events and
+  weighted to every event by class size (small classes are over-sampled, so the plain sample
+  share alone could hide a weak large class), and no class under 90%.
+- **Recall:** 100 articles no event cites; the judge says whether an event of the list was
+  missed. There is no pass mark.
+- The page is `data/news/audits/<id>/report.md`: the shares with intervals, and every case
+  not supported or missed with its text.
+
+It runs on the plan like `extract`, through the same guards, lock and caps; running the same
+command again asks only what has no answer. Exit code 0 passed, 2 did not pass, 1 cases
+left unanswered or an error, 3 usage limit, 4 a cap. `--dry-run` counts the calls first.
+
+If precision fails, make a second, independent read before dropping anything: `extract`
+again with another `--model` and a `--since` early enough to cover the same news, then audit
+the first run with `--agree-with` the second, which keeps only events both report. A class
+under 90% is tightened (new prompt version, then a fresh pass) or switched off.
+
 ## The news layer's events and effects (`ontheclock news check-events`)
 
 Agents read the evidence log and say *what happened*, from a closed list. They never say

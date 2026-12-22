@@ -15,7 +15,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.trades.espn import espn_trade_league
-from ontheclock.waivers import espn as espn_module
+from ontheclock.waivers import elimination
 from ontheclock.waivers.espn import (
     MAX_PER_SLOT,
     EspnWaiverSnapshot,
@@ -340,7 +340,7 @@ def test_a_league_id_is_one_to_twelve_digits() -> None:
 
 def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[bool] = []
-    real = espn_module.espn_advice
+    real = elimination.league_advice
 
     def spy(*args: Any) -> Any:
         try:
@@ -350,7 +350,7 @@ def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyP
             seen.append(False)
         return real(*args)
 
-    monkeypatch.setattr("ontheclock.api.waivers.espn_advice", spy)
+    monkeypatch.setattr("ontheclock.api.waivers.league_advice", spy)
     with _api() as api:
         route = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
         assert api.post(route, content=json.dumps(_snapshot())).status_code == 200

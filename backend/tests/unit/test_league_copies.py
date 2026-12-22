@@ -427,3 +427,26 @@ def test_the_latest_read_replaces_the_one_before(store: LeagueCopies) -> None:
     store.save(1, "a", Kind.WAIVERS, b"second", _now())
     assert [c.payload for c in _all(store, 1, "a")] == [b"second"]
     assert _all(store, 1, "other") == []
+
+
+@pytest.mark.parametrize("my_week_out", [0, 12])
+def test_a_guillotine_card_is_the_same_after_a_restart(
+    tmp_path: Path, accounts: dict[str, dict[str, str]], my_week_out: int
+) -> None:
+    """The made-up part: the real league read as a Knockout, my team in or out."""
+    jake = accounts["jake"]
+    upload = _snapshot("waivers")
+    upload |= {"scoringType": "WEEKLY_ALL_PLAY_POINTS", "leagueType": 6, "period": 15}
+    for team in upload["teams"]:
+        team["eliminatedInWeek"] = my_week_out if team["id"] == upload["teamId"] else 0
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "waivers", json=upload, headers=jake).status_code == 200
+        before = api.get(ROUTES + "waivers", headers=jake).json()
+    assert before["guillotine"]["youAreOut"] is bool(my_week_out)
+    if my_week_out:
+        assert (before["moves"], before["streams"], before["budgetLeft"]) == ([], [], None)
+    with server(tmp_path) as api:
+        after = api.get(ROUTES + "waivers", headers=jake).json()
+    before.pop("linesAt", None)
+    after.pop("linesAt", None)
+    assert after == before
