@@ -56,13 +56,52 @@ Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.
 
-**What it can't see.** Sleeper keeps no old injury news and rewrites old projections.
+**What it can't see.** Sleeper keeps no old injury news: the injury status in an old file
+is the day it was downloaded, so it is never read.
 nflverse does publish each week's official injury report (final status and practice level)
 and weekly roster (reserve, practice squad, with Sleeper ids), which the `reports` news
 mode below reads. What still can't be replayed: news that is not in those two tables (a
-role change, a coach's remark), and each week's projections as they stood. The server's
+role change, a coach's remark), and each week's projections as they stood before the
+game (see "Sleeper's own weekly numbers" for what its saved ones are). The server's
 in-season captures (docs/CAPTURES.md) keep real dated projections and injury status from
 December 2026 on, for later replays.
+
+## Sleeper's own weekly numbers (`--week-projections`)
+
+The live pages use Sleeper's projection for the week being played. With
+`--week-projections DIR` (files `<season>-w01.json` ..., in each league's scoring) the
+replay does too, instead of its own estimate; later weeks are unchanged. It needs the
+`nflverse fetch` folder for the injury reports, whatever `--news` is. The files are
+private research data and are never committed.
+
+**Do they hold hindsight?** Not that we found (issue #337, 22 December 2026): copies saved
+before kickoff in 2026 by a public repository match the same weeks read later (week 2:
+88% identical, mean change 0.06 points, same error against results), and players hurt
+during a game are not marked down. They have not yet been checked against the server's
+own dated captures. **They do know the inactives** (99.5% of inactive players read 0), so
+they are what was known at kickoff:
+
+* Lineups and the look before Sunday read them as they are.
+* A claim (Wednesday) takes our own estimate for a player who reads 0 although his team
+  plays and who that week's injury report did not rule out. The run prints how many.
+  Late role news can still be in the number, and so can Friday's "Out".
+* 2021 is warned about: worse numbers in weeks 8 to 15, and 6% of inactive players still
+  have one.
+
+**What they change (22 December 2026).** 2025, tune part, the first 200 leagues (2,207
+seats), `results` news. Points a week, 95% with leagues and players resampled:
+
+| Against real managers | Our estimate | Sleeper's number |
+|---|---|---|
+| Helper, all | -7.01 [-12.72, -0.73] | -1.05 [-4.77, +2.84] |
+| Helper, active | -9.00 [-15.69, -2.36] | -3.05 [-7.45, +1.17] |
+| No moves, all | -10.89 [-15.40, -6.65] | -6.36 [-10.70, -2.34] |
+| Helper less no moves, all | +3.89 [+0.11, +8.47] | +5.31 [+2.72, +8.03] |
+
+Most of the change is lineups: with `results` news our estimate doesn't know the
+inactives, and Sleeper's number does at kickoff, as a real manager does. Behind active
+managers is still the middle estimate. One season, tune part only; the held-out part has
+not been read.
 
 ## The backtest
 
