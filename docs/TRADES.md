@@ -202,6 +202,33 @@ number was not used: the real gap's spread around the forecast is about +/-115 p
 the page's number** (63% on held-out trades). All three are weak forecasts: real results
 depend on injuries and on the managers' later moves.
 
+## Shown points are scaled (issue #601)
+
+The winner is as good as it gets for now, but the raw points are too big: a frozen roster
+overstates every trade, since teams later fill holes from waivers. So every change in points
+the page shows (lineup part, players' part, total, the confidence line's gap and the ideas'
+weekly numbers) is **0.71 x** the raw one (`SHOWN_SCALE`, `trades/analysis.py`). Who is
+ahead, the confidence rate, drops, lineups and the order and choice of ideas are all worked
+out from the raw numbers, so none of them changed. The raw best-lineup and players' totals
+are still in the route's answer; the page no longer shows them.
+
+Share of the shown lineup gap that came true, on 8,701 redraft trades of the 2025 tune part
+with the current estimate (ranges resample leagues):
+
+| Part of the season | Trades | Raw | As shown now |
+|---|---|---|---|
+| all | 8,701 | 0.71 [0.66, 0.75] | 1.00 |
+| weeks 1-2 | 1,814 | 0.67 [0.53, 0.80] | 0.94 |
+| weeks 3-4 | 1,986 | 0.68 [0.59, 0.79] | 0.96 |
+| weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 |
+| week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.04 |
+
+With the estimate as it was before its byes refit the same trades gave 0.65 [0.51, 0.77] (ranges over players), the
+figure in issue #601; with it the late-season share would have been 1.14. The constant is
+fitted and checked on the same tune trades; the test part was not opened. It was measured on
+Sleeper only and is applied to ESPN too, where no accuracy figure has been checked. Rows and
+scripts: `trade-analyzer/scale-1222/` in the project files.
+
 ## Where the misses come from, and how high it could go (22 Dec 2026)
 
 Scripts and per-trade rows: `swarm-1222/trades/` in the project files.
@@ -272,6 +299,8 @@ running backs, receivers and tight ends between your team and each other team:
    don't help you or cost the other team more than 2 points a week. Show the best, then
    the best with each of two other teams.
 
+The points in this section are raw, before the page's 0.71 scale.
+
 **Measured** (22 December 2026, pass rule written first), points a week over the
 regular-season weeks left, real results, 95% ranges resampling players and leagues:
 
@@ -322,7 +351,8 @@ range is above 0, a rule written before the run):
   lopsided too (the worse-off side planned at -2.2, median). A version that spares the
   other team was not shown to beat noise.
 * About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
-  about half of the planned number (under half on today's estimate).
+  about half of the raw planned number (under half on today's estimate; the page shows
+  planned numbers scaled by 0.71, so about two thirds of what it shows).
 * The second and third ideas were measured on the tune part only (below), which the method
   was chosen on: they have no held-out result.
 * ESPN leagues were not measured, and their live player values are not the measured ones,

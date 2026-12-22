@@ -349,7 +349,8 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
         {analysis.week + analysis.weeksCounted - 1}, plus {fraction(analysis.sumWeight)} of the
         projected points of the players it gets minus those it gives. The lineup counts players
         missing games as often as their projections say and fills open spots from the waiver wire.
-        Byes after next week are not in the numbers, and playoff odds are not shown.
+        Byes after next week are not in the numbers, and playoff odds are not shown. The points
+        shown are 71% of that sum: on past trades, about that share of the lineup gap really came.
       </p>
       <p class="otl-note">
         How far to trust it: on 13,403 real 2025 Sleeper trades it was not tuned on, judged by what
@@ -396,11 +397,8 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
       </p>
       <p class={`otl-trade-delta ${tone}`}>{signed(side.value)} pts</p>
       <p class="otl-trade-meta">
-        Best lineup {side.lineupBefore.toFixed(0)} → {side.lineupAfter.toFixed(0)} (
-        {signed(side.lineupDelta)})
-      </p>
-      <p class="otl-trade-meta">
-        Players' points: {side.pointsGot.toFixed(0)} in, {side.pointsGiven.toFixed(0)} out
+        Best lineup {signed(side.lineupDelta)}, players' points{" "}
+        {signed(side.value - side.lineupDelta)}
       </p>
       {side.dropped.length > 0 && (
         <p class="otl-why">Has to drop {names(side.dropped)} to fit the roster.</p>
