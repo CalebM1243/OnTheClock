@@ -38,6 +38,13 @@ export const KEPT_WORDS: Readonly<Record<string, number>> = {
   NOMINATION: 3,
 };
 
+/** Lines that change the board or the block: passed on at once, not held for a batch. */
+const URGENT = /^(SELECTED|SOLD|NOMINATION|BID)\s/i;
+
+export function isUrgent(line: string): boolean {
+  return URGENT.test(line);
+}
+
 /** The server reads lines up to this long; an INIT is tens of KB. */
 export const MAX_LINE_CHARS = 262_144;
 

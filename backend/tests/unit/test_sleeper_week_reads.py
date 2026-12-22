@@ -1,0 +1,211 @@
+"""The League page tabs share the reads of weeks that are over
+(``adapters/sleeper/weeks.py``): the answers are the same, with fewer Sleeper calls."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.errors import PlatformUnavailableError
+from ontheclock.adapters.sleeper import SleeperClient, weeks
+from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.conftest import FakeSleeperAPI
+
+LEAGUE = "1180000000000000901"
+PAST = "1180000000000000900"
+WEEK = 6
+PLAYERS = [str(n) for n in range(1, 9)]
+TABS = ("transactions", "rivalries", "playoff-odds", "draft-report", "power")
+
+
+def _row(pid: str) -> dict[str, Any]:
+    return {"player_id": pid, "stats": {"pts_std": 1}, "player": {
+        "first_name": "P", "last_name": pid, "position": "RB", "team": "KC"}}  # fmt: skip
+
+
+def _matchups(week: int, season: int, played: bool) -> list[dict[str, Any]]:
+    out = []
+    for team in range(1, 5):
+        players = PLAYERS[(team - 1) * 2 : team * 2]
+        points = {p: float((int(p) * week + season) % 17 + 1) if played else 0.0 for p in players}
+        out.append({"roster_id": team, "matchup_id": (team + week) % 2 + 1 if team < 3 else
+                    (team + week + 1) % 2 + 1, "points": sum(points.values()),
+                    "starters": players, "players": players, "players_points": points})  # fmt: skip
+    return out
+
+
+def _league(league_id: str, season: int, previous: str | None, status: str) -> dict[str, Any]:
+    return {
+        "league_id": league_id, "season": str(season), "total_rosters": 4, "status": status,
+        "previous_league_id": previous, "roster_positions": ["RB", "RB", "BN"],
+        "scoring_settings": {},
+        "settings": {"type": 0, "playoff_week_start": 9, "playoff_teams": 2},
+    }  # fmt: skip
+
+
+@pytest.fixture
+def sleeper(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
+    r = fake_sleeper.responses
+    r["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": WEEK}
+    rosters = [
+        {"roster_id": t, "owner_id": str(t), "players": PLAYERS[(t - 1) * 2 : t * 2],
+         "settings": {}}
+        for t in range(1, 5)
+    ]  # fmt: skip
+    for league_id, season, previous, status in (
+        (LEAGUE, 2026, PAST, "in_season"),
+        (PAST, 2025, None, "complete"),
+    ):
+        r[f"/league/{league_id}"] = _league(league_id, season, previous, status)
+        r[f"/league/{league_id}/rosters"] = rosters
+        r[f"/league/{league_id}/users"] = []
+        r[f"/league/{league_id}/drafts"] = []
+        for week in range(1, 18):
+            played = season < 2026 or week <= WEEK
+            r[f"/league/{league_id}/matchups/{week}"] = _matchups(week, season, played)
+            r[f"/league/{league_id}/transactions/{week}"] = []
+    fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
+        side_effect=lambda _: httpx.Response(200, json=[_row(p) for p in PLAYERS])
+    )
+    return fake_sleeper
+
+
+def _tabs(sleeper: FakeSleeperAPI, order: tuple[str, ...]) -> tuple[dict[str, Any], list[str]]:
+    sleeper.calls.clear()
+    app = create_app(
+        Settings(environment="test", api_requests_per_minute=100_000, sleeper_calls_per_minute=900)
+    )
+    answers: dict[str, Any] = {}
+    with TestClient(app) as api:
+        for tab in order:
+            response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/{tab}")
+            body = response.json()
+            body.pop("readAt", None)
+            answers[tab] = (response.status_code, body)
+    return answers, list(sleeper.calls)
+
+
+def _weeks_read(calls: list[str]) -> list[str]:
+    return [c for c in calls if "/matchups/" in c or "/transactions/" in c]
+
+
+@pytest.mark.parametrize("order", [TABS, tuple(reversed(TABS))])
+def test_every_tab_answers_the_same_with_shared_weeks(
+    sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch, order: tuple[str, ...]
+) -> None:
+    shared, calls = _tabs(sleeper, order)
+    monkeypatch.setattr(weeks, "week_is_over", lambda *_: False)  # as before: keep nothing
+    alone, calls_before = _tabs(sleeper, order)
+    assert {tab: status for tab, (status, _) in shared.items()} == {
+        "transactions": 200, "rivalries": 200, "playoff-odds": 200,
+        "draft-report": 409, "power": 200,
+    }  # fmt: skip
+    assert shared == alone
+    assert len(calls) < len(calls_before) - 8
+    # The week being played is asked for by every tab that wants it, as before.
+    live = f"/league/{LEAGUE}/matchups/{WEEK}"
+    assert calls.count(live) == calls_before.count(live) >= 2
+    if order == TABS:  # the report card reads first: later tabs reuse its weeks
+        for week in range(1, WEEK):
+            assert calls.count(f"/league/{LEAGUE}/matchups/{week}") == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "state", "week", "over"),
+    [
+        ("in_season", {"season": "2026", "season_type": "regular", "week": 6}, 5, True),
+        ("in_season", {"season": "2026", "season_type": "regular", "week": 6}, 6, False),
+        ("in_season", {"season": "2026", "season_type": "regular", "week": 6}, 7, False),
+        ("in_season", {"season": "2027", "season_type": "regular", "week": 6}, 5, False),
+        ("in_season", {"season": "2026", "season_type": "pre", "week": 6}, 5, False),
+        ("in_season", {"season": "2026", "season_type": "regular", "week": None}, 5, False),
+        ("in_season", None, 5, False),
+        ("complete", None, 17, True),
+    ],
+)
+def test_when_a_week_is_over(
+    status: str, state: dict[str, Any] | None, week: int, over: bool
+) -> None:
+    assert weeks.week_is_over({"season": "2026", "status": status}, state, week) is over
+
+
+class _Client(SleeperClient):
+    def __init__(self) -> None:
+        super().__init__(http=httpx.AsyncClient())
+        self.asked: list[str] = []
+        self.answer: Any = [{"roster_id": 1}]
+
+    async def get_raw(self, path: str) -> Any:
+        self.asked.append(path)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+@pytest.fixture
+def clock() -> list[float]:
+    return [0.0]
+
+
+async def _read(client: _Client, clock: list[float], week: int = 1, *, kind: str = "matchups",
+                status: str = "in_season", league_id: str = LEAGUE) -> Any:  # fmt: skip
+    return await weeks.read_week(
+        client, league_id, kind, week, league={"season": "2026", "status": status},
+        state={"season": "2026", "season_type": "regular", "week": 6},
+        monotonic=lambda: clock[0],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "keep"),
+    [
+        ("matchups", "in_season", weeks.KEEP_SECONDS),
+        ("matchups", "complete", weeks.KEEP_FINISHED_SECONDS),
+        ("transactions", "complete", weeks.KEEP_SECONDS),
+    ],
+)
+async def test_a_kept_week_is_read_again_when_its_time_is_up(
+    clock: list[float], kind: str, status: str, keep: float
+) -> None:
+    client = _Client()
+    await _read(client, clock, kind=kind, status=status)
+    clock[0] = keep - 1
+    await _read(client, clock, kind=kind, status=status)
+    assert len(client.asked) == 1
+    clock[0] = keep
+    client.answer = [{"roster_id": 2}]
+    assert await _read(client, clock, kind=kind, status=status) == [{"roster_id": 2}]
+    assert len(client.asked) == 2
+
+
+async def test_failures_and_odd_payloads_are_not_kept(clock: list[float]) -> None:
+    client = _Client()
+    client.answer = PlatformUnavailableError("down")
+    with pytest.raises(PlatformUnavailableError):
+        await _read(client, clock)
+    client.answer = {"not": "a list"}
+    assert await _read(client, clock) == {"not": "a list"}
+    client.answer = [1]
+    assert await _read(client, clock) == [1]
+    assert len(client.asked) == 3
+
+
+async def test_the_oldest_weeks_go_first_and_clients_do_not_share(
+    clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(weeks, "MAX_KEPT", 2)
+    client, other = _Client(), _Client()
+    for week in (1, 2, 3):
+        await _read(client, clock, week)
+    await _read(client, clock, 3)
+    await _read(client, clock, 2)
+    assert len(client.asked) == 3
+    await _read(client, clock, 1)
+    assert len(client.asked) == 4
+    await _read(other, clock, 3)
+    assert len(other.asked) == 1

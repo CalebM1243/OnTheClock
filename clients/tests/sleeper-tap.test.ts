@@ -93,17 +93,29 @@ describe("installSleeperTap", () => {
     expect(page.posted).toEqual([hint]);
   });
 
-  it("makes one hint of a pick told in several messages", () => {
+  it("makes one hint of a pick told in several messages, and one more after the gap", () => {
     const page = new Page();
-    installSleeperTap(page, () => page.now);
+    const waiting: { run: () => void; ms: number }[] = [];
+    installSleeperTap(
+      page,
+      () => page.now,
+      (run, ms) => waiting.push({ run, ms }),
+    );
     const socket = page.open();
     socket.hear(PICK);
-    page.now += HINT_GAP_MS - 1;
+    page.now += 100;
+    socket.hear(PICK); // may be the next pick: held, not dropped
     socket.hear(PICK);
     expect(page.posted).toHaveLength(1);
-    page.now += 1;
+    expect(waiting.map((one) => one.ms)).toEqual([HINT_GAP_MS - 100]);
+    page.now += HINT_GAP_MS - 100;
+    waiting[0]!.run();
+    expect(page.posted).toEqual([hint, hint]);
+    // Past the gap a pick is told at once again.
+    page.now += HINT_GAP_MS;
     socket.hear(PICK);
-    expect(page.posted).toHaveLength(2);
+    expect(page.posted).toHaveLength(3);
+    expect(waiting).toHaveLength(1);
   });
 
   it("follows the page from one address to the next, as Sleeper's app moves", () => {

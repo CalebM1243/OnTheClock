@@ -2,6 +2,8 @@
 captures were run (the server's loop, or the command by hand).
 
 * ``off``: not the season (by Sleeper's calendar and by the date): nothing is owed.
+  From April to July only the weekly copy of the coming season's projections is owed:
+  ``late`` once none has been saved for :data:`SPRING_STALE`.
 * ``ok``: every regular-season week so far has its projections, and nothing is stale.
 * ``late``: something owed is missing or stale; the note says what. A daily GitHub
   workflow fails on it during the season, which emails the repository's owner
@@ -17,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from ontheclock.adapters.sleeper.snapshots import in_window
-from ontheclock.inseason.capture import LAST_REGULAR_WEEK, NflState
+from ontheclock.inseason.capture import LAST_REGULAR_WEEK, SPRING_WINDOW, NflState
 from ontheclock.inseason.store import Capture, CaptureStore, utc
 
 SEASON_DATES = ("09-08", "01-08")
@@ -25,6 +27,8 @@ SEASON_DATES = ("09-08", "01-08")
 STATE_STALE = timedelta(hours=36)
 THIS_WEEK_STALE = timedelta(hours=30)
 PLAYERS_STALE = timedelta(hours=50)
+SPRING_STALE = timedelta(days=9)
+"""A weekly capture with two days to retry; also the grace after 1 April."""
 FULL_SHARE = 0.95
 
 HealthStatus = Literal["off", "ok", "late", "full"]
@@ -44,6 +48,8 @@ def health(store: CaptureStore, now: datetime) -> Health:
 
 
 def judge(entries: Sequence[Capture], now: datetime) -> Health:
+    if in_window(now.date(), SPRING_WINDOW):
+        return _spring(entries, now)
     states = [c for c in entries if c.kind == "state"]
     latest = max(states, key=lambda c: c.taken_at) if states else None
     in_season_dates = in_window(now.date(), SEASON_DATES)
@@ -57,6 +63,20 @@ def judge(entries: Sequence[Capture], now: datetime) -> Health:
         kind = state.season_type if state else "unknown"
         return Health("off" if not in_season_dates else "ok", f"Sleeper says {kind}")
     return _regular(entries, states, state, now)
+
+
+def _spring(entries: Sequence[Capture], now: datetime) -> Health:
+    season = str(now.year)
+    saved = max(
+        (c.taken_at for c in entries if c.kind == "season-projections" and c.key == season),
+        default=None,
+    )
+    if saved is not None and now - saved <= SPRING_STALE:
+        return Health("ok", f"{season} season projections saved {saved:%Y-%m-%d}")
+    opened = now.replace(month=4, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if now - opened < SPRING_STALE:
+        return Health("off", "the first spring capture is not due yet")
+    return Health("late", f"{season} season projections not saved in {SPRING_STALE.days} days")
 
 
 def _regular(
