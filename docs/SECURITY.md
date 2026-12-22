@@ -111,6 +111,10 @@ It is the one place where a client writes into draft state that other people fol
   Sleeper itself. A liar can therefore have false picks on the board for about one minute
   in every six, and costs the draft the saving of the feed for the rest. Picks a feed
   adds that are true are indistinguishable from honest ones, and are right.
+* **The auction block and time.** Bids move between the extension's read and the
+  server's, so a different block alone is not a lie. It is one when Sleeper's
+  `last_action_at` says nothing happened since, or the fed draft claims a later action
+  than Sleeper knows of. A fed draft older than the last check is not shown.
 * **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.
