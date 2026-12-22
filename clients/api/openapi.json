@@ -1274,21 +1274,6 @@
     "additionalProperties": false,
     "description": "How often real trades this lopsided went the way the number says.",
     "properties": {
-     "bandHigh": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Bandhigh"
-     },
-     "bandLow": {
-      "title": "Bandlow",
-      "type": "number"
-     },
      "favoured": {
       "title": "Favoured",
       "type": "string"
@@ -1305,8 +1290,6 @@
     "required": [
      "favoured",
      "gap",
-     "bandLow",
-     "bandHigh",
      "rate"
     ],
     "title": "ConfidenceOut",

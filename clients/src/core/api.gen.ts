@@ -215,8 +215,6 @@ export interface ClockOut {
  * How often real trades this lopsided went the way the number says.
  */
 export interface ConfidenceOut {
-  readonly bandHigh: number | null;
-  readonly bandLow: number;
   readonly favoured: string;
   readonly gap: number;
   readonly rate: number;

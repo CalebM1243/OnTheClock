@@ -35,7 +35,6 @@ from ontheclock.trades.analysis import (
     TradeError,
     TradeResult,
     analyze_trade,
-    confidence_band,
 )
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.points import PlayerPoints
@@ -116,11 +115,9 @@ class ConfidenceOut(DomainModel):
     favoured: str
     """Team id of the side ahead on ``value`` (the first side on an exact tie)."""
     gap: float
-    band_low: float
-    band_high: float | None
-    """The band of gaps ``gap`` falls in, ``None`` above the top band's floor."""
     rate: float
-    """Share of real trades in that band that went the favoured side's way."""
+    """Share of real trades with a gap like this one, for the weeks left and the players
+    in the trade, that went the favoured side's way."""
 
 
 class TradeAnalysisOut(DomainModel):
@@ -170,7 +167,6 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
 
 def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
     points = PlayerPoints(league)
-    low, high = confidence_band(result.gap)
 
     def side(s: SideResult) -> TradeSideOut:
         return TradeSideOut(
@@ -195,8 +191,6 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
         confidence=ConfidenceOut(
             favoured=result.favoured.team_id,
             gap=round(result.gap, 1),
-            band_low=low,
-            band_high=high,
             rate=result.confidence,
         ),
         projections_at=league.projections_at,
