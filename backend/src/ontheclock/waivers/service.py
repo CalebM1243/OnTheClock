@@ -189,9 +189,9 @@ class WaiverService:
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
             last_week=last_regular_week(settings),
-            knowledge=outlook,
             season=int(season),
             unlisted=live_players(season_rows.rows, None, [], table),
+            knowledge=outlook,
             season_end=final_week(regular, playoffs),
             position_limits=position_limits(settings),
         )

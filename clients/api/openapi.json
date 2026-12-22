@@ -5512,6 +5512,18 @@
       "title": "Players",
       "type": "integer"
      },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
      "rulesNotApplied": {
       "additionalProperties": {
        "type": "number"
@@ -7215,6 +7227,13 @@
        }
       ]
      },
+     "injuries": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Injuries",
+      "type": "object"
+     },
      "noOddsBecause": {
       "anyOf": [
        {
@@ -8113,6 +8132,29 @@
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
+     "deadlineAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineat"
+     },
+     "deadlineWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineweek"
+     },
      "maxPlayers": {
       "default": 10,
       "title": "Maxplayers",

@@ -291,9 +291,9 @@ def advise(
     trending: Trending | None = None,
     helper: Helper = HELPER,
     last_week: int | None = None,
-    knowledge: LiveOutlook | None = None,
     season: int | None = None,
     unlisted: Mapping[str, LivePlayer] | None = None,
+    knowledge: LiveOutlook | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
     position_limits: Mapping[Position, int] | None = None,
 ) -> LiveAdvice:

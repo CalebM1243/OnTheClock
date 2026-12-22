@@ -188,10 +188,11 @@ the superflex ADP for everyone. So `train` leaves out boards of more than 22 rou
 (`--max-rounds`, 0 for no limit), `stats` counts them as "deep board", and `formats`
 keeps comparing them so the decision can be checked again on the next crawl. Nothing
 is lost by it today: training samples 1,500 drafts and the ordinary ones fill that.
+Live drafts are still predicted up to 30 rounds (see `live.LIVE_MAX_ROUNDS`).
 
 `sleeper predict` refuses a live draft the models were never fitted on (a dynasty
-league, a draft room running on dynasty rankings, an IDP draft, a board deeper than the
-training run's `--max-rounds`, scoring out of range) and says so, instead of giving
+league, a draft room running on dynasty rankings, an IDP draft, a board deeper than 30
+rounds (or than the training run's `--max-rounds`, if that is more), scoring out of range) and says so, instead of giving
 numbers that only look like predictions.
 
 `train` does the whole build order and prints a report:

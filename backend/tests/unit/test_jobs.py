@@ -645,8 +645,11 @@ def _alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     # A killed child of an exited parent may linger as a zombie until reaped.
-    stat = Path(f"/proc/{pid}/stat")
-    return not (stat.exists() and stat.read_text().split()[2] == "Z")
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except (FileNotFoundError, ProcessLookupError):
+        # Reaped since the check above. Without /proc, os.kill's answer stands.
+        return not Path("/proc").is_dir()
 
 
 def _gone(pid: int, within_s: float = 3.0) -> bool:

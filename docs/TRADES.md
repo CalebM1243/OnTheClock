@@ -35,6 +35,16 @@ each team's **name as ESPN shows it** and its **record** (wins, losses, ties, po
 and the league's regular-season length and playoff teams. Never a manager's name or
 account id. Teams of an older extension that sends no names show as "Team N".
 
+**Trade deadline.** `trade-league` also answers `deadlineAt` (ESPN,
+`settings.tradeSettings.deadlineDate`, sent by the extension as `tradeDeadline`) or
+`deadlineWeek` (Sleeper, `settings.trade_deadline`; 0, 99 or nothing is no deadline).
+Sleeper keeps trades open through the last game of that week
+([its help page](https://support.sleeper.com/en/articles/2435411-when-is-my-trade-deadline)),
+so it has passed once the league is in a later week. The page says when trades close in
+the last seven days (ESPN: the day, in the reader's time zone; Sleeper: in the deadline
+week), and afterwards that the deadline has passed. The analyzer stays usable and its
+numbers don't change. An older extension sends no deadline: the page says nothing.
+
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
 got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsDelta`,
