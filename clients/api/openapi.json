@@ -2582,7 +2582,13 @@
      "withOdds": {
       "$ref": "#/components/schemas/Interval"
      },
+     "withOddsAnySeason": {
+      "$ref": "#/components/schemas/Interval"
+     },
      "withoutOdds": {
+      "$ref": "#/components/schemas/Interval"
+     },
+     "withoutOddsAnySeason": {
       "$ref": "#/components/schemas/Interval"
      }
     },
@@ -2594,6 +2600,8 @@
      "seats",
      "withOdds",
      "withoutOdds",
+     "withOddsAnySeason",
+     "withoutOddsAnySeason",
      "betterSeat",
      "firstPlaceAdvice",
      "firstPlaceManager"

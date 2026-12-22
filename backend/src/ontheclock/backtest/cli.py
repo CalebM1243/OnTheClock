@@ -32,6 +32,7 @@ from ontheclock.backtest.run import (
     AUCTION_STRATEGIES,
     LINEUPS,
     MAX_WORKERS,
+    SEASON_WORLDS,
     STRATEGIES,
     BacktestConfig,
     BacktestReport,
@@ -175,6 +176,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "playoff and title rates (needs weekly stats; 0 leaves them out)",
     )
     run.add_argument(
+        "--season-worlds",
+        type=int,
+        default=SEASON_WORLDS,
+        help="other ways the season could have gone (seasons swapped among players "
+        "projected alike), for the range of a gain in any season; 0 leaves it out "
+        "(needs weekly stats and projected or wire lineups)",
+    )
+    run.add_argument(
         "--part",
         choices=("tune", "test"),
         help="only the tune (30%%) or test part of the drafts: tune settings on one, "
@@ -209,10 +218,11 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
 
 
 def _share_gain(gain: Gain) -> str:
-    """A gain in shares as percentage points, with its interval when there is one."""
+    """A gain in shares as percentage points, with its interval when there is one (over
+    these drafts: head-to-head numbers have no any-season range)."""
     text = f"{gain.value * 100:+.1f} pts"
     if gain.low is not None and gain.high is not None:
-        text += f" [{gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
+        text += f" [these drafts {gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
     return text
 
 
@@ -230,7 +240,9 @@ def _group_lines(title: str, group: GroupResult) -> list[str]:
                 f"   title {one.title_share or 0.0:6.1%}"
             )
     for c in group.comparisons:
-        interval = "" if c.low is None else f" [{c.low:+.1f}, {c.high:+.1f}]"
+        interval = "" if c.low is None else f" [these drafts {c.low:+.1f}, {c.high:+.1f}]"
+        if c.season_low is not None:
+            interval += f" [any season {c.season_low:+.1f}, {c.season_high:+.1f}]"
         lines.append(
             f"  {c.first} vs {c.second}: {c.mean_points_gain:+.1f} pts{interval},"
             f" better in {c.first_better_share:.1%} of seats,"
@@ -334,6 +346,7 @@ def _run(args: argparse.Namespace) -> int:
             runs=args.runs,
             seed=args.seed,
             schedules=args.schedules,
+            season_worlds=args.season_worlds,
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
             open_seal=args.open_seal,

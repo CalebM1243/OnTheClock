@@ -1,8 +1,8 @@
 """Dated copies of Sleeper's season projections payload, kept for fair backtests.
 
 Sleeper rewrites a season's "season projections" while that season is played: the
-2024 and 2026 payloads read in December carry in-season knowledge, so a backtest that
-starts from them knows how the season went. The only way to score a projection (or
+2024 payload read in December 2026 carries in-season knowledge, so a backtest that
+starts from it knows how the season went. The only way to score a projection (or
 the ADP in the same payload) as it stood on draft day is to keep a copy from before
 the season. This module keeps those copies.
 
