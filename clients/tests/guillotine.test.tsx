@@ -89,7 +89,15 @@ describe("a knocked-out team", () => {
   const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];
 
   it("says what a late bid's points cover and where the bid comes from", () => {
-    const move = { add: hurt, drop: null, gain: 24, bid: 45, overLimit: null, toIr: null };
+    const move = {
+      add: hurt,
+      drop: null,
+      gain: 24,
+      bid: 45,
+      overLimit: null,
+      toIr: null,
+      fromNextWeek: false,
+    };
     const show = (weeksLeft: number | null): void =>
       render(
         <AdviceView
