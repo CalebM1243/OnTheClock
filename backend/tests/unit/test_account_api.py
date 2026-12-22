@@ -93,6 +93,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-power-rankings",
         "espn-rivalries",
         "espn-scouting",
+        "espn-season-numbers",
         "espn-trades",
         "espn-transactions",
         "espn-waivers",
@@ -129,6 +130,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN league head-to-head records (server memory only)", "count": 0},
         {"what": "ESPN leagues' scouting reports (server memory only)", "count": 0},
+        {"what": "Weekly copies of ESPN's player projections from your league reads", "count": 0},
         {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league trades and pickups graded (server memory only)",
