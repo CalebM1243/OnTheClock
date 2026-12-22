@@ -25,7 +25,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.service import LeagueRivalries, RivalriesNotReadyError, RivalryService
@@ -166,7 +166,9 @@ async def espn_rivalries_from_games(
 
 
 @router.get(
-    "/espn/leagues/{league_id}/rivalries", response_model=RivalriesOut, dependencies=[Restored]
+    "/espn/leagues/{league_id}/rivalries",
+    response_model=RivalriesOut,
+    dependencies=[restored(Kind.RIVALRIES)],
 )
 def espn_rivalries_kept(
     request: Request,

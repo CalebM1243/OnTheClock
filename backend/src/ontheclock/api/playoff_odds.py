@@ -25,7 +25,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Restored
+from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, espn_games
 from ontheclock.playoffodds.service import (
@@ -177,7 +177,7 @@ def keep_espn_odds(
 @router.get(
     "/espn/leagues/{league_id}/playoff-odds",
     response_model=PlayoffOdds,
-    dependencies=[Restored],
+    dependencies=[restored(Kind.HISTORY)],
 )
 def espn_playoff_odds(
     request: Request,

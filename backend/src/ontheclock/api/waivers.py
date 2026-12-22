@@ -29,7 +29,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -332,7 +332,9 @@ def _keep_for_trades(
     get_trade_store_of(app).put(caller, league_id, league, age=age)
 
 
-@router.get("/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[Restored])
+@router.get(
+    "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
+)
 def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
@@ -341,7 +343,9 @@ def espn_leagues_kept(
 
 
 @router.get(
-    "/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice, dependencies=[Restored]
+    "/espn/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    dependencies=[restored(Kind.WAIVERS)],
 )
 def espn_waivers_kept(
     request: Request,

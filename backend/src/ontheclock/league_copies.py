@@ -30,14 +30,14 @@ import sqlite3
 import threading
 import time
 import zlib
-from collections.abc import Awaitable, Callable, Iterator, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
@@ -47,7 +47,9 @@ log = logging.getLogger(__name__)
 COPIES_FILE = "espn_leagues.sqlite3"
 MAX_LEAGUES = 10
 MAX_ACCOUNT_BYTES = 8_000_000
-MAX_TOTAL_BYTES = 200_000_000
+MAX_TOTAL_BYTES = 50_000_000
+"""The volume is small, and the in-season captures on it can't be taken again: this cache
+stays far under what they leave free (about 1,000 leagues)."""
 DAY = 24 * 3600.0
 BUSY_TIMEOUT_MS = 2000
 
@@ -214,24 +216,47 @@ class LeagueCopies:
             )
         return db.total_changes - before
 
-    def load(self, account: int, league_id: str | None = None) -> list[Copy]:
-        """The account's reads (one league's, or all), oldest first. A row that can't be
-        opened (another key, damage) is left out. Never raises."""
-        self.purge()
+    def tag(self, league_id: str) -> str | None:
+        """How the file names a league (``None``: no key, so nothing can be read)."""
+        return None if self._key is None else self._key.tag(league_id)
+
+    def rows(self, account: int) -> set[tuple[str, Kind]] | None:
+        """Which reads the file holds for the account, as ``(league tag, kind)``, without
+        opening any. ``None``: the file couldn't be asked. Never raises."""
         if self._key is None:
-            return []
-        query = "SELECT league, kind, data FROM copies WHERE account = ?"
-        args: tuple[Any, ...] = (account,)
-        if league_id is not None:
-            query, args = query + " AND league = ?", (*args, self._key.tag(league_id))
+            return set()
+        self.purge()
         try:
             with self._lock:
-                rows = self._db.execute(query + " ORDER BY saved", args).fetchall()
+                found = self._db.execute(
+                    "SELECT league, kind FROM copies WHERE account = ?", (account,)
+                ).fetchall()
+        except sqlite3.Error as exc:
+            log.warning("espn league copies: not read (%s)", type(exc).__name__)
+            return None
+        return {(league, Kind(kind)) for league, kind in found if kind in KEEP_SECONDS}
+
+    def load(self, account: int, wanted: set[tuple[str, Kind]]) -> list[Copy]:
+        """These of the account's reads (:meth:`rows`), oldest first. A row that can't be
+        opened (another key, damage) is left out. Never raises."""
+        if self._key is None or not wanted:
+            return []
+        try:
+            with self._lock:
+                rows = [
+                    (league, kind, data, saved)
+                    for league, kind in wanted
+                    for data, saved in self._db.execute(
+                        "SELECT data, saved FROM copies "
+                        "WHERE account = ? AND league = ? AND kind = ?",
+                        (account, league, kind),
+                    )
+                ]
         except sqlite3.Error as exc:
             log.warning("espn league copies: not read (%s)", type(exc).__name__)
             return []
         out, unreadable = [], 0
-        for league, kind, data in rows:
+        for league, kind, data, _ in sorted(rows, key=lambda row: row[3]):
             try:
                 plain = zlib.decompress(
                     self._key.open_bytes(data, self._context(account, league, kind))
@@ -313,20 +338,42 @@ class Restorer:
         self._work = work
         self._current: set[tuple[int, str, Kind]] = set()
         """Already in memory (sent or restored since the start)."""
+        self._pending: dict[int, set[tuple[str, Kind]]] = {}
+        """Per account, the file's reads still to restore (by league tag). Listed on the
+        account's first ask; anything saved later is in memory already."""
         self._locks: dict[int, asyncio.Lock] = {}
         self._forgotten: dict[int, int] = {}
 
     def fresh(self, account: int, league_id: str, kind: Kind) -> None:
         self._current.add((account, league_id, kind))
+        tag = self.store.tag(league_id)
+        if tag is not None:
+            self._pending.get(account, set()).discard((tag, kind))
 
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
+        self._pending.pop(account, None)
         return self.store.delete_account(account)
 
-    async def restore(self, app: FastAPI, account: int, league_id: str | None) -> None:
+    async def restore(
+        self, app: FastAPI, account: int, league_id: str | None, kinds: Collection[Kind]
+    ) -> None:
+        """Restore what a route reads: these ``kinds``, of one league or of all."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             generation = self._forgotten.get(account, 0)
-            for copy in await asyncio.to_thread(self.store.load, account, league_id):
+            pending = self._pending.get(account)
+            if pending is None:
+                pending = await asyncio.to_thread(self.store.rows, account)
+                if pending is None or self._forgotten.get(account, 0) != generation:
+                    return
+                self._pending[account] = pending
+            tag = None if league_id is None else self.store.tag(league_id)
+            wanted = {row for row in pending if row[1] in kinds and tag in (None, row[0])}
+            if not wanted:
+                return
+            copies = await asyncio.to_thread(self.store.load, account, wanted)
+            pending -= wanted
+            for copy in copies:
                 key = (account, copy.league_id, copy.kind)
                 if key in self._current:
                     continue
@@ -337,15 +384,26 @@ class Restorer:
                         apply()
                         self._current.add(key)
                 except Exception as exc:
-                    # An older server's upload this code can't read, or a part of the
-                    # server that is off: the page asks for a new read, as before.
                     log.warning(
                         "espn league copies: a %s read was not restored (%s)",
                         copy.kind,
                         type(exc).__name__,
                     )
-                    if isinstance(exc, ValueError):
+                    if _unusable(exc):
+                        # An upload this code can't use: the page asks for a new one.
                         await asyncio.to_thread(self.store.drop, account, copy.league_id, copy.kind)
+                    else:
+                        # A part of the server that is off: try again on the next ask.
+                        tag_again = self.store.tag(copy.league_id)
+                        if tag_again is not None:
+                            pending.add((tag_again, copy.kind))
+
+
+def _unusable(exc: Exception) -> bool:
+    """Whether trying the same upload again would fail the same way."""
+    if isinstance(exc, HTTPException):
+        return exc.status_code in (409, 422)
+    return isinstance(exc, ValueError)
 
 
 def _account_id(request: Request) -> int | None:
@@ -366,12 +424,14 @@ async def keep_copy(
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
 
 
-async def _restore(request: Request) -> None:
-    restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
-    account = _account_id(request)
-    if restorer is not None and account is not None:
-        await restorer.restore(request.app, account, request.path_params.get("league_id"))
+def restored(*kinds: Kind) -> Any:
+    """A route dependency for a route that reads these kinds from the memory stores."""
 
+    async def restore(request: Request) -> None:
+        restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
+        account = _account_id(request)
+        if restorer is not None and account is not None:
+            league = request.path_params.get("league_id")
+            await restorer.restore(request.app, account, league, kinds)
 
-Restored = Depends(_restore)
-"""A route dependency for whatever reads an ESPN memory store."""
+    return Depends(restore)

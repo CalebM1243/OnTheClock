@@ -24,7 +24,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Restored
+from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.draft import DraftCard, PickGrade, TeamDraft
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
@@ -170,7 +170,7 @@ async def sleeper_draft_report(
 @router.get(
     "/espn/leagues/{league_id}/draft-report",
     response_model=SeasonDraftReport,
-    dependencies=[Restored],
+    dependencies=[restored(Kind.HISTORY)],
 )
 def espn_draft_report(
     request: Request,

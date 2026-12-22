@@ -50,7 +50,7 @@ export interface HistorySnapshot {
   readonly weeks: { week: number; teams: HistoryTeamWeek[] }[];
   readonly moves: HistoryMove[];
   readonly players: { id: number; fullName: string; defaultPositionId: number }[];
-  /** Team names as ESPN shows them (kept in the browser and the server's memory only). */
+  /** Team names as ESPN shows them (kept in the browser; the server keeps them a week at most, sealed if on disk). */
   readonly teams: { id: number; name: string }[];
   /** The league's finished draft, for the draft-vs-reality card (absent: none). */
   readonly draft?: HistoryPick[];

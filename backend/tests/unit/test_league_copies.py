@@ -3,6 +3,7 @@ issue #503), on the real league's uploads."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import sqlite3
@@ -13,12 +14,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from ontheclock import league_copies
 from ontheclock.accounts import AccountStore
+from ontheclock.api import transactions
 from ontheclock.config import Settings
-from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies
+from ontheclock.league_copies import COPIES_FILE, Apply, Copy, Kind, LeagueCopies, Restorer
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
 from tests.espn_helpers import espn_league
@@ -279,6 +282,90 @@ def test_an_upload_this_code_cant_read_is_dropped(
     rows.close()
 
 
+def test_the_league_list_and_the_waiver_page_grade_no_season(
+    tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake)
+
+    async def graded(*_: object) -> None:
+        raise AssertionError("graded a season")
+
+    monkeypatch.setattr(transactions, "_grade", graded)
+    opened: list[set[Kind]] = []
+    load = LeagueCopies.load
+
+    def counting(self: LeagueCopies, account: int, wanted: set[tuple[str, Kind]]) -> list[Copy]:
+        opened.append({kind for _, kind in wanted})
+        return load(self, account, wanted)
+
+    monkeypatch.setattr(LeagueCopies, "load", counting)
+    with server(tmp_path) as api:
+        for _ in range(3):
+            assert api.get("/api/v1/espn/leagues", headers=jake).status_code == 200
+            assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
+            assert api.get("/api/v1/practice/espn-leagues", headers=jake).json() != []
+    # Only what was asked for, and the file is opened once for each.
+    assert opened == [{Kind.WAIVERS}, {Kind.PRACTICE}]
+
+
+def test_an_upload_that_cant_be_graded_is_tried_once(
+    tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake)
+    tries: list[int] = []
+
+    async def unusable(*_: object) -> None:
+        tries.append(1)
+        raise HTTPException(status_code=409, detail="no week has been played yet")
+
+    monkeypatch.setattr(transactions, "_grade", unusable)
+    with server(tmp_path) as api:
+        for _ in range(4):
+            assert api.get(ROUTES + "transactions", headers=jake).status_code == 404
+    assert len(tries) == 1
+
+
+def test_a_part_that_is_off_is_tried_again(store: LeagueCopies) -> None:
+    store.save(1, "a", Kind.WAIVERS, b"x", _now())
+    applied: list[str] = []
+
+    async def work(_: object, __: str, copy: Copy, ___: float) -> Apply:
+        if not applied:
+            applied.append("failed")
+            raise HTTPException(status_code=503, detail="off")
+        return lambda: applied.append(copy.league_id)
+
+    restorer = Restorer(store, work)
+
+    async def ask_twice() -> None:
+        for _ in range(3):
+            await restorer.restore(FastAPI(), 1, "a", [Kind.WAIVERS])
+
+    asyncio.run(ask_twice())
+    assert applied == ["failed", "a"]
+
+
+@pytest.mark.parametrize("meanwhile", ["deleted", "sent again"])
+def test_what_happens_during_a_restore_wins(store: LeagueCopies, meanwhile: str) -> None:
+    store.save(1, "a", Kind.WAIVERS, b"x", _now())
+    applied: list[str] = []
+
+    async def work(_: object, __: str, copy: Copy, ___: float) -> Apply:
+        if meanwhile == "deleted":
+            restorer.forget(1)
+        else:
+            restorer.fresh(1, "a", Kind.WAIVERS)
+        return lambda: applied.append(copy.league_id)
+
+    restorer = Restorer(store, work)
+    asyncio.run(restorer.restore(FastAPI(), 1, "a", [Kind.WAIVERS]))
+    assert applied == []
+
+
 # ------------------------------------------------------------------- the store
 
 
@@ -293,11 +380,17 @@ def _now(**ago: float) -> datetime:
     return datetime.now(UTC) - timedelta(**ago)
 
 
+def _all(store: LeagueCopies, account: int, league: str | None = None) -> list[Copy]:
+    rows = store.rows(account) or set()
+    tag = None if league is None else store.tag(league)
+    return store.load(account, {row for row in rows if tag in (None, row[0])})
+
+
 def test_expired_reads_leave_the_file(store: LeagueCopies) -> None:
     store.save(1, "a", Kind.WAIVERS, b"old", _now(days=8))
     store.save(1, "b", Kind.PRACTICE, b"kept", _now(days=8))
     store.save(1, "c", Kind.WAIVERS, b"new", _now())
-    assert [c.league_id for c in store.load(1)] == ["b", "c"]
+    assert [c.league_id for c in _all(store, 1)] == ["b", "c"]
     assert store.count(1) == 2
 
 
@@ -305,7 +398,7 @@ def test_an_account_keeps_its_ten_newest_leagues(store: LeagueCopies) -> None:
     for n in range(12):
         store.save(1, str(n), Kind.WAIVERS, b"x", _now(minutes=20 - n))
     store.save(2, "0", Kind.WAIVERS, b"x", _now())
-    assert [c.league_id for c in store.load(1)] == [str(n) for n in range(2, 12)]
+    assert [c.league_id for c in _all(store, 1)] == [str(n) for n in range(2, 12)]
     assert store.count(2) == 1
     assert store.delete_account(1) == 10
     assert (store.count(1), store.count(2)) == (0, 1)
@@ -328,5 +421,5 @@ def test_the_oldest_reads_go_past_the_size_limits(
 def test_the_latest_read_replaces_the_one_before(store: LeagueCopies) -> None:
     store.save(1, "a", Kind.WAIVERS, b"first", _now(minutes=1))
     store.save(1, "a", Kind.WAIVERS, b"second", _now())
-    assert [c.payload for c in store.load(1, "a")] == [b"second"]
-    assert store.load(1, "other") == []
+    assert [c.payload for c in _all(store, 1, "a")] == [b"second"]
+    assert _all(store, 1, "other") == []

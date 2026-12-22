@@ -37,7 +37,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import UpcomingPick
-from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
@@ -313,7 +313,9 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
-@router.post("", response_model=PracticeState, status_code=201, dependencies=[Restored])
+@router.post(
+    "", response_model=PracticeState, status_code=201, dependencies=[restored(Kind.PRACTICE)]
+)
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = await _parse(request, PracticeSettings)
@@ -339,7 +341,9 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
     return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
 
 
-@router.get("/espn-leagues", response_model=list[EspnPracticeLeague], dependencies=[Restored])
+@router.get(
+    "/espn-leagues", response_model=list[EspnPracticeLeague], dependencies=[restored(Kind.PRACTICE)]
+)
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""

@@ -29,7 +29,7 @@ from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
@@ -522,7 +522,7 @@ async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> 
 @router.get(
     "/espn/leagues/{league_id}/transactions",
     response_model=TransactionCard,
-    dependencies=[Restored],
+    dependencies=[restored(Kind.HISTORY)],
 )
 def espn_transactions_kept(
     request: Request,

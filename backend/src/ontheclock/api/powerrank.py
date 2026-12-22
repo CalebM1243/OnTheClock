@@ -20,7 +20,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Restored
+from ontheclock.league_copies import Kind, restored
 from ontheclock.powerrank.blurb import blurb
 from ontheclock.powerrank.rank import Ranking, rank_through
 from ontheclock.powerrank.service import LeagueWeeks, PowerNotReadyError, PowerService
@@ -132,7 +132,9 @@ async def sleeper_power(
 
 
 @router.get(
-    "/espn/leagues/{league_id}/power", response_model=PowerRankings, dependencies=[Restored]
+    "/espn/leagues/{league_id}/power",
+    response_model=PowerRankings,
+    dependencies=[restored(Kind.HISTORY)],
 )
 def espn_power(
     request: Request,

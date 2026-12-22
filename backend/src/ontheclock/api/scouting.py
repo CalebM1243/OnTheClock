@@ -30,7 +30,7 @@ from ontheclock.api.imports import keep_history
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import ExtensionModel
-from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.scouting.report import Leaguemate, ScoutingReport
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
@@ -132,7 +132,7 @@ async def espn_scouting_from_snapshot(
 @router.get(
     "/espn/leagues/{league_id}/scouting",
     response_model=ScoutingReport,
-    dependencies=[Restored],
+    dependencies=[restored(Kind.SCOUTING)],
 )
 def espn_scouting_kept(
     request: Request,
