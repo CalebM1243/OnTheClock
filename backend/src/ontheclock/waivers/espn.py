@@ -183,6 +183,7 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         rostered=rostered,
         players=players,
         budget_left=budget,
+        budget_total=snapshot.faab_budget,
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
     )

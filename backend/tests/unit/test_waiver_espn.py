@@ -363,3 +363,12 @@ def test_the_regular_season_length_sets_the_alert_weeks() -> None:
     assert weeks(regularWeeks=13) == {1}  # the playoffs: this week alone
     with pytest.raises(ValidationError):
         EspnWaiverSnapshot.model_validate(_snapshot(regularWeeks=19))
+
+
+def test_a_1000_dollar_espn_league_bids_on_its_own_scale() -> None:
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(faabBudget=1000, faabSpent=300))
+    advice = espn_advice(snapshot, AT)
+    assert advice.budget_left == 700
+    first = advice.moves[0]
+    assert first.bid == min(round(first.gain * 10), 350)
+    assert first.bid > 100
