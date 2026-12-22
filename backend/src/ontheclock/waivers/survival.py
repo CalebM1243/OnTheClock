@@ -84,8 +84,9 @@ class Assumptions:
     """How much a player out one week tends to stay out the next (0 none, under 1)."""
     spread_scale: float = 1.0
     """Multiplier on :data:`SPREAD`."""
-    final_week_rest: float = 0.15
-    """Chance an NFL team rests its starters in NFL week 18."""
+    final_week_rest: float = 0.11
+    """Chance an NFL team rests its starters in NFL week 18, for a club
+    :attr:`Elimination.rest` doesn't give (the stars' average, 2013-2025)."""
     my_claims: int = 3
     """Most claims I make in a later run."""
     my_bid_share: float = 0.25
@@ -154,6 +155,9 @@ class Elimination:
     positions: Mapping[str, Position]
     clubs: Mapping[str, str] | None = None
     """Player -> NFL team, for resting starters in week 18; ``None``: nobody rests."""
+    rest: Mapping[str, float] | None = None
+    """NFL team -> chance it rests its starters in week 18
+    (:mod:`ontheclock.waivers.resting`); ``None``: every team the same."""
 
 
 @dataclass(frozen=True)
@@ -275,6 +279,8 @@ class _Board:
     chance: Floats
     """``(weeks, n + 1)``: chance he plays."""
     club: Ints
+    rest: tuple[float | None, ...]
+    """Each club's own chance of resting starters, by :attr:`club` number."""
     codes: tuple[Position, ...]
 
     @property
@@ -325,7 +331,8 @@ def _board(league: Elimination, knowledge: Outlook) -> _Board:
     club = np.array(
         [names.index(clubs[p]) if p in clubs else -1 for p in ids] + [-1], dtype=np.intp
     )
-    return _Board(ids, {p: i for i, p in enumerate(ids)}, pos, mean, chance, club, codes)
+    rest = tuple((league.rest or {}).get(name) for name in names)
+    return _Board(ids, {p: i for i, p in enumerate(ids)}, pos, mean, chance, club, rest, codes)
 
 
 def _chance(knowledge: Outlook, player: str, ahead: int, value: float, per_game: float) -> float:
@@ -376,7 +383,8 @@ def _draw(board: _Board, teams: int, n: int, a: Assumptions, final_week: int, se
             hidden = memory * hidden + math.sqrt(1 - memory**2) * fresh
         active[w] = hidden < ndtri(board.chance[w])
         if final_week == MAX_WEEKS and w == weeks - 1 and (clubs := int(board.club.max()) + 1) > 0:
-            rests = rng.random((n, clubs)) < a.final_week_rest
+            odds = [a.final_week_rest if r is None else r for r in board.rest]
+            rests = rng.random((n, clubs)) < np.array(odds)
             listed = board.club >= 0
             active[w][:, listed] &= ~rests[:, board.club[listed]]
         mean = np.maximum(board.mean[w] * error, 0.5)

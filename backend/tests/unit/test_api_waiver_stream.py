@@ -19,6 +19,7 @@ from ontheclock.api.waivers import _streamed
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool
 from ontheclock.waivers.matchup import Game, WeekLines
+from ontheclock.waivers.resting import CLUBS, RestOdds, State
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
 
@@ -192,3 +193,27 @@ def test_an_empty_spot_says_whether_someone_must_go(full: bool) -> None:
     [stream] = _answer(replace(advice, stream_pool=pool)).streams
     assert stream.drop is None
     assert stream.needs_drop is full
+
+
+class Rested(Lines):
+    """Kansas City's seed is settled."""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+
+    async def rest_odds(self, season: int) -> RestOdds:
+        states = {
+            club: {s: float((club == "KC") == (s is State.SETTLED)) for s in State}
+            for club in CLUBS
+        }
+        return RestOdds(season, {}, states)
+
+
+@pytest.mark.parametrize(
+    ("week", "lines"),
+    [(18, ["The Chiefs' seed is settled: their starters may sit."]), (17, [])],
+)
+def test_week_18_says_whose_seed_is_settled(week: int, lines: list[str]) -> None:
+    advice = replace(_advice(), week=week, roster=(_player("KC"), _player("BUF")))
+    out = asyncio.run(_streamed(advice, Rested()))  # type: ignore[arg-type]
+    assert out.resting == lines

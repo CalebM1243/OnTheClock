@@ -30,6 +30,7 @@ import httpx
 
 from ontheclock.domain.nfl import team_code
 from ontheclock.nflverse.tables import TABLES
+from ontheclock.waivers.resting import RestOdds, RestWatch
 
 log = logging.getLogger(__name__)
 
@@ -243,7 +244,15 @@ def _rows(body: bytes) -> list[dict[str, str]]:
         missing = set(_COLUMNS) - set(reader.fieldnames or ())
         if missing:
             raise LinesError(f"the schedule file lacks columns {sorted(missing)}")
-        return [{k: row[k] for k in _COLUMNS} for row in reader]
+        return [
+            {
+                **{k: row[k] for k in _COLUMNS},
+                # For the week-18 rest odds, which do without them.
+                "result": row.get("result") or "",
+                "game_type": row.get("game_type") or "REG",
+            }
+            for row in reader
+        ]
     except (UnicodeDecodeError, csv.Error) as exc:
         raise LinesError(f"the schedule file is damaged: {exc}") from exc
 
@@ -258,7 +267,9 @@ class GameLines:
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout: float = FETCH_SECONDS,
+        resting: RestWatch | None = None,
     ) -> None:
+        self._resting = resting or RestWatch()
         self._client = client
         self._monotonic = monotonic
         self._clock = clock
@@ -272,13 +283,25 @@ class GameLines:
 
     async def week(self, season: int, week: int) -> WeekLines | None:
         """The week's games, or ``None`` when no fresh copy of them can be had."""
+        kept = await self._fresh()
+        if kept is None:
+            return None
+        games = await asyncio.to_thread(parse_week, kept.rows, season, week)
+        return WeekLines(games, kept.read_at) if games else None
+
+    async def rest_odds(self, season: int) -> RestOdds | None:
+        """Which clubs may rest starters in week 18, if worked out yet (the work is
+        started in the background)."""
+        kept = await self._fresh()
+        return None if kept is None else self._resting.latest(season, kept.rows)
+
+    async def _fresh(self) -> _Kept | None:
         kept = await self._read()
         if kept is None:
             return None
         if kept.modified is not None and self._clock() - kept.modified > MAX_FILE_AGE:
             return None
-        games = await asyncio.to_thread(parse_week, kept.rows, season, week)
-        return WeekLines(games, kept.read_at) if games else None
+        return kept
 
     async def _read(self) -> _Kept | None:
         async with self._lock:

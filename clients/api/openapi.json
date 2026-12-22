@@ -8849,6 +8849,13 @@
       ],
       "title": "Refreshseconds"
      },
+     "resting": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Resting",
+      "type": "array"
+     },
      "roster": {
       "items": {
        "$ref": "#/components/schemas/WaiverPlayer"

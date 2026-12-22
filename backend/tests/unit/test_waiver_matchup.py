@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
@@ -22,6 +22,7 @@ from ontheclock.waivers.matchup import (
     parse_week,
     picks,
 )
+from ontheclock.waivers.resting import RestWatch
 
 NFLVERSE_TEAMS = [
     "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE",
@@ -328,3 +329,22 @@ def test_a_bad_file_means_no_lines(response: httpx.Response) -> None:
 def test_a_file_over_the_size_cap_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(matchup, "MAX_BYTES", 10)
     assert Source().week() is None
+
+
+def test_the_same_read_feeds_the_week_18_rest_odds() -> None:
+    asked: list[tuple[int, str, str]] = []
+
+    def compute(rows: Sequence[Mapping[str, str]], season: int) -> None:
+        asked.append((season, rows[0]["result"], rows[0]["game_type"]))
+
+    source = Source()
+    source.lines._resting = RestWatch(compute=compute, start=lambda work: work())
+    assert asyncio.run(source.lines.rest_odds(2026)) is None
+    assert asked == [(2026, "", "REG")]  # the test file has neither column
+    assert source.calls == 1
+
+
+def test_no_rest_odds_from_a_file_that_cannot_be_had() -> None:
+    source = Source()
+    source.answer = source.down
+    assert asyncio.run(source.lines.rest_odds(2026)) is None

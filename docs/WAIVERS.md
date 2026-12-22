@@ -728,3 +728,41 @@ bids did not.
 The test plan asked that cheaper test settings pick the same first claim as fuller ones in
 90% of cases. They agreed in 47% of 80 (the plans' win chances were within 0.7 points: many
 claims are near ties), so the shipped settings are the tested ones.
+
+## Resting in week 18
+
+A club whose seed is settled often sits its stars in the last week. `waivers/resting.py`
+works out, from nflverse's schedule file (CC BY 4.0), what each club's last game can still
+change, and gives each club a chance of resting:
+
+| Before the last game | Chance a star sits |
+|---|---|
+| Own result can't change its seed | 72% |
+| Only the seed number can change | 25% |
+| A bye or home game at stake | 12% |
+| Eliminated | 3% |
+| A playoff place at stake | 0% |
+
+The chance is the share of the usual points of stars (10+ PPR a game) that vanished, beyond
+what vanishes in earlier weeks, so it comes on top of the chance to play. It was fitted on
+2013-2025 (2021 on counted double, a judgment: settled clubs rest more now).
+
+**Test** (fit 2013-2021, check 2022-2025, all regulars, log loss against one flat rate):
+0.464 against 0.546 before the last week (difference -0.082, range -0.132 to -0.039), 0.505
+one week earlier, 0.520 two weeks earlier (that range reaches zero). Before the last week,
+clubs given 40% or more rested 79% of regulars, clubs given under 15% rested 13%. Week 17
+shows no resting, so nothing changes there. Issue #591 has the full result.
+
+Open games before week 18 are played out 500 times (the win chance from the betting line;
+for later weeks from ratings fitted to the lines), with 20 week-18 results each. Seeding uses
+the NFL's tie-breakers through strength of schedule. It takes a few seconds, so the server
+does it in the background and keeps the answer for the day.
+
+The flat 11% (`Assumptions.final_week_rest`) is used for a club with no chance given, and
+whenever the odds can't be had: no schedule file, more than two weeks before week 18, or
+no line to go by. It replaced a guess of 15%, so the bid engine's test numbers above were
+run with 15%.
+
+In the guillotine bid engine the chances are `Elimination.rest` (`espn_survival(rest=...)`,
+from `GameLines.rest_odds`). In week 18 the Waivers tab also says which clubs, of the
+players shown, have a settled seed.

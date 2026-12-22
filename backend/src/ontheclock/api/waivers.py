@@ -38,6 +38,7 @@ from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
+from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -157,6 +158,9 @@ class WaiverAdvice(DomainModel):
     lines_at: datetime | None = None
     """When the betting lines (from nflverse) were read; ``None`` when there are none
     to go by, or the league starts no DEF."""
+    resting: list[str] = Field(default_factory=list)
+    """In week 18: a line for each club, of a player here or suggested, whose seed is
+    settled."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -208,7 +212,7 @@ class WaiverAdvice(DomainModel):
 async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
-    out = WaiverAdvice.of(advice)
+    out = await _rested(WaiverAdvice.of(advice), advice.season, lines)
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
@@ -240,6 +244,17 @@ async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
         if s.add not in moving and s.drop not in moving
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
+
+
+async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> WaiverAdvice:
+    """The answer with the clubs that may rest their starters, in week 18."""
+    if season is None or out.week != LAST_WEEK:
+        return out
+    odds = await lines.rest_odds(season)
+    if odds is None:
+        return out
+    teams = {p.team for p in (*out.roster, *(m.add for m in out.moves))}
+    return out.model_copy(update={"resting": settled_notes(odds, teams)})
 
 
 def _move(m: LiveMove) -> WaiverMove:

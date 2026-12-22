@@ -80,6 +80,7 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,
+    resting: [],
     trending: [],
     alerts: [OUT_ALERT, RISING],
     irReturns: [],

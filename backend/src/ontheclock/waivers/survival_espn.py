@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from statistics import median
 
 from ontheclock.waivers import survival as sv
@@ -17,6 +18,7 @@ def espn_survival(
     *,
     assumptions: sv.Assumptions | None = None,
     settings: sv.Settings | None = None,
+    rest: Mapping[str, float] | None = None,
 ) -> sv.SurvivalAdvice | None:
     """This run's claims for the person's team, and every living team's risk.
 
@@ -24,6 +26,7 @@ def espn_survival(
     left, or the league's budgets aren't known (no FAAB, or mine not sent). Player ids
     in the answer are ESPN's, as strings (the live engine's ids). Takes up to
     ``settings.time_limit`` seconds of one core: call it off the request thread.
+    ``rest``: each NFL team's chance of resting starters in week 18.
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if mine is None or mine.budget_left is None or len(state.alive) < 2:
@@ -54,6 +57,7 @@ def espn_survival(
         free=frozenset(players) - held,
         positions={i: p.position for i, p in players.items() if p.position is not None},
         clubs={i: p.team for i, p in players.items() if p.team is not None},
+        rest=rest,
     )
     if league.week > league.final_week:
         return None
