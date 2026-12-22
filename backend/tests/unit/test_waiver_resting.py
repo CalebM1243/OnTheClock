@@ -68,6 +68,35 @@ def test_known_settled_seeds_before_the_last_week(
     assert not set(open_) & found
 
 
+def test_clubs_out_of_it_or_still_fighting_for_a_place_are_not_settled() -> None:
+    found = rs.settled_clubs(rows(2023), 2023)
+    assert found is not None
+    eliminated = {"ARI", "CAR", "NE", "NYG", "WAS"}
+    on_the_bubble = {"GB", "HOU", "IND", "JAX"}  # each played for a playoff place
+    assert not (eliminated | on_the_bubble) & found
+
+
+def test_a_club_that_needs_other_results_to_get_in_is_not_settled() -> None:
+    # Made-up results on the 2023 schedule (random seed 20), where Dallas gets in half
+    # the time whatever it does itself, and always at the same seed when it does.
+    games = rs.season_games(rows(2023), 2023)
+    assert games is not None
+    rng = np.random.default_rng(20)
+    strength = rng.normal(0, 1, 32)
+    wins = np.zeros((1, 32, 32))
+    schedule = np.zeros((32, 32))
+    for g in games:
+        schedule[g.home, g.away] += 1
+        schedule[g.away, g.home] += 1
+        if g.week < 18:
+            home = rng.random() < 1 / (1 + np.exp(strength[g.away] - strength[g.home]))
+            rs._add(wins, g, np.array([float(home)]))
+    last = [g for g in games if g.week == 18]
+    home_won = np.random.default_rng(1).random((rs.ENDINGS, len(last))) < 0.5
+    found = rs.settled(wins, schedule, last, home_won)
+    assert not found[rs.CLUBS.index("DAL")]
+
+
 def test_nothing_is_said_without_a_whole_schedule_and_every_earlier_result() -> None:
     assert rs.settled_clubs([], 2024) is None
     assert rs.settled_clubs(rows(2024)[:100], 2024) is None
