@@ -371,12 +371,16 @@ def _player(p: LivePlayer) -> WaiverPlayer:
     )
 
 
-def get_game_lines(request: Request) -> GameLines:
-    lines: GameLines | None = getattr(request.app.state, "game_lines", None)
+def _game_lines(app: FastAPI) -> GameLines:
+    lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
         lines = GameLines()
-        request.app.state.game_lines = lines
+        app.state.game_lines = lines
     return lines
+
+
+def get_game_lines(request: Request) -> GameLines:
+    return _game_lines(request.app)
 
 
 Lines = Annotated[GameLines, Depends(get_game_lines)]
@@ -524,8 +528,9 @@ async def espn_waivers_from_snapshot(
     statuses, news_at = _statuses(snapshot, news, read_at)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     games = await lines.week(snapshot.season, snapshot.period)
+    byes = await lines.byes(snapshot.season)
     now = lines.now()
-    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now, statuses)
+    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now, statuses, byes)
     advice = replace(advice, injuries_at=news_at)
     started, _ = kickoffs(snapshot, games, now)
     _keep_waivers(
@@ -539,6 +544,7 @@ async def espn_waivers_from_snapshot(
         upload=raw,
         statuses=statuses,
         checked=news_at is not None,
+        byes=byes,
     )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
@@ -576,6 +582,7 @@ def _keep_waivers(
     upload: bytes,
     statuses: Mapping[int, SleeperStatus] | None = None,
     checked: bool = False,
+    byes: Mapping[str, int] | None = None,
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
@@ -599,15 +606,24 @@ def _keep_waivers(
         started=started,
         statuses=statuses,
     )
-    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses)
+    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses, byes)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
-    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at)
+    byes = await _game_lines(app).byes(snapshot.season)
+    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at, byes=byes)
     return lambda: _keep_waivers(
-        app, caller, copy.league_id, snapshot, advice, copy.read_at, age, upload=copy.payload
+        app,
+        caller,
+        copy.league_id,
+        snapshot,
+        advice,
+        copy.read_at,
+        age,
+        upload=copy.payload,
+        byes=byes,
     )
 
 
@@ -619,11 +635,12 @@ def _keep_for_trades(
     read_at: datetime,
     age: float = 0.0,
     statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> None:
     """Keep the league for the trade analyzer too (in memory, like the advice); a
     snapshot it can't seat a lineup from is left out rather than failing the waivers."""
     try:
-        league = espn_trade_league(snapshot, read_at, statuses)
+        league = espn_trade_league(snapshot, read_at, statuses, byes)
     except ValueError:
         return
     get_trade_store_of(app).put(caller, league_id, league, age=age)
@@ -711,14 +728,17 @@ async def _refreshed(
         return kept  # Sleeper down or slow: what was there
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
-    advice = await asyncio.to_thread(league_advice, snapshot, kept.read_at, games, now, statuses)
+    byes = await lines.byes(snapshot.season)
+    advice = await asyncio.to_thread(
+        league_advice, snapshot, kept.read_at, games, now, statuses, byes
+    )
     started, _ = kickoffs(snapshot, games, now)
     advice = replace(advice, injuries_at=news_at)
     new = store.update(caller, kept, advice, statuses, started)
     if new is None:
         return store.get(caller, league_id)
     age = store.age(new)
-    _keep_for_trades(app, caller, league_id, snapshot, new.read_at, age, statuses)
+    _keep_for_trades(app, caller, league_id, snapshot, new.read_at, age, statuses, byes)
     keep_espn_week(app, caller, league_id, snapshot, new.read_at, age, statuses)
     return new
 
@@ -753,8 +773,9 @@ async def espn_waivers_kept(
         now = lines.now()
         started, _ = kickoffs(kept.snapshot, games, now)
         if games is not None and started != kept.started:
+            byes = await lines.byes(kept.season)
             worked = await asyncio.to_thread(
-                league_advice, kept.snapshot, kept.read_at, games, now, kept.statuses
+                league_advice, kept.snapshot, kept.read_at, games, now, kept.statuses, byes
             )
             advice = replace(worked, injuries_at=advice.injuries_at)
             get_espn_store_of(request.app).refreshed(_caller_key(request), kept, advice, started)

@@ -107,6 +107,7 @@ def late_bids(
     state: EliminationState,
     started: frozenset[str] = frozenset(),
     statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -123,7 +124,7 @@ def late_bids(
         or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
     ):
         return None
-    players = espn_players(snapshot, statuses)
+    players = espn_players(snapshot, statuses, byes)
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}

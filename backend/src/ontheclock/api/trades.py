@@ -32,7 +32,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, current_league, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
@@ -251,7 +251,7 @@ def get_trades(request: Request) -> TradeService:
     service: TradeService | None = getattr(request.app.state, "trades", None)
     if service is None:
         waivers: WaiverService = get_waivers(request)
-        service = TradeService(waivers)
+        service = TradeService(waivers, get_game_lines(request))
         request.app.state.trades = service
     return service
 
