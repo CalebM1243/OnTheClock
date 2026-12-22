@@ -74,6 +74,8 @@ makes no regular reads for the draft: the draft is looked at every 2 minutes and
 picks are checked against Sleeper itself once a minute, which is about 1.4 calls a
 minute instead of 54.
 
+* **Final picks come from Sleeper.** Once a draft is complete its picks are read from
+  Sleeper, fed or not; if that read fails the board stays as it was and it is tried again.
 * **A feed can only add picks, and is not believed after it has been wrong.** If it
   disagrees with a pick already on the board it is dropped and Sleeper is asked at once.
   A wrong or hostile feed can show an invented pick for up to one check (60 seconds);

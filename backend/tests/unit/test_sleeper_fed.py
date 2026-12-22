@@ -10,7 +10,7 @@ import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
-from ontheclock.domain.events import PickMade
+from ontheclock.domain.events import PickMade, PicksInvalidated
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
@@ -60,7 +60,8 @@ async def test_a_fed_draft_makes_no_picks_reads_of_its_own(
     events = await collect(source)
 
     assert sorted(picks_made(events)) == list(range(1, 31))
-    assert count(driver, PICKS) == 1  # the first read, to check the feed against Sleeper
+    # The first read, to check the feed against Sleeper, and the final one.
+    assert count(driver, PICKS) == 2
 
 
 async def test_without_a_feed_the_source_polls_as_before(
@@ -347,6 +348,63 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
         return before, session.feed([], None), source.fed
 
     assert asyncio.run(run()) == (True, False, 1)
+
+
+# --------------------------------------------- the final picks are Sleeper's
+
+
+@pytest.mark.parametrize("first_answer", ["at once", "fails", "empty"])
+async def test_a_completed_draft_takes_its_final_picks_from_sleeper(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    first_answer: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The last pick fed is not the one made. The read at completion may fail or come
+    back empty: the board keeps what it had and Sleeper is asked again."""
+    driver.fake.responses[PICKS] = all_picks[:-1]
+    source = driver.source(sleeper_client)
+    wrong = copy.deepcopy(all_picks)
+    wrong[-1]["player_id"] = "1"
+    for at in range(1, 30, 2):
+        driver.at(at, feed(source, all_picks[:-1]))
+
+    def complete(fake: FakeSleeperAPI) -> None:
+        source.accept_feed(wrong, None)
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"status": "complete"}
+        if first_answer == "fails":
+            fake.broken[PICKS] = 500
+        else:
+            fake.responses[PICKS] = all_picks
+        if first_answer == "empty":
+            monkeypatch.setattr(sleeper_client, "get_draft_picks", empty_once)
+
+    real_picks = sleeper_client.get_draft_picks
+    emptied: list[bool] = []
+
+    async def empty_once(draft_id: str, *, fresh: bool = False) -> Any:
+        if not emptied:
+            emptied.append(True)
+            return []
+        return await real_picks(draft_id, fresh=fresh)
+
+    def recover(fake: FakeSleeperAPI) -> None:
+        fake.broken.clear()
+        fake.responses[PICKS] = all_picks
+
+    driver.at(30.0, complete)
+    driver.at(70.0, recover)
+    events = await collect(source)
+
+    board: dict[int, str] = {}
+    for event in events:
+        if isinstance(event, PickMade):
+            board[event.pick.pick_no] = event.pick.player.platform_id
+        elif isinstance(event, PicksInvalidated):
+            board = {no: player for no, player in board.items() if no < event.from_pick_no}
+    assert board == {p["pick_no"]: p["player_id"] for p in all_picks}
+    assert bool(emptied) == (first_answer == "empty")
 
 
 # ------------------------------------------------ the route's guards (review L1)

@@ -660,7 +660,8 @@ class SleeperDraftSource:
                 self._picks_read(draft, changed)
         if reread:
             self._reread = False
-        return status is DraftStatus.COMPLETE
+        # An empty answer not yet believed is not the final board: look again.
+        return status is DraftStatus.COMPLETE and self._empty_polls in (0, EMPTY_POLLS_TO_BELIEVE)
 
     def _note_block(self, draft: SleeperDraft) -> None:
         news = map_block(draft)
@@ -714,8 +715,10 @@ class SleeperDraftSource:
         return any(isinstance(e, PickMade | PicksInvalidated) for e in self._pending[held:])
 
     async def _picks_now(self) -> list[SleeperPick]:
-        """The picks to work from: the fed ones while they can be trusted, else Sleeper's."""
-        fed = self._fed_picks()
+        """The picks to work from: the fed ones while they can be trusted, else Sleeper's.
+        Once the draft is complete the picks are the last word, so they are Sleeper's."""
+        over = self._live_context.status is DraftStatus.COMPLETE
+        fed = None if over else self._fed_picks()
         if fed is not None:
             return fed
         raw = await self._client.get_draft_picks(self._draft_id, fresh=True)
