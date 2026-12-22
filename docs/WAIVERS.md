@@ -191,7 +191,7 @@ most raises this week's expected lineup, if by at least a point, for a $0 bid. T
 helper must beat both, and the real managers, before it ships.
 
 **The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
-four free agents per position against the four players the roster misses least) by
+four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
@@ -210,6 +210,35 @@ claims won, 2025 tune part, waiver floor 4, injury-report news:
 
 Over all FAAB leagues that is worth +0.10 points a week [-0.26, +0.56] (leagues and
 players resampled); in leagues over $100, +0.27 [-0.66, +1.47].
+
+**Who is dropped (22 December 2026).** Bench players who would not start in the four
+weeks all cost nothing to drop, and before this change the tie went to the lowest player
+id as text ("11..." before "4..."), so the newest players were dropped first. Only the
+four cheapest drops were tried too, priced before the add, so the old defense was rarely
+offered for a new one. Now every roster player is tried, and among equal gains the one
+dropped is the one worth least to hold: what he adds above the three best free agents at
+his position in the weeks he plays (his expected points over every week left, times the
+share of his per-game score that is above theirs), so the weeks a hurt player misses don't
+count against him. Those level on that, mostly players no better than the free agents, are
+ordered by their points over the weeks left less the free agents'.
+
+**This is a bug fix for an arbitrary choice, not a proven gain in points.** Seven variants
+were tried.
+
+* The sixth, points over the weeks left less the free agents', is the one measured first.
+  On 2025's tune part, over 10,966 real add/drop moves with the same team and add, the
+  dropped player outscored the added one for the rest of the season 38.2% of the time with
+  real managers' drops, 38.1% with the old choice and 30.3% with that rule. On 578 leagues
+  not used to develop it, it gave +0.49 points a week, 95% range -0.44 to +1.51 with
+  leagues and players resampled (+0.36 to +0.61 with leagues only), which missed the pass
+  rule written beforehand. In made-up leagues on six other seasons it was up in five, by
+  0.20 on average. Measured on PR 488's code, before the injury-report changes.
+* It suggested dropping a star on injured reserve, so the seventh, the rule used now,
+  stopped counting missed weeks. Against the sixth on 390 of 2025's tune leagues it is
+  level: -0.06 points a week [-0.14, +0.02] with `results` news and +0.13 [+0.03, +0.23]
+  with `reports`, leagues only resampled, so not a proven gain either.
+
+The replay numbers elsewhere on this page were made with the old choice.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
@@ -510,7 +539,8 @@ Never past NFL week 18.
 **IR slots.** Both platforms stop a team adding anyone while a player in an IR slot may
 no longer be there, so the page says **Move X out of IR** first (`irReturns`) and counts
 him on the roster, this week's lineup included. On a full roster, someone who may go to IR
-takes his slot; else it names the drop that costs least, never a player just told to come
+takes his slot; else it names the drop that costs least (among equals, the one worth least
+to hold, as for a move), never a player just told to come
 out. If that drop is the returning player himself, the page only says to drop him. An
 empty IR slot and a bench player who may sit in it make the room for a move (`toIr`) in
 place of a drop. Only a player expected to score nothing this week is sent to IR. In
@@ -637,10 +667,16 @@ what the server made of it.
   scoring period, and each living team's money and waiver rank. A team ESPN says nothing
   about is out only if its roster is empty after the first week; when unsure it is still
   in. The League page shows a note instead of the tabs that assume head-to-head games
-  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
-  themselves don't yet treat these leagues differently. The elimination field names come
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). A knocked out team's
+  players count as free even where ESPN still lists them on it, and a person whose own team
+  is out gets no lineup, move or bid. The moves for a living team are otherwise worked out
+  as in any league. The elimination field names come
   from third-party readers of ESPN's answers and have not been checked against a raw
   answer of a real Knockout league. Older extensions send none of this.
+  The Waivers tab shows a card with the weeks left and each living team's money and waiver
+  rank. "unknown" means ESPN didn't send that number; when it is your own money, the moves
+  carry no bid. A league without FAAB shows no money column.
+  When your own team is out, the card says whether ESPN marked it or its roster was empty.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left
