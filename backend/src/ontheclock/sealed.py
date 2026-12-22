@@ -12,11 +12,16 @@ on the corpus, the run or the machine:
 
 The tune part never holds sealed drafts, so the seal takes its share from the old test
 part only. See docs/BACKTEST.md for the rule on opening it.
+
+League seasons of :data:`ONE_LOOK_SEASONS` (whole crawled leagues, for the waiver and trade
+tests) are cut two ways instead: the tune part may be read, everything else is shut until
+the one run of docs/IN_SEASON_TEST_2026.md (:func:`is_shut`).
 """
 
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from typing import Protocol
 
 TUNE_SHARE = 0.3
@@ -24,6 +29,11 @@ TUNE_SHARE = 0.3
 SEAL_SHARE = 0.35
 """The share of the drafts outside the tune part that is sealed: about a quarter of all
 drafts."""
+
+ONE_LOOK_SEASONS = frozenset({"2026"})
+"""Seasons whose crawled leagues answer one written list of questions, once. The seal was
+set before any such league was crawled; a season is taken off this list in the pull
+request that reports its run."""
 
 
 class HasDraftHash(Protocol):
@@ -50,3 +60,14 @@ def is_sealed(draft: HasDraftHash) -> bool:
     if in_tune_part(draft):
         return False
     return _draw("seal", draft.draft_hash) < SEAL_SHARE
+
+
+@dataclass(frozen=True)
+class _League:
+    draft_hash: str
+
+
+def is_shut(season: str, league_hash: str) -> bool:
+    """Whether a crawled league season may not be read yet: its season is one of
+    :data:`ONE_LOOK_SEASONS` and the league is outside the tune part (70% of leagues)."""
+    return season in ONE_LOOK_SEASONS and not in_tune_part(_League(league_hash))

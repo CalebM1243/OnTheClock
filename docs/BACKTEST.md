@@ -263,6 +263,9 @@ test part only: tune-part results from before the seal still stand. One honest c
 runs had read the whole 2025 test part and all of 2026. No setting was chosen on those
 runs, but the drafts are not unseen. Drafts added by later crawls are.
 
+Whole league seasons of 2026 (waivers and trades) are cut differently: everything outside
+the tune part is shut until one run, see [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md).
+
 ## Keeping the future out
 
 A backtest that knows how the season went proves nothing, so nothing a strategy sees

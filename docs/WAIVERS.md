@@ -331,6 +331,7 @@ ready to advise**, and the League page keeps its "not proven" label. Files and s
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
+The 2026 leagues are sealed and read once: [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md).
 
 ## In-season projections
 
