@@ -916,6 +916,65 @@ exist only for 2025 and 2026, so history cannot show what they add beyond what S
 already knows, and the stat model found no gain from team changes. The 2027 test measures
 them.
 
+## Building the forecast files (`ontheclock news arms`)
+
+Writes what `news seal` takes for the 2027 test (#637). Run it after the cutoff.
+
+```
+ontheclock news arms --season 2027 --cutoff 2027-08-27T23:00:00+00:00 \
+    --events data/news/runs/RUN_ID/events.json [MORE ...] \
+    --captures data/server-captures --snapshots data/snapshots --out data/arms/2027-08-27
+```
+
+**Where Sleeper's earlier numbers come from.** `--captures` is the folder `admin captures
+pull` writes (the server saves the season's projections by itself, [CAPTURES.md](CAPTURES.md)),
+`--snapshots` the folder of the PC's daily task ([SNAPSHOTS.md](SNAPSHOTS.md)). Give one or
+both. Their copies are merged by time, and a copy taken after the cutoff is never read.
+
+**The arms** are the entries of `ARMS` in `news/arms.py`:
+
+| Arm | File | What it is |
+| --- | --- | --- |
+| `sleeper` | `sleeper.json` | the newest copy at the cutoff |
+| `sleeper-news` | `sleeper-news.json` | the same after `adjust`, with the events that pass `usable` |
+
+A forecast file is a JSON list of Sleeper projection rows sorted by player id, holding only
+players with projected points (all a server capture keeps). Another arm (expert ranks,
+#634, or a stat model) is one more entry: a name and a function from the shared inputs to
+its rows.
+
+Beside them it writes `effects.json` (the effect map used, the packaged one unless
+`--effects`), `events.json` (the usable events), and `report.json`: the copy each arm starts
+from, and each event as `applied` (with the copy and points it was measured against),
+`already in the projection`, `no earlier copy` (with the last one before the 14-day window:
+a gap is reported, never filled), `unpriced`, `below the minimum confidence`, `conflicting
+reports`, `repeat of another report`, `no games left after another event`, `player not in
+the newest copy`, `evidence fetched after the cutoff` or `evidence does not check out`,
+with counts per class. The same inputs give the same bytes. It refuses, writing nothing,
+before the cutoff, with a rejected event, with no copy at the cutoff or with a damaged
+store, and warns when the newest copy is more than 8 days old. It ends by printing the
+`news seal` command for these files. `--deadline` fills in that command's deadline.
+
+These files hold Sleeper's numbers: keep them in the git-ignored `data/`.
+
+### The August sequence
+
+On the owner's PC, for each cutoff. `news-task.ps1`, registered beforehand, runs the
+`collect` step daily by itself; turn extra usage off before `extract`.
+
+```
+ontheclock news collect --out data/news
+ontheclock news extract --out data/news --cutoff CUTOFF
+ontheclock admin captures pull --out data/server-captures --server https://<the server>
+ontheclock news arms --season 2027 --cutoff CUTOFF --deadline DEADLINE --events data/news/runs/RUN_ID/events.json --captures data/server-captures --snapshots data/snapshots --out data/arms/NAME
+ontheclock news seal ...        # the command `arms` printed, before DEADLINE
+ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
+```
+
+Give `--events` the `events.json` of every extraction run of the season: a run reads only
+what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
+commit the block `seal` printed, before the deadline.
+
 ## Sealing the forecasts (`ontheclock news seal`)
 
 The prospective test (#426) is fair only if every arm's forecasts are fixed before the

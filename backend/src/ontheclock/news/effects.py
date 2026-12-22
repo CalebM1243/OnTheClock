@@ -170,6 +170,8 @@ class Snapshot:
 
     taken_at: datetime
     points: float
+    source: str = field(default="", compare=False)
+    """Which saved copy this was read from, for reports."""
 
 
 @dataclass(frozen=True)
@@ -194,6 +196,8 @@ class Adjusted:
     skipped: tuple[Skipped, ...]
     factor: float = 1.0
     """What the line's counting stats were multiplied by."""
+    reference: Snapshot | None = None
+    """The copy from before the news that the priced events were measured against."""
 
     @property
     def changed(self) -> bool:
@@ -267,24 +271,28 @@ def _total(priced: Sequence[tuple[Event, Effect]]) -> float:
 
 def _reference_factor(
     current: float, total: float, when: datetime, history: Sequence[Snapshot]
-) -> float | None:
+) -> tuple[float, Snapshot] | None:
     """The factor that takes ``current`` points to the reference times ``total``, never
-    past it in the other direction; None with no snapshot in the window, which ends
-    :data:`REFERENCE_LAG` before ``when``. The reference is the highest points of the
-    window for a cut (the lowest for a raise), so a number Sleeper was already moving
-    does not count the news twice."""
-    seen = [
-        s.points
-        for s in history
-        if when - REFERENCE_WINDOW <= s.taken_at <= when - REFERENCE_LAG and s.points > 0
-    ]
+    past it in the other direction, and the copy used; None with no snapshot in the
+    window, which ends :data:`REFERENCE_LAG` before ``when``. The reference is the highest
+    points of the window for a cut (the lowest for a raise), so a number Sleeper was
+    already moving does not count the news twice."""
+    seen = sorted(
+        (
+            s
+            for s in history
+            if when - REFERENCE_WINDOW <= s.taken_at <= when - REFERENCE_LAG and s.points > 0
+        ),
+        key=lambda s: s.taken_at,
+    )
     if not seen:
         return None
+    cut = total <= 1
+    best = (max if cut else min)(seen, key=lambda s: s.points)
     if current <= 0:
-        return 1.0
-    if total <= 1:
-        return min(1.0, max(seen) * total / current)
-    return min(VOLUME_HIGH, max(1.0, min(seen) * total / current))
+        return 1.0, best
+    wanted = best.points * total / current
+    return (min(1.0, wanted) if cut else min(VOLUME_HIGH, max(1.0, wanted))), best
 
 
 def adjust(
@@ -331,13 +339,15 @@ def adjust(
     if not priced:
         return Adjusted(dict(stats), (), tuple(skipped))
     when = min(known[e.id] for e, _ in priced)
-    factor = _reference_factor(stats.get("pts_ppr", 0.0), _total(priced), when, history)
-    if factor is None or factor == 1.0:
-        reason = NO_REFERENCE if factor is None else ALREADY_PRICED
+    found = _reference_factor(stats.get("pts_ppr", 0.0), _total(priced), when, history)
+    if found is None or found[0] == 1.0:
+        reason = NO_REFERENCE if found is None else ALREADY_PRICED
         skipped += [Skipped(e.id, reason) for e, _ in priced]
-        return Adjusted(dict(stats), (), tuple(skipped))
+        reference = None if found is None else found[1]
+        return Adjusted(dict(stats), (), tuple(skipped), reference=reference)
+    factor, reference = found
     applied = tuple(_record(e, f) for e, f in priced)
-    return Adjusted(_rescale(stats, factor), applied, tuple(skipped), factor)
+    return Adjusted(_rescale(stats, factor), applied, tuple(skipped), factor, reference)
 
 
 def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]:
