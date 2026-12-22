@@ -19,8 +19,13 @@ Nothing changes live advice on this result alone.
   The main question, the measure, the cutoff, the model and the player pool were fixed in #429
   first. What this document adds are the details marked "added here". They were chosen without
   opening any 2026 results file.
-- Headlines from September 2026 were read only after this plan was committed, and only to write
-  the leak check's questions.
+- The audit's note on the date of Sleeper's points was read while this was being written. It says
+  how two players' expert ranks moved in late August and September, and which early weeks one of
+  them (A.J. Brown) missed. No rule here was changed because of either.
+- Headlines from September 2026 were read only to write the leak check's questions, after the first
+  version of this plan was committed (e1b9471). They named early injuries, signings and contracts.
+  The rules of the test were not changed after that; the parts on the date of Sleeper's points and on
+  old articles were added before it.
 
 ## Order of work
 
@@ -44,9 +49,21 @@ what happened in July to September 2026 anyway, its reading of August news can't
 be a reading.
 
 **Questions.** [questions.json](news-test-2026/questions.json) holds 60 in a shuffled order: 40
-about real events reported from July to September 2026 and 20 about made-up ones. Each has four
-options. [key.json](news-test-2026/key.json) holds the answers, the dated source of each real
-event and how each made-up one was checked. The key is never shown to a model being checked.
+about real events reported from July to September 2026 (5, 19 and 16 by month) and 20 about made-up
+ones. Each has four options. [key.json](news-test-2026/key.json) holds the answers. The key is never
+shown to a model being checked.
+
+- **Real events** (injuries, contracts, signings, trades, a waiver claim) come from GDELT headlines of
+  14 July to 26 September 2026, without the undated and the late items described below. Each has one
+  or two sources with address, title and the minute of the file they were stored in. 38 of 40 have
+  two.
+- **Wrong options** are players of the same position and similar standing, other teams, other body
+  parts, or other amounts. Amounts are in ascending order. Each letter is right 10 times.
+- **Made-up events** copy the wording and kinds of the real ones. For each, the same files were
+  searched for the event and the players it names, and none was reported. The search covers headlines
+  and summaries, so a small event could have been missed.
+- Where general knowledge points to the right answer, a clean model scores a little over 10. That can
+  stop the test wrongly but can't hide a leak.
 
 **How it is asked.** One question per call, 60 calls, a fresh conversation each time, through the
 same `claude -p` route as the extraction (#424): no tools, no web, no files, no project
@@ -86,15 +103,24 @@ and counted. If a kept event cites one, the run stops until that is fixed.
 **Cutoff:** the end of Friday 21 August 2026 UTC, so `stored_at` before 2026-08-22T00:00:00Z.
 **News window:** 1 to 21 August 2026, by `stored_at`.
 
+**Old articles.** GDELT also holds articles from past seasons that were crawled again: the August
+2026 files carry a 2023 report of Justin Jefferson going on injured reserve. `stored_at` proves an
+item isn't too new, not that it is current. The three filters of #454 are therefore part of this
+test's input: items whose `date` is later than their file's own minute, items published more than 72
+hours before their file, and items with an earlier year in the URL are dropped, and the number each
+filter drops is reported.
+
 **Players:** quarterbacks, running backs, receivers and tight ends with `adp_ppr` up to 200 in the
 saved 2026 Sleeper projection file: 170 players (22 QB, 56 RB, 68 WR, 24 TE).
 
-The file was saved in December, but its draft positions date it to the week of 17 to 23 August
-2026. Its points agree with its own draft positions as closely as the 2025 file's do (rank
-correlation 0.90 to 0.97 by position, against 0.84 to 0.97 in 2025), so there is no sign that they
-were revised during the season.
-Sleeper had therefore seen most of the same news. **The test measures what the news says beyond what
-Sleeper already took off**, which is the only part worth adding.
+**What that file already knows.** It was saved in December. Its draft positions date it to the week
+of 17 to 23 August 2026, but its points are newer. The audit of our tests (2026-12-22) found points
+that match expert ranks from after about 28 August, and one player whose points may be from after
+kickoff. As a whole they don't look revised during the season: players who moved most after kickoff
+still have their old values. So Sleeper had seen all the news the model reads, plus at least another
+week of it. **The test measures what the news says beyond what Sleeper already took off.** Newer
+points can hide an effect, not create one. A second baseline from the cutoff date itself is reported
+beside the main result (below).
 
 **Affected players (main question):** at least one event, usable at the cutoff and at medium
 confidence or higher, that is one of
@@ -146,10 +172,16 @@ not mean "no effect".
   and `qb_change` (each detail apart, on the affected team's RB, WR and TE), with the same measure
   and interval.
 - The main question split into injury, suspension and lost role.
+- How many affected players rest only on undated evidence (`dated: false`), and the main effect
+  without them.
 - The main effect without players who were out in week 1, the group already looked at.
 - The main effect when only a player's newest injury report counts, so one later expected back by
   week 1 is not affected.
 - The main effect with same-team comparison players put back in.
+- The main effect against a baseline from the cutoff date: the 21 August 2026 consensus rank turned
+  into points with the rank-to-points curve fitted on seasons through 2024 (`L1` in the projection
+  lead's frozen script). This shows whether the news beats what everyone thought on that day.
+- The main effect on weeks 9 to 17 only, with the projection scaled by 9/17.
 - The ratio of summed points instead of the mean of ratios.
 - How many players had any news, by band, and the number of items and events dropped and why.
 
@@ -159,7 +191,7 @@ not mean "no effect".
 - News comes from headlines and one-sentence summaries. In the scoping run three deeper players'
   injuries were missed completely, and missed players sit in the comparison group. That makes the
   effect look smaller, not bigger.
-- If Sleeper's file is a few days newer than the cutoff, it has seen a little more news than the
+- Sleeper's points are at least a week newer than the cutoff, so they have seen more news than the
   model. That also makes the effect look smaller.
 - The leak check covers the model that reads the news. The extraction prompt was written by people and
   models who may know the season, which is why it is frozen by the audit (#425), where no
