@@ -1,56 +1,140 @@
-/* global window, location, fetch, btoa, navigator, Blob, Response, CompressionStream */
+/* global window, location, fetch, btoa, navigator, Blob, Response, CompressionStream, AbortSignal */
 /*
- * Capture a real ESPN league's responses as a sanitized test fixture (read-only on ESPN).
+ * Keep a copy of a real ESPN league, sanitized (read-only on ESPN). Two uses: the last copy of
+ * a finished season, and the test fixture of the League pages (docs/REAL-LEAGUE-TEST.md).
  *
- * Run it in the browser console of an ESPN fantasy football league page you are signed in
- * to (https://fantasy.espn.com/football/league?leagueId=...). It asks ESPN for every view
- * the extension and the League page read (league views, free agents, each week's rosters
- * and moves, the schedule, the Recent Activity feed, the draft, standings), with the page's
- * own login, exactly as the extension does. Then it SANITIZES the answers before anything
- * leaves the page:
+ * Run it on a league page you are signed in to
+ * (https://fantasy.espn.com/football/league?leagueId=...), as a bookmark or pasted into the
+ * console. It reads nothing more unless the signed-in account owns a team in that league.
+ * Then it asks ESPN, one request at a time with a pause between, for every view the
+ * extension and the League page read (league views, free agents, the schedule, the Recent
+ * Activity feed, the draft, standings) and, for every week so far, the rosters, the moves
+ * with their bids, and the most-owned players with that week's projection and result, on a
+ * team or not. A refused request is reported and the rest goes on; after several in a row it
+ * stops asking. The box it draws says whether the copy is COMPLETE.
+ *
+ * Before anything leaves the page the answers are SANITIZED:
  *
  *  - the league id becomes 11111111 everywhere (numbers, text and paths);
  *  - every ESPN account id ({GUID}, with or without braces) becomes a made-up one, the same
  *    made-up id for the same account, so "which team is mine" still works (the person's own
  *    SWID becomes OWNER_SWID below);
  *  - team names, nicknames, places and abbreviations become "Team N"; managers become
- *    "Manager N"; the league name becomes "Test League"; logos become a placeholder;
+ *    "Manager N"; the league name becomes "Test League", divisions "Division N"; logos
+ *    become a placeholder;
  *  - client addresses and notification settings are dropped;
  *  - to keep the file small, ESPN's editorial text and expert rankings (`rankings`,
- *    `outlooks`, `seasonOutlook`) are dropped everywhere, and each stat line's raw category
+ *    `outlooks`, `seasonOutlook`) are dropped everywhere, each stat line's raw category
  *    tables (`stats`, `appliedStats`) are dropped from the week 2+ roster reads and the
- *    matchup read (week 1, the league views and free agents keep them whole);
+ *    matchup read (week 1, the league views and free agents keep them whole), and the
+ *    weekly player lists keep only who the player is and that week's two totals;
  *  - then a leak check refuses to save if any team name, manager name, display name, league
- *    name, the league id or an unmapped account id is still anywhere in the text.
+ *    name, the league id or an unmapped account id is still in the text.
  *
  * Player ids, names and stats (public NFL data) and team numbers are kept as ESPN sent them.
- * Nothing is downloaded: click the button it adds to copy the gzipped file (base64) to the
- * clipboard; the summary is in `window.__otcCapture` (no names in it). Put the file at
- * backend/tests/fixtures/espn/league/espn-league-fixture.json.gz and run
- * `npm run fixture:espn-league` in clients/ to rebuild the snapshots the tests check.
+ * Nothing is saved until you press a button: "Save the file" downloads the gzipped copy,
+ * "Copy as text" puts it on the clipboard as base64. The summary is in `window.__otcCapture`
+ * (no names in it).
  */
-(async () => {
+window.__otcDone = (async () => {
+    const PAUSE_MS = 1500;
+    const TIMEOUT_MS = 30000;
+    /** This many failed requests in a row and ESPN is left alone. */
+    const GIVE_UP_AFTER = 4;
+    /** Players asked for each week (and the smaller ask when ESPN refuses it). A 12-team
+     * league has about 200 on rosters, so this reaches well into the free agents. */
+    const WEEK_PLAYERS = [500, 250];
+    /** Fewer players than this with both numbers and the week counts as missing. */
+    const ENOUGH = 100;
     const OWNER_SWID = "{00000000-0000-4000-8000-000000000001}";
     const FAKE_LEAGUE = 11111111;
     const READS = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons";
-    const params = new URL(location.href).searchParams;
-    const leagueId = params.get("leagueId");
-    if (leagueId === null || !/^\d{1,12}$/.test(leagueId)) throw new Error("open a league page");
-    const now = new Date();
-    const season =
-        Number(params.get("seasonId")) ||
-        (now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear());
-    const base = `${READS}/${season}/segments/0/leagues/${leagueId}`;
 
-    async function get(path, filter) {
-        const headers = filter === null ? {} : { "X-Fantasy-Filter": filter };
-        const reply = await fetch(base + path, { credentials: "include", headers });
-        return { path, filter, status: reply.status, body: reply.ok ? await reply.json() : null };
+    if (window.__otcRunning) return window.__otcCapture;
+    window.__otcRunning = true;
+    window.__otcCapture = null;
+    if (window.__otcBox) window.__otcBox.remove();
+    const box = document.createElement("div");
+    window.__otcBox = box;
+    box.style.cssText =
+        "position:fixed;top:12px;left:12px;z-index:2147483647;max-width:560px;max-height:90vh;" +
+        "overflow:auto;padding:16px;font:15px/1.4 sans-serif;background:#fff;color:#111;" +
+        "border:3px solid #111;border-radius:8px";
+    const status = line("OnTheClock: starting");
+    document.body.appendChild(box);
+
+    function line(text) {
+        const el = document.createElement("div");
+        el.textContent = text;
+        box.appendChild(el);
+        return el;
+    }
+    function button(text, onClick) {
+        const el = document.createElement("button");
+        el.textContent = text;
+        el.style.cssText = "margin:8px 8px 8px 0;padding:10px 16px;font-size:17px";
+        el.addEventListener("click", () => onClick(el));
+        box.appendChild(el);
+    }
+    function refuse(why) {
+        status.textContent = `OnTheClock: nothing copied. ${why}`;
+        window.__otcRunning = false;
+        throw new Error(why);
     }
 
+    const params = new URL(location.href).searchParams;
+    const leagueId = params.get("leagueId");
+    if (location.hostname !== "fantasy.espn.com" || !/^\d{1,12}$/.test(leagueId || "")) {
+        refuse("Open your ESPN league's page first.");
+    }
+    const swid = decodeURIComponent(
+        (document.cookie.match(/(?:^|;\s*)SWID=([^;]+)/) || [])[1] || "",
+    );
+    if (!swid) refuse("Sign in to ESPN first.");
+    const now = new Date();
+    // Before August the newest season with games is last year's.
+    const season =
+        Number(params.get("seasonId")) ||
+        (now.getMonth() < 7 ? now.getFullYear() - 1 : now.getFullYear());
+    const base = `${READS}/${season}/segments/0/leagues/${leagueId}`;
+
+    let asked = 0;
+    let failedInARow = 0;
+    async function read(path, url, filter) {
+        if (failedInARow >= GIVE_UP_AFTER) return { path, filter, status: 0, body: null };
+        if (asked > 0) await new Promise((done) => setTimeout(done, PAUSE_MS));
+        asked += 1;
+        status.textContent = `OnTheClock: reading ESPN, request ${asked}. Keep this tab open.`;
+        let code = 0;
+        let body = null;
+        try {
+            const reply = await fetch(url, {
+                credentials: "include",
+                headers: filter === null ? {} : { "X-Fantasy-Filter": filter },
+                signal: AbortSignal.timeout(TIMEOUT_MS),
+            });
+            code = reply.status;
+            if (reply.ok) body = await reply.json();
+        } catch {
+            // Timed out, offline, or not JSON: reported like a refusal.
+        }
+        failedInARow = body === null ? failedInARow + 1 : 0;
+        return { path, filter, status: code, body };
+    }
+    const get = (path, filter) => read(path, base + path, filter);
+
     const league = await get("?view=mSettings&view=mRoster&view=mTeam&view=mStatus", null);
-    if (league.body === null) throw new Error(`ESPN answered ${league.status}`);
+    if (league.body === null) refuse(`ESPN answered ${league.status || "nothing"}.`);
+    const bare = (g) => g.replace(/[{}]/g, "").toUpperCase();
+    const mine = (league.body.teams || []).some((team) =>
+        (team.owners || []).some((owner) => bare(String(owner)) === bare(swid)),
+    );
+    if (!mine) refuse("This account has no team in this league.");
+
     const period = league.body.scoringPeriodId;
+    const state = league.body.status || {};
+    const finalWeek = state.finalScoringPeriod || period;
+    const lastWeek = Math.min(period, finalWeek, 18);
     const requests = [league];
     const freeAgentFilter = JSON.stringify({
         players: {
@@ -63,6 +147,17 @@
             },
         },
     });
+    const weekFilter = (week, limit) =>
+        JSON.stringify({
+            players: {
+                limit,
+                sortPercOwned: { sortPriority: 1, sortAsc: false },
+                filterStatsForTopScoringPeriodIds: {
+                    value: 2,
+                    additionalValue: [`01${season}${week}`, `11${season}${week}`],
+                },
+            },
+        });
     const activityFilter = JSON.stringify({
         topics: {
             filterType: { value: ["ACTIVITY_TRANSACTIONS"] },
@@ -75,13 +170,15 @@
         },
     });
     requests.push(await get(`?view=kona_player_info&scoringPeriodId=${period}`, freeAgentFilter));
-    for (let week = 1; week < period; week++) {
-        requests.push(
-            ...(await Promise.all([
-                get(`?view=mRoster&scoringPeriodId=${week}`, null),
-                get(`?view=mTransactions2&scoringPeriodId=${week}`, null),
-            ])),
-        );
+    const weeks = [];
+    for (let week = 1; week <= lastWeek; week++) {
+        const rosters = await get(`?view=mRoster&scoringPeriodId=${week}`, null);
+        const moves = await get(`?view=mTransactions2&scoringPeriodId=${week}`, null);
+        const path = `?view=kona_player_info&scoringPeriodId=${week}`;
+        let players = await get(path, weekFilter(week, WEEK_PLAYERS[0]));
+        if (players.body === null) players = await get(path, weekFilter(week, WEEK_PLAYERS[1]));
+        requests.push(rosters, moves, players);
+        weeks.push({ week, rosters, moves, players });
     }
     for (const path of [
         "?view=mMatchupScore",
@@ -108,16 +205,7 @@
     if (draftedIds.length > 0) {
         const filter = JSON.stringify({ filterIds: { value: draftedIds } });
         const url = `${READS}/${season}/players?view=players_wl`;
-        const reply = await fetch(url, {
-            credentials: "include",
-            headers: { "X-Fantasy-Filter": filter },
-        });
-        requests.push({
-            path: url,
-            filter,
-            status: reply.status,
-            body: reply.ok ? await reply.json() : null,
-        });
+        requests.push(await read(url, url, filter));
     }
     requests.push(await get("/communication/?view=kona_league_communication", activityFilter));
 
@@ -142,9 +230,7 @@
     const guidRe =
         /\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?/g;
     const guids = new Map();
-    const swid = (document.cookie.match(/(?:^|;\s*)SWID=([^;]+)/) || [])[1];
-    const bare = (g) => g.replace(/[{}]/g, "").toUpperCase();
-    if (swid) guids.set(bare(decodeURIComponent(swid)), OWNER_SWID.slice(1, -1));
+    guids.set(bare(swid), OWNER_SWID.slice(1, -1));
     const fakeGuid = (g) => {
         const key = bare(g);
         if (!guids.has(key)) {
@@ -153,16 +239,22 @@
         const fake = guids.get(key);
         return g.startsWith("{") ? `{${fake}}` : fake;
     };
-    const fakes = new Set();
     let redactions = 0;
 
-    function cleanString(text) {
-        let out = text.replace(guidRe, (g) => {
-            const fake = fakeGuid(g);
-            fakes.add(bare(fake));
-            return fake;
-        });
-        out = out.split(leagueId).join(String(FAKE_LEAGUE));
+    // The league id as a whole number: not six digits in the middle of a stat's decimals.
+    const idRe = () => new RegExp(`(?<![\\d.])${leagueId}(?!\\d)`, "g");
+    // What this script itself writes, and ESPN's own code words: a team that is called
+    // "Waiver" must not rewrite every waiver claim.
+    const PLACEHOLDER = /^(Team( \d+)?|T\d+|Test League|Division \d+|manager\d+|Manager|Redacted)$/;
+    const CODE_KEYS = new Set(["type", "status", "executionType", "injuryStatus", "scoringType"]);
+    const isCode = (value, key) => CODE_KEYS.has(key) && /^[A-Z0-9_]+$/.test(value);
+
+    function cleanIds(text) {
+        return text.replace(guidRe, (g) => fakeGuid(g)).replace(idRe(), String(FAKE_LEAGUE));
+    }
+    function cleanString(text, key) {
+        let out = cleanIds(text);
+        if (PLACEHOLDER.test(out) || isCode(out, key)) return out;
         for (const secret of secrets) {
             const pattern = new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
             const replaced = out.replace(pattern, "Redacted");
@@ -174,12 +266,13 @@
     function clean(value, key) {
         if (Array.isArray(value)) return value.map((v) => clean(v, key));
         if (typeof value === "number") return value === Number(leagueId) ? FAKE_LEAGUE : value;
-        if (typeof value === "string") return cleanString(value);
+        if (typeof value === "string") return cleanString(value, key);
         if (value === null || typeof value !== "object") return value;
         const out = {};
         for (const [k, v] of Object.entries(value)) {
             if (k === "clientAddress" || k === "notificationSettings") continue;
-            out[cleanString(k)] = clean(v, k);
+            // Keys are ESPN's field names and numbers, never renamed.
+            out[cleanIds(k)] = clean(v, k);
         }
         return out;
     }
@@ -187,6 +280,10 @@
         if (body === null || typeof body !== "object") return;
         if (body.settings && typeof body.settings.name === "string")
             body.settings.name = "Test League";
+        const schedule = body.settings && body.settings.scheduleSettings;
+        for (const division of (schedule && schedule.divisions) || []) {
+            if ("name" in division) division.name = `Division ${division.id}`;
+        }
         for (const team of Array.isArray(body.teams) ? body.teams : []) {
             if (typeof team !== "object" || team === null || !Number.isInteger(team.id)) continue;
             if ("name" in team) team.name = `Team ${team.id}`;
@@ -216,8 +313,44 @@
     }
     const keepsRawStats = (path) =>
         !/view=mMatchup&/.test(path) && !/view=mRoster&scoringPeriodId=(?!1$)\d+$/.test(path);
+    /** A weekly player list, down to who each player is and that week's two totals. */
+    function slim(body, week) {
+        return {
+            players: (body.players || []).map((entry) => {
+                const p = entry.player || {};
+                return {
+                    id: entry.id,
+                    onTeamId: entry.onTeamId,
+                    status: entry.status,
+                    player: {
+                        id: p.id,
+                        fullName: p.fullName,
+                        defaultPositionId: p.defaultPositionId,
+                        proTeamId: p.proTeamId,
+                        injuryStatus: p.injuryStatus,
+                        percentOwned: p.ownership && p.ownership.percentOwned,
+                        stats: (p.stats || [])
+                            .filter((s) => isWeek(s, week))
+                            .map((s) => ({
+                                seasonId: s.seasonId,
+                                scoringPeriodId: s.scoringPeriodId,
+                                statSourceId: s.statSourceId,
+                                statSplitTypeId: s.statSplitTypeId,
+                                appliedTotal: s.appliedTotal,
+                            })),
+                    },
+                };
+            }),
+        };
+    }
+    function isWeek(s, week) {
+        return s.seasonId === season && s.scoringPeriodId === week && s.statSplitTypeId === 1;
+    }
+    const weekOfList = new Map(weeks.map((w) => [w.players, w.week]));
     const cleaned = requests.map((r) => {
-        const body = r.body === null ? null : trim(r.body, keepsRawStats(r.path));
+        let body = r.body;
+        if (body !== null && weekOfList.has(r)) body = slim(body, weekOfList.get(r));
+        else if (body !== null) body = trim(body, keepsRawStats(r.path));
         renameTeamsAndMembers(body);
         return {
             path: r.path,
@@ -239,32 +372,136 @@
 
     // --- leak check: nothing named, no real league id, no unmapped account id
     const text = JSON.stringify(bundle);
-    const lower = text.toLowerCase();
     const leaks = [];
-    for (const secret of secrets)
-        if (lower.includes(secret)) leaks.push(`a name (${secret.length} chars)`);
-    if (text.includes(leagueId)) leaks.push("the league id");
+    const named = (value) => {
+        const lower = value.toLowerCase();
+        for (const secret of secrets)
+            if (lower.includes(secret)) leaks.push(`a name (${secret.length} chars)`);
+    };
+    // Only ESPN's answers: the paths and filters are this script's own words.
+    const look = (value, key) => {
+        if (typeof value === "string") {
+            if (!PLACEHOLDER.test(value) && !isCode(value, key)) named(value);
+        } else if (value !== null && typeof value === "object") {
+            for (const [k, v] of Object.entries(value)) {
+                // ESPN's field names and ids are plain words; anything else could be a name.
+                if (!Array.isArray(value) && !/^[A-Za-z0-9_]+$/.test(k)) named(k);
+                look(v, Array.isArray(value) ? key : k);
+            }
+        }
+    };
+    for (const r of bundle.requests) look(r.body, "");
+    if (idRe().test(text)) leaks.push("the league id");
     for (const g of text.match(guidRe) || []) {
         if (!bare(g).startsWith("00000000-0000-4000-8000-")) leaks.push("an account id");
     }
+
+    // --- is it all there?
+    const onRoster = (entry) => entry.playerPoolEntry && entry.playerPoolEntry.player;
+    function tally(w) {
+        const rostered = new Map();
+        for (const team of (w.rosters.body && w.rosters.body.teams) || []) {
+            for (const entry of (team.roster && team.roster.entries) || []) {
+                const p = onRoster(entry);
+                if (p) rostered.set(p.id, p);
+            }
+        }
+        const all = new Map(rostered);
+        for (const entry of (w.players.body && w.players.body.players) || []) {
+            if (entry.player && !all.has(entry.player.id)) all.set(entry.player.id, entry.player);
+        }
+        let both = 0;
+        let free = 0;
+        for (const [id, p] of all) {
+            const has = (source) =>
+                (p.stats || []).some(
+                    (s) =>
+                        isWeek(s, w.week) &&
+                        s.statSourceId === source &&
+                        typeof s.appliedTotal === "number",
+                );
+            if (has(0) && has(1)) {
+                both += 1;
+                if (!rostered.has(id)) free += 1;
+            }
+        }
+        return { week: w.week, players: both, freeAgents: free };
+    }
+    const counts = weeks.map(tally);
+    const problems = [];
+    weeks.forEach((w, i) => {
+        const missing = [];
+        if (w.rosters.body === null) missing.push("rosters");
+        if (w.moves.body === null) missing.push("moves and bids");
+        if (w.players.body === null) missing.push("player list");
+        else if (counts[i].players < ENOUGH || counts[i].freeAgents === 0)
+            missing.push(
+                `projections and results (${counts[i].players} players, ${counts[i].freeAgents} free agents)`,
+            );
+        if (missing.length > 0) problems.push(`Week ${w.week}: missing ${missing.join(", ")}.`);
+    });
+    for (const r of requests) {
+        const weekly = weeks.some((w) => r === w.rosters || r === w.moves || r === w.players);
+        if (!weekly && r.body === null)
+            problems.push(`ESPN refused ${r.path.split("?view=")[1]} (${r.status}).`);
+    }
+    // The last week is over once ESPN moves past it, or, if it never does, well after the
+    // NFL season ends.
+    const over = period > finalWeek || (period === finalWeek && now >= new Date(season + 1, 0, 13));
+    if (!over) {
+        const from = Math.min(period, finalWeek);
+        const weeksLeft =
+            from === finalWeek ? `Week ${from} isn't` : `Weeks ${from} to ${finalWeek} aren't`;
+        problems.push(`${weeksLeft} over yet. Run this again afterwards.`);
+    }
+    if (leaks.length > 0) problems.unshift("A name or id is still in it, so nothing can be saved.");
+
+    const teams = lb.teams || [];
+    const claims = weeks.flatMap((w) =>
+        ((w.moves.body && w.moves.body.transactions) || []).filter((t) => t.type === "WAIVER"),
+    );
+    const complete = problems.length === 0;
     window.__otcCapture = {
+        complete,
+        problems,
         season,
         period,
+        finalWeek,
+        weeks: counts,
+        teams: teams.length,
+        claims: claims.length,
         requests: cleaned.map((r) => `${r.status} ${r.path}${r.filter ? " +filter" : ""}`),
         bytes: text.length,
         accounts: guids.size,
         redactions,
         leaks,
     };
+    window.__otcRunning = false;
+
+    status.textContent = complete ? "COMPLETE: this copy has everything." : "INCOMPLETE";
+    status.style.cssText = `font-size:20px;font-weight:bold;color:${complete ? "#0a6b2d" : "#b00020"}`;
+    for (const problem of problems) line(problem);
     if (leaks.length > 0)
         throw new Error(`not saved: ${leaks.length} leaks (${leaks.slice(0, 3).join(", ")})`);
+    line(
+        `${season}, ${teams.length} teams, ${claims.length} waiver claims. Players with a projection ` +
+            `and a result (free agents in brackets), by week:`,
+    );
+    line(counts.map((c) => `${c.week}: ${c.players} (${c.freeAgents})`).join(", "));
+
     const gz = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
     const blob = await new Response(gz).blob();
     window.__otcCapture.gzipBytes = blob.size;
-    // No download: a button on the page copies the gzipped file, base64-encoded, to the
-    // clipboard (copying needs a click). Save it as text and decode it, e.g. in PowerShell:
-    //   [IO.File]::WriteAllBytes("espn-league-fixture.json.gz",
-    //     [Convert]::FromBase64String((Get-Clipboard -Raw).Trim()))
+    const kind = state.createdAsLeagueType === 6 ? "guillotine" : "league";
+    const name = `ontheclock-espn-${season}-${kind}-${teams.length}-teams.json.gz`;
+    button(`Save the file (${Math.ceil(blob.size / 1024)} KB)`, (el) => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        link.click();
+        el.textContent = `Saved ${name} to your Downloads`;
+    });
+    // For a browser where downloading is off (docs/REAL-LEAGUE-TEST.md).
     const bytes = new Uint8Array(await blob.arrayBuffer());
     let binary = "";
     for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -272,14 +509,9 @@
     }
     const base64 = btoa(binary);
     window.__otcCapture.base64Chars = base64.length;
-    const button = document.createElement("button");
-    button.textContent = "Copy the OnTheClock test file";
-    button.style.cssText =
-        "position:fixed;top:12px;left:12px;z-index:2147483647;padding:16px;font-size:18px";
-    button.addEventListener("click", async () => {
+    button("Copy as text", async (el) => {
         await navigator.clipboard.writeText(base64);
-        button.textContent = `Copied ${base64.length} characters`;
+        el.textContent = `Copied ${base64.length} characters`;
     });
-    document.body.appendChild(button);
     return window.__otcCapture;
 })();
