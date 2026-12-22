@@ -8,7 +8,8 @@
  *
  * - every request is given up after `requestSeconds`;
  * - a failed request is tried again after 1, 2, 4 ... up to 60 seconds (or what the
- *   server's `Retry-After` says, within that; the room's next line tries at once), and
+ *   server's `Retry-After` says, within that; the room's next line tries at once,
+ *   except after a 429, whose wait is kept), and
  *   only after `maxFailures` failures in a row *and* `giveUpSeconds` (30 minutes) of
  *   them is the page told the server can't be reached: the room's clock ticks every
  *   5 s, so failures alone came 30 in 2.5 minutes, and a home network down that long
@@ -17,7 +18,7 @@
  *   most `maxRestarts` times;
  * - the lines kept per page are capped at `MAX_LINES`.
  */
-import { MAX_LINE_CHARS } from "../core/espn";
+import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -27,6 +28,9 @@ export const MAX_LINES = 20_000;
 export const BATCH = 500;
 export const HEARTBEAT_MS = 30_000;
 export const FLUSH_DELAY_MS = 400;
+/** The least time between two batches that new lines start: the server takes two a
+ * second from a feed (after a burst), so a bidding war must not send faster. */
+export const MIN_BATCH_GAP_MS = 500;
 const MAX_START_CHARS = 2_000_000;
 const REFUSED_TOKEN =
   "The server did not accept your sign-in or access key. Open the settings to sign in again.";
@@ -51,6 +55,8 @@ export type CaptureToWorker =
 
 export type WorkerToCapture =
   | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
+  /** The server can't take a newer start: the one before it stays in use. */
+  | { readonly kind: "espnRefused" }
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
@@ -137,6 +143,10 @@ export interface EspnRelayDeps {
 
 interface Capture {
   start: Extract<CaptureToWorker, { kind: "espnStart" }> | null;
+  /** The last start that got a feed. */
+  good: Capture["start"];
+  /** What to go back to if the server refuses `start`. */
+  earlier: Capture["start"];
   feed: { feedId: string; writeKey: string } | null;
   /** Every line so far (the oldest dropped past `MAX_LINES`). */
   lines: string[];
@@ -148,6 +158,12 @@ interface Capture {
   troubleSince: number | null;
   restarts: number;
   timer: unknown;
+  /** When `timer` is due (`timers.now()`). */
+  due: number;
+  /** Nothing is sent before this (`timers.now()`): a 429 asked for the wait. */
+  holdUntil: number;
+  /** When the last batch of lines was sent, or null. */
+  postedAt: number | null;
   /** Counts starts, so an answer for an older start is dropped. */
   generation: number;
   stopped: boolean;
@@ -226,6 +242,8 @@ export class EspnRelay {
     }
     this.pages.set(port, {
       start: null,
+      good: null,
+      earlier: null,
       feed: null,
       lines: [],
       sent: 0,
@@ -234,6 +252,9 @@ export class EspnRelay {
       troubleSince: null,
       restarts: 0,
       timer: null,
+      due: 0,
+      holdUntil: 0,
+      postedAt: null,
       generation: 0,
       stopped: false,
     });
@@ -269,6 +290,11 @@ export class EspnRelay {
         return;
       case "espnStart":
         if (JSON.stringify(message).length > MAX_START_CHARS) {
+          if (capture.start !== null) {
+            // A fuller start that can't be sent: the feed we have goes on.
+            this.tell(port, { kind: "espnRefused" });
+            return;
+          }
           this.tell(port, {
             kind: "espnProblem",
             detail: "The league is too large to send.",
@@ -276,6 +302,7 @@ export class EspnRelay {
           });
           return;
         }
+        capture.earlier = capture.good ?? capture.start;
         capture.start = message;
         capture.feed = null;
         capture.failures = 0;
@@ -290,7 +317,7 @@ export class EspnRelay {
           capture.lines.splice(0, drop);
           capture.sent = Math.max(0, capture.sent - drop);
         }
-        this.schedule(port, capture, FLUSH_DELAY_MS);
+        this.linesArrived(port, capture, message.lines.some(isUrgent));
         return;
     }
   }
@@ -398,8 +425,10 @@ export class EspnRelay {
         });
         return;
       }
+      capture.good = start;
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
       capture.sent = 0;
+      capture.holdUntil = 0;
       capture.failures = 0;
       capture.troubleSince = null;
       this.tell(port, { kind: "espnFeed", feedId: started.feedId, slot: started.slot });
@@ -407,13 +436,26 @@ export class EspnRelay {
       return;
     }
     if (reply !== null && [400, 401, 403, 413, 422].includes(reply.status)) {
-      const detail = reply.status === 401 ? REFUSED_TOKEN : detailOf(reply);
-      this.tell(port, { kind: "espnProblem", detail, fatal: true });
+      this.refused(port, capture, reply);
       return;
     }
     // A 429 names why (for example, the account already follows its limit of drafts):
     // say that instead of a vague "busy", and keep trying as the place frees up.
     this.failed(port, capture, reply, () => void this.begin(port, capture), whyRefused(reply));
+  }
+
+  /** The server won't take this start: go back to the one before it, else stop. */
+  private refused(port: CapturePort, capture: Capture, reply: Answer): void {
+    if (capture.earlier !== null && [400, 413, 422].includes(reply.status)) {
+      // Never let a fuller start cost the board: go back to the one that worked.
+      capture.start = capture.earlier;
+      capture.earlier = null;
+      this.tell(port, { kind: "espnRefused" });
+      void this.begin(port, capture);
+      return;
+    }
+    const detail = reply.status === 401 ? REFUSED_TOKEN : detailOf(reply);
+    this.tell(port, { kind: "espnProblem", detail, fatal: true });
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {
@@ -429,6 +471,7 @@ export class EspnRelay {
       return;
     }
     const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
+    capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
       `/api/v1/espn/feeds/${feed.feedId}/frames`,
@@ -454,8 +497,7 @@ export class EspnRelay {
         capture.failures = 0;
         capture.troubleSince = null;
         capture.restarts = 0;
-        const more = capture.sent < capture.lines.length;
-        this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
+        this.scheduleRest(port, capture);
         return;
       }
       case 404:
@@ -469,7 +511,7 @@ export class EspnRelay {
         // A batch the server can't take would block every line after it.
         this.deps.log?.(`ESPN lines refused (${String(status)}); skipped`);
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
-        this.schedule(port, capture, 0);
+        this.scheduleRest(port, capture);
         return;
       case 401:
         this.tell(port, { kind: "espnProblem", detail: REFUSED_TOKEN, fatal: true });
@@ -518,19 +560,43 @@ export class EspnRelay {
     if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
       wait = Math.min(60_000, Number(after) * 1000);
     this.tell(port, { kind: "espnProblem", detail: retryNote(reply, why), fatal: false });
-    this.clearTimer(capture);
-    capture.timer = this.deps.timers.set(() => {
-      capture.timer = null;
-      again();
-    }, wait);
+    if (reply?.status === 429) capture.holdUntil = now + wait;
+    this.arm(capture, wait, again);
+  }
+
+  /** After an answer: what is still unsent, else the heartbeat. A full batch (a new feed
+   * being told the whole draft) goes at once, within the burst the server allows; lines
+   * that came during the request keep to the same pace as any new ones. */
+  private scheduleRest(port: CapturePort, capture: Capture): void {
+    const left = capture.lines.length - capture.sent;
+    if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
+    else if (left >= BATCH) this.schedule(port, capture, 0);
+    else this.linesArrived(port, capture, capture.lines.slice(capture.sent).some(isUrgent));
+  }
+
+  /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short
+   * wait for company. A send already due sooner is left alone: put off by each new
+   * line, a room that talked without a pause would never be sent. */
+  private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
+    const now = this.deps.timers.now();
+    const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
+    const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);
+    if (capture.timer !== null && capture.due <= now + ms) return;
+    this.schedule(port, capture, ms);
   }
 
   private schedule(port: CapturePort, capture: Capture, ms: number): void {
     if (capture.feed === null || capture.busy || capture.stopped) return;
+    this.arm(capture, ms, () => void this.flush(port, capture));
+  }
+
+  /** The page's one timer (a send or a retry), and when it is due. */
+  private arm(capture: Capture, ms: number, run: () => void): void {
     this.clearTimer(capture);
+    capture.due = this.deps.timers.now() + ms;
     capture.timer = this.deps.timers.set(() => {
       capture.timer = null;
-      void this.flush(port, capture);
+      run();
     }, ms);
   }
 

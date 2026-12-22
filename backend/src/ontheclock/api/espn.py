@@ -239,6 +239,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
         ) from exc
     except TooManyFeedsError as exc:
         raise _unavailable(exc) from exc
+    request.app.state.espn_matcher.wake()
     allowance, caller = _allowance(request)
     feed.owner = caller
     feed.team_id = start.team_id

@@ -77,6 +77,7 @@ from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
+from ontheclock.recommend.taken import gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings
 from ontheclock.valuation.findings import Finding
@@ -566,7 +567,7 @@ def advise_auction(
         raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")
     me = states[manager_id]
     everyone, stray = adjust(baselines, findings, combining)
-    taken = engine.taken_player_keys()
+    taken = gone_keys(engine, everyone)
     available = {key: one for key, one in everyone.items() if key not in taken}
     levels = _board_levels(engine, available, snapshot.teams)
     mine: list[Asset] = []

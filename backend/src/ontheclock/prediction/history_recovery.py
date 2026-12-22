@@ -42,6 +42,7 @@ from ontheclock.prediction.dataset import spec_for, universe_for
 from ontheclock.prediction.evaluate import bootstrap_interval
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture
 from ontheclock.prediction.priors import PriorConfig, StyleEvidence, blend
+from ontheclock.prediction.room import corpus_features, shared_belief, sharing
 from ontheclock.prediction.training import replay
 
 Array = NDArray[np.float64]
@@ -104,37 +105,82 @@ def score_draft(
     """The breakdown's share of one draft; ``None`` without the live weights."""
     if prior is None:
         return None
-    teams = {
-        team: _Team(
-            history=model.start(blend(model, items, draft.season, prior)[0]),
-            none=model.start(None),
-            baseline=None
-            if baseline is None
-            else model.start(blend(model, items, draft.season, baseline)[0]),
-        )
-        for team, items in team_evidence.items()
-    }
-    out = DraftRecovery(with_baseline=baseline is not None)
     universe, spec = universe_for(draft, table), spec_for(draft)
+    teams, starts = _teams(model, draft, spec.teams, team_evidence, prior, baseline)
+    out = DraftRecovery(with_baseline=baseline is not None)
     for step in replay(draft, universe, spec):
         team = teams.get(step.team)
         if team is None or step.pick.is_keeper or step.chosen < 0:
             continue
         per_style = model.component_log_probs(universe, step.state, step.team, step.pick.pick_no)
         seen = per_style[:, 0, step.chosen]
-        log_h = max(float(np.logaddexp.reduce(seen + model.weights(team.history))), -MAX_SURPRISE)
-        log_n = max(float(np.logaddexp.reduce(seen + model.weights(team.none))), -MAX_SURPRISE)
-        log_b = 0.0
         known = step.pick.picked_by_known
-        if team.baseline is not None:
-            log_b = max(
-                float(np.logaddexp.reduce(seen + model.weights(team.baseline))), -MAX_SURPRISE
+        if step.team in team_evidence:
+            log_h, log_n, log_b = (
+                _log_p(model, teams, starts, step.team, kind, seen)
+                if getattr(team, kind) is not None
+                else 0.0
+                for kind in _KINDS
             )
+            _count(out, team, step.pick.round, (log_h, log_n, log_b))
+        if team.baseline is not None:
             team.baseline = model.update(team.baseline, seen, account_known=known)
-        _count(out, team, step.pick.round, (log_h, log_n, log_b))
         team.history = model.update(team.history, seen, account_known=known)
         team.none = model.update(team.none, seen, account_known=known)
     return out
+
+
+_KINDS = ("history", "none", "baseline")
+
+
+def _teams(
+    model: LogitMixture,
+    draft: CorpusDraft,
+    count: int,
+    team_evidence: dict[int, list[StyleEvidence]],
+    prior: PriorConfig,
+    baseline: PriorConfig | None,
+) -> tuple[dict[int, _Team], dict[str, dict[int, Array]]]:
+    """Every team that is followed (with sharing, all of them: the others' beliefs
+    count) and where each kind of its belief starts."""
+    features = corpus_features(draft)
+    teams: dict[int, _Team] = {}
+    for t in range(count) if sharing(model) else list(team_evidence):
+        items = team_evidence.get(t)
+        none = model.start(
+            empty_seat=items is None and draft.team_managers.get(t + 1) is None,
+            format_features=features,
+        )
+        history = baseline_start = none
+        if items is not None:
+            history = model.start(blend(model, items, draft.season, prior)[0])
+            if baseline is not None:
+                baseline_start = model.start(blend(model, items, draft.season, baseline)[0])
+        teams[t] = _Team(
+            history=history,
+            none=none,
+            baseline=None if baseline is None else baseline_start,
+        )
+    starts = {
+        kind: {t: getattr(team, kind) for t, team in teams.items()}
+        for kind in _KINDS
+        if baseline is not None or kind != "baseline"
+    }
+    return teams, starts
+
+
+def _log_p(
+    model: LogitMixture,
+    teams: dict[int, _Team],
+    starts: dict[str, dict[int, Array]],
+    team: int,
+    kind: str,
+    seen: Array,
+) -> float:
+    """The log-probability of the pick made, from one kind of belief."""
+    beliefs = {t: getattr(state, kind) for t, state in teams.items()}
+    shared = shared_belief(model, beliefs, starts[kind], team)
+    return max(float(np.logaddexp.reduce(seen + model.weights(shared))), -MAX_SURPRISE)
 
 
 def _count(

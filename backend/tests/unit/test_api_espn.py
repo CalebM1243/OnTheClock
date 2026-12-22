@@ -18,7 +18,13 @@ from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import PICK_ORDER, espn_league, espn_players, sleeper_players_payload
+from tests.espn_helpers import (
+    PICK_ORDER,
+    espn_league,
+    espn_players,
+    sleeper_players_payload,
+    whole_list,
+)
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
 FEEDS = "/api/v1/espn/feeds"
@@ -68,7 +74,7 @@ def test_a_feed_from_start_to_board(fake_sleeper: FakeSleeperAPI) -> None:
         assert feed_id.startswith("espn-")
         assert context["platform"] == "espn"
         assert context["draftId"] == feed_id
-        assert started["scoringNotRead"] == [37]
+        assert started["scoringNotRead"] == [209]
         lines = ["STATE 1", owner_line(context, 1, 4429795), owner_line(context, 2, -16008)]
         pushed = api.post(f"{FEEDS}/{feed_id}/frames", json={"writeKey": key, "lines": lines})
         assert pushed.status_code == 200, pushed.text
@@ -268,7 +274,7 @@ def test_predictions_for_an_espn_draft_use_the_matched_sleeper_ids(
         }
         for i in range(300)
     }
-    fake_sleeper.responses["/players/nfl"] = payload
+    fake_sleeper.responses["/players/nfl"] = whole_list(payload)
     with espn_api(models_dir=models_dir, prediction_runs=200) as api:
         started = start(api)
         feed_id, key, context = started["feedId"], started["writeKey"], started["context"]

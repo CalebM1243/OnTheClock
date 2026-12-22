@@ -3236,5 +3236,6 @@
  ],
  "regularWeeks": 14,
  "playoffTeams": 6,
- "finalScoringPeriod": 17
+ "finalScoringPeriod": 17,
+ "tradeDeadline": 1796230800000
 }

@@ -68,6 +68,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
@@ -87,7 +88,7 @@ from ontheclock.sessions.advice import (
     advice_cores,
     current_draft_season,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -131,9 +132,13 @@ def create_app(
     # client use it); it logs the same line per request.
     for noisy in ("httpx", "httpcore", "httpx2", "httpcore2"):
         logging.getLogger(noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
+    # No league, draft or account id or email in any line the server writes (the notice
+    # promises no log of the drafts people follow): see ontheclock.log_privacy.
+    redact_server_logs()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        redact_server_logs()  # again: handlers set up since create_app are covered too
         with (
             # Errors logged anywhere count toward the server's health alert.
             counting_errors(_started_monitor(app)),
@@ -237,6 +242,7 @@ def create_app(
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
+                await app.state.espn_matcher.close()
                 espn_feeds.close()
                 await espn_hub.close()
                 await sleeper_players.close()
@@ -1162,6 +1168,7 @@ def _start_espn(
     )
     app.state.espn_feeds = espn_feeds
     advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_matcher = FeedMatcher(sleeper_players, espn_feeds, rematched=predictions.reread)
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players

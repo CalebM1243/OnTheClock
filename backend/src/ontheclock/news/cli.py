@@ -14,6 +14,9 @@ ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--si
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
 ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
+ontheclock news leak-check --questions FILE --out DIR --model ID
+ontheclock news leak-check --score DIR --key FILE
+    the 2026 test's check that the model does not know the season (docs/NEWS_TEST_2026.md)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -51,6 +54,7 @@ from ontheclock.news.fit import (
     load_samples,
 )
 from ontheclock.news.gdelt import Reader
+from ontheclock.news.leakcheck import LeakCheckError, ask, score
 from ontheclock.news.sources import GDELT, SOURCES, Feed, Source, pick
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
@@ -155,6 +159,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
+    leak = commands.add_parser("leak-check", help="does the model already know the season?")
+    what = leak.add_mutually_exclusive_group(required=True)
+    what.add_argument("--questions", type=Path, help="ask these (needs --out and --model)")
+    what.add_argument("--score", type=Path, metavar="DIR", help="score a run (needs --key)")
+    leak.add_argument("--out", type=Path, help="the run's folder")
+    leak.add_argument("--model", type=_model, help="a full model id")
+    leak.add_argument("--key", type=Path, help="the answers (scoring only)")
+    leak.add_argument("--claude", default="claude", help="the Claude Code program")
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
@@ -187,6 +199,8 @@ def run(args: argparse.Namespace) -> int:
         return _coverage(args)
     if args.command == "extract":
         return _extract(args)
+    if args.command == "leak-check":
+        return _leak_check(args)
     if args.command == "fit-effects":
         return _fit_effects(args)
     return _collect(args)
@@ -252,6 +266,29 @@ def _extract(args: argparse.Namespace) -> int:
     try:
         outcome = dry_run(request) if args.dry_run else extract(request)
     except (AgentError, EventError, EvidenceError, SnapshotError, OSError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in outcome.lines:
+        print(line)
+    return outcome.code
+
+
+def _leak_check(args: argparse.Namespace) -> int:
+    asking = args.questions is not None
+    needed = (args.out, args.model) if asking else (args.key,)
+    refused = (args.key,) if asking else (args.out, args.model)
+    if None in needed or any(v is not None for v in refused):
+        print(
+            "failed: use --questions with --out and --model, or --score with --key",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        if asking:
+            outcome = ask(args.questions, args.out, args.model, args.claude)
+        else:
+            outcome = score(args.score, args.key)
+    except (LeakCheckError, AgentError, SnapshotError, OSError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
     for line in outcome.lines:
