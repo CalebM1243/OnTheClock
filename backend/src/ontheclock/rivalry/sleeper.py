@@ -11,13 +11,15 @@ from __future__ import annotations
 import asyncio
 import math
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj
+from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.rivalry.compute import Game
 
 MAX_SEASONS = 6
@@ -107,7 +109,9 @@ def games_of_week(
     return games, left_out
 
 
-async def read_games(client: SleeperClient, league_id: str) -> SeasonGames:
+async def read_games(
+    client: SleeperClient, league_id: str, *, monotonic: Callable[[], float] = time.monotonic
+) -> SeasonGames:
     """The league's games, this season and up to ``MAX_SEASONS - 1`` before it.
     Weeks not yet played score 0-0 and are skipped."""
     games: list[Game] = []
@@ -118,10 +122,14 @@ async def read_games(client: SleeperClient, league_id: str) -> SeasonGames:
     next_id: str | None = league_id
     limit = asyncio.Semaphore(WEEK_READS_AT_ONCE)
 
-    async def week_of(lid: str, number: int) -> Any:
+    async def week_of(lid: str, league: Mapping[str, Any], number: int) -> Any:
         async with limit:
             try:
-                return await client.get_raw(f"/league/{lid}/matchups/{number}")
+                # No ``/state/nfl`` here, so only finished seasons are kept by this
+                # read; weeks another tab kept are used.
+                return await read_week(
+                    client, lid, "matchups", number, league=league, state=None, monotonic=monotonic
+                )
             except NotFoundError:  # Sleeper answers null for a week it has nothing for
                 return []
 
@@ -145,7 +153,7 @@ async def read_games(client: SleeperClient, league_id: str) -> SeasonGames:
             by_owner = {owner: team for team, owner in team_owner.items()}
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         weeks = regular_weeks(league)
-        got = await asyncio.gather(*(week_of(next_id, n) for n in range(1, weeks + 1)))
+        got = await asyncio.gather(*(week_of(next_id, league, n) for n in range(1, weeks + 1)))
         for number, matchups in enumerate(got, start=1):
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")

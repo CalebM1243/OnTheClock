@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +46,6 @@ from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.cpu_seats import model_for_room
 from ontheclock.prediction.dataset import (
     IDP_SLOTS,
-    MAX_ROUNDS,
     MAX_TEAMS,
     MIN_TEAMS,
     AdpBook,
@@ -197,15 +196,36 @@ TEAM_RANGE = (MIN_TEAMS, MAX_TEAMS)
 AUCTION_NOT_PREDICTED = "auction drafts are not predicted yet"
 
 
+LIVE_MAX_ROUNDS = 30
+"""The deepest board predicted live, deeper than the boards the models are trained on
+(:data:`~ontheclock.prediction.dataset.MAX_ROUNDS`).
+
+Boards of 23 rounds or more draft differently enough to stay out of ADP and training, but
+the served model still predicts them, a little worse than ordinary ones. Chance a player lasts
+to the team's following pick, model trained on 2024, ADP from boards of up to 22 rounds
+(2025 and 2026 Brier): superflex with no kicker or defense, 23-30 rounds 0.121 and 0.141,
+14-22 rounds 0.117 and 0.124. Even so, with these odds the advice gained 70 points a season over
+advice without them on 288 held-back deep drafts in best-ball scoring, and 83 with weekly
+lineups and a waiver wire (issue #511). Deeper than 30 is not measured: the replay stops
+there."""
+
+
+def live_max_rounds(trained: int | None) -> int | None:
+    """The deepest board to predict for models trained on boards of up to ``trained``
+    rounds: at least :data:`LIVE_MAX_ROUNDS` (``None``: no limit)."""
+    return None if trained is None else max(trained, LIVE_MAX_ROUNDS)
+
+
 def check_predictable(
     context: DraftContext,
     *,
-    max_rounds: int | None = MAX_ROUNDS,
+    max_rounds: int | None = LIVE_MAX_ROUNDS,
     team_range: tuple[int, int] | None = TEAM_RANGE,
 ) -> None:
     """Raise :class:`PredictionUnavailableError` if this draft can't be predicted.
-    ``max_rounds`` is the deepest board the models were fitted on and ``team_range`` the
-    smallest and largest league (``None``: no limit)."""
+    ``max_rounds`` is the deepest board to predict (see :func:`live_max_rounds`) and
+    ``team_range`` the smallest and largest league the models were fitted on (``None``:
+    no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError(AUCTION_NOT_PREDICTED)
     # The models were fitted on redraft and keeper drafts of offensive players. For
@@ -224,7 +244,7 @@ def check_predictable(
         )
     rounds = context.settings.rounds
     if max_rounds is not None and rounds > max_rounds:
-        # Measured, not assumed: boards this deep draft differently (dataset.MAX_ROUNDS).
+        # Only as deep as the predictions were measured (LIVE_MAX_ROUNDS).
         raise PredictionUnavailableError(
             f"drafts of more than {max_rounds} rounds are not predicted yet (this one has {rounds})"
         )
@@ -326,7 +346,7 @@ def load_predictor(
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
     ``<model>.json``, ``adp.json`` and, for the deepest board and the league sizes
     trained on, ``report.json``."""
-    max_rounds = trained_max_rounds(models_dir)
+    max_rounds = live_max_rounds(trained_max_rounds(models_dir))
     team_range = trained_team_range(models_dir)
     check_predictable(context, max_rounds=max_rounds, team_range=team_range)
     model_path = models_dir / f"{model}.json"
@@ -374,6 +394,51 @@ class LiveState:
     (:func:`~ontheclock.prediction.cpu_seats.model_for_room`)."""
 
 
+@dataclass(frozen=True)
+class _Basis:
+    """What a :class:`LiveState` was rebuilt from, apart from the picks: the state may
+    be carried forward only while all of it is as it was."""
+
+    model: PickModel = field(compare=False)
+    """Compared as the same object or not (its arrays can't be compared with ``==``)."""
+    adp: AdpTable
+    max_rounds: int | None
+    team_range: tuple[int, int] | None
+    context: DraftContext
+    priors: dict[str, bytes]
+    room_list: object
+    before: tuple[tuple[str, str, Position | None], ...]
+    """Kept players: (team, player, position), from before the draft or its board."""
+
+
+_PickKey = tuple[int, str, str, Position | None, bool | None]
+"""Everything a replay reads of one pick (a keeper pick is in ``_Basis.before`` too)."""
+
+
+@dataclass(frozen=True)
+class _Held:
+    basis: _Basis
+    picks: tuple[_PickKey, ...]
+    live: LiveState
+
+
+def _packed(limits: NDArray[np.int64] | None) -> bytes | None:
+    """Position limits as something to compare."""
+    return None if limits is None else limits.tobytes()
+
+
+class RebuildMemo:
+    """One draft's last rebuilt state, so that the next prediction only replays the
+    picks made since (:meth:`LivePredictor.predict`). The caller owns it, one per draft,
+    and drops it with the draft. What it holds is never changed, only replaced whole,
+    so predictions on several threads may share it."""
+
+    __slots__ = ("_held",)
+
+    def __init__(self) -> None:
+        self._held: _Held | None = None
+
+
 class LivePredictor:
     """Availability for live drafts from one fitted model and one ADP table."""
 
@@ -385,7 +450,7 @@ class LivePredictor:
         runs: int = 5000,
         likely_picks: int = 8,
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
-        max_rounds: int | None = MAX_ROUNDS,
+        max_rounds: int | None = LIVE_MAX_ROUNDS,
         team_range: tuple[int, int] | None = TEAM_RANGE,
     ) -> None:
         """``player_id_of`` maps a pick's player to the id used in the ADP table (for
@@ -525,6 +590,79 @@ class LivePredictor:
             unknown += self._record(model, universe, state, teams, posteriors, pick)
         return LiveState(universe, spec, teams, state, posteriors, unknown, model)
 
+    def _remembered(
+        self,
+        engine: DraftEngine,
+        priors: Mapping[str, Array] | None,
+        room_list: Mapping[str, float] | None,
+        memo: RebuildMemo,
+    ) -> LiveState:
+        """:meth:`rebuild`, carrying ``memo``'s state forward when nothing it was built
+        from has changed and no earlier pick has."""
+        basis = self._basis(engine, priors, room_list)
+        picks = engine.picks
+        keys = tuple(
+            (
+                pick.pick_no,
+                pick.manager.platform_id,
+                self._player_id_of(pick.player),
+                pick.player.position,
+                _account_known(pick),
+            )
+            for pick in picks
+        )
+        held = memo._held
+        live: LiveState | None = None
+        if (
+            held is not None
+            and held.basis.model is basis.model
+            and held.basis == basis
+            and keys[: len(held.picks)] == held.picks
+        ):
+            live = held.live
+            # A limit broken by the new picks changes what the earlier ones meant.
+            limits = self._spec(engine.context, live.teams).limits
+            if limits is not None:
+                limits = limits_kept(limits, self._drafted(engine, live.teams))
+            if _packed(limits) != _packed(live.spec.limits):
+                live = None
+            elif len(picks) > len(held.picks):
+                live = self.advance(live, picks[len(held.picks) :])
+        if live is None:
+            live = self.rebuild(engine, priors, room_list)
+        memo._held = _Held(basis, keys, live)
+        return live
+
+    def _basis(
+        self,
+        engine: DraftEngine,
+        priors: Mapping[str, Array] | None,
+        room_list: Mapping[str, float] | None,
+    ) -> _Basis:
+        listed: object = None
+        if isinstance(room_list, RoomList) and room_list:
+            listed = room_list.players  # (the places follow from the players)
+        elif room_list:
+            listed = dict(room_list)
+        return _Basis(
+            model=self.model,
+            adp=self.adp,
+            max_rounds=self.max_rounds,
+            team_range=self.team_range,
+            context=engine.context,
+            priors={
+                manager_id: np.asarray(prior, dtype=np.float64).tobytes()
+                for manager_id, prior in (priors or {}).items()
+            },
+            room_list=listed,
+            before=tuple(
+                (team.manager_id, self._player_id_of(entry.player), entry.player.position)
+                for team in engine.snapshot().teams
+                for entry in team.entries
+                if entry.is_keeper
+            ),
+        )
+
     def advance(self, live: LiveState, picks: Iterable[DraftPick]) -> LiveState:
         """``live`` after ``picks`` as well: the picks made since it was rebuilt, in
         order. The same as :meth:`rebuild` on the later engine, without replaying the
@@ -581,6 +719,7 @@ class LivePredictor:
         stop: Callable[[], bool] | None = None,
         presence: Mapping[str, Presence] | None = None,
         room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
     ) -> AvailabilityReport:
         """Availability for ``manager_id`` at their next three picks.
 
@@ -600,11 +739,18 @@ class LivePredictor:
         one start from the model's population shares. ``history`` is that function's
         report, passed through to the result so the user can see what was matched.
         ``stop`` is passed to the simulation (see :func:`simulate_availability`).
+
+        ``memo``: kept by the caller from one prediction of a draft to the next, so
+        that only the new picks are replayed. The report is the same without it.
         """
         context = engine.context
         if stop is not None and stop():
             raise SimulationStopped  # before the pass over the picks so far, too
-        live = self.rebuild(engine, priors, room_list)
+        live = (
+            self.rebuild(engine, priors, room_list)
+            if memo is None
+            else self._remembered(engine, priors, room_list, memo)
+        )
         teams, universe, spec, model = live.teams, live.universe, live.spec, live.model
         if manager_id not in teams:
             raise KeyError(f"no manager {manager_id!r} in draft {context.draft_id}")

@@ -15,14 +15,14 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
+from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
@@ -45,6 +45,21 @@ STATUS_CHANCE: Mapping[str, float] = {
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
+RESERVE_RETURN = (0.07, 0.15, 0.24, 0.33, 0.40, 0.45, 0.49, 0.53, 0.56)
+"""Share of players on injured reserve who really played 1, 2, ... weeks later (the
+last number also for every week after), 2022-2024 (issue #459)."""
+RULED_OUT_RETURN = (0.37, 0.61, 0.69, 0.72)
+"""The same for players ruled out but not on reserve, 2020-2024 (issue #459)."""
+RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
+    "ir": RESERVE_RETURN,
+    "pup": RESERVE_RETURN,
+    "out": RULED_OUT_RETURN,
+    "sus": RULED_OUT_RETURN,
+    "na": RULED_OUT_RETURN,
+}
+"""Chance to play a later week for a player who can't play this one, by status. It
+covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
+they are taken to come back as players ruled out do."""
 HELPER = Helper()
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
@@ -74,8 +89,27 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
 
     @property
+    def status(self) -> str:
+        return (self.injury or "").strip().lower()
+
+    @property
     def chance(self) -> float:
-        return STATUS_CHANCE.get((self.injury or "").strip().lower(), 1.0)
+        return STATUS_CHANCE.get(self.status, 1.0)
+
+    def return_chance(self, ahead: int) -> float | None:
+        """For a player who can't play this week, the chance he plays ``ahead`` (1 or
+        more) weeks later; ``None`` for everyone else."""
+        table = RETURN_CHANCES.get(self.status)
+        return None if table is None else table[min(max(1, ahead), len(table)) - 1]
+
+
+class LiveOutlook(Outlook, Protocol):
+    """A live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveOutlook:
+        """This outlook as if ``player_id`` had never been hurt: ``players`` has his
+        status cleared."""
+        ...
 
 
 @dataclass(frozen=True)
@@ -103,8 +137,13 @@ class LiveKnowledge:
             return self.expected(player_id, now)
         if week == now + 1 and player.plays_next_week is False:
             return 0.0
-        chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
+        chance = player.return_chance(week - now)
+        if chance is None:
+            chance = min(PLAYED_LAST, player.chance + RECOVERY_PER_WEEK * (week - now))
         return chance * player.per_game
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveKnowledge:
+        return replace(self, players=players)
 
 
 def live_players(
@@ -227,6 +266,24 @@ class LiveAdvice:
     stream_pool: StreamPool | None = None
 
 
+def with_unlisted(
+    players: Mapping[str, LivePlayer],
+    unlisted: Mapping[str, LivePlayer],
+    roster: Sequence[str],
+) -> dict[str, LivePlayer]:
+    """``players``, with the team's own who are missing from this week's list filled in
+    from their season rows: 0 this week and their per-game value later, so a star on a
+    bye isn't taken for worthless. Nobody else is added (they'd be offered as adds)."""
+    return {
+        **players,
+        **{
+            p: replace(unlisted[p], this_week=0.0)
+            for p in roster
+            if p in unlisted and p not in players
+        },
+    }
+
+
 def advise(
     *,
     week: int,
@@ -241,27 +298,23 @@ def advise(
     last_week: int | None = None,
     season: int | None = None,
     unlisted: Mapping[str, LivePlayer] | None = None,
+    knowledge: LiveOutlook | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
     week (``None``: the platforms' default, 14). ``unlisted``: season rows for players
-    this week's projections may leave out (a bye). The team's own who are missing count
-    0 this week and their per-game value later, so they aren't taken for worthless, and
-    the stream still knows the team's defense. ``season_end``: the last week of the
-    fantasy season, playoffs included; no move is
-    valued on a week after it."""
+    this week's projections may leave out (a bye); the team's own are filled in from
+    them (:func:`with_unlisted`), and the stream still knows the team's defense.
+    ``season_end``: the last week of the fantasy season, playoffs included; no move is
+    valued on a week after it. ``knowledge``: what each player is expected to score,
+    built from ``players`` already filled in by :func:`with_unlisted`, or it won't know
+    them (``None``: :class:`LiveKnowledge`)."""
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
-    players = {
-        **players,
-        **{
-            p: replace(unlisted[p], this_week=0.0)
-            for p in roster
-            if p in unlisted and p not in players
-        },
-    }
-    knowledge = LiveKnowledge(week, players)
+    players = with_unlisted(players, unlisted, roster)
+    if knowledge is None:
+        knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(

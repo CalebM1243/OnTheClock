@@ -14,6 +14,7 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj
+from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.powerrank.rank import WeeklyPoints
 
 MAX_WEEK = 18
@@ -121,7 +122,10 @@ class PowerService:
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         matchups: dict[int, Any] = {}
         for number in range(1, upto + 1):
-            rows = await self._client.get_raw(f"/league/{league_id}/matchups/{number}")
+            rows = await read_week(
+                self._client, league_id, "matchups", number,
+                league=league, state=state, monotonic=self._monotonic,
+            )  # fmt: skip
             if not isinstance(rows, list):
                 raise UnexpectedPayloadError("a week is not a list")
             matchups[number] = rows

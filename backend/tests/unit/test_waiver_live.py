@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -18,7 +19,9 @@ from ontheclock.waivers.live import (
     advise,
     live_players,
     trending_adds,
+    with_unlisted,
 )
+from ontheclock.waivers.live_form import live_form
 
 POSITIONS = ("QB", "RB", "WR", "FLEX", "BN", "BN")
 
@@ -197,6 +200,9 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
 _DEEP = ("QB", "RB", "WR", "BN", "BN")
 
 
+SCORING = league_scoring(0.0)
+
+
 def _deep_league() -> dict[str, LivePlayer]:
     """A bench back ("bench", 7 a game) and a hot free receiver worth claiming."""
     return {
@@ -224,11 +230,11 @@ def _drops(players: dict[str, LivePlayer], **kwargs: object) -> list[str | None]
     return [m.drop.player_id if m.drop else None for m in advice.moves]
 
 
-@pytest.mark.parametrize("status", ["Out", "IR"])
-def test_a_star_who_is_ruled_out_is_not_the_drop(status: str) -> None:
+@pytest.mark.parametrize(("status", "per_game"), [("Out", 17.0), ("IR", 22.0)])
+def test_a_star_who_is_ruled_out_is_not_the_drop(status: str, per_game: float) -> None:
     """Four weeks of an injured star are worth less than four of a bench back; the
     weeks after them are what keep him."""
-    players = _deep_league() | {"star": _player("star", Position.RB, 0.0, 17.0, status)}
+    players = _deep_league() | {"star": _player("star", Position.RB, 0.0, per_game, status)}
     assert _drops(players)[0] == "bench"
 
 
@@ -255,3 +261,30 @@ def test_a_free_player_missing_from_this_week_is_not_offered() -> None:
     )
     assert "resting" not in [m.add.player_id for m in advice.moves]
     assert advice.moves  # there is something to claim, just not him
+
+
+@pytest.mark.parametrize(("status", "listed"), [(None, False), ("Out", True), ("IR", True)])
+def test_with_the_form_outlook_a_hurt_or_resting_star_is_still_not_the_drop(
+    status: str | None, listed: bool
+) -> None:
+    """The service builds the outlook from ``players`` before ``advise``, so the team's
+    unlisted players must be filled in first or the outlook never sees them."""
+    league = _deep_league()
+    per_game = {pid: p.per_game for pid, p in league.items()} | {"star": 22.0}
+    season = STAT_ROWS.validate_python(
+        [
+            {"player_id": pid, "stats": {"pts_std": pts * 17},
+             "player": {"position": "RB" if pid == "star" else str(league[pid].position),
+                        "team": "KC"}}
+            for pid, pts in per_game.items()
+        ]
+    )  # fmt: skip
+    star = _player("star", Position.RB, 0.0, 22.0, status)
+    unlisted: dict[str, LivePlayer] = {}
+    if listed:
+        league["star"] = star
+    else:
+        unlisted["star"] = replace(star, this_week=374.0)  # a season row: season points
+    players = with_unlisted(league, unlisted, ["q", "r", "w", "bench", "star"])
+    outlook = live_form(week=6, weekly=[], season=season, players=players, scoring=SCORING)
+    assert _drops(league, unlisted=unlisted, knowledge=outlook)[0] == "bench"
