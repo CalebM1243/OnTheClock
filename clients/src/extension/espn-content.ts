@@ -66,6 +66,7 @@ if (window.top === window) {
       draftId: () => capture.feedId,
       notice: () => capture.notice,
       defaultSlot: () => capture.slot,
+      ownTeam: () => capture.room?.teamId?.toString() ?? null,
       dock: ESPN_DOCK,
     }).start();
   }

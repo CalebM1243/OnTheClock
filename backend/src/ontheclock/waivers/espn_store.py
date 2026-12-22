@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import LiveAdvice
 
@@ -44,6 +45,7 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    guillotine: GuillotineView | None = None
     snapshot: EspnWaiverSnapshot | None = None
     started: frozenset[str] = frozenset()
     """Who had already kicked off when ``advice`` was worked out."""
@@ -62,6 +64,7 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         read_at: datetime,
         shape: LeagueShape | None = None,
+        guillotine: GuillotineView | None = None,
         age: float = 0.0,
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
@@ -73,7 +76,15 @@ class EspnWaiverStore:
             teams = [t.model_copy(update=bare) for t in snapshot.teams]
             snapshot = snapshot.model_copy(update={"teams": teams})
         leagues[league_id] = Kept(
-            league_id, season, advice, read_at, self._monotonic() - age, shape, snapshot, started
+            league_id,
+            season,
+            advice,
+            read_at,
+            self._monotonic() - age,
+            shape,
+            guillotine,
+            snapshot,
+            started,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:

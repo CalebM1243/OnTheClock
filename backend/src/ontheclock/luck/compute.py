@@ -6,14 +6,19 @@ scored more and ties equals. Its *expected wins* are its all-play wins (a tie is
 win) divided by ``n - 1`` each week, summed. *Luck* is real wins minus expected wins:
 positive means the schedule handed it more wins than its scores earned.
 
+In a league that also plays the weekly median, that result is added to the real record
+and to the expected wins alike: it depends on the team's own score and not on the
+schedule, so luck is the same with or without it.
+
 Platform-free: a platform's reader turns its matchups into :class:`Game` and the
 numbers are the same whatever the league.
 """
 
 from __future__ import annotations
 
+import statistics
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from ontheclock.transactions.whatif import Game, Schedule
@@ -45,6 +50,8 @@ class LuckTable:
     weeks: tuple[int, ...]
     teams: tuple[TeamLuck, ...]
     """Luckiest first."""
+    median_game: bool = False
+    """The records include a game against each week's median."""
 
 
 class LuckInputError(ValueError):
@@ -57,12 +64,16 @@ def luck_of(schedule: Schedule) -> LuckTable | None:
     if not games:
         return None
     try:
-        return luck_table(games)
+        return luck_table(games, schedule.median_scores if schedule.median_game else None)
     except LuckInputError:
         return None  # an odd schedule (a team twice in a week): no luck table, not a failed card
 
 
-def luck_table(games: Iterable[Game]) -> LuckTable:
+def luck_table(
+    games: Iterable[Game], median_scores: Mapping[int, Mapping[int, float]] | None = None
+) -> LuckTable:
+    """``median_scores``: for a league that plays the median, every team's score in each
+    week that counts; ``None`` for one that does not."""
     by_week: dict[int, list[Game]] = defaultdict(list)
     for game in games:
         if game.home == game.away:
@@ -75,13 +86,15 @@ def luck_table(games: Iterable[Game]) -> LuckTable:
         for game in by_week[week]:
             _record(totals, game)
         _all_play(totals, scores, week)
+        if median_scores is not None and week in median_scores:
+            _median_game(totals, median_scores[week])
     teams = tuple(
         sorted(
             (_team(team, t, weeks) for team, t in totals.items()),
             key=lambda t: (-t.luck, t.team),
         )
     )
-    return LuckTable(weeks, teams)
+    return LuckTable(weeks, teams, median_scores is not None)
 
 
 class _Totals:
@@ -89,6 +102,7 @@ class _Totals:
         self.wins = self.losses = self.ties = 0
         self.ap_wins = self.ap_losses = self.ap_ties = 0
         self.expected = 0.0
+        self.median_wins = self.median_losses = self.median_ties = 0
         self.points_for = self.points_against = 0.0
         self.luck_by_week: dict[int, float] = {}
         self.real_by_week: dict[int, float] = {}
@@ -139,6 +153,18 @@ def _all_play(totals: dict[int, _Totals], scores: dict[int, float], week: int) -
         t.luck_by_week[week] = t.real_by_week.get(week, 0.0) - expected
 
 
+def _median_game(totals: dict[int, _Totals], scores: Mapping[int, float]) -> None:
+    middle = statistics.median(scores.values())
+    for team, score in scores.items():
+        t = totals[team]
+        if score - middle > TIE_MARGIN:
+            t.median_wins += 1
+        elif middle - score > TIE_MARGIN:
+            t.median_losses += 1
+        else:
+            t.median_ties += 1
+
+
 def _team(team: int, t: _Totals, weeks: tuple[int, ...]) -> TeamLuck:
     running = 0.0
     series: list[float] = []
@@ -148,13 +174,13 @@ def _team(team: int, t: _Totals, weeks: tuple[int, ...]) -> TeamLuck:
     real = t.wins + t.ties / 2
     return TeamLuck(
         team=team,
-        wins=t.wins,
-        losses=t.losses,
-        ties=t.ties,
+        wins=t.wins + t.median_wins,
+        losses=t.losses + t.median_losses,
+        ties=t.ties + t.median_ties,
         all_play_wins=t.ap_wins,
         all_play_losses=t.ap_losses,
         all_play_ties=t.ap_ties,
-        expected_wins=round(t.expected, 2),
+        expected_wins=round(t.expected + t.median_wins + t.median_ties / 2, 2),
         luck=round(real - t.expected, 2),
         points_for=round(t.points_for, 1),
         points_against=round(t.points_against, 1),

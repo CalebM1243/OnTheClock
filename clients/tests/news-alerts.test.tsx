@@ -77,6 +77,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    guillotine: null,
     budgetLeft: 50,
     projectionsAt: null,
     starters: ["3"],
@@ -111,6 +112,8 @@ describe("alert wording", () => {
     if (fix === null) throw new Error("no fix");
     const stashed = { ...OUT_ALERT, replacement: { ...fix, drop: null, toIr: FIX } };
     expect(actionText(stashed, playerLabel)).toContain("moving Cal Pickup (RB, KC) to IR");
+    const late = { ...OUT_ALERT, replacement: { ...OUT_ALERT.replacement!, fromNextWeek: true } };
+    expect(actionText(late, playerLabel)).toContain("from next week (his game has started)");
     expect(actionText({ ...OUT_ALERT, replacement: null }, playerLabel)).toBe("Bench him.");
     expect(actionText({ ...OUT_ALERT, action: "sit" }, playerLabel)).toMatch(/^Bench him\. No/);
     expect(actionText({ ...OUT_ALERT, action: "sit", inLineup: false }, playerLabel)).toBe(

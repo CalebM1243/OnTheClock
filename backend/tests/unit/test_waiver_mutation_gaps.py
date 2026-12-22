@@ -86,7 +86,7 @@ def test_the_helper_defaults_are_the_tuned_ones() -> None:
     helper = Helper()
     assert (helper.horizon, helper.discount, helper.min_gain) == (4, 0.85, 10.0)
     assert (helper.max_moves, helper.candidates_per_position) == (2, 4)
-    assert (helper.drops_tried, helper.dollars_per_point, helper.max_share) == (4, 1.0, 0.5)
+    assert (helper.dollars_per_point, helper.max_share) == (1.0, 0.5)
     with pytest.raises(FrozenInstanceError):
         helper.horizon = 9  # type: ignore[misc]
 

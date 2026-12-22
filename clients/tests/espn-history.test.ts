@@ -979,22 +979,22 @@ describe("the history in the reader and the worker", () => {
     const snapshot = rivalries?.snapshot as { myTeam: number | null; teams: number[] };
     expect(snapshot.teams.length).toBeGreaterThan(0);
     expect(snapshot.myTeam).not.toBeNull();
-    // This season's games come from the schedule the history reads too.
-    expect(urls.filter((u) => u.endsWith("?view=mStandings"))).toHaveLength(2);
+    // This season's games come from the one schedule read the history and Lineup use too.
+    expect(urls.filter((u) => u.endsWith("?view=mStandings"))).toHaveLength(1);
     expect(JSON.stringify(rivalries)).not.toContain("11111111-1111");
   });
 
   it("sends the kept games again between ESPN reads, and reads ESPN again after a while", async () => {
     const { reader, sent, urls, tick } = run(true);
     const games = () => urls.filter((u) => u.endsWith("?view=mStandings")).length;
-    await reader.check(); // the history and the rivalries each read the schedule
+    await reader.check(); // one schedule read per league read
     tick(REFRESH_MS + 1);
     await reader.check();
     expect(games()).toBe(2);
     expect(sent.filter((m) => m.route === "rivalries")).toHaveLength(2);
     tick(HISTORY_REFRESH_MS);
     await reader.check();
-    expect(games()).toBe(4);
+    expect(games()).toBe(3);
   });
 
   it("sends the draft with the history, and still sends the history without it", async () => {
