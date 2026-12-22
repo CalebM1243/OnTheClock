@@ -134,6 +134,29 @@ function brokenHeadings(page) {
     );
 }
 
+/** A phone held sideways: the practice page's panel sits in a box of limited height,
+ * so its body must still scroll, however much is in it. */
+async function practiceSideways(browser, base) {
+    const page = await browser.newPage({ ...PHONE, viewport: { width: 667, height: 375 } });
+    page.setDefaultTimeout(WAIT);
+    try {
+        await answerAll(page, false);
+        await page.goto(`${base}/practice/`);
+        await remember(page);
+        await page.locator(".otp-advice .otc-body").waitFor();
+        return await page.evaluate(() => {
+            const body = document.querySelector(".otp-advice .otc-body");
+            const filler = body.appendChild(document.createElement("div"));
+            filler.style.cssText = "height: 900px; flex-shrink: 0";
+            body.scrollTop = body.scrollHeight;
+            const panel = body.closest(".otc").getBoundingClientRect();
+            return body.scrollTop > 0 && body.getBoundingClientRect().bottom <= panel.bottom + 1;
+        });
+    } finally {
+        await page.close();
+    }
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -232,6 +255,10 @@ async function main() {
                 }
                 count += 1;
             }
+        check(
+            await practiceSideways(browser, base),
+            "on a phone held sideways the practice panel's advice still scrolls",
+        );
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

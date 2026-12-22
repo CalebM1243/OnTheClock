@@ -31,13 +31,14 @@ html, body { height: 100%; }
 .otd-setup .otd-link { height: auto; padding: 0; background: none; color: var(--ot-link); font-weight: 600; text-decoration: underline; border-radius: 0; min-height: 24px; }
 /* A phone on its side: header, clock, tabs and footer would leave the advice a strip
    a few lines high, or none, so the whole page scrolls instead. The panel's styles
-   come after these, hence the #app in front. */
+   come after these, hence the #app in front. Only the dashboard's own panel: the
+   practice page's sits deeper in its own box, and keeps scrolling inside it. */
 @media (pointer: coarse) and (max-height: 500px) {
   #app { height: auto; min-height: 100dvh; padding: 0; }
   #app > .otc { height: auto; min-height: 100dvh; overflow: visible; }
-  #app .otc-head { padding-top: 6px; padding-bottom: 6px; }
-  #app .otc-clock { padding-top: 7px; padding-bottom: 7px; }
-  #app .otc-tabs { padding-top: 8px; }
-  #app .otc-body { flex: 1 0 auto; overflow: visible; }
+  #app > .otc .otc-head { padding-top: 6px; padding-bottom: 6px; }
+  #app > .otc .otc-clock { padding-top: 7px; padding-bottom: 7px; }
+  #app > .otc .otc-tabs { padding-top: 8px; }
+  #app > .otc .otc-body { flex: 1 0 auto; overflow: visible; }
 }
 `;
