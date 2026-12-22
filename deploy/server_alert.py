@@ -7,6 +7,8 @@ emails the repository's watchers and shows it in its phone app; nothing is paid 
     server_alert.py deploy ok RUN_URL       # .github/workflows/deploy.yml, after a deploy
     server_alert.py espn-mock failed|ok|skipped RUN_URL [PROBLEMS_FILE]
                                             # .github/workflows/espn-mock.yml, nightly
+    server_alert.py sleeper-mock failed|ok|skipped RUN_URL [PROBLEMS_FILE]
+                                            # .github/workflows/sleeper-mock.yml, nightly
 
 ``health`` asks the server's public /healthz (three tries over two minutes: a deploy
 restarts it) and finds what is wrong: no answer, a status that isn't "ok", models that
@@ -15,9 +17,10 @@ advice). ``deploy`` reports a deploy that failed (or rolled back), or one that w
 ``espn-mock`` reports the nightly live ESPN mock draft (clients/tests/espn-live): a
 failure opens the issue only when the last run that drafted failed too (ESPN's own page
 is flaky now and then), a pass closes it, and a skipped night changes nothing.
+``sleeper-mock`` does the same for the nightly live Sleeper check (clients/tests/sleeper-live).
 
-Each kind of alert keeps ONE open issue (label ``server-alert``, ``deploy-alert`` or
-``espn-mock-alert``):
+Each kind of alert keeps ONE open issue (label ``server-alert``, ``deploy-alert``,
+``espn-mock-alert`` or ``sleeper-mock-alert``):
 opened when trouble starts, commented on only when what is wrong changes (so an outage
 is a handful of emails, not one every 15 minutes), and closed with a comment once all
 is well again. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
@@ -65,11 +68,18 @@ DEPLOY = Kind("deploy-alert", "Deploy alert", "e99695", "An automatic deploy fai
 ESPN_MOCK = Kind(
     "espn-mock-alert", "ESPN mock alert", "fbca04", "The nightly ESPN mock draft test failed"
 )
+SLEEPER_MOCK = Kind(
+    "sleeper-mock-alert",
+    "Sleeper mock alert",
+    "fef2c0",
+    "The nightly Sleeper mock draft test failed",
+)
 
-# The steps espn-mock.yml runs to say how the live draft went. A later run reads them
+# The steps espn-mock.yml (and sleeper-mock.yml) runs to say how the live draft went. A later run reads them
 # back (the jobs API gives each step's conclusion) to tell a second failure in a row
 # from a first one. Keep these names and the workflow's in step.
 ESPN_WORKFLOW = "espn-mock.yml"
+SLEEPER_WORKFLOW = "sleeper-mock.yml"
 MARK_FAILED = "Mark: the live mock draft failed"
 MARK_PASSED = "Mark: the live mock draft passed"
 MAX_PROBLEMS = 12
@@ -237,12 +247,15 @@ def sync(github: GitHub, kind: Kind, problems: list[str], detail: str, now: date
 # ----------------------------------------------------------------- the ESPN mock
 
 
-def previous_live_result(github: GitHub, look_back: int = 7) -> str | None:
-    """How the last finished run of the nightly ESPN mock that drafted went: "failed",
+def previous_live_result(
+    github: GitHub, look_back: int = 7, workflow: str = ESPN_WORKFLOW
+) -> str | None:
+    """How the last finished run of a nightly mock test (``workflow``: the ESPN one unless
+    told otherwise) that drafted went: "failed",
     "ok", or None when none of the last ``look_back`` runs drafted (skipped nights,
     pull request checks and runs that broke before drafting are passed over)."""
     found = github.call(
-        "GET", f"/actions/workflows/{ESPN_WORKFLOW}/runs?status=completed&per_page={look_back}"
+        "GET", f"/actions/workflows/{workflow}/runs?status=completed&per_page={look_back}"
     )
     for run in (found or {}).get("workflow_runs", [])[:look_back]:
         if run.get("event") == "pull_request":
@@ -276,15 +289,35 @@ def read_problems(path: str | None) -> list[str]:
     return lines
 
 
-def espn_mock(github: GitHub, result: str, run: str, problems: list[str], now: datetime) -> str:
-    """Make the ESPN mock issue say how tonight went. Returns what was done."""
+def mock_alert(
+    github: GitHub,
+    kind: Kind,
+    workflow: str,
+    result: str,
+    run: str,
+    problems: list[str],
+    now: datetime,
+) -> str:
+    """Make a nightly mock test's issue say how tonight went. Returns what was done."""
     if result == "skipped":
         return "skipped: nothing changes"
     if result == "ok":
-        return sync(github, ESPN_MOCK, [], f"Run: {run}", now)
-    if previous_live_result(github) != "failed" and not open_issues(github, ESPN_MOCK):
+        return sync(github, kind, [], f"Run: {run}", now)
+    if previous_live_result(github, workflow=workflow) != "failed" and not open_issues(
+        github, kind
+    ):
         return "first failure: an issue opens if the next drafting run fails too"
-    return sync(github, ESPN_MOCK, problems, f"Failed two runs in a row. Run: {run}", now)
+    return sync(github, kind, problems, f"Failed two runs in a row. Run: {run}", now)
+
+
+def espn_mock(github: GitHub, result: str, run: str, problems: list[str], now: datetime) -> str:
+    """Make the ESPN mock issue say how tonight went. Returns what was done."""
+    return mock_alert(github, ESPN_MOCK, ESPN_WORKFLOW, result, run, problems, now)
+
+
+def sleeper_mock(github: GitHub, result: str, run: str, problems: list[str], now: datetime) -> str:
+    """Make the Sleeper mock issue say how tonight went. Returns what was done."""
+    return mock_alert(github, SLEEPER_MOCK, SLEEPER_WORKFLOW, result, run, problems, now)
 
 
 # ----------------------------------------------------------------- the commands
@@ -313,9 +346,14 @@ def main(argv: list[str], env: dict[str, str] | None = None) -> int:
             else []
         )
         done = sync(github, DEPLOY, problems, f"Run: {run}", now)
-    elif 3 <= len(argv) <= 4 and argv[0] == "espn-mock" and argv[1] in ("failed", "ok", "skipped"):
+    elif (
+        3 <= len(argv) <= 4
+        and argv[0] in ("espn-mock", "sleeper-mock")
+        and argv[1] in ("failed", "ok", "skipped")
+    ):
         problems = read_problems(argv[3] if len(argv) == 4 else None) if argv[1] == "failed" else []
-        done = espn_mock(github, argv[1], argv[2], problems, now)
+        report = espn_mock if argv[0] == "espn-mock" else sleeper_mock
+        done = report(github, argv[1], argv[2], problems, now)
     else:
         print(__doc__, file=sys.stderr)
         return 2

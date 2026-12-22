@@ -25,6 +25,8 @@ from ontheclock.domain.events import PickMade
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.adp import (
     FILL_MAX_PLACE,
+    FILL_MIN_COVERED,
+    FILL_MIN_OF_POSITION,
     FILL_MIN_SHARED,
     AdpEntry,
     AdpTable,
@@ -309,6 +311,99 @@ def test_refresh_leaves_players_the_list_does_not_place_where_they_were() -> Non
         39.0,
         40.0,
     ]
+
+
+# ------------------------------------------------- players the list no longer places
+
+
+DEEP = FILL_MIN_COVERED + 30
+
+
+def _deep_table(**positions: Position) -> AdpTable:
+    """A table longer than a list must be for its silence to count: running backs but
+    for ``positions``."""
+    table = make_table(DEEP)
+    return table.model_copy(
+        update={
+            "entries": tuple(
+                e.model_copy(update={"position": positions.get(e.player_id, Position.RB)})
+                for e in table.entries
+            )
+        }
+    )
+
+
+def _listed(table: AdpTable, *unlisted: str) -> list[ListedPlayer]:
+    """The table's players in its order, without ``unlisted``."""
+    kept = [e for e in table.entries if e.player_id not in unlisted]
+    return [ListedPlayer(e.player_id, float(n), "", e.position) for n, e in enumerate(kept, 1)]
+
+
+def _order(table: AdpTable) -> list[str]:
+    return [e.player_id for e in table.entries]
+
+
+def test_an_unlisted_star_goes_behind_every_listed_player() -> None:
+    table = _deep_table()
+    moved = fill_from_list(table, _listed(table, "p000", "p050"), refresh=1.0)
+    assert _order(moved)[-2:] == ["p000", "p050"]  # in the order they were in
+    star, other = moved.entries[-2], moved.entries[-1]
+    assert moved.entries[-3].adp < star.adp < other.adp
+    assert (star.sd, star.drafted_share) == (3.0, 1.0)
+    Universe.from_adp(moved)
+
+
+def test_a_player_listed_past_the_deepest_place_read_counts_as_unlisted() -> None:
+    table = _deep_table()
+    listed = [*_listed(table, "p000"), ListedPlayer("p000", FILL_MAX_PLACE + 1, "", Position.RB)]
+    assert _order(fill_from_list(table, listed, refresh=1.0))[-1] == "p000"
+
+
+def test_unlisted_players_go_behind_an_added_player_too() -> None:
+    table = _deep_table()
+    listed = [*_listed(table, "p000"), rookie(float(DEEP - 1))]
+    moved = fill_from_list(table, listed, refresh=1.0)
+    assert _order(moved)[-1] == "p000"
+    assert moved.entries[-1].adp > entry(moved, "r1").adp
+
+
+def test_unlisted_players_stay_without_refresh_or_when_told_to() -> None:
+    table = _deep_table()
+    listed = _listed(table, "p000")
+    assert fill_from_list(table, listed) is table
+    stayed = fill_from_list(table, listed, refresh=1.0, unlisted_last=False)
+    assert entry(stayed, "p000").adp == entry(table, "p000").adp
+
+
+def test_a_short_list_says_nothing_about_who_it_leaves_out() -> None:
+    table = _deep_table()
+    listed = _listed(table, "p000")[: FILL_MIN_COVERED - 1]
+    assert entry(fill_from_list(table, listed, refresh=1.0), "p000").adp == 1.0
+    enough = _listed(table, "p000")[:FILL_MIN_COVERED]
+    assert entry(fill_from_list(table, enough, refresh=1.0), "p000").adp > FILL_MIN_COVERED
+
+
+@pytest.mark.parametrize("position", [Position.K, Position.DEF])
+def test_a_list_with_hardly_any_of_a_sparse_position_leaves_them_alone(position: Position) -> None:
+    ids = [f"p{i:03d}" for i in range(FILL_MIN_OF_POSITION + 1)]
+    table = _deep_table(**dict.fromkeys(ids, position))
+    hardly = ids[: FILL_MIN_OF_POSITION - 1]
+    left = [pid for pid in ids if pid not in hardly]
+    moved = fill_from_list(table, _listed(table, *left), refresh=1.0)
+    assert entry(moved, left[0]).adp == entry(table, left[0]).adp
+    # With enough of them listed, the ones left out move like anyone else.
+    last = ids[FILL_MIN_OF_POSITION]
+    moved = fill_from_list(table, _listed(table, last), refresh=1.0)
+    assert _order(moved)[-1] == last
+
+
+def test_the_live_table_moves_unlisted_players_only_for_a_stand_in() -> None:
+    table = _deep_table()
+    live = LivePredictor(two_ways(), table, runs=10, team_range=None)
+    listed = RoomList(_listed(table, "p000"))
+    assert live.table_for(listed, "2028").entries[-1].player_id == "p000"  # a stand-in
+    own = live.table_for(listed, "2027")  # the table's own season
+    assert entry(own, "p000").adp == 1.0
 
 
 @pytest.mark.parametrize("bad", [-0.1, 1.1, math.nan])

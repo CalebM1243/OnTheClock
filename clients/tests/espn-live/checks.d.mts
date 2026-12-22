@@ -16,12 +16,14 @@ export function compareBoards(
     espn: readonly BoardPick[],
     ours: readonly BoardPick[],
     limit?: number,
+    platform?: string,
 ): string[];
 export function lagReport(
     espnSeen: ReadonlyMap<number, number>,
     oursSeen: ReadonlyMap<number, number>,
     endMs: number,
     limitSeconds?: number,
+    platform?: string,
 ): { problems: string[]; worstSeconds: number; medianSeconds: number };
 export function turnProblems(turns: readonly Turn[], expected: number): string[];
 export function rosterProblems(espnRoster: readonly string[], ours: readonly BoardPick[]): string[];

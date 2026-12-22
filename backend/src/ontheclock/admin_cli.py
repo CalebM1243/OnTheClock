@@ -8,6 +8,7 @@
     ontheclock admin accounts enable NAME
     ontheclock admin accounts delete NAME       forget the account
     ontheclock admin models ...                 new models on the server (models_cli)
+    ontheclock admin captures pull --out DIR    copy the server's in-season captures here
 
 The ``accounts`` commands talk to a server, ``--server https://...`` (or
 ``ONTHECLOCK_SERVER``), with the admin token from ``ONTHECLOCK_ADMIN_TOKEN``: never
@@ -18,6 +19,7 @@ works on an accounts file directly instead, for a server on this computer.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import secrets
 import sys
@@ -30,6 +32,7 @@ import httpx
 
 from ontheclock import models_cli
 from ontheclock.accounts import Account, AccountError, AccountStore
+from ontheclock.inseason import pull as captures_pull
 
 TIMEOUT_SECONDS = 20.0
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -53,6 +56,10 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     where.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     where.add_argument("--db", type=Path, help="work on this accounts file directly")
     models_cli.add_parser(commands)
+    captures = commands.add_parser("captures", help="copy the server's in-season captures")
+    captures.add_argument("action", choices=("pull",))
+    captures.add_argument("--out", type=Path, required=True, help="the folder to keep them in")
+    captures.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -64,6 +71,8 @@ def run(args: argparse.Namespace) -> int:
         if not server:
             raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
         return models_cli.run(args, _base_url(server))
+    if args.command == "captures":
+        return _pull_captures(args)
     if args.action not in NO_NAME and not args.name:
         raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
     if args.db is not None:
@@ -92,6 +101,44 @@ def _base_url(server: str) -> str:
         # The admin token would cross the network in the clear.
         raise SystemExit("--server must use https:// (plain http only for localhost)")
     return f"{parts.scheme}://{parts.netloc}"
+
+
+def _pull_captures(args: argparse.Namespace) -> int:
+    server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
+    if not server:
+        raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
+    base = _base_url(server)
+    token = os.environ.get("ONTHECLOCK_MODELS_TOKEN", "") or os.environ.get(
+        "ONTHECLOCK_ADMIN_TOKEN", ""
+    )
+    token = token.strip().lstrip("\ufeff")  # PowerShell 5.1 pipes a byte-order mark
+    if not token:
+        raise SystemExit(
+            "set ONTHECLOCK_MODELS_TOKEN (or ONTHECLOCK_ADMIN_TOKEN) first (PowerShell: "
+            "$env:ONTHECLOCK_MODELS_TOKEN = Read-Host 'models token')"
+        )
+    pulled = captures_pull.Pulled()
+    code = 0
+    try:
+        asyncio.run(
+            captures_pull.pull(
+                base,
+                token,
+                args.out,
+                pulled=pulled,
+                # A proxy from the environment has no business with a local server.
+                trust_env=urlsplit(base).hostname not in LOCAL_HOSTS,
+            )
+        )
+    except captures_pull.PullError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        code = exc.exit_code
+    print(
+        f"{pulled.lines} new manifest lines, {pulled.files} files downloaded "
+        f"({pulled.bytes // 1000} KB) into {args.out}"
+        + (f"; head {pulled.head[:12]}" if pulled.head else "")
+    )
+    return code
 
 
 # ------------------------------------------------------------------ printing

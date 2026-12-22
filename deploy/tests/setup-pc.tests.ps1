@@ -11,7 +11,7 @@ function Check([string]$Name, [bool]$Ok) {
 
 function New-Stand-Ins([string]$Dir, [string]$Log, [string]$FailOn = "") {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-    foreach ($file in "job-runner-task.ps1", "model-promote-task.ps1", "snapshot-task.ps1") {
+    foreach ($file in "job-runner-task.ps1", "model-promote-task.ps1", "captures-task.ps1", "snapshot-task.ps1") {
         $fail = if ($file -eq $FailOn) { "exit 3" } else { "exit 0" }
         @"
 param([string]`$Action, [string]`$RepoRoot)
@@ -34,15 +34,15 @@ try {
     $r = Invoke-Setup @("-Action", "Register", "-RepoRoot", "C:\repo", "-ScriptDir", $dir)
     $lines = @(Get-Content -LiteralPath $log)
     Check "register exits 0" ($r.Code -eq 0)
-    Check "register runs all three in order" (($lines -join "|") -eq
-        "job-runner-task.ps1 Register C:\repo|model-promote-task.ps1 Register C:\repo|snapshot-task.ps1 Register C:\repo")
-    Check "register says all set" ($r.Out -match "All set: job runner, model promote, Sleeper snapshot")
+    Check "register runs all four in order" (($lines -join "|") -eq
+        "job-runner-task.ps1 Register C:\repo|model-promote-task.ps1 Register C:\repo|captures-task.ps1 Register C:\repo|snapshot-task.ps1 Register C:\repo")
+    Check "register says all set" ($r.Out -match "All set: job runner, model promote, captures copy, Sleeper snapshot")
 
     # Show is the default and is passed through.
     Remove-Item -LiteralPath $log
     $r = Invoke-Setup @("-RepoRoot", "C:\repo", "-ScriptDir", $dir)
     $shown = @(Get-Content -LiteralPath $log)
-    Check "show is the default" ($shown.Count -eq 3 -and @($shown | Where-Object { $_ -notmatch " Show " }).Count -eq 0)
+    Check "show is the default" ($shown.Count -eq 4 -and @($shown | Where-Object { $_ -notmatch " Show " }).Count -eq 0)
     Check "show says nothing changed" ($r.Out -match "Nothing was changed")
 
     # A failure stops the rest and names what failed.

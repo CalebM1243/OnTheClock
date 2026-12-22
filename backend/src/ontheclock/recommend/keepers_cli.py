@@ -36,7 +36,7 @@ MAX_DRAFTS = 2_000_000
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     keepers = groups.add_parser("keepers", help="keeper calculator: fit and check its numbers")
     commands = keepers.add_subparsers(dest="command", required=True)
-    fit = commands.add_parser("fit", help="fit who lasts and a pick's worth; check on --test")
+    fit = commands.add_parser("fit", help="fit who lasts and the best player left; check on --test")
     fit.add_argument("--corpus", type=Path, required=True, help="crawled Sleeper drafts")
     fit.add_argument("--projections", action="append", required=True, help="SEASON=FILE")
     fit.add_argument("--stats", action="append", default=[], help="SEASON=FILE (real points)")
@@ -118,13 +118,13 @@ def _report(
         [d for d in train if ko.is_keeper_league(d)], places_for, values, odds
     )
     scale, base = ko.fit_worth(fit_on)
-    lines.append(f"\n2. A pick's worth in keeper leagues: {scale} x expected best + {base}")
+    lines.append(f"\n2. The best player left in keeper leagues: {scale} x expected best + {base}")
     held_worth = ko.worth_samples(keeper_test, places_for, values, odds, seed=args.seed)
     lines += ko.worth_report(f"keeper leagues of {args.test}", held_worth, scale, base)
     if real is not None:
-        settings = KeeperSettings(odds=odds, worth_scale=scale, worth_base=base)
+        settings = KeeperSettings(odds=odds)
         keepers = [d for d in train + test if ko.is_keeper_league(d)]
         checks = ko.kept_checks(keepers, places_for, values, ko.values_from(real), settings)
-        lines.append("\n3. Kept players, every season (surplus fitted as above):")
+        lines.append("\n3. Kept players, every season (the calculator's own pick worth):")
         lines += ko.kept_report(checks, seed=args.seed)
     return lines

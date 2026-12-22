@@ -38,7 +38,7 @@ def _to_int_or_none(value: Any) -> Any:
             return None
         try:
             return int(float(stripped))
-        except ValueError:
+        except (ValueError, OverflowError):  # "abc", or "1e400" (infinity has no int)
             return value
     return value
 

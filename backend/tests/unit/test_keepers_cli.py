@@ -100,5 +100,5 @@ def test_fit_splits_the_seasons_with_projections_into_fit_and_check(
     assert keepers_cli.run(args) == 0
     out = capsys.readouterr().out
     assert out.startswith("Fitted on 6 drafts, checked on 3 (2026).")
-    assert "2. A pick's worth in keeper leagues:" in out
+    assert "2. The best player left in keeper leagues:" in out
     assert "3. Kept players" not in out
