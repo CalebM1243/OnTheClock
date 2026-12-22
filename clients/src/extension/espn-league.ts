@@ -23,6 +23,7 @@ import {
   historySnapshot,
   parseTransactions,
   parseGames,
+  parsePairings,
   rosterUrl,
   scheduleUrl,
   teamWeeks,
@@ -262,9 +263,11 @@ export class LeagueReader {
       transactions,
       known,
       feed === null ? [] : parseActivity(feed),
-      // The schedule is extra: a failed read only leaves the what-if standings out.
+      // The schedule is extra: a failed read only leaves the what-if standings out,
+      // and makes the playoff odds draw the opponents of the weeks left at random.
       parseGames(schedule),
       drafted,
+      parsePairings(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

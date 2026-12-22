@@ -3369,5 +3369,6 @@
  "playoffTeams": 6,
  "matchupWeeks": 1,
  "opponentTeamId": 7,
- "finalScoringPeriod": 17
+ "finalScoringPeriod": 17,
+ "tradeDeadline": 1796230800000
 }

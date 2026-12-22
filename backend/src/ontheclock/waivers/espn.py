@@ -116,6 +116,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last scoring period, playoffs included (ESPN's
     ``status.finalScoringPeriod``); ``None`` from older extensions."""
+    trade_deadline: Annotated[int, Field(ge=0, le=4_102_444_800_000)] | None = None
+    """When the league's trades close, in epoch milliseconds; ``None``: no deadline, or
+    an older extension."""
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""
@@ -214,5 +217,6 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         budget_left=budget,
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
+        season=snapshot.season,
         season_end=final_week(regular, playoffs),
     )

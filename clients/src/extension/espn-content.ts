@@ -64,6 +64,7 @@ if (window.top === window) {
       clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
       ...timers,
       draftId: () => capture.feedId,
+      notice: () => capture.notice,
       defaultSlot: () => capture.slot,
       dock: ESPN_DOCK,
     }).start();

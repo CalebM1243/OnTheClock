@@ -8,6 +8,12 @@ list; the server keeps the ranking for the league's kind and hands it to the
 predictions as the room's list (`adapters/espn/rankings.py`, `sessions/room_list.py`
 `EspnRoomList`), the same way Sleeper's list is used.
 
+If the ranking or ESPN's player list can't be read (or comes back empty), the
+extension starts the feed without it, says so in the panel, and keeps asking: after
+10, 20 and 40 s, then every 60 s, 20 times in all. When one arrives it starts the feed
+again with it, but not within 5 s of the person's own turn starting
+(`clients/src/extension/espn-capture.ts`).
+
 ## The source
 
 `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/<season>/segments/0/leaguedefaults/3?view=kona_player_info`

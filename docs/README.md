@@ -24,6 +24,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [MONITORING.md](MONITORING.md) | Alerts when the live server is in trouble, the status token, the 15-minute checks |
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
+| [DATA_MAP.md](DATA_MAP.md) | Everything the server keeps about people and leagues: where, how long, and what deletes it |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |

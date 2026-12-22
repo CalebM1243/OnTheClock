@@ -36,6 +36,7 @@ from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
+from ontheclock.waivers.matchup import Candidate, GameLines, picks
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 
 router = APIRouter(
@@ -99,6 +100,22 @@ class WaiverAlert(DomainModel):
     """Adds across Sleeper leagues in the last day (``rising`` only)."""
 
 
+class WaiverStream(DomainModel):
+    """A defense worth swapping in for this week only, by the betting line."""
+
+    add: WaiverPlayer
+    add_points: float
+    """Expected points this week from the line, in default scoring."""
+    current: WaiverPlayer | None
+    """The starter it is compared with; ``None`` when the spot is empty."""
+    current_points: float
+    drop: WaiverPlayer | None
+    needs_drop: bool
+    """The roster is full and no defense is there to drop: someone else must go."""
+    bid: int | None
+    """0 in FAAB leagues; ``None`` in a waiver-order league."""
+
+
 class WaiverAdvice(DomainModel):
     week: int
     starters: list[str]
@@ -119,6 +136,11 @@ class WaiverAdvice(DomainModel):
     the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
     alerts: list[WaiverAlert]
     """News that changes player value, biggest first."""
+    streams: list[WaiverStream] = Field(default_factory=list)
+    """Defense swaps for this week (apart from ``moves``)."""
+    lines_at: datetime | None = None
+    """When the betting lines (from nflverse) were read; ``None`` when there are none
+    to go by, or the league starts no DEF."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -158,6 +180,43 @@ class WaiverAdvice(DomainModel):
         )
 
 
+async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
+    """The answer with this week's defense swaps, picked as it is asked for (a game
+    may have started since the league was read)."""
+    out = WaiverAdvice.of(advice)
+    pool = advice.stream_pool
+    if pool is None or not pool.spots or advice.season is None:
+        return out
+    week = await lines.week(advice.season, advice.week)
+    if week is None:
+        return out
+    players = {p.player_id: p for p in (*pool.mine, *pool.free)}
+    found = picks(
+        week,
+        pool.spots,
+        [Candidate(p.player_id, p.team) for p in pool.mine],
+        [Candidate(p.player_id, p.team) for p in pool.free],
+        lines.now(),
+    )
+    # A swap that shares a player with one of the helper's moves can't be made as well.
+    moving = {m.add.player_id for m in advice.moves}
+    moving |= {m.drop.player_id for m in advice.moves if m.drop is not None}
+    streams = [
+        WaiverStream(
+            add=_player(players[s.add]),
+            add_points=round(s.add_points, 1),
+            current=None if s.current is None else _player(players[s.current]),
+            current_points=round(s.current_points, 1),
+            drop=None if s.drop is None else _player(players[s.drop]),
+            needs_drop=s.drop is None and pool.full,
+            bid=None if advice.budget_left is None else 0,
+        )
+        for s in found
+        if s.add not in moving and s.drop not in moving
+    ]
+    return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
+
+
 def _move(m: LiveMove) -> WaiverMove:
     return WaiverMove(
         add=_player(m.add),
@@ -180,10 +239,24 @@ def _player(p: LivePlayer) -> WaiverPlayer:
     )
 
 
+def get_game_lines(request: Request) -> GameLines:
+    lines: GameLines | None = getattr(request.app.state, "game_lines", None)
+    if lines is None:
+        lines = GameLines()
+        request.app.state.game_lines = lines
+    return lines
+
+
+Lines = Annotated[GameLines, Depends(get_game_lines)]
+
+
 def get_waivers(request: Request) -> WaiverService:
     service: WaiverService | None = getattr(request.app.state, "waivers", None)
     if service is None:
-        service = WaiverService(request.app.state.sleeper_client)
+        service = WaiverService(
+            request.app.state.sleeper_client,
+            in_season_form=request.app.state.settings.in_season_form,
+        )
         request.app.state.waivers = service
     return service
 
@@ -193,12 +266,14 @@ async def league_waivers(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     user: Annotated[str, Query(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],
+    lines: Lines,
     refresh: Annotated[
         bool, Query(description="read this week's news again (if a minute old)")
     ] = False,
 ) -> WaiverAdvice:
     try:
-        return WaiverAdvice.of(await service.advice(league_id, user, refresh=refresh))
+        advice = await service.advice(league_id, user, refresh=refresh)
+        return await _streamed(advice, lines)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -278,6 +353,7 @@ async def espn_waivers_from_snapshot(
     request: Request,
     league_id: EspnLeagueId,
     store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
+    lines: Lines,
 ) -> WaiverAdvice:
     """Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the
     answer is also kept for the League page."""
@@ -293,7 +369,7 @@ async def espn_waivers_from_snapshot(
     _keep_for_trades(request.app, _caller_key(request), league_id, snapshot, read_at)
     keep_espn_week(request.app, _caller_key(request), league_id, snapshot, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return WaiverAdvice.of(advice)
+    return await _streamed(advice, lines)
 
 
 def _keep_for_trades(
@@ -317,10 +393,11 @@ def espn_leagues_kept(
 
 
 @router.get("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
-def espn_waivers_kept(
+async def espn_waivers_kept(
     request: Request,
     league_id: EspnLeagueId,
     store: Annotated[EspnWaiverStore, Depends(get_espn_store)],
+    lines: Lines,
 ) -> WaiverAdvice:
     kept = store.get(_caller_key(request), league_id)
     if kept is None:
@@ -328,4 +405,4 @@ def espn_waivers_kept(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
-    return WaiverAdvice.of(kept.advice)
+    return await _streamed(kept.advice, lines)

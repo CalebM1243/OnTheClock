@@ -6,7 +6,13 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
+import type {
+  WaiverAdvice,
+  WaiverMove,
+  WaiverPlayer,
+  WaiverStream,
+  WaiverTrend,
+} from "../core/api.gen";
 import {
   ageText,
   ESPN_CHOICE_KEY,
@@ -334,6 +340,7 @@ export function AdviceView(props: {
           news before you claim: a role can change overnight.
         </p>
       </section>
+      <StreamSection advice={advice} now={props.now} />
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
@@ -361,6 +368,57 @@ export function AdviceView(props: {
         </table>
       </section>
     </>
+  );
+}
+
+/** This week's defense swaps from the betting line, apart from the moves above. Shown
+ * whenever the lines were read, so "no swap" reads differently from "no lines". */
+function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
+  const { advice } = props;
+  // A server from before the stream sends neither field.
+  if (!advice.linesAt) return null;
+  const streams = advice.streams;
+  const age = ageText(advice.linesAt, props.now);
+  return (
+    <section class="ots-card" aria-labelledby="otl-stream-title">
+      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      {streams.length === 0 ? (
+        <p>No defense swap to make this week beyond any move above.</p>
+      ) : (
+        <ul class="otl-moves">
+          {streams.map((stream) => (
+            <StreamItem key={stream.add.playerId} stream={stream} />
+          ))}
+        </ul>
+      )}
+      <p class="otl-note">
+        For this week only, from the betting line, in default scoring (not your league's). Betting
+        lines from <a href="https://github.com/nflverse/nflverse-data">nflverse</a> (CC BY 4.0)
+        {age === "" ? "" : `, read ${age.replace(" old", " ago")}`}.
+      </p>
+    </section>
+  );
+}
+
+function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
+  const { stream } = props;
+  const against =
+    stream.current === null
+      ? "your DEF spot is empty"
+      : `${playerLabel(stream.current)}: ${stream.currentPoints.toFixed(1)}`;
+  return (
+    <li class="otl-move">
+      <strong>
+        Add <PlayerName player={stream.add} />
+      </strong>
+      <span class="otl-gain">{stream.addPoints.toFixed(1)} pts</span>
+      <span class="otl-why">
+        Against {against}
+        {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
+        {stream.needsDrop && " · your roster is full, so drop someone to make room"}
+        {stream.bid !== null && ` · bid $${stream.bid}`}
+      </span>
+    </li>
   );
 }
 

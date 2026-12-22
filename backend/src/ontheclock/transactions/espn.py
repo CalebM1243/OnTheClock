@@ -91,10 +91,13 @@ class HistoryPick(ExtensionModel):
     keeper: bool = False
 
 
-class HistoryGame(ExtensionModel):
+class HistoryPairing(ExtensionModel):
     week: Annotated[int, Field(ge=1, le=MAX_WEEKS)]
     home: Annotated[int, Field(ge=0, le=1000)]
     away: Annotated[int, Field(ge=0, le=1000)]
+
+
+class HistoryGame(HistoryPairing):
     home_score: Points
     away_score: Points
 
@@ -116,6 +119,11 @@ class EspnHistorySnapshot(ExtensionModel):
         default_factory=list
     )
     """Head-to-head games so far (absent from older extensions: no what-if standings)."""
+    pairings: Annotated[list[HistoryPairing], Field(max_length=MAX_WEEKS * MAX_TEAMS // 2)] = Field(
+        default_factory=list
+    )
+    """Who plays whom in regular weeks not finished yet, no scores (absent from older
+    extensions: the playoff odds draw those opponents at random)."""
     regular_weeks: Annotated[int, Field(ge=1, le=MAX_WEEKS)] | None = None
     playoff_teams: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
     teams: Annotated[list[HistoryTeam], Field(max_length=MAX_TEAMS)] = Field(default_factory=list)

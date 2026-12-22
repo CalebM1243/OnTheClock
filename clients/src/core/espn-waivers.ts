@@ -151,6 +151,8 @@ export interface WaiverSnapshot {
   readonly matchupWeeks?: number;
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
+  /** When the league's trades close (epoch ms), or null: no deadline. */
+  readonly tradeDeadline: number | null;
 }
 
 export interface SnapshotTeam {
@@ -315,6 +317,14 @@ export function finalPeriod(league: Json): number | null {
   return period !== null && period >= 1 && period <= 25 ? period : null;
 }
 
+/** `settings.tradeSettings.deadlineDate` (epoch ms), or null. */
+export function tradeDeadline(settings: Json): number | null {
+  const trade = isObject(settings.tradeSettings) ? settings.tradeSettings : {};
+  const at = int(trade.deadlineDate);
+  // Outside 2000 to 2100 is not a date (0: none).
+  return at !== null && at >= 946_684_800_000 && at <= 4_102_444_800_000 ? at : null;
+}
+
 interface Teams {
   readonly teams: WaiverSnapshot["teams"];
   readonly players: Map<number, SnapshotPlayer>;
@@ -397,6 +407,7 @@ export function waiverSnapshot(
       ...seasonShape(settings),
       ...matchupOf(league, schedule, teamId),
       finalScoringPeriod: finalPeriod(league),
+      tradeDeadline: tradeDeadline(settings),
     },
   };
 }
