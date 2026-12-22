@@ -14,6 +14,8 @@ on:
       - ".github/workflows/backend.yml"
       - ".github/workflows/deploy.yml"
   pull_request:
+    # A draft skips the slow jobs (.github/scripts/affected.py): marking it ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/scripts/affected.py"
       - ".github/scripts/test_affected.py"

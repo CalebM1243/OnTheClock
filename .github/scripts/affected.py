@@ -10,10 +10,15 @@ is main, so the diff between them is what the pull request would change.
 The rules list what a job does NOT depend on, so a new or unknown file runs every job.
 Anything that is not a pull request (main, which the deploy follows), and anything this
 script cannot work out, runs.
+
+A draft pull request also skips the slow jobs (:data:`NOT_ON_DRAFTS`). GitHub cannot
+merge a draft, and marking it ready runs them; the combined branch of a batch merge is
+opened ready. So everything still runs before anything reaches main.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -29,6 +34,11 @@ RULES: dict[str, tuple[str, str | None]] = {
     # The extension, dashboard and demo, built and tested without the server. Their
     # tests read the shipped showcase numbers and the recorded ESPN league.
     "clients": (
+        _under("backend"),
+        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+    ),
+    # The same files, for the job that runs both in a real browser.
+    "browser": (
         _under("backend"),
         _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
     ),
@@ -54,6 +64,19 @@ RULES: dict[str, tuple[str, str | None]] = {
         re.escape("deploy/smoke-test.sh"),
     ),
 }
+
+
+# The jobs a draft leaves to the ready run: 15 of a full run's 25 runner-minutes.
+NOT_ON_DRAFTS = frozenset({"browser", "replay", "sanity", "chaos", "docker"})
+
+
+def is_draft() -> bool:
+    """From the event GitHub ran the job for; unreadable counts as not a draft."""
+    try:
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+            return json.load(handle)["pull_request"]["draft"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def affected(job: str, files: list[str]) -> bool:
@@ -92,15 +115,17 @@ def main(argv: list[str]) -> int:
         return 2
     job = argv[0]
     run = True
+    why = f"this pull request changes nothing the '{job}' job depends on"
     if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
-        try:
-            run = affected(job, changed_files())
-        except (OSError, subprocess.SubprocessError) as error:
-            print(f"::warning::Cannot list what changed, so the job runs: {error}")
+        if job in NOT_ON_DRAFTS and is_draft():
+            run, why = False, f"'{job}' waits until the pull request is marked ready"
+        else:
+            try:
+                run = affected(job, changed_files())
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"::warning::Cannot list what changed, so the job runs: {error}")
     if not run:
-        print(
-            f"::notice::Skipped: this pull request changes nothing the '{job}' job depends on."
-        )
+        print(f"::notice::Skipped: {why}.")
     line = f"run={'true' if run else 'false'}"
     print(line)
     if output := os.environ.get("GITHUB_OUTPUT"):

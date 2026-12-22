@@ -48,6 +48,8 @@ class Rules(unittest.TestCase):
         }
         for name, jobs in cases.items():
             with self.subTest(name):
+                # The browser tests read what the clients tests read.
+                jobs = jobs - {"browser"} | ({"browser"} if "clients" in jobs else set())
                 self.assertEqual(jobs_for(name), jobs)
 
     def test_any_one_file_is_enough_and_no_files_runs(self) -> None:
@@ -98,10 +100,18 @@ class Rules(unittest.TestCase):
 
 
 class Script(unittest.TestCase):
-    def run_in(self, repo: Path, event: str, job: str = "replay") -> str:
+    def run_in(
+        self, repo: Path, event: str, job: str = "replay", payload: Path | None = None
+    ) -> str:
         output = repo / ".git" / "out"
         output.unlink(missing_ok=True)
-        env = os.environ | {"GITHUB_EVENT_NAME": event, "GITHUB_OUTPUT": str(output)}
+        env = os.environ | {
+            "GITHUB_EVENT_NAME": event,
+            "GITHUB_OUTPUT": str(output),
+            # Never the real run's event: the tests run inside one.
+            "GITHUB_EVENT_PATH": str(payload or repo / "no-event"),
+            "GIT_CEILING_DIRECTORIES": str(repo.parent),
+        }
         subprocess.run(
             [sys.executable, str(SCRIPT), job],
             cwd=repo,
@@ -160,6 +170,38 @@ class Script(unittest.TestCase):
             git("checkout", "-q", "main")
             git("merge", "-q", "--no-ff", "--no-edit", "move")
             self.assertEqual(self.run_in(repo, "pull_request"), "run=true")
+
+    def test_a_draft_leaves_only_the_slow_jobs_for_later(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            repo = Path(folder)
+            (repo / ".git").mkdir()
+            event = repo / "event.json"
+            for text, waits in (
+                ('{"pull_request": {"draft": true}}', True),
+                ('{"pull_request": {"draft": false}}', False),
+                ("{}", False),
+                ("not json", False),
+            ):
+                event.write_text(text)
+                for job in affected.RULES:
+                    with self.subTest(f"{text} {job}"):
+                        # Not a git repository: whatever isn't waiting runs.
+                        got = self.run_in(repo, "pull_request", job, event)
+                        slow = job in affected.NOT_ON_DRAFTS
+                        self.assertEqual(
+                            got, f"run={'false' if waits and slow else 'true'}"
+                        )
+            event.write_text('{"pull_request": {"draft": true}}')
+            self.assertEqual(self.run_in(repo, "push", "chaos", event), "run=true")
+
+    def test_marking_ready_runs_the_slow_jobs(self) -> None:
+        for workflow in (REPO / ".github" / "workflows").glob("*.yml"):
+            text = workflow.read_text(encoding="utf-8")
+            if set(re.findall(r"affected\.py ([\w-]+)$", text, re.MULTILINE)) & (
+                affected.NOT_ON_DRAFTS
+            ):
+                with self.subTest(workflow.name):
+                    self.assertRegex(text, r"(?m)^    types: \[.*\bready_for_review\b")
 
     def test_an_unknown_job_fails(self) -> None:
         done = subprocess.run(
