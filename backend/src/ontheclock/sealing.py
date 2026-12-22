@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
 import secrets
 
 from cryptography.exceptions import InvalidTag
@@ -32,6 +33,7 @@ NONCE_BYTES = 12
 MIN_SECRET_LENGTH = 32
 """``secrets.token_urlsafe(32)`` gives 43 characters; shorter is refused."""
 _LABEL = b"ontheclock data key v1\n"
+_TAG_LABEL = b"ontheclock data tag v1\n"
 
 
 class SealError(ValueError):
@@ -42,13 +44,14 @@ class DataKey:
     """The key that seals stored values. Never logged or shown (its ``repr`` says
     nothing about it)."""
 
-    __slots__ = ("_aead",)
+    __slots__ = ("_aead", "_tag_key")
 
     def __init__(self, secret: str) -> None:
         secret = secret.strip()
         if len(secret) < MIN_SECRET_LENGTH:
             raise ValueError(f"the data key must be at least {MIN_SECRET_LENGTH} characters")
         self._aead = AESGCM(hashlib.sha256(_LABEL + secret.encode()).digest())
+        self._tag_key = hashlib.sha256(_TAG_LABEL + secret.encode()).digest()
 
     def __repr__(self) -> str:
         return "DataKey(...)"
@@ -57,6 +60,21 @@ class DataKey:
         nonce = secrets.token_bytes(NONCE_BYTES)
         sealed = self._aead.encrypt(nonce, plain.encode(), context.encode())
         return PREFIX + base64.urlsafe_b64encode(nonce + sealed).decode()
+
+    def tag(self, text: str) -> str:
+        """A keyed hash of ``text``: finds a row by a value the file must not show."""
+        return hmac.new(self._tag_key, text.encode(), hashlib.sha256).hexdigest()
+
+    def seal_bytes(self, plain: bytes, context: str) -> bytes:
+        """:meth:`seal` for a large value: nonce + ciphertext + tag, not text."""
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        return nonce + self._aead.encrypt(nonce, plain, context.encode())
+
+    def open_bytes(self, value: bytes, context: str) -> bytes:
+        try:
+            return self._aead.decrypt(value[:NONCE_BYTES], value[NONCE_BYTES:], context.encode())
+        except (InvalidTag, ValueError):
+            raise SealError("a sealed value that this key can't open") from None
 
     def open(self, value: str, context: str) -> str:
         if not is_sealed(value):

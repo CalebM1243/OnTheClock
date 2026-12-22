@@ -235,6 +235,55 @@ def test_a_table_that_pays_individual_defenders_does_not_pay_a_two_way_player() 
     assert board.rules_not_applied == {}
 
 
+# 50 catches (0), 600 yards (60); as a defender 5 interceptions (10), one fumble
+# recovery (2) and one forced fumble (1): Sleeper's total is 73.
+OFFENSE = {"rec": 50.0, "rec_yd": 600.0}
+AS_DEFENDER = {"idp_int": 5.0, "idp_fum_rec": 1.0, "idp_ff": 1.0}
+TWO_WAY = OFFENSE | AS_DEFENDER | {"pts_std": 73.0}
+
+
+def two_way_row(position: str | None, stats: dict[str, float], **extra: Any) -> SleeperStatRow:
+    positions = ["DB", position] if position else ["DB"]
+    return parsed([raw_row("1", "DB", stats, fantasy_positions=positions, **extra)])[0]
+
+
+@pytest.mark.parametrize("position", ["QB", "RB", "WR", "TE", "K"])
+@pytest.mark.parametrize("week", [None, 3])
+def test_a_two_way_players_projection_leaves_out_his_pay_as_a_defender(
+    position: str, week: int | None
+) -> None:
+    one = two_way_row(position, TWO_WAY, week=week)
+    assert league_points(one, dict(STANDARD)) == pytest.approx(60.0)
+    assert league_points(one, dict(STANDARD) | {"rec": 1.0}) == pytest.approx(110.0)
+    if week is None:
+        for rec, points in ((0.0, 60.0), (1.0, 110.0)):
+            board = season_baselines([one], ScoringSettings(points_per_reception=rec))
+            assert board.baselines[0].points == pytest.approx(points)
+
+
+@pytest.mark.parametrize(
+    ("position", "stats", "category"),
+    [
+        ("WR", OFFENSE | {"pts_std": 73.0}, "proj"),  # no defender stats to take off
+        ("DEF", TWO_WAY, "proj"),
+        (None, TWO_WAY, "proj"),  # no lineup position
+        ("WR", TWO_WAY, "stat"),  # results
+    ],
+)
+def test_other_rows_keep_sleepers_total(
+    position: str | None, stats: dict[str, float], category: str
+) -> None:
+    one = two_way_row(position, stats, category=category)
+    assert league_points(one, dict(STANDARD)) == pytest.approx(73.0)
+    board = season_baselines([one], ScoringSettings())
+    assert board.baselines[0].points == pytest.approx(73.0)
+
+
+def test_the_standard_check_compares_sleepers_own_total() -> None:
+    # The table explains his offense only, so the check sees the whole of the 13.
+    assert standard_check([two_way_row("WR", TWO_WAY)]).worst == pytest.approx(13.0)
+
+
 def test_long_field_goals_paid_by_the_split_keys_are_paid_at_the_50_to_59_rate() -> None:
     # Projections count every field goal of 50 yards and more under one key.
     projected = with_standard_points({"xpm": 40.0, "fgm_40_49": 9.0, "fgm_50p": 6.0})

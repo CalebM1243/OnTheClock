@@ -296,9 +296,14 @@ class _Run:
                 self._leave_out(draft_id, "of a kind the model was not trained on")
                 return
             best_ball = league is not None and bool(league.settings.best_ball)
+            # A guillotine room drafts a redraft league's lineup: past redraft drafts
+            # stay its own format.
+            wanted = self.context.league_kind
+            if wanted is LeagueKind.GUILLOTINE:
+                wanted = LeagueKind.REDRAFT
             same_format = (
                 corpus.scoring_bucket == self.bucket
-                and corpus.league_kind is self.context.league_kind
+                and corpus.league_kind is wanted
                 and not best_ball
             )
             # Against the whole league, not only those who may be profiled: with most

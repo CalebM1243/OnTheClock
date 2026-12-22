@@ -93,9 +93,12 @@ for (const name of Object.keys(schemas).sort()) {
         // optional, which is true for whoever sends the object; the server writes every
         // field of every object it sends, and these types describe what it sends.
         // (tests/contract.test.ts holds recorded server messages to exactly that.)
+        // The exception is a property marked `x-omitted`: the server leaves it out when
+        // the setting it describes is off.
+        const optional = property["x-omitted"] ? "?" : "";
         out.push(
             ...comment(property.description, "  "),
-            `  readonly ${key}: ${typeOf(property, `${name}.${key}`)};`,
+            `  readonly ${key}${optional}: ${typeOf(property, `${name}.${key}`)};`,
         );
     }
     out.push("}");

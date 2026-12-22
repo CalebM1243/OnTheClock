@@ -15,6 +15,12 @@ already held keeps being used, and nothing is asked of the platform again for
 ``projections_retry_seconds``, so an outage there costs one call a minute, not one per
 request. Each league's own scoring of the payload is worked out once and kept.
 
+**A restart** does not lose them: each good read is also saved (:mod:`.kept`), and at
+start the saved copies are used at once while a fresh read is made. A read that fails,
+or answers with under half the players of the copy held, keeps that copy. It is never
+taken for "not projected yet": only with no copy at all does the season before stand
+in, and the answer says the season could not be read (``projections.unread``).
+
 **Which seasons.** The season comes from the draft, and anyone can ask about any draft,
 so it is not the caller who decides what the server reads: there is advice for the
 season being played and the next one (:func:`seasons_with_projections`), and a draft of
@@ -83,7 +89,7 @@ from collections import Counter, OrderedDict
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NamedTuple, Protocol
@@ -117,6 +123,7 @@ from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
+from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
 from ontheclock.sessions.predictions import PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
@@ -169,7 +176,10 @@ class AdviceLimits:
     projections_live_ttl_seconds: float = 3600.0
     """While a draft is open: how old the payload may get before it is read again."""
     projections_retry_seconds: float = 60.0
-    max_seasons: int = 2
+    max_seasons: int = 3
+    """Three can be in play: from March to August the season before (standing in), this
+    one and the next. With fewer, a request for one pushes another out, and its good
+    copy with it."""
     max_boards: int = 16
     """League scorings of a payload kept at once."""
 
@@ -208,6 +218,10 @@ class Payload:
     """On the store's monotonic clock (for its age)."""
     fetched: datetime | None = None
     """The same moment as a date and time, to tell people."""
+    saved_copy: bool = False
+    """Loaded from the copy on disk at start, and not read again since."""
+    unread: bool = False
+    """Standing in for a season that could not be read."""
 
     @property
     def projected(self) -> int:
@@ -270,7 +284,10 @@ class ProjectionStore:
         limits: AdviceLimits | None = None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        kept: KeptCopies | None = None,
     ) -> None:
+        self._kept_copies = kept or KeptCopies(None)
+        self._saving: set[asyncio.Task[None]] = set()
         self.limits = limits or AdviceLimits()
         self._fetch = fetch
         self._clock = clock
@@ -296,6 +313,11 @@ class ProjectionStore:
         """
         held = self._payloads.get(season)
         now = self._clock()
+        if held is not None and held.saved_copy:
+            # Used at once; the fresh read is nobody's to wait for.
+            self._payloads.move_to_end(season)
+            self._refresh(season, now)
+            return held
         if held is not None and now - held.read_at < self.limits.projections_ttl_seconds:
             self._payloads.move_to_end(season)
             if live and now - held.read_at >= self.limits.projections_live_ttl_seconds:
@@ -327,6 +349,31 @@ class ProjectionStore:
                 raise
             return held
 
+    def load_kept(self, today: date) -> None:
+        """Take up the saved copies of the seasons advice can be asked about, and start
+        reading them again. Call once, at start, before the first request."""
+        self._kept_copies.clear_unfinished()
+        playing, upcoming = seasons_with_projections(today)
+        wanted = {str(int(playing) - 1), playing, upcoming}
+        seasons = [s for s in self._kept_copies.seasons() if s in wanted]
+        for season in seasons[-self.limits.max_seasons :]:
+            saved = self._kept_copies.load_projections(season)
+            if saved is None:
+                continue
+            rows, fetched = saved
+            self._stamp += 2
+            self._payloads[season] = Payload(
+                season, rows, self._stamp, self._clock(), fetched, saved_copy=True
+            )
+        now = self._clock()
+        for season in list(self._payloads):
+            self._refresh(season, now)
+
+    def unread(self, stand_in: Payload) -> Payload:
+        """``stand_in`` marked as used because another season could not be read. It has
+        a stamp of its own, so advice worked out from the two is never mixed up."""
+        return replace(stand_in, stamp=stand_in.stamp + 1, unread=True)
+
     def _start_read(self, season: str) -> asyncio.Task[Payload]:
         reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
         self._reading[season] = reading
@@ -348,6 +395,16 @@ class ProjectionStore:
             rows = await self._fetch(season)
             if len(rows) > MAX_ROWS or any(row.week is not None for row in rows):
                 raise ValueError("not a season's projections")
+            payload = Payload(
+                season, tuple(rows), self._stamp + 2, self._clock(), datetime.now(UTC)
+            )
+            held = self._payloads.get(season)
+            if (
+                held is not None
+                and held.projected >= MIN_PROJECTED
+                and payload.projected < held.projected * MIN_SHARE
+            ):
+                raise ValueError("far fewer players than the last good read")
         except Exception as exc:
             # Whatever it was (the platform, the payload, a fault of ours): no read
             # again for a while. The text may quote the platform; keep the kind, which
@@ -362,8 +419,18 @@ class ProjectionStore:
             # Over, however it ended: the next request that needs a read starts one.
             del self._reading[season]
         self._failed.pop(season, None)
-        self._stamp += 1
-        payload = Payload(season, tuple(rows), self._stamp, self._clock(), datetime.now(UTC))
+        # Another season's read may have taken a stamp while this one was made.
+        self._stamp += 2
+        payload = replace(payload, stamp=self._stamp)
+        if payload.projected >= MIN_PROJECTED and payload.fetched is not None:
+            saving = asyncio.create_task(
+                asyncio.to_thread(
+                    self._kept_copies.save_projections, season, payload.rows, payload.fetched
+                )
+            )
+            self._saving.add(saving)
+            saving.add_done_callback(self._saving.discard)
+            saving.add_done_callback(looked_at)
         self._payloads[season] = payload
         self._payloads.move_to_end(season)
         while len(self._payloads) > self.limits.max_seasons:
@@ -376,6 +443,8 @@ class ProjectionStore:
 
     async def close(self) -> None:
         await stop_tasks(*self._reading.values())
+        # A copy being written is finished, not cut off.
+        await asyncio.gather(*self._saving, return_exceptions=True)
 
 
 # --------------------------------------------------------------------------- advice
@@ -398,6 +467,29 @@ class ProjectionsUsed(DomainModel):
     draft's season's."""
     read_at: datetime | None = None
     """When the server read the projections, and the injury statuses with them."""
+    unread: bool = False
+    """With ``stands_in_for``: the draft's season could not be read (it may well be
+    out)."""
+    days_old: int | None = None
+    """Whole days since the platform was read, when that is one or more."""
+
+    @classmethod
+    def of(cls, board: ProjectionBoard, payload: Payload, draft_season: str) -> ProjectionsUsed:
+        days = 0
+        if payload.fetched is not None:
+            days = (datetime.now(UTC) - payload.fetched).days
+        return cls(
+            season=board.season,
+            source=board.source,
+            as_of=board.as_of,
+            players=len(board.baselines),
+            read_at=payload.fetched,
+            rules_not_applied=board.rules_not_applied,
+            standard_stats_unpaid=board.standard_stats_unpaid,
+            stands_in_for=draft_season if draft_season != payload.season else None,
+            unread=payload.unread,
+            days_old=days if days >= 1 else None,
+        )
 
 
 class ServedAdvice(DomainModel):
@@ -1088,10 +1180,11 @@ class AdviceService:
         previous = stand_in_season(season, today)
         if previous is None:
             return await store.payload(season, live=live)
+        unread = False
         try:
             payload: Payload | None = await store.payload(season, live=live)
         except ProjectionsUnavailableError:
-            payload = None
+            payload, unread = None, True
         own = payload is not None and payload.projected >= MIN_PROJECTED
         if payload is not None and season == playing and payload.projected >= WHOLE_BOARD:
             return payload
@@ -1110,11 +1203,16 @@ class AdviceService:
         if stand_in.projected < MIN_PROJECTED:
             if payload is not None and own:
                 return payload
+            if unread:
+                raise ProjectionsUnavailableError(
+                    f"the {season} projections could not be read, "
+                    f"and there are none for {previous} to stand in"
+                )
             raise AdviceUnavailableError(
                 f"there are no projections for the {season} season yet, "
                 f"nor for {previous} to stand in"
             )
-        return stand_in
+        return store.unread(stand_in) if unread else stand_in
 
     @staticmethod
     def _work(
@@ -1173,18 +1271,7 @@ class AdviceService:
         )
         return ServedAdvice(
             advice=advice,
-            projections=ProjectionsUsed(
-                season=board.season,
-                source=board.source,
-                as_of=board.as_of,
-                players=len(board.baselines),
-                rules_not_applied=board.rules_not_applied,
-                standard_stats_unpaid=board.standard_stats_unpaid,
-                stands_in_for=(
-                    engine.context.season if engine.context.season != payload.season else None
-                ),
-                read_at=payload.fetched,
-            ),
+            projections=ProjectionsUsed.of(board, payload, engine.context.season),
             injuries=(
                 {b.player_id: b.injury for b in board.baselines if b.injury}
                 if engine.context.season == payload.season

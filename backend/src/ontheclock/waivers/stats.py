@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.sleeper.projections import position_of as row_position
 from ontheclock.backtest.scoring import points_by_player, week_points
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
@@ -166,6 +167,8 @@ def _scoring_scale(
     plain = points_by_player(preseason, ppr=0.0, scoring=_plain(scoring))
     totals: dict[Position, list[float]] = {}
     for row in preseason:
+        # The listed position on purpose: moving fullbacks in among the running backs
+        # would shift every running back's scale.
         position = normalize_position(row.player.position) if row.player is not None else None
         mine, base = league.get(row.player_id), plain.get(row.player_id)
         if position is None or mine is None or base is None or base <= 0:
@@ -233,7 +236,7 @@ def _note_players(
     for row in rows:
         if row.player is None:
             continue
-        position = normalize_position(row.player.position)
+        position = row_position(row)
         if position is not None:
             positions.setdefault(row.player_id, position)
         team = _team(row)

@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -41,6 +42,7 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    guillotine: GuillotineView | None = None
 
 
 class EspnWaiverStore:
@@ -56,10 +58,14 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         read_at: datetime,
         shape: LeagueShape | None = None,
+        guillotine: GuillotineView | None = None,
+        age: float = 0.0,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = Kept(league_id, season, advice, read_at, self._monotonic(), shape)
+        leagues[league_id] = Kept(
+            league_id, season, advice, read_at, self._monotonic() - age, shape, guillotine
+        )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -69,7 +75,8 @@ class EspnWaiverStore:
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""
         self._expire(caller)
-        return list(reversed(self._by_caller.get(caller, OrderedDict()).values()))
+        found = reversed(self._by_caller.get(caller, OrderedDict()).values())
+        return sorted(found, key=lambda kept: kept.at, reverse=True)
 
     def get(self, caller: str, league_id: str) -> Kept | None:
         self._expire(caller)

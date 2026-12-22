@@ -9,6 +9,7 @@ import { useMemo, useState } from "preact/hooks";
 import type { WhatIfOut } from "../core/api.gen";
 import {
   hasApproximate,
+  MEDIAN_NOTE,
   record,
   standings,
   tradeImpact,
@@ -48,6 +49,7 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
         Each week's score is the team's real score, plus or minus what its best lineup would have
         scored without the trades you switch off. Regular season only
         {whatif.playoffTeams === null ? "" : `, top ${whatif.playoffTeams} make the playoffs`}.
+        {whatif.median ? ` ${MEDIAN_NOTE}` : ""}
       </p>
       <div class="otl-platforms" role="group" aria-label="Trades to count">
         <button type="button" aria-pressed={undone.size === 0} onClick={() => setUndone(new Set())}>
