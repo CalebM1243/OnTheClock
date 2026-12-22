@@ -393,8 +393,11 @@ describe("a practice auction", () => {
 });
 
 describe("practicing an ESPN league", () => {
-  function setupPage(fetch: PracticeFetch): ReturnType<typeof memory> {
-    const storage = memory();
+  function setupPage(
+    fetch: PracticeFetch,
+    saved: Record<string, string> = {},
+  ): ReturnType<typeof memory> {
+    const storage = memory(saved);
     render(
       <PracticeApp
         serverUrl={BASE}
@@ -474,7 +477,8 @@ describe("practicing an ESPN league", () => {
       target: { value: "otc_bad" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Start the practice draft" }));
+    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByText(/That key didn't work/);
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
@@ -482,5 +486,41 @@ describe("practicing an ESPN league", () => {
     await screen.findByText("You're on the clock.");
     expect(seen.at(-1)?.headers.Authorization).toBe("Bearer otc_good");
     expect(JSON.stringify(storage)).toContain("otc_good");
+  });
+
+  it("keeps a saved draft through a refusal and comes back to it with a good key", async () => {
+    const { fetch } = server((asked) =>
+      asked.headers.Authorization === "Bearer otc_good"
+        ? { status: 200, body: state() }
+        : { status: 401, body: {} },
+    );
+    const storage = setupPage(fetch, { "ontheclock.practice.v1": DRAFT });
+    fireEvent.input(await screen.findByLabelText("Access key"), {
+      target: { value: "otc_good" },
+    });
+    expect(storage.data["ontheclock.practice.v1"]).toBe(DRAFT);
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
+    await screen.findByText("You're on the clock.");
+  });
+
+  it("asks for a key during a draft when a pick is refused", async () => {
+    let refuse = false;
+    const { fetch } = server((asked) => {
+      if (refuse) return { status: 401, body: {} };
+      return {
+        status: 200,
+        body: asked.url.includes("/players") ? { players: PLAYERS } : state(),
+      };
+    });
+    setupPage(fetch, { "ontheclock.practice.v1": DRAFT });
+    const pick = await screen.findByRole("button", { name: "Draft Ja'Marr Chase" });
+    expect(screen.queryByLabelText("Access key")).toBeNull();
+    refuse = true;
+    fireEvent.click(pick);
+    await screen.findByLabelText("Access key");
+    refuse = false;
+    fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "otc_good" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
+    await waitFor(() => expect(screen.queryByText(/Sign in first/)).toBeNull());
   });
 });

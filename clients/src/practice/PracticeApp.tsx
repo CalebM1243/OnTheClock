@@ -102,15 +102,16 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   };
   const [draft, setDraft] = useState<PracticeState | null>(null);
   const [resuming, setResuming] = useState(() => rememberedDraft(props.storage) !== null);
+  // Run again for a new key: a draft the server refused to show is still remembered.
   useEffect(() => {
     const saved = rememberedDraft(props.storage);
-    if (saved === null) return;
+    if (saved === null || draft !== null) return;
     void practiceState(api, saved).then((answer) => {
       if (answer.ok) setDraft(answer.value);
-      else remember(props.storage, null);
+      else if (answer.status !== 401 && answer.status !== 403) remember(props.storage, null);
       setResuming(false);
     });
-  }, []);
+  }, [token]);
   const show = (next: PracticeState | null): void => {
     remember(props.storage, next?.draftId ?? null);
     setDraft(next);
@@ -130,7 +131,13 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   }
   return (
     <div class="otp-draft">
-      <Board api={api} draft={draft} onChange={setDraft} onNew={() => show(null)} />
+      <Board
+        api={api}
+        draft={draft}
+        onChange={setDraft}
+        onNew={() => show(null)}
+        keyForm={refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
+      />
       <div class="otp-advice">
         <Advice props={props} token={token} draft={draft} />
       </div>
