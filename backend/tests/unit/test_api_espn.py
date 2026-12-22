@@ -13,10 +13,18 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn import source
+from ontheclock.adapters.espn.schemas import EspnLeague
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import espn_league, espn_players, sleeper_players_payload, whole_list
+from tests.espn_helpers import (
+    PICK_ORDER,
+    espn_league,
+    espn_players,
+    sleeper_players_payload,
+    whole_list,
+)
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
 FEEDS = "/api/v1/espn/feeds"
@@ -291,6 +299,7 @@ def test_openapi_lists_the_espn_routes(fake_sleeper: FakeSleeperAPI) -> None:
     assert f"{FEEDS}" in paths
     assert f"{FEEDS}/{{feed_id}}/frames" in paths
     assert f"{FEEDS}/{{feed_id}}/live" in paths
+    assert f"{FEEDS}/mine" in paths
 
 
 def test_an_espn_feed_is_one_of_the_accounts_live_drafts(
@@ -511,3 +520,147 @@ def test_a_newer_extension_can_start_feed_and_say_presence(fake_sleeper: FakeSle
         assert api.post(f"{FEEDS}/{feed_id}/frames", json={"lines": [line]}).status_code == 422
         bad = api.put(f"{FEEDS}/{feed_id}/presence?slot=1", json={"presence": "maybe"})
         assert bad.status_code == 422
+
+
+def account_headers(path: Path, *names: str) -> list[dict[str, str]]:
+    with AccountStore(path) as store:
+        return [{"Authorization": f"Bearer {store.create(name)[1]}"} for name in names]
+
+
+def test_an_account_is_listed_only_its_own_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    path = tmp_path / "accounts.sqlite3"
+    mine, theirs = account_headers(path, "ann", "bob")
+    with espn_api(accounts_db=path) as api:
+        body = {**start_body(), "teamId": PICK_ORDER[2]}
+        started = api.post(FEEDS, json=body, headers=mine).json()
+        calls = len(fake_sleeper.calls)
+        listed = api.get(f"{FEEDS}/mine", headers=mine)
+        assert listed.status_code == 200, listed.text
+        assert listed.headers["cache-control"] == "no-store"
+        assert listed.json() == {
+            "feeds": [
+                {
+                    "feedId": started["feedId"],
+                    "leagueName": "Synthetic League",
+                    "season": "2027",
+                    "teams": 10,
+                    "slot": 3,
+                    "picks": 0,
+                }
+            ]
+        }
+        assert started["writeKey"] not in listed.text
+        assert len(fake_sleeper.calls) == calls  # the list asks no platform anything
+        assert api.get(f"{FEEDS}/mine", headers=theirs).json() == {"feeds": []}
+        assert api.get(f"{FEEDS}/mine").status_code == 401
+
+
+def test_the_shared_token_is_not_listed_accounts_drafts(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    (account,) = account_headers(path, "ann")
+    shared = {"Authorization": f"Bearer {'t' * 40}"}
+    with espn_api(accounts_db=path, api_token="t" * 40) as api:
+        api.post(FEEDS, json=start_body(), headers=account)
+        assert api.get(f"{FEEDS}/mine", headers=shared).json() == {"feeds": []}
+        ours = api.post(FEEDS, json=start_body(), headers=shared).json()
+        listed = api.get(f"{FEEDS}/mine", headers=shared).json()["feeds"]
+        assert [(f["feedId"], f["slot"]) for f in listed] == [(ours["feedId"], None)]
+
+
+@pytest.mark.parametrize("draft_type", ["SNAKE", "AUCTION"])
+def test_a_reload_sends_the_other_device_to_the_new_feed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, draft_type: str
+) -> None:
+    fake_sleeper.responses["/players/nfl"] = sleeper_players_payload()
+    path = tmp_path / "accounts.sqlite3"
+    mine, theirs = account_headers(path, "ann", "bob")
+    token = mine["Authorization"].removeprefix("Bearer ")
+    hello = {"token": token, "slot": 1}
+    # One live draft per account: the phone holding the old feed must not block the new.
+    with espn_api(accounts_db=path, live_drafts_per_account=1) as api:
+        body = start_body(draft_type=draft_type)
+        old = api.post(FEEDS, json=body, headers=mine).json()
+        with api.websocket_connect(f"{FEEDS}/{old['feedId']}/channel") as phone:
+            phone.send_json(hello)
+            assert phone.receive_json()["type"] == "live"
+            reloaded = time.monotonic()
+            response = api.post(FEEDS, json=body, headers=mine)
+            assert response.status_code == 201, response.text
+            new = response.json()
+            moved = until(phone.receive_json, lambda m: m["type"] == "moved")
+            column = 1  # the same order: the same team stays where it was
+            assert moved == {"type": "moved", "draftId": new["feedId"], "slot": column}
+            assert time.monotonic() - reloaded < 5
+            with pytest.raises(WebSocketDisconnect) as closed:
+                phone.receive_json()
+            assert closed.value.code == 4404
+        # A phone that was asleep meanwhile is told too, even after a second reload.
+        newest = api.post(FEEDS, json=body, headers=mine).json()
+        with api.websocket_connect(f"{FEEDS}/{old['feedId']}/channel") as phone:
+            phone.send_json(hello)
+            # Asleep, only the old id to go by, and no team id from the extension.
+            assert phone.receive_json() == {
+                "type": "moved",
+                "draftId": newest["feedId"],
+                "slot": None,
+            }
+        # Another account asking about an old id learns nothing about the new one.
+        other = {"token": theirs["Authorization"].removeprefix("Bearer "), "slot": 1}
+        with api.websocket_connect(f"{FEEDS}/{old['feedId']}/channel") as stranger:
+            stranger.send_json(other)
+            with pytest.raises(WebSocketDisconnect) as refused:
+                stranger.receive_json()
+            assert refused.value.code == 4404
+        old_live = f"{FEEDS}/{old['feedId']}/live"
+        assert api.get(old_live, headers=theirs).status_code == 404
+        with api.websocket_connect(f"{FEEDS}/{newest['feedId']}/channel") as stranger:
+            stranger.send_json(other)
+            with pytest.raises(WebSocketDisconnect) as refused:
+                stranger.receive_json()
+            assert refused.value.code == 4404
+
+
+def test_the_memory_of_replaced_feeds_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(source, "MAX_REMEMBERED_FEEDS", 2)
+    feeds = source.EspnFeeds()
+    league = EspnLeague.model_validate(espn_league())
+    made = [
+        feeds.create(league, league_id="1", season="2027", players=[], index=None, client="a")
+        for _ in range(5)
+    ]
+    assert feeds.moved_to(made[-2].feed_id) is made[-1]
+    assert feeds.moved_to(made[0].feed_id) is None  # forgotten
+    assert feeds.moved_to(made[-1].feed_id) is None
+    feeds.close()
+
+
+def test_a_reload_after_the_order_changed_keeps_the_team(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    (mine,) = account_headers(path, "ann")
+    token = mine["Authorization"].removeprefix("Bearer ")
+    own, watched = PICK_ORDER[2], PICK_ORDER[0]
+    turned = list(reversed(PICK_ORDER))
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json={**start_body(), "teamId": own}, headers=mine).json()
+        url = f"{FEEDS}/{old['feedId']}/channel"
+        with api.websocket_connect(url) as phone:
+            phone.send_json({"token": token, "slot": 1})  # following another's team
+            assert phone.receive_json()["type"] == "live"
+            body = {**start_body(pick_order=turned), "teamId": own}
+            new = api.post(FEEDS, json=body, headers=mine).json()
+            moved = until(phone.receive_json, lambda m: m["type"] == "moved")
+            assert moved["slot"] == turned.index(watched) + 1
+        with api.websocket_connect(url) as phone:
+            phone.send_json({"token": token, "slot": 3})
+            assert phone.receive_json() == {
+                "type": "moved",
+                "draftId": new["feedId"],
+                "slot": turned.index(own) + 1,
+            }

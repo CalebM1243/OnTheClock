@@ -3,7 +3,13 @@
  * the last draft, the team per draft). Its own module so the stats page can share the
  * key without loading the draft panel.
  */
+import { ESPN_FEED_ID } from "../core/channel";
 import { draftIdFromInput } from "../core/sleeper";
+
+/** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
+function followed(text: string): string | null {
+  return ESPN_FEED_ID.test(text) ? text : draftIdFromInput(text);
+}
 
 /** The least of `localStorage` that is used; tests pass their own. */
 export interface TextStore {
@@ -34,7 +40,7 @@ export function loadRemembered(store: TextStore): Remembered {
   const value = raw as Record<string, unknown>;
   return {
     token: typeof value.token === "string" && value.token.length <= 512 ? value.token : "",
-    draftId: typeof value.draftId === "string" ? draftIdFromInput(value.draftId) : null,
+    draftId: typeof value.draftId === "string" ? followed(value.draftId) : null,
     slots: rememberedSlots(value.slots),
   };
 }
@@ -44,12 +50,7 @@ function rememberedSlots(raw: unknown): Record<string, number> {
   const slots: Record<string, number> = {};
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return slots;
   for (const [draftId, slot] of Object.entries(raw)) {
-    if (
-      draftIdFromInput(draftId) === draftId &&
-      Number.isInteger(slot) &&
-      slot >= 1 &&
-      slot <= 64
-    ) {
+    if (followed(draftId) === draftId && Number.isInteger(slot) && slot >= 1 && slot <= 64) {
       slots[draftId] = slot as number;
     }
   }

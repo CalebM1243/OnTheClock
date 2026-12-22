@@ -12,6 +12,10 @@ ESPN draft through the extension in the user's draft room (see
 3. ``GET .../live`` and ``WS .../channel`` work like Sleeper's: the board, and with a
    team's slot its predictions and advice, from one shared session per feed.
 
+Another of the account's devices (a phone) finds the draft with
+``GET /api/v1/espn/feeds/mine``; when the draft room is reloaded, the old feed's channel
+says which new one took over.
+
 Request bodies are read with a size limit before they are parsed (the web server sets
 none), and every route needs the API token and counts against the client's limit.
 """
@@ -83,6 +87,9 @@ class StartFeed(ExtensionModel):
     """The league's earlier seasons, read by the extension with the person's ESPN login,
     so each manager starts from their own past drafts. Empty for a new league (or an
     older extension)."""
+    team_id: int | None = Field(default=None, ge=1, le=10_000)
+    """The person's own ESPN team, from the draft room's address (an older extension
+    leaves it out)."""
 
 
 class FeedStarted(DomainModel):
@@ -93,6 +100,24 @@ class FeedStarted(DomainModel):
     scoring_not_read: list[int]
     """ESPN scoring stat ids with points that could not be translated: pick advice
     leaves them out."""
+
+
+class MyFeed(DomainModel):
+    """One open ESPN draft of the caller's, for another of their devices."""
+
+    feed_id: str
+    league_name: str | None
+    season: str
+    teams: int
+    slot: int | None
+    """The person's own team's column, if the draft room's address named their team and
+    the draft order is set."""
+    picks: int
+
+
+class MyFeeds(DomainModel):
+    feeds: list[MyFeed]
+    """Newest first."""
 
 
 class FrameBatch(ExtensionModel):
@@ -165,7 +190,8 @@ def _check_reader(request: Request, feeds: EspnFeeds, feed_id: str) -> None:
     the operator's shared token) may read or change it. Anyone else is told it doesn't
     exist, the same answer as for an id that was never used."""
     caller = getattr(request.state, "caller", None)
-    feed = feeds.get(feed_id)
+    # A replaced feed's session can outlive it for a moment: it stays its owner's.
+    feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
     if feed is not None and isinstance(caller, Caller) and not may_read_owned(feed.owner, caller):
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
 
@@ -216,6 +242,7 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
     request.app.state.espn_matcher.wake()
     allowance, caller = _allowance(request)
     feed.owner = caller
+    feed.team_id = start.team_id
     if allowance is not None and caller is not None:
         # An ESPN feed is one of the account's live drafts, like a Sleeper draft. (A
         # feed it replaced, such as the one from before a reload, gave its place back.)
@@ -243,6 +270,43 @@ async def start_feed(request: Request, feeds: Feeds, hub: Hub) -> FeedStarted:
         context=feed.source.context,
         scoring_not_read=list(feed.unmapped_scoring),
     )
+
+
+def _started_by(owner: object | None, caller: Caller | None) -> bool:
+    """Whether ``caller`` started the feed. Stricter than :func:`may_read_owned`: the
+    operator's shared token may read any feed, but is only listed its own."""
+    account_of_owner = owner if isinstance(owner, Caller) and owner.account is not None else None
+    if caller is None or caller.account is None:
+        return account_of_owner is None
+    return account_of_owner is not None and account_of_owner.key == caller.key
+
+
+@router.get("/feeds/mine", response_model=MyFeeds)
+async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeeds:
+    """The ESPN drafts this account's extension is following now. Read from memory:
+    it costs no call to ESPN or Sleeper."""
+    response.headers["Cache-Control"] = "no-store"
+    _, caller = _allowance(request)
+    found: list[MyFeed] = []
+    for feed in reversed(feeds.open_feeds()):
+        if not _started_by(feed.owner, caller) or feed.source.tracker.complete:
+            continue
+        context = feed.source.context
+        slot = next(
+            (m.draft_slot for m in context.managers if m.platform_id == str(feed.team_id)),
+            None,
+        )
+        found.append(
+            MyFeed(
+                feed_id=feed.feed_id,
+                league_name=context.league_name,
+                season=context.season,
+                teams=context.settings.teams,
+                slot=slot,
+                picks=len(feed.source.tracker.picks),
+            )
+        )
+    return MyFeeds(feeds=found)
 
 
 @router.post(

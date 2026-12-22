@@ -814,6 +814,22 @@ export interface MarketView {
   readonly unit: "picks" | "dollars";
 }
 
+/**
+ * One open ESPN draft of the caller's, for another of their devices.
+ */
+export interface MyFeed {
+  readonly feedId: string;
+  readonly leagueName: string | null;
+  readonly picks: number;
+  readonly season: string;
+  readonly slot: number | null;
+  readonly teams: number;
+}
+
+export interface MyFeeds {
+  readonly feeds: readonly MyFeed[];
+}
+
 export interface NoteIn {
   readonly note: string;
   readonly tag: "target" | "avoid" | "sleeper" | "watch" | null;

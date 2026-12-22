@@ -272,6 +272,7 @@ describe("EspnRelay", () => {
     expect(rig.call.url).toBe("https://otc.example.test/api/v1/espn/feeds");
     expect(rig.call.headers.Authorization).toBe(`Bearer ${"t".repeat(40)}`);
     expect(rig.call.body).toEqual({
+      teamId: 4,
       leagueId: "77",
       season: "2027",
       league: { id: 77 },
