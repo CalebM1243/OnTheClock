@@ -270,16 +270,38 @@ def _paid(item: EspnScoringItem, stat: int, key: str) -> float:
     return item.points
 
 
+def _unread_override(item: EspnScoringItem, stat: int, paid: set[float]) -> float | None:
+    """What a position override says that ``paid`` does not, if there is one: a rule
+    for one position that no Sleeper key can say."""
+    if stat in DEFENSE_STATS:
+        return None  # only the D/ST scores these, and its override is what was read
+    read = {DEFENSE_SLOT}  # a D/ST's own pay is not a player's rule
+    if stat in PASSING_STATS:
+        read.add(QB_SLOT)
+    if stat in KICKING_STATS:
+        read.add(KICKER_SLOT)
+    if stat == RECEPTIONS:
+        read.update(RECEPTION_BONUSES)
+    for slot, points in item.points_overrides.items():
+        if slot not in read and points not in paid:
+            return points or item.points
+    return None
+
+
 def _translate(
     item: EspnScoringItem, stat: int, raw: dict[str, float], unread: dict[int, float]
 ) -> None:
     """Add one ESPN rule to ``raw``, or to ``unread`` when no Sleeper key can say it."""
     keys = SCORING.get(stat)
     if keys is None:
-        paid = item.points or next((v for v in item.points_overrides.values() if v), 0.0)
-        if paid:
-            unread[stat] = paid
+        unknown = item.points or next((v for v in item.points_overrides.values() if v), 0.0)
+        if unknown:
+            unread[stat] = unknown
         return
+    paid = {_paid(item, stat, key) for key, _ in keys if not key.startswith("def_")}
+    other = _unread_override(item, stat, paid)
+    if other is not None:
+        unread[stat] = other
     for key, factor in keys:
         value = _paid(item, stat, key) * factor
         if key not in _ONE_RULE:

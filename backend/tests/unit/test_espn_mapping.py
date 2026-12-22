@@ -655,3 +655,50 @@ def test_flags_espn_leaves_out_read_as_no() -> None:
     )
     assert (detail.picks[0].keeper, detail.picks[0].reserved_for_keeper) == (False, False)
     assert keeper_picks(league) == []
+
+
+@pytest.mark.parametrize(
+    ("item", "paid"),
+    [
+        ({"statId": 25, "points": 6, "pointsOverrides": {"0": 9}}, 9.0),
+        ({"statId": 42, "points": 0.1, "pointsOverrides": {"6": 0.2}}, 0.2),
+        ({"statId": 25, "points": 0, "pointsOverrides": {"2": 6}}, 6.0),
+        ({"statId": 24, "points": 0.1, "pointsOverrides": {"2": 0}}, 0.1),
+        ({"statId": 3, "points": 0.04, "pointsOverrides": {"2": 0.1}}, 0.1),
+        ({"statId": 101, "points": 6, "pointsOverrides": {"2": 8}}, 8.0),
+    ],
+)
+def test_a_position_override_no_key_can_say_is_reported(
+    item: dict[str, object], paid: float
+) -> None:
+    scoring, unmapped = map_scoring(_items(item))
+    assert unmapped == (item["statId"],)
+    assert scoring.raw[f"espn_stat_{item['statId']}"] == paid
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"statId": 25, "points": 6, "pointsOverrides": {"16": 2}},
+        {"statId": 25, "points": 6, "pointsOverrides": {"2": 6}},
+        {"statId": 4, "points": 4, "pointsOverrides": {"0": 6}},
+        {"statId": 86, "points": 1, "pointsOverrides": {"17": 2}},
+        {"statId": 53, "points": 1, "pointsOverrides": {"2": 0.5, "4": 2, "6": 1.5}},
+        {"statId": 99, "points": 0, "pointsOverrides": {"16": 1, "2": 3}},
+    ],
+)
+def test_an_override_that_is_read_or_changes_nothing_is_not_reported(
+    item: dict[str, object],
+) -> None:
+    assert map_scoring(_items(item))[1] == ()
+
+
+def test_a_kickers_override_and_a_d_st_return_touchdown_are_what_is_paid() -> None:
+    scoring, _ = map_scoring(
+        _items(
+            {"statId": 86, "points": 1, "pointsOverrides": {"17": 2}},
+            {"statId": 101, "points": 6, "pointsOverrides": {"16": 3}},
+        )
+    )
+    raw = scoring.raw
+    assert (raw["xpm"], raw["st_td"], raw["def_st_td"]) == (2.0, 6.0, 3.0)

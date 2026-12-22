@@ -88,3 +88,36 @@ def test_a_first_down_league_is_scored_on_the_corrected_numbers() -> None:
     )
     assert points["sleeper:2"] == 100.0
     assert set(board.rules_not_applied) == {"bonus_rec_yd_100", "yds_allow_0_100"}
+
+
+@pytest.mark.parametrize(
+    ("position", "carries_rate", "rec_rate", "shares"),
+    [
+        ("QB", 0.30 * 100, 0.0418, (0.146, 0.334, 0.330, 0.104, 0.037, 0.033)),
+        ("RB", 0.194 * 100, 0.0402, (0.300, 0.361, 0.210, 0.039, 0.012, 0.007)),
+        ("WR", 0.047 * 500, 0.0418, (0.146, 0.334, 0.330, 0.104, 0.037, 0.033)),
+        ("TE", 0.047 * 500, 0.0441, (0.181, 0.378, 0.306, 0.088, 0.021, 0.010)),
+    ],
+)
+def test_each_positions_rates(
+    position: str, carries_rate: float, rec_rate: float, shares: tuple[float, ...]
+) -> None:
+    bands = ("rec_0_4", "rec_5_9", "rec_10_19", "rec_20_29", "rec_30_39", "rec_40p")
+    listed = {"rush_att": 100.0, "rush_yd": 500.0, "rush_fd": 50.0, "rec": 100.0}
+    listed |= {"rec_yd": 1000.0, "rec_fd": 100.0} | dict.fromkeys(bands, 1.0)
+    stats = scorable_stats(row(position, listed))
+    assert stats["rush_fd"] == pytest.approx(carries_rate)
+    assert stats["rec_fd"] == pytest.approx(rec_rate * 1000)
+    assert [stats[band] for band in bands] == pytest.approx([100 * share for share in shares])
+    # A stat the row does not list is not made up.
+    bare = scorable_stats(row(position, {"rec": 100.0}))
+    assert not set(bare) & {*bands, "rec_fd", "rush_fd", "pass_inc"}
+
+
+def test_the_shutout_placeholder_goes_from_season_rows_only() -> None:
+    season = row("DEF", {"pts_allow_0": 1})
+    assert "pts_allow_0" not in scorable_stats(season)
+    assert scorable_stats(season.model_copy(update={"week": 3}))["pts_allow_0"] == 1
+    board = season_baselines([season], ScoringSettings(raw={"pts_allow_0": 5.0}))
+    assert board.baselines[0].points == 100.0
+    assert "pts_allow_0" in board.rules_not_applied

@@ -383,6 +383,8 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
     stats = dict(row.stats)
     # A 1 on every defense, whatever its yards: not a forecast of anything.
     stats.pop("yds_allow_0_100", None)
+    if row.week is None:
+        stats.pop("pts_allow_0", None)  # the same placeholder, in season payloads
     position = position_of(row)
     if "pass_fd" in stats:
         stats["pass_fd"] = FIRST_DOWNS_PER_PASS_YARD * stats.get("pass_yd", 0.0)
@@ -399,7 +401,7 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
         if band in stats:
             stats[band] = share * stats.get("rec", 0.0)
     if "pass_att" in stats and "pass_cmp" in stats:
-        stats["pass_inc"] = max(0.0, stats["pass_att"] - stats["pass_cmp"])
+        stats["pass_inc"] = stats["pass_att"] - stats["pass_cmp"]
     bonus = _FIRST_DOWN_BONUS.get(position) if position is not None else None
     if bonus is not None:
         # Sleeper's "first down, by position": a passer's throws and runs, else runs
