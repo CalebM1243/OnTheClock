@@ -308,6 +308,12 @@ class Starts(dict[str, Array]):
         super().__init__(priors or {})
         self.same_league = frozenset(same_league)
 
+    def without(self, manager_id: str) -> Starts:
+        """These priors with one manager left out, still saying whose history is the
+        league's own (a plain ``dict`` of them would lose that)."""
+        kept = {k: v for k, v in self.items() if k != manager_id}
+        return Starts(kept, self.same_league - {manager_id})
+
 
 def blend(
     model: LogitMixture,

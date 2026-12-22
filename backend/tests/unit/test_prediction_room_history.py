@@ -18,10 +18,12 @@ from ontheclock.prediction.priors import (
     PriorConfig,
     Starts,
     StyleEvidence,
+    blend,
     from_league,
 )
 from ontheclock.prediction.room import Apart, shared_belief, shared_beliefs, stand_apart
 from ontheclock.prediction.switching import Switching
+from ontheclock.prediction.training import replay
 from tests.prediction_helpers import best_or_worst, make_table
 from tests.unit.test_prediction_live import PLAYERS, corpus_and_engine
 from tests.unit.test_prediction_priors import (
@@ -30,7 +32,7 @@ from tests.unit.test_prediction_priors import (
     starting_points,
     styled_draft,
 )
-from tests.unit.test_prediction_room import _belief, _evidence, _model
+from tests.unit.test_prediction_room import _belief, _evidence, _format, _model
 
 Array = NDArray[np.float64]
 
@@ -174,6 +176,17 @@ def test_starting_points_say_whose_history_is_the_leagues_own() -> None:
     assert Starts() == {}
 
 
+def test_leaving_a_manager_out_keeps_the_rest_and_whose_history_is_the_leagues() -> None:
+    starts = Starts({"m1": HISTORY, "m2": HISTORY, "m3": POPULATION}, {"m1", "m2"})
+    left = starts.without("m2")
+    assert isinstance(left, Starts)
+    assert set(left) == {"m1", "m3"}
+    assert left.same_league == {"m1"}
+    assert set(starts) == {"m1", "m2", "m3"}  # the original is not changed
+    assert starts.without("nobody") == starts
+    assert starts.without("nobody").same_league == starts.same_league
+
+
 # ----------------------------------------------------------------- the live draft
 
 
@@ -265,6 +278,98 @@ def test_the_recovery_breakdown_scores_the_baseline_in_its_own_form() -> None:
 
     same = baseline_loss(PriorConfig())
     assert baseline_loss(PriorConfig(apart=False)) != pytest.approx(same)
+
+
+def _two_histories(model: LogitMixture, second: EvidenceKind) -> dict[int, list[StyleEvidence]]:
+    """Team 0 has a league draft; team 2 a draft of the ``second`` kind that points
+    somewhere else, so that team 0's leaguemates do not start at the population."""
+    return {
+        0: [StyleEvidence("a", "2025", EvidenceKind.LEAGUE, 12, np.array([-5.0, -30.0, -30.0]))],
+        2: [StyleEvidence("c", "2025", second, 12, np.array([-30.0, -5.0, -30.0]))],
+    }
+
+
+SAME_PULL = PriorConfig(same_format_weight=PriorConfig().league_weight)
+"""A draft from elsewhere pulls like a league draft: the starts are the same whatever
+the kind, and only what each history is held against differs."""
+
+
+def test_the_history_check_holds_a_league_history_against_the_leaguemates() -> None:
+    model = _model(room_share=SHARE)
+    draft, _ = corpus_and_engine(PLAYERS, upto=16)
+    spec_teams = range(4)
+    nones = {t: model.start() for t in spec_teams}
+    evidence = _two_histories(model, EvidenceKind.SAME_FORMAT)
+    starts = {
+        t: model.start(blend(model, evidence[t], draft.season, SAME_PULL)[0])
+        if t in evidence
+        else nones[t]
+        for t in spec_teams
+    }
+    apart = history_recovery.apart_for(model, draft.season, starts, nones, evidence, SAME_PULL)
+    assert set(apart) == {0, 2}
+    leaguemates = np.log(np.mean([np.exp(starts[t]) for t in (1, 2, 3)], axis=0))
+    np.testing.assert_allclose(apart[0].lean, starts[0] - leaguemates)
+    np.testing.assert_allclose(apart[2].lean, starts[2] - POPULATION)
+    assert history_recovery.apart_for(model, draft.season, starts, nones, evidence, None) == {}
+    start_only = replace(SAME_PULL, apart=False)
+    assert (
+        history_recovery.apart_for(model, draft.season, starts, nones, evidence, start_only) == {}
+    )
+
+    def scored(kind: EvidenceKind) -> float:
+        both = _two_histories(model, EvidenceKind.LEAGUE)
+        both[0] = [replace(both[0][0], kind=kind)]
+        return history_check._score_draft(
+            model,
+            draft,
+            make_table(),
+            both,
+            {"live": SAME_PULL},
+            history_check.HistoryCheckConfig(),
+        )[2]["live"][0]
+
+    # The same starts either way: only the reference of team 0's history differs.
+    assert scored(EvidenceKind.LEAGUE) != pytest.approx(scored(EvidenceKind.SAME_FORMAT))
+
+
+def test_the_live_draft_and_the_history_check_score_a_room_alike() -> None:
+    """One room with a format start (so that a team's start without history is not
+    the population), a league history and one from elsewhere: the history check's
+    summed log-loss is what the live state's own beliefs give pick by pick."""
+    model = _model(room_share=SHARE, format_start=_format(1.5))
+    draft, _ = corpus_and_engine(PLAYERS, upto=16)
+    evidence = _two_histories(model, EvidenceKind.SAME_FORMAT)
+    config = PriorConfig()
+    priors = Starts(
+        {
+            f"m{t + 1}": blend(model, items, draft.season, config)[0]
+            for t, items in evidence.items()
+        },
+        {"m1"},
+    )
+    predictor = LivePredictor(model, make_table(), team_range=None)
+    live_at = {}
+    for upto in range(16):
+        _, engine = corpus_and_engine(PLAYERS, upto=upto)
+        live_at[upto + 1] = predictor.rebuild(engine, priors)
+    first = live_at[1]
+    assert {first.teams["m1"], first.teams["m3"]} == {0, 2}
+    assert not np.allclose(first.apart[0].base, POPULATION)  # the format moved it
+    expected = 0.0
+    for step in replay(draft, first.universe, first.spec):
+        if step.chosen < 0 or step.team not in evidence:
+            continue
+        live = live_at[step.pick.pick_no]
+        lp = model.log_probs(
+            live.universe, step.state, step.team, step.pick.pick_no, live.beliefs()[step.team]
+        )
+        expected -= float(lp[step.chosen])
+    picks, _, sums = history_check._score_draft(
+        model, draft, make_table(), evidence, {"live": config}, history_check.HistoryCheckConfig()
+    )
+    assert picks == 8
+    assert sums["live"][0] == pytest.approx(expected)
 
 
 def test_the_baseline_can_be_the_form_before() -> None:
