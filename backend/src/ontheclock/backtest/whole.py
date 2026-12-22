@@ -394,7 +394,11 @@ class Season:
 
     def cap(self, roster: set[str], week: int) -> int:
         """Active spots plus the IR spots its players on reserve can fill."""
-        spots = self.league.season.roster_positions.count("IR")
+        season = self.league.season
+        # Sleeper counts IR spots in the settings, not among the roster positions.
+        spots = max(
+            season.roster_positions.count("IR"), int(season.settings.get("reserve_slots", 0))
+        )
         reserved = 0
         if week >= 1:
             reserved = sum(self.reports.roster(p, week) is Status.RESERVE for p in roster)

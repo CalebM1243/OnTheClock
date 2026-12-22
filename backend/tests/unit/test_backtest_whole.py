@@ -924,6 +924,9 @@ def test_reserve_players_fill_only_the_ir_spots_there_are() -> None:
     assert cap(with_ir, reserve("r9", "r1")) == 1
     assert cap(with_ir, reserve("r9"), week=0) == 0
     assert cap(season, reserve("r9")) == 0
+    # A crawled Sleeper league says how many IR spots it has in its settings only.
+    sleeper = season.model_copy(update={"settings": {**season.settings, "reserve_slots": 2.0}})
+    assert cap(sleeper, reserve("r9", "r1", "q1")) == 2
 
 
 class Recorder(StreamingHelper):
