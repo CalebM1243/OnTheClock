@@ -290,11 +290,18 @@ class SleeperClient:
         )
 
     async def get_raw_week_stats(
-        self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
+        self,
+        season: str,
+        week: int,
+        positions: Sequence[str] = SEASON_POSITIONS,
+        *,
+        fresh: bool = False,
     ) -> Any:
         """Every player's real stats for one regular-season week, unparsed: the row
-        shape of :meth:`get_raw_season_stats`, with ``week`` set (the draft rewind and
-        the backtests score teams week by week on these)."""
+        shape of :meth:`get_raw_season_stats`, with ``week`` set (the draft rewind, the
+        backtests and the in-season form estimate score teams week by week on these).
+        ``fresh`` skips Sleeper's edge cache, for a week whose stat corrections may
+        still come."""
         if not _SEASON.fullmatch(season):
             raise ValueError(f"not a season: {season!r}")
         if not 1 <= week <= 18:
@@ -308,7 +315,21 @@ class SleeperClient:
             base_url=self._projections_url,
             max_bytes=MAX_PROJECTION_BYTES,
             off_loop=True,
+            fresh=fresh,
         )
+
+    async def get_week_stats(
+        self,
+        season: str,
+        week: int,
+        positions: Sequence[str] = SEASON_POSITIONS,
+        *,
+        fresh: bool = False,
+    ) -> list[SleeperStatRow]:
+        """One regular-season week's real stats, parsed and checked like
+        :meth:`get_season_projections`."""
+        raw = await self.get_raw_week_stats(season, week, positions, fresh=fresh)
+        return await _stat_rows(raw)
 
     async def get_raw_week_projections(
         self, season: str, week: int, positions: Sequence[str] = SEASON_POSITIONS
