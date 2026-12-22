@@ -1,3 +1,4 @@
+import zlib
 from pathlib import Path
 from typing import cast
 
@@ -89,3 +90,14 @@ def test_a_wrong_shard_stops_the_run(shard: str, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("OTC_TEST_SHARD", shard)
     with pytest.raises(pytest.UsageError):
         pytest_collection_modifyitems(cast("pytest.Config", _Config()), [])
+
+
+def test_files_not_listed_reach_both_shards_and_always_the_same_one() -> None:
+    names = [f"unit/test_made_up_{n}.py" for n in range(40)]
+    shards = [shard_of(name, 2) for name in names]
+    assert set(shards) == {1, 2}
+    assert [shard_of(name, 2) for name in names] == shards
+    # Fixed by the name alone: not by the run, the machine or Python's hash seed.
+    assert [shard_of(f"unit/test_{n}.py", 2) for n in "abcdef"] == [
+        zlib.crc32(f"unit/test_{n}.py".encode()) % 2 + 1 for n in "abcdef"
+    ]
