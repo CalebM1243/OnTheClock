@@ -7,6 +7,11 @@ they can join the data set the models learn from, which otherwise has only publi
 Sleeper drafts. Caleb asked for that (December 2026): our users play with the same
 people year after year, and their private leagues are the drafts we can't crawl.
 
+**Only what a person chose to share is kept.** A league is first stored by the "Share
+past drafts" button on its ESPN page (``POST /api/v1/espn/leagues/{id}/share``), after
+the person reads what it does. The automatic reads (draft room, scouting report) only
+refresh a league the account already shares.
+
 What is kept, and what is not:
 
 * **No account ids, names or league ids.** A draft is stored in the corpus format with
@@ -270,12 +275,17 @@ class ImportStore:
         drafts: Iterable[CorpusDraft],
         *,
         excluded: frozenset[str] = frozenset(),
+        only_existing: bool = False,
     ) -> int:
         """Keep ``drafts`` (one league's seasons, with raw manager keys) for
         ``account``, replacing what it held for the same seasons. Managers in
         ``excluded`` (raw keys of people who asked not to be profiled) are stored as
         unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
-        league past the limit."""
+        league past the limit.
+
+        ``only_existing``: a refresh. Write only while the account still holds the
+        league, decided in the same transaction as the write, so a delete that lands
+        first is never undone."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
@@ -294,6 +304,8 @@ class ImportStore:
                     "SELECT DISTINCT league FROM imports WHERE account = ?", (account,)
                 )
             }
+            if only_existing and league not in leagues:
+                return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
             db.executemany(
@@ -343,6 +355,18 @@ class ImportStore:
             return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
 
     # ------------------------------------------------------------------ reading
+
+    def seasons(self, account: str, league: str) -> tuple[str, ...]:
+        """The seasons kept for one of ``account``'s leagues, newest first. Empty means
+        the account does not share that league."""
+        self._require_readable()
+        self.expire()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT season FROM imports WHERE account = ? AND league = ? ORDER BY season DESC",
+                (account, league),
+            ).fetchall()
+        return tuple(row[0] for row in rows)
 
     def leagues(self, account: str) -> list[ImportedLeague]:
         self._require_readable()

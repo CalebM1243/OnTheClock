@@ -67,7 +67,8 @@ export function readSaid(value: unknown): TeamPresence[] | null {
 }
 
 function problemFor(status: number): string {
-  if (status === 401 || status === 403) return "The server did not accept the access token.";
+  if (status === 401 || status === 403)
+    return "The server did not accept your access key or sign-in. Check you copied all of the key (it starts with otc_), or ask the person who invited you for a new one.";
   if (status === 404) return "The server is not following this draft or team right now.";
   if (status === 429) return "Too many requests to the server; try again in a minute.";
   return `The server could not take that (HTTP ${status}).`;

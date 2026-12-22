@@ -2,7 +2,7 @@
 
 The League page's **Trade analyzer** tab (`/app/league/`) tests a proposed trade before
 anyone sends it: pick the players each of two teams would give, and see for both teams
-one number over the rest of the regular season, the trade's **value** to that team:
+one number over the rest of the regular season (the playoffs, once it is over), the trade's **value** to that team:
 
 **value = change in best starting-lineup points + 0.25 x players' points added up**
 (gets minus gives),
