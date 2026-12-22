@@ -572,6 +572,59 @@ describe("EspnRelay", () => {
     expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED, slot: null });
   });
 
+  it("takes team 1's room, and gives it its own draft slot wherever it is listed", async () => {
+    const rig = new Rig();
+    const port = new Port();
+    rig.relay.connected(port);
+    rig.relay.received(port, { ...START, room: { ...ROOM, teamId: 1 } });
+    await settle();
+    rig.call.answer(201, {
+      feedId: FEED,
+      writeKey: KEY,
+      context: {
+        managers: [
+          { platformId: "1", draftSlot: 7 },
+          { platformId: "4", draftSlot: 2 },
+        ],
+      },
+    });
+    await settle();
+    expect(port.last).toEqual({ kind: "espnFeed", feedId: FEED, slot: 7 });
+  });
+
+  it("gives the new feed every line when the old feed's answer arrives late", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3", "SELECTED 2 3 4"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    const stale = rig.call;
+    rig.relay.received(port, { ...START, players: [{ id: 1 }, { id: 2 }] });
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    stale.answer(200);
+    await settle();
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.url).toContain(`/feeds/${FEED_2}/frames`);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTED 2 3 4"]);
+  });
+
+  it("skips only the refused batch of a long replay", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    rig.lines(
+      port,
+      Array.from({ length: BATCH }, (_, i) => `SELECTING ${i}`),
+    );
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(413, {});
+    await settle();
+    await rig.tick(MIN_BATCH_GAP_MS);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3"]);
+  });
+
   it.each([413, 422])(
     "skips a batch the server can't take (%i), and stops on a refused token",
     async (status) => {

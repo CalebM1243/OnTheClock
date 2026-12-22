@@ -10,7 +10,7 @@ from typing import Any
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
-from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
@@ -38,7 +38,7 @@ class LineupService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
-        players, read_at, *_ = await self._waivers.league_players(league, season, week)
+        players, read_at, *_ = await self._waivers.league_players(league, season, week, rosters)
         return sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
@@ -81,11 +81,23 @@ def sleeper_week(
     season = str(league.get("season") or "")
     no_odds = NO_OPPONENT if opponent is None else None
     out = False
+    knockout = None
     if is_guillotine(league):
         # Only the lowest score goes out: there is no one team to beat.
         state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
         out = state is not None and int(mine.team_id) in state.out
         opponent, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+        if state is not None and not out:
+            # The chance to survive takes the place of win odds.
+            no_odds = None
+            alive = {str(t.roster_id) for t in state.alive}
+            knockout = Knockout(
+                tuple(
+                    _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id)))
+                    for t in read.teams
+                    if t.team_id in alive and t.team_id != mine.team_id
+                )
+            )
     return LineupWeek(
         season=int(season) if len(season) == 4 and season.isdecimal() else None,
         week=week,
@@ -98,6 +110,7 @@ def sleeper_week(
         no_odds=no_odds,
         projections_at=projections_at,
         out=out,
+        knockout=knockout,
     )
 
 

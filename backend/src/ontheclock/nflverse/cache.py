@@ -29,7 +29,7 @@ from typing import IO, Any
 
 import httpx
 
-from ontheclock.nflverse.tables import TABLES, Table
+from ontheclock.nflverse.tables import EXTRA_TABLES, TABLES, Table
 
 log = logging.getLogger(__name__)
 
@@ -256,8 +256,17 @@ class Cache:
 
     # ------------------------------------------------------------ fetching
 
-    def fetch(self, table: str, season: int | None = None, *, force: bool = False) -> Entry:
-        spec = TABLES.get(table)
+    def fetch(
+        self,
+        table: str,
+        season: int | None = None,
+        *,
+        force: bool = False,
+        keep_share: float = 0.0,
+    ) -> Entry:
+        """``keep_share``: refuse a new copy with fewer than this share of the rows of the
+        one held (a cut-off download can still have a good header)."""
+        spec = TABLES.get(table) or EXTRA_TABLES.get(table)
         if spec is None:
             raise NflverseError(f"unknown table {table!r}; known: {', '.join(sorted(TABLES))}")
         if spec.per_season:
@@ -275,7 +284,8 @@ class Cache:
         self._sweep_parts(table)
         client = self._client or httpx.Client(timeout=TIMEOUT, follow_redirects=True)
         try:
-            return self._fetch_new(spec, season, client)
+            floor = int(existing.rows * keep_share) if existing else 0
+            return self._fetch_new(spec, season, client, floor)
         finally:
             if self._client is None:
                 client.close()
@@ -287,14 +297,16 @@ class Cache:
             for leftover in directory.glob(".part-*"):
                 leftover.unlink(missing_ok=True)
 
-    def _fetch_new(self, spec: Table, season: int | None, client: httpx.Client) -> Entry:
+    def _fetch_new(
+        self, spec: Table, season: int | None, client: httpx.Client, floor: int
+    ) -> Entry:
         last: str = "no candidate URLs"
         for url in spec.urls(season):
             for attempt in range(1, ATTEMPTS + 1):
                 tmp: Path | None = None
                 try:
                     tmp = self._download(url, client, spec.name)
-                    return self._install(spec, season, url, tmp)
+                    return self._install(spec, season, url, tmp, floor)
                 except NotPublishedError as error:
                     last = str(error)
                     break
@@ -346,7 +358,7 @@ class Cache:
             tmp.unlink(missing_ok=True)
             raise
 
-    def _install(self, spec: Table, season: int | None, url: str, tmp: Path) -> Entry:
+    def _install(self, spec: Table, season: int | None, url: str, tmp: Path, floor: int) -> Entry:
         name = url.rsplit("/", 1)[1]
         # gzip is told apart by content, never by name alone: a wrong name must fail here
         with tmp.open("rb") as handle:
@@ -362,6 +374,8 @@ class Cache:
                 if gap is not None:
                     raise NflverseError(f"{url} lacks columns {gap}; the layout changed")
                 rows = count_rows(staged)
+                if rows < floor:
+                    raise CorruptFileError(f"only {rows} rows, under {floor}")
             except CorruptFileError as error:
                 raise CorruptFileError(f"{url} is damaged: {error}") from error
             final = self.root / spec.name / name

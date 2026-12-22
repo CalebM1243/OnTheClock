@@ -6,9 +6,11 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -21,7 +23,7 @@ from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.resting import CLUBS
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_trades_api import LEAGUE, ME, ROUTE, league
+from tests.unit.test_trades_api import LEAGUE, ME, PROJECTED, ROUTE, league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
 from tests.unit.test_waiver_espn import _snapshot
 
@@ -200,7 +202,13 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
 
 
 class Rested:
-    """Every club's seed is settled."""
+    """Every club's seed is settled; no betting lines."""
+
+    def now(self) -> datetime:
+        return AT
+
+    async def week(self, season: int, week: int) -> None:
+        return None
 
     async def settled_clubs(self, season: int) -> frozenset[str]:
         assert season == 2026
@@ -218,3 +226,26 @@ def test_week_18_says_whose_seed_is_settled(week: int, said: bool) -> None:
         api.post(f"{route}/waivers", content=json.dumps(snapshot))
         body = api.get(f"{route}/lineup").json()
     assert any("Chiefs' seed is settled" in n for n in body["notes"]) is said
+
+
+def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSleeperAPI) -> None:
+    """This week's list leaves him out; the season's does not."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"] = [*rosters[0]["players"], "bye"]
+    row = {"player_id": "bye", "stats": {"pts_std": 170.0},
+           "player": {"first_name": "Off", "last_name": "Week", "position": "WR",
+                      "team": "DET"}}  # fmt: skip
+    season = f"{DEFAULT_PROJECTIONS_URL}/projections/"
+    league.router.get(url__startswith=season).mock(
+        side_effect=lambda request: httpx.Response(200, json=[*PROJECTED, row])
+    )
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(["q1", "r1", "bye"], ["q2"])
+    with _api() as api:
+        lineup = api.get(f"{ROUTE}/lineup", params={"user": "me_user"}).json()
+        trade = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()
+    (hole, *_) = [h for h in lineup["holes"] if h["player"]]
+    assert (hole["player"]["name"], hole["player"]["position"]) == ("Off Week", "WR")
+    assert hole["player"]["projected"] == 0.0
+    shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
+    assert (shown["name"], shown["position"]) == ("Off Week", "WR")
+    assert shown["rosPoints"] > 0

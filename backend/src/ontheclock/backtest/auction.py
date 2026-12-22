@@ -49,33 +49,21 @@ from ontheclock.engine.state import MIN_AUCTION_BID
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import IDP_SLOTS
 from ontheclock.recommend.auction import AuctionAdvice
+from ontheclock.recommend.auction_plan import (
+    HEADROOM as HEADROOM,
+)
+from ontheclock.recommend.auction_plan import (
+    REFERENCE_MONEY as REFERENCE_MONEY,
+)
+from ontheclock.recommend.auction_plan import (
+    headroom as headroom,
+)
 from ontheclock.recommend.live import advise_draft
 from ontheclock.recommend.team import TeamSettings
 from ontheclock.sanity.auction import SHOWN, sale_event
 from ontheclock.valuation.value import Baseline
 
 PAY_RULES = ("next", "max")
-HEADROOM: tuple[tuple[float, float], ...] = (
-    (40.0, 0.18),
-    (20.0, 0.23),
-    (10.0, 0.42),
-    (5.0, 0.88),
-    (3.0, 1.11),
-    (0.0, 0.82),
-)
-"""How far over his price the real buyer of a player is taken to have been willing to
-go, by price band: (lowest price in the band, headroom), the price counted in a
-12-team, $200 room (:data:`REFERENCE_MONEY`). Measured from how much the same
-player's price varies between rooms (1,123 Sleeper redraft auctions of 2024, a season
-no replay uses): the price is the second-highest bidder's limit, so the spread of one
-player's price between rooms (log sd, room heat removed: 0.19 for $40 and up, 0.23
-$20-40, 0.39 $10-20, 0.70 $5-10, 0.83 $3-5, 0.66 under $3) says how far the winner's
-limit tends to sit above it: these are the medians for 8 bidders (4 to 12 change them
-by a few points). Rooms also differ in scoring and week, so the spread between rooms
-overstates the spread within one; cheap players spread most because many go for $1
-in one room and several dollars in another."""
-REFERENCE_MONEY = 12 * 200
-"""The room money the price bands of :data:`HEADROOM` are counted in."""
 MAX_TEAMS = 20
 MAX_ROUNDS = 30
 MIN_BUDGET = 100
@@ -297,12 +285,6 @@ def replay_auction(
     _fill(engine, me, bidder, known, result)
     result.money_left = engine.team(me).budget_left or 0
     return result
-
-
-def headroom(price: float) -> float:
-    """The measured headroom (:data:`HEADROOM`) of a player sold for ``price`` in a
-    room of :data:`REFERENCE_MONEY`."""
-    return next(room for low, room in HEADROOM if price >= low)
 
 
 def their_limit(price: int, margin: float | None, scale: float = 1.0) -> float:

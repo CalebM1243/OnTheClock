@@ -243,6 +243,8 @@ none opened on test unless noted):
   and a lower correlation with the real result in both (0.32 against 0.37; 0.25 against
   0.30).
 
+The next check is the 2026 leagues, once: [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md).
+
 Run it:
 
 ```

@@ -198,6 +198,7 @@ describe("Overlay", () => {
     await r.start();
     const port = r.port;
     r.overlay.pickSeen("999");
+    expect(port.said).toHaveLength(1);
     r.overlay.pickSeen("123");
     expect(port.said).toEqual([
       { kind: "watch", draftId: "123", slot: null },
@@ -328,6 +329,20 @@ describe("Overlay", () => {
     expect(r.host).toBeNull();
     expect(r.port.closed).toBe(true);
     expect(r.timers.waiting).toBe(1); // only the look at the address goes on
+  });
+
+  it("ignores what still arrives on the last draft's connection", async () => {
+    const r = rig();
+    await r.start();
+    const first = r.port;
+    r.href = "https://sleeper.com/draft/nfl/456";
+    r.timers.advance(1000);
+    await settle();
+    first.send({ kind: "status", status: { phase: "open" } });
+    for (const message of demoMessages(demo())) first.send({ kind: "message", message });
+    r.port.send({ kind: "status", status: { phase: "connecting", attempt: 1 } });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(r.overlay.panel?.querySelector(".otc-picker")).toBeNull();
   });
 
   it("puts the panel back if the page drops it", async () => {
@@ -634,6 +649,29 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     await waitFor(() => expect(card(r)).toBeNull());
   });
 
+  it("leaves out a late answer about the last draft's block", async () => {
+    const answers = new Map<string, (draft: unknown) => void>();
+    extraDeps = {
+      readDraft: (draftId) => new Promise((resolve) => answers.set(draftId, resolve)),
+    };
+    const r = rig();
+    r.storage.data = { slots: { "123": 7, "456": 7 } };
+    await r.start();
+    r.href = "https://sleeper.com/draft/nfl/456";
+    r.timers.advance(1000);
+    await settle();
+    const top = feedAuction(r);
+    await r.see("Worth to you");
+    answers.get("123")?.({
+      draft_id: "123",
+      type: "auction",
+      status: "drafting",
+      metadata: { nominated_player_id: top.id, highest_offer: "4", last_action_at: "50" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(card(r)).toBeNull();
+  });
+
   it("reads the block from Sleeper's API when it opens, and a later word from the page wins", async () => {
     const asked: string[] = [];
     let answer: (draft: unknown) => void = () => undefined;
@@ -912,6 +950,28 @@ describe("Overlay: the person's own team (ESPN)", () => {
     r.port.send(board(3)); // the first board to place it: it was their own
     r.port.send(board(8));
     expect(watched(r)).toEqual([null, 3, 8]);
+  });
+
+  it("holds a team picked over their own, and follows again once they pick their own", async () => {
+    const r = rig(espn(4));
+    await r.start();
+    r.port.send(board(8)); // theirs is column 8
+    const change = async (slot: number): Promise<void> => {
+      r.feed({ slot: 8 });
+      const select = await waitFor(() => {
+        const found = r.overlay.panel!.querySelector('select[aria-label="Your team"]');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      fireEvent.change(select, { target: { value: String(slot) } });
+      await settle();
+    };
+    await change(3);
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([4, 8, 3]);
+    await change(8);
+    r.port.send(board(5)); // the order moved: still following their own team
+    expect(watched(r)).toEqual([4, 8, 3, 8, 5]);
   });
 
   it("follows a remembered team that turns out to be the person's own", async () => {
