@@ -8,7 +8,8 @@
  *
  * - every request is given up after `requestSeconds`;
  * - a failed request is tried again after 1, 2, 4 ... up to 60 seconds (or what the
- *   server's `Retry-After` says, within that; the room's next line tries at once), and
+ *   server's `Retry-After` says, within that; the room's next line tries at once,
+ *   except after a 429, whose wait is kept), and
  *   only after `maxFailures` failures in a row *and* `giveUpSeconds` (30 minutes) of
  *   them is the page told the server can't be reached: the room's clock ticks every
  *   5 s, so failures alone came 30 in 2.5 minutes, and a home network down that long
@@ -153,6 +154,8 @@ interface Capture {
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
+  /** Nothing is sent before this (`timers.now()`): a 429 asked for the wait. */
+  holdUntil: number;
   /** When the last batch of lines was sent, or null. */
   postedAt: number | null;
   /** Counts starts, so an answer for an older start is dropped. */
@@ -242,6 +245,7 @@ export class EspnRelay {
       restarts: 0,
       timer: null,
       due: 0,
+      holdUntil: 0,
       postedAt: null,
       generation: 0,
       stopped: false,
@@ -407,6 +411,7 @@ export class EspnRelay {
       }
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
       capture.sent = 0;
+      capture.holdUntil = 0;
       capture.failures = 0;
       capture.troubleSince = null;
       this.tell(port, { kind: "espnFeed", feedId: started.feedId, slot: started.slot });
@@ -525,6 +530,7 @@ export class EspnRelay {
     if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
       wait = Math.min(60_000, Number(after) * 1000);
     this.tell(port, { kind: "espnProblem", detail: retryNote(reply, why), fatal: false });
+    if (reply?.status === 429) capture.holdUntil = now + wait;
     this.arm(capture, wait, again);
   }
 
@@ -544,7 +550,7 @@ export class EspnRelay {
   private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
-    const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap);
+    const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);
     if (capture.timer !== null && capture.due <= now + ms) return;
     this.schedule(port, capture, ms);
   }

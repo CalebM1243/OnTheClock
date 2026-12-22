@@ -302,6 +302,45 @@ describe("EspnRelay", () => {
     expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3"]);
   });
 
+  it("keeps a 429's Retry-After, whatever the room says meanwhile", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(429, { detail: "slow down" }, { "Retry-After": "5" });
+    await settle();
+    const before = rig.calls.length;
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(4_999);
+    expect(rig.calls).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3"]);
+  });
+
+  it("sends a bidding war at no more than two batches a second", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(1_000);
+    const before = rig.calls.length;
+    let answered = before;
+    for (let i = 0; i < 100; i += 1) {
+      rig.lines(port, [`BID 1 2 3 ${i} 5`]);
+      await rig.tick(100); // ten bids a second, each answered 100 ms later
+      if (rig.calls.length > answered) {
+        answered = rig.calls.length;
+        rig.call.answer(200, {});
+        await settle();
+      }
+    }
+    const batches = rig.calls.length - before;
+    expect(batches).toBeGreaterThanOrEqual(10);
+    expect(batches).toBeLessThanOrEqual((100 * 100) / MIN_BATCH_GAP_MS + 1);
+  });
+
   it("is not put off for ever by a room that keeps talking", async () => {
     const rig = new Rig();
     const port = await rig.page();
