@@ -106,10 +106,10 @@ class _Roster:
 
     def path(
         self, placed: Sequence[str | None], player: str, target: int | None
-    ) -> list[tuple[str, int]] | None:
+    ) -> tuple[int, list[tuple[str, int]]] | None:
         """How ``player`` gets into seat ``target`` (``None``: any empty one) of
-        ``placed``: who else moves, and to which seat, fewest moves first; ``None`` when
-        he can't."""
+        ``placed``, with the fewest moves: the seat he takes, and who else moves to which
+        seat (in the order they can move); ``None`` when he can't."""
         seats = self.week.seats
         order = sorted(range(len(seats)), key=lambda i: (len(seats[i].eligible), i))
         came: dict[int, str] = {}
@@ -128,33 +128,36 @@ class _Roster:
                     while came[seat] != player:
                         moves.append((came[seat], seat))
                         seat = placed.index(came[seat])
-                    return moves
+                    return seat, moves
         return None
 
+    def place(
+        self, placed: list[str | None], player: str, target: int | None = None
+    ) -> tuple[tuple[str, str], ...] | None:
+        """Seat ``player`` in ``placed`` (in ``target`` if he can get there), moving
+        others as needed: the slot changes, (player, new slot); ``None`` (and nothing
+        changed) when there is no room for him."""
+        path = self.path(placed, player, target)
+        if path is None and target is not None:
+            path = self.path(placed, player, None)
+        if path is None:
+            return None
+        landing, moves = path
+        for mover, seat in moves:
+            placed[placed.index(mover)] = None
+            placed[seat] = mover
+        placed[landing] = player
+        return tuple((p, self.week.seats[i].value) for p, i in moves)
+
     def moves(
-        self, placed: Sequence[str | None], start: str, sit: str | None, target: int | None = None
+        self, placed: Sequence[str | None], start: str, sit: str | None
     ) -> tuple[tuple[str, str], ...]:
         """The slot changes needed to start ``start`` in place of ``sit``."""
-        if sit is not None and sit in placed:
-            target = placed.index(sit)
-        freed = [None if p == sit else p for p in placed]
-        path = self.path(freed, start, target)
-        if path is None:
-            path = self.path(freed, start, None) or []
-        return tuple((p, self.week.seats[i].value) for p, i in reversed(path))
-
-    def place(self, placed: list[str | None], player: str) -> bool:
-        """Seat ``player`` in ``placed``, moving others as needed."""
-        path = self.path(placed, player, None)
-        if path is None:
-            return False
-        before = list(placed)
-        for mover, seat in path:
-            placed[before.index(mover)] = None
-            placed[seat] = mover
-        free = next(i for i in range(len(placed)) if placed[i] is None and self.eligible(player, i))
-        placed[free] = player
-        return True
+        target = None if sit is None or sit not in placed else placed.index(sit)
+        moves = self.place([None if p == sit else p for p in placed], start, target)
+        if moves is None:  # only legal swaps are asked about
+            raise RuntimeError(f"no seat for {start} in place of {sit}")
+        return moves
 
     def seating(self, lineup: Collection[str]) -> list[tuple[str, str | None]]:
         """Each seat with who of ``lineup`` sits in it, the most seated at once, filling
@@ -305,14 +308,18 @@ def _plan(
     ins = sorted(best - set(planner.current), key=lambda p: (-roster.points(p), p))
     fills = planner.fills(placed, empty, ins)
     found: list[Hole] = []
+    fixed = list(placed)  # the lineup once the fixes above are made
     for seat, player in holes:
         sit = None if player == EMPTY else player
         start = fills.get(seat)
         fix = None
         if start is not None:
+            moves = roster.place(fixed, start, seat)
+            if moves is None:  # the fills all fit together
+                raise RuntimeError(f"no seat for {start}")
             fix = replace(
                 planner.swap(planner.current, start, sit),
-                moves=roster.moves(placed, start, None, seat),
+                moves=moves,
             )
         found.append(Hole(seats[seat].value, sit, _reason(roster.week.players.get(player)), fix))
     rest = [p for p in ins if p not in fills.values()]
@@ -325,7 +332,7 @@ def _plan(
         if swap.points < MIN_POINTS and roster.fits(kept):
             lineup = kept
         else:
-            changes.append(replace(swap, moves=roster.moves(placed, start, sit)))
+            changes.append(replace(swap, moves=roster.moves(fixed, start, sit)))
     changes.sort(key=lambda s: (-s.points, s.start or ""))
     return found, changes, lineup
 

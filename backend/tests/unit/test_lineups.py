@@ -20,7 +20,6 @@ from ontheclock.lineups.odds import (
     win_chance,
 )
 from ontheclock.waivers.live import LivePlayer
-from ontheclock.waivers.replay import best_lineup
 
 QB, RB, WR, TE = Position.QB, Position.RB, Position.WR, Position.TE
 
@@ -350,6 +349,8 @@ def test_a_hole_is_never_filled_by_somebody_who_cannot_sit_there() -> None:
 
 
 def _check_steps(week_: LineupWeek) -> None:
+    """Follow the steps seat by seat, as a person would: every move named is possible and
+    the player coming in ends up with a legal seat."""
     advice = advise(week_)
     mine = week_.players
     assert week_.mine.starters is not None
@@ -358,29 +359,50 @@ def _check_steps(week_: LineupWeek) -> None:
         known = mine[p]
         return 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
 
-    def seatable(lineup: set[str], moves: tuple[tuple[str, str], ...]) -> bool:
+    def follow(
+        seats: list[str | None],
+        start: str,
+        sit: str | None,
+        slot_named: str | None,
+        moves: tuple[tuple[str, str], ...],
+    ) -> list[str | None]:
+        out = [None if p == sit else p for p in seats]
+        vacated = None
         for player, slot in moves:
             assert mine[player].position in RosterSlot(slot).eligible
-        ids = sorted(lineup)
-        positions = {p: pos for p in ids if (pos := mine[p].position) is not None}
-        seated = best_lineup(week_.seats, ids, positions, dict.fromkeys(ids, 1.0))
-        return len(seated) == len(ids)
+            free = next(i for i, p in enumerate(out) if p is None and week_.seats[i].value == slot)
+            vacated = out.index(player)
+            out[vacated] = None
+            out[free] = player
+        if vacated is None:  # straight in: the slot the step is about, else any
+            open_to = [
+                i
+                for i, p in enumerate(out)
+                if p is None and mine[start].position in week_.seats[i].eligible
+            ]
+            assert open_to, (start, sit, moves)
+            named = [i for i in open_to if week_.seats[i].value == slot_named]
+            vacated = (named or open_to)[0]
+        assert mine[start].position in week_.seats[vacated].eligible, (start, sit, moves)
+        out[vacated] = start
+        return out
 
-    current = {p for p in week_.mine.starters if p != "0"}
-    scoring = {p for p in current if points(p) > 0}
-    end = set(scoring)
+    seats = [p if p != "0" and points(p) > 0 else None for p in week_.mine.starters]
+    end = {p for p in seats if p is not None}
     for hole in advice.holes:
         if hole.fix is not None:
             assert hole.fix.start is not None
             assert hole.fix.points > 0
-            assert seatable(scoring | {hole.fix.start}, hole.fix.moves)
+            seats = follow(seats, hole.fix.start, None, hole.slot, hole.fix.moves)
             end.add(hole.fix.start)
-    filled = set(end)
     for change in advice.changes:
         assert change.start is not None
         assert change.sit is not None
         assert change.points >= 0
-        assert seatable((filled - {change.sit}) | {change.start}, change.moves)
+        sat = None
+        if change.sit in seats:
+            sat = week_.seats[seats.index(change.sit)].value
+        follow(seats, change.start, change.sit, sat, change.moves)
         end = (end - {change.sit}) | {change.start}
     assert sum(points(p) for p in end) == pytest.approx(advice.points_best)
 
@@ -391,7 +413,7 @@ def test_all_the_steps_add_up_to_the_best_lineup() -> None:
         RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.WR,
         RosterSlot.TE, RosterSlot.FLEX, RosterSlot.SUPER_FLEX, RosterSlot.K,
     ]  # fmt: skip
-    for _ in range(1500):
+    for _ in range(5000):
         seats = tuple(rng.sample(slots, rng.randint(1, len(slots))))
         mine = [
             pl(f"p{i}", rng.choice([QB, RB, WR, TE, Position.K]), rng.choice(
