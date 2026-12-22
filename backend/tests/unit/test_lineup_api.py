@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
-    GUILLOTINE,
     KNOCKED_OUT,
     LONG_MATCHUP,
     NO_OPPONENT,
@@ -184,9 +183,11 @@ def test_a_guillotine_league_has_no_opponent_whatever_the_schedule_pairs() -> No
     raw = _knockout({"eliminatedInWeek": 0})
     assert raw["opponentTeamId"] is not None
     week = _week(raw)
-    assert (week.opponent, week.no_odds, week.out) == (None, GUILLOTINE, False)
+    assert (week.opponent, week.no_odds, week.out) == (None, None, False)
+    assert week.knockout is not None
     advice = advise(week)
-    assert (advice.odds_set, advice.odds_best, advice.upside) == (None, None, None)
+    assert (advice.odds_set, advice.odds_best) == (None, None)
+    assert advice.survive is not None
     assert advice.best
 
 
