@@ -36,6 +36,7 @@ from ontheclock.backtest.auction import (
     auction_left_out,
     replay_auction,
 )
+from ontheclock.backtest.luck import DealtWeek, DealtWire, bootstrap_means, deal
 from ontheclock.backtest.replay import (
     Drafter,
     Ranking,
@@ -90,6 +91,8 @@ MAX_SEATS = 20
 MAX_BOOTSTRAP = 20_000
 MAX_WORKERS = 64
 MAX_SCHEDULES = 10_000
+MAX_WORLDS = 500
+SEASON_WORLDS = 100
 DRAFT_TIMEOUT_S = 1_800.0
 """Longer than any one draft's replays take (about a minute at most); past it the run
 is stuck, not slow."""
@@ -136,6 +139,10 @@ class BacktestConfig:
     """Random schedules each league's season is played over for the head-to-head
     numbers (weekly win rate, playoffs, titles; see :mod:`ontheclock.backtest.season`).
     0 leaves them out. They need weekly stats."""
+    season_worlds: int = SEASON_WORLDS
+    """Other ways the season could have gone, on which every drafted roster is scored
+    again for the season-luck range of a comparison (:mod:`ontheclock.backtest.luck`).
+    0 leaves it out. Needs weekly stats and ``projected`` or ``wire`` lineups."""
     open_seal: bool = False
     """Replay ONLY the sealed drafts (:func:`is_sealed`). Off, they are left out of
     every run. Open the seal only for a major go/no-go decision, once, after every
@@ -174,6 +181,8 @@ class BacktestConfig:
             raise ValueError("runs must be in 1..10000")
         if not 0 <= self.schedules <= MAX_SCHEDULES:
             raise ValueError(f"schedules must be in 0..{MAX_SCHEDULES}")
+        if not 0 <= self.season_worlds <= MAX_WORLDS:
+            raise ValueError(f"season_worlds must be in 0..{MAX_WORLDS}")
         if not 0 <= self.bootstrap <= MAX_BOOTSTRAP:
             raise ValueError(f"bootstrap must be in 0..{MAX_BOOTSTRAP}")
         if self.time_budget_s is not None and not self.time_budget_s > 0:
@@ -219,6 +228,10 @@ class SeatResult(ReportModel):
     """Auctions only. Strategy -> players it bought that another team really bought."""
     money_left: dict[str, int] = Field(default_factory=dict)
     """Auctions only. Strategy -> dollars left unspent."""
+    world_points: dict[str, tuple[float, ...]] = Field(default_factory=dict, exclude=True)
+    """Strategy -> the same team's points in each world of the season (see
+    ``BacktestConfig.season_worlds``). Not written with the report: it is only what
+    the comparisons' season luck is worked out from."""
     outbid_sales: dict[str, list[tuple[str, int, int]]] = Field(default_factory=dict)
     """Auctions only. Strategy -> each player it outbid another team for: (player id,
     what that team really paid, what the strategy paid)."""
@@ -257,7 +270,15 @@ class Comparison(ReportModel):
     """Mean of first's points minus second's, seat by seat."""
     low: float | None
     high: float | None
-    """95% bootstrap interval of the mean gain (``None`` without a bootstrap)."""
+    """95% bootstrap interval of the mean gain over these drafts, resampling whole
+    drafts (``None`` without a bootstrap)."""
+    season_luck: float | None = None
+    """Standard deviation of the mean gain from one world of the season to another:
+    the same rosters, other players breaking out (``None`` without worlds)."""
+    season_low: float | None = None
+    season_high: float | None = None
+    """95% range of the mean gain in any season: the season luck and these drafts'
+    bootstrap variance together."""
     first_better_share: float
     """Share of seats where first scored more (a tie counts half)."""
     mean_rank_gain: float
@@ -330,6 +351,14 @@ def _remember[T](cache: OrderedDict[ScoringKey, T], key: ScoringKey, make: Calla
     return value
 
 
+@dataclass(frozen=True)
+class _World:
+    """One world's weekly points and free agents (no one taken)."""
+
+    weeks: tuple[DealtWeek, ...]
+    wire: WireWeeks
+
+
 @dataclass
 class SeasonData:
     """What a backtest knows about one season."""
@@ -352,6 +381,9 @@ class SeasonData:
     )
     _players: dict[str, PlayerRef] | None = None
     _wire: OrderedDict[ScoringKey, WireWeeks] = field(default_factory=OrderedDict)
+    _worlds: OrderedDict[ScoringKey, tuple[_World, ...]] = field(default_factory=OrderedDict)
+    _worlds_of: tuple[int, int] = (0, 0)
+    """The seed and number of the worlds kept in ``_worlds``."""
 
     def baselines(
         self, ppr: float, te: float, table: Mapping[str, float] | None = None
@@ -408,6 +440,43 @@ class SeasonData:
 
         return _remember(self._wire, _scoring_key(ppr, te, table), make)
 
+    def worlds(
+        self,
+        count: int,
+        seed: int,
+        ppr: float,
+        te: float,
+        table: Mapping[str, float] | None = None,
+    ) -> tuple[_World, ...]:
+        """``count`` other ways the season could have gone in a league's scoring. A
+        world depends only on ``seed``, its number and the scoring."""
+        key = _scoring_key(ppr, te, table)
+        if self._worlds_of != (seed, count):
+            self._worlds.clear()
+            self._worlds_of = (seed, count)
+
+        def make() -> tuple[_World, ...]:
+            players = self.players()
+            projected = {
+                one.player_id.removeprefix("sleeper:"): one.points
+                for one in self.baselines(ppr, te, table)
+            }
+            ranked: dict[Position, list[str]] = {}
+            for p in sorted(projected, key=lambda p: (-projected[p], p)):
+                if p in players and (position := players[p].position) is not None:
+                    ranked.setdefault(position, []).append(p)
+            groups = [ranked[position] for position in sorted(ranked)]
+            actual = self.actual(ppr, te, table)
+            out = []
+            for u in range(count):
+                source = deal(groups, np.random.default_rng(_seed(seed, f"world:{u}:{key}")))
+                weeks = tuple(DealtWeek(week, source) for week in actual)
+                wire = WireWeeks(tuple(DealtWire(ranked, week) for week in weeks))
+                out.append(_World(weeks, wire))
+            return tuple(out)
+
+        return _remember(self._worlds, key, make)
+
     def players(self) -> dict[str, PlayerRef]:
         """Every projected player with a position, by Sleeper id."""
         if self._players is None:
@@ -434,12 +503,21 @@ def _seat_third(seat: int, teams: int) -> str:
     return ("early", "middle", "late")[third]
 
 
-def _gain(gains: np.ndarray, config: BacktestConfig, rng: np.random.Generator, digits: int) -> Gain:
-    low = high = None
-    if config.bootstrap and len(gains) > 1:
-        means = rng.choice(gains, size=(config.bootstrap, len(gains))).mean(axis=1)
+def _gain(
+    gains: np.ndarray,
+    drafts: Sequence[str],
+    config: BacktestConfig,
+    rng: np.random.Generator,
+    digits: int,
+) -> tuple[Gain, float | None]:
+    """The mean gain with its interval over whole drafts, and that resampling's
+    variance (``None`` without one)."""
+    low = high = variance = None
+    means = bootstrap_means(gains, drafts, samples=config.bootstrap, rng=rng)
+    if means is not None:
         low, high = (round(float(x), digits) for x in np.quantile(means, [0.025, 0.975]))
-    return Gain(value=round(float(gains.mean()), digits), low=low, high=high)
+        variance = float(means.var())
+    return Gain(value=round(float(gains.mean()), digits), low=low, high=high), variance
 
 
 def _season_gain(
@@ -451,9 +529,21 @@ def _season_gain(
     rng: np.random.Generator,
 ) -> Gain | None:
     """First's head-to-head number minus second's, seat by seat, where both have it."""
-    both = [numbers(r) for r in rows if {first, second} <= numbers(r).keys()]
-    gains = np.array([one[first] - one[second] for one in both])
-    return _gain(gains, config, rng, 4) if len(gains) else None
+    both = [r for r in rows if {first, second} <= numbers(r).keys()]
+    gains = np.array([numbers(r)[first] - numbers(r)[second] for r in both])
+    return _gain(gains, [r.draft for r in both], config, rng, 4)[0] if both else None
+
+
+def _season_luck(first: str, second: str, rows: Sequence[SeatResult]) -> float | None:
+    """The sd, over the worlds of the season, of first's mean points gain over second
+    (``None`` with fewer than two worlds)."""
+    both = [r for r in rows if {first, second} <= r.world_points.keys()]
+    if not both:
+        return None
+    gains = np.array(
+        [np.subtract(r.world_points[first], r.world_points[second]) for r in both]
+    ).mean(axis=0)
+    return float(gains.std(ddof=1)) if len(gains) > 1 else None
 
 
 def _comparison(
@@ -463,25 +553,30 @@ def _comparison(
     config: BacktestConfig,
     rng: np.random.Generator,
 ) -> Comparison | None:
-    pairs = [
-        (r.points[first], r.points[second], r.rank[first], r.rank[second])
-        for r in rows
-        if first in r.points and second in r.points
-    ]
-    if not pairs:
+    both = [r for r in rows if first in r.points and second in r.points]
+    if not both:
         return None
-    gains = np.array([a - b for a, b, _, _ in pairs])
-    points = _gain(gains, config, rng, 2)
+    gains = np.array([r.points[first] - r.points[second] for r in both])
+    points, variance = _gain(gains, [r.draft for r in both], config, rng, 2)
+    luck = _season_luck(first, second, both)
+    season_low = season_high = None
+    if luck is not None and variance is not None:
+        half = 1.96 * float(np.sqrt(luck**2 + variance))
+        mean = float(gains.mean())
+        season_low, season_high = round(mean - half, 2), round(mean + half, 2)
     better = sum(1.0 if g > 0 else 0.5 if g == 0 else 0.0 for g in gains)
     return Comparison(
         first=first,
         second=second,
-        seats=len(pairs),
+        seats=len(both),
         mean_points_gain=points.value,
         low=points.low,
         high=points.high,
-        first_better_share=round(better / len(pairs), 4),
-        mean_rank_gain=round(float(np.mean([rb - ra for _, _, ra, rb in pairs])), 3),
+        season_luck=None if luck is None else round(luck, 2),
+        season_low=season_low,
+        season_high=season_high,
+        first_better_share=round(better / len(both), 4),
+        mean_rank_gain=round(float(np.mean([r.rank[second] - r.rank[first] for r in both])), 3),
         win_rate_gain=_season_gain(first, second, rows, lambda r: r.win_rate, config, rng),
         playoff_gain=_season_gain(first, second, rows, lambda r: r.playoffs, config, rng),
         title_gain=_season_gain(first, second, rows, lambda r: r.titles, config, rng),
@@ -705,6 +800,7 @@ def _seat_result(
     played: Mapping[str, _Played],
     league: _League,
     positions: Mapping[str, Position | None],
+    in_worlds: Callable[[Sequence[str]], tuple[float, ...]],
 ) -> SeatResult:
     """The seat's row: each strategy's team placed against the league's real other
     teams."""
@@ -740,7 +836,37 @@ def _seat_result(
         outbid={n: t.outbid for n, t in played.items() if t.outbid is not None},
         money_left={n: t.money_left for n, t in played.items() if t.money_left is not None},
         outbid_sales={n: t.outbid_sales for n, t in played.items() if t.outbid_sales},
+        world_points={
+            name: scores for name, team in played.items() if (scores := in_worlds(team.roster))
+        },
     )
+
+
+def _world_scorer(
+    draft: CorpusDraft,
+    data: SeasonData,
+    config: BacktestConfig,
+    positions: Mapping[str, Position | None],
+    projected: Mapping[str, float] | None,
+) -> Callable[[Sequence[str]], tuple[float, ...]]:
+    """A roster's points in each world of the season, by the run's own lineup rule and
+    with the same players taken. Nothing is redrafted. Empty without worlds: none asked
+    for, no weekly stats, or best-ball lineups (which no projection sets)."""
+    if projected is None or not config.season_worlds:
+        return lambda roster: ()
+    worlds = data.worlds(
+        config.season_worlds, config.seed, draft.ppr, draft.te_premium, draft.scoring_table
+    )
+    taken = frozenset(pick.player_id for pick in draft.picks)
+    wires = [w.wire.with_taken(taken) if config.lineups == "wire" else None for w in worlds]
+
+    def score(roster: Sequence[str]) -> tuple[float, ...]:
+        return tuple(
+            sum(team_weeks(draft.roster_slots, roster, positions, world.weeks, projected, wire))
+            for world, wire in zip(worlds, wires, strict=True)
+        )
+
+    return score
 
 
 def _seats(draft: CorpusDraft, config: BacktestConfig) -> list[int]:
@@ -778,6 +904,7 @@ def replay_draft(
     real = replay(draft, 1, None, players=players, ranking=ranking).rosters
     league = _League.of(draft, {team: score_weeks(roster) for team, roster in real.items()}, config)
 
+    in_worlds = _world_scorer(draft, data, config, positions, projected)
     rows: list[SeatResult] = []
     fell_back = 0
     for seat in _seats(draft, config):
@@ -794,7 +921,7 @@ def replay_draft(
                 )
             if advice is not None:
                 fell_back += advice.fell_back
-        rows.append(_seat_result(draft, seat, played, league, positions))
+        rows.append(_seat_result(draft, seat, played, league, positions, in_worlds))
     return rows, fell_back
 
 
@@ -828,6 +955,7 @@ def _replay_auction(
     league = _League.of(
         draft, {team: score_weeks(roster) for team, roster in real.rosters.items()}, config
     )
+    in_worlds = _world_scorer(draft, data, config, positions, projected)
     rows: list[SeatResult] = []
     fell_back = 0
     for seat in _seats(draft, config):
@@ -851,7 +979,7 @@ def _replay_auction(
             )
             if bidder is not None:
                 fell_back += bidder.fell_back
-        rows.append(_seat_result(draft, seat, played, league, positions))
+        rows.append(_seat_result(draft, seat, played, league, positions, in_worlds))
     return rows, fell_back
 
 

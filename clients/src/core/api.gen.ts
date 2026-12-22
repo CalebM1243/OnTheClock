@@ -469,7 +469,9 @@ export interface EdgeRow {
   readonly seats: number;
   readonly weeks: number;
   readonly withOdds: Interval;
+  readonly withOddsAnySeason: Interval;
   readonly withoutOdds: Interval;
+  readonly withoutOddsAnySeason: Interval;
 }
 
 export interface EspnLeagueKept {

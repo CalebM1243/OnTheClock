@@ -648,6 +648,8 @@ def test_the_command_line_refuses_bad_input(tmp_path: Path) -> None:
         cli.main([*base, "--corpus", str(corpus), "--workers", "65"])
     with pytest.raises(SystemExit, match="schedules"):
         cli.main([*base, "--corpus", str(corpus), "--schedules", "-1"])
+    with pytest.raises(SystemExit, match="season_worlds"):
+        cli.main([*base, "--corpus", str(corpus), "--season-worlds", "501"])
     with pytest.raises(SystemExit):
         cli.main([*base, "--corpus", str(corpus), "--weeks", "August"])
 
@@ -876,6 +878,7 @@ def _weekly(weeks: int) -> list[list[SleeperStatRow]]:
 
 def test_a_weekly_run_plays_head_to_head_seasons() -> None:
     drafts = [*h.adp_drafts(), h.draft(draft_hash="six", teams=6, rounds=8)]
+    drafts.append(h.draft(draft_hash="six2", teams=6, rounds=8))  # intervals need two drafts
     data = season()
     data.weekly = _weekly(6)
     config = BacktestConfig(
@@ -887,8 +890,8 @@ def test_a_weekly_run_plays_head_to_head_seasons() -> None:
         schedules=60,
     )
     report = run_backtest(drafts, data, config)
-    assert report.drafts_used == 1
-    assert len(report.seats) == 3
+    assert report.drafts_used == 2
+    assert len(report.seats) == 6
     for row in report.seats:
         for numbers in (row.win_rate, row.playoffs, row.titles):
             assert set(numbers) == {ADP, ACTUAL}

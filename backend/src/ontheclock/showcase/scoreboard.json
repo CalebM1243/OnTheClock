@@ -2,7 +2,7 @@
   "updated": "2026-12-14",
   "commit": "e7de469",
   "edge": {
-    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points in each league's own scoring, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats.",
+    "meaning": "Our advice drafts one seat in place of the real manager in real Sleeper drafts; the other teams keep their real picks. Points are the season's actual points in each league's own scoring, with each week's lineup set from preseason projections and empty slots filled from the best free agent (no streaming, no trades). Intervals are 95%, paired bootstrap over seats, and cover these drafts only.",
     "source": "docs/SCOREBOARD.md",
     "rows": [
       {
@@ -20,6 +20,16 @@
           "value": 66,
           "low": 55,
           "high": 76
+        },
+        "withOddsAnySeason": {
+          "value": 89,
+          "low": -7,
+          "high": 185
+        },
+        "withoutOddsAnySeason": {
+          "value": 66,
+          "low": -40,
+          "high": 172
         },
         "betterSeat": 0.67,
         "firstPlaceAdvice": 0.15,
@@ -41,6 +51,16 @@
           "low": 54,
           "high": 71
         },
+        "withOddsAnySeason": {
+          "value": 53,
+          "low": -6,
+          "high": 112
+        },
+        "withoutOddsAnySeason": {
+          "value": 62,
+          "low": -12,
+          "high": 136
+        },
         "betterSeat": 0.62,
         "firstPlaceAdvice": 0.127,
         "firstPlaceManager": 0.087
@@ -50,6 +70,7 @@
       "1,500 drafts per season, chosen by draft id before any result, from a crawl of 99,430 Sleeper drafts. Drafts used to tune the advice, and a sealed set kept for final tests, are left out.",
       "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. No 2026 draft was ever used to tune the advice.",
       "Odds are the pick model's guesses of who the other managers take, from a model that never saw the season tested. They helped in 2025 and cost about 10 points in 2026; the advice without them is the steady part.",
+      "In any season the range is far wider, because every draft of a season shares the same player results: with pick odds -7 to +185 in 2025 and -6 to +112 in 2026 (measured on the tune part, not the test part). Both seasons together still show an edge, about +63 (+13 to +113); what the pick odds add can't be told from luck.",
       "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
     ]
   },

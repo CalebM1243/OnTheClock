@@ -20,7 +20,8 @@ Our advice drafts the seat in place of the real manager in real Sleeper drafts; 
 other teams keep their real picks. Points are the season's actual points. The headline
 is **wire** scoring: the lineup is set from preseason projections each week, and an
 empty slot is filled from the best free agent (no streaming, no trades). Intervals
-are 95%, paired bootstrap over seats.
+are 95%, paired bootstrap over seats, and cover **these drafts only**: the range for
+any season, below the notes, is far wider.
 
 | Season | Drafts | Seats | Advice with pick odds | Without odds | Better seat | First place (advice vs manager) |
 | --- | ---: | ---: | --- | --- | ---: | --- |
@@ -41,6 +42,20 @@ are 95%, paired bootstrap over seats.
   2026 (PPR superflex, with odds).
 * Earlier, smaller runs (2026-12-12, the 8,826-draft corpus, standard scoring): 2025
   +70 [+56, +84] (466 drafts), 2026 +43 [+34, +53] (627 drafts).
+* **In any season.** Every draft of a season shares the same player results. Allowing
+  for which players happened to break out (seasons dealt among the 6 players nearest in
+  projection, [BACKTEST.md](BACKTEST.md#two-ranges-these-drafts-any-season)), the 95%
+  ranges are those below. **Measured on the tune part** on 2026-12-22 and laid around
+  the test-part values above; the test part was not rerun.
+
+| Range in any season | Advice with pick odds | Without odds |
+| --- | --- | --- |
+| 2025, any season | +89 [-7, +185] | +66 [-40, +172] |
+| 2026, any season | +53 [-6, +112] | +62 [-12, +136] |
+
+  Taken together the two seasons still show an edge with odds, about +63 [+13, +113]
+  (rough: normal errors, the seasons taken as independent). What the odds add (+24,
+  then -10) can't be told from luck.
 * Only 2025 and 2026 projections are preseason-clean; earlier seasons' payloads know
   how the season went and are never used.
 

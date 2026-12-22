@@ -45,6 +45,7 @@ from typing import Any
 
 import numpy as np
 
+from ontheclock.backtest.luck import bootstrap_means
 from ontheclock.backtest.replay import (
     MAX_ROUNDS,
     MAX_TEAMS,
@@ -387,16 +388,9 @@ def interval(
     if not gains:
         return None
     mean = float(np.mean(gains))
-    groups: dict[str, list[float]] = {}
-    for gain, cluster in zip(gains, clusters, strict=True):
-        groups.setdefault(cluster, []).append(gain)
-    if samples == 0 or len(groups) < 2:
+    means = bootstrap_means(gains, clusters, samples=samples, rng=np.random.default_rng(seed))
+    if means is None:
         return mean, mean, mean
-    sums = np.array([sum(v) for v in groups.values()])
-    counts = np.array([len(v) for v in groups.values()])
-    rng = np.random.default_rng(seed)
-    picks = rng.integers(0, len(sums), size=(samples, len(sums)))
-    means = sums[picks].sum(axis=1) / counts[picks].sum(axis=1)
     low, high = np.percentile(means, [2.5, 97.5])
     return mean, float(low), float(high)
 
