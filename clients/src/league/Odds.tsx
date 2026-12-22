@@ -59,6 +59,7 @@ function useEspnLeagueId(props: TabProps, platform: Platform): string | null | u
 }
 
 export const oddsTab: LeagueTab = {
+  needsOpponents: true,
   id: "odds",
   label: "Playoff odds",
   panel: (props) => <OddsPanel {...props} />,

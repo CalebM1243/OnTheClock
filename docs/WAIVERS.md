@@ -496,6 +496,22 @@ what the server made of it.
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
   the league's regular-season length, playoff teams and final scoring period. No account
   ids, no manager names, no league name.
+* **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
+  `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
+  `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
+  `eliminationMatchupPeriod`, or its `eliminated` flag). `faabSpent` is ESPN's own counter
+  (`acquisitionBudgetSpent`): budget traded between teams and commissioner edits are netted
+  into it, so budget less the counter is ESPN's Budget column, and it can be below zero.
+  A Knockout league is `WEEKLY_ALL_PLAY_POINTS` with league type 6 (ESPN's plain all-play
+  leagues score the same way; without the type the scoring type decides).
+  `waivers/elimination.py:elimination_state` gives the teams alive, weeks left to the final
+  scoring period, and each living team's money and waiver rank. A team ESPN says nothing
+  about is out only if its roster is empty after the first week; when unsure it is still
+  in. The League page shows a note instead of the tabs that assume head-to-head games
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
+  themselves don't yet treat these leagues differently. The elimination field names come
+  from third-party readers of ESPN's answers and have not been checked against a raw
+  answer of a real Knockout league. Older extensions send none of this.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left

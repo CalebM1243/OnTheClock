@@ -60,6 +60,9 @@
    "losses": 7,
    "ties": 0,
    "pointsFor": 1711.68,
+   "faabSpent": 0,
+   "waiverRank": 8,
+   "eliminatedInWeek": 0,
    "name": "Team 1"
   },
   {
@@ -87,6 +90,9 @@
    "losses": 5,
    "ties": 0,
    "pointsFor": 1741.28,
+   "faabSpent": 0,
+   "waiverRank": 10,
+   "eliminatedInWeek": 0,
    "name": "Team 2"
   },
   {
@@ -116,6 +122,9 @@
    "losses": 9,
    "ties": 0,
    "pointsFor": 1468.64,
+   "faabSpent": 0,
+   "waiverRank": 2,
+   "eliminatedInWeek": 0,
    "name": "Team 3"
   },
   {
@@ -143,6 +152,9 @@
    "losses": 9,
    "ties": 0,
    "pointsFor": 1572.34,
+   "faabSpent": 0,
+   "waiverRank": 4,
+   "eliminatedInWeek": 0,
    "name": "Team 4"
   },
   {
@@ -173,6 +185,9 @@
    "losses": 6,
    "ties": 0,
    "pointsFor": 1533.92,
+   "faabSpent": 0,
+   "waiverRank": 9,
+   "eliminatedInWeek": 0,
    "name": "Team 5"
   },
   {
@@ -198,6 +213,9 @@
    "losses": 8,
    "ties": 0,
    "pointsFor": 1507.54,
+   "faabSpent": 0,
+   "waiverRank": 5,
+   "eliminatedInWeek": 0,
    "name": "Team 6"
   },
   {
@@ -225,6 +243,9 @@
    "losses": 9,
    "ties": 0,
    "pointsFor": 1519.62,
+   "faabSpent": 0,
+   "waiverRank": 3,
+   "eliminatedInWeek": 0,
    "name": "Team 7"
   },
   {
@@ -255,6 +276,9 @@
    "losses": 2,
    "ties": 0,
    "pointsFor": 1730.48,
+   "faabSpent": 0,
+   "waiverRank": 12,
+   "eliminatedInWeek": 0,
    "name": "Team 8"
   },
   {
@@ -282,6 +306,9 @@
    "losses": 10,
    "ties": 0,
    "pointsFor": 1646.46,
+   "faabSpent": 0,
+   "waiverRank": 1,
+   "eliminatedInWeek": 0,
    "name": "Team 9"
   },
   {
@@ -304,6 +331,9 @@
    "losses": 8,
    "ties": 0,
    "pointsFor": 1587.72,
+   "faabSpent": 0,
+   "waiverRank": 6,
+   "eliminatedInWeek": 0,
    "name": "Team 10"
   },
   {
@@ -334,6 +364,9 @@
    "losses": 3,
    "ties": 0,
    "pointsFor": 1821,
+   "faabSpent": 0,
+   "waiverRank": 11,
+   "eliminatedInWeek": 0,
    "name": "Team 11"
   },
   {
@@ -359,6 +392,9 @@
    "losses": 8,
    "ties": 0,
    "pointsFor": 1630.48,
+   "faabSpent": 0,
+   "waiverRank": 7,
+   "eliminatedInWeek": 0,
    "name": "Team 12"
   }
  ],
@@ -3236,5 +3272,8 @@
  ],
  "regularWeeks": 14,
  "playoffTeams": 6,
- "finalScoringPeriod": 17
+ "finalScoringPeriod": 17,
+ "firstScoringPeriod": 1,
+ "scoringType": "H2H_POINTS",
+ "leagueType": 3
 }

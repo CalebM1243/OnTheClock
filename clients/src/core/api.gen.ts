@@ -474,6 +474,7 @@ export interface EdgeRow {
 }
 
 export interface EspnLeagueKept {
+  readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
