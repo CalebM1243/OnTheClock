@@ -304,7 +304,10 @@ season's end), on 960 new made-up leagues, 160 on each of 2020-2024 and 2026:
 
 Real 2025 tune leagues (480 teams), correction with floor 6: +1.02 [-1.24, +3.77]. By part
 of the season on the made-up leagues: weeks 1-4 +0.07, weeks 5-9 +2.04, weeks 10-14 +2.42,
-weeks 15-17 +0.37.
+weeks 15-17 +0.37 (up in only 2 of 6 seasons). The level's gain sits in weeks 5 to 14, so it
+is not a playoff gain. A rerun on the code as shipped gave the same +1.45 [+0.32, +2.58],
+with every league's moves and points unchanged: it confirms the code and is not new
+evidence.
 
 **Where the floor stays at 10.** ESPN leagues, and a Sleeper league whose weekly stats
 can't be read, are valued on the platform's season projections (`LiveKnowledge`). The
