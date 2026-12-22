@@ -157,6 +157,10 @@ class WaiverService:
         }
         return players, this_week.read_at, outlook, unseated
 
+    async def season_rows(self, season: str) -> list[SleeperStatRow]:
+        """The season projections (the copy kept for advice)."""
+        return (await self._rows(season, 0)).rows
+
     async def advice(
         self,
         league_id: str,
