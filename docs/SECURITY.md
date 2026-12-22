@@ -127,6 +127,19 @@ The operator's model upload (`/api/v1/admin/models`) is the one larger allowance
 (`LARGER`); it checks its token and size as it streams. A route that needs more than
 2 MB must be added to `LARGER`: `test_body_limit.py` fails otherwise.
 
+Two more bounds sit in the same place. A body must be complete within 60 seconds
+(`BODY_SECONDS`), or the request ends with 408. And without a key or session that lets
+someone in, at most 16 KB is held (`UNKNOWN_LIMIT`); the rest is read and thrown away and
+the answer is the route's own 401. Asking whether a key is good for this never replaces
+the route's check (`Gate.knows` counts and records nothing).
+
+## Install scripts (npm)
+
+No npm package may run a script of its own while it is installed: `clients/.npmrc` and
+`.railway/.npmrc` say `ignore-scripts=true`, which covers CI, the image and the PC that
+rebuilds the extension. Nothing we install needs one. The one exception is the Railway
+CLI in `deploy.yml`, whose install script downloads its program; its version is pinned.
+
 ## The League page features (review, December 2026)
 
 Reviewed on 2026-12-16: the league routes merged since PR 283 (transactions report card,
