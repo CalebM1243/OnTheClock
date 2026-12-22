@@ -354,6 +354,23 @@ def test_a_local_copy_with_a_broken_chain_is_refused(
     assert stand.calls == []
 
 
+def test_a_line_older_than_ours_is_refused_though_it_chains(
+    server_store: CaptureStore, tmp_path: Path
+) -> None:
+    out = tmp_path / "copy"
+    run(Stand(server_store), out)
+    before = snapshot(out)
+    early = replace(server_store.entries()[0], prev=server_store.head())
+    with server_store.manifest.open("a") as handle:
+        handle.write(early.to_json() + "\n")
+    stand = Stand(server_store)
+    # A server that doesn't report the problem itself: the check here must find it.
+    stand.edit_page = lambda body: body.update(chainProblems=[])
+    with pytest.raises(PullError, match="does not continue"):
+        run(stand, out)
+    assert snapshot(out) == before
+
+
 def test_a_damaged_server_record_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
     lines = server_store.manifest.read_text().splitlines(keepends=True)
     del lines[2]
