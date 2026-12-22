@@ -198,12 +198,31 @@ most raises this week's expected lineup, if by at least a point, for a $0 bid. T
 helper must beat both, and the real managers, before it ships.
 
 **The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
-four free agents per position against the four players the roster misses least) by
+four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 10 points, then the next on the new roster (two at
 most a week). FAAB bid: $1 per point gained, at most half the budget left.
+
+**Who is dropped (22 December 2026).** Bench players who would not start in the four
+weeks all cost nothing to drop, and before this change the tie went to the lowest player
+id as text ("11..." before "4..."), so the newest players were dropped first. Only the
+four cheapest drops were tried too, priced before the add, so the old defense was rarely
+offered for a new one. Now every roster player is tried, and among equal gains the one
+dropped is the one worth least to hold: expected points over the weeks left (on the live
+page, the weeks it looks at, at most four), less the mean of the three best free agents
+at his position. On 2025's tune part, over 10,966 real add/drop moves with the same team
+and add, the dropped player outscored the added one for the rest of the season 38.2% of
+the time with real managers' drops, 38.1% with the old choice and 30.3% with the new.
+
+**This is a bug fix for an arbitrary choice, not a proven gain in points.** On 578 2025
+leagues not used to develop it, it gave +0.49 points a week, 95% range -0.44 to +1.51
+with leagues and players resampled (+0.36 to +0.61 with leagues only), which missed the
+pass rule written beforehand. In made-up leagues on six other seasons it was up in five,
+by 0.20 on average. Six variants were tried. Measured on PR 488's code, before the
+injury-report changes. The replay numbers elsewhere on this page were made with the old
+choice.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40

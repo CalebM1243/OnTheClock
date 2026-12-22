@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -1161,3 +1162,182 @@ def test_the_scoring_check_adds_up_over_leagues() -> None:
     one = scoring_check(make_season(stats), stats)
     both = _scoring([make_season(stats), make_season(stats)], lambda _: stats)
     assert (both.compared, both.matched) == (2 * one.compared, 2 * one.matched)
+
+
+# ----------------------------------------------------------------- who is dropped
+
+
+@dataclass(frozen=True)
+class _Table:
+    """Expected points written out by hand: one list a week, from week 1."""
+
+    points: dict[str, list[float]]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.expected(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return self.outlook(player_id, week, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return self.points[player_id][week - 1]
+
+
+def _table_view(
+    roster: dict[str, tuple[Position, list[float]]],
+    free: dict[str, tuple[Position, list[float]]],
+    *,
+    seats: tuple[RosterSlot, ...] = (RosterSlot.RB,),
+    cap: int | None = None,
+    weeks: int = 6,
+) -> SeatView:
+    everyone = {**roster, **free}
+    return SeatView(
+        1,
+        tuple(range(1, weeks + 1)),
+        frozenset(roster),
+        frozenset(free),
+        None,
+        len(roster) if cap is None else cap,
+        seats,
+        {p: position for p, (position, _) in everyone.items()},
+        _Table({p: points for p, (_, points) in everyone.items()}),
+    )
+
+
+def _rb(*points: float) -> tuple[Position, list[float]]:
+    return Position.RB, list(points) if len(points) > 1 else list(points) * 6
+
+
+def _renamed(view: SeatView, names: dict[str, str]) -> SeatView:
+    table = view.knowledge
+    assert isinstance(table, _Table)
+    return replace(
+        view,
+        roster=frozenset(names[p] for p in view.roster),
+        free=frozenset(names[p] for p in view.free),
+        positions={names[p]: position for p, position in view.positions.items()},
+        knowledge=_Table({names[p]: points for p, points in table.points.items()}),
+    )
+
+
+@pytest.mark.parametrize(("lesser", "better"), [("1", "2"), ("2", "1")])
+def test_of_two_bench_players_who_never_start_the_lesser_is_dropped(
+    lesser: str, better: str
+) -> None:
+    view = _table_view(
+        {"starter": _rb(20), lesser: _rb(2), better: _rb(5)}, {"add": _rb(30)}
+    )  # fmt: skip
+    (claim_,) = Helper(max_moves=1).claims(view)
+    assert (claim_.add, claim_.drop) == ("add", lesser)
+    gain, drop = Helper().add_value(view, "add")
+    assert drop == lesser
+    assert gain == pytest.approx(claim_.gain)
+
+
+def test_weeks_past_the_horizon_count_in_what_a_player_is_worth_to_hold() -> None:
+    view = _table_view(
+        {"starter": _rb(20), "1": _rb(2, 2, 2, 2, 15, 15), "2": _rb(5)}, {"add": _rb(30)}
+    )
+    assert Helper().add_value(view, "add")[1] == "2"
+
+
+def test_a_bench_player_on_bye_who_is_worth_more_later_is_kept() -> None:
+    view = _table_view(
+        {"starter": _rb(20), "bye": _rb(0, 9, 9, 9, 9, 9), "filler": _rb(3)}, {"add": _rb(30)}
+    )
+    assert Helper().add_value(view, "add")[1] == "filler"
+
+
+@pytest.mark.parametrize(("wr", "dropped"), [(2.0, "rb"), (0.5, "wr")])
+def test_what_could_be_had_free_is_the_three_best_at_the_position(wr: float, dropped: str) -> None:
+    """The three best free RBs score 30, 9 and 9 (16 a week), so RB "rb" (17) is worth
+    1 above them. No WR is free, so WR "wr" is worth all he scores. Averaging 2, 4 or
+    every free RB would change one of the two answers."""
+    free = {f"f{i}": _rb(9) for i in range(3)} | {"poor": _rb(0.5), "add": _rb(30)}
+    roster = {"starter": _rb(40), "rb": _rb(17), "wr": (Position.WR, [wr] * 6)}
+    assert Helper().add_value(_table_view(roster, free), "add")[1] == dropped
+
+
+def test_a_better_defense_replaces_the_old_one() -> None:
+    """Every bench player costs nothing to drop, and once all four drops tried were
+    bench players; the old defense costs nothing too once the new one is added."""
+    bench = {f"b{i}": _rb(1) for i in range(5)}
+    view = _table_view(
+        {"rb": _rb(20), "old": (Position.DEF, [5.0] * 6), **bench},
+        {"new": (Position.DEF, [9.0] * 6)},
+        seats=(RosterSlot.RB, RosterSlot.DEF),
+    )
+    (claim_,) = Helper(min_gain=0.0, max_moves=1).claims(view)
+    assert (claim_.add, claim_.drop) == ("new", "old")
+
+
+def test_between_adds_that_gain_the_same_the_one_worth_more_to_hold_is_claimed() -> None:
+    view = _table_view(
+        {"starter": _rb(20), "bench": _rb(2)},
+        {"a": _rb(30), "b": _rb(30, 30, 30, 30, 40, 40)},
+    )
+    (first,) = Helper(max_moves=1).claims(view)
+    assert first.add == "b"
+
+
+def _random_view(seed: int) -> SeatView:
+    rng = random.Random(seed)  # noqa: S311 - a repeatable test
+    positions = (Position.QB, Position.RB, Position.WR, Position.TE)
+
+    def player() -> tuple[Position, list[float]]:
+        # Byes and backups: many zeroes, so that equal gains are common.
+        level = rng.choice([0.0, rng.uniform(0, 20)])
+        return rng.choice(positions), [rng.choice([0.0, level, level]) for _ in range(6)]
+
+    seats = (RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
+    roster = {str(i): player() for i in range(8)}
+    free = {str(i): player() for i in range(8, 20)}
+    return _table_view(roster, free, seats=seats)
+
+
+def test_no_drop_is_missed_and_the_gain_is_never_below_the_four_cheapest() -> None:
+    """Against trying every drop the slow way, and against the old rule, which tried
+    only the four players the roster missed least."""
+    helper = Helper()
+    for seed in range(40):
+        view = _random_view(seed)
+        roster = set(view.roster)
+        base = helper.roster_value(view, roster)
+        cost = {p: base - helper.roster_value(view, roster - {p}) for p in roster}
+        cheapest = sorted(roster, key=lambda p: (cost[p], p))[:4]
+        for add in sorted(view.free)[:4]:
+            gains = {d: helper.roster_value(view, (roster | {add}) - {d}) - base for d in roster}
+            gain, drop = helper.add_value(view, add)
+            assert drop is not None
+            assert gain == pytest.approx(max(gains.values()))
+            assert gains[drop] == pytest.approx(gain)
+            assert gain >= max(gains[d] for d in cheapest) - 1e-9
+
+
+def test_renaming_the_players_does_not_change_the_moves() -> None:
+    for seed in range(40):
+        view = _random_view(seed)
+        table = view.knowledge
+        assert isinstance(table, _Table)
+        # Make every player's total differ (zero weeks stay zero).
+        rng = random.Random(seed)  # noqa: S311 - a repeatable test
+        points = {
+            p: [v * (1 + rng.random() / 100) if v else 0.0 for v in weeks[:5]] + [rng.random()]
+            for p, weeks in table.points.items()
+        }
+        view = replace(view, knowledge=_Table(points))
+        order = list(table.points)
+        rng.shuffle(order)
+        names = {p: f"n{i:02d}" for i, p in enumerate(order)}
+        helper = Helper(min_gain=1.0)
+        moves = [(names[c.add], names[c.drop or ""]) for c in helper.claims(view)]
+        assert moves == [(c.add, c.drop) for c in helper.claims(_renamed(view, names))]
+
+
+def test_with_an_open_spot_nobody_is_dropped_and_the_first_best_add_is_claimed() -> None:
+    view = _table_view(
+        {"starter": _rb(20)}, {"a": _rb(30), "b": _rb(30, 30, 30, 30, 40, 40)}, cap=2
+    )
+    (first,) = Helper(max_moves=1).claims(view)
+    assert (first.add, first.drop) == ("a", None)

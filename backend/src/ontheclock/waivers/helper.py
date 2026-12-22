@@ -8,10 +8,16 @@ them). Expected points come from :meth:`Knowledge.outlook`: only what was known 
 the week is decided.
 
 **Moves.** Every pair of one of the best free agents at each position and a player to
-drop (only when the roster is full) is tried; the best pair whose gain clears
+drop (any of the roster, only when it is full) is tried; the best pair whose gain clears
 ``min_gain`` is claimed, then the next best on the new roster, up to ``max_moves``.
 The drop is chosen by the same number, so a player back from injury or covering a bye
 is kept when he is worth more than the add.
+
+**Equal gains.** Bench players who would not start in the horizon all cost nothing to
+drop, so ties are common. The one dropped is the one worth least to hold: his expected
+points over all the weeks in ``view.remaining``, less the mean of the same for the
+``WIRE_DEPTH`` best free agents at his position. Player ids decide only when that ties
+too. This removes an arbitrary choice; a gain in points is not proven (docs/WAIVERS.md).
 
 **Bids.** ``dollars_per_point`` dollars per point of roster value gained, at most
 ``max_share`` of the budget left. Both are settings to tune on the backtest's tune
@@ -23,8 +29,14 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
+from ontheclock.domain.enums import Position
 from ontheclock.waivers.replay import Claim, SeatView, best_lineup
 from ontheclock.waivers.strategies import top_free
+
+TIE = 1e-9
+"""Gains this close are equal: the difference is rounding in the sum."""
+WIRE_DEPTH = 3
+"""Free agents at a position averaged as what could be had instead of holding a player."""
 
 
 @dataclass(frozen=True)
@@ -39,7 +51,6 @@ class Helper:
     modes."""
     max_moves: int = 2
     candidates_per_position: int = 4
-    drops_tried: int = 4
     dollars_per_point: float = 1.0
     max_share: float = 0.5
 
@@ -54,12 +65,13 @@ class Helper:
     def claims(self, view: SeatView) -> Sequence[Claim]:
         weeks = view.remaining[: self.horizon]
         worth = _Worth(view, weeks, self.discount)
+        hold = _Hold(view)
         roster = set(view.roster)
         free = set(top_free(view, self.candidates_per_position))
         budget = view.budget
         out: list[Claim] = []
         for _ in range(self.max_moves):
-            best = self._best_move(view, roster, free, worth, self.min_gain)
+            best = self._best_move(view, roster, free, worth, hold, self.min_gain)
             if best is None:
                 break
             gain, add, drop = best
@@ -77,7 +89,7 @@ class Helper:
         drop for him: ``(gain, drop)``. The gain may be below ``min_gain``, or below 0
         when every drop costs more than he brings (a trending player who doesn't fit)."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
-        best = self._best_move(view, set(view.roster), {add}, worth, float("-inf"))
+        best = self._best_move(view, set(view.roster), {add}, worth, _Hold(view), float("-inf"))
         if best is None:  # pragma: no cover - always one pair with no gain floor
             return 0.0, None
         return best[0], best[2]
@@ -88,22 +100,42 @@ class Helper:
         return _Worth(view, view.remaining[: self.horizon], self.discount).value(roster)
 
     def _best_move(
-        self, view: SeatView, roster: set[str], free: set[str], worth: _Worth, min_gain: float
+        self,
+        view: SeatView,
+        roster: set[str],
+        free: set[str],
+        worth: _Worth,
+        hold: _Hold,
+        min_gain: float,
     ) -> tuple[float, str, str | None] | None:
         base = worth.value(roster)
-        drops: list[str | None] = [None]
-        if len(roster) >= view.roster_cap:
-            # Only the players the roster misses least are offered as drops.
-            cost = {p: base - worth.value(roster - {p}) for p in roster}
-            drops = list(sorted(roster, key=lambda p: (cost[p], p))[: self.drops_tried])
-        best: tuple[float, str, str | None] | None = None
-        for add in sorted(free):
-            for drop in drops:
-                trial = (roster | {add}) - ({drop} if drop else set())
-                gain = worth.value(trial) - base
+        if len(roster) < view.roster_cap:
+            best: tuple[float, str, str | None] | None = None
+            for add in sorted(free):
+                gain = worth.value(roster | {add}) - base
                 if gain >= min_gain and (best is None or gain > best[0]):
-                    best = (gain, add, drop)
-        return best
+                    best = (gain, add, None)
+            return best
+        moves: list[tuple[float, str, str]] = []
+        for add in sorted(free):
+            everyone = roster | {add}
+            full, starters = worth.value_and_starters(everyone)
+            if full - base < min_gain - TIE:  # dropping someone can't add to it
+                continue
+            for drop in sorted(roster):
+                # Without a player who starts in no week, the lineups are the same.
+                value = worth.value(everyone - {drop}) if drop in starters else full
+                gain = value - base
+                if gain >= min_gain:
+                    moves.append((gain, add, drop))
+        if not moves:
+            return None
+        top = max(gain for gain, _, _ in moves)
+        # Among equal gains: drop who is worth least to hold, then add who is worth most.
+        return min(
+            (m for m in moves if m[0] >= top - TIE),
+            key=lambda m: (hold.of(m[2]), -hold.of(m[1]), m[1], m[2]),
+        )
 
     def _bid(self, gain: float, budget: int | None) -> int:
         if budget is None or budget <= 0:
@@ -127,10 +159,50 @@ class _Worth:
         return self._outlook[player]
 
     def value(self, roster: Iterable[str]) -> float:
+        return self.value_and_starters(roster)[0]
+
+    def value_and_starters(self, roster: Iterable[str]) -> tuple[float, set[str]]:
+        """The value, and everyone who starts in at least one of the weeks."""
         players = sorted(roster)
         total = 0.0
+        used: set[str] = set()
         for i, weight in enumerate(self._weights):
             week_worth = {p: self._of(p)[i] for p in players}
             starters = best_lineup(self._view.seats, players, self._view.positions, week_worth)
             total += weight * sum(week_worth[p] for p in starters)
-        return total
+            used.update(starters)
+        return total, used
+
+
+class _Hold:
+    """What each player is worth to hold, for one decision: his expected points over
+    every week left in the view, above what the free agents at his position would give."""
+
+    def __init__(self, view: SeatView) -> None:
+        self._view = view
+        self._wire: dict[Position, float] | None = None
+        self._points: dict[str, float] = {}
+
+    def of(self, player: str) -> float:
+        position = self._view.positions.get(player)
+        wire = 0.0 if position is None else self._free_agents().get(position, 0.0)
+        return self._total(player) - wire
+
+    def _total(self, player: str) -> float:
+        if player not in self._points:
+            k, now = self._view.knowledge, self._view.week
+            self._points[player] = sum(k.outlook(player, w, now) for w in self._view.remaining)
+        return self._points[player]
+
+    def _free_agents(self) -> dict[Position, float]:
+        if self._wire is None:
+            found: dict[Position, list[float]] = {}
+            for player in sorted(self._view.free):
+                position = self._view.positions.get(player)
+                if position is not None:
+                    found.setdefault(position, []).append(self._total(player))
+            self._wire = {}
+            for position, points in found.items():
+                best = sorted(points, reverse=True)[:WIRE_DEPTH]
+                self._wire[position] = sum(best) / len(best)
+        return self._wire
