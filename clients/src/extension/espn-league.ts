@@ -23,6 +23,7 @@ import {
   historySnapshot,
   parseTransactions,
   parseGames,
+  parsePairings,
   rosterUrl,
   scheduleUrl,
   teamWeeks,
@@ -236,6 +237,9 @@ export class LeagueReader {
     const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
     // The draft is a bonus: without it the report card still works.
     const drafted = draftOf(await this.json(draftUrl(page), {}), league);
+    // The schedule is extra: a failed read only leaves the what-if standings out, and
+    // makes the playoff odds draw the opponents of the weeks left at random.
+    const schedule = await this.json(scheduleUrl(page), {});
     const made = historySnapshot(
       page.season,
       league,
@@ -243,9 +247,9 @@ export class LeagueReader {
       transactions,
       known,
       feed === null ? [] : parseActivity(feed),
-      // The schedule is extra: a failed read only leaves the what-if standings out.
-      parseGames(await this.json(scheduleUrl(page), {})),
+      parseGames(schedule),
       drafted,
+      parsePairings(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);

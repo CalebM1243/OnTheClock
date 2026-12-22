@@ -57,13 +57,17 @@ export interface HistorySnapshot {
   readonly draftAuction?: boolean;
   /** Head-to-head games so far, for the what-if standings (absent: none read). */
   readonly games?: HistoryGame[];
+  /** Who plays whom in regular-season weeks not finished yet, for the playoff odds. */
+  readonly pairings?: HistoryPairing[];
   readonly regularWeeks?: number;
   readonly playoffTeams?: number;
 }
-export interface HistoryGame {
+export interface HistoryPairing {
   readonly week: number;
   readonly home: number;
   readonly away: number;
+}
+export interface HistoryGame extends HistoryPairing {
   readonly homeScore: number;
   readonly awayScore: number;
 }
@@ -176,6 +180,21 @@ export function parseGames(payload: unknown): HistoryGame[] {
       homeScore: Math.round(homeScore * 100) / 100,
       awayScore: Math.round(awayScore * 100) / 100,
     });
+  }
+  return out;
+}
+
+/** Every listed pairing of two teams in a schedule payload, played or not, without
+ * scores (a bye has one side only and is left out). */
+export function parsePairings(payload: unknown): HistoryPairing[] {
+  const out: HistoryPairing[] = [];
+  for (const raw of list(obj(payload).schedule)) {
+    const game = obj(raw);
+    const week = int(game.matchupPeriodId);
+    const home = int(obj(game.home).teamId);
+    const away = int(obj(game.away).teamId);
+    if (week === null || week < 1 || week > MAX_WEEKS || home === null || away === null) continue;
+    out.push({ week, home, away });
   }
   return out;
 }
@@ -541,6 +560,7 @@ export function historySnapshot(
   activity: readonly ActivityTrade[] = [],
   games: readonly HistoryGame[] = [],
   draft?: { picks: HistoryPick[]; auction: boolean },
+  pairings: readonly HistoryPairing[] = [],
 ): { snapshot: HistorySnapshot } | { problem: string } {
   const slots = obj(obj(obj(league).settings).rosterSettings).lineupSlotCounts;
   const lineupSlotCounts: Record<string, number> = {};
@@ -555,6 +575,11 @@ export function historySnapshot(
     .map((w) => ({ week: w.period, teams: w.teams }));
   if (weeks.length === 0) return { problem: "no week has been played yet" };
   if (Object.keys(lineupSlotCounts).length === 0) return { problem: "the league has no lineup" };
+  const split = seasonSplit(league);
+  const finished = Math.max(...weeks.map((w) => w.week));
+  const ahead = pairings.filter(
+    (p) => p.week > finished && p.week <= (split.regularWeeks ?? MAX_WEEKS),
+  );
   return {
     snapshot: {
       season,
@@ -563,7 +588,8 @@ export function historySnapshot(
       moves: movesOf(transactions, weeks, activity),
       players: [...players.values()],
       ...(games.length > 0 ? { games: games.slice(0, MAX_GAMES) } : {}),
-      ...seasonSplit(league),
+      ...(ahead.length > 0 ? { pairings: ahead.slice(0, MAX_GAMES) } : {}),
+      ...split,
       teams: teamNames(league),
       ...(draft !== undefined && draft.picks.length > 0
         ? { draft: draft.picks, draftAuction: draft.auction }

@@ -3,10 +3,13 @@ odds and their route."""
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,8 +17,10 @@ from ontheclock.api.playoff_odds import espn_report, get_odds_store_of, keep_esp
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.playoffodds.convert import NotASeasonError
-from ontheclock.playoffodds.espn import EspnGame, espn_games
+from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
 from ontheclock.playoffodds.store import KEEP_SECONDS, MAX_LEAGUES_PER_CALLER, OddsStore
+from ontheclock.playoffodds.weekly import odds_after
+from ontheclock.transactions.espn import EspnHistorySnapshot
 
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
 
@@ -134,3 +139,113 @@ def test_the_espn_route_returns_the_kept_odds() -> None:
         assert body["mine"] == 3
         assert api.get(route, params={"team": 99}).json()["mine"] is None
         assert api.get(route, params={"team": -1}).status_code == 422
+
+
+SNAPSHOT = Path(__file__).parents[1] / "fixtures/espn/league/snapshots/history.json"
+
+
+def test_the_real_schedule_cut_at_week_12_gives_the_full_schedules_odds() -> None:
+    raw = json.loads(SNAPSHOT.read_text())
+    full = EspnHistorySnapshot.model_validate(raw)
+    ahead = [{k: g[k] for k in ("week", "home", "away")} for g in raw["games"] if g["week"] > 12]
+    cut = EspnHistorySnapshot.model_validate(
+        {
+            **raw,
+            "weeks": [w for w in raw["weeks"] if w["week"] <= 12],
+            "games": [g for g in raw["games"] if g["week"] <= 12],
+            "pairings": ahead,
+        }
+    )
+    assert len(cut.pairings) == 12  # weeks 13 and 14, six games each
+    # The whole season knows every real pairing; its odds after weeks 1 to 12 are the answer.
+    whole = espn_report(full, NOW)
+    with_pairings = espn_report(cut, NOW)
+    older = espn_report(cut.model_copy(update={"pairings": []}), NOW)
+    assert whole is not None
+    assert with_pairings is not None
+    assert older is not None
+    for want, got in zip(whole.teams, with_pairings.teams, strict=True):
+        assert (got.playoffs, got.title) == (want.playoffs[:12], want.title[:12])
+    # An older extension sends no pairings: those two weeks are drawn at random.
+    assert older.teams != with_pairings.teams
+
+
+def _ahead(week: int = 5) -> list[EspnPairing]:
+    return [EspnPairing(week, 1, 6), EspnPairing(week, 2, 5), EspnPairing(week, 3, 4)]
+
+
+def _with(pairings: list[EspnPairing], regular_weeks: int = 6) -> np.ndarray:
+    season, _, _ = espn_games(
+        _season_games(),
+        teams=range(1, 7),
+        finished=4,
+        regular_weeks=regular_weeks,
+        playoff_teams=4,
+        pairings=pairings,
+    )
+    return season.opponent
+
+
+def test_published_pairings_fill_the_weeks_ahead() -> None:
+    opponent = _with(_ahead(5) + _ahead(6))
+    assert opponent[4].tolist() == opponent[5].tolist() == [5, 4, 3, 2, 1, 0]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        _ahead()[:2],  # partial
+        [*_ahead(), _ahead()[0]],  # a game listed twice
+        [*_ahead()[:2], EspnPairing(5, 1, 4)],  # a team twice
+        [*_ahead()[:2], EspnPairing(5, 3, 3)],  # against itself
+        [*_ahead()[:2], EspnPairing(5, 3, 99)],  # not a team of the league
+    ],
+)
+def test_a_bad_week_of_pairings_is_random_for_that_week_only(bad: list[EspnPairing]) -> None:
+    opponent = _with(bad + _ahead(6))
+    assert (opponent[4] == -2).all()
+    assert (opponent[5] >= 0).all()
+
+
+def test_pairings_never_change_a_finished_week_or_add_points() -> None:
+    games = _season_games()
+    plain, done, _ = espn_games(
+        games, teams=range(1, 7), finished=4, regular_weeks=6, playoff_teams=4
+    )
+    season, _, _ = espn_games(
+        games,
+        teams=range(1, 7),
+        finished=4,
+        regular_weeks=6,
+        playoff_teams=4,
+        pairings=[*_ahead(1), *_ahead(5), *_ahead(9)],
+    )
+    assert done == 4
+    np.testing.assert_array_equal(season.points, plain.points)
+    np.testing.assert_array_equal(season.opponent[:4], plain.opponent[:4])
+    # Whatever the columns of later weeks hold, the odds never read them.
+    season.points[:, 4:] = 9999.0
+    assert odds_after(season, 4) == odds_after(
+        espn_games(
+            games,
+            teams=range(1, 7),
+            finished=4,
+            regular_weeks=6,
+            playoff_teams=4,
+            pairings=_ahead(5),
+        )[0],
+        4,
+    )
+
+
+def test_an_odd_league_has_one_team_sitting_out() -> None:
+    games = [EspnGame(1, 1, 2, 90.0, 80.0), EspnGame(1, 3, 4, 70.0, 60.0)]
+    season, _, _ = espn_games(
+        games,
+        teams=range(1, 6),
+        finished=1,
+        regular_weeks=2,
+        playoff_teams=2,
+        pairings=[EspnPairing(2, 1, 5), EspnPairing(2, 2, 3)],
+    )
+    assert season.opponent[1].tolist() == [4, 2, 1, -1, 0]
