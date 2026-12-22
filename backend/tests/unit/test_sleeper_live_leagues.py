@@ -285,3 +285,43 @@ def test_totals_sleepers_own_matchups_never_add_up_to_are_a_note_not_a_failure()
     assert report.problems == []
     assert "L1 [transactions] points-differ: 8 of 8 teams" in report.notes
     assert report.text().endswith("result: ok")
+
+
+def _scored(context: leagues.Context, weeks: int) -> None:
+    context.scores = {
+        week: {m["roster_id"]: m["points"] for m in fake_leagues.matchups(week)}
+        for week in range(1, weeks + 1)
+    }
+
+
+def _off(context: leagues.Context, teams: int) -> None:
+    """Sleeper's season total off by 50 for the first ``teams`` teams."""
+    for roster in context.rosters[:teams]:
+        roster["settings"]["fpts"] += 50
+
+
+@pytest.mark.parametrize(
+    ("weeks_read", "teams_off", "ours"),
+    [
+        (WEEK - 1, 8, False),  # no run of weeks gives the totals: Sleeper's own numbers
+        (WEEK - 2, 8, True),  # a scored week wasn't read: we can't say that
+        (WEEK - 1, 4, True),  # the weeks add up for exactly half the teams
+        (WEEK - 1, 5, False),  # for fewer than half
+        (0, 8, True),
+    ],
+)
+def test_when_a_difference_is_laid_on_our_table(
+    weeks_read: int, teams_off: int, ours: bool
+) -> None:
+    context = _context()
+    _scored(context, weeks_read)
+    _off(context, teams_off)
+    assert context.explain_differences(range(1, weeks_read + 1), median=False) is ours
+
+
+def test_a_league_with_no_scored_week_said_keeps_a_difference_a_failure() -> None:
+    context = _context()
+    context.league.raw["settings"].pop("last_scored_leg")
+    _scored(context, WEEK - 1)
+    _off(context, 8)
+    assert context.explain_differences(range(1, WEEK), median=False) is True
