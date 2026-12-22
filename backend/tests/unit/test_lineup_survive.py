@@ -193,6 +193,46 @@ def test_a_rivals_gap_gets_a_second_number_and_unsent_lineups_are_said() -> None
     assert "1 team's set lineup wasn't sent: the best lineup is assumed." in advice.notes
 
 
+def _rival(
+    players: dict[str, LivePlayer], tid: str, starters: list[float], bench_receiver: float
+) -> LineupTeam:
+    """A rival starting ``starters`` seat by seat (0: the seat is left empty) with one
+    more receiver on the bench."""
+    ids = tuple(f"{tid}-{i}" for i in range(len(starters)))
+    for pid, position, value in zip(ids, SHAPE, starters, strict=True):
+        players[pid] = player(pid, position, value)
+    spare = f"{tid}-spare"
+    players[spare] = player(spare, Position.WR, bench_receiver)
+    set_to = tuple(pid if value else "0" for pid, value in zip(ids, starters, strict=True))
+    return LineupTeam(tid, tid, (*ids, spare), set_to)
+
+
+def test_a_full_lineup_that_is_not_the_best_is_no_gap() -> None:
+    week = league(EVEN, [])
+    players = dict(week.players)
+    poor = _rival(players, "poor", [18.0, 12.0, 11.0, 13.0, 4.0], 15.0)
+    survive = advise(
+        LineupWeek(9, SEATS, players, week.mine, None, knockout=Knockout((poor,)))
+    ).survive
+    assert survive is not None
+    assert survive.chance_if_they_fix is None
+
+
+def test_only_rivals_with_a_gap_are_taken_to_improve() -> None:
+    week = league([18.0, 12.0, 0.0, 13.0, 10.0], [], bench=((Position.RB, 9.0),))
+    players = dict(week.players)
+    gap = _rival(players, "gap", [18.0, 12.0, 11.0, 13.0, 0.0], 8.0)
+    poor = _rival(players, "poor", [18.0, 12.0, 11.0, 13.0, 4.0], 15.0)
+    survive = advise(
+        LineupWeek(9, SEATS, players, week.mine, None, knockout=Knockout((gap, poor)))
+    ).survive
+    assert survive is not None
+    gap_filled = spreads([18.0, 12.0, 11.0, 13.0, 8.0])
+    poor_as_set = spreads([18.0, 12.0, 11.0, 13.0, 4.0])
+    expected = Survival([gap_filled, poor_as_set]).chance(spreads([18.0, 12.0, 9.0, 13.0, 10.0]))
+    assert survive.chance_if_they_fix == pytest.approx(expected, abs=1e-9)
+
+
 def test_the_same_week_gives_the_same_answer_quickly() -> None:
     seats = (*SEATS, RosterSlot.TE, RosterSlot.FLEX, RosterSlot.K, RosterSlot.DEF)
     positions = [Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF]
