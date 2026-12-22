@@ -66,6 +66,11 @@ def obj(value: Json) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _list(value: Json) -> list[Any]:
+    """``value`` if it is a JSON array, else an empty one."""
+    return value if isinstance(value, list) else []
+
+
 def _int(value: Json) -> int | None:
     if isinstance(value, bool):
         return None
@@ -86,7 +91,10 @@ def _int(value: Json) -> int | None:
 def _float(value: Json) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # an integer too big for a float
+        return None
     return number if math.isfinite(number) else None
 
 
@@ -157,7 +165,7 @@ def transaction_from(raw: Json, problems: SeasonProblems) -> Transaction | None:
         return None
     settings = obj(raw.get("settings"))
     moves = []
-    for move in raw.get("waiver_budget") or []:
+    for move in _list(raw.get("waiver_budget")):
         if isinstance(move, dict):
             sender, receiver, amount = (
                 _int(move.get("sender")),
@@ -173,7 +181,7 @@ def transaction_from(raw: Json, problems: SeasonProblems) -> Transaction | None:
             type=kind,
             status=status,
             week=max(0, _int(raw.get("leg")) or 0),
-            roster_ids=tuple(r for r in (_int(x) for x in raw.get("roster_ids") or []) if r),
+            roster_ids=tuple(r for r in (_int(x) for x in _list(raw.get("roster_ids"))) if r),
             adds=_player_map(raw.get("adds")),
             drops=_player_map(raw.get("drops")),
             bid=bid if bid is not None and bid >= 0 else None,

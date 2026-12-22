@@ -20,9 +20,17 @@ Since this change it is used for more than the autopick style:
    a stand-in table from an earlier season (`REFRESH_STAND_IN = 1.0`), half way for the
    draft's own season's table (`REFRESH_SAME_SEASON = 0.5`). Spreads stay.
 
-ESPN drafts have no room list yet and are predicted exactly as before. A Sleeper draft
-whose list can't be read is too. The report's `playersFromList` counts the players
-added from the list.
+3. **Players the list no longer places move to the back, with a stand-in table only**
+   (issue 483). A player in last season's table who is not in the top 240 of the room's
+   list goes behind the deepest player the list places; these players keep their order.
+   Before this they kept last season's draft position, and the model went on expecting
+   them in the middle rounds. It needs a list of at least 150 players
+   (`FILL_MIN_COVERED`), and kickers or defenses stay where they are if the list places
+   fewer than 10 of that position.
+
+ESPN drafts use ESPN's ranking, sent by the extension, as the room list
+(`adapters/espn/rankings.py`). A draft with no readable list is predicted from the table
+alone. The report's `playersFromList` counts the players added from the list.
 
 ## Measurement (12-12, scratch scripts in project files `rookies/`)
 
@@ -79,6 +87,30 @@ are too few for an interval; the direction agrees with the 2025 test.
 Intervals are 95% bootstrap over drafts. Adding players alone makes the log-loss of
 the other picks worse because it moves probability to the new players; it is the
 refresh that turns the whole result around, and adding alone is not shipped on its own.
+
+## Players the list no longer places (issue 483, 12-22)
+
+240 real drafts a season (weeks 34 to 36), the pick model trained on 2024 only, both
+columns with the refresh above. Log-loss and Brier changes are with minus without the
+rule, on picks and players both have; 95% bootstrap over drafts. Script
+`measure483.py` in the project files.
+
+| Drafts, table | Top-5 without | Top-5 with | Log-loss change | Availability Brier change |
+| --- | --- | --- | --- | --- |
+| **2025, 2024 table (stand-in, shipped)** | 37.6% | **50.3%** | **-0.603 [-0.630, -0.575]** | -0.0003 [-0.0004, -0.0001] |
+| **2026, 2025 table (stand-in, shipped)** | 39.1% | **50.5%** | **-0.565 [-0.600, -0.531]** | -0.0004 [-0.0007, -0.0001] |
+| 2025, own season's table (not shipped) | 53.2% | 53.5% | -0.010 [-0.015, -0.006] | 0.0000 |
+| 2026, own season's table (not shipped) | 53.0% | 53.4% | -0.020 [-0.025, -0.015] | 0.0000 |
+
+- **The three December 2027 mocks** (models-train2025, 2026 table as stand-in): top-5
+  76.9% to 78.5%, log-loss 2.355 to 2.338, availability Brier unchanged (0.0350).
+- **The owner's real ESPN league draft** (182 picks, one draft, `espn483.py`): with a
+  stand-in 2025 table, top-5 36.3% to 46.2% and log-loss 3.96 to 3.47 (Brier 0.107 to
+  0.109). With its own season's table the rule was slightly worse (top-5 50.0% to
+  48.4%, log-loss change +0.049 [-0.046, +0.162]), so the season's own table is left
+  alone although it gains on Sleeper drafts. That test is weak either way: the ranking
+  was read in December for an August draft, so players who had since dropped out of it
+  counted as unlisted.
 
 Caveats:
 

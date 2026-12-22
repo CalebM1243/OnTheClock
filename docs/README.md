@@ -27,6 +27,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [DATA_MAP.md](DATA_MAP.md) | Everything the server keeps about people and leagues: where, how long, and what deletes it |
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
+| [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |
 | [FANTASYPROS.md](FANTASYPROS.md) | Dated private copies of FantasyPros projections, rankings and news (your own API key, run by hand) |
 | [SNAPSHOTS.md](SNAPSHOTS.md) | Dated copies of Sleeper's projections and ADP through draft season |
 | [CAPTURES.md](CAPTURES.md) | Hourly in-season Sleeper captures for fair waiver backtests |
@@ -40,6 +41,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
 | [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |
+| [SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md) | The nightly Sleeper test: rehearsals on a stand-in Sleeper and a signed-out live check |
 | [REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md) | Checking every ESPN League page feature on a real league's data |
 
 ## Building pages

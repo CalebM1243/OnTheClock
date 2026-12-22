@@ -47,12 +47,22 @@ function espnPlayer(id: number, position: number, week: number, season: number, 
         statSplitTypeId: 1,
         appliedTotal: week,
       },
+      // The draft-day entry and last season's: never read.
+      {
+        seasonId: 2026,
+        scoringPeriodId: 0,
+        statSourceId: 1,
+        statSplitTypeId: 2,
+        appliedTotal: 888,
+        appliedAverage: 52,
+      },
       {
         seasonId: 2026,
         scoringPeriodId: 0,
         statSourceId: 1,
         statSplitTypeId: 0,
         appliedTotal: season,
+        appliedAverage: season / 4,
       },
       {
         seasonId: 2025,
@@ -60,6 +70,7 @@ function espnPlayer(id: number, position: number, week: number, season: number, 
         statSourceId: 1,
         statSplitTypeId: 0,
         appliedTotal: 999,
+        appliedAverage: 58,
       },
     ],
     ...extra,
@@ -205,10 +216,12 @@ describe("ESPN league pages", () => {
       injuryStatus: "ACTIVE",
       projected: 20.12,
       seasonProjected: 340,
+      seasonPerGame: 85,
     });
     expect(snap.players.find((p) => p.id === 12)).toMatchObject({
       projected: null,
       seasonProjected: null,
+      seasonPerGame: null,
     });
     const text = JSON.stringify(snap);
     for (const secret of ["secret", "Secret", "streak", ME, OTHER, "percentOwned", "1797"]) {

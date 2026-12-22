@@ -168,6 +168,18 @@ def test_an_odd_transaction_is_left_out_and_counted(raw: object) -> None:
     assert sum(problems.values()) == 1
 
 
+@pytest.mark.parametrize("field", ["roster_ids", "waiver_budget"])
+@pytest.mark.parametrize("value", [7, 2.5, True])
+def test_a_number_where_a_list_belongs_is_read_as_none(field: str, value: object) -> None:
+    """``raw.get(field) or []`` once iterated a number: a TypeError that gave the
+    league's report card a 500."""
+    raw = {"type": "trade", "status": "complete", "leg": 1, "roster_ids": [1, 2], field: value}
+    move = transaction_from(raw, SeasonProblems())
+    assert move is not None
+    assert move.budget_moves == ()
+    assert move.roster_ids == (() if field == "roster_ids" else (1, 2))
+
+
 def test_odd_entries_do_not_stop_a_season() -> None:
     owners = U[:4]
     league = league_json(L5001, owners)

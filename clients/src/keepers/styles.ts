@@ -1,6 +1,7 @@
 /** The keeper page's styles, over the shared site look and the League page's forms. */
 export const KEEPERS_CSS = `
 .otk-grid { display: grid; gap: var(--ot-space-3); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.otk-grid + .ot-btn { margin-top: var(--ot-space-3); }
 .otk-grid label, .otk-search label, .otk-list label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
 .otk-list { list-style: none; margin: 0 0 var(--ot-space-4); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otk-list li { display: grid; grid-template-columns: 1fr auto auto; gap: var(--ot-space-2) var(--ot-space-3); align-items: end; padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); }

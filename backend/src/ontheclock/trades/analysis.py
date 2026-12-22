@@ -7,6 +7,7 @@ really gained more more often than either part alone (docs/TRADES.md)."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection
 from dataclasses import dataclass
 
@@ -20,17 +21,13 @@ SUM_WEIGHT = 0.25
 """Weight of the players' points added up in a side's value, next to its lineup change.
 Picked on the tune part of the 2025 trade check; held-out test (13,403 trades): 63.2%
 winners named, against 61.7% for the sum alone and 62.0% for the lineup alone."""
-CONFIDENCE: tuple[tuple[float, float], ...] = (
-    (0.0, 0.50),
-    (10.0, 0.56),
-    (25.0, 0.61),
-    (50.0, 0.65),
-    (100.0, 0.75),
-)
-"""How often the side ahead on ``value`` really came out ahead, by how far ahead it is
-(the gap between the two sides' values, from each lower bound up). Measured on the tune
-part of the 2025 trade check; held-out test part: 52%, 56%, 61%, 67%, 76%
-(docs/TRADES.md)."""
+CONFIDENCE_SLOPE = 0.1466
+"""How fast :func:`confidence` rises with the gap per week per root player. The one
+number fitted on the tune part of the 2025 trade check (docs/TRADES.md)."""
+CONFIDENCE_MAX = 0.95
+"""Never surer than this: few real trades are more lopsided than the ones checked."""
+CONFIDENCE_MIN_WEEKS = 2
+"""Fewest weeks :func:`confidence` was checked on; with one week left it reads as two."""
 
 
 class TradeError(ValueError):
@@ -86,26 +83,21 @@ class TradeResult:
 
     @property
     def confidence(self) -> float:
-        """How often trades with this :attr:`gap` went the favoured side's way."""
-        return confidence(self.gap)
+        """How often trades like this one went the favoured side's way."""
+        a, b = self.sides
+        return confidence(self.gap, self.weeks_counted, len(a.gives) + len(b.gives))
 
 
-def confidence(gap: float) -> float:
-    """:data:`CONFIDENCE`'s rate for a gap between the two sides' values."""
-    rate = CONFIDENCE[0][1]
-    for floor, share in CONFIDENCE:
-        if abs(gap) >= floor:
-            rate = share
-    return rate
+def confidence(gap: float, weeks: int, players: int) -> float:
+    """How often the side ahead by ``gap`` really came out ahead, in real trades with
+    ``weeks`` left and ``players`` changing teams (both sides together).
 
-
-def confidence_band(gap: float) -> tuple[float, float | None]:
-    """The :data:`CONFIDENCE` band a gap falls in: its lower bound and the next one
-    (``None`` for the top band)."""
-    floors = [floor for floor, _share in CONFIDENCE]
-    low = max(f for f in floors if abs(gap) >= f)
-    higher = [f for f in floors if f > low]
-    return low, (min(higher) if higher else None)
+    The same gap says less with more weeks left (a player's level is misjudged by about
+    as much every week, so the error grows with the weeks) and with more players in the
+    trade (each adds his own error). Held-out check: docs/TRADES.md."""
+    spread = max(weeks, CONFIDENCE_MIN_WEEKS) * math.sqrt(max(players, 1))
+    rate = 1.0 / (1.0 + math.exp(-CONFIDENCE_SLOPE * abs(gap) / spread))
+    return min(rate, CONFIDENCE_MAX)
 
 
 def analyze_trade(
