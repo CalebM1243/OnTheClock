@@ -834,6 +834,7 @@ export interface LiveDraft {
  */
 export interface LuckOut {
   readonly medianGame?: boolean;
+  readonly standingsDiffer?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }

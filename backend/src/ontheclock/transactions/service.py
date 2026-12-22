@@ -20,7 +20,8 @@ from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
-from ontheclock.luck.compute import luck_of
+from ontheclock.inseason.seasons import LeagueSeason
+from ontheclock.luck.compute import Standing, luck_of
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import regret_of
@@ -54,6 +55,14 @@ class TransactionsNotReadyError(ValueError):
 class _Kept:
     card: Card
     at: float
+
+
+def _standings(season: LeagueSeason) -> dict[int, Standing]:
+    return {
+        r.roster_id: Standing(r.wins, r.losses, r.ties or 0, r.points_for, r.points_against)
+        for r in season.rosters
+        if r.wins is not None and r.losses is not None
+    }
 
 
 class TransactionService:
@@ -181,7 +190,7 @@ class TransactionService:
             data=data,
             photo=sleeper_photo,
             whatif=whatif,
-            luck=luck_of(schedule),
+            luck=luck_of(schedule, _standings(league_season)),
             regret=regret,
         )
 

@@ -31,6 +31,11 @@ type Label = (team: number) => string;
 
 const plain: Label = (team) => `Team ${team}`;
 
+export const STANDINGS_NOTE =
+  "Your league's standings don't match its weekly scores, which happens when scoring settings " +
+  "change during the season. Records, points and luck here follow the standings. All-play and " +
+  "expected wins use the weekly scores as Sleeper shows them now, so there is no week-by-week chart.";
+
 /** "+1.2" / "-0.8" / "0.0": a signed one-decimal number. */
 export function signed(value: number): string {
   const rounded = value.toFixed(1);
@@ -74,14 +79,17 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
         </div>
         <LuckBars teams={luck.teams} label={teamLabel} />
         <LuckNote median={luck.medianGame === true} />
+        {luck.standingsDiffer === true ? <p class="otl-note">{STANDINGS_NOTE}</p> : null}
       </section>
-      <section class="ots-card" aria-labelledby="otl-luckweeks-title">
-        <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
-        <LuckLines luck={luck} label={teamLabel} />
-        <p class="otl-note">
-          The luckiest and unluckiest teams are highlighted; the others are grey.
-        </p>
-      </section>
+      {luck.standingsDiffer === true ? null : (
+        <section class="ots-card" aria-labelledby="otl-luckweeks-title">
+          <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
+          <LuckLines luck={luck} label={teamLabel} />
+          <p class="otl-note">
+            The luckiest and unluckiest teams are highlighted; the others are grey.
+          </p>
+        </section>
+      )}
       <section class="ots-card" aria-labelledby="otl-lucktable-title">
         <h2 id="otl-lucktable-title">Records against every team</h2>
         <div

@@ -5,7 +5,15 @@ import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import type { LeagueFetch } from "../src/league/load";
-import { LuckBars, LuckPanel, LuckLines, luckSentence, record, signed } from "../src/league/Luck";
+import {
+  LuckBars,
+  LuckPanel,
+  LuckLines,
+  STANDINGS_NOTE,
+  luckSentence,
+  record,
+  signed,
+} from "../src/league/Luck";
 import { Transactions } from "../src/league/Transactions";
 
 afterEach(cleanup);
@@ -108,6 +116,18 @@ describe("schedule luck", () => {
     expect(rows[1]?.textContent).toContain("Little Lambs");
     expect(rows[1]?.textContent).toContain("+1.6");
     expect(rows[3]?.textContent).toContain("-1.4");
+  });
+
+  it("explains standings that differ from the weekly scores, without the week chart", () => {
+    const differs: LuckOut = {
+      ...LUCK,
+      standingsDiffer: true,
+      teams: LUCK.teams.map((t) => ({ ...t, byWeek: [] })),
+    };
+    render(<LuckPanel luck={differs} label={(t) => `T${t}`} />);
+    expect(screen.getByText(STANDINGS_NOTE)).toBeTruthy();
+    expect(screen.queryByText("How luck built up, week by week")).toBeNull();
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4);
   });
 
   it("says so when no games are finished, and explains failures", async () => {
