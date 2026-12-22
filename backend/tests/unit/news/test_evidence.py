@@ -261,6 +261,9 @@ def test_the_lock_stops_a_second_run(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- review of PR 449
 
 
+NO_ANCHORS = "no timestamp anchors: only a checkpoint copied out proves anything"
+
+
 def _three(store: EvidenceStore) -> list[Record]:
     return [
         store.append("s", f"https://x/{i}", f"body {i}".encode(), T0 + timedelta(days=i))
@@ -299,9 +302,12 @@ def test_verify_says_what_is_missing_without_calling_it_damage(tmp_path: Path) -
     store = store_of(tmp_path)
     assert store.verify().notes == []  # an empty store has nothing to note
     _three(store)
-    assert store.verify().notes == ["no checkpoints: nothing here proves the log was not rewritten"]
+    assert store.verify().notes == [
+        "no checkpoints: nothing here proves the log was not rewritten",
+        NO_ANCHORS,
+    ]
     store.checkpoint(date(2027, 3, 3))
-    assert store.verify().notes == []
+    assert store.verify().notes == [NO_ANCHORS]
     with store.log.open("ab") as handle:
         handle.write(b'{"seq": 4, "sour')
     with store.digests_file.open("ab") as handle:
@@ -359,7 +365,8 @@ def test_recent_checks_only_the_last_bodies_but_the_whole_chain(tmp_path: Path) 
     assert any("last 2 of 3 lines only" in n for n in store.verify(recent=2).notes)
     assert any("seq 1" in p for p in store.verify(recent=3).problems)
     assert store.verify(recent=3).notes == [
-        "no checkpoints: nothing here proves the log was not rewritten"
+        "no checkpoints: nothing here proves the log was not rewritten",
+        NO_ANCHORS,
     ]
     (store.root / b.file).write_bytes(gzip.compress(b"tampered"))
     assert any("seq 2" in p for p in store.verify(recent=2).problems)  # the edge is included

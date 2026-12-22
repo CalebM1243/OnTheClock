@@ -593,14 +593,47 @@ line is exactly what the store writes (an added key or a number turned into text
 reported), the chain links, every body matches its hash, every checkpoint matches the log,
 and it says so when the last line was cut off by a crash or there are no checkpoints. It
 cannot prove the log was not rewritten from the start by someone who recomputes every hash.
-That needs a checkpoint copied out of the store, once copied: `collect` prints it as one
-line (`keep outside this folder: SEQ:HASH`) and `verify --expect SEQ:HASH` then fails if the
-log no longer holds that line. Where to keep it: a comment on issue #412 (GitHub stamps the
-time; a hash reveals nothing), at least weekly through the 2027 offseason and once just
-before the 2027 draft. Stamping it automatically (OpenTimestamps, no account) is a
-separate backlog item (#450). `--recent N` re-reads only the bodies of the last N lines
-(the chain and the checkpoints are always checked in full), so a year-old log does not need
-a long run every time.
+Two things do, and `collect` does the first by itself:
+
+- **Timestamp anchors.** After the day's checkpoint, `collect` asks two free public
+  timestamp authorities (RFC 3161: DigiCert and FreeTSA, no account, no payment) to sign
+  `SEQ:HASH`, the head of the chain. Each signed answer is kept as `anchors/SEQ-NAME.tsr`
+  and named in `anchors.jsonl`. From then on the log cannot be rewritten up to that line
+  without the authority's signature and time showing it. `verify` checks every anchor
+  itself, with no network and no OpenSSL: the answer is for exactly that digest; its
+  signature verifies (the signed content's hash, the signature over the signed attributes,
+  the signer certificate allowed to sign timestamps); the certificate chain leads to a
+  **pinned root** and every certificate was valid at the time stamped (not today, so an honest
+  stamp stays good after the authority replaces its certificate); the time is not before
+  the line it covers (a minute of clock difference allowed), not in the future, and not
+  before an earlier line's stamp. An answer with a bad signature is never kept by `collect`.
+  `verify` counts only anchors whose signature it checked (`N signature-checked timestamp anchor(s); latest covers seq ...`); when none was, for example before the FreeTSA root has been fetched, it says `no timestamp anchor is signature-checked: nothing here proves the log was not rewritten`. Not checked: revocation. A stamp that fails (no network, an authority down) is printed
+  and never fails the run; the next run stamps the head again. `--no-anchor` skips it.
+  - Pinned roots are known by the sha256 of their PEM file (`news/roots.py`). DigiCert's
+    (Trusted Root G4, fingerprint `55:2F:7B:DC:...:C8:99:88`, valid to 2038) ships in the
+    package. FreeTSA's is in no operating system's store: `collect` fetches
+    `https://freetsa.org/files/cacert.pem` once into `roots/` and keeps it only if it has the
+    pinned hash (`2151b611...`, taken from the PR 451 review, not re-checked from here as
+    freetsa.org is not reachable from the build container: a wrong value fails closed and
+    `verify` then says the FreeTSA anchors were NOT signature-checked).
+  - Terms (read 2026-12-22): FreeTSA's policy page allows commercial use, at most one
+    request a second per IP, best effort, no uptime guarantee. DigiCert's page only says it
+    offers an RFC 3161 server; it states nothing on who may use it or on limits. One request
+    a day is made to each, nothing is redistributed. The authorities are listed in
+    `news/anchor.py` with these notes; dropping DigiCert is deleting its entry.
+  - Not verified against the real services yet: they were not reachable from the build
+    container. The request is accepted by `openssl ts -reply` and the OpenSSL answer is a test
+    fixture, and a signing authority built for the tests covers the failure cases. After the
+    first live run on the PC, look for `anchor digicert: stamped ... signature checked` in
+    `task.log`; the first real `.tsr` files should then be committed as fixtures.
+- **A checkpoint copied out**, as a second, independent check: `collect` also prints
+  `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
+  longer holds that line. It is optional now (a note on issue #412 once in a while is
+  enough).
+
+`--recent N` re-reads only the bodies of the last N lines (the chain, the checkpoints and
+the anchors are always checked in full), so a year-old log does not need a long run every
+time.
 
 **The guards**, because the collector runs unattended on Caleb's PC: only `https`, only the
 hosts a source names (GitHub's release files redirect to one more GitHub host, listed; any

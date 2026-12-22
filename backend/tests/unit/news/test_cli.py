@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -23,6 +23,12 @@ ROSTER = "season,team,position,gsis_id\n2026,KC,QB,x\n"
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(news_cli, "_now", lambda: NOW)
+
+
+@pytest.fixture(autouse=True)
+def no_timestamp_authorities(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never reach a real timestamp authority from a test."""
+    monkeypatch.setattr(news_cli, "AUTHORITIES", {})
 
 
 def fake_fetcher(files: dict[str, str]) -> Fetcher:
@@ -61,7 +67,7 @@ def test_collect_logs_checkpoints_and_verifies(
     # the line to keep outside the folder is printed whole, ready to paste
     assert f"keep outside this folder: 3:{head}" in text
     assert main(["news", "verify", "--out", out]) == 0
-    assert capsys.readouterr().out.strip() == "ok"
+    assert capsys.readouterr().out.strip().endswith("ok")
     assert main(["news", "verify", "--out", out, "--expect", f"3:{head}", "--recent", "1"]) == 0
     assert "bodies checked for the last 1 of 3 lines only" in capsys.readouterr().out
     assert main(["news", "verify", "--out", out, "--expect", f"3:{'0' * 64}"]) == 1
@@ -160,3 +166,40 @@ def test_coverage_counts_teams_in_a_past_window(
 def test_recent_must_be_one_or_more(bad: str) -> None:
     with pytest.raises(SystemExit):
         main(["news", "verify", "--recent", bad])
+
+
+def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str], when: datetime) -> None:
+    from ontheclock.news.anchor import request_stamp
+    from tests.unit.news.test_anchor_store import AUTH, tsa_handler
+
+    monkeypatch.setattr(news_cli, "AUTHORITIES", AUTH[:1])
+    http = httpx.Client(transport=httpx.MockTransport(tsa_handler(seen, when=when)))
+    monkeypatch.setattr(
+        "ontheclock.news.collect.request_stamp",
+        lambda url, imprint, client=None: request_stamp(url, imprint, http),
+    )
+
+
+def test_collect_stamps_the_head_unless_told_not_to(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    now = datetime.now(UTC)  # verify holds a stamp to the real clock
+    monkeypatch.setattr(news_cli, "_now", lambda: now)
+    seen: list[str] = []
+    stamping_fixture(monkeypatch, seen, now + timedelta(seconds=5))
+    monkeypatch.setattr(news_cli, "Fetcher", lambda: fake_fetcher({"trades.csv": TRADES}))
+    out = str(tmp_path / "n")
+    year = str(now.year)
+    base = ["news", "collect", "--out", out, "--sources", "nflverse.trades", "--seasons", year]
+    assert main([*base, "--no-anchor"]) == 0
+    assert seen == []
+    assert "anchor " not in capsys.readouterr().out
+    assert main(base) == 0
+    assert seen == ["a.example"]
+    assert "anchor a: stamped seq 1 at " in capsys.readouterr().out
+    assert main(["news", "verify", "--out", out]) == 0
+    shown = capsys.readouterr().out
+    assert "no timestamp anchor is signature-checked" in shown  # this test authority has no root
+    assert "1 anchor(s) NOT signature-checked or not good" in shown
