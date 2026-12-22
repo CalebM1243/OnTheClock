@@ -3408,6 +3408,273 @@
  "finalScoringPeriod": 17,
  "firstScoringPeriod": 1,
  "scoringType": "H2H_POINTS",
+ "scoringItems": [
+  {
+   "statId": 20,
+   "points": -2
+  },
+  {
+   "statId": 72,
+   "points": -2
+  },
+  {
+   "statId": 85,
+   "points": -1
+  },
+  {
+   "statId": 89,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 5
+   }
+  },
+  {
+   "statId": 90,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 4
+   }
+  },
+  {
+   "statId": 91,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 3
+   }
+  },
+  {
+   "statId": 92,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 1
+   }
+  },
+  {
+   "statId": 95,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 96,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 97,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 98,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 99,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 1
+   }
+  },
+  {
+   "statId": 123,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -1
+   }
+  },
+  {
+   "statId": 124,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -3
+   }
+  },
+  {
+   "statId": 125,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -5
+   }
+  },
+  {
+   "statId": 128,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 5
+   }
+  },
+  {
+   "statId": 129,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 3
+   }
+  },
+  {
+   "statId": 130,
+   "points": 0,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 132,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -1
+   }
+  },
+  {
+   "statId": 133,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -3
+   }
+  },
+  {
+   "statId": 134,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -5
+   }
+  },
+  {
+   "statId": 135,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -6
+   }
+  },
+  {
+   "statId": 136,
+   "points": 0,
+   "pointsOverrides": {
+    "16": -7
+   }
+  },
+  {
+   "statId": 3,
+   "points": 0.04
+  },
+  {
+   "statId": 24,
+   "points": 0.1
+  },
+  {
+   "statId": 42,
+   "points": 0.1
+  },
+  {
+   "statId": 53,
+   "points": 1
+  },
+  {
+   "statId": 86,
+   "points": 1
+  },
+  {
+   "statId": 209,
+   "points": 1,
+   "pointsOverrides": {
+    "16": 1
+   }
+  },
+  {
+   "statId": 19,
+   "points": 2
+  },
+  {
+   "statId": 26,
+   "points": 2
+  },
+  {
+   "statId": 44,
+   "points": 2
+  },
+  {
+   "statId": 206,
+   "points": 2,
+   "pointsOverrides": {
+    "16": 2
+   }
+  },
+  {
+   "statId": 80,
+   "points": 3
+  },
+  {
+   "statId": 4,
+   "points": 4
+  },
+  {
+   "statId": 77,
+   "points": 4
+  },
+  {
+   "statId": 198,
+   "points": 5
+  },
+  {
+   "statId": 25,
+   "points": 6
+  },
+  {
+   "statId": 43,
+   "points": 6
+  },
+  {
+   "statId": 63,
+   "points": 6
+  },
+  {
+   "statId": 93,
+   "points": 6,
+   "pointsOverrides": {
+    "16": 6
+   }
+  },
+  {
+   "statId": 101,
+   "points": 6,
+   "pointsOverrides": {
+    "16": 6
+   }
+  },
+  {
+   "statId": 102,
+   "points": 6,
+   "pointsOverrides": {
+    "16": 6
+   }
+  },
+  {
+   "statId": 103,
+   "points": 6,
+   "pointsOverrides": {
+    "16": 6
+   }
+  },
+  {
+   "statId": 104,
+   "points": 6,
+   "pointsOverrides": {
+    "16": 6
+   }
+  },
+  {
+   "statId": 201,
+   "points": 6
+  }
+ ],
  "leagueType": 3,
  "tradeDeadline": 1796230800000
 }
