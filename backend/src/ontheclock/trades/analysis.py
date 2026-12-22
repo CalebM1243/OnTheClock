@@ -21,6 +21,10 @@ SUM_WEIGHT = 0.25
 """Weight of the players' points added up in a side's value, next to its lineup change.
 Picked on the tune part of the 2025 trade check; held-out test (13,403 trades): 63.2%
 winners named, against 61.7% for the sum alone and 62.0% for the lineup alone."""
+SHOWN_SCALE = 0.71
+"""Share of a gap in lineup points that real trades delivered (8,701 redraft trades of
+the 2025 tune part, docs/TRADES.md). Points are shown scaled by it; winners, confidence
+and which trades are suggested are worked out from the unscaled numbers."""
 CONFIDENCE_SLOPE = 0.1466
 """How fast :func:`confidence` rises with the gap per week per root player. The one
 number fitted on the tune part of the 2025 trade check (docs/TRADES.md)."""
@@ -98,6 +102,11 @@ def confidence(gap: float, weeks: int, players: int) -> float:
     spread = max(weeks, CONFIDENCE_MIN_WEEKS) * math.sqrt(max(players, 1))
     rate = 1.0 / (1.0 + math.exp(-CONFIDENCE_SLOPE * abs(gap) / spread))
     return min(rate, CONFIDENCE_MAX)
+
+
+def shown(points: float) -> float:
+    """A change in points as the page shows it (:data:`SHOWN_SCALE`)."""
+    return SHOWN_SCALE * points
 
 
 def analyze_trade(
