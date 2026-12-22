@@ -69,6 +69,7 @@ from ontheclock.prediction.priors import (
     closeness,
     draft_evidence,
 )
+from ontheclock.prediction.room import corpus_features, shared_belief, sharing
 from ontheclock.prediction.training import replay
 from ontheclock.sealed import is_sealed
 
@@ -638,31 +639,42 @@ def _score_draft(
     """Score the picks of the teams in ``team_evidence`` under every variant. Returns
     (picks, early picks, variant -> (sum of -log p, the same over early rounds))."""
     universe, spec = universe_for(draft, table), spec_for(draft)
-    posteriors: dict[str, dict[int, Array]] = {
+    # Sharing needs every team's belief, not only those of the scored teams.
+    features = corpus_features(draft)
+    followed = range(spec.teams) if sharing(model) else list(team_evidence)
+    starts: dict[str, dict[int, Array]] = {
         name: {
             team: model.start(
-                None if prior is None else blend(model, items, draft.season, prior)[0]
+                None
+                if prior is None or team not in team_evidence
+                else blend(model, team_evidence[team], draft.season, prior)[0],
+                empty_seat=team not in team_evidence and draft.team_managers.get(team + 1) is None,
+                format_features=features,
             )
-            for team, items in team_evidence.items()
+            for team in followed
         }
         for name, prior in variants.items()
     }
+    posteriors = {name: dict(by_team) for name, by_team in starts.items()}
     sums = {name: [0.0, 0.0] for name in variants}
     picks = early = 0
     for step in replay(draft, universe, spec):
-        if step.team not in team_evidence or step.pick.is_keeper or step.chosen < 0:
+        if step.team not in followed or step.pick.is_keeper or step.chosen < 0:
             continue
         per_style = model.component_log_probs(universe, step.state, step.team, step.pick.pick_no)
         seen = per_style[:, 0, step.chosen]
         is_early = step.pick.round <= config.early_rounds
-        picks += 1
-        early += int(is_early)
+        scored = step.team in team_evidence
+        picks += int(scored)
+        early += int(scored and is_early)
         for name, by_team in posteriors.items():
-            start = by_team[step.team]
-            log_p = float(np.logaddexp.reduce(seen + model.weights(start)))
-            loss = -max(log_p, -MAX_SURPRISE)
-            sums[name][0] += loss
-            if is_early:
-                sums[name][1] += loss
-            by_team[step.team] = model.update(start, seen, account_known=step.pick.picked_by_known)
+            belief = by_team[step.team]
+            if scored:
+                shared = shared_belief(model, by_team, starts[name], step.team)
+                log_p = float(np.logaddexp.reduce(seen + model.weights(shared)))
+                loss = -max(log_p, -MAX_SURPRISE)
+                sums[name][0] += loss
+                if is_early:
+                    sums[name][1] += loss
+            by_team[step.team] = model.update(belief, seen, account_known=step.pick.picked_by_known)
     return picks, early, {name: (total[0], total[1]) for name, total in sums.items()}

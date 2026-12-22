@@ -54,6 +54,7 @@ from ontheclock.prediction.dataset import (
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport
+from ontheclock.prediction.room import live_features, shared_beliefs
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
@@ -392,6 +393,15 @@ class LiveState:
     """The model as it reads this room: the predictor's own, or in a room with
     computer seats that model with the computer's style
     (:func:`~ontheclock.prediction.cpu_seats.model_for_room`)."""
+    starts: dict[int, Array] = field(default_factory=dict)
+    """Team index -> the belief it started from."""
+
+    def beliefs(self) -> Mapping[int, Array]:
+        """:attr:`log_posteriors` as they are turned into pick odds: shared across the
+        room for a model that does that (see :mod:`ontheclock.prediction.room`)."""
+        if not isinstance(self.model, LogitMixture):
+            return self.log_posteriors
+        return shared_beliefs(self.model, self.log_posteriors, self.starts)
 
 
 @dataclass(frozen=True)
@@ -560,15 +570,21 @@ class LivePredictor:
         state = BatchState(spec, universe.size)
         posteriors: dict[int, Array] = {}
         if isinstance(model, LogitMixture):
+            features = live_features(context)
             for manager_id, team in teams.items():
                 # A seat the platform says no account holds starts as such seats do.
                 empty = context.manager(manager_id).has_account is False
                 prior = np.asarray(
-                    priors.get(manager_id, model.shares_for(empty_seat=empty)), dtype=np.float64
+                    priors.get(
+                        manager_id,
+                        model.shares_for(empty_seat=empty, format_features=features),
+                    ),
+                    dtype=np.float64,
                 )
                 if prior.shape != model.log_prior.shape:
                     raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
                 posteriors[team] = model.start(prior)
+        starts = dict(posteriors)
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
@@ -588,7 +604,7 @@ class LivePredictor:
                 state.seed_roster(owner, index, group)
         for pick in engine.picks:
             unknown += self._record(model, universe, state, teams, posteriors, pick)
-        return LiveState(universe, spec, teams, state, posteriors, unknown, model)
+        return LiveState(universe, spec, teams, state, posteriors, unknown, model, starts)
 
     def _remembered(
         self,
@@ -757,7 +773,7 @@ class LivePredictor:
         me = teams[manager_id]
         state = live.state
         said = {teams[m]: word for m, word in (presence or {}).items() if m in teams}
-        posteriors = self._held(model, live.log_posteriors, said)
+        posteriors = self._held(model, live.beliefs(), said)
 
         first, second, third, my_picks = _turns(engine, teams, me)
         current = engine.on_the_clock()
@@ -866,7 +882,7 @@ class LivePredictor:
             ahead,
             runs=self.runs,
             rng=rng,
-            log_posteriors=live.log_posteriors,
+            log_posteriors=live.beliefs(),
             count_picks=len(ahead),
         )
         return _upcoming(live.teams, live.universe, ahead, result.picked)
