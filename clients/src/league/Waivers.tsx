@@ -474,10 +474,13 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
 }
 
 /** The players to take out of IR, before any move. */
-function IrNotices(props: { readonly returns: WaiverAdvice["irReturns"] }): JSX.Element {
+function IrNotices(props: {
+  /** Missing from an answer saved or served before the field existed. */
+  readonly returns: WaiverAdvice["irReturns"] | undefined;
+}): JSX.Element {
   return (
     <>
-      {props.returns.map((back) => (
+      {(props.returns ?? []).map((back) => (
         <p key={back.player.playerId} class="otl-window">
           {back.drop?.playerId === back.player.playerId ? (
             <>

@@ -336,6 +336,11 @@ describe("injured reserve", () => {
   const back = player("5", "Ira Back");
   const benched = player("2", "Ben Bench", { team: null });
 
+  it("still shows the moves of an answer with no irReturns", () => {
+    const old = { ...ADVICE, irReturns: undefined } as unknown as typeof ADVICE;
+    expect(view(old)).toContain(`Week ${ADVICE.week} waiver moves`);
+  });
+
   it("says to take a player out of IR, and how room is made", () => {
     const text = view({
       ...ADVICE,
