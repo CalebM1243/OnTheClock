@@ -66,6 +66,9 @@ class Kept:
     """Who had already kicked off when ``advice`` was worked out."""
     statuses: Mapping[int, SleeperStatus] | None = None
     """The injury news ``advice`` was worked out with, newer than the ESPN read."""
+    corrected: Mapping[str, float] | None = None
+    """The kicker and defense values it was worked out with
+    (:mod:`ontheclock.waivers.espn_form`)."""
 
 
 class EspnWaiverStore:
@@ -94,6 +97,7 @@ class EspnWaiverStore:
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
         statuses: Mapping[int, SleeperStatus] | None = None,
+        corrected: Mapping[str, float] | None = None,
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
@@ -116,6 +120,7 @@ class EspnWaiverStore:
             snapshot,
             started,
             statuses,
+            corrected,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:

@@ -309,10 +309,10 @@ is not a playoff gain. A rerun on the code as shipped gave the same +1.45 [+0.32
 with every league's moves and points unchanged: it confirms the code and is not new
 evidence.
 
-**Where the floor stays at 10.** ESPN leagues, and a Sleeper league whose weekly stats
-can't be read, are valued on the platform's season projections (`LiveKnowledge`). The
-correction above doesn't reach those numbers and nothing here measured a lower floor on
-them, so they keep 10 (`UNCORRECTED_MIN_GAIN`).
+**Where the floor stays at 10.** A Sleeper league whose weekly stats can't be read is
+valued on the platform's season projections (`LiveKnowledge`), which the correction above
+doesn't reach, so it keeps 10 (`UNCORRECTED_MIN_GAIN`). So do ESPN's kickers and defenses
+when they can't be corrected ("The floor on ESPN league pages").
 
 **This is not proven.** It departs from issue #506's own criterion, a range above 0 on the
 2025 held-out part: that part was not opened, because it shares 2025's players, and the new
@@ -555,8 +555,8 @@ WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
   again a minute later (weeks already read are kept).
 - **Switch.** `ONTHECLOCK_IN_SEASON_FORM=false` goes back to the season projection.
 
-ESPN leagues don't use it (ESPN players aren't matched to Sleeper's stats): their later
-weeks come from ESPN's own numbers ("ESPN leagues" below).
+ESPN leagues don't use it for QB, RB, WR and TE: their later weeks come from ESPN's own
+numbers. Their kickers and defenses do ("The floor on ESPN league pages").
 
 ### Coming back from injury
 
@@ -647,7 +647,7 @@ removes moves, so it shipped with the lower floor above.
 
 ## Streaming a defense
 
-A defense move has to add the full floor (6 points, or 10 on season projections) in every week, so the helper seldom suggests a
+A defense move has to add the full floor (6 points, or 10 on uncorrected numbers) in every week, so the helper seldom suggests a
 one-week defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
 the answer's `streams`, and its own block on the Waivers tab. It does not count against
 the helper's moves, and it changes none of them.
@@ -881,7 +881,8 @@ what the server made of it.
   the league's regular-season length, playoff teams and final scoring period. No account
   ids, no manager names, no league name.
 * **Scoring rules**: the snapshot carries `scoringItems` (ESPN's stat ids and points), used
-  only by the weekly copy of ESPN's numbers (docs/CAPTURES.md).
+  by the weekly copy of ESPN's numbers (docs/CAPTURES.md) and to score the corrected kicker
+  and defense values; an older extension sends none, and then ESPN's numbers are kept.
 * **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
   `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
   `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
@@ -905,7 +906,8 @@ what the server made of it.
   rank. "unknown" means ESPN didn't send that number; when it is your own money, the moves
   carry no bid. A league without FAAB shows no money column.
   When your own team is out, the card says whether ESPN marked it or its roster was empty.
-* **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
+* **Advice**: the same engine as for Sleeper, from ESPN's projections (kickers' and defenses'
+  later weeks excepted: "The floor on ESPN league pages" below). During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left
   (18 - period + 1, which is at most one too many before a team's bye). The second matters
@@ -946,6 +948,43 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+### The floor on ESPN league pages (issue #671)
+
+ESPN pages keep ESPN's numbers for this week and for every QB, RB, WR and TE, with a floor
+of 6 for them. Kickers and defenses take the Sleeper pages' corrected estimate for later
+weeks ("Kickers and defenses" above), from this season's games in the league's scoring
+(`waivers/espn_form.py`). Kickers are matched to Sleeper as for injury news, defenses by
+NFL team. A kicker or defense keeps ESPN's number with no sure match, with nothing known
+about them, when ESPN gives them no points at all, or when Sleeper's weekly stats can't be
+read within 3 seconds. A move for a kicker or defense needs 6 only when they and every one
+of your own players at that position have the corrected value, else 10.
+`ONTHECLOCK_ESPN_WAIVER_FORM=false` turns both the values and the lower floor off (so does
+`ONTHECLOCK_IN_SEASON_FORM=false`).
+
+Measured on made-up 12-team PPR leagues, 2026 weeks 5 to 15: every team does the same
+through week 4, then one seat follows the advice on ESPN's numbers as they stood that week
+(ESPN's rest-of-season projections, saved 139 times from 22 September to 22 December 2026
+by a public repository). Points a week against the ESPN page before this change (floor 10),
+ranges resampling leagues and players:
+
+| Version | 170 leagues | 130 other leagues |
+|---|---|---|
+| Floor 8 | | +1.36 [-0.9, +3.7] |
+| Floor 6 | +1.39 [-1.4, +4.3] | **+2.11 [-1.0, +5.5]** |
+| Floor 5 | | +2.48 [-1.4, +6.8] |
+| Floor 6 for QB, RB, WR, TE, 10 for K and DEF | +0.81 [-1.3, +3.0] | |
+| Floor 6 with corrected K and DEF (shipped) | **+1.55 [-2.3, +5.3]** | |
+
+Moves go from about 4.7 to 7.8 a seat. The gain is about the size of the Sleeper pages'
+(+1.45), and it is **not proven**: one season, the same players in both columns, 9 versions
+tried, and every range includes 0 (resampling leagues alone, every row is above 0). Floor 5
+is no surer than 6. Limits: the saved files had no kickers or defenses, so Sleeper's season
+number per game stood in for ESPN's and the kicker and defense part is not measured on
+ESPN's own; this week's numbers were Sleeper's in every version. On the one real ESPN league
+looked at, a floor of 6 on ESPN's own defense numbers added defense moves promising 6 to 8
+points, which is why the corrected values come with it. Issue
+[#646](https://github.com/CalebM1243/OnTheClock/issues/646) checks the floor on 2027.
 
 ## Guillotine leagues: late-season bids
 

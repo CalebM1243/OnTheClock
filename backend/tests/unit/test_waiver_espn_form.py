@@ -1,0 +1,279 @@
+"""Corrected kicker and defense values and the floor of 6 on ESPN league pages (#671)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
+from ontheclock.main import create_app
+from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn_form import EspnForm, corrected_values, league_scoring_of
+from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.service import NFL_STATE_SECONDS, WaiverService
+from ontheclock.waivers.stats import SeasonStats
+from tests.unit.test_waiver_live_later_weeks import SCORING, _Client
+
+AT = datetime(2026, 10, 6, tzinfo=UTC)
+KC, DEN = -16012, -16007
+OWN_WR, FREE_WR, KICKER = 1, 2, 9
+POINT_PER_CATCH = [{"statId": 53, "points": 1.0}]
+
+
+def _player(pid: int, position: int, value: float, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": pid, "fullName": f"Player {pid}", "defaultPositionId": position, "proTeamId": 12,
+        "injuryStatus": "ACTIVE", "projected": value, "seasonPerGame": value,
+        "seasonProjected": value * 13,
+    } | extra  # fmt: skip
+
+
+def _snapshot(mine: list[dict[str, Any]], free: list[dict[str, Any]]) -> EspnWaiverSnapshot:
+    """One WR and one DEF seat and no bench: an add must replace the starter."""
+    return EspnWaiverSnapshot.model_validate(
+        {
+            "season": 2026, "period": 5, "teamId": 3, "finalPeriod": 17,
+            "lineupSlotCounts": {"4": 1, "16": 1, "20": 0},
+            "teams": [{"id": 3, "players": [p["id"] for p in mine]}],
+            "players": mine + free,
+            "scoringItems": POINT_PER_CATCH,
+        }
+    )  # fmt: skip
+
+
+MINE = [_player(OWN_WR, 3, 5.0), _player(KC, 16, 5.0)]
+MORE = 2.4
+"""A replacement this much better a week is a move of about 7 points to the season's end."""
+
+
+def _moves(
+    free: dict[str, Any], corrected: Mapping[str, float] | None, mine: list[dict[str, Any]] = MINE
+) -> list[tuple[str, float]]:
+    advice = espn_advice(_snapshot(mine, [free]), AT, corrected=corrected)
+    return [(m.add.player_id, round(m.gain, 1)) for m in advice.moves]
+
+
+BETTER_WR = _player(FREE_WR, 3, 5.0 + MORE)
+BETTER_DEF = _player(DEN, 16, 5.0 + MORE)
+CORRECTED = {str(KC): 5.0, str(DEN): 5.0 + MORE}
+
+
+def test_a_7_point_receiver_move_is_shown() -> None:
+    assert _moves(BETTER_WR, CORRECTED) == [(str(FREE_WR), 7.2)]
+
+
+def test_without_the_corrected_values_the_floor_is_still_10() -> None:
+    assert _moves(BETTER_WR, None) == []
+    assert _moves(BETTER_DEF, None) == []
+
+
+def test_a_7_point_defense_move_on_espns_own_number_is_not_shown() -> None:
+    assert _moves(BETTER_DEF, {}) == []
+
+
+def test_the_same_defense_move_on_corrected_values_is_shown() -> None:
+    assert _moves(BETTER_DEF, CORRECTED) == [(str(DEN), 7.2)]
+
+
+def test_the_corrected_value_is_used_for_later_weeks_only() -> None:
+    advice = espn_advice(_snapshot(MINE, [BETTER_DEF]), AT, corrected=CORRECTED | {str(KC): 4.0})
+    own = next(p for p in advice.roster if p.player_id == str(KC))
+    assert (own.per_game, own.this_week) == (4.0, 5.0)
+
+
+@pytest.mark.parametrize("missing", [str(KC), str(DEN)])
+def test_a_defense_move_needs_both_sides_corrected(missing: str) -> None:
+    corrected = {pid: value for pid, value in CORRECTED.items() if pid != missing}
+    assert _moves(BETTER_DEF, corrected) == []
+
+
+def test_espns_zero_is_not_brought_back_by_past_games() -> None:
+    gone = _player(DEN, 16, 5.0 + MORE, seasonPerGame=0, seasonProjected=0)
+    advice = espn_advice(_snapshot(MINE, [gone]), AT, corrected={str(KC): 5.0, str(DEN): 12.0})
+    assert advice.moves == ()
+
+
+def test_a_skill_player_is_never_given_another_number() -> None:
+    assert _moves(BETTER_WR, {str(FREE_WR): 0.0, str(OWN_WR): 30.0}) == [(str(FREE_WR), 7.2)]
+
+
+def _stats(**changes: Any) -> SeasonStats:
+    fields: dict[str, Any] = {
+        "points": ({"DEN": 12.0, "KC": 2.0, "k": 9.0, "new": 7.0},) * 4,
+        "positions": {"KC": Position.DEF, "DEN": Position.DEF, "k": Position.K,
+                      "new": Position.K, "idle": Position.K},
+        "teams_playing": (frozenset({"KC", "DEN"}),) * 4,
+        "teams_seen": {"KC": ((1, "KC"),), "DEN": ((1, "DEN"),), "k": ((1, "KC"),)},
+        "preseason": {"KC": 7.0, "DEN": 6.0, "k": 8.0},
+    }  # fmt: skip
+    return SeasonStats(**(fields | changes))
+
+
+def _index(*players: tuple[str, int, str]) -> SleeperIndex:
+    return SleeperIndex(
+        SleeperPlayer(pid, f"Player {espn}", Position[position], "KC", espn)
+        for pid, espn, position in players
+    )
+
+
+def _kicking_snapshot() -> EspnWaiverSnapshot:
+    players = [
+        _player(KICKER, 5, 8.0),
+        _player(10, 5, 8.0),  # projected by nobody and yet to play
+        _player(11, 5, 8.0),  # no sure match
+        _player(OWN_WR, 3, 5.0),
+        _player(KC, 16, 5.0),
+        _player(DEN, 16, 5.0),
+    ]
+    return _snapshot(players[3:5], players[:3] + players[5:])
+
+
+def test_kickers_match_by_player_and_defenses_by_team() -> None:
+    stats = _stats()
+    index = _index(("k", KICKER, "K"), ("idle", 10, "K"), ("wr", OWN_WR, "WR"))
+    values = corrected_values(_kicking_snapshot(), stats, index)
+    knowledge = Knowledge(stats)
+    assert values == {
+        str(KICKER): knowledge.per_game("k", 5),
+        str(KC): knowledge.per_game("KC", 5),
+        str(DEN): knowledge.per_game("DEN", 5),
+    }
+    assert values[str(DEN)] != pytest.approx(values[str(KC)])
+
+
+def test_without_sleepers_player_list_only_defenses_are_corrected() -> None:
+    assert set(corrected_values(_kicking_snapshot(), _stats(), None)) == {str(KC), str(DEN)}
+
+
+def test_the_league_scoring_is_the_snapshots() -> None:
+    scoring = league_scoring_of(_snapshot(MINE, []))
+    assert scoring is not None
+    assert scoring.points_per_reception == 1.0
+    assert league_scoring_of(_snapshot(MINE, []).model_copy(update={"scoring_items": []})) is None
+
+
+class Waivers:
+    def __init__(self, stats: SeasonStats | None, *, week: int = 5, season: str = "2026") -> None:
+        self.stats, self.state = stats, (season, week)
+        self.asked: list[tuple[str, int]] = []
+        self.gate: asyncio.Event | None = None
+
+    async def nfl_week(self) -> tuple[str, int] | None:
+        return self.state
+
+    async def season_stats(self, season: str, week: int, scoring: Any) -> SeasonStats | None:
+        self.asked.append((season, week))
+        if self.gate is not None:
+            await self.gate.wait()
+        if self.stats is None:
+            return None
+        return self.stats
+
+
+def _form(waivers: Waivers, **kw: Any) -> EspnForm:
+    return EspnForm(waivers, None, **kw)  # type: ignore[arg-type]
+
+
+async def test_the_season_before_the_snapshots_week_is_read() -> None:
+    waivers = Waivers(_stats())
+    assert set(await _form(waivers).read(_snapshot(MINE, [BETTER_DEF])) or {}) == set(CORRECTED)
+    assert waivers.asked == [("2026", 5)]
+
+
+@pytest.mark.parametrize(
+    "waivers",
+    [
+        Waivers(_stats(), season="2027"),  # a league from another season
+        Waivers(_stats(), week=4),  # a week ahead of the NFL's
+    ],
+)
+async def test_stats_that_cannot_exist_are_not_asked_for(waivers: Waivers) -> None:
+    assert await _form(waivers).read(_snapshot(MINE, [])) is None
+    assert waivers.asked == []
+
+
+async def test_missing_or_broken_stats_leave_espns_numbers() -> None:
+    assert await _form(Waivers(None)).read(_snapshot(MINE, [])) is None
+
+    class Broken(Waivers):
+        async def season_stats(self, *args: Any) -> SeasonStats | None:
+            raise RuntimeError("down")
+
+    assert await _form(Broken(None)).read(_snapshot(MINE, [])) is None
+
+
+async def test_a_slow_read_does_not_hold_the_page() -> None:
+    waivers = Waivers(_stats())
+    waivers.gate = asyncio.Event()
+    form = _form(waivers, read_seconds=0.01)
+    assert await form.read(_snapshot(MINE, [])) is None
+    waivers.gate.set()
+    assert await form.read(_snapshot(MINE, [])) is not None
+
+
+async def test_weeks_already_held_are_not_read_again() -> None:
+    client = _Client()
+    service = WaiverService(client)  # type: ignore[arg-type]
+    first = await service.season_stats("2026", 4, SCORING)
+    assert first is not None
+    assert await service.season_stats("2026", 4, SCORING) is first
+    assert sorted(client.weeks) == [1, 2, 3]
+
+
+async def test_no_stats_when_switched_off_or_unreadable() -> None:
+    client = _Client()
+    off = WaiverService(client, in_season_form=False)  # type: ignore[arg-type]
+    assert await off.season_stats("2026", 4, SCORING) is None
+    assert client.weeks == []
+    client.fail.add(2)
+    broken = WaiverService(client)  # type: ignore[arg-type]
+    assert await broken.season_stats("2026", 4, SCORING) is None
+
+
+@pytest.mark.parametrize(
+    ("season_type", "expected"), [("regular", ("2026", 7)), ("post", None), ("pre", None)]
+)
+async def test_the_nfl_week_is_the_regular_seasons_and_kept(
+    season_type: str, expected: tuple[str, int] | None
+) -> None:
+    asked: list[int] = []
+
+    class State:
+        async def get_raw_nfl_state(self) -> Any:
+            asked.append(1)
+            return {"season": "2026", "week": 7, "season_type": season_type}
+
+    now = [0.0]
+    service = WaiverService(State(), monotonic=lambda: now[0])  # type: ignore[arg-type]
+    assert await service.nfl_week() == expected
+    now[0] = NFL_STATE_SECONDS - 1
+    assert await service.nfl_week() == expected
+    assert len(asked) == 1
+    now[0] = NFL_STATE_SECONDS
+    await service.nfl_week()
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_pages_answer_with_and_without_the_switch(on: bool) -> None:
+    app = create_app(
+        Settings(environment="test", api_requests_per_minute=100_000, espn_waiver_form=on)
+    )
+    route = "/api/v1/espn/leagues/1234567/waivers"
+    with TestClient(app) as client:
+        app.state.espn_form = _form(Waivers(_stats()))
+        body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
+        sent = client.post(route, content=json.dumps(body))
+        assert sent.status_code == 200, sent.text
+        expected = [str(FREE_WR)] if on else []
+        assert [m["add"]["playerId"] for m in sent.json()["moves"]] == expected
+        kept = client.get(route).json()
+        assert [m["add"]["playerId"] for m in kept["moves"]] == expected
