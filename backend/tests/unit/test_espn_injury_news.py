@@ -179,6 +179,9 @@ def test_a_starter_ruled_out_after_the_read_leaves_the_lineup(league: League) ->
     assert any(m["add"]["position"] == "K" for m in after["moves"])
     assert after["injuriesAt"] is not None
     assert after["projectionsAt"] == before["projectionsAt"], "no new ESPN read"
+    lineup = league.client.get(f"{LEAGUE}/lineup").json()
+    best = [seat["player"] for seat in lineup["best"] if seat["player"] is not None]
+    assert str(KICKER) not in [p["playerId"] for p in best]
     trades = league.client.get(f"{LEAGUE}/trade-league").json()
     mine = next(t for t in trades["teams"] if t["mine"])
     assert next(p for p in mine["players"] if p["playerId"] == str(KICKER))["injury"] == "Out"
@@ -243,6 +246,7 @@ def test_last_weeks_moves_are_never_shown(
     league.clock.now += 3600.0
     for answer in (
         league.client.get(f"{LEAGUE}/waivers"),
+        league.client.get(f"{LEAGUE}/lineup"),
         league.client.get(f"{LEAGUE}/trade-league"),
         league.client.post(
             f"{LEAGUE}/trade-analysis",

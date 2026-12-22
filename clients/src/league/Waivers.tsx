@@ -354,6 +354,7 @@ export function AdviceView(props: {
           </button>
         </p>
         {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+        <IrNotices returns={advice.irReturns} />
         {advice.moves.length === 0 ? (
           <p>No add beats your roster by enough to be worth a claim this week.</p>
         ) : (
@@ -476,7 +477,12 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
 }
 
 export function trendWorth(trend: WaiverTrend): string {
-  const drop = trend.drop === null ? "" : `, dropping ${playerLabel(trend.drop)}`;
+  const drop =
+    trend.drop !== null
+      ? `, dropping ${playerLabel(trend.drop)}`
+      : trend.toIr
+        ? `, moving ${playerLabel(trend.toIr)} to IR`
+        : "";
   if (trend.gain <= 0) return "Wouldn't improve your lineup";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
@@ -496,6 +502,38 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
   );
 }
 
+/** The players to take out of IR, before any move. */
+function IrNotices(props: {
+  /** Missing from an answer saved or served before the field existed. */
+  readonly returns: WaiverAdvice["irReturns"] | undefined;
+}): JSX.Element {
+  return (
+    <>
+      {(props.returns ?? []).map((back) => (
+        <p key={back.player.playerId} class="otl-window">
+          {back.drop?.playerId === back.player.playerId ? (
+            <>
+              <strong>Drop {playerLabel(back.player)}</strong>. He may not stay in IR, your roster
+              has no room for him, and you can't add anyone while he's there.
+            </>
+          ) : (
+            <>
+              <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
+              you can't add anyone until he's out.{irRoom(back)}
+            </>
+          )}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** How room is made for a player coming out of IR ("" when there is an open spot). */
+function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+  if (back.toIr !== null) return ` Move ${playerLabel(back.toIr)} to IR to make room.`;
+  return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
+}
+
 function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
   const { move } = props;
   return (
@@ -505,7 +543,11 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       </strong>
       <span class="otl-gain">+{move.gain.toFixed(1)} pts</span>
       <span class="otl-why">
-        {move.drop === null ? "Into an open spot" : `Drop ${playerLabel(move.drop)}`}
+        {move.drop !== null
+          ? `Drop ${playerLabel(move.drop)}`
+          : move.toIr
+            ? `Move ${playerLabel(move.toIr)} to IR`
+            : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
       </span>
       <NewsAge player={move.add} now={props.now} />

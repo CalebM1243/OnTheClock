@@ -1,0 +1,246 @@
+"""This week's lineup advice with win odds (docs/LINEUP.md). Read-only: it never changes
+a lineup.
+
+* ``GET /api/v1/sleeper/leagues/{league_id}/lineup?user=``: a live Sleeper league.
+* ``GET /api/v1/espn/leagues/{league_id}/lineup``: the ESPN league the extension last
+  sent.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
+from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
+from ontheclock.api.waivers import _caller_key, current_league, get_waivers
+from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
+from ontheclock.lineups.advice import Advice, Swap, advise
+from ontheclock.lineups.espn import get_lineup_store_of
+from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.odds import likely_range
+from ontheclock.lineups.sleeper import LineupService
+from ontheclock.waivers.service import LeagueNotReadyError
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["lineup"],
+    dependencies=[Depends(require_token), Depends(limit_client)],
+)
+ADVICE_SECONDS = 30.0
+"""The longest the advice may take before the client is told to try again."""
+MAX_AT_ONCE = 2
+
+
+class LineupPlayerOut(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    team: str | None
+    injury: str | None
+    projected: float
+    low: float
+    """1 in 10 weeks he scores less than this."""
+    high: float
+    """1 in 10 weeks he scores more than this."""
+
+
+class LineupMoveOut(DomainModel):
+    player: LineupPlayerOut
+    slot: str
+
+
+class LineupSwapOut(DomainModel):
+    start: LineupPlayerOut | None
+    sit: LineupPlayerOut | None
+    points_change: float
+    odds_change: float | None
+    """Change in the chance to win (0.01 is one point); ``None`` without odds."""
+    moves: list[LineupMoveOut]
+    """Starters who must change slot to make room."""
+
+
+class LineupHoleOut(DomainModel):
+    slot: str
+    player: LineupPlayerOut | None
+    reason: str
+    fix: LineupSwapOut | None
+
+
+class LineupUpsideOut(DomainModel):
+    swap: LineupSwapOut
+    kind: Literal["more upside", "safer"]
+
+
+class LineupSeatOut(DomainModel):
+    slot: str
+    player: LineupPlayerOut | None
+
+
+class LineupOut(DomainModel):
+    week: int
+    team: str
+    opponent: str | None
+    no_odds: str | None
+    notes: list[str]
+    starters_known: bool
+    odds_set: float | None
+    """Chance to win with the lineup as set now."""
+    odds_best: float | None
+    """Chance to win with the lineup below."""
+    odds_if_they_fix: float | None
+    """Chance with the lineup below if the opponent fills their holes."""
+    points_set: float
+    points_best: float
+    opponent_points: float | None
+    holes: list[LineupHoleOut]
+    changes: list[LineupSwapOut]
+    upside: LineupUpsideOut | None
+    close_calls: list[LineupSwapOut]
+    best: list[LineupSeatOut]
+    projections_at: datetime | None
+
+
+def lineup_out(week: LineupWeek) -> LineupOut:
+    advice: Advice = advise(week)
+
+    def player(player_id: str | None) -> LineupPlayerOut | None:
+        if player_id is None:
+            return None
+        known = week.players.get(player_id)
+        if known is None:
+            return LineupPlayerOut(
+                player_id=player_id, name=player_id, position=None, team=None,
+                injury=None, projected=0.0, low=0.0, high=0.0,
+            )  # fmt: skip
+        points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
+        low, high = likely_range(known.position, points)
+        return LineupPlayerOut(
+            player_id=player_id,
+            name=known.name,
+            position=None if known.position is None else known.position.value,
+            team=known.team,
+            injury=known.injury,
+            projected=round(points, 1),
+            low=round(low, 1),
+            high=round(high, 1),
+        )
+
+    def odds(value: float | None) -> float | None:
+        return None if value is None else round(value, 4)
+
+    def swap(s: Swap) -> LineupSwapOut:
+        return LineupSwapOut(
+            start=player(s.start),
+            sit=player(s.sit),
+            points_change=round(s.points, 1),
+            odds_change=odds(s.odds),
+            moves=[
+                LineupMoveOut(player=moved, slot=slot)
+                for p, slot in s.moves
+                if (moved := player(p)) is not None
+            ],
+        )
+
+    upside = None
+    if advice.upside is not None:
+        kind: Literal["more upside", "safer"] = (
+            "safer" if advice.upside.kind == "safer" else "more upside"
+        )
+        upside = LineupUpsideOut(swap=swap(advice.upside.swap), kind=kind)
+    return LineupOut(
+        week=week.week,
+        team=week.mine.label,
+        opponent=None if week.opponent is None else week.opponent.label,
+        no_odds=week.no_odds,
+        notes=list(advice.notes),
+        starters_known=advice.starters_known,
+        odds_set=odds(advice.odds_set),
+        odds_best=odds(advice.odds_best),
+        odds_if_they_fix=odds(advice.odds_if_they_fix),
+        points_set=round(advice.points_set, 1),
+        points_best=round(advice.points_best, 1),
+        opponent_points=(
+            None if advice.opponent_points is None else round(advice.opponent_points, 1)
+        ),
+        holes=[
+            LineupHoleOut(
+                slot=h.slot,
+                player=player(h.player),
+                reason=h.reason,
+                fix=None if h.fix is None else swap(h.fix),
+            )
+            for h in advice.holes
+        ],
+        changes=[swap(s) for s in advice.changes],
+        upside=upside,
+        close_calls=[swap(s) for s in advice.close_calls],
+        best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        projections_at=week.projections_at,
+    )
+
+
+def _slot(app: FastAPI) -> asyncio.Semaphore:
+    slot: asyncio.Semaphore | None = getattr(app.state, "lineup_slot", None)
+    if slot is None:
+        slot = asyncio.Semaphore(MAX_AT_ONCE)
+        app.state.lineup_slot = slot
+    return slot
+
+
+async def _answer(app: FastAPI, week: LineupWeek) -> LineupOut:
+    async with _slot(app):
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
+        except TimeoutError as exc:
+            raise HTTPException(status_code=503, detail="The advice took too long") from exc
+
+
+def get_lineups(request: Request) -> LineupService:
+    service: LineupService | None = getattr(request.app.state, "lineups", None)
+    if service is None:
+        service = LineupService(get_waivers(request))
+        request.app.state.lineups = service
+    return service
+
+
+@router.get("/sleeper/leagues/{league_id}/lineup", response_model=LineupOut)
+async def sleeper_lineup(
+    request: Request,
+    league_id: SleeperId,
+    user: SleeperUser,
+    service: Annotated[LineupService, Depends(get_lineups)],
+) -> LineupOut:
+    try:
+        week = await asyncio.wait_for(service.week(league_id, user), ADVICE_SECONDS)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except LeagueNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except (PlatformUnavailableError, TimeoutError) as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    return await _answer(request.app, week)
+
+
+@router.get(
+    "/espn/leagues/{league_id}/lineup",
+    response_model=LineupOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
+async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+    await current_league(request, league_id)  # today's injury news, or 409
+    week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
+    if week is None:
+        raise HTTPException(status_code=404, detail=NO_ESPN_READ)
+    return await _answer(request.app, week)

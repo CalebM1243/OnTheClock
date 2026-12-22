@@ -52,6 +52,13 @@ INJURY: Mapping[str, str] = {
 anything else: plays)."""
 
 
+IR_ALLOWED = frozenset({"OUT", "INJURY_RESERVE"})
+"""ESPN lets only Out and IR players sit in an IR slot (ESPN's help pages,
+"Move a Player On or Off Injured Reserve")."""
+NOT_IR_ALLOWED = frozenset({"ACTIVE", "NORMAL", "QUESTIONABLE", "DOUBTFUL", "SUSPENSION"})
+"""Statuses that certainly may not. Any other (or none) is left alone."""
+
+
 @dataclass(frozen=True)
 class SleeperStatus:
     """What Sleeper says now about a player with news since the ESPN read."""
@@ -78,6 +85,8 @@ class EspnSnapshotTeam(ExtensionModel):
     extension didn't send it."""
     losses: Annotated[int, Field(ge=0, le=30)] | None = None
     ties: Annotated[int, Field(ge=0, le=30)] = 0
+    starters: Annotated[list[int], Field(max_length=MAX_ROSTER)] | None = None
+    """Players set in a starting slot; ``None`` from older extensions."""
     points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
     faab_spent: Annotated[int, Field(ge=-100_000, le=100_000)] | None = None
     """FAAB used, as ESPN counts it: budget traded between teams is netted in, so it
@@ -131,6 +140,11 @@ class EspnWaiverSnapshot(ExtensionModel):
     """Matchup periods in the regular season (the trade analyzer's odds, the news
     alerts' weeks); ``None``: the common 14."""
     playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
+    opponent_team_id: int | None = None
+    """The team the person's plays this matchup (the Lineup tab); ``None``: a bye, or
+    the schedule couldn't be read."""
+    matchup_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """NFL weeks this matchup lasts (some playoffs take two)."""
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last scoring period, playoffs included (ESPN's
     ``status.finalScoringPeriod``); ``None`` from older extensions."""
@@ -242,6 +256,16 @@ def espn_players(
     return {str(p.id): live_player(p, snapshot.period, news.get(p.id)) for p in snapshot.players}
 
 
+def _ir_status(read: EspnSnapshotPlayer, player: LivePlayer) -> str:
+    """ESPN's status code for the IR slot rules: the read's, unless newer news changed
+    it (then the code ESPN would show; one it has none for is left alone)."""
+    if not player.status_changed:
+        return (read.injury_status or "").upper()
+    if player.injury is None:
+        return "ACTIVE"
+    return next((code for code, ours in INJURY.items() if ours == player.injury), "")
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
@@ -256,11 +280,17 @@ def espn_advice(
     budget = (
         None if snapshot.faab_budget is None else max(0, snapshot.faab_budget - snapshot.faab_spent)
     )
+    status = {str(p.id): _ir_status(p, players[str(p.id)]) for p in snapshot.players}
+    reserve = {str(p) for p in mine.reserve}
+    active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     return advise(
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
-        roster=[str(p) for p in mine.players if p not in set(mine.reserve)],
+        roster=active,
+        returning=[p for p in sorted(reserve) if status.get(p) in NOT_IR_ALLOWED],
+        stash=[p for p in active if status.get(p) in IR_ALLOWED],
+        open_ir=max(0, snapshot.lineup_slot_counts.get(IR_SLOT, 0) - len(reserve)),
         rostered=rostered,
         players=players,
         budget_left=budget,

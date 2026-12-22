@@ -32,6 +32,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.lineups.espn import keep_espn_week
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
@@ -74,6 +75,18 @@ class WaiverMove(DomainModel):
     gain: float
     """Expected points added over the next four weeks (this week counting most)."""
     bid: int | None
+    to_ir: WaiverPlayer | None
+    """Who to move to an open IR slot to make room, in place of a drop."""
+
+
+class WaiverIrReturn(DomainModel):
+    """A player in an IR slot who may no longer be there."""
+
+    player: WaiverPlayer
+    drop: WaiverPlayer | None
+    """Who to cut for him when the roster is full."""
+    to_ir: WaiverPlayer | None
+    """Or who takes the IR slot instead, so nobody is cut."""
 
 
 class WaiverTrend(DomainModel):
@@ -87,6 +100,7 @@ class WaiverTrend(DomainModel):
     drop: WaiverPlayer | None
     worth_claim: bool
     """Whether the gain clears the helper's floor for a move (the page says so)."""
+    to_ir: WaiverPlayer | None
 
 
 class WaiverAlert(DomainModel):
@@ -147,6 +161,8 @@ class WaiverAdvice(DomainModel):
     injuries_at: datetime | None = None
     """ESPN: when the injury news used was read from Sleeper; ``None`` when the statuses
     are ESPN's own."""
+    ir_returns: list[WaiverIrReturn]
+    """Players to take out of IR, before any move."""
     streams: list[WaiverStream] = Field(default_factory=list)
     """Defense swaps for this week (apart from ``moves``)."""
     lines_at: datetime | None = None
@@ -169,6 +185,7 @@ class WaiverAdvice(DomainModel):
                     gain=round(t.gain, 1),
                     drop=None if t.drop is None else _player(t.drop),
                     worth_claim=t.worth_claim,
+                    to_ir=None if t.to_ir is None else _player(t.to_ir),
                 )
                 for t in advice.trending
             ],
@@ -188,6 +205,14 @@ class WaiverAdvice(DomainModel):
                     adds=a.adds,
                 )
                 for a in advice.alerts
+            ],
+            ir_returns=[
+                WaiverIrReturn(
+                    player=_player(r.player),
+                    drop=None if r.drop is None else _player(r.drop),
+                    to_ir=None if r.to_ir is None else _player(r.to_ir),
+                )
+                for r in advice.ir_returns
             ],
         )
 
@@ -235,6 +260,7 @@ def _move(m: LiveMove) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         bid=m.bid,
+        to_ir=None if m.to_ir is None else _player(m.to_ir),
     )
 
 
@@ -430,6 +456,7 @@ def _keep_waivers(
         checked=checked,
     )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses)
+    keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
@@ -518,9 +545,9 @@ async def current_league(request: Request, league_id: str) -> Kept | None:
     new = store.update(caller, kept, replace(advice, injuries_at=news_at))
     if new is None:
         return store.get(caller, league_id)
-    _keep_for_trades(
-        request.app, caller, league_id, snapshot, new.read_at, store.age(new), statuses
-    )
+    age = store.age(new)
+    _keep_for_trades(request.app, caller, league_id, snapshot, new.read_at, age, statuses)
+    keep_espn_week(request.app, caller, league_id, snapshot, new.read_at, age, statuses)
     return new
 
 
