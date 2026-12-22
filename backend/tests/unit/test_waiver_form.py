@@ -425,8 +425,29 @@ def test_a_position_nobody_is_projected_at_counts_games_in_full() -> None:
 
 def test_kickers_and_defenses_without_a_projection_count_their_games() -> None:
     stats = make_stats()
-    kickers = replace(stats, positions={**stats.positions, "star": Position.K})
-    assert Knowledge(kickers).per_game("star", 3) == pytest.approx(50.0)
+    for position in (Position.K, Position.DEF):
+        # Another man at the position is projected, so it has a level to lean on.
+        theirs = replace(
+            stats,
+            positions={**stats.positions, "star": position, "other": position},
+            preseason={**stats.preseason, "other": 8.0},
+        )
+        assert theirs.position_level(position) == pytest.approx(8.0)
+        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(50.0)
+
+
+def test_the_shares_are_the_fitted_ones() -> None:
+    assert NO_PROJECTION_SHARE == {
+        Position.QB: 0.4,
+        Position.RB: 0.15,
+        Position.WR: 0.15,
+        Position.TE: 0.15,
+    }
+
+
+def test_a_level_with_few_projections_is_their_mean() -> None:
+    stats = make_stats(preseason={"r1": 10.0, "r2": 4.0})
+    assert stats.position_level(Position.RB) == pytest.approx(7.0)
 
 
 def test_a_positions_level_is_its_two_dozen_best_projections() -> None:

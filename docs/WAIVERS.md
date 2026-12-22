@@ -487,7 +487,10 @@ Suggested QB, RB, WR and TE moves in made-up leagues, 2020-2025, points over fou
 | Has a projection | 6,051 | 6.6 | 6.5 | 6,108 | 6.6 | 6.1 |
 | Has none | 350 (15 players) | 7.3 | -3.7 | 32 (3 players) | 6.0 | -0.9 |
 
-The few that are left still promise too much; three players are too few to say by how much.
+The change does not touch a projected player's estimate. The first row differs because
+rosters drift apart after the first different move, so the two runs do not suggest the
+same moves; 6.5 against 6.1 brought is not a loss from the change. The few that are left
+still promise too much; three players are too few to say by how much.
 
 Waiver replay on the 2025 tune part (194 leagues, 388 seats, injury reports and second
 look), points a week, new minus old: +0.10 [0.02, 0.19] at a floor of 10 and +0.21
