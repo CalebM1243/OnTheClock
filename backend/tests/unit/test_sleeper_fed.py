@@ -350,6 +350,74 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
     assert asyncio.run(run()) == (True, False, 1)
 
 
+async def test_a_third_viewer_changes_nothing_on_a_shared_draft(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    source.watched_by("b")
+    synced: list[bool] = []
+
+    def third(_f: FakeSleeperAPI) -> None:
+        synced.append(source.synced)
+        source.watched_by("c")
+        synced.append(source.synced)
+
+    driver.at(10.0, third)
+    driver.at(20.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert synced == [True, True]
+
+
+async def test_fed_picks_are_offered_only_while_one_viewer_is_there(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """Sleeper was asked lately and the feed is fresh and agrees with the board: only
+    who is watching differs."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    offered: list[int | None] = []
+
+    def look(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:12], None)
+        for viewer in ("a", "b"):
+            source.watched_by(viewer)
+            fed = source._fed_picks()
+            offered.append(None if fed is None else len(fed))
+
+    driver.at(1.0, look)
+    driver.at(20.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert offered == [12, None]
+
+
+@pytest.mark.parametrize(("viewers", "times"), [(("a",), 2), (("a", "b"), 1)])
+async def test_before_the_start_only_a_fed_draft_in_use_is_looked_at_half_as_often(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    viewers: tuple[str, ...],
+    times: int,
+) -> None:
+    driver.fake.responses[PICKS] = []
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
+    source = driver.source(sleeper_client)
+    for viewer in viewers:
+        source.watched_by(viewer)
+    waits: list[float] = []
+
+    def look(_f: FakeSleeperAPI) -> None:
+        source.accept_feed([], None)
+        waits.append(source._interval())
+
+    driver.at(1.0, look)
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert waits == [times * source._config.idle_seconds]
+
+
 # --------------------------------------------- the final picks are Sleeper's
 
 
