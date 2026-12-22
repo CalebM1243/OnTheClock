@@ -2612,6 +2612,11 @@
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "guillotine": {
+      "default": false,
+      "title": "Guillotine",
+      "type": "boolean"
+     },
      "leagueId": {
       "title": "Leagueid",
       "type": "string"

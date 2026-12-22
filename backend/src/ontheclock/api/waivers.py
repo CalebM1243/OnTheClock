@@ -32,6 +32,7 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.waivers.elimination import is_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -299,6 +300,8 @@ class EspnLeagueKept(DomainModel):
     slots: dict[RosterSlot, int] = Field(default_factory=dict)
     """Its lineup and bench, in our slots (empty: not kept). For the cheat sheet's
     settings; slots we don't draft for (IR, defensive players) are left out."""
+    guillotine: bool = False
+    """A Knockout (guillotine) league: no head-to-head games."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -309,6 +312,7 @@ class EspnLeagueKept(DomainModel):
             read_at=kept.read_at,
             teams=None if shape is None else shape.teams,
             slots={} if shape is None else sheet_slots(shape),
+            guillotine=shape is not None and shape.guillotine,
         )
 
 
@@ -363,6 +367,7 @@ async def espn_waivers_from_snapshot(
     shape = LeagueShape(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
+        guillotine=is_guillotine(snapshot),
     )
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at, shape)
     _keep_for_trades(request.app, _caller_key(request), league_id, snapshot, read_at)
