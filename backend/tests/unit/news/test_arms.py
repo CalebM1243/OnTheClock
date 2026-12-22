@@ -589,11 +589,12 @@ def test_without_ranks_their_arms_are_skipped_and_said_so(
 def test_equal_ranks_go_to_the_higher_projection_then_the_lower_id() -> None:
     rows = {
         player: {"player_id": player, "player": {"position": "RB"}, "stats": {"pts_ppr": points}}
-        for player, points in {"10": 100.0, "9": 100.0, "8": 140.0, "7": 60.0}.items()
+        for player, points in {"10": 140.0, "9": 100.0, "8": 100.0, "7": 60.0}.items()
     }
-    # "8" by projection, then "9" before "10" by id: each gets the next number down
+    # "7" is ranked first. Then "10" by projection, though its id is the highest, and "8"
+    # before "9" by id: each gets the next number down
     numbers = arms.rank_numbers(rows, {"10": 1.0, "9": 1.0, "8": 1.0, "7": 0.5})
-    assert numbers == {"7": 140.0, "8": 100.0, "9": 100.0, "10": 60.0}
+    assert numbers == {"7": 140.0, "10": 100.0, "8": 100.0, "9": 60.0}
 
 
 def test_the_cutoffs_day_is_its_utc_day() -> None:
