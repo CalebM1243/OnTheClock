@@ -371,7 +371,7 @@ export function AdviceView(props: {
   );
 }
 
-/** This week's K and DEF swaps from the betting line, apart from the moves above. Shown
+/** This week's defense swaps from the betting line, apart from the moves above. Shown
  * whenever the lines were read, so "no swap" reads differently from "no lines". */
 function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
   const { advice } = props;
@@ -381,9 +381,9 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
   const age = ageText(advice.linesAt, props.now);
   return (
     <section class="ots-card" aria-labelledby="otl-stream-title">
-      <h2 id="otl-stream-title">Defense and kicker for week {advice.week}</h2>
+      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        <p>No free defense or kicker is at least a point better this week.</p>
+        <p>No free defense is at least a point better this week.</p>
       ) : (
         <ul class="otl-moves">
           {streams.map((stream) => (
@@ -404,7 +404,7 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
   const { stream } = props;
   const against =
     stream.current === null
-      ? `your ${stream.position} spot is empty`
+      ? "your DEF spot is empty"
       : `${playerLabel(stream.current)}: ${stream.currentPoints.toFixed(1)}`;
   return (
     <li class="otl-move">

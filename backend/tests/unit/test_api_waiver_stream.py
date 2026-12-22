@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import (
@@ -73,9 +72,7 @@ def test_a_better_free_defense_is_suggested_apart_from_the_moves(league: FakeSle
         [stream] = body["streams"]
         without = _get(api, Lines(None))
     assert lines.asked == [(2026, 15)]
-    assert (stream["position"], stream["add"]["playerId"], stream["drop"]["playerId"]) == (
-        "DEF", "BUF", "KC",
-    )  # fmt: skip
+    assert (stream["add"]["playerId"], stream["drop"]["playerId"]) == ("BUF", "KC")
     assert stream["current"]["playerId"] == "KC"
     assert stream["addPoints"] > stream["currentPoints"] + 1
     assert stream["bid"] == 0
@@ -107,15 +104,17 @@ def test_a_league_without_the_spots_never_reads_the_lines(league: FakeSleeperAPI
 
 
 def test_an_espn_league_gets_it_when_sent_and_when_shown() -> None:
-    def player(pid: int, position: int, team: int, projected: float) -> dict[str, Any]:
+    def player(pid: int, position: int, team: int) -> dict[str, Any]:
         return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": position,
-                "proTeamId": team, "projected": projected, "seasonProjected": 100}  # fmt: skip
+                "proTeamId": team, "projected": 8, "seasonProjected": 100}  # fmt: skip
 
+    # ESPN's defense ids are -16000 less the pro team (12 is KC, 2 is BUF); 5 is a kicker.
     snapshot = {
-        "season": 2026, "period": 15, "teamId": 1, "lineupSlotCounts": {"17": 1, "20": 2},
-        "teams": [{"id": 1, "players": [11]}, {"id": 2, "players": []}],
-        # ESPN's pro team 12 is KC and 2 is BUF.
-        "players": [player(11, 5, 12, 8), player(22, 5, 2, 8)],
+        "season": 2026, "period": 15, "teamId": 1,
+        "lineupSlotCounts": {"16": 1, "17": 1, "20": 2},
+        "teams": [{"id": 1, "players": [-16012, 11]}, {"id": 2, "players": []}],
+        "players": [player(-16012, 16, 12), player(-16002, 16, 2),
+                    player(11, 5, 12), player(22, 5, 2)],
     }  # fmt: skip
     with _api() as api:
         api.app.state.game_lines = Lines(WEEK)  # type: ignore[attr-defined]
@@ -123,25 +122,6 @@ def test_an_espn_league_gets_it_when_sent_and_when_shown() -> None:
         shown = api.get("/api/v1/espn/leagues/77/waivers")
     assert sent.status_code == 200, sent.text
     for body in (sent.json(), shown.json()):
-        [stream] = body["streams"]
-        assert (stream["position"], stream["add"]["playerId"]) == ("K", "22")
+        [stream] = body["streams"]  # the better free kicker is left alone
+        assert (stream["add"]["playerId"], stream["drop"]["playerId"]) == ("-16002", "-16012")
         assert stream["bid"] is None
-
-
-@pytest.mark.parametrize(("projected", "offered"), [(0, []), (8, ["22"])])
-def test_a_kicker_without_a_projection_is_not_his_teams_kicker(
-    projected: float, offered: list[str]
-) -> None:
-    def player(pid: int, team: int, points: float) -> dict[str, Any]:
-        return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 5, "proTeamId": team,
-                "projected": points}  # fmt: skip
-
-    snapshot = {
-        "season": 2026, "period": 15, "teamId": 1, "lineupSlotCounts": {"17": 1, "20": 2},
-        "teams": [{"id": 1, "players": [11]}],
-        "players": [player(11, 12, 8), player(22, 2, projected)],
-    }  # fmt: skip
-    with _api() as api:
-        api.app.state.game_lines = Lines(WEEK)  # type: ignore[attr-defined]
-        body = api.post("/api/v1/espn/leagues/77/waivers", json=snapshot).json()
-    assert [s["add"]["playerId"] for s in body["streams"]] == offered

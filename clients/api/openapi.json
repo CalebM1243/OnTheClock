@@ -8927,7 +8927,7 @@
    },
    "WaiverStream": {
     "additionalProperties": false,
-    "description": "A defense or kicker worth swapping in for this week only, by the betting line.",
+    "description": "A defense worth swapping in for this week only, by the betting line.",
     "properties": {
      "add": {
       "$ref": "#/components/schemas/WaiverPlayer"
@@ -8970,14 +8970,9 @@
         "type": "null"
        }
       ]
-     },
-     "position": {
-      "title": "Position",
-      "type": "string"
      }
     },
     "required": [
-     "position",
      "add",
      "addPoints",
      "current",

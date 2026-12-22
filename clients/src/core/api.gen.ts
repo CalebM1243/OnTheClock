@@ -1694,7 +1694,7 @@ export interface WaiverPlayer {
 }
 
 /**
- * A defense or kicker worth swapping in for this week only, by the betting line.
+ * A defense worth swapping in for this week only, by the betting line.
  */
 export interface WaiverStream {
   readonly add: WaiverPlayer;
@@ -1703,7 +1703,6 @@ export interface WaiverStream {
   readonly current: WaiverPlayer | null;
   readonly currentPoints: number;
   readonly drop: WaiverPlayer | null;
-  readonly position: string;
 }
 
 /**

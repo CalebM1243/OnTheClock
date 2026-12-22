@@ -1,4 +1,4 @@
-"""The defense and kicker stream: the frozen formula, the schedule file and the pick."""
+"""The defense stream: the frozen formula, the schedule file and the pick."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from email.utils import format_datetime
 import httpx
 import pytest
 
-from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.waivers import matchup
 from ontheclock.waivers.matchup import (
@@ -20,10 +19,8 @@ from ontheclock.waivers.matchup import (
     Pick,
     WeekLines,
     defense_points,
-    kicker_points,
     parse_week,
     picks,
-    slot_counts,
 )
 
 NFLVERSE_TEAMS = [
@@ -41,12 +38,10 @@ def test_a_favourite_at_home() -> None:
     # Opponent's implied points 45/2 - 7/2 = 19; own 26.
     assert defense_points(7, 45, True) == pytest.approx(16.268 - 6.859 + 0.56 - 0.304)
     assert defense_points(7, 45, True) == pytest.approx(9.665)
-    assert kicker_points(7, 45, True) == pytest.approx(5.668 + 2.418 + 0.371 - 0.048)
 
 
 def test_an_underdog_away() -> None:
     assert defense_points(-7, 45, False) == pytest.approx(16.268 - 9.386 - 0.56)
-    assert kicker_points(-7, 45, False) == pytest.approx(5.668 + 1.767 - 0.371)
 
 
 def _row(
@@ -79,15 +74,15 @@ def test_spread_line_is_positive_when_the_home_team_is_favoured() -> None:
 def test_a_missing_line_gives_no_number(spread: str, total: str) -> None:
     rows = [_row("ARI", "ATL", spread=spread, total=total), *_week_rows()[1:]]
     week = WeekLines(parse_week(rows, 2026, 16), NOW)
-    assert week.points(Position.DEF, "ATL") is None
-    assert week.points(Position.K, "ARI") is None
-    assert week.points(Position.DEF, "BAL") is not None
+    assert week.points("ATL") is None
+    assert week.points("ARI") is None
+    assert week.points("BAL") is not None
 
 
 def test_a_team_with_no_game_is_on_bye_and_scores_nothing() -> None:
     week = WeekLines(parse_week(_week_rows()[1:], 2026, 16), NOW)
-    assert week.points(Position.DEF, "ARI") == 0.0
-    assert week.points(Position.K, None) == 0.0
+    assert week.points("ARI") == 0.0
+    assert week.points(None) == 0.0
 
 
 def test_a_week_that_is_not_all_there_is_not_read() -> None:
@@ -112,22 +107,22 @@ def _lines(**spreads: float | None) -> WeekLines:
     return WeekLines(games, NOW)
 
 
-def _def(team: str, **extra: bool) -> Candidate:
-    return Candidate(team, Position.DEF, team, **extra)
+def _def(team: str) -> Candidate:
+    return Candidate(team, team)
 
 
-ONE_DEF = {Position.DEF: 1}
 LINES = _lines(KC=10, BUF=0, ARI=-10, DEN=-9, NYG=None)
 
 
-def _pick(mine: list[Candidate], free: list[Candidate], **kwargs: object) -> list[Pick]:
-    now = kwargs.get("now", NOW)
-    assert isinstance(now, datetime)
-    lines = kwargs.get("lines", LINES)
-    assert isinstance(lines, WeekLines)
-    slots = kwargs.get("slots", ONE_DEF)
-    assert isinstance(slots, dict)
-    return picks(lines, slots, mine, free, now)
+def _pick(
+    mine: list[Candidate],
+    free: list[Candidate],
+    *,
+    spots: int = 1,
+    now: datetime = NOW,
+    lines: WeekLines = LINES,
+) -> list[Pick]:
+    return picks(lines, spots, mine, free, now)
 
 
 def test_the_best_free_one_replaces_a_worse_one() -> None:
@@ -142,7 +137,7 @@ def test_less_than_a_point_better_is_not_worth_it() -> None:
     assert _pick([_def("ARI")], [_def("DEN")]) == []
 
 
-def test_a_player_on_bye_is_replaced_and_never_offered() -> None:
+def test_a_defense_on_bye_is_replaced_and_never_offered() -> None:
     [swap] = _pick([_def("LAR")], [_def("ARI")])
     assert (swap.add, swap.current_points) == ("ARI", 0.0)
     assert _pick([_def("ARI")], [_def("LAR")]) == []
@@ -168,15 +163,10 @@ def test_no_line_means_no_guess() -> None:
     assert _pick([_def("ARI")], [_def("NYG")]) == []
 
 
-def test_an_empty_spot_and_one_not_in_the_lineup() -> None:
+def test_an_empty_spot_and_a_lineup_without_one() -> None:
     [swap] = _pick([], [_def("KC")])
     assert (swap.current, swap.drop, swap.current_points) == (None, None, 0.0)
-    assert _pick([], [_def("KC")], slots={}) == []
-
-
-def test_a_player_who_will_not_play_counts_for_nothing_and_is_not_offered() -> None:
-    [swap] = _pick([_def("BUF", ready=False)], [_def("KC", ready=False), _def("ARI")])
-    assert (swap.add, swap.current_points) == ("ARI", 0.0)
+    assert _pick([], [_def("KC")], spots=0) == []
 
 
 def test_a_spare_is_dropped_before_the_starter() -> None:
@@ -185,13 +175,8 @@ def test_a_spare_is_dropped_before_the_starter() -> None:
 
 
 def test_two_spots_take_the_two_best_and_the_weakest_goes_first() -> None:
-    swaps = _pick([_def("ARI"), _def("DEN")], [_def("KC"), _def("BUF")], slots={Position.DEF: 2})
+    swaps = _pick([_def("ARI"), _def("DEN")], [_def("KC"), _def("BUF")], spots=2)
     assert [(s.current, s.add) for s in swaps] == [("ARI", "KC"), ("DEN", "BUF")]
-
-
-def test_the_lineups_kicker_and_defense_spots() -> None:
-    assert slot_counts(["QB", "K", "DEF", "DEF", "BN"]) == {Position.K: 1, Position.DEF: 2}
-    assert slot_counts(["QB", "BN"]) == {}
 
 
 # -------------------------------------------------------------------------- source

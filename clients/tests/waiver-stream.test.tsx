@@ -1,4 +1,4 @@
-/** The defense and kicker block of the Waivers tab. */
+/** The defense stream block of the Waivers tab. */
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -23,7 +23,6 @@ function player(id: string, name: string, position: string): WaiverPlayer {
 }
 
 const SWAP: WaiverStream = {
-  position: "DEF",
   add: player("HOU", "Houston", "DEF"),
   addPoints: 11.5,
   current: player("CHI", "Chicago", "DEF"),
@@ -52,9 +51,9 @@ function view(extra: Partial<WaiverAdvice>): void {
   render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);
 }
 
-const title = /Defense and kicker for week 16/;
+const title = /Defense to stream in week 16/;
 
-describe("the defense and kicker block", () => {
+describe("the defense stream block", () => {
   it("shows both numbers, the drop, the bid, the source and when it was read", () => {
     view({ streams: [SWAP] });
     const card = screen.getByRole("heading", { name: title }).parentElement;

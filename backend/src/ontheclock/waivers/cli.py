@@ -66,7 +66,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--strategies",
         default="nothing,simple,helper",
         help="comma-separated: nothing, simple, helper, late (the helper on week-old news), "
-        "stream (the helper plus the K and DEF stream; needs --games)",
+        "stream (the helper plus the defense stream; needs --games)",
     )
     waivers.add_argument(
         "--games",

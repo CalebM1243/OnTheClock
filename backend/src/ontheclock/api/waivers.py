@@ -27,7 +27,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
-from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
@@ -100,9 +100,8 @@ class WaiverAlert(DomainModel):
 
 
 class WaiverStream(DomainModel):
-    """A defense or kicker worth swapping in for this week only, by the betting line."""
+    """A defense worth swapping in for this week only, by the betting line."""
 
-    position: str
     add: WaiverPlayer
     add_points: float
     """Expected points this week from the line, in default scoring."""
@@ -135,10 +134,10 @@ class WaiverAdvice(DomainModel):
     alerts: list[WaiverAlert]
     """News that changes player value, biggest first."""
     streams: list[WaiverStream] = Field(default_factory=list)
-    """Defense and kicker swaps for this week (apart from ``moves``)."""
+    """Defense swaps for this week (apart from ``moves``)."""
     lines_at: datetime | None = None
     """When the betting lines (from nflverse) were read; ``None`` when there are none
-    to go by, or the league starts no K or DEF."""
+    to go by, or the league starts no DEF."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -179,11 +178,11 @@ class WaiverAdvice(DomainModel):
 
 
 async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
-    """The answer with this week's K and DEF swaps, picked as it is asked for (a game
+    """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
     out = WaiverAdvice.of(advice)
     pool = advice.stream_pool
-    if pool is None or not pool.slots or advice.season is None:
+    if pool is None or not pool.spots or advice.season is None:
         return out
     week = await lines.week(advice.season, advice.week)
     if week is None:
@@ -191,14 +190,13 @@ async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
     players = {p.player_id: p for p in (*pool.mine, *pool.free)}
     found = picks(
         week,
-        pool.slots,
-        [_candidate(p, free=False) for p in pool.mine],
-        [_candidate(p, free=True) for p in pool.free],
+        pool.spots,
+        [Candidate(p.player_id, p.team) for p in pool.mine],
+        [Candidate(p.player_id, p.team) for p in pool.free],
         lines.now(),
     )
     streams = [
         WaiverStream(
-            position=s.position.value,
             add=_player(players[s.add]),
             add_points=round(s.add_points, 1),
             current=None if s.current is None else _player(players[s.current]),
@@ -209,16 +207,6 @@ async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
         for s in found
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
-
-
-def _candidate(p: LivePlayer, *, free: bool) -> Candidate:
-    """A free player must be healthy; the team's own only not ruled out. A kicker with
-    no projection isn't his team's kicker this week."""
-    position = p.position or Position.DEF  # the pool holds K and DEF only
-    ready = p.chance == 1.0 if free else p.chance > 0.0
-    if position is Position.K:
-        ready = ready and p.this_week > 0.0
-    return Candidate(p.player_id, position, p.team, ready)
 
 
 def _move(m: LiveMove) -> WaiverMove:

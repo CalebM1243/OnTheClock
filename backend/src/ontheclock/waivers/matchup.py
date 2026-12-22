@@ -1,9 +1,10 @@
-"""Which defense (and kicker) to stream this week, from the betting line.
+"""Which defense to stream this week, from the betting line.
 
-A one-week swap of a defense or kicker is worth a few points, far under the helper's
-claim floor (10 points over four weeks), so the helper never suggests one. This picks
-them apart from the helper's moves (docs/WAIVERS.md, "Streaming a defense or kicker"):
-each starting K and DEF spot is compared, this week only, with the best free one.
+A one-week swap of a defense is worth a few points, far under the helper's claim floor
+(10 points over four weeks), so the helper never suggests one. This picks it apart from
+the helper's moves (docs/WAIVERS.md, "Streaming a defense"): each starting DEF spot is
+compared, this week only, with the best free one. Kickers are left alone: the same
+swap lost points in the backtest.
 
 The weights are frozen: fitted once on past seasons' closing lines, in Sleeper's default
 scoring, and not rescaled for a league's own scoring table. The lines are the current
@@ -19,7 +20,7 @@ import io
 import logging
 import math
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -27,7 +28,6 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import team_code
 from ontheclock.nflverse.tables import TABLES
 
@@ -37,7 +37,6 @@ SOURCE_URL = TABLES["schedules"].urls(None)[0]
 SOURCE_NAME = "nflverse"
 EASTERN = ZoneInfo("America/New_York")
 """The schedule file's kickoff times are US Eastern."""
-STREAMED = (Position.K, Position.DEF)
 MIN_EDGE = 1.0
 """Points the free one must be better by to be worth a swap."""
 MIN_GAMES = 13
@@ -65,15 +64,6 @@ def defense_points(spread: float, total: float, home: bool) -> float:
     return 16.268 - 0.361 * opponent + 0.080 * spread - 0.304 * home
 
 
-def kicker_points(spread: float, total: float, home: bool) -> float:
-    """Expected fantasy points of a team's kicker (arguments as :func:`defense_points`)."""
-    own = total / 2 + spread / 2
-    return 5.668 + 0.093 * own + 0.053 * spread - 0.048 * home
-
-
-_POINTS = {Position.DEF: defense_points, Position.K: kicker_points}
-
-
 @dataclass(frozen=True)
 class Game:
     """One team's side of one game this week."""
@@ -91,15 +81,15 @@ class WeekLines:
     """By team code. A team that isn't listed has a bye."""
     read_at: datetime
 
-    def points(self, position: Position, team: str | None) -> float | None:
-        """Expected points this week of ``team``'s kicker or defense: 0 on a bye or
-        with no team, ``None`` while his game has no line."""
+    def points(self, team: str | None) -> float | None:
+        """Expected points this week of ``team``'s defense: 0 on a bye or with no
+        team, ``None`` while its game has no line."""
         game = None if team is None else self.games.get(team)
         if game is None:
             return 0.0
         if game.spread is None or game.total is None:
             return None
-        return _POINTS[position](game.spread, game.total, game.home)
+        return defense_points(game.spread, game.total, game.home)
 
     def started(self, team: str | None, now: datetime) -> bool:
         game = None if team is None else self.games.get(team)
@@ -146,19 +136,16 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
 
 @dataclass(frozen=True)
 class Candidate:
+    """A team defense."""
+
     player_id: str
-    position: Position
     team: str | None
-    ready: bool = True
-    """Whether he can be expected to play (not ruled out; a kicker is his team's
-    current one)."""
 
 
 @dataclass(frozen=True)
 class Pick:
     """Swap ``drop`` for ``add`` this week."""
 
-    position: Position
     add: str
     add_points: float
     current: str | None
@@ -169,71 +156,57 @@ class Pick:
 
 def picks(
     lines: WeekLines,
-    slots: Mapping[Position, int],
+    spots: int,
     mine: Sequence[Candidate],
     free: Sequence[Candidate],
     now: datetime,
 ) -> list[Pick]:
-    """The swaps worth making: per starting K and DEF spot, the best free one whose
-    game hasn't started against the roster's, when at least :data:`MIN_EDGE` better.
-    A spot is left alone when its player has started or his game has no line."""
+    """The swaps worth making: per starting DEF spot, the best free one whose game
+    hasn't started against the roster's, when at least :data:`MIN_EDGE` better. A spot
+    is left alone when its defense has started or its game has no line."""
+    if spots < 1:
+        return []
+    held = [(lines.points(c.team), c) for c in mine]
+    # Best first, one with no line last: it can't be compared.
+    held.sort(key=lambda h: (h[0] is None, -(h[0] or 0.0), h[1].player_id))
+    starters: list[tuple[float | None, Candidate] | None] = list(held[:spots])
+    starters += [None] * (spots - len(starters))
+    # The one to drop: a spare beyond the starting spots if there is one.
+    spare = [c for _, c in held[spots:] if not lines.started(c.team, now)]
+    open_ = sorted(
+        (
+            (value, c)
+            for c in free
+            if c.team in lines.games
+            and not lines.started(c.team, now)
+            and (value := lines.points(c.team)) is not None
+        ),
+        key=lambda h: (-h[0], h[1].player_id),
+    )
     out: list[Pick] = []
-    for position in STREAMED:
-        count = slots.get(position, 0)
-        if count < 1:
+    # The weakest spot gets the best free one.
+    for starter in reversed(starters):
+        if not open_:
+            break
+        value, current = (0.0, None) if starter is None else starter
+        if value is None or (current is not None and lines.started(current.team, now)):
             continue
-        held: list[tuple[float | None, Candidate]] = [
-            (lines.points(position, c.team) if c.ready else 0.0, c)
-            for c in mine
-            if c.position == position
-        ]
-        # Best first, a player with no line last: he can't be compared.
-        held.sort(key=lambda h: (h[0] is None, -(h[0] or 0.0), h[1].player_id))
-        starters: list[tuple[float | None, Candidate] | None] = list(held[:count])
-        starters += [None] * (count - len(starters))
-        # The one to drop: a spare beyond the starting spots if there is one.
-        spare = [c for _, c in held[count:] if not lines.started(c.team, now)]
-        open_ = sorted(
-            (
-                (value, c)
-                for c in free
-                if c.position == position
-                and c.ready
-                and c.team in lines.games
-                and not lines.started(c.team, now)
-                and (value := lines.points(position, c.team)) is not None
-            ),
-            key=lambda h: (-h[0], h[1].player_id),
-        )
-        # The weakest spot gets the best free one.
-        for starter in reversed(starters):
-            if not open_:
-                break
-            value, current = (0.0, None) if starter is None else starter
-            if value is None or (current is not None and lines.started(current.team, now)):
-                continue
-            if open_[0][0] - value < MIN_EDGE:
-                continue
-            best_value, best = open_.pop(0)
-            drop = spare.pop().player_id if spare else None
-            if drop is None and current is not None:
-                drop = current.player_id
-            out.append(
-                Pick(
-                    position,
-                    best.player_id,
-                    best_value,
-                    None if current is None else current.player_id,
-                    value,
-                    drop,
-                )
+        if open_[0][0] - value < MIN_EDGE:
+            continue
+        best_value, best = open_.pop(0)
+        drop = spare.pop().player_id if spare else None
+        if drop is None and current is not None:
+            drop = current.player_id
+        out.append(
+            Pick(
+                best.player_id,
+                best_value,
+                None if current is None else current.player_id,
+                value,
+                drop,
             )
+        )
     return out
-
-
-def slot_counts(roster_positions: Collection[str]) -> dict[Position, int]:
-    """Starting K and DEF spots in a league's lineup."""
-    return {p: n for p in STREAMED if (n := sum(1 for s in roster_positions if s == p.value))}
 
 
 # ----------------------------------------------------------------------- source
