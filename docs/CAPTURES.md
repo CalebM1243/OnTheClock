@@ -33,8 +33,12 @@ whatever is due:
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
 
 In preseason (`pre`) only week 1's projections are taken; after the regular season
-(`post`, `off`) only the calendar is read. Outside 1 August to 15 February nothing is
-fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
+(`post`, `off`) only the calendar is read.
+
+From 1 April to 31 July, when most dynasty drafts are held, only the coming season's
+projections are read, at most once a week, whatever Sleeper's calendar says. That copy
+also keeps players who have a place on a dynasty list but no projected points yet.
+Outside that and 1 August to 15 February nothing is fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
 queue), and a run waits while a draft is under way (at most 4 hours), so captures never
 slow a draft down.
 
@@ -92,9 +96,11 @@ server log and on the admin route) and `capturesHead` (the chain head). It is `l
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
-limit.
+limit. From April to July it is `late` when the coming season's projections have not
+been saved for 9 days (counted from 1 April), and `ok` otherwise.
 
-`.github/workflows/captures-health.yml` checks it every morning from September to
+`.github/workflows/captures-health.yml` checks it every morning from April to July and
+from September to
 January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 
