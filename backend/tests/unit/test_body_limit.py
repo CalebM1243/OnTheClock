@@ -255,15 +255,16 @@ def test_a_big_body_with_a_right_key_reaches_its_route(tmp_path: Path) -> None:
 
 
 def run(
-    app: ASGIApp, incoming: list[Message], *, known: bool, path: str = "/x"
+    app: ASGIApp, incoming: list[Message], *, known: bool, path: str = "/x", pause: float = 0
 ) -> tuple[list[Message], list[Message]]:
     """What ``app`` was handed and what the client was sent. After ``incoming`` the
-    client says nothing more, and stays."""
+    client says nothing more, and stays. ``pause``: seconds before each message."""
     sent: list[Message] = []
     waiting = iter(incoming)
 
     async def receive() -> Message:
         for message in waiting:
+            await asyncio.sleep(pause)
             return dict(message)  # a fresh one each time, as a server gives
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
@@ -365,6 +366,14 @@ def test_time_before_the_first_read_is_not_the_clients(monkeypatch: pytest.Monke
 
     _got, sent = run(late, [part(1), part(1, more=False)], known=True)
     assert statuses(sent) == [200]
+
+
+def test_the_deadline_is_for_the_whole_body(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A body dripped in pieces, each soon after the last, doesn't get a new one each."""
+    monkeypatch.setattr("ontheclock.api.body_limit.BODY_SECONDS", 0.2)
+
+    _got, sent = run(read_all, [*[part(1)] * 8, part(1, more=False)], known=True, pause=0.08)
+    assert statuses(sent) == [408]
 
 
 def test_the_operators_uploads_keep_their_own_checks(monkeypatch: pytest.MonkeyPatch) -> None:

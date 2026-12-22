@@ -6,6 +6,8 @@ something overwrites them, and in write-ahead-log mode older copies of the pages
 stay in the ``-wal`` file. A copy of the volume taken after someone deleted their
 account would still hold them. So the stores that keep people's data:
 
+* once per file, rewrite it whole when it is opened, which drops what was deleted before
+  the server erased its deletes (:func:`erase_earlier`),
 * turn on ``secure_delete``, which overwrites deleted content with zeros, and
 * after a delete (or once emails kept plain have been sealed), checkpoint the log and
   truncate it (:func:`erase_log`), so no older copy of a page survives there either.
@@ -26,6 +28,31 @@ server's event loop, beside live drafts, so not the stores' five seconds."""
 def erase_deleted(db: sqlite3.Connection) -> None:
     """From now on, deleted content is overwritten with zeros (in the file and its log)."""
     db.execute("PRAGMA secure_delete=ON")
+
+
+ERASED = 0x4F544345
+"""``PRAGMA application_id`` of a file rewritten by :func:`erase_earlier` ("OTCE"). Not
+the schema version: an older server must still open the file after a rollback."""
+
+
+def erase_earlier(db: sqlite3.Connection) -> bool:
+    """Rewrite a file written before deletes were erased, once, without its deleted
+    rows; call as the store opens, after :func:`erase_deleted`, outside a transaction.
+    Free pages are not the only place they stay (a page still in use keeps them too),
+    so every file without the mark is rewritten, whatever ``freelist_count`` says.
+    Best effort: a file that is busy, or a full disk, must not keep the server down, so
+    it is tried again at the next open. Says whether the file is rewritten."""
+    try:
+        if db.execute("PRAGMA application_id").fetchone()[0] == ERASED:
+            return True
+        db.execute("VACUUM")
+        if not erase_log(db):
+            return False
+        db.execute(f"PRAGMA application_id={ERASED}")
+    except sqlite3.Error as exc:
+        log.warning("rows deleted earlier could not be erased (%s)", type(exc).__name__)
+        return False
+    return True
 
 
 def erase_log(db: sqlite3.Connection) -> bool:

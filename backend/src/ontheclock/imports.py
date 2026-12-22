@@ -57,7 +57,7 @@ from pathlib import Path
 
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
 from ontheclock.sealing import DataKey, SealError, is_sealed
-from ontheclock.sqlite_erase import erase_deleted, erase_log
+from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -151,6 +151,7 @@ class ImportStore:
                 )
             self._db.executescript(_SCHEMA)
             self._db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            erase_earlier(self._db)
             self.expire()
             if self.readable:
                 self._check_and_seal()

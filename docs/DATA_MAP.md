@@ -38,6 +38,8 @@ Deleting rows: all three SQLite files run with `secure_delete`, and the two with
 write-ahead log truncate it after a delete, and after plain emails are sealed (`ontheclock/sqlite_erase.py`), so a deleted account's
 name, email ciphertext and imported drafts are overwritten in the files, not only marked
 free (fixed here; before, a copy of the volume taken after a deletion still held them).
+What was deleted before that is erased too: the first time the server opens each file, it
+rewrites it whole (`erase_earlier`) and marks it as done.
 
 ## In the server's memory only (gone on a restart)
 
@@ -69,13 +71,20 @@ Shared, not per account (public data, or counters):
 
 ## Logs (Railway's log view)
 
-* No access log (`--no-access-log`, Dockerfile).
+* **Railway's own HTTP log** records every request to the public address: client IP,
+  user agent, time, method and path (draft and league ids are in some paths). Railway
+  deletes it after 90 days; no plan can turn it off, redact it or delete an entry
+  ([Railway staff's answer](https://station.railway.com/questions/can-http-request-logging-be-disabled-or-30c1f581),
+  [fields](https://docs.railway.com/observability/railql/data-sources)). The notice says so.
+* No access log of the server's own (`--no-access-log`, Dockerfile).
 * The app's own lines named Sleeper draft and league ids (for example "draft <id>:
   Sleeper returned no picks", "league <id>: season settings make no season") and could
   carry ids inside exception text. **Fixed here:** `ontheclock/log_privacy.py` wraps the
   formatter of every server log handler (root and uvicorn's), so every line and
-  traceback has digit ids of six or more digits, `/user/<name>` paths, ESPN SWIDs and
-  emails replaced before it is written, whoever logged it. Random ids the server makes
+  traceback has league, draft and account ids, usernames, ESPN SWIDs, emails and IP
+  addresses (uvicorn names each websocket's client) replaced before it is written, whoever
+  logged it. A number of six or more digits counts as an id unless its unit is beside it
+  (`bytes`, `ms`), so ESPN player ids go too. Random ids the server makes
   (ESPN feeds, practice drafts) stay readable.
 * Sign-in lines name the account number only (not personal).
 
@@ -106,3 +115,4 @@ by owner id, and are never sent.
 | 6 | `PowerStore.count` doesn't drop expired leagues before counting, so the account page can count a league already expired (nothing expired is ever shown) | open, cosmetic |
 | 7 | With Google sign-in the account name is made from the email's part before the @ and kept plain, though the email itself is sealed; the notice said the operator chose every name | notice corrected here; sealing names (they are looked up by name) left for before open sign-up |
 | 8 | Draft allowance entries and the live news day spend outlive a deleted account by minutes and a day | accepted: ids and a dollar figure only, never reused |
+| 9 | The notice said no request log is kept, but Railway keeps one for 90 days and it can't be turned off | notice corrected here |

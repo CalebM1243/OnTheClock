@@ -83,11 +83,52 @@ def test_installing_twice_wraps_once(
     assert not isinstance(handler.formatter.inner, RedactLogLines)
 
 
-def test_what_is_kept_short() -> None:
-    assert redact("pick 105 in 2.31 s, 3 of 12 teams") == "pick 105 in 2.31 s, 3 of 12 teams"
-    # The server's own random ids name nobody and stay readable in the log.
-    feed = "espn-" + "0123456789abcdef" * 2
-    assert redact(f"ESPN feed {feed} started") == f"ESPN feed {feed} started"
+@pytest.mark.parametrize(
+    ("line", "written_as"),
+    [
+        # Ids: long anywhere, any length after "league", glued to a word or encoded.
+        ("league 12345 read", "league <id> read"),
+        ("GET /leagues/4321?view=mTeam", "GET /leagues/<id>?view=mTeam"),
+        ("leagueId=777", "leagueId=<id>"),
+        ("league_id%3D1234567", "league_id%3D<id>"),
+        ("next%3D1234567", "next%3D<id>"),
+        ("league1234567", "league<id>"),
+        ("draft1234567 is over", "draft<id> is over"),
+        ("player 4242335 is out", "player <id> is out"),
+        # Usernames outside a /user/ path.
+        ("GET /report?user=SomeManager42&week=3", "GET /report?user=<name>&week=3"),
+        ("username SomeManager42 not found", "username <name> not found"),
+        ("user=someone@example.com", "user=<name>"),
+        # Addresses.
+        ('203.0.113.9:51234 - "WebSocket /x" [accepted]', '<ip>:51234 - "WebSocket /x" [accepted]'),
+        ("from 2001:db8::7", "from <ip>"),
+        ("from 2001:db8:1:2:3:4:5:6:51234", "from <ip>"),
+    ],
+)
+def test_what_is_redacted(line: str, written_as: str) -> None:
+    assert redact(line) == written_as
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "pick 105 in 2.31 s, 3 of 12 teams",
+        "took 120000 ms, 1048576 bytes read, bytes=1048576, ms=1234567",
+        "draft session: 12 teams, 15 rounds",
+        "ESPN league size 12 but 10 teams listed",
+        "Uvicorn running on http://0.0.0.0:8000 and 127.0.0.1, ::1",
+        "2026-12-22 14:26:21 started",
+        # The server's own random ids name nobody and stay readable in the log.
+        "ESPN feed espn-0123456789abcdef0123456789abcdef started",
+    ],
+)
+def test_what_stays_readable(line: str) -> None:
+    assert redact(line) == line
+
+
+def test_a_handler_without_a_formatter_is_redacted_too() -> None:
+    record = logging.LogRecord("x", logging.INFO, "f", 1, "league %s", (ESPN_LEAGUE,), None)
+    assert RedactLogLines(None).format(record) == "league <id>"
 
 
 def test_the_server_redacts_its_root_handlers() -> None:

@@ -66,7 +66,7 @@ from pathlib import Path
 from typing import Literal
 
 from ontheclock.sealing import DataKey, SealError, is_sealed
-from ontheclock.sqlite_erase import erase_deleted, erase_log
+from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -309,6 +309,7 @@ class AccountStore:
                 )
             self._db.executescript(_SCHEMA)
             self._migrate()
+            erase_earlier(self._db)
         except BaseException:
             self._db.close()
             raise
