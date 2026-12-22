@@ -241,6 +241,12 @@ class DraftSession:
         source = self._source
         return source.polling if isinstance(source, FedSource) else True
 
+    def watched_by(self, viewer: str) -> None:
+        """Tell a source that takes feeds who is watching or feeding (see
+        :meth:`~ontheclock.adapters.base.FedSource.watched_by`)."""
+        if isinstance(self._source, FedSource):
+            self._source.watched_by(viewer)
+
     def feed(self, picks: list[Any], draft: Any | None) -> bool:
         """Hand over what a client read from the platform, to a source that takes it.
         True if the source took it; :class:`~ontheclock.adapters.errors.UnexpectedPayloadError`
@@ -388,9 +394,14 @@ class DraftHub:
                 self._sweeper = asyncio.create_task(self._keep_sweeping(), name="draft-hub-sweep")
             return session
 
-    async def engine(self, draft_id: str) -> tuple[DraftSession, DraftEngine]:
-        """Open the session and wait for its first full read."""
+    async def engine(
+        self, draft_id: str, *, viewer: str | None = None
+    ) -> tuple[DraftSession, DraftEngine]:
+        """Open the session and wait for its first full read. ``viewer``: who it is
+        for (see :meth:`DraftSession.watched_by`)."""
         session = await self.open(draft_id)
+        if viewer is not None:
+            session.watched_by(viewer)
         engine = await session.ready(self.limits.ready_timeout_seconds)
         return session, engine
 
