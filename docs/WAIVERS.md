@@ -608,8 +608,10 @@ what the server made of it.
   scoring period, and each living team's money and waiver rank. A team ESPN says nothing
   about is out only if its roster is empty after the first week; when unsure it is still
   in. The League page shows a note instead of the tabs that assume head-to-head games
-  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
-  themselves don't yet treat these leagues differently. The elimination field names come
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). A knocked out team's
+  players count as free even where ESPN still lists them on it, and a person whose own team
+  is out gets no lineup, move or bid. The moves for a living team are otherwise worked out
+  as in any league. The elimination field names come
   from third-party readers of ESPN's answers and have not been checked against a raw
   answer of a real Knockout league. Older extensions send none of this.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.waivers.elimination import elimination_state, is_guillotine
+from ontheclock.waivers.elimination import elimination_state, is_guillotine, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 
 ALIVE = {8: (820, 4), 3: (1000, 1), 7: (966, 2), 5: (855, 3)}
@@ -160,3 +161,53 @@ def test_the_kept_league_says_it_is_a_guillotine() -> None:
             assert sent.status_code == 200, sent.text
         kept = {k["leagueId"]: k["guillotine"] for k in api.get("/api/v1/espn/leagues").json()}
     assert kept == {"1": True, "2": False}
+
+
+READ_AT = datetime(2026, 12, 22, tzinfo=UTC)
+
+
+def _player(player_id: int, points: float) -> dict[str, Any]:
+    """A running back ESPN projects for ``points`` this week and each later one."""
+    return {
+        "id": player_id,
+        "fullName": f"Back {player_id}",
+        "defaultPositionId": 2,
+        "projected": points,
+        "seasonProjected": points * 3,
+        "seasonPerGame": points,
+    }
+
+
+def _league(mine: int, out_keeps: list[int]) -> EspnWaiverSnapshot:
+    """Team 8 is in; team 9 is out and ESPN may still list ``out_keeps`` on it."""
+    teams = [
+        _team(8, players=[1, 2]),
+        _team(3, players=[3]),
+        _team(9, players=out_keeps),
+    ]
+    players = [_player(1, 5.0), _player(2, 4.0), _player(3, 9.0), _player(4, 20.0)]
+    return _snapshot(teams, teamId=mine, players=players)
+
+
+def test_a_knocked_out_teams_players_are_free() -> None:
+    moves = league_advice(_league(8, out_keeps=[4]), READ_AT).moves
+    assert moves
+    assert moves[0].add.player_id == "4"
+    assert "3" not in {m.add.player_id for m in moves}  # a living team's stays his
+
+
+@pytest.mark.parametrize("out_keeps", [[], [4]])
+def test_no_advice_to_a_team_that_is_out(out_keeps: list[int]) -> None:
+    advice = league_advice(_league(9, out_keeps), READ_AT)
+    assert (advice.moves, advice.alerts, advice.starters, advice.roster) == ((), (), (), ())
+    assert advice.budget_left is None
+    assert advice.stream_pool is None
+
+
+def test_other_leagues_get_the_usual_advice() -> None:
+    league = _league(9, out_keeps=[4]).model_copy(
+        update={"league_type": 0, "scoring_type": "H2H_POINTS"}
+    )
+    advice = league_advice(league, READ_AT)
+    assert [p.player_id for p in advice.roster] == ["4"]
+    assert advice.budget_left is not None

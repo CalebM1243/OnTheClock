@@ -8,9 +8,11 @@ waiver rank. All of it comes from the extension's snapshot (docs/WAIVERS.md).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 
-from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.live import LiveAdvice
 
 ALL_PLAY = "WEEKLY_ALL_PLAY_POINTS"
 """ESPN's scoring type for Knockout leagues. Its plain "all play" leagues use it too."""
@@ -85,6 +87,23 @@ def elimination_state(snapshot: EspnWaiverSnapshot) -> EliminationState | None:
         return None
     final = snapshot.final_scoring_period or LAST_NFL_WEEK
     return EliminationState(week=week, final_week=max(week, final), alive=tuple(alive), out=out)
+
+
+def league_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
+    """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
+    team's players are free even where ESPN still lists them on it, and a person whose
+    own team is out has no lineup, move or bid."""
+    state = elimination_state(snapshot)
+    if state is None:
+        return espn_advice(snapshot, read_at)
+    teams = [
+        t.model_copy(update={"players": [], "reserve": []}) if t.id in state.out else t
+        for t in snapshot.teams
+    ]
+    advice = espn_advice(snapshot.model_copy(update={"teams": teams}), read_at)
+    if snapshot.team_id not in state.out:
+        return advice
+    return replace(advice, moves=(), alerts=(), budget_left=None, stream_pool=None)
 
 
 def _living(team: EspnSnapshotTeam, budget: int | None) -> LivingTeam:
