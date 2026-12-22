@@ -46,6 +46,11 @@ from tests.unit.test_sessions_advice import (
 pytestmark = pytest.mark.timeout(120)
 
 
+def comparable(served: ServedAdvice) -> dict[str, Any]:
+    """The answer without the clock time its service read the projections at."""
+    return served.model_dump(exclude={"projections": {"read_at"}})
+
+
 def service(workers: int, sleeper: Sleeper, odds: Odds | None = None) -> AdviceService:
     limits = AdviceLimits(workers=workers, timeout_seconds=60.0)
     store = ProjectionStore(sleeper.fetch, limits, clock=Clock())
@@ -75,7 +80,7 @@ async def test_two_processes_give_the_advice_one_thread_gives(
             odds.report = report_for(followed, manager, 0.9)
         expected = await one.advice(followed.session, manager)
         got = await many.advice(followed.session, manager)
-        assert got.model_dump() == expected.model_dump()
+        assert comparable(got) == comparable(expected)
         assert got.advice.advice.options  # something was advised
     assert many.calculations == 5
 
@@ -120,7 +125,7 @@ async def test_a_worker_that_dies_costs_at_most_one_answer_and_one_new_pool(
     followed.pick()
     odds.report = report_for(followed, manager, 1.0)
     served = await many.advice(followed.session, manager)
-    assert served.model_dump() == (await one.advice(followed.session, manager)).model_dump()
+    assert comparable(served) == comparable(await one.advice(followed.session, manager))
     fresh = many._processes._pool
     assert fresh is not None
     assert fresh is not dead

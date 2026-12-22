@@ -303,3 +303,41 @@ def test_the_store_holds_max_callers_and_evicts_the_least_recent() -> None:
     assert store.count("c0") == 2
     assert store.get("c1", "1") is None  # the least recent went
     assert store.get("new", "1") is league
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [(None, None), (0, None), (99, None), (-1, None), (11, 11), (18, 18)],
+)
+def test_a_sleeper_trade_deadline_is_a_week_or_nothing(
+    setting: int | None, expected: int | None
+) -> None:
+    settings = {} if setting is None else {"trade_deadline": setting}
+    made = sleeper_league(
+        league={"roster_positions": ["QB", "BN"], "settings": settings},
+        rosters=[{"roster_id": 1}, {"roster_id": 2}],
+        users=[],
+        week=9,
+        players={},
+        projections_at=None,
+        user_id=None,
+    )
+    assert made.deadline_week == expected
+    assert made.deadline_at is None
+
+
+def test_an_espn_trade_deadline_reaches_the_page() -> None:
+    path = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        for sent, expected in (
+            (1_796_230_800_000, "2026-12-02T17:00:00Z"),
+            (None, None),
+            (0, None),
+        ):
+            snapshot = _espn_snapshot()
+            if sent is not None:
+                snapshot["tradeDeadline"] = sent
+            assert api.post(f"{path}/waivers", json=snapshot).status_code == 200
+            out = api.get(f"{path}/trade-league").json()
+            assert out["deadlineAt"] == expected
+            assert out["deadlineWeek"] is None

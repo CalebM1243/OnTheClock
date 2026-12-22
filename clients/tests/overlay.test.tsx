@@ -566,6 +566,21 @@ describe("Overlay", () => {
     expect(r.port.said).toEqual([{ kind: "watch", draftId: FEED, slot: 4 }]);
   });
 
+  it("shows what it is told to say, until that changes (ESPN)", async () => {
+    const FEED = `espn-${"0a".repeat(16)}`;
+    let notice: string | null = "Still reading ESPN's ranking.";
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, notice: () => notice };
+    const r = rig();
+    await r.start();
+    r.overlay.sync();
+    await settle();
+    expect(r.overlay.panel?.textContent).toContain(notice);
+    notice = null;
+    r.overlay.sync();
+    await settle();
+    expect(r.overlay.panel?.textContent).not.toContain("Still reading");
+  });
+
   it("prefers the remembered team over the given one", async () => {
     const FEED = `espn-${"0a".repeat(16)}`;
     extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
