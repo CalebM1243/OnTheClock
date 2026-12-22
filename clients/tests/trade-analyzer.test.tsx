@@ -70,7 +70,7 @@ const ANALYSIS: TradeAnalysisOut = {
   weeksCounted: 6,
   projectionsAt: null,
   sumWeight: 0.25,
-  confidence: { favoured: "2", gap: 75, bandLow: 50, bandHigh: 100, rate: 0.65 },
+  confidence: { favoured: "2", gap: 75, rate: 0.79 },
   sides: [
     side({}),
     side({
@@ -103,13 +103,13 @@ describe("trade analyzer data", () => {
     expect(fraction(0.25)).toBe("a quarter");
     expect(fraction(0.4)).toBe("0.4 times");
     expect(confidenceLine(ANALYSIS)).toBe(
-      "Rams is ahead by 75 points on this number. In real trades with a gap of 50 to 100 points, the side ahead came out ahead 65% of the time.",
+      "Rams is ahead by 75 points on this number, over 6 weeks. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead 79% of the time.",
     );
-    const top = { favoured: "1", gap: 140, bandLow: 100, bandHigh: null, rate: 0.75 };
-    expect(confidenceLine({ ...ANALYSIS, confidence: top })).toContain(
-      "Little Lambs is ahead by 140 points on this number. In real trades with a gap of 100 points or more",
+    const top = { favoured: "1", gap: 140, rate: 0.55 };
+    expect(confidenceLine({ ...ANALYSIS, weeksCounted: 1, confidence: top })).toContain(
+      "Little Lambs is ahead by 140 points on this number, over 1 week. In real trades this lopsided",
     );
-    const even = { favoured: "1", gap: 3, bandLow: 0, bandHigh: 10, rate: 0.5 };
+    const even = { favoured: "1", gap: 3, rate: 0.549 };
     expect(confidenceLine({ ...ANALYSIS, confidence: even })).toContain("Close to even");
   });
 
@@ -269,7 +269,7 @@ describe("trade analyzer page", () => {
     expect(screen.getByText(/Best lineup 600 → 570/)).toBeTruthy();
     expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
     expect(screen.getByText(/plus a quarter of the/)).toBeTruthy();
-    expect(screen.getByText(/came out ahead 65% of the time/)).toBeTruthy();
+    expect(screen.getByText(/came out ahead 79% of the time/)).toBeTruthy();
     expect(screen.queryByText(/Playoffs|Title/)).toBeNull();
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
     expect(screen.getByText(/13,403 real 2025 Sleeper trades/)).toBeTruthy();

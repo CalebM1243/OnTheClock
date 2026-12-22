@@ -1,0 +1,139 @@
+"""Says whether a pull request's changes can affect a CI job.
+
+    python3 .github/scripts/affected.py JOB    # writes run=true|false to $GITHUB_OUTPUT
+
+A job that cannot be affected still starts and passes, but skips its slow steps, so it
+holds a runner for seconds instead of minutes. The repository is checked out with
+``fetch-depth: 2``: on a pull request that is GitHub's merge commit, and its first parent
+is main, so the diff between them is what the pull request would change.
+
+The rules list what a job does NOT depend on, so a new or unknown file runs every job.
+Anything that is not a pull request (main, which the deploy follows), and anything this
+script cannot work out, runs.
+
+A draft pull request also skips the slow jobs (:data:`NOT_ON_DRAFTS`). GitHub cannot
+merge a draft, and marking it ready runs them; the combined branch of a batch merge is
+opened ready. So everything still runs before anything reaches main.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+
+def _under(*folders: str) -> str:
+    return "|".join(re.escape(folder) + "/.*" for folder in folders)
+
+
+# job: (files it does not depend on, exceptions to that)
+RULES: dict[str, tuple[str, str | None]] = {
+    # The extension, dashboard and demo, built and tested without the server. Their
+    # tests read the shipped showcase numbers and the recorded ESPN league.
+    "clients": (
+        _under("backend"),
+        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+    ),
+    # The same files, for the job that runs both in a real browser.
+    "browser": (
+        _under("backend"),
+        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+    ),
+    # pytest without chaos and replay. It reads the extension's manifest (the sign-in
+    # id) and the deploy scripts (line endings).
+    "backend-tests": (
+        _under("clients", ".railway"),
+        re.escape("clients/src/extension/manifest.json"),
+    ),
+    # The real drafts in backend/tests, through the Python server and nothing else.
+    "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),
+    # The same without the tests, which it does not import.
+    "sanity": (
+        _under("clients", "deploy", ".railway", "backend/tests") + r"|\.dockerignore",
+        None,
+    ),
+    # The real server against the extension's channel client, built from clients/.
+    "chaos": (_under("deploy", ".railway") + r"|\.dockerignore", None),
+    # The image (backend/ and the dashboard from clients/; .dockerignore leaves
+    # backend/tests out) and its smoke test.
+    "docker": (
+        _under("deploy", ".railway", "backend/tests"),
+        # The Dockerfile copies the bundle into the image.
+        _under("deploy/bundle") + "|" + re.escape("deploy/smoke-test.sh"),
+    ),
+}
+
+
+# The jobs a draft leaves to the ready run: 15 of a full run's 25 runner-minutes.
+NOT_ON_DRAFTS = frozenset({"browser", "replay", "sanity", "chaos", "docker"})
+
+
+def is_draft() -> bool:
+    """From the event GitHub ran the job for; unreadable counts as not a draft."""
+    try:
+        with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
+            return json.load(handle)["pull_request"]["draft"] is True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def affected(job: str, files: list[str]) -> bool:
+    ignored, kept = RULES[job]
+    if not files:
+        return True
+    return any(
+        not re.fullmatch(ignored, name) or bool(kept and re.fullmatch(kept, name))
+        for name in files
+    )
+
+
+def changed_files() -> list[str]:
+    """What the merge commit checked out changes against main."""
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", *args], capture_output=True, check=True, timeout=60
+        )
+        return done.stdout.decode("utf-8", "surrogateescape")
+
+    git("rev-parse", "--verify", "HEAD^2")  # only a merge commit has main as HEAD^1
+    # --no-renames: a file moved away is listed under its old name too.
+    return [
+        n
+        for n in git(
+            "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"
+        ).split("\0")
+        if n
+    ]
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 1 or argv[0] not in RULES:
+        print(f"usage: affected.py {'|'.join(RULES)}", file=sys.stderr)
+        return 2
+    job = argv[0]
+    run = True
+    why = f"this pull request changes nothing the '{job}' job depends on"
+    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+        if job in NOT_ON_DRAFTS and is_draft():
+            run, why = False, f"'{job}' waits until the pull request is marked ready"
+        else:
+            try:
+                run = affected(job, changed_files())
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"::warning::Cannot list what changed, so the job runs: {error}")
+    if not run:
+        print(f"::notice::Skipped: {why}.")
+    line = f"run={'true' if run else 'false'}"
+    print(line)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
