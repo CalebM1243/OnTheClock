@@ -37,8 +37,24 @@ who is still in, comes from `waivers/elimination.py` (ESPN) and
   random, and two teams give the ordinary win chance.
 * A player's variance is held to at most 10 times his projection here. Otherwise somebody
   projected under a point could read as worse than an empty seat.
-* The scores are the same model as the win odds below. The survival odds themselves have
-  **not** been checked against real guillotine seasons.
+* The scores are the same model as the win odds below.
+
+**Checked on real seasons (22 December 2026):** 290 finished 2025 Sleeper Chopped leagues,
+4,068 league weeks, each living team's set starters. The five groups and the 4-point limit are
+issue #554's, fixed before the check. The odds are honest:
+
+| Said | Teams | Said, average | Went out | Gap, 95% range |
+|---|---|---|---|---|
+| under 10% | 23,042 | 5.1% | 5.2% | -0.4 to 0.5 |
+| 10-20% | 8,739 | 14.0% | 14.8% | -0.2 to 2.0 |
+| 20-30% | 2,711 | 24.2% | 24.0% | -2.1 to 1.7 |
+| 30-45% | 1,364 | 36.1% | 34.5% | -5.1 to 1.9 |
+| 45% and up | 849 | 61.2% | 60.2% | -5.7 to 3.9 |
+
+They beat "every team is equally likely" (log loss 1.83 against 2.03 a week), and making them
+bolder or more careful would not help. Limits: one season, and Sleeper's saved weekly
+projections, which show nothing for a player who did not play. Giving those players their last
+projection instead left the odds as honest.
 
 ## Method
 
