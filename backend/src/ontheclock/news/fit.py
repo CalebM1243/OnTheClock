@@ -253,6 +253,8 @@ def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
         f"games share vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
         f"Uses {last} outcomes: do not score these on {last} as unseen."
     )
+    if any(f.key == "injury:out_long" for f in priced):
+        fitted_on += " out_long is probably priced too mildly: the 2027 test checks it first."
     text = (
         json.dumps(
             {

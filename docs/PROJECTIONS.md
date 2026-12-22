@@ -730,6 +730,11 @@ rankings turned into expected points; that data is not in this repository) found
 of 0.63 [0.52, 0.75] for the inactive group (n=52) and 0.35 [0.16, 0.55] for the reserve group
 (n=11), closer to the games share than to the figure against last season.
 
+**`injury:out_long` is probably priced too mildly.** It is priced at 0.610, above its own
+check: 0.35 [0.16, 0.55] against mid-July expectations and 0.45 against 10 August ones,
+mostly because of the shrink toward 1. It is not tuned (the check's n=11 is under the floor
+of 15). The 2027 test checks this class first.
+
 Read these with care:
 
 - The eras differ: `out_short` players played 0.42 as much as active ones in 2020 (n=9) and
