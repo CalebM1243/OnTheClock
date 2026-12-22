@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -224,6 +224,15 @@ FILL_POSITIONS = frozenset(
     {Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF}
 )
 """Only players of these positions are added (the models were fitted on them)."""
+FILL_MIN_COVERED = 150
+"""A list that places fewer players than this (within :data:`FILL_MAX_PLACE`) is too
+short for its silence about a player to mean anything, so nobody is moved behind it.
+The Sleeper and ESPN rooms' lists both place about 240."""
+FILL_SPARSE_POSITIONS = frozenset({Position.K, Position.DEF})
+"""A list may leave kickers and defenses out for reasons other than nobody drafting
+them. Unless it places at least :data:`FILL_MIN_OF_POSITION` of one of these positions,
+that position's players stay where they are."""
+FILL_MIN_OF_POSITION = 10
 FILL_SD_SCALE = 1.0
 """An added player's spread, as a multiple of his neighbours' (see the measurement in
 docs/ROOM_LIST_ADP.md)."""
@@ -266,12 +275,36 @@ class RoomList(Mapping[str, float]):
         return f"RoomList({len(self.players)} players)"
 
 
+def _move_unlisted_last(
+    entries: list[AdpEntry],
+    added: list[AdpEntry],
+    shared: Mapping[str, float],
+    missing: Iterable[ListedPlayer],
+) -> None:
+    """Move the table ``entries`` the list doesn't place (not in ``shared``) behind the
+    deepest of the ones it does, ``added`` included, keeping their order. ``missing``
+    are the listed players the table lacks. See :func:`fill_from_list` for when the
+    list is too short, or too thin in a position, for that."""
+    listed_missing = [p for p in missing if p.place <= FILL_MAX_PLACE]
+    if len(shared) + len(listed_missing) < FILL_MIN_COVERED:
+        return
+    positions = Counter(e.position for e in entries if e.player_id in shared)
+    positions.update(p.position for p in listed_missing)
+    stay = {p for p in FILL_SPARSE_POSITIONS if positions[p] < FILL_MIN_OF_POSITION}
+    deepest = max([e.adp for e in entries if e.player_id in shared] + [e.adp for e in added])
+    for i, e in enumerate(entries):
+        if e.player_id not in shared and e.position not in stay:
+            # The thousandth of his own ADP keeps these players in their order.
+            entries[i] = e.model_copy(update={"adp": deepest + 1.0 + e.adp / 1000.0})
+
+
 def fill_from_list(
     table: AdpTable,
     listed: Iterable[ListedPlayer],
     *,
     refresh: float = 0.0,
     sd_scale: float = FILL_SD_SCALE,
+    unlisted_last: bool = True,
 ) -> AdpTable:
     """``table`` plus the players on ``listed`` it doesn't know: rookies, and anyone
     else the drafts the table was made from never took (a mock in December for next
@@ -288,6 +321,13 @@ def fill_from_list(
     times his own (their spreads stay). 0 leaves them exactly as they are; 1 puts the
     whole board in the list's order, on the table's scale. A stand-in table is a season
     old, and the list is what drafts look like now (see docs/ROOM_LIST_ADP.md).
+
+    With ``refresh`` above 0 and ``unlisted_last``, a table player the list doesn't
+    place is one the room no longer expects to be drafted: he moves behind the deepest
+    player the list places, and these players keep their order among themselves. This
+    needs a list that places at least :data:`FILL_MIN_COVERED` players, and leaves
+    kickers or defenses alone if it places hardly any of them
+    (:data:`FILL_SPARSE_POSITIONS`).
 
     Only list places up to :data:`FILL_MAX_PLACE` are read, only players of
     :data:`FILL_POSITIONS` are added, and none listed deeper than the deepest player
@@ -342,6 +382,8 @@ def fill_from_list(
                 entries[i] = e.model_copy(update={"adp": adp})
     elif not added:
         return table
+    if refresh > 0.0 and unlisted_last:
+        _move_unlisted_last(entries, added, shared, missing.values())
     entries.extend(added)
     entries.sort(key=lambda e: (e.adp, e.player_id))
     return AdpTable(key=table.key, drafts=table.drafts, entries=tuple(entries))
