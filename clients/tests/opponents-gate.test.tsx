@@ -55,6 +55,38 @@ describe("OpponentsGate", () => {
     expect(await shown(true, "espn", other)).toBe("the numbers");
   });
 
+  it("asks the server about the Sleeper league picked on the Waivers tab", async () => {
+    const asked: string[] = [];
+    const show = async (answer: unknown, status = 200): Promise<string> => {
+      render(null, root);
+      render(
+        <OpponentsGate
+          serverUrl="https://otc.test"
+          storage={{
+            getItem: () => JSON.stringify({ leagueId: "1180000000000000777", username: "me" }),
+            setItem: () => undefined,
+          }}
+          fetch={(url) => {
+            asked.push(url);
+            return Promise.resolve({ status, json: () => Promise.resolve(answer) });
+          }}
+          now={() => 0}
+          token="k"
+          onKey={() => undefined}
+          platform="sleeper"
+          tab={tab}
+        />,
+        root,
+      );
+      await new Promise((done) => setTimeout(done, 20));
+      return root.textContent ?? "";
+    };
+    expect(await show({ guillotine: true })).toContain("guillotine league");
+    expect(asked[0]).toBe("https://otc.test/api/v1/sleeper/leagues/1180000000000000777/format");
+    expect(await show({ guillotine: false })).toBe("the numbers");
+    expect(await show({ detail: "no" }, 503)).toBe("the numbers");
+  });
+
   it("covers the tabs that need opponents", () => {
     expect(
       TABS.filter((t) => t.needsOpponents)

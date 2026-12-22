@@ -107,9 +107,10 @@ async def followed(
     :class:`DraftAllowance`); raises the HTTP error to answer with otherwise."""
     allowance: DraftAllowance | None = getattr(request.app.state, "draft_allowance", None)
     caller = getattr(request.state, "caller", None)
+    viewer = caller.key if isinstance(caller, Caller) else None
     if allowance is None or not isinstance(caller, Caller):
         try:
-            return await hub.engine(draft_id)
+            return await hub.engine(draft_id, viewer=viewer)
         except AdapterError as exc:
             raise _to_http(exc) from exc
     new = not allowance.has(caller, draft_id)
@@ -117,7 +118,7 @@ async def followed(
     if refused is not None:
         raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
-        return await hub.engine(draft_id)
+        return await hub.engine(draft_id, viewer=viewer)
     except AdapterError as exc:
         if new:
             allowance.forget(caller, draft_id)
@@ -297,6 +298,8 @@ async def feed_draft(request: Request, draft_id: SleeperIdPath, hub: Hub) -> Fee
             raise HTTPException(status_code=429, detail=refused, headers={"Retry-After": "60"})
     try:
         session = await hub.open(draft_id, fed=True)
+        if isinstance(caller, Caller):
+            session.watched_by(caller.key)  # before the feed: it may make the draft shared
         return FeedTaken(taken=session.feed(feed.picks, feed.draft))
     except (UnexpectedPayloadError, AdapterError) as exc:
         if held is not None:

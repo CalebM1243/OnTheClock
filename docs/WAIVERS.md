@@ -453,6 +453,20 @@ Suspended and not-active players weren't measured and use the second row. Agains
 earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
 by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
 
+## Settled seeds in week 18
+
+In week 18 the Waivers and Lineup tabs say which clubs, of the players shown, have a
+settled playoff seed: "The Bills' seed is settled: their starters may sit." On 2013-2025,
+stars (10+ PPR points a game) of clubs whose own result could not change the seed lost
+about 72% of their usual points in week 18, beyond what injuries take in earlier weeks
+(issue #591, which also has the figures for the other situations).
+
+`waivers/resting.py` works it out from nflverse's schedule file (CC BY 4.0): it tries 4,000
+sets of week-18 results, seeds each with the NFL's tie-breakers through strength of
+schedule, and takes the clubs that are always in and whose own game moves the seed under 2%
+of the time. It runs in the background and the answer is kept for the day. Nothing is said
+while an earlier game has no result or the file can't be read.
+
 ## Streaming a defense
 
 A move has to add 10 points over four weeks, so the helper never suggests a one-week
@@ -677,6 +691,8 @@ what the server made of it.
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
   the league's regular-season length, playoff teams and final scoring period. No account
   ids, no manager names, no league name.
+* **Scoring rules**: the snapshot carries `scoringItems` (ESPN's stat ids and points), used
+  only by the weekly copy of ESPN's numbers (docs/CAPTURES.md).
 * **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
   `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
   `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
@@ -729,99 +745,27 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
-## Guillotine leagues: bids that keep you alive
+## Sleeper guillotine ("Chopped") leagues
 
-In a guillotine (Knockout) league a move is worth what it adds to the chance of being the
-last team standing, not lineup points. `waivers/survival.py` plays the rest of the season
-many times over: waiver runs, free pickups, lineups, scores and the knock-out, week by week.
-`waivers/survival_espn.py` runs it from the ESPN snapshot (the League page part is issue
-#555).
+Sleeper's own format: every team plays the whole league each week, the lowest score is
+out and that roster goes to waivers
+([Sleeper's page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)).
 
-### Method
+**Unverified.** These come from other public projects, not from a raw answer we have looked
+at: `league.settings.type == 3` means Chopped, `roster.settings.eliminated` is the week a
+team was chopped, and `league.settings.last_chopped_leg` is the last chop. The first type 3
+league the server or a crawl reads is logged once: the names and types of its settings and
+roster settings, no values and no ids.
 
-* **Projections** are the live engine's (`LiveKnowledge`), lineups the usual slot rules.
-* **Luck**: a player's weekly score is drawn around his projection with a spread
-  `a + b x mean` by position (QB 5.6 + 0.1m, RB 3.7 + 0.29m, WR 3.3 + 0.32m,
-  TE 2.15 + 0.42m, fitted on 2020-2022 weekly PPR points; K 4.5 and DEF 6 are guesses).
-  Injuries last: a player out one week tends to stay out.
-* **Plans**: keep the money, or claim; claims are added one at a time (up to three) while the
-  chance to win rises at all. Every plan meets the same injuries, scores and rival habits, so
-  a difference is the plan's alone. The answer's numbers come from worlds the plan was not
-  picked in, with their 95% error.
-* **Too close to call**: the chosen plan's gain is inside its error, or turns negative under
-  another reasonable guess about rivals or luck (`ALTERNATIVES`).
-
-### Guesses about other people
-
-All are in `survival.Assumptions` and returned with every answer. Rivals take part in a run
-3 times in 4, claim up to two players and bid 0-50% of their money, scaled by how much the
-player helps. Later in a run I claim up to three players at a quarter of my money for one
-adding 2 points a week ($1 for less), and all of it in the last week. Teams fill a hole with a
-free agent 90% (me) or 60% (rivals) of weeks. NFL teams rest starters in week 18 15% of the
-time. **None of these is measured on real guillotine leagues**: none were found in the 2025
-crawl of 10,530 readable Sleeper leagues.
-
-### The test
-
-`python -m ontheclock.waivers.survival_backtest` (design and pass rule in issue #554,
-written before the code): twelve made-up teams draft on preseason projections; from week 5 the
-lowest score is out each week and its players go to a blind-bid run. Rivals follow habits the
-engine does not know ($1 bids, today's helper, big bids on the best released player, steady
-spending). One seat uses an arm: no claims, today's helper, a simple rule (add who lifts the
-lineup most, bid 25% if he adds 2+ points a week) or the engine. Weeks are scored with real
-results, dealt among similar players in each world so ranges see that leagues share a season.
-
-Tune seasons 2020-2022, late phase (from six teams left), titles per 100 leagues. Seven
-versions were tried. What helped: rivals assumed to bid less, all claims settled blind by
-price, and taking any gain instead of one over its error. More worlds and dearer tie-break
-bids did not.
-
-| Dummy checks (52 leagues) | titles per 100 |
-|---|---|
-| engine told the coming scores (must pass) | 81 |
-| engine | 40 |
-| no claims | 14 |
-| random claims with the engine's bids (must fail) | 10 |
-| engine on projections shuffled within position (must fail) | 0 |
-
-The test plan asked that cheaper test settings pick the same first claim as fuller ones in
-90% of cases. They agreed in 47% of 80 (the plans' win chances were within 0.7 points: many
-claims are near ties), so the shipped settings are the tested ones.
-
-## Resting in week 18
-
-A club whose seed is settled often sits its stars in the last week. `waivers/resting.py`
-works out, from nflverse's schedule file (CC BY 4.0), what each club's last game can still
-change, and gives each club a chance of resting:
-
-| Before the last game | Chance a star sits |
-|---|---|
-| Own result can't change its seed | 72% |
-| Only the seed number can change | 25% |
-| A bye or home game at stake | 12% |
-| Eliminated | 3% |
-| A playoff place at stake | 0% |
-
-The chance is the share of the usual points of stars (10+ PPR a game) that vanished, beyond
-what vanishes in earlier weeks, so it comes on top of the chance to play. It was fitted on
-2013-2025 (2021 on counted double, a judgment: settled clubs rest more now).
-
-**Test** (fit 2013-2021, check 2022-2025, all regulars, log loss against one flat rate):
-0.464 against 0.546 before the last week (difference -0.082, range -0.132 to -0.039), 0.505
-one week earlier, 0.520 two weeks earlier (that range reaches zero). Before the last week,
-clubs given 40% or more rested 79% of regulars, clubs given under 15% rested 13%. Week 17
-shows no resting, so nothing changes there. Issue #591 has the full result.
-
-Open games before week 18 are played out 500 times (the win chance from the betting line;
-for later weeks from ratings fitted to the lines), with 20 week-18 results each. Seeding uses
-the NFL's tie-breakers through strength of schedule. It takes a few seconds, so the server
-does it in the background and keeps the answer for the day.
-
-The flat 11% (`Assumptions.final_week_rest`) is used for a club with no chance given, and
-whenever the odds can't be had: no schedule file, more than two weeks before week 18, or
-no line to go by. It replaced a guess of 15%, so the bid engine's test numbers above were
-run with 15%.
-
-In the guillotine bid engine the chances are `Elimination.rest` (`espn_survival(rest=...)`,
-from `GameLines.rest_odds`). In week 18 the Waivers and Lineup tabs also say which clubs,
-of the players shown, have a settled seed.
+* **Who is out**: a team stamped with a week up to the current one. A team Sleeper says
+  nothing about is out only if its roster is empty once the league has a scored week.
+  Anything else (no counter, odd values) is unknown: the team is in and its money unknown.
+* **Weeks**: one chop a week (more, if the league has chopped more than one a week) until
+  one team is left, never past week 18. Moves and alerts count weeks to that week, not to a
+  playoff week.
+* **Advice**: a chopped team's players are free even where Sleeper still lists them. A team
+  that is out, or a decided season, gets no lineup, move, alert or bid. The moves for a
+  living team are otherwise worked out as in any league.
+* **League page**: the Waivers tab shows the guillotine card; tabs that assume head-to-head
+  games show a note (`GET /api/v1/sleeper/leagues/{id}/format`). A commissioner-run
+  guillotine league set up as redraft is not detected.

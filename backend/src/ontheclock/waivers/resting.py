@@ -1,9 +1,9 @@
-"""Which NFL clubs are likely to rest their starters in week 18.
+"""Which NFL clubs have their playoff seed settled before week 18.
 
-A club rests stars when its own result can no longer matter. From the schedule and
-results alone this plays out the games still open, works out what each club's last game
-can still change (playoff place, bye, home game, seed), and turns that into a chance per
-club that a star sits. Method and test: docs/WAIVERS.md, "Resting in week 18".
+Such a club often rests its starters in the last week: stars of clubs whose own result
+could not change the seed lost about 72% of their usual points beyond injuries
+(2013-2025, issue #591). From the schedule and results alone this tries week 18's
+results and sees whose seed their own game can still change.
 
 Seeding follows the NFL's tie-break order (head to head, division, common games,
 conference, strength of victory, strength of schedule, then a fixed order), for many
@@ -20,11 +20,9 @@ import threading
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from enum import IntEnum
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.special import ndtr
 
 from ontheclock.domain.nfl import team_code
 
@@ -46,59 +44,10 @@ FIRST_SEASON = 2021
 """17 games, 18 weeks, seven playoff clubs a conference: the only format handled."""
 LAST_WEEK = 18
 PLAYOFF_CLUBS = 7
-BYES = 1
 MIN_GAMES = 270
 """A full season is 272 (271 in 2022, one game never played)."""
-EARLIEST_WEEK = LAST_WEEK - 2
-"""The first week the odds are offered: they were tested up to two weeks ahead."""
-LINE_SPREAD = 13.0
-"""Standard deviation of a game's margin around its betting line, in points."""
-HOME_WEIGHT = 0.3
-"""Pull of each club's rating towards average when ratings are fitted to lines."""
-LINE_MEMORY = 0.85
-"""Weight of a line, per week of age, in those ratings."""
-
-FINISHES = 500
-"""Ways the open games before week 18 are played out."""
-ENDINGS = 20
-"""Week-18 results tried after each."""
-LAST_WEEK_ENDINGS = 4000
-"""... and when only week 18 is left."""
-
-
-class State(IntEnum):
-    """What a club's own last game can still change."""
-
-    OUT = 0
-    """Eliminated."""
-    SETTLED = 1
-    """In, and its seed can't change."""
-    SEED = 2
-    """Only the seed number."""
-    HOME = 3
-    """A bye or a home game."""
-    SPOT = 4
-    """A playoff place."""
-
-
-REST_CHANCE: Mapping[State, float] = {
-    State.OUT: 0.03,
-    State.SETTLED: 0.72,
-    State.SEED: 0.25,
-    State.HOME: 0.12,
-    State.SPOT: 0.0,
-}
-"""The share of stars' points (10+ PPR a game) lost in week 18 beyond what earlier weeks
-lose, 2013-2025, with 2021 on counted double."""
-
-
-@dataclass(frozen=True)
-class RestOdds:
-    season: int
-    chance: Mapping[str, float]
-    """Club -> chance a star sits in week 18 because his club rests him."""
-    states: Mapping[str, Mapping[State, float]]
-    """Club -> chance of each state."""
+ENDINGS = 4000
+"""Week-18 results tried."""
 
 
 @dataclass(frozen=True)
@@ -108,8 +57,6 @@ class Game:
     away: int
     result: float | None
     """Home score less away score; ``None`` while unplayed."""
-    line: float | None
-    """Points the home club is favoured by."""
 
 
 def _number(text: str | None) -> float | None:
@@ -136,8 +83,8 @@ def season_games(rows: Iterable[Mapping[str, str]], season: int) -> list[Game] |
             return None
         if not 1 <= week <= LAST_WEEK:
             continue  # playoff rows in a file without a game type
-        result, line = _number(row.get("result")), _number(row.get("spread_line"))
-        games.append(Game(int(week), index[home], index[away], result, line))
+        result = _number(row.get("result"))
+        games.append(Game(int(week), index[home], index[away], result))
     last = [c for g in games if g.week == LAST_WEEK for c in (g.home, g.away)]
     played = np.bincount([c for g in games for c in (g.home, g.away)], minlength=len(CLUBS))
     if len(games) < MIN_GAMES or sorted(last) != list(range(len(CLUBS))):
@@ -292,36 +239,7 @@ def seeds(wins: Floats, games: Floats) -> Ints:
     return np.concatenate([_conference_seeds(records, rates, c) for c in (0, 1)], axis=1)
 
 
-# --------------------------------------------------------------- the states
-
-
-def _home_win(games: list[Game], open_: list[Game]) -> Floats | None:
-    """Each open game's chance of a home win: its own line if it is in the first open
-    week, else ratings fitted to the lines up to that week (later lines posted early are
-    left out, as in the test); ``None`` when there is no line to go by."""
-    if not open_:
-        return np.zeros(0)
-    now = min(min(g.week for g in open_), LAST_WEEK - 1)
-    lined = [(g, g.line) for g in games if g.week <= now and g.line is not None]
-    if not lined:
-        return None
-    n = len(CLUBS)
-    weeks = np.array([g.week for g, _ in lined])
-    weight = np.sqrt(LINE_MEMORY ** (weeks.max() - weeks))
-    a = np.zeros((len(lined) + n, n + 1))
-    b = np.zeros(len(lined) + n)
-    rows = np.arange(len(lined))
-    a[rows, [g.home for g, _ in lined]] = weight
-    a[rows, [g.away for g, _ in lined]] = -weight
-    a[rows, n] = weight  # home advantage
-    b[rows] = np.array([line for _, line in lined]) * weight
-    a[len(lined) :, :n] = np.eye(n) * HOME_WEIGHT
-    fit = np.linalg.lstsq(a, b, rcond=None)[0]
-    line = [
-        g.line if g.week == now and g.line is not None else fit[g.home] - fit[g.away] + fit[n]
-        for g in open_
-    ]
-    return np.asarray(ndtr(np.array(line) / LINE_SPREAD), dtype=float)
+# ------------------------------------------------------------- settled seeds
 
 
 def _add(wins: Floats, game: Game, home_won: Floats) -> None:
@@ -329,21 +247,19 @@ def _add(wins: Floats, game: Game, home_won: Floats) -> None:
     wins[:, game.away, game.home] += 1.0 - home_won
 
 
-def stakes(wins: Floats, games: Floats, last: list[Game], home_won: Bools) -> Ints:
-    """What each club's own last game can change, over ``(finishes, endings)`` worlds.
+def settled(wins: Floats, games: Floats, last: list[Game], home_won: Bools) -> Bools:
+    """``(32,)``: the clubs that are in the playoffs however week 18 goes and whose own
+    game can't change their seed.
 
-    ``wins``: ``(finishes, 32, 32)`` before week 18; ``games``: the whole schedule's;
-    ``home_won``: ``(finishes, endings, games of week 18)``. Returns ``(finishes, 32)``
-    :class:`State` values."""
-    finishes, endings = home_won.shape[0], home_won.shape[1]
-    full = np.repeat(wins, endings, axis=0)
-    won = home_won.reshape(finishes * endings, len(last))
+    ``wins``: ``(1, 32, 32)`` before week 18; ``games``: the whole schedule's;
+    ``home_won``: ``(endings, games of week 18)``."""
+    full = np.repeat(wins, len(home_won), axis=0)
     for k, game in enumerate(last):
-        _add(full, game, won[:, k].astype(float))
+        _add(full, game, home_won[:, k].astype(float))
     seeded = seeds(full, games)
-    share = np.zeros((4, finishes, len(CLUBS)))  # in, bye flips, home flips, seed flips
+    found = np.zeros(len(CLUBS), dtype=bool)
     for k, game in enumerate(last):
-        swing = np.where(won[:, k], 1.0, -1.0)
+        swing = np.where(home_won[:, k], 1.0, -1.0)
         full[:, game.home, game.away] -= swing
         full[:, game.away, game.home] += swing
         records = _Records(full, games)
@@ -356,72 +272,38 @@ def stakes(wins: Floats, games: Floats, last: list[Game], home_won: Bools) -> In
         for club in (game.home, game.away):
             x = seeded[:, club]
             y = flipped[club // 16][:, club % 16]
-            for row, value in enumerate(
-                (
-                    ((x <= PLAYOFF_CLUBS) * 0.5 + (y <= PLAYOFF_CLUBS) * 0.5),
-                    (x <= BYES) != (y <= BYES),
-                    (x <= 4) != (y <= 4),
-                    (x != y) & (np.minimum(x, y) <= PLAYOFF_CLUBS),
-                )
-            ):
-                share[row, :, club] = value.reshape(finishes, endings).mean(axis=1)
-    made, bye, home, seed = share
-    sure = made > 0.995
-    return np.select(
-        [made < 0.005, sure & (seed < 0.02), sure & (bye < 0.02) & (home < 0.02), sure],
-        [State.OUT, State.SETTLED, State.SEED, State.HOME],
-        State.SPOT,
-    ).astype(np.intp)
+            made = ((x <= PLAYOFF_CLUBS) * 0.5 + (y <= PLAYOFF_CLUBS) * 0.5).mean()
+            moved = ((x != y) & (np.minimum(x, y) <= PLAYOFF_CLUBS)).mean()
+            found[club] = made > 0.995 and moved < 0.02
+    return found
 
 
-def rest_odds(
-    rows: Iterable[Mapping[str, str]],
-    season: int,
-    *,
-    finishes: int = FINISHES,
-    endings: int = ENDINGS,
-    seed: int = 1,
-) -> RestOdds | None:
-    """The chance each club rests its starters in week 18, seen from now: every game
-    with a result is known, except week 18's (the clubs decide before those are over).
+def settled_clubs(
+    rows: Iterable[Mapping[str, str]], season: int, *, seed: int = 1
+) -> frozenset[str] | None:
+    """The clubs whose seed is settled before week 18 (week 18's own results are not
+    looked at: clubs decide before those are over).
 
-    ``None`` (use a flat number) when the schedule is missing or incomplete, more than
-    two weeks before week 18, or with no betting line to judge the open games by. Takes
-    a few seconds of one core: not for a request."""
+    ``None`` while an earlier game has no result, or when the schedule is missing or
+    incomplete. Takes about a second of one core: not for a request."""
     games = season_games(rows, season)
     if games is None:
         return None
     before = [g for g in games if g.week < LAST_WEEK]
-    open_ = [g for g in before if g.result is None]
-    if open_ and min(g.week for g in open_) < EARLIEST_WEEK:
-        return None
-    chance = _home_win(games, open_)
-    if chance is None:
-        return None
-    if not open_:
-        finishes, endings = 1, LAST_WEEK_ENDINGS
-    rng = np.random.default_rng(seed)
     n = len(CLUBS)
     schedule = np.zeros((n, n))
+    wins = np.zeros((1, n, n))
     for g in games:
         schedule[g.home, g.away] += 1
         schedule[g.away, g.home] += 1
-    wins = np.zeros((finishes, n, n))
     for g in before:
-        if g.result is not None:
-            _add(wins, g, np.full(finishes, (np.sign(g.result) + 1) / 2))
-    for g, p in zip(open_, chance, strict=True):
-        _add(wins, g, (rng.random(finishes) < p).astype(float))
+        if g.result is None:
+            return None
+        _add(wins, g, np.full(1, (np.sign(g.result) + 1) / 2))
     last = [g for g in games if g.week == LAST_WEEK]
-    states = stakes(wins, schedule, last, rng.random((finishes, endings, len(last))) < 0.5)
-    shares = {
-        club: {s: float((states[:, i] == s).mean()) for s in State} for i, club in enumerate(CLUBS)
-    }
-    return RestOdds(
-        season,
-        {c: sum(share * REST_CHANCE[s] for s, share in by.items()) for c, by in shares.items()},
-        shares,
-    )
+    home_won = np.random.default_rng(seed).random((ENDINGS, len(last))) < 0.5
+    found = settled(wins, schedule, last, home_won)
+    return frozenset(club for club, sure in zip(CLUBS, found, strict=True) if sure)
 
 
 # ------------------------------------------------------------------ the note
@@ -433,15 +315,13 @@ _NICKNAMES = (
     *("Falcons", "Panthers", "Saints", "Buccaneers", "Cardinals", "Rams", "49ers", "Seahawks"),
 )
 NAMES: Mapping[str, str] = dict(zip(CLUBS, _NICKNAMES, strict=True))
-SURE = 0.95
-"""Chance of a settled seed from which the page says so."""
 
 
-def settled_notes(odds: RestOdds, teams: Collection[str | None]) -> list[str]:
-    """A line for each of ``teams`` whose seed is settled."""
+def settled_notes(clubs: Collection[str], teams: Collection[str | None]) -> list[str]:
+    """A line for each of ``teams`` among the settled ``clubs``."""
     found = []
     for club in CLUBS:
-        if club in teams and odds.states[club][State.SETTLED] >= SURE:
+        if club in teams and club in clubs:
             name = NAMES[club]
             owner = f"{name}'" if name.endswith("s") else f"{name}'s"
             found.append(f"The {owner} seed is settled: their starters may sit.")
@@ -452,17 +332,19 @@ def settled_notes(odds: RestOdds, teams: Collection[str | None]) -> list[str]:
 
 
 def _in_background(work: Callable[[], None]) -> None:
-    threading.Thread(target=work, name="rest-odds", daemon=True).start()
+    threading.Thread(target=work, name="settled-seeds", daemon=True).start()
 
 
 class RestWatch:
-    """The odds, worked out off the request and kept for the day (or until another
+    """The settled clubs, worked out off the request and kept for the day (or until another
     game before week 18 ends)."""
 
     def __init__(
         self,
         *,
-        compute: Callable[[Sequence[Mapping[str, str]], int], RestOdds | None] = rest_odds,
+        compute: Callable[
+            [Sequence[Mapping[str, str]], int], frozenset[str] | None
+        ] = settled_clubs,
         start: Callable[[Callable[[], None]], None] = _in_background,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
     ) -> None:
@@ -471,13 +353,13 @@ class RestWatch:
         self._today = today
         self._lock = threading.Lock()
         self._key: tuple[int, date, int] | None = None
-        self._odds: RestOdds | None = None
+        self._found: tuple[int, frozenset[str] | None] | None = None
         self._busy = False
 
-    def latest(self, season: int, rows: Sequence[Mapping[str, str]]) -> RestOdds | None:
-        """What is known now, without waiting; ``None`` (use the flat number) until
-        the first answer is ready, and when there is none to be had. An answer from
-        before today or before the last result is shown while the new one is made."""
+    def latest(self, season: int, rows: Sequence[Mapping[str, str]]) -> frozenset[str] | None:
+        """What is known now, without waiting; ``None`` (say nothing) until the first
+        answer is ready, and when there is none to be had. An answer from before today
+        or before the last result is shown while the new one is made."""
         finished = sum(
             1
             for row in rows
@@ -492,17 +374,17 @@ class RestWatch:
                 self._busy = True
 
         def work() -> None:
-            odds = None
+            found = None
             try:
-                odds = self._compute(rows, season)
+                found = self._compute(rows, season)
             except Exception:
-                log.exception("rest odds not worked out")
+                log.exception("settled seeds not worked out")
             finally:
                 with self._lock:
-                    self._key, self._odds, self._busy = key, odds, False
+                    self._key, self._found, self._busy = key, (season, found), False
 
         if due:
             self._start(work)
         with self._lock:
-            odds = self._odds
-        return odds if odds is not None and odds.season == season else None
+            kept = self._found
+        return kept[1] if kept is not None and kept[0] == season else None

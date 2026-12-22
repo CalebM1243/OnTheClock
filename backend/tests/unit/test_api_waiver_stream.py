@@ -19,7 +19,6 @@ from ontheclock.api.waivers import _streamed
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool
 from ontheclock.waivers.matchup import Game, WeekLines
-from ontheclock.waivers.resting import CLUBS, RestOdds, State
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
 
@@ -201,12 +200,8 @@ class Rested(Lines):
     def __init__(self) -> None:
         super().__init__(None)
 
-    async def rest_odds(self, season: int) -> RestOdds:
-        states = {
-            club: {s: float((club == "KC") == (s is State.SETTLED)) for s in State}
-            for club in CLUBS
-        }
-        return RestOdds(season, {}, states)
+    async def settled_clubs(self, season: int) -> frozenset[str]:
+        return frozenset({"KC"})
 
 
 @pytest.mark.parametrize(

@@ -30,6 +30,7 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "espn-live-drafts": ("In an ESPN draft room it sends", "while the draft is followed"),
     "espn-playoff-odds": ("playoff odds tab keeps each team's odds",),
     "espn-power-rankings": ("power rankings keep each team's points per week",),
+    "espn-season-numbers": ("one copy a week of the player numbers",),
     "espn-rivalries": ("The rivalries tab", "head-to-head record"),
     "espn-scouting": ("the scouting report reads", "drafting habits"),
     "espn-trades": ("league read is kept in the server's memory for up to seven days",),

@@ -19,7 +19,7 @@ from ontheclock.lineups.espn import (
 )
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
-from ontheclock.waivers.resting import CLUBS, RestOdds, State
+from ontheclock.waivers.resting import CLUBS
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_trades_api import LEAGUE, ME, ROUTE, league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
@@ -202,10 +202,9 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
 class Rested:
     """Every club's seed is settled."""
 
-    async def rest_odds(self, season: int) -> RestOdds:
+    async def settled_clubs(self, season: int) -> frozenset[str]:
         assert season == 2026
-        states = {club: {s: float(s is State.SETTLED) for s in State} for club in CLUBS}
-        return RestOdds(season, {}, states)
+        return frozenset(CLUBS)
 
 
 @pytest.mark.parametrize(("week", "said"), [(18, True), (17, False)])

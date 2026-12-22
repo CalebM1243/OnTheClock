@@ -30,7 +30,7 @@ import httpx
 
 from ontheclock.domain.nfl import team_code
 from ontheclock.nflverse.tables import TABLES
-from ontheclock.waivers.resting import RestOdds, RestWatch
+from ontheclock.waivers.resting import RestWatch
 
 log = logging.getLogger(__name__)
 
@@ -247,7 +247,7 @@ def _rows(body: bytes) -> list[dict[str, str]]:
         return [
             {
                 **{k: row[k] for k in _COLUMNS},
-                # For the week-18 rest odds, which do without them.
+                # For the week-18 settled seeds, which do without them.
                 "result": row.get("result") or "",
                 "game_type": row.get("game_type") or "REG",
             }
@@ -289,9 +289,9 @@ class GameLines:
         games = await asyncio.to_thread(parse_week, kept.rows, season, week)
         return WeekLines(games, kept.read_at) if games else None
 
-    async def rest_odds(self, season: int) -> RestOdds | None:
-        """Which clubs may rest starters in week 18, if worked out yet (the work is
-        started in the background)."""
+    async def settled_clubs(self, season: int) -> frozenset[str] | None:
+        """The clubs whose seed is settled before week 18, if worked out yet (the work
+        is started in the background)."""
         kept = await self._fresh()
         return None if kept is None else self._resting.latest(season, kept.rows)
 

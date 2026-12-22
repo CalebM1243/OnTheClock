@@ -242,11 +242,11 @@ async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupO
     """In week 18, a note for each of my players' clubs whose seed is settled."""
     if week.week != LAST_WEEK or week.season is None or week.out:
         return out
-    odds = await lines.rest_odds(week.season)
-    if odds is None:
+    clubs = await lines.settled_clubs(week.season)
+    if clubs is None:
         return out
     teams = {known.team for p in week.mine.active if (known := week.players.get(p))}
-    return out.model_copy(update={"notes": [*out.notes, *settled_notes(odds, teams)]})
+    return out.model_copy(update={"notes": [*out.notes, *settled_notes(clubs, teams)]})
 
 
 async def _answer(app: FastAPI, week: LineupWeek, lines: GameLines) -> LineupOut:

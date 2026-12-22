@@ -11,7 +11,7 @@ the live channel with advice on, and made a pick every 30 seconds.
 | What | Limit on the free plan (1 vCPU, 0.5 GB) | Why |
 |---|---|---|
 | Snake drafts drafting at once, Sleeper and ESPN together | **about 15** with advice in about 2 s (p90); 20 is too many | CPU: each pick costs about 2 CPU seconds (pick odds about 1.2 s, advice about 0.7 s) |
-| Sleeper drafts drafting at once (snake or auction) | **no limit of their own while the extension feeds them** (15 measured, then the CPU limit above). A draft nobody feeds is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft costs the server about 1.4 calls a minute |
+| Sleeper drafts drafting at once (snake or auction) | **no limit of their own while the extension feeds them** and one person watches each (15 measured, then the CPU limit above). A draft nobody feeds, or that two people watch, is read by the server: **7** of those at once, the 8th is told "already reading 7 drafts from the platform" | Sleeper's call limit: 600 calls a minute, 70% for live drafts, 54 a minute per polled draft. A fed draft with one viewer costs the server about 1.4 calls a minute |
 | ESPN drafts | no limit of their own below the CPU one (200 feeds) | the extension sends the board; no Sleeper calls |
 | Auctions | nearly free in CPU (no pick odds); count toward the 7 on Sleeper | |
 | Memory | 225 MB at most in every run (512 MB on the plan), about 1 MB more per draft | not a limit yet. The odds kept per draft are dropped once nobody has asked about it for `live_idle_seconds` (5 minutes), so they grow with drafts followed now, not with every draft seen since the server started |
@@ -74,6 +74,8 @@ makes no regular reads for the draft: the draft is looked at every 2 minutes and
 picks are checked against Sleeper itself once a minute, which is about 1.4 calls a
 minute instead of 54.
 
+* **Final picks come from Sleeper.** Once a draft is complete its picks are read from
+  Sleeper, fed or not; if that read fails the board stays as it was and it is tried again.
 * **A feed can only add picks, and is not believed after it has been wrong.** If it
   disagrees with a pick already on the board it is dropped and Sleeper is asked at once.
   A wrong or hostile feed can show an invented pick for up to one check (60 seconds);
@@ -82,6 +84,9 @@ minute instead of 54.
   so the same lie can't come straight back. In an auction the fed draft is used only
   within a minute of a read of Sleeper's own, and a fed block that Sleeper's read
   contradicts starts the same 5 minutes. The threat model is in docs/SECURITY.md.
+* **Two viewers, no saving.** What one person feeds is never shown to another
+  (docs/SECURITY.md), so a draft that two accounts watch is read by the server like one
+  nobody feeds, and counts as one of those while it is followed.
 * **Fallback.** A draft nobody feeds (the phone page without the extension, an old
   extension, a feed that stopped) is read by the server as before, and only those
   count against the 7 (`SessionLimits.max_polled`). A fed draft that goes quiet turns

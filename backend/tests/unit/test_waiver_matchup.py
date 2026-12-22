@@ -331,7 +331,7 @@ def test_a_file_over_the_size_cap_is_refused(monkeypatch: pytest.MonkeyPatch) ->
     assert Source().week() is None
 
 
-def test_the_same_read_feeds_the_week_18_rest_odds() -> None:
+def test_the_same_read_feeds_the_week_18_settled_seeds() -> None:
     asked: list[tuple[int, str, str]] = []
 
     def compute(rows: Sequence[Mapping[str, str]], season: int) -> None:
@@ -339,12 +339,12 @@ def test_the_same_read_feeds_the_week_18_rest_odds() -> None:
 
     source = Source()
     source.lines._resting = RestWatch(compute=compute, start=lambda work: work())
-    assert asyncio.run(source.lines.rest_odds(2026)) is None
+    assert asyncio.run(source.lines.settled_clubs(2026)) is None
     assert asked == [(2026, "", "REG")]  # the test file has neither column
     assert source.calls == 1
 
 
-def test_no_rest_odds_from_a_file_that_cannot_be_had() -> None:
+def test_no_settled_seeds_from_a_file_that_cannot_be_had() -> None:
     source = Source()
     source.answer = source.down
-    assert asyncio.run(source.lines.rest_odds(2026)) is None
+    assert asyncio.run(source.lines.settled_clubs(2026)) is None

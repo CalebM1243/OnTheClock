@@ -3731,6 +3731,7 @@
      "redraft",
      "keeper",
      "dynasty",
+     "guillotine",
      "mock"
     ],
     "title": "LeagueKind",
@@ -8300,6 +8301,20 @@
      "r"
     ],
     "title": "ShownHabit",
+    "type": "object"
+   },
+   "SleeperLeagueFormat": {
+    "additionalProperties": false,
+    "properties": {
+     "guillotine": {
+      "title": "Guillotine",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "guillotine"
+    ],
+    "title": "SleeperLeagueFormat",
     "type": "object"
    },
    "SlotStrength": {
@@ -13119,6 +13134,50 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/format": {
+   "get": {
+    "description": "What kind of league this is, for the League page's tabs.",
+    "operationId": "sleeper_league_format_api_v1_sleeper_leagues__league_id__format_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueFormat"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Format",
+    "tags": [
+     "waivers"
     ]
    }
   },
