@@ -13,6 +13,7 @@ leagues (15 Dec 2026, /mnt/project-files/waivers/espn-league-shapes-1215.md).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Annotated
@@ -23,7 +24,6 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_te
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
-from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 MAX_TEAMS = 32
 MAX_ROSTER = 60
@@ -31,6 +31,8 @@ MAX_PLAYERS = 2000
 IR_SLOT = 21
 MAX_PER_SLOT = 10
 """Most starters of one slot a lineup may have (real leagues have at most a few)."""
+NFL_WEEKS = 18
+"""Weeks in the NFL regular season, each team's bye included."""
 
 INJURY: Mapping[str, str] = {
     "OUT": "Out",
@@ -73,7 +75,11 @@ class EspnSnapshotPlayer(ExtensionModel):
     season_projected: Annotated[float, Field(ge=-1000, le=10_000, allow_inf_nan=False)] | None = (
         None
     )
-    """ESPN's projection for the whole season, in the league's scoring."""
+    """ESPN's season projection, in the league's scoring. During the season it covers
+    only the games still to play."""
+    season_per_game: Points | None = None
+    """ESPN's own average per game for that projection; ``None`` from older
+    extensions."""
 
 
 class EspnWaiverSnapshot(ExtensionModel):
@@ -132,7 +138,18 @@ def roster_positions(counts: Mapping[int, int]) -> list[str]:
     return names
 
 
-def live_player(player: EspnSnapshotPlayer) -> LivePlayer:
+def _per_game(player: EspnSnapshotPlayer, period: int) -> float:
+    """ESPN's average per game still to play. Without one (an older extension), the
+    rest-of-season total over the weeks left. That total leaves out the bye, so before a
+    team's bye the divisor is at most one too high."""
+    average = player.season_per_game
+    if average is not None and math.isfinite(average) and average > 0:
+        return average
+    return (player.season_projected or 0.0) / max(1, NFL_WEEKS + 1 - period)
+
+
+def live_player(player: EspnSnapshotPlayer, period: int) -> LivePlayer:
+    """``period``: the snapshot's current scoring period."""
     position = POSITIONS.get(player.default_position_id)
     team = defense_team(player.id) or nfl_team(player.pro_team_id)
     status = INJURY.get((player.injury_status or "").upper())
@@ -143,14 +160,14 @@ def live_player(player: EspnSnapshotPlayer) -> LivePlayer:
         team=team,
         injury=status,
         this_week=player.projected or 0.0,
-        per_game=(player.season_projected or 0.0) / GAMES_PER_SEASON,
+        per_game=_per_game(player, period),
     )
 
 
 def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
     extension read ESPN (the age of everything shown)."""
-    players = {str(p.id): live_player(p) for p in snapshot.players}
+    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
     rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
     budget = (

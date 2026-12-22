@@ -21,7 +21,7 @@ DEFAULT_PLAYOFF_TEAMS = 6
 
 def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeLeague:
     positions = roster_positions(snapshot.lineup_slot_counts)
-    players = {str(p.id): live_player(p) for p in snapshot.players}
+    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),
