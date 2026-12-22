@@ -91,7 +91,10 @@ def _int(value: Json) -> int | None:
 def _float(value: Json) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # an integer too big for a float
+        return None
     return number if math.isfinite(number) else None
 
 

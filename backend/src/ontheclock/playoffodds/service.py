@@ -205,7 +205,12 @@ class OddsService:
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (matchups, [])
         try:
-            league_season = to_league_season(league, rosters, weeks, hasher=lambda x: x)
+            # The season is built from the weeks as read above, so text ("3") means the
+            # same to the matchup reads and to the odds.
+            parsed = {**settings, "start_week": start, "playoff_week_start": playoff_start}
+            league_season = to_league_season(
+                {**league, "settings": parsed}, rosters, weeks, hasher=lambda x: x
+            )
         except ValueError as exc:
             raise OddsNotReadyError(str(exc)) from exc
         divisions = _divisions(league, rosters)

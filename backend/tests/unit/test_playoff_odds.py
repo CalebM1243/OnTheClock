@@ -434,6 +434,10 @@ def test_a_league_start_week_outside_the_season_is_not_read_week_by_week(
         assert len(fake_sleeper.calls) - before <= 3
 
 
+def _without_read_time(body: dict[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in body.items() if key != "readAt"}
+
+
 @pytest.mark.parametrize("start", ["x", [1], None])
 def test_a_start_week_that_is_not_a_number_counts_as_week_one(
     fake_sleeper: Any, start: Any
@@ -446,7 +450,76 @@ def test_a_start_week_that_is_not_a_number_counts_as_week_one(
     with _api() as api:
         response = api.get(ROUTE)
         assert response.status_code == 200, response.text
-        assert response.json()["weeks"] == plain["weeks"] == [1, 2, 3]
+        assert plain["weeks"] == [1, 2, 3]
+        assert _without_read_time(response.json()) == _without_read_time(plain)
+
+
+def test_a_start_week_sent_as_text_means_the_same_as_the_number(fake_sleeper: Any) -> None:
+    """The matchups were read from week 3 while the season was built from week 1."""
+    _fake_league(fake_sleeper)
+    settings = fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]
+    settings["start_week"] = 3
+    with _api() as api:
+        number = api.get(ROUTE).json()
+    settings["start_week"] = "3"
+    with _api() as api:
+        text = api.get(ROUTE).json()
+    assert number["weeks"] == [3]
+    assert _without_read_time(text) == _without_read_time(number)
+
+
+def test_playoffs_the_week_after_the_last_week_are_allowed(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    settings = fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]
+    settings["start_week"], settings["playoff_week_start"] = 18, 19
+    fake_sleeper.responses[f"/league/{LEAGUE}/matchups/18"] = fake_sleeper.responses[
+        f"/league/{LEAGUE}/matchups/1"
+    ]
+    fake_sleeper.responses["/state/nfl"]["week"] = 19
+    with _api() as api:
+        response = api.get(ROUTE)
+        assert response.status_code == 200, response.text
+        assert response.json()["weeks"] == [18]
+
+
+def test_playoffs_that_start_with_the_league_are_refused(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    settings = fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]
+    settings["start_week"], settings["playoff_week_start"] = 3, 3
+    with _api() as api:
+        before = len(fake_sleeper.calls)
+        assert api.get(ROUTE).status_code == 409
+        assert len(fake_sleeper.calls) - before == 1  # the league alone
+    with pytest.raises(NotASeasonError, match="do not say"):
+        games_of(_season(start_week=3.0, playoff_week_start=3.0))
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "playoff_week_start",
+        "playoff_teams",
+        "playoff_round_type",
+        "playoff_seed_type",
+        "league_average_match",
+        "divisions",
+        "start_week",
+    ],
+)
+def test_an_integer_too_big_for_a_float_is_not_a_500(fake_sleeper: Any, setting: str) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"][setting] = 10**400
+    for week in range(6, 19):  # a late playoff start reads the weeks to come
+        fake_sleeper.responses[f"/league/{LEAGUE}/matchups/{week}"] = []
+    with _api() as api:
+        assert api.get(ROUTE).status_code in (200, 409)
+
+
+def test_a_score_too_big_for_a_float_is_not_a_500(fake_sleeper: Any) -> None:
+    _fake_league(fake_sleeper)
+    fake_sleeper.responses[f"/league/{LEAGUE}/matchups/2"][0]["points"] = 10**400
+    with _api() as api:
+        assert api.get(ROUTE).status_code in (200, 409)
 
 
 @pytest.mark.parametrize("start", ["x", [6], None])
