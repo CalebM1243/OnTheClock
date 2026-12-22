@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -34,6 +35,8 @@ def _finite(value: float | None) -> bool:
     return value is None or math.isfinite(value)
 
 
+# 7 to 8 s alone, 26 s on a CI runner with coverage: the 30 s default stopped batches (12-22).
+@pytest.mark.timeout(120)
 @settings(max_examples=examples(300))
 @given(data=st.data())
 def test_advice_answers_for_any_board(data: st.DataObject) -> None:

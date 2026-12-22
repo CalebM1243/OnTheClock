@@ -43,6 +43,7 @@ from ontheclock.waivers.live import (
     advise,
     live_players,
     trending_adds,
+    with_unlisted,
 )
 from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
@@ -177,7 +178,11 @@ class WaiverService:
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
+        # Filled in before the outlook is built, which reads ``players`` too.
+        unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
+        players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         budget_left = _budget_left(settings, obj(team.get("settings")))
         regular, _, playoffs = sleeper_season(settings, len(rosters))
@@ -207,7 +212,7 @@ class WaiverService:
             trending=await self._trending_adds(),
             last_week=last_week,
             season=int(season),
-            unlisted=live_players(season_rows.rows, None, [], table),
+            unlisted=unlisted,
             knowledge=outlook,
             season_end=season_end,
             returning=returning,
