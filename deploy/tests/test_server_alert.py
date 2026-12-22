@@ -10,6 +10,7 @@ import http.server
 import io
 import json
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -298,8 +299,13 @@ class EspnMock(unittest.TestCase):
 class Commands(unittest.TestCase):
     ENV: ClassVar[dict[str, str]] = {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "t"}
 
-    def run_main(self, argv: list[str], health: dict[str, Any] | None = None) -> FakeGitHub:
-        github = FakeGitHub()
+    def run_main(
+        self,
+        argv: list[str],
+        health: dict[str, Any] | None = None,
+        github: FakeGitHub | None = None,
+    ) -> FakeGitHub:
+        github = FakeGitHub() if github is None else github
         old_github, old_read = sa.GitHub, sa.read_health
         sa.GitHub = lambda repo, token: github  # type: ignore[assignment,misc]
         sa.read_health = lambda url, **_: health  # type: ignore[assignment]
@@ -342,6 +348,21 @@ class Commands(unittest.TestCase):
         self.assertEqual(github.calls, [])
         github = self.run_main(["espn-mock", "ok", "https://run/1"])
         self.assertEqual(github.issues, {})
+
+    def test_a_failed_mock_command_reports_its_problems_to_its_own_issue(self) -> None:
+        for command, workflow, label in (
+            ("espn-mock", sa.ESPN_WORKFLOW, "espn-mock-alert"),
+            ("sleeper-mock", sa.SLEEPER_WORKFLOW, "sleeper-mock-alert"),
+        ):
+            with self.subTest(command), tempfile.TemporaryDirectory() as folder:
+                problems = Path(folder) / "problems.txt"
+                problems.write_text("Board: pick 14 is missing.\n", encoding="utf-8")
+                github = FakeGitHub()
+                github.workflow = workflow
+                github.runs = [("schedule", "failed")]  # last night failed too
+                self.run_main([command, "failed", "r/2", str(problems)], github=github)
+                self.assertEqual(github.issues[1]["labels"], [label])
+                self.assertIn("Board: pick 14 is missing.", github.issues[1]["body"])
 
     def test_nonsense_arguments(self) -> None:
         stderr, sys.stderr = sys.stderr, io.StringIO()
