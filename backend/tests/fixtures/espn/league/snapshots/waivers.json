@@ -370,7 +370,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 21.43,
-   "seasonProjected": 84.64
+   "seasonProjected": 84.64,
+   "seasonPerGame": 21.16
   },
   {
    "id": 16800,
@@ -379,7 +380,8 @@
    "proTeamId": 14,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 24.36
+   "seasonProjected": 24.36,
+   "seasonPerGame": 12.18
   },
   {
    "id": 4429205,
@@ -388,7 +390,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 9.14,
-   "seasonProjected": 36.05
+   "seasonProjected": 36.05,
+   "seasonPerGame": 9.01
   },
   {
    "id": -16026,
@@ -397,7 +400,8 @@
    "proTeamId": 26,
    "injuryStatus": null,
    "projected": 9.3,
-   "seasonProjected": 32.09
+   "seasonProjected": 32.09,
+   "seasonPerGame": 1.89
   },
   {
    "id": 4567104,
@@ -406,7 +410,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 10.25,
-   "seasonProjected": 40.33
+   "seasonProjected": 40.33,
+   "seasonPerGame": 10.08
   },
   {
    "id": 4361741,
@@ -415,7 +420,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 22.98,
-   "seasonProjected": 89.99
+   "seasonProjected": 89.99,
+   "seasonPerGame": 22.5
   },
   {
    "id": 4262921,
@@ -424,7 +430,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 20.3,
-   "seasonProjected": 80.05
+   "seasonProjected": 80.05,
+   "seasonPerGame": 20.01
   },
   {
    "id": 4427095,
@@ -433,7 +440,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 7.33,
-   "seasonProjected": 32.46
+   "seasonProjected": 32.46,
+   "seasonPerGame": 8.12
   },
   {
    "id": 4433970,
@@ -442,7 +450,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 14.11,
-   "seasonProjected": 65.14
+   "seasonProjected": 65.14,
+   "seasonPerGame": 16.28
   },
   {
    "id": 4832955,
@@ -451,7 +460,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 6.1,
-   "seasonProjected": 24.62
+   "seasonProjected": 24.62,
+   "seasonPerGame": 6.16
   },
   {
    "id": -16024,
@@ -460,7 +470,8 @@
    "proTeamId": 24,
    "injuryStatus": null,
    "projected": 2.56,
-   "seasonProjected": 16.16
+   "seasonProjected": 16.16,
+   "seasonPerGame": 0.95
   },
   {
    "id": 4243331,
@@ -469,7 +480,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 9.2,
-   "seasonProjected": 35.58
+   "seasonProjected": 35.58,
+   "seasonPerGame": 8.89
   },
   {
    "id": 3929630,
@@ -478,7 +490,8 @@
    "proTeamId": 21,
    "injuryStatus": "ACTIVE",
    "projected": 8.3,
-   "seasonProjected": 40.23
+   "seasonProjected": 40.23,
+   "seasonPerGame": 10.06
   },
   {
    "id": 4036133,
@@ -487,7 +500,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 11.66,
-   "seasonProjected": 46.15
+   "seasonProjected": 46.15,
+   "seasonPerGame": 11.54
   },
   {
    "id": 4597500,
@@ -496,7 +510,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 10.06,
-   "seasonProjected": 37.57
+   "seasonProjected": 37.57,
+   "seasonPerGame": 9.39
   },
   {
    "id": 15683,
@@ -505,7 +520,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 9.62,
-   "seasonProjected": 38.58
+   "seasonProjected": 38.58,
+   "seasonPerGame": 9.65
   },
   {
    "id": 2473037,
@@ -514,7 +530,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 8.75,
-   "seasonProjected": 33.35
+   "seasonProjected": 33.35,
+   "seasonPerGame": 8.34
   },
   {
    "id": 4242335,
@@ -523,7 +540,8 @@
    "proTeamId": 11,
    "injuryStatus": "ACTIVE",
    "projected": 19.57,
-   "seasonProjected": 66.85
+   "seasonProjected": 66.85,
+   "seasonPerGame": 16.71
   },
   {
    "id": 4567048,
@@ -532,7 +550,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 22.58,
-   "seasonProjected": 90.33
+   "seasonProjected": 90.33,
+   "seasonPerGame": 22.58
   },
   {
    "id": 4241478,
@@ -541,7 +560,8 @@
    "proTeamId": 21,
    "injuryStatus": "ACTIVE",
    "projected": 14.05,
-   "seasonProjected": 59.86
+   "seasonProjected": 59.86,
+   "seasonPerGame": 14.96
   },
   {
    "id": 4360248,
@@ -550,7 +570,8 @@
    "proTeamId": 1,
    "injuryStatus": "ACTIVE",
    "projected": 7.85,
-   "seasonProjected": 32.94
+   "seasonProjected": 32.94,
+   "seasonPerGame": 8.24
   },
   {
    "id": 4248528,
@@ -559,7 +580,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 16.62,
-   "seasonProjected": 64.08
+   "seasonProjected": 64.08,
+   "seasonPerGame": 16.02
   },
   {
    "id": 4569987,
@@ -568,7 +590,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 15.55,
-   "seasonProjected": 64.77
+   "seasonProjected": 64.77,
+   "seasonPerGame": 16.19
   },
   {
    "id": -16023,
@@ -577,7 +600,8 @@
    "proTeamId": 23,
    "injuryStatus": null,
    "projected": 7.42,
-   "seasonProjected": 29.58
+   "seasonProjected": 29.58,
+   "seasonPerGame": 1.74
   },
   {
    "id": 4361050,
@@ -586,7 +610,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 12.52,
-   "seasonProjected": 54.71
+   "seasonProjected": 54.71,
+   "seasonPerGame": 13.68
   },
   {
    "id": 4695883,
@@ -595,7 +620,8 @@
    "proTeamId": 29,
    "injuryStatus": "ACTIVE",
    "projected": 12.72,
-   "seasonProjected": 49.72
+   "seasonProjected": 49.72,
+   "seasonPerGame": 12.43
   },
   {
    "id": 3054850,
@@ -604,7 +630,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 1.82,
-   "seasonProjected": 7.67
+   "seasonProjected": 7.67,
+   "seasonPerGame": 1.92
   },
   {
    "id": 4689936,
@@ -613,7 +640,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 8.59,
-   "seasonProjected": 37.1
+   "seasonProjected": 37.1,
+   "seasonPerGame": 9.28
   },
   {
    "id": 3918298,
@@ -622,7 +650,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 21.48,
-   "seasonProjected": 87.1
+   "seasonProjected": 87.1,
+   "seasonPerGame": 21.78
   },
   {
    "id": 5082424,
@@ -631,7 +660,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 8.73,
-   "seasonProjected": 36.38
+   "seasonProjected": 36.38,
+   "seasonPerGame": 9.1
   },
   {
    "id": 3116165,
@@ -640,7 +670,8 @@
    "proTeamId": 27,
    "injuryStatus": "QUESTIONABLE",
    "projected": 8.82,
-   "seasonProjected": 33.9
+   "seasonProjected": 33.9,
+   "seasonPerGame": 11.3
   },
   {
    "id": -16002,
@@ -649,7 +680,8 @@
    "proTeamId": 2,
    "injuryStatus": null,
    "projected": 5.29,
-   "seasonProjected": 23.43
+   "seasonProjected": 23.43,
+   "seasonPerGame": 1.38
   },
   {
    "id": 4427728,
@@ -658,7 +690,8 @@
    "proTeamId": 22,
    "injuryStatus": "QUESTIONABLE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4870808,
@@ -667,7 +700,8 @@
    "proTeamId": 22,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 11.01,
-   "seasonProjected": 47.49
+   "seasonProjected": 47.49,
+   "seasonPerGame": 15.83
   },
   {
    "id": 4429615,
@@ -676,7 +710,8 @@
    "proTeamId": 33,
    "injuryStatus": "ACTIVE",
    "projected": 13.95,
-   "seasonProjected": 57.42
+   "seasonProjected": 57.42,
+   "seasonPerGame": 14.36
   },
   {
    "id": 4360569,
@@ -685,7 +720,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 9,
-   "seasonProjected": 37.03
+   "seasonProjected": 37.03,
+   "seasonPerGame": 9.26
   },
   {
    "id": 4360310,
@@ -694,7 +730,8 @@
    "proTeamId": 30,
    "injuryStatus": "QUESTIONABLE",
    "projected": 16.43,
-   "seasonProjected": 71.87
+   "seasonProjected": 71.87,
+   "seasonPerGame": 23.96
   },
   {
    "id": 4870653,
@@ -703,7 +740,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 12.06,
-   "seasonProjected": 47.77
+   "seasonProjected": 47.77,
+   "seasonPerGame": 11.94
   },
   {
    "id": 4430737,
@@ -712,7 +750,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 14.34,
-   "seasonProjected": 45.03
+   "seasonProjected": 45.03,
+   "seasonPerGame": 11.26
   },
   {
    "id": 4685247,
@@ -721,7 +760,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 11.01,
-   "seasonProjected": 40.13
+   "seasonProjected": 40.13,
+   "seasonPerGame": 10.03
   },
   {
    "id": -16030,
@@ -730,7 +770,8 @@
    "proTeamId": 30,
    "injuryStatus": null,
    "projected": 6.41,
-   "seasonProjected": 27.76
+   "seasonProjected": 27.76,
+   "seasonPerGame": 1.63
   },
   {
    "id": 4429096,
@@ -739,7 +780,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 19.46,
-   "seasonProjected": 59.86
+   "seasonProjected": 59.86,
+   "seasonPerGame": 14.96
   },
   {
    "id": 4871023,
@@ -748,7 +790,8 @@
    "proTeamId": 10,
    "injuryStatus": "ACTIVE",
    "projected": 16.83,
-   "seasonProjected": 66.97
+   "seasonProjected": 66.97,
+   "seasonPerGame": 16.74
   },
   {
    "id": 4575131,
@@ -757,7 +800,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 13.61,
-   "seasonProjected": 46.63
+   "seasonProjected": 46.63,
+   "seasonPerGame": 11.66
   },
   {
    "id": 3150744,
@@ -766,7 +810,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 8.41,
-   "seasonProjected": 31.5
+   "seasonProjected": 31.5,
+   "seasonPerGame": 7.87
   },
   {
    "id": 5081397,
@@ -775,7 +820,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 8.81,
-   "seasonProjected": 34.83
+   "seasonProjected": 34.83,
+   "seasonPerGame": 8.71
   },
   {
    "id": 4567750,
@@ -784,7 +830,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 11.85,
-   "seasonProjected": 45.47
+   "seasonProjected": 45.47,
+   "seasonPerGame": 11.37
   },
   {
    "id": 4373626,
@@ -793,7 +840,8 @@
    "proTeamId": 22,
    "injuryStatus": "ACTIVE",
    "projected": 9.68,
-   "seasonProjected": 33.12
+   "seasonProjected": 33.12,
+   "seasonPerGame": 8.28
   },
   {
    "id": 3116406,
@@ -802,7 +850,8 @@
    "proTeamId": 0,
    "injuryStatus": "SUSPENSION",
    "projected": null,
-   "seasonProjected": null
+   "seasonProjected": null,
+   "seasonPerGame": null
   },
   {
    "id": 4686361,
@@ -811,7 +860,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 10.2,
-   "seasonProjected": 42.71
+   "seasonProjected": 42.71,
+   "seasonPerGame": 10.68
   },
   {
    "id": 4431459,
@@ -820,7 +870,8 @@
    "proTeamId": 11,
    "injuryStatus": "ACTIVE",
    "projected": 10.23,
-   "seasonProjected": 36.06
+   "seasonProjected": 36.06,
+   "seasonPerGame": 9.02
   },
   {
    "id": 4361432,
@@ -829,7 +880,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 9.38,
-   "seasonProjected": 41.65
+   "seasonProjected": 41.65,
+   "seasonPerGame": 10.41
   },
   {
    "id": 4596448,
@@ -838,7 +890,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 21.71,
-   "seasonProjected": 80.98
+   "seasonProjected": 80.98,
+   "seasonPerGame": 20.25
   },
   {
    "id": 4362628,
@@ -847,7 +900,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 21.54,
-   "seasonProjected": 82.42
+   "seasonProjected": 82.42,
+   "seasonPerGame": 20.6
   },
   {
    "id": 4362238,
@@ -856,7 +910,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 15.39,
-   "seasonProjected": 59.39
+   "seasonProjected": 59.39,
+   "seasonPerGame": 14.85
   },
   {
    "id": -16027,
@@ -865,7 +920,8 @@
    "proTeamId": 27,
    "injuryStatus": null,
    "projected": 7.89,
-   "seasonProjected": 24.01
+   "seasonProjected": 24.01,
+   "seasonPerGame": 1.41
   },
   {
    "id": 3139477,
@@ -874,7 +930,8 @@
    "proTeamId": 12,
    "injuryStatus": "QUESTIONABLE",
    "projected": 18.19,
-   "seasonProjected": 73.93
+   "seasonProjected": 73.93,
+   "seasonPerGame": 24.64
   },
   {
    "id": 3116389,
@@ -883,7 +940,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 8.73,
-   "seasonProjected": 33.59
+   "seasonProjected": 33.59,
+   "seasonPerGame": 8.4
   },
   {
    "id": 4879194,
@@ -892,7 +950,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 5.44,
-   "seasonProjected": 22.57
+   "seasonProjected": 22.57,
+   "seasonPerGame": 5.64
   },
   {
    "id": 4374302,
@@ -901,7 +960,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 17.56,
-   "seasonProjected": 73.93
+   "seasonProjected": 73.93,
+   "seasonPerGame": 18.48
   },
   {
    "id": 4688380,
@@ -910,7 +970,8 @@
    "proTeamId": 10,
    "injuryStatus": "ACTIVE",
    "projected": 18.09,
-   "seasonProjected": 70.29
+   "seasonProjected": 70.29,
+   "seasonPerGame": 17.57
   },
   {
    "id": 4568490,
@@ -919,7 +980,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 12.07,
-   "seasonProjected": 45.83
+   "seasonProjected": 45.83,
+   "seasonPerGame": 11.46
   },
   {
    "id": 2576336,
@@ -928,7 +990,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 0.03,
-   "seasonProjected": 0.12
+   "seasonProjected": 0.12,
+   "seasonPerGame": 0.03
   },
   {
    "id": 4600981,
@@ -937,7 +1000,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 11.7,
-   "seasonProjected": 44.34
+   "seasonProjected": 44.34,
+   "seasonPerGame": 11.09
   },
   {
    "id": 4912274,
@@ -946,7 +1010,8 @@
    "proTeamId": 8,
    "injuryStatus": "QUESTIONABLE",
    "projected": 2.47,
-   "seasonProjected": 11
+   "seasonProjected": 11,
+   "seasonPerGame": 3.67
   },
   {
    "id": 4430807,
@@ -955,7 +1020,8 @@
    "proTeamId": 1,
    "injuryStatus": "ACTIVE",
    "projected": 19.42,
-   "seasonProjected": 86.21
+   "seasonProjected": 86.21,
+   "seasonPerGame": 21.55
   },
   {
    "id": 4361370,
@@ -964,7 +1030,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 14.66,
-   "seasonProjected": 62.42
+   "seasonProjected": 62.42,
+   "seasonPerGame": 15.6
   },
   {
    "id": 3916387,
@@ -973,7 +1040,8 @@
    "proTeamId": 33,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4432708,
@@ -982,7 +1050,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 9,
-   "seasonProjected": 39.57
+   "seasonProjected": 39.57,
+   "seasonPerGame": 9.89
   },
   {
    "id": 3916433,
@@ -991,7 +1060,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 10.26,
-   "seasonProjected": 43.16
+   "seasonProjected": 43.16,
+   "seasonPerGame": 10.79
   },
   {
    "id": 3953687,
@@ -1000,7 +1070,8 @@
    "proTeamId": 6,
    "injuryStatus": "ACTIVE",
    "projected": 9.03,
-   "seasonProjected": 38.79
+   "seasonProjected": 38.79,
+   "seasonPerGame": 9.7
   },
   {
    "id": -16007,
@@ -1009,7 +1080,8 @@
    "proTeamId": 7,
    "injuryStatus": null,
    "projected": 7.64,
-   "seasonProjected": 31.19
+   "seasonProjected": 31.19,
+   "seasonPerGame": 1.83
   },
   {
    "id": 2976212,
@@ -1018,7 +1090,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 11.12,
-   "seasonProjected": 41.12
+   "seasonProjected": 41.12,
+   "seasonPerGame": 10.28
   },
   {
    "id": 4360689,
@@ -1027,7 +1100,8 @@
    "proTeamId": 18,
    "injuryStatus": "OUT",
    "projected": 0,
-   "seasonProjected": 32.46
+   "seasonProjected": 32.46,
+   "seasonPerGame": 8.11
   },
   {
    "id": 4373678,
@@ -1036,7 +1110,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 11.5,
-   "seasonProjected": 46.6
+   "seasonProjected": 46.6,
+   "seasonPerGame": 11.65
   },
   {
    "id": 12483,
@@ -1045,7 +1120,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 15.63,
-   "seasonProjected": 45.63
+   "seasonProjected": 45.63,
+   "seasonPerGame": 11.41
   },
   {
    "id": 4685472,
@@ -1054,7 +1130,8 @@
    "proTeamId": 29,
    "injuryStatus": "ACTIVE",
    "projected": 14.65,
-   "seasonProjected": 57.29
+   "seasonProjected": 57.29,
+   "seasonPerGame": 14.32
   },
   {
    "id": 4430027,
@@ -1063,7 +1140,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 9.55,
-   "seasonProjected": 40.07
+   "seasonProjected": 40.07,
+   "seasonPerGame": 10.02
   },
   {
    "id": 4360438,
@@ -1072,7 +1150,8 @@
    "proTeamId": 0,
    "injuryStatus": "ACTIVE",
    "projected": 6.41,
-   "seasonProjected": 24.62
+   "seasonProjected": 24.62,
+   "seasonPerGame": 6.15
   },
   {
    "id": 4890973,
@@ -1081,7 +1160,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 15.12,
-   "seasonProjected": 64.95
+   "seasonProjected": 64.95,
+   "seasonPerGame": 16.24
   },
   {
    "id": 3052587,
@@ -1090,7 +1170,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 18.04,
-   "seasonProjected": 65.36
+   "seasonProjected": 65.36,
+   "seasonPerGame": 16.34
   },
   {
    "id": 4869461,
@@ -1099,7 +1180,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 9.66,
-   "seasonProjected": 36.99
+   "seasonProjected": 36.99,
+   "seasonPerGame": 9.25
   },
   {
    "id": 4258173,
@@ -1108,7 +1190,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 12.25,
-   "seasonProjected": 53.33
+   "seasonProjected": 53.33,
+   "seasonPerGame": 13.33
   },
   {
    "id": 4612826,
@@ -1117,7 +1200,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 12.99,
-   "seasonProjected": 50.61
+   "seasonProjected": 50.61,
+   "seasonPerGame": 12.65
   },
   {
    "id": -16034,
@@ -1126,7 +1210,8 @@
    "proTeamId": 34,
    "injuryStatus": null,
    "projected": 4.79,
-   "seasonProjected": 23.68
+   "seasonProjected": 23.68,
+   "seasonPerGame": 1.39
   },
   {
    "id": 4036378,
@@ -1135,7 +1220,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 20.3,
-   "seasonProjected": 73.71
+   "seasonProjected": 73.71,
+   "seasonPerGame": 18.43
   },
   {
    "id": 17372,
@@ -1144,7 +1230,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 9.94,
-   "seasonProjected": 39.67
+   "seasonProjected": 39.67,
+   "seasonPerGame": 9.92
   },
   {
    "id": 4385690,
@@ -1153,7 +1240,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 7.77,
-   "seasonProjected": 31.48
+   "seasonProjected": 31.48,
+   "seasonPerGame": 7.87
   },
   {
    "id": 4711533,
@@ -1162,7 +1250,8 @@
    "proTeamId": 15,
    "injuryStatus": "DOUBTFUL",
    "projected": 13.58,
-   "seasonProjected": 53.53
+   "seasonProjected": 53.53,
+   "seasonPerGame": 17.84
   },
   {
    "id": 3046439,
@@ -1171,7 +1260,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 6.95,
-   "seasonProjected": 30.36
+   "seasonProjected": 30.36,
+   "seasonPerGame": 7.59
   },
   {
    "id": 4426354,
@@ -1180,7 +1270,8 @@
    "proTeamId": 6,
    "injuryStatus": "ACTIVE",
    "projected": 13.99,
-   "seasonProjected": 58.66
+   "seasonProjected": 58.66,
+   "seasonPerGame": 14.67
   },
   {
    "id": 3042519,
@@ -1189,7 +1280,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 10.36,
-   "seasonProjected": 42.29
+   "seasonProjected": 42.29,
+   "seasonPerGame": 10.57
   },
   {
    "id": 4426338,
@@ -1198,7 +1290,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 18.91,
-   "seasonProjected": 67.32
+   "seasonProjected": 67.32,
+   "seasonPerGame": 16.83
   },
   {
    "id": 4360698,
@@ -1207,7 +1300,8 @@
    "proTeamId": 21,
    "injuryStatus": "ACTIVE",
    "projected": 10.84,
-   "seasonProjected": 51.86
+   "seasonProjected": 51.86,
+   "seasonPerGame": 12.96
   },
   {
    "id": 4038441,
@@ -1216,7 +1310,8 @@
    "proTeamId": 33,
    "injuryStatus": "ACTIVE",
    "projected": 8.14,
-   "seasonProjected": 34.24
+   "seasonProjected": 34.24,
+   "seasonPerGame": 8.56
   },
   {
    "id": 4710855,
@@ -1225,7 +1320,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 10.67,
-   "seasonProjected": 31.57
+   "seasonProjected": 31.57,
+   "seasonPerGame": 7.89
   },
   {
    "id": 4870795,
@@ -1234,7 +1330,8 @@
    "proTeamId": 21,
    "injuryStatus": "ACTIVE",
    "projected": 7.14,
-   "seasonProjected": 30.85
+   "seasonProjected": 30.85,
+   "seasonPerGame": 7.71
   },
   {
    "id": 2971573,
@@ -1243,7 +1340,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 10.28,
-   "seasonProjected": 43.8
+   "seasonProjected": 43.8,
+   "seasonPerGame": 10.95
   },
   {
    "id": 4723086,
@@ -1252,7 +1350,8 @@
    "proTeamId": 3,
    "injuryStatus": "OUT",
    "projected": 0,
-   "seasonProjected": 28.66
+   "seasonProjected": 28.66,
+   "seasonPerGame": 9.55
   },
   {
    "id": 4882093,
@@ -1261,7 +1360,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 15.15,
-   "seasonProjected": 65.46
+   "seasonProjected": 65.46,
+   "seasonPerGame": 16.36
   },
   {
    "id": 4569618,
@@ -1270,7 +1370,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 13.26,
-   "seasonProjected": 49.84
+   "seasonProjected": 49.84,
+   "seasonPerGame": 12.46
   },
   {
    "id": 5081432,
@@ -1279,7 +1380,8 @@
    "proTeamId": 28,
    "injuryStatus": "QUESTIONABLE",
    "projected": 0,
-   "seasonProjected": 26.53
+   "seasonProjected": 26.53,
+   "seasonPerGame": 8.84
   },
   {
    "id": 4432620,
@@ -1288,7 +1390,8 @@
    "proTeamId": 30,
    "injuryStatus": "QUESTIONABLE",
    "projected": 14.74,
-   "seasonProjected": 61.75
+   "seasonProjected": 61.75,
+   "seasonPerGame": 20.58
   },
   {
    "id": 4696981,
@@ -1297,7 +1400,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 9.92,
-   "seasonProjected": 43.39
+   "seasonProjected": 43.39,
+   "seasonPerGame": 10.85
   },
   {
    "id": 3046779,
@@ -1306,7 +1410,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 15.02,
-   "seasonProjected": 68.19
+   "seasonProjected": 68.19,
+   "seasonPerGame": 17.05
   },
   {
    "id": -16009,
@@ -1315,7 +1420,8 @@
    "proTeamId": 9,
    "injuryStatus": null,
    "projected": 6.94,
-   "seasonProjected": 18.36
+   "seasonProjected": 18.36,
+   "seasonPerGame": 1.08
   },
   {
    "id": 4360635,
@@ -1324,7 +1430,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 9.23,
-   "seasonProjected": 35.37
+   "seasonProjected": 35.37,
+   "seasonPerGame": 8.84
   },
   {
    "id": 4608686,
@@ -1333,7 +1440,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 9.6,
-   "seasonProjected": 39.23
+   "seasonProjected": 39.23,
+   "seasonPerGame": 9.81
   },
   {
    "id": -16005,
@@ -1342,7 +1450,8 @@
    "proTeamId": 5,
    "injuryStatus": null,
    "projected": 7.5,
-   "seasonProjected": 27.43
+   "seasonProjected": 27.43,
+   "seasonPerGame": 1.61
   },
   {
    "id": 4682648,
@@ -1351,7 +1460,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 8.36,
-   "seasonProjected": 36.73
+   "seasonProjected": 36.73,
+   "seasonPerGame": 9.18
   },
   {
    "id": 4685504,
@@ -1360,7 +1470,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 6.51,
-   "seasonProjected": 12.45
+   "seasonProjected": 12.45,
+   "seasonPerGame": 3.11
   },
   {
    "id": 4682745,
@@ -1369,7 +1480,8 @@
    "proTeamId": 15,
    "injuryStatus": "ACTIVE",
    "projected": 4.19,
-   "seasonProjected": 16.45
+   "seasonProjected": 16.45,
+   "seasonPerGame": 4.11
   },
   {
    "id": 3043078,
@@ -1378,7 +1490,8 @@
    "proTeamId": 33,
    "injuryStatus": "ACTIVE",
    "projected": 13.37,
-   "seasonProjected": 59.79
+   "seasonProjected": 59.79,
+   "seasonPerGame": 14.95
   },
   {
    "id": 2577417,
@@ -1387,7 +1500,8 @@
    "proTeamId": 6,
    "injuryStatus": "ACTIVE",
    "projected": 16.6,
-   "seasonProjected": 75.19
+   "seasonProjected": 75.19,
+   "seasonPerGame": 18.8
   },
   {
    "id": 4569559,
@@ -1396,7 +1510,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 7.78,
-   "seasonProjected": 33.11
+   "seasonProjected": 33.11,
+   "seasonPerGame": 8.28
   },
   {
    "id": 4241416,
@@ -1405,7 +1520,8 @@
    "proTeamId": 29,
    "injuryStatus": "ACTIVE",
    "projected": 21.95,
-   "seasonProjected": 82.25
+   "seasonProjected": 82.25,
+   "seasonPerGame": 20.56
   },
   {
    "id": 5083076,
@@ -1414,7 +1530,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 11.66,
-   "seasonProjected": 46.34
+   "seasonProjected": 46.34,
+   "seasonPerGame": 11.58
   },
   {
    "id": 4426502,
@@ -1423,7 +1540,8 @@
    "proTeamId": 1,
    "injuryStatus": "ACTIVE",
    "projected": 15.15,
-   "seasonProjected": 63.56
+   "seasonProjected": 63.56,
+   "seasonPerGame": 15.89
   },
   {
    "id": 3917232,
@@ -1432,7 +1550,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 9.46,
-   "seasonProjected": 37.88
+   "seasonProjected": 37.88,
+   "seasonPerGame": 9.47
   },
   {
    "id": 4360078,
@@ -1441,7 +1560,8 @@
    "proTeamId": 11,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": -16003,
@@ -1450,7 +1570,8 @@
    "proTeamId": 3,
    "injuryStatus": null,
    "projected": 4.14,
-   "seasonProjected": 19.81
+   "seasonProjected": 19.81,
+   "seasonPerGame": 1.17
   },
   {
    "id": -16025,
@@ -1459,7 +1580,8 @@
    "proTeamId": 25,
    "injuryStatus": null,
    "projected": 8.89,
-   "seasonProjected": 33.22
+   "seasonProjected": 33.22,
+   "seasonPerGame": 1.95
   },
   {
    "id": 4372016,
@@ -1468,7 +1590,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 9.24,
-   "seasonProjected": 34.79
+   "seasonProjected": 34.79,
+   "seasonPerGame": 8.7
   },
   {
    "id": 4427366,
@@ -1477,7 +1600,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 13.81,
-   "seasonProjected": 51.43
+   "seasonProjected": 51.43,
+   "seasonPerGame": 12.86
   },
   {
    "id": 3068267,
@@ -1486,7 +1610,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 7.77,
-   "seasonProjected": 28.66
+   "seasonProjected": 28.66,
+   "seasonPerGame": 7.17
   },
   {
    "id": 4241389,
@@ -1495,7 +1620,8 @@
    "proTeamId": 6,
    "injuryStatus": "QUESTIONABLE",
    "projected": 20.36,
-   "seasonProjected": 85.15
+   "seasonProjected": 85.15,
+   "seasonPerGame": 28.38
   },
   {
    "id": 4429084,
@@ -1504,7 +1630,8 @@
    "proTeamId": 11,
    "injuryStatus": "ACTIVE",
    "projected": 19.92,
-   "seasonProjected": 63.18
+   "seasonProjected": 63.18,
+   "seasonPerGame": 15.79
   },
   {
    "id": -16013,
@@ -1513,7 +1640,8 @@
    "proTeamId": 13,
    "injuryStatus": null,
    "projected": 3.4,
-   "seasonProjected": 12.17
+   "seasonProjected": 12.17,
+   "seasonPerGame": 0.72
   },
   {
    "id": 4685720,
@@ -1522,7 +1650,8 @@
    "proTeamId": 29,
    "injuryStatus": "ACTIVE",
    "projected": 16.99,
-   "seasonProjected": 64.81
+   "seasonProjected": 64.81,
+   "seasonPerGame": 16.2
   },
   {
    "id": 4429795,
@@ -1531,7 +1660,8 @@
    "proTeamId": 8,
    "injuryStatus": "QUESTIONABLE",
    "projected": 22.18,
-   "seasonProjected": 98.97
+   "seasonProjected": 98.97,
+   "seasonPerGame": 32.99
   },
   {
    "id": 4428331,
@@ -1540,7 +1670,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 9.55,
-   "seasonProjected": 39.06
+   "seasonProjected": 39.06,
+   "seasonPerGame": 9.77
   },
   {
    "id": 4431299,
@@ -1549,7 +1680,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 12.79,
-   "seasonProjected": 50.83
+   "seasonProjected": 50.83,
+   "seasonPerGame": 12.71
   },
   {
    "id": 4431611,
@@ -1558,7 +1690,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 16.78,
-   "seasonProjected": 68.04
+   "seasonProjected": 68.04,
+   "seasonPerGame": 17.01
   },
   {
    "id": 16737,
@@ -1567,7 +1700,8 @@
    "proTeamId": 25,
    "injuryStatus": "QUESTIONABLE",
    "projected": 14.39,
-   "seasonProjected": 56.19
+   "seasonProjected": 56.19,
+   "seasonPerGame": 18.73
   },
   {
    "id": 15847,
@@ -1576,7 +1710,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 11.58,
-   "seasonProjected": 47.28
+   "seasonProjected": 47.28,
+   "seasonPerGame": 11.82
   },
   {
    "id": 3116164,
@@ -1585,7 +1720,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 6.87,
-   "seasonProjected": 26.46
+   "seasonProjected": 26.46,
+   "seasonPerGame": 6.61
   },
   {
    "id": 15818,
@@ -1594,7 +1730,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 7.54,
-   "seasonProjected": 29.33
+   "seasonProjected": 29.33,
+   "seasonPerGame": 7.33
   },
   {
    "id": 4047365,
@@ -1603,7 +1740,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 17.71,
-   "seasonProjected": 66.94
+   "seasonProjected": 66.94,
+   "seasonPerGame": 16.74
   },
   {
    "id": 4259545,
@@ -1612,7 +1750,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 14.21,
-   "seasonProjected": 57.59
+   "seasonProjected": 57.59,
+   "seasonPerGame": 19.2
   },
   {
    "id": 14880,
@@ -1621,7 +1760,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 14.36,
-   "seasonProjected": 56.96
+   "seasonProjected": 56.96,
+   "seasonPerGame": 14.24
   },
   {
    "id": 4429059,
@@ -1630,7 +1770,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 9.05,
-   "seasonProjected": 42.17
+   "seasonProjected": 42.17,
+   "seasonPerGame": 10.54
   },
   {
    "id": 4366031,
@@ -1639,7 +1780,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 6.3,
-   "seasonProjected": 27.57
+   "seasonProjected": 27.57,
+   "seasonPerGame": 6.89
   },
   {
    "id": 4869748,
@@ -1648,7 +1790,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 4.07,
-   "seasonProjected": 14.42
+   "seasonProjected": 14.42,
+   "seasonPerGame": 3.61
   },
   {
    "id": -16004,
@@ -1657,7 +1800,8 @@
    "proTeamId": 4,
    "injuryStatus": null,
    "projected": 4.85,
-   "seasonProjected": 24.17
+   "seasonProjected": 24.17,
+   "seasonPerGame": 1.42
   },
   {
    "id": 5081335,
@@ -1666,7 +1810,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 10.83,
-   "seasonProjected": 40.66
+   "seasonProjected": 40.66,
+   "seasonPerGame": 10.16
   },
   {
    "id": 3915511,
@@ -1675,7 +1820,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 21.88,
-   "seasonProjected": 82.53
+   "seasonProjected": 82.53,
+   "seasonPerGame": 20.63
   },
   {
    "id": 4880281,
@@ -1684,7 +1830,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 8.23,
-   "seasonProjected": 35.22
+   "seasonProjected": 35.22,
+   "seasonPerGame": 8.81
   },
   {
    "id": 3915416,
@@ -1693,7 +1840,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 12.98,
-   "seasonProjected": 52.59
+   "seasonProjected": 52.59,
+   "seasonPerGame": 13.15
   },
   {
    "id": 4685382,
@@ -1702,7 +1850,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 11,
-   "seasonProjected": 45.02
+   "seasonProjected": 45.02,
+   "seasonPerGame": 11.26
   },
   {
    "id": 4239993,
@@ -1711,7 +1860,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 15.02,
-   "seasonProjected": 57.45
+   "seasonProjected": 57.45,
+   "seasonPerGame": 14.36
   },
   {
    "id": 4837248,
@@ -1720,7 +1870,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 14.4,
-   "seasonProjected": 66.63
+   "seasonProjected": 66.63,
+   "seasonPerGame": 16.66
   },
   {
    "id": 3124679,
@@ -1729,7 +1880,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 13.2,
-   "seasonProjected": 50.79
+   "seasonProjected": 50.79,
+   "seasonPerGame": 12.7
   },
   {
    "id": 4426385,
@@ -1738,7 +1890,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 19.76,
-   "seasonProjected": 72.5
+   "seasonProjected": 72.5,
+   "seasonPerGame": 18.13
   },
   {
    "id": -16019,
@@ -1747,7 +1900,8 @@
    "proTeamId": 19,
    "injuryStatus": null,
    "projected": 5.84,
-   "seasonProjected": 18.98
+   "seasonProjected": 18.98,
+   "seasonPerGame": 1.12
   },
   {
    "id": 3916148,
@@ -1756,7 +1910,8 @@
    "proTeamId": 10,
    "injuryStatus": "ACTIVE",
    "projected": 19.95,
-   "seasonProjected": 75.14
+   "seasonProjected": 75.14,
+   "seasonPerGame": 18.78
   },
   {
    "id": 4432665,
@@ -1765,7 +1920,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 13.42,
-   "seasonProjected": 57.71
+   "seasonProjected": 57.71,
+   "seasonPerGame": 14.43
   },
   {
    "id": 4430878,
@@ -1774,7 +1930,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 21.04,
-   "seasonProjected": 82.7
+   "seasonProjected": 82.7,
+   "seasonPerGame": 20.68
   },
   {
    "id": 4361307,
@@ -1783,7 +1940,8 @@
    "proTeamId": 22,
    "injuryStatus": "ACTIVE",
    "projected": 15.24,
-   "seasonProjected": 59.51
+   "seasonProjected": 59.51,
+   "seasonPerGame": 14.88
   },
   {
    "id": 4361579,
@@ -1792,7 +1950,8 @@
    "proTeamId": 6,
    "injuryStatus": "QUESTIONABLE",
    "projected": 15.51,
-   "seasonProjected": 68.74
+   "seasonProjected": 68.74,
+   "seasonPerGame": 22.91
   },
   {
    "id": 4685702,
@@ -1801,7 +1960,8 @@
    "proTeamId": 5,
    "injuryStatus": "QUESTIONABLE",
    "projected": 14.1,
-   "seasonProjected": 54.21
+   "seasonProjected": 54.21,
+   "seasonPerGame": 18.07
   },
   {
    "id": 4426348,
@@ -1810,7 +1970,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 18.89,
-   "seasonProjected": 68.16
+   "seasonProjected": 68.16,
+   "seasonPerGame": 17.04
   },
   {
    "id": 4426388,
@@ -1819,7 +1980,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 12.25,
-   "seasonProjected": 51.93
+   "seasonProjected": 51.93,
+   "seasonPerGame": 12.98
   },
   {
    "id": 3128429,
@@ -1828,7 +1990,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 8.17,
-   "seasonProjected": 30.65
+   "seasonProjected": 30.65,
+   "seasonPerGame": 7.66
   },
   {
    "id": 4701936,
@@ -1837,7 +2000,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 18.02,
-   "seasonProjected": 69.49
+   "seasonProjected": 69.49,
+   "seasonPerGame": 17.37
   },
   {
    "id": 4688813,
@@ -1846,7 +2010,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 9.74,
-   "seasonProjected": 39.76
+   "seasonProjected": 39.76,
+   "seasonPerGame": 9.94
   },
   {
    "id": -16014,
@@ -1855,7 +2020,8 @@
    "proTeamId": 14,
    "injuryStatus": null,
    "projected": 5.41,
-   "seasonProjected": 30.11
+   "seasonProjected": 30.11,
+   "seasonPerGame": 1.77
   },
   {
    "id": 4832800,
@@ -1864,7 +2030,8 @@
    "proTeamId": 5,
    "injuryStatus": "QUESTIONABLE",
    "projected": 11.03,
-   "seasonProjected": 43.69
+   "seasonProjected": 43.69,
+   "seasonPerGame": 14.56
   },
   {
    "id": 4702555,
@@ -1873,7 +2040,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 18.25,
-   "seasonProjected": 65.22
+   "seasonProjected": 65.22,
+   "seasonPerGame": 16.31
   },
   {
    "id": 3912547,
@@ -1882,7 +2050,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 15.13,
-   "seasonProjected": 54.78
+   "seasonProjected": 54.78,
+   "seasonPerGame": 13.69
   },
   {
    "id": 4571557,
@@ -1891,7 +2060,8 @@
    "proTeamId": 11,
    "injuryStatus": "ACTIVE",
    "projected": 11.54,
-   "seasonProjected": 42.57
+   "seasonProjected": 42.57,
+   "seasonPerGame": 10.64
   },
   {
    "id": 2576925,
@@ -1900,7 +2070,8 @@
    "proTeamId": 29,
    "injuryStatus": "QUESTIONABLE",
    "projected": 7.08,
-   "seasonProjected": 27.74
+   "seasonProjected": 27.74,
+   "seasonPerGame": 9.25
   },
   {
    "id": 3124084,
@@ -1909,7 +2080,8 @@
    "proTeamId": 10,
    "injuryStatus": "ACTIVE",
    "projected": 8.79,
-   "seasonProjected": 34.49
+   "seasonProjected": 34.49,
+   "seasonPerGame": 8.62
   },
   {
    "id": 4361529,
@@ -1918,7 +2090,8 @@
    "proTeamId": 8,
    "injuryStatus": "ACTIVE",
    "projected": 1.82,
-   "seasonProjected": 8.23
+   "seasonProjected": 8.23,
+   "seasonPerGame": 2.06
   },
   {
    "id": 4239996,
@@ -1927,7 +2100,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 12.66,
-   "seasonProjected": 55.98
+   "seasonProjected": 55.98,
+   "seasonPerGame": 13.99
   },
   {
    "id": 4569173,
@@ -1936,7 +2110,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 13.47,
-   "seasonProjected": 62.59
+   "seasonProjected": 62.59,
+   "seasonPerGame": 15.65
   },
   {
    "id": 4432577,
@@ -1945,7 +2120,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 15.32,
-   "seasonProjected": 75.12
+   "seasonProjected": 75.12,
+   "seasonPerGame": 18.78
   },
   {
    "id": -16016,
@@ -1954,7 +2130,8 @@
    "proTeamId": 16,
    "injuryStatus": null,
    "projected": 5.08,
-   "seasonProjected": 24.09
+   "seasonProjected": 24.09,
+   "seasonPerGame": 1.42
   },
   {
    "id": 4685278,
@@ -1963,7 +2140,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 12.34,
-   "seasonProjected": 49.31
+   "seasonProjected": 49.31,
+   "seasonPerGame": 12.33
   },
   {
    "id": 4430539,
@@ -1972,7 +2150,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 6.72,
-   "seasonProjected": 28.12
+   "seasonProjected": 28.12,
+   "seasonPerGame": 7.03
   },
   {
    "id": 3126486,
@@ -1981,7 +2160,8 @@
    "proTeamId": 25,
    "injuryStatus": "QUESTIONABLE",
    "projected": 14.33,
-   "seasonProjected": 56.19
+   "seasonProjected": 56.19,
+   "seasonPerGame": 18.73
   },
   {
    "id": 4595348,
@@ -1990,7 +2170,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 13.72,
-   "seasonProjected": 60.22
+   "seasonProjected": 60.22,
+   "seasonPerGame": 15.06
   },
   {
    "id": 4869645,
@@ -1999,7 +2180,8 @@
    "proTeamId": 15,
    "injuryStatus": "QUESTIONABLE",
    "projected": 10.89,
-   "seasonProjected": 43.65
+   "seasonProjected": 43.65,
+   "seasonPerGame": 14.55
   },
   {
    "id": 3040151,
@@ -2008,7 +2190,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 14.09,
-   "seasonProjected": 55.05
+   "seasonProjected": 55.05,
+   "seasonPerGame": 13.76
   },
   {
    "id": 4379399,
@@ -2017,7 +2200,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 17.84,
-   "seasonProjected": 70.66
+   "seasonProjected": 70.66,
+   "seasonPerGame": 17.67
   },
   {
    "id": 4258620,
@@ -2026,7 +2210,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 9.45,
-   "seasonProjected": 37.35
+   "seasonProjected": 37.35,
+   "seasonPerGame": 9.34
   },
   {
    "id": 4047650,
@@ -2035,7 +2220,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 11.43,
-   "seasonProjected": 46.94
+   "seasonProjected": 46.94,
+   "seasonPerGame": 11.74
   },
   {
    "id": 4432762,
@@ -2044,7 +2230,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 16.42,
-   "seasonProjected": 64.33
+   "seasonProjected": 64.33,
+   "seasonPerGame": 16.08
   },
   {
    "id": 4572680,
@@ -2053,7 +2240,8 @@
    "proTeamId": 9,
    "injuryStatus": "OUT",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4047646,
@@ -2062,7 +2250,8 @@
    "proTeamId": 17,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4426515,
@@ -2071,7 +2260,8 @@
    "proTeamId": 14,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4576297,
@@ -2080,7 +2270,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 8.23,
-   "seasonProjected": 31.61
+   "seasonProjected": 31.61,
+   "seasonPerGame": 7.9
   },
   {
    "id": 4431452,
@@ -2089,7 +2280,8 @@
    "proTeamId": 17,
    "injuryStatus": "OUT",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4362081,
@@ -2098,7 +2290,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 8.55,
-   "seasonProjected": 33.47
+   "seasonProjected": 33.47,
+   "seasonPerGame": 8.37
   },
   {
    "id": 3121023,
@@ -2107,7 +2300,8 @@
    "proTeamId": 21,
    "injuryStatus": "QUESTIONABLE",
    "projected": 6.9,
-   "seasonProjected": 29.35
+   "seasonProjected": 29.35,
+   "seasonPerGame": 9.78
   },
   {
    "id": -16012,
@@ -2116,7 +2310,8 @@
    "proTeamId": 12,
    "injuryStatus": null,
    "projected": 8.34,
-   "seasonProjected": 31.54
+   "seasonProjected": 31.54,
+   "seasonPerGame": 1.86
   },
   {
    "id": 4038815,
@@ -2125,7 +2320,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 7.79,
-   "seasonProjected": 32.51
+   "seasonProjected": 32.51,
+   "seasonPerGame": 8.13
   },
   {
    "id": 4035538,
@@ -2134,7 +2330,8 @@
    "proTeamId": 34,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4683062,
@@ -2143,7 +2340,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 5.33,
-   "seasonProjected": 21.77
+   "seasonProjected": 21.77,
+   "seasonPerGame": 5.44
   },
   {
    "id": 3116365,
@@ -2152,7 +2350,8 @@
    "proTeamId": 33,
    "injuryStatus": "ACTIVE",
    "projected": 4.49,
-   "seasonProjected": 18.42
+   "seasonProjected": 18.42,
+   "seasonPerGame": 4.61
   },
   {
    "id": -16008,
@@ -2161,7 +2360,8 @@
    "proTeamId": 8,
    "injuryStatus": null,
    "projected": 6,
-   "seasonProjected": 25.16
+   "seasonProjected": 25.16,
+   "seasonPerGame": 1.48
   },
   {
    "id": -16021,
@@ -2170,7 +2370,8 @@
    "proTeamId": 21,
    "injuryStatus": null,
    "projected": 4.9,
-   "seasonProjected": 14.63
+   "seasonProjected": 14.63,
+   "seasonPerGame": 0.86
   },
   {
    "id": 4362619,
@@ -2179,7 +2380,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4697815,
@@ -2188,7 +2390,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 3.56,
-   "seasonProjected": 12.92
+   "seasonProjected": 12.92,
+   "seasonPerGame": 3.23
   },
   {
    "id": 4241985,
@@ -2197,7 +2400,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 4.78,
-   "seasonProjected": 20.97
+   "seasonProjected": 20.97,
+   "seasonPerGame": 5.24
   },
   {
    "id": 4371733,
@@ -2206,7 +2410,8 @@
    "proTeamId": 27,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4685512,
@@ -2215,7 +2420,8 @@
    "proTeamId": 26,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4432710,
@@ -2224,7 +2430,8 @@
    "proTeamId": 17,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": -16033,
@@ -2233,7 +2440,8 @@
    "proTeamId": 33,
    "injuryStatus": null,
    "projected": 5.32,
-   "seasonProjected": 20.04
+   "seasonProjected": 20.04,
+   "seasonPerGame": 1.18
   },
   {
    "id": 4428718,
@@ -2242,7 +2450,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 7.33,
-   "seasonProjected": 32.13
+   "seasonProjected": 32.13,
+   "seasonPerGame": 8.03
   },
   {
    "id": 4361411,
@@ -2251,7 +2460,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 7.62,
-   "seasonProjected": 31.3
+   "seasonProjected": 31.3,
+   "seasonPerGame": 7.82
   },
   {
    "id": 17427,
@@ -2260,7 +2470,8 @@
    "proTeamId": 3,
    "injuryStatus": "ACTIVE",
    "projected": 9.44,
-   "seasonProjected": 38.7
+   "seasonProjected": 38.7,
+   "seasonPerGame": 9.67
   },
   {
    "id": 3055899,
@@ -2269,7 +2480,8 @@
    "proTeamId": 12,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4432773,
@@ -2278,7 +2490,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 4.67,
-   "seasonProjected": 19.71
+   "seasonProjected": 19.71,
+   "seasonPerGame": 4.93
   },
   {
    "id": 4038941,
@@ -2287,7 +2500,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 14.16,
-   "seasonProjected": 55.91
+   "seasonProjected": 55.91,
+   "seasonPerGame": 13.98
   },
   {
    "id": 4360761,
@@ -2296,7 +2510,8 @@
    "proTeamId": 22,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4696044,
@@ -2305,7 +2520,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 5.99,
-   "seasonProjected": 23.82
+   "seasonProjected": 23.82,
+   "seasonPerGame": 5.96
   },
   {
    "id": 4034949,
@@ -2314,7 +2530,8 @@
    "proTeamId": 25,
    "injuryStatus": "ACTIVE",
    "projected": 8.16,
-   "seasonProjected": 32.55
+   "seasonProjected": 32.55,
+   "seasonPerGame": 8.14
   },
   {
    "id": 4035687,
@@ -2323,7 +2540,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 3.88,
-   "seasonProjected": 15.97
+   "seasonProjected": 15.97,
+   "seasonPerGame": 3.99
   },
   {
    "id": 4887558,
@@ -2332,7 +2550,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 7.6,
-   "seasonProjected": 28.15
+   "seasonProjected": 28.15,
+   "seasonPerGame": 7.04
   },
   {
    "id": 4569587,
@@ -2341,7 +2560,8 @@
    "proTeamId": 10,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 3117256,
@@ -2350,7 +2570,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 5.96,
-   "seasonProjected": 25.93
+   "seasonProjected": 25.93,
+   "seasonPerGame": 6.48
   },
   {
    "id": -16017,
@@ -2359,7 +2580,8 @@
    "proTeamId": 17,
    "injuryStatus": null,
    "projected": 3.08,
-   "seasonProjected": 19.1
+   "seasonProjected": 19.1,
+   "seasonPerGame": 1.12
   },
   {
    "id": 4685261,
@@ -2368,7 +2590,8 @@
    "proTeamId": 23,
    "injuryStatus": "ACTIVE",
    "projected": 6.89,
-   "seasonProjected": 28.36
+   "seasonProjected": 28.36,
+   "seasonPerGame": 7.09
   },
   {
    "id": 3121422,
@@ -2377,7 +2600,8 @@
    "proTeamId": 28,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4242355,
@@ -2386,7 +2610,8 @@
    "proTeamId": 6,
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.64,
-   "seasonProjected": 19.26
+   "seasonProjected": 19.26,
+   "seasonPerGame": 6.42
   },
   {
    "id": -16029,
@@ -2395,7 +2620,8 @@
    "proTeamId": 29,
    "injuryStatus": null,
    "projected": 3.8,
-   "seasonProjected": 17.64
+   "seasonProjected": 17.64,
+   "seasonPerGame": 1.04
   },
   {
    "id": 4429160,
@@ -2404,7 +2630,8 @@
    "proTeamId": 15,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4686422,
@@ -2413,7 +2640,8 @@
    "proTeamId": 34,
    "injuryStatus": "ACTIVE",
    "projected": 8.16,
-   "seasonProjected": 36
+   "seasonProjected": 36,
+   "seasonPerGame": 9
   },
   {
    "id": 4723820,
@@ -2422,7 +2650,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 8.8,
-   "seasonProjected": 33.15
+   "seasonProjected": 33.15,
+   "seasonPerGame": 8.29
   },
   {
    "id": 4678008,
@@ -2431,7 +2660,8 @@
    "proTeamId": 29,
    "injuryStatus": "ACTIVE",
    "projected": 5.76,
-   "seasonProjected": 21.68
+   "seasonProjected": 21.68,
+   "seasonPerGame": 5.42
   },
   {
    "id": 4040715,
@@ -2440,7 +2670,8 @@
    "proTeamId": 21,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4040761,
@@ -2449,7 +2680,8 @@
    "proTeamId": 19,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4360234,
@@ -2458,7 +2690,8 @@
    "proTeamId": 4,
    "injuryStatus": "ACTIVE",
    "projected": 8.77,
-   "seasonProjected": 34.39
+   "seasonProjected": 34.39,
+   "seasonPerGame": 8.6
   },
   {
    "id": 3929645,
@@ -2467,7 +2700,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 6.68,
-   "seasonProjected": 28.15
+   "seasonProjected": 28.15,
+   "seasonPerGame": 7.04
   },
   {
    "id": 4685415,
@@ -2476,7 +2710,8 @@
    "proTeamId": 30,
    "injuryStatus": "ACTIVE",
    "projected": 2.75,
-   "seasonProjected": 11.69
+   "seasonProjected": 11.69,
+   "seasonPerGame": 2.92
   },
   {
    "id": 4429086,
@@ -2485,7 +2720,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 5.96,
-   "seasonProjected": 25.87
+   "seasonProjected": 25.87,
+   "seasonPerGame": 6.47
   },
   {
    "id": 4249087,
@@ -2494,7 +2730,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 9.38,
-   "seasonProjected": 38.93
+   "seasonProjected": 38.93,
+   "seasonPerGame": 9.73
   },
   {
    "id": 5083754,
@@ -2503,7 +2740,8 @@
    "proTeamId": 6,
    "injuryStatus": "ACTIVE",
    "projected": 7.52,
-   "seasonProjected": 31.48
+   "seasonProjected": 31.48,
+   "seasonPerGame": 7.87
   },
   {
    "id": -16028,
@@ -2512,7 +2750,8 @@
    "proTeamId": 28,
    "injuryStatus": null,
    "projected": 6.92,
-   "seasonProjected": 23.02
+   "seasonProjected": 23.02,
+   "seasonPerGame": 1.35
   },
   {
    "id": 4429023,
@@ -2521,7 +2760,8 @@
    "proTeamId": 9,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4429025,
@@ -2530,7 +2770,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 8.11,
-   "seasonProjected": 31.63
+   "seasonProjected": 31.63,
+   "seasonPerGame": 7.91
   },
   {
    "id": 3917315,
@@ -2539,7 +2780,8 @@
    "proTeamId": 16,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4689114,
@@ -2548,7 +2790,8 @@
    "proTeamId": 19,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4569682,
@@ -2557,7 +2800,8 @@
    "proTeamId": 18,
    "injuryStatus": "ACTIVE",
    "projected": 5.13,
-   "seasonProjected": 23.09
+   "seasonProjected": 23.09,
+   "seasonPerGame": 5.77
   },
   {
    "id": 4710714,
@@ -2566,7 +2810,8 @@
    "proTeamId": 25,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4032473,
@@ -2575,7 +2820,8 @@
    "proTeamId": 26,
    "injuryStatus": "QUESTIONABLE",
    "projected": 6.32,
-   "seasonProjected": 24.38
+   "seasonProjected": 24.38,
+   "seasonPerGame": 6.09
   },
   {
    "id": 4362249,
@@ -2584,7 +2830,8 @@
    "proTeamId": 9,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 2991662,
@@ -2593,7 +2840,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 7.78,
-   "seasonProjected": 34.75
+   "seasonProjected": 34.75,
+   "seasonPerGame": 8.69
   },
   {
    "id": 4574716,
@@ -2602,7 +2850,8 @@
    "proTeamId": 0,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4697745,
@@ -2611,7 +2860,8 @@
    "proTeamId": 33,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 6.99,
-   "seasonProjected": 29.5
+   "seasonProjected": 29.5,
+   "seasonPerGame": 7.37
   },
   {
    "id": 4428557,
@@ -2620,7 +2870,8 @@
    "proTeamId": 10,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 15864,
@@ -2629,7 +2880,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 17.06,
-   "seasonProjected": 58.63
+   "seasonProjected": 58.63,
+   "seasonPerGame": 14.66
   },
   {
    "id": 2977187,
@@ -2638,7 +2890,8 @@
    "proTeamId": 26,
    "injuryStatus": "ACTIVE",
    "projected": 5.86,
-   "seasonProjected": 22.82
+   "seasonProjected": 22.82,
+   "seasonPerGame": 5.7
   },
   {
    "id": 4686658,
@@ -2647,7 +2900,8 @@
    "proTeamId": 13,
    "injuryStatus": "ACTIVE",
    "projected": 5.31,
-   "seasonProjected": 23.36
+   "seasonProjected": 23.36,
+   "seasonPerGame": 5.84
   },
   {
    "id": 2985659,
@@ -2656,7 +2910,8 @@
    "proTeamId": 7,
    "injuryStatus": "ACTIVE",
    "projected": 9.42,
-   "seasonProjected": 36.27
+   "seasonProjected": 36.27,
+   "seasonPerGame": 9.07
   },
   {
    "id": 4596334,
@@ -2665,7 +2920,8 @@
    "proTeamId": 24,
    "injuryStatus": "ACTIVE",
    "projected": 2.68,
-   "seasonProjected": 10.67
+   "seasonProjected": 10.67,
+   "seasonPerGame": 2.67
   },
   {
    "id": -16020,
@@ -2674,7 +2930,8 @@
    "proTeamId": 20,
    "injuryStatus": null,
    "projected": 7.61,
-   "seasonProjected": 24.58
+   "seasonProjected": 24.58,
+   "seasonPerGame": 1.45
   },
   {
    "id": 5083315,
@@ -2683,7 +2940,8 @@
    "proTeamId": 20,
    "injuryStatus": "ACTIVE",
    "projected": 4.61,
-   "seasonProjected": 17.48
+   "seasonProjected": 17.48,
+   "seasonPerGame": 4.37
   },
   {
    "id": 4241474,
@@ -2692,7 +2950,8 @@
    "proTeamId": 1,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4569603,
@@ -2701,7 +2960,8 @@
    "proTeamId": 15,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4241463,
@@ -2710,7 +2970,8 @@
    "proTeamId": 5,
    "injuryStatus": "ACTIVE",
    "projected": 5.45,
-   "seasonProjected": 21.64
+   "seasonProjected": 21.64,
+   "seasonPerGame": 5.41
   },
   {
    "id": 4883647,
@@ -2719,7 +2980,8 @@
    "proTeamId": 10,
    "injuryStatus": "ACTIVE",
    "projected": 7.46,
-   "seasonProjected": 29.59
+   "seasonProjected": 29.59,
+   "seasonPerGame": 7.4
   },
   {
    "id": 4635008,
@@ -2728,7 +2990,8 @@
    "proTeamId": 2,
    "injuryStatus": "ACTIVE",
    "projected": 4.61,
-   "seasonProjected": 18.75
+   "seasonProjected": 18.75,
+   "seasonPerGame": 4.69
   },
   {
    "id": 3122840,
@@ -2737,7 +3000,8 @@
    "proTeamId": 5,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4431431,
@@ -2746,7 +3010,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 2.5,
-   "seasonProjected": 12.27
+   "seasonProjected": 12.27,
+   "seasonPerGame": 3.07
   },
   {
    "id": 2578570,
@@ -2755,7 +3020,8 @@
    "proTeamId": 33,
    "injuryStatus": "ACTIVE",
    "projected": 10.43,
-   "seasonProjected": 45.65
+   "seasonProjected": 45.65,
+   "seasonPerGame": 11.41
   },
   {
    "id": 8439,
@@ -2764,7 +3030,8 @@
    "proTeamId": 0,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4428850,
@@ -2773,7 +3040,8 @@
    "proTeamId": 21,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 2573401,
@@ -2782,7 +3050,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 8.34,
-   "seasonProjected": 27.58
+   "seasonProjected": 27.58,
+   "seasonPerGame": 6.9
   },
   {
    "id": 4363538,
@@ -2791,7 +3060,8 @@
    "proTeamId": 22,
    "injuryStatus": "ACTIVE",
    "projected": 8.3,
-   "seasonProjected": 32.74
+   "seasonProjected": 32.74,
+   "seasonPerGame": 8.18
   },
   {
    "id": -16006,
@@ -2800,7 +3070,8 @@
    "proTeamId": 6,
    "injuryStatus": null,
    "projected": 3.39,
-   "seasonProjected": 13.12
+   "seasonProjected": 13.12,
+   "seasonPerGame": 0.77
   },
   {
    "id": 4715355,
@@ -2809,7 +3080,8 @@
    "proTeamId": 21,
    "injuryStatus": "QUESTIONABLE",
    "projected": 7.35,
-   "seasonProjected": 31.3
+   "seasonProjected": 31.3,
+   "seasonPerGame": 7.82
   },
   {
    "id": 3917792,
@@ -2818,7 +3090,8 @@
    "proTeamId": 1,
    "injuryStatus": "ACTIVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4567156,
@@ -2827,7 +3100,8 @@
    "proTeamId": 28,
    "injuryStatus": "ACTIVE",
    "projected": 7.19,
-   "seasonProjected": 13.51
+   "seasonProjected": 13.51,
+   "seasonPerGame": 3.38
   },
   {
    "id": 4831959,
@@ -2836,7 +3110,8 @@
    "proTeamId": 17,
    "injuryStatus": "ACTIVE",
    "projected": 5.94,
-   "seasonProjected": 25.98
+   "seasonProjected": 25.98,
+   "seasonPerGame": 6.49
   },
   {
    "id": 4242557,
@@ -2845,7 +3120,8 @@
    "proTeamId": 14,
    "injuryStatus": "ACTIVE",
    "projected": 8.19,
-   "seasonProjected": 27.22
+   "seasonProjected": 27.22,
+   "seasonPerGame": 6.81
   },
   {
    "id": 4430834,
@@ -2854,7 +3130,8 @@
    "proTeamId": 27,
    "injuryStatus": "ACTIVE",
    "projected": 3.79,
-   "seasonProjected": 14.48
+   "seasonProjected": 14.48,
+   "seasonPerGame": 3.62
   },
   {
    "id": 4367209,
@@ -2863,7 +3140,8 @@
    "proTeamId": 15,
    "injuryStatus": "ACTIVE",
    "projected": 6.9,
-   "seasonProjected": 27.7
+   "seasonProjected": 27.7,
+   "seasonPerGame": 6.92
   },
   {
    "id": 4570037,
@@ -2872,7 +3150,8 @@
    "proTeamId": 14,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": 4699354,
@@ -2881,7 +3160,8 @@
    "proTeamId": 22,
    "injuryStatus": "ACTIVE",
    "projected": 9.31,
-   "seasonProjected": 35.62
+   "seasonProjected": 35.62,
+   "seasonPerGame": 8.9
   },
   {
    "id": 4430968,
@@ -2890,7 +3170,8 @@
    "proTeamId": 24,
    "injuryStatus": "DOUBTFUL",
    "projected": 4.57,
-   "seasonProjected": 18.16
+   "seasonProjected": 18.16,
+   "seasonPerGame": 6.05
   },
   {
    "id": 3050478,
@@ -2899,7 +3180,8 @@
    "proTeamId": 21,
    "injuryStatus": "ACTIVE",
    "projected": 4.83,
-   "seasonProjected": 20.47
+   "seasonProjected": 20.47,
+   "seasonPerGame": 5.12
   },
   {
    "id": 4360939,
@@ -2908,7 +3190,8 @@
    "proTeamId": 33,
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.8,
-   "seasonProjected": 19.76
+   "seasonProjected": 19.76,
+   "seasonPerGame": 6.59
   },
   {
    "id": 4360423,
@@ -2917,7 +3200,8 @@
    "proTeamId": 1,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
-   "seasonProjected": 0
+   "seasonProjected": 0,
+   "seasonPerGame": 0
   },
   {
    "id": -16011,
@@ -2926,7 +3210,8 @@
    "proTeamId": 11,
    "injuryStatus": null,
    "projected": 4.05,
-   "seasonProjected": 16.72
+   "seasonProjected": 16.72,
+   "seasonPerGame": 0.98
   },
   {
    "id": 4686468,
@@ -2935,7 +3220,8 @@
    "proTeamId": 11,
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.01,
-   "seasonProjected": 13.79
+   "seasonProjected": 13.79,
+   "seasonPerGame": 4.6
   },
   {
    "id": 4242512,
@@ -2944,7 +3230,8 @@
    "proTeamId": 15,
    "injuryStatus": "INJURY_RESERVE",
    "projected": 13.7,
-   "seasonProjected": 55.57
+   "seasonProjected": 55.57,
+   "seasonPerGame": 9.26
   }
  ],
  "regularWeeks": 14,
