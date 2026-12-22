@@ -379,6 +379,25 @@ describe("Pill", () => {
     render(<Pill view={buildView(EMPTY_STATE, 7, NOW)} onExpand={onExpand} />);
     expect(screen.getByRole("button").textContent).toBe("Not connected");
   });
+
+  it("does not show a turn from a board that has stopped updating", () => {
+    const pill = (state: DraftState) => {
+      cleanup();
+      render(<Pill view={buildView(state, 7, NOW)} onExpand={() => undefined} />);
+      return screen.getByRole("button");
+    };
+    const lost = pill({
+      ...demoState(),
+      connection: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+    });
+    expect(lost.textContent).toBe("Reconnecting");
+    expect(lost.getAttribute("data-mode")).toBe("");
+    const state = demoState();
+    const snapshot = { ...state.live!.snapshot, stale: true };
+    expect(pill({ ...state, live: { ...state.live!, snapshot } }).textContent).toBe(
+      "Board may be behind",
+    );
+  });
 });
 
 describe("LivePanel", () => {
