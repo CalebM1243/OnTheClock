@@ -418,7 +418,14 @@ class _Strengths:
         self._known: dict[frozenset[str], float] = {}
 
     def of(self, roster: Sequence[Asset]) -> float:
-        key = frozenset(asset.player_id for asset in roster)
+        return self._looked_up(frozenset(asset.player_id for asset in roster), roster)
+
+    def adding(self, roster: Sequence[Asset]) -> Callable[[Asset], float]:
+        """:meth:`of` for ``roster`` and one more player, for asking about many."""
+        held = frozenset(asset.player_id for asset in roster)
+        return lambda asset: self._looked_up(held | {asset.player_id}, [*roster, asset])
+
+    def _looked_up(self, key: frozenset[str], roster: Sequence[Asset]) -> float:
         known = self._known.get(key)
         if known is None:
             known = self._known[key] = self._model.strength(roster, self._spots)
@@ -508,6 +515,7 @@ class _LaterTurns:
         """Who the team could take at ``turn``: (worth to ``roster``, chance he is
         there) for each, and their indexes into ``allowed``."""
         base = self.strengths.of(roster)
+        with_one = self.strengths.adding(roster)
         pairs: list[tuple[float, float]] = []
         who: list[int] = []
         for m in self.pool:
@@ -518,7 +526,7 @@ class _LaterTurns:
             chance = other.lasts(turn) * passed_on.get(m, 1.0)
             if chance <= 0:
                 continue
-            pairs.append((self.strengths.of([*roster, other.asset]) - base, chance))
+            pairs.append((with_one(other.asset) - base, chance))
             who.append(m)
         return pairs, who
 

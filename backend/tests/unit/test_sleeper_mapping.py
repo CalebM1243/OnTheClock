@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.mapping import (
@@ -411,6 +411,18 @@ def test_a_mocks_seats_outside_the_draft_order_have_no_account() -> None:
     assert all(m.has_account is False for m in ctx.managers if m.platform_id not in held)
 
 
+def test_an_order_missing_a_column_still_places_picks_in_the_other_columns() -> None:
+    """Such a draft has no pick order, but a pick whose team can't be read still has an
+    owner when its column does: the board must not stop at it."""
+    full = context_for("league_snake_3rr")
+    partial = full.model_copy(update={"slot_to_manager_id": {1: full.slot_to_manager_id[1]}})
+    assert not partial.has_pick_order
+    raw = load_sleeper("league_snake_3rr", "picks")[:1]
+    raw[0]["roster_id"] = None
+    (pick,) = map_picks(PICKS.validate_python(raw), partial, FIXED_NOW)
+    assert pick.manager.platform_id == full.owner_of_pick(pick.pick_no)
+
+
 def test_pick_owner_unknowable_raises() -> None:
     ctx = context_for("league_snake_3rr", slot_to_roster_id=None)
     raw = load_sleeper("league_snake_3rr", "picks")[:1]
@@ -764,3 +776,15 @@ def test_an_auctions_sales_count_through_each_round() -> None:
     teams = ctx.settings.teams
     assert [p.round_pick for p in picks] == [(p.pick_no - 1) % teams + 1 for p in picks]
     assert any(p.pick_no > teams for p in picks)
+
+
+def test_a_number_too_big_for_an_int_is_a_parse_error() -> None:
+    """Found by the fuzz tests: ``"1e400"`` reads as infinity, and int() of that raised
+    OverflowError, which got past every handler (the poll loop, the fed-picks route)
+    that expects a ValidationError."""
+    raw = {
+        "draft_id": "d", "pick_no": 1, "round": 1, "draft_slot": 1, "player_id": "4046",
+        "roster_id": "1e400", "metadata": {"amount": "-1e999"},
+    }  # fmt: skip
+    with pytest.raises(ValidationError):
+        SleeperPick.model_validate(raw)

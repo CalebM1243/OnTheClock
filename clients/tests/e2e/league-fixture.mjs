@@ -598,7 +598,7 @@ export function tradeAnalysis(extremes = false) {
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
         sumWeight: 0.25,
-        confidence: { favoured: "2", gap: big * 2.5, bandLow: big, bandHigh: big * 4, rate: 0.65 },
+        confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
             side(b, [b.players[0], b.players[1]], [a.players[0]], big),
