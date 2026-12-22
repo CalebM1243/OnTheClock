@@ -3,7 +3,9 @@
 Every chosen seat of every usable league is played once by each strategy and once as
 the real manager really played it. Differences are taken seat by seat (same league,
 same rivals, same draft), and their 95% intervals come from resampling whole leagues,
-since seats of one league share a season.
+since seats of one league share a season. The intervals on points per week resample
+players too: the same few hundred players decide every league, so resampling leagues
+alone gives ranges far too narrow (:meth:`WaiverReport.points_difference`).
 
 Leagues are split like the draft backtest (:mod:`ontheclock.sealed`), by a hash of the
 league: settings are tried on the ``tune`` part and reported on the ``test`` part, and
@@ -18,21 +20,28 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
+from numpy.typing import NDArray
 
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.replay import (
+    ACTIVE_ADDS,
+    ACTIVE_EMPTY,
     ReplayError,
     ReplayLeague,
     SeatSeason,
     Strategy,
+    is_active_manager,
     real_season,
     replay,
 )
+from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 
 BOOTSTRAP_DRAWS = 2000
+DRAWS_AT_ONCE = 250
+"""Bootstrap draws multiplied together, to bound memory on a big run."""
 REAL = "real"
 
 
@@ -57,6 +66,8 @@ class WaiverBacktestConfig:
     the fitted gain, 0 for none."""
     estimate: Estimate = Estimate.FORM
     """:attr:`Knowledge.estimate` for every strategy."""
+    second_look: bool = False
+    """A second round of free-agent adds before Sunday (``reports`` news only)."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -69,6 +80,8 @@ class WaiverBacktestConfig:
             raise ValueError("leg_offset must be 0 or 1")
         if not 0 <= self.usage <= 5:
             raise ValueError("usage must be between 0 and 5")
+        if self.second_look and self.news is not News.REPORTS:
+            raise ValueError("a second look needs the reports news mode")
 
 
 @dataclass(frozen=True)
@@ -76,6 +89,8 @@ class SeatResult:
     league: str
     seat: int
     seasons: Mapping[str, SeatSeason]
+    active: bool = False
+    """The real manager kept playing (:func:`~ontheclock.waivers.replay.is_active_manager`)."""
 
 
 @dataclass
@@ -87,6 +102,12 @@ class WaiverReport:
     leagues: int = 0
 
     # ---------------------------------------------------------------- numbers
+
+    def active_only(self) -> WaiverReport:
+        """This report over the seats whose real manager kept playing."""
+        seats = [r for r in self.results if r.active]
+        leagues = len({r.league for r in seats})
+        return WaiverReport(self.config, self.strategies, seats, self.skipped, leagues)
 
     def mean(self, strategy: str, metric: str) -> float:
         values = [_metric(r.seasons[strategy], metric) for r in self.results]
@@ -113,12 +134,63 @@ class WaiverReport:
         low, high = np.percentile(boot, [2.5, 97.5])
         return mean, float(low), float(high)
 
+    def points_difference(
+        self, first: str, second: str, *, seed: int = 0
+    ) -> tuple[float, float, float]:
+        """Mean of ``first - second`` in points per week, and its 95% interval with both
+        leagues and players resampled. The difference is written as a sum over players of
+        the points they started for one side less the other, per league; each draw weighs
+        every league and, independently, every player."""
+        leagues: dict[str, int] = {}
+        players: dict[str, int] = {}
+        cells: dict[tuple[int, int], float] = {}
+        seats: list[int] = []
+        for r in self.results:
+            league = leagues.setdefault(r.league, len(leagues))
+            if league == len(seats):
+                seats.append(0)
+            seats[league] += 1
+            for name, sign in ((first, 1.0), (second, -1.0)):
+                season = r.seasons[name]
+                for player, points in season.started.items():
+                    cell = (league, players.setdefault(player, len(players)))
+                    cells[cell] = cells.get(cell, 0.0) + sign * points / len(season.points)
+        if not leagues:
+            return (float("nan"),) * 3
+        counts = np.array(seats, dtype=float)
+        if not players:
+            return 0.0, 0.0, 0.0
+        table = np.zeros((len(leagues), len(players)))
+        for cell, value in cells.items():
+            table[cell] = value
+        rng = np.random.default_rng(seed)
+        boot = []
+        for _ in range(BOOTSTRAP_DRAWS // DRAWS_AT_ONCE):
+            by_league = _weights(rng, len(leagues))
+            by_player = _weights(rng, len(players))
+            boot.append(((by_league @ table) * by_player).sum(axis=1) / (by_league @ counts))
+        low, high = np.percentile(np.concatenate(boot), [2.5, 97.5])
+        return float(table.sum() / counts.sum()), float(low), float(high)
+
     def summary(self) -> str:
-        seats = len(self.results)
+        second = ", second look" if self.config.second_look else ""
         lines = [
-            f"{self.leagues} leagues, {seats} seats ({self.config.part or 'all'} part, "
-            f"news: {self.config.news}). Skipped: "
+            f"{self.leagues} leagues, {len(self.results)} seats ({self.config.part or 'all'} part, "
+            f"news: {self.config.news}{second}). Skipped: "
             + (", ".join(f"{k} {v}" for k, v in self.skipped.most_common()) or "none"),
+            *self._table(),
+        ]
+        active = self.active_only()
+        lines.append(
+            f"\nActive managers only ({ACTIVE_ADDS}+ adds, at most {ACTIVE_EMPTY} empty starting "
+            f"slots): {len(active.results)} seats in {active.leagues} leagues"
+        )
+        if active.results:
+            lines += active._table()
+        return "\n".join(lines)
+
+    def _table(self) -> list[str]:
+        lines = [
             f"{'strategy':<10} {'pts/week':>9} {'wins':>6} {'all-play':>9} {'playoffs':>9}"
             f" {'adds':>5} {'FAAB':>5}",
         ]
@@ -135,16 +207,18 @@ class WaiverReport:
                 lines.append(self._difference_line(first, second))
         if "nothing" in self.strategies:
             lines.append(self._difference_line(REAL, "nothing"))
-        return "\n".join(lines)
+        lines.append(
+            "95% intervals: per_week resamples leagues and players; playoffs and all_play "
+            "leagues only."
+        )
+        return lines
 
     def _difference_line(self, first: str, second: str) -> str:
-        parts = []
-        for metric, scale, unit in (("per_week", 1, " pts/wk"), ("playoffs", 100, " pp"),
-                                    ("all_play", 100, " pp")):  # fmt: skip
+        mean, low, high = self.points_difference(first, second)
+        parts = [f"per_week {mean:+.2f} pts/wk [{low:+.2f}, {high:+.2f}]"]
+        for metric in ("playoffs", "all_play"):
             mean, low, high = self.difference(first, second, metric)
-            parts.append(
-                f"{metric} {mean * scale:+.2f}{unit} [{low * scale:+.2f}, {high * scale:+.2f}]"
-            )
+            parts.append(f"{metric} {mean * 100:+.2f} pp [{low * 100:+.2f}, {high * 100:+.2f}]")
         return f"{first} - {second}: " + "; ".join(parts)
 
     def to_json(self) -> str:
@@ -152,6 +226,7 @@ class WaiverReport:
             {
                 "league": r.league,
                 "seat": r.seat,
+                "active": r.active,
                 **{
                     name: {m: _metric(s, m) for m in METRICS}
                     for name, s in sorted(r.seasons.items())
@@ -173,6 +248,11 @@ def _metric(season: SeatSeason, metric: str) -> float:
     return float(getattr(season, metric))
 
 
+def _weights(rng: np.random.Generator, size: int) -> NDArray[np.float64]:
+    """:data:`DRAWS_AT_ONCE` bootstrap draws of ``size`` items: how often each came up."""
+    return rng.multinomial(size, np.full(size, 1.0 / size), DRAWS_AT_ONCE).astype(float)
+
+
 # ---------------------------------------------------------------------- run
 
 
@@ -181,6 +261,7 @@ def run_waiver_backtest(
     stats_for: Callable[[LeagueSeason], SeasonStats],
     strategies: Sequence[Strategy],
     config: WaiverBacktestConfig,
+    reports: SeasonReports | None = None,
 ) -> WaiverReport:
     report = WaiverReport(config, tuple(s.name for s in strategies))
     rng = np.random.default_rng(config.seed)
@@ -198,6 +279,7 @@ def run_waiver_backtest(
                 news=config.news,
                 estimate=config.estimate,
                 usage=config.usage,
+                reports=reports,
             )
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
@@ -216,8 +298,12 @@ def run_waiver_backtest(
         for seat in seats:
             played = {REAL: real_season(league, seat)}
             for strategy in strategies:
-                played[strategy.name] = replay(league, seat, strategy, knowledge)
-            report.results.append(SeatResult(season.league_hash, seat, played))
+                played[strategy.name] = replay(
+                    league, seat, strategy, knowledge, second_look=config.second_look
+                )
+            report.results.append(
+                SeatResult(season.league_hash, seat, played, is_active_manager(league, seat))
+            )
     return report
 
 

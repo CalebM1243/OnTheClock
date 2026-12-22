@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from datetime import date
 
 from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
@@ -33,7 +34,9 @@ from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.sessions.advice import (
     ProjectionStore,
     ProjectionsUnavailableError,
-    current_seasons,
+    current_date,
+    seasons_with_projections,
+    stand_in_season,
 )
 from ontheclock.sessions.predictions import RoomListSource
 
@@ -51,24 +54,24 @@ class SleeperRoomList:
         self,
         store: ProjectionStore,
         *,
-        seasons: Callable[[], tuple[str, str]] = current_seasons,
+        today: Callable[[], date] = current_date,
     ) -> None:
-        """``seasons``: the season being played and the next (the two the server
-        reads projections for), as of now."""
+        """``today``: the date that decides which seasons the server reads."""
         self._store = store
-        self._seasons = seasons
+        self._today = today
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.SLEEPER:
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
-        playing, upcoming = self._seasons()
-        if context.season not in (playing, upcoming):
+        today = self._today()
+        if context.season not in seasons_with_projections(today):
             return None  # which seasons the server reads is not the caller's choice
         # The same payloads the advice reads for this draft, so no call of its own: the
-        # draft's season, and for next season's draft the one being played (every
-        # season's payload carries the platform's current list).
-        seasons = (upcoming, playing) if context.season == upcoming else (playing,)
+        # draft's season, and for one not started the season before (every season's
+        # payload carries the platform's current list).
+        previous = stand_in_season(context.season, today)
+        seasons = (context.season,) if previous is None else (context.season, previous)
         for season in seasons:
             try:
                 payload = await self._store.payload(season)

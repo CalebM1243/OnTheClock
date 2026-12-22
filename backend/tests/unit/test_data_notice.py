@@ -33,7 +33,10 @@ SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "espn-trades": ("league read is kept in the server's memory for up to seven days",),
     "espn-transactions": ("trades and pickups report card", "up to seven days"),
     "espn-waivers": ("sends them for waiver advice", "up to a week"),
-    "league-imports": ("Deleting your account deletes the league drafts it",),
+    "league-imports": (
+        'presses "Share past drafts"',
+        "Deleting your account deletes the league drafts it shared",
+    ),
     "practice-drafts": ("A practice draft started from an ESPN league page",),
     "practice-espn-leagues": ("up to 14 days",),
 }

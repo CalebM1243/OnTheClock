@@ -172,6 +172,8 @@ function LeagueFields(props: {
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [props.api]);
   const find = async (): Promise<void> => {
     const league = leagueIdFromInput(link);
     if (league === null) {
@@ -242,6 +244,7 @@ function EspnFields(props: {
   const { api, onChoose } = props;
   useEffect(() => {
     let live = true;
+    setProblem(null);
     void espnLeagues(api).then((answer) => {
       if (!live) return;
       if (!answer.ok) {
@@ -312,6 +315,8 @@ export function SetupForm(props: {
   const [espn, setEspn] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [props.api]);
   const ready =
     mode === "settings" ||
     (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);

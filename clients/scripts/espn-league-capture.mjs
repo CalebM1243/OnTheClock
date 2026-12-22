@@ -55,7 +55,7 @@
     const freeAgentFilter = JSON.stringify({
         players: {
             filterStatus: { value: ["FREEAGENT", "WAIVERS"] },
-            limit: 100,
+            limit: 250,
             sortPercOwned: { sortPriority: 1, sortAsc: false },
             filterStatsForTopScoringPeriodIds: {
                 value: 2,
