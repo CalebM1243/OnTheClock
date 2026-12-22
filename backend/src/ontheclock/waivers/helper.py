@@ -72,14 +72,18 @@ class Helper:
         roster = set(view.roster)
         free = set(top_free(view, self.candidates_per_position))
         budget = view.budget
+        stashed: set[str] = set()
         out: list[Claim] = []
         for _ in range(self.max_moves):
-            best = self._best_move(view, roster, free, worth, hold, self.min_gain)
+            best = self._best_move(view, roster, free, worth, hold, self.min_gain, stashed)
             if best is None:
                 break
             gain, add, drop = best
             bid = self._bid(gain, budget, view.budget_total)
-            out.append(Claim(add, drop, bid, gain))
+            to_ir = None if drop else self._stash_for(view, roster, stashed)
+            out.append(Claim(add, drop, bid, gain, to_ir))
+            if to_ir is not None:
+                stashed.add(to_ir)
             roster.add(add)
             roster.discard(drop or "")
             free.discard(add)
@@ -89,18 +93,44 @@ class Helper:
 
     def add_value(self, view: SeatView, add: str) -> tuple[float, str | None]:
         """What adding one given free agent is worth to this roster, with the best
-        drop for him: ``(gain, drop)``. The gain may be below ``min_gain``, or below 0
+        drop for him: ``(gain, drop)`` (no drop when :meth:`ir_room` can make the space
+        instead). The gain may be below ``min_gain``, or below 0
         when every drop costs more than he brings (a trending player who doesn't fit)."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
-        best = self._best_move(view, set(view.roster), {add}, worth, _Hold(view), float("-inf"))
+        best = self._best_move(
+            view, set(view.roster), {add}, worth, _Hold(view), float("-inf"), set()
+        )
         if best is None:  # pragma: no cover - always one pair with no gain floor
             return 0.0, None
         return best[0], best[2]
+
+    def ir_room(self, view: SeatView) -> str | None:
+        """Who would go to IR to make room for one add to this roster; ``None`` when
+        there is room already or nobody may go."""
+        return self._stash_for(view, set(view.roster), set())
 
     def roster_value(self, view: SeatView, roster: Iterable[str]) -> float:
         """The expected points of the best lineup this roster can field, summed over
         the helper's horizon and discounted as for a move."""
         return _Worth(view, view.remaining[: self.horizon], self.discount).value(roster)
+
+    def cheapest_drop(self, view: SeatView, roster: Iterable[str]) -> str:
+        """The player this roster (not empty) misses least over the weeks ahead."""
+        weeks = view.remaining[: self.horizon]
+        worth = _Worth(view, weeks, self.discount)
+        held = set(roster)
+        base = worth.value(held)
+        cost = {p: base - worth.value(held - {p}) for p in held}
+        # Bench players often cost the lineup nothing: then the one worth least to
+        # hold, as for a move, so a star who is out for these weeks isn't the cut.
+        least, hold = min(cost.values()), _Hold(view)
+        return min((p for p in held if cost[p] <= least + TIE), key=lambda p: (hold.of(p), p))
+
+    def _stash_for(self, view: SeatView, roster: set[str], stashed: set[str]) -> str | None:
+        """Who goes to IR to make room for an add, when the roster is full."""
+        if len(roster) - len(stashed) < view.roster_cap:
+            return None
+        return next((p for p in view.stash if p in roster and p not in stashed), None)
 
     def _best_move(
         self,
@@ -110,9 +140,13 @@ class Helper:
         worth: _Worth,
         hold: _Hold,
         min_gain: float,
+        stashed: set[str],
     ) -> tuple[float, str, str | None] | None:
+        """``stashed``: players of ``roster`` already moved to IR: still the team's (and
+        worth their later weeks), but taking no spot and not offered as a drop."""
         base = worth.value(roster)
-        if len(roster) < view.roster_cap:
+        spot = len(roster) - len(stashed) < view.roster_cap
+        if spot or self._stash_for(view, roster, stashed) is not None:
             best: tuple[float, str, str | None] | None = None
             for add in sorted(free):
                 gain = worth.value(roster | {add}) - base
@@ -125,7 +159,7 @@ class Helper:
             full, starters = worth.value_and_starters(everyone)
             if full - base < min_gain - TIE:  # dropping someone can't add to it
                 continue
-            for drop in sorted(roster):
+            for drop in sorted(roster - stashed):
                 # Without a player who starts in no week, the lineups are the same.
                 value = worth.value(everyone - {drop}) if drop in starters else full
                 gain = value - base

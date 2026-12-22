@@ -45,6 +45,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     newsWindow: null,
     refreshSeconds: null,
     alerts: [],
+    irReturns: [],
     streams: [],
     linesAt: "2026-12-22T16:00:00Z",
     ...extra,
