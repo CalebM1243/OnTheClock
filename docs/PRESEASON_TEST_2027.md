@@ -8,7 +8,7 @@ and **news** read and priced by our own agents (the news layer, [PROJECTIONS.md]
 | --- | --- | --- |
 | Question | Is this week's number closer to the real points when Friday's expert ranks are mixed in? | Are the season's points closer when priced news and expert ranks are both added? |
 | Compared | Sleeper's weekly number with the 75/25 mix | `sleeper` with `sleeper-news-ranks` |
-| Chance that 2027 finds a real gain | 86 to 95% if it is as big as for the stand-ins we could measure | 11 to 76%, depending on two things we don't know yet |
+| Chance that 2027 finds a real gain | 74 to 89% if it is as big as on Sleeper's saved numbers of 2020 to 2024 | 11 to 76%, depending on two things we don't know yet |
 | Decides | The number behind lineups and waivers in 2028 | The number behind draft advice in 2028 |
 
 The draft is what matters most, so the preseason test is run in full. But one season holds too
@@ -29,7 +29,7 @@ correct a date the NFL moves.
 | Same on 2021 to 2024, by kind of news | #642 | not known |
 | Weight of the expert ranks | #634 | 75% Sleeper, 25% ranks |
 | Prompt version that passed the audit | #425 | `extract_v1` |
-| How good Sleeper's weekly number is | #620, part A | not measured |
+| Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
 | First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
 | Code commit and SHA-256 of `effects.json`, the prompt and the scoring script | the freeze | |
 
@@ -101,8 +101,8 @@ Friday morning. **The PC has to be on by Friday 10:30 AM on each cutoff day.**
 ## Power
 
 Worked out on 2019 to 2024 only. 2025 and 2026 results were not opened; numbers quoted from
-those seasons were published in earlier write-ups. No dated Sleeper projection exists from
-before 2025, so ESPN's dated ones stand in for it.
+those seasons were published in earlier write-ups. No dated Sleeper season projection exists from
+before 2025, so ESPN's dated ones stand in for it in the preseason table.
 The expert ranks are the dated ones of late August (early September in 2020); for 2019 there are
 none, so average draft position stands in.
 
@@ -139,11 +139,32 @@ Two things decide the result, and neither is known for Sleeper:
 - **False alarms:** when the additions are worth nothing on average, the rule says "shown" 1 to
   2% of the time after one season, and 1 to 4% over both looks.
 
-**Weekly.** Here our own forecast from free data (two versions) stands in for Sleeper. Mixing
-in Friday's ranks lowered its squared error by 0.35 and 0.28 of about 42.6, in each of the
-seasons 2020 to 2024. About 3,240 player-weeks a season make the range narrow: the chance to
-find a gain of that size is 95% and 86%, and the smallest gain found four times in five is
-about 0.27. If ranks help Sleeper only half as much, the chance is 11 to 34%.
+**Weekly.** Measured on Sleeper's own weekly numbers of 2020 to 2024, read on 22 December 2026.
+The change is in squared error, for about 3,170 player-weeks a season:
+
+| Season | Sleeper alone | Change with 25% ranks | Passes the rule below |
+| --- | --- | --- | --- |
+| 2020 | 46.5 | -0.16 [-0.44, +0.10] | no |
+| 2021 | 48.4 | -0.71 [-1.01, -0.43] | yes |
+| 2022 | 44.3 | -0.30 [-0.48, -0.11] | yes |
+| 2023 | 40.5 | -0.42 [-0.57, -0.26] | yes |
+| 2024 | 41.7 | -0.16 [-0.33, +0.01] | no |
+| All five | | -0.36 [-0.47, -0.26] | |
+| Without 2021 | | -0.27 [-0.37, -0.18] | |
+
+- **Chance to find a gain of that size in 2027:** 89%, or 74% without 2021, a season in which
+  Sleeper's numbers were unusually weak. If the gain is half as big, 27 to 38%. The smallest gain
+  found four times in five is about 0.3.
+- **Provisional until the leak check (#337).** The files were read years later. An indirect check found
+  no sign of results in them, and 2026 copies saved before kickoff match today's files closely.
+- **They are kickoff numbers.** They already know Sunday's inactive players, while the 2027 test uses
+  Sleeper's number from around Friday. That should make the ranks look less useful here than
+  they will be in 2027.
+- **Already known before this was computed:** Sleeper's error minus the ranks' error in each season
+  (-1.60, +4.48, +0.71, +0.07 and -0.72 from 2020 to 2024). The 75/25 mix wasn't. It was fixed
+  first, and nothing was fitted. The first run counted interceptions wrongly and was repeated; the
+  result is the same to 0.01.
+- An earlier version of this plan used our own forecast in Sleeper's place and gave 86 to 95%.
 
 **What changed on the way.** The first rule for the preseason was the range alone plus the
 dealt check. Known-useless versions were then put through it, and Sleeper x 0.9 passed 32% of
@@ -219,7 +240,7 @@ team in 2025 and -13 in 2026. It is a check for harm only.
 | Result | What happens |
 | --- | --- |
 | **Weekly: shown** | The mix becomes the weekly number for lineups and waivers, in a personal setup only (the ranks' terms). |
-| Weekly: not shown | Sleeper's number stays. If the range still allows a gain of 0.27, it is tested once more in 2028. Otherwise it is closed. |
+| Weekly: not shown | Sleeper's number stays. If the range still allows a gain of 0.3, it is tested once more in 2028. Otherwise it is closed. |
 | Weekly: range all above 0 | Closed for good. |
 | **Preseason: shown**, and the replay's range isn't all below 0 | `sleeper-news-ranks` feeds the 2028 draft advice. A half that made the error bigger by itself is left out. |
 | Preseason: shown, but the replay's range is all below 0 | Stays off. The replay is explained first. |
@@ -326,7 +347,7 @@ Decided now, so nobody has to choose under pressure:
 
 ## Known limits
 
-- **ESPN isn't Sleeper.** Both power tables rest on stand-ins.
+- **ESPN isn't Sleeper.** The preseason power table rests on a stand-in.
 - **The number of players with news, and what they keep, comes from who was out in week 1.** The
   agents read the news before that is known and will miss some.
 - **The same expert opinion may sit in both.** Sleeper's projections may already follow the ranks
