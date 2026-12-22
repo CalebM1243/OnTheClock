@@ -231,11 +231,11 @@ def check_predictable(
     scoring = context.scoring
     if not scoring_in_range(scoring.points_per_reception, scoring.te_reception_bonus):
         raise PredictionUnavailableError("this league's reception scoring is out of range")
+    slots = set(context.slot_to_manager_id)
+    if slots and slots != set(range(1, context.settings.teams + 1)):
+        raise PredictionUnavailableError("not every draft slot has a team yet")
     if not context.has_pick_order:
         raise PredictionUnavailableError("the draft order has not been set")
-    slots = set(context.slot_to_manager_id)
-    if slots != set(range(1, context.settings.teams + 1)):
-        raise PredictionUnavailableError("not every draft slot has a team yet")
     # A traded pick can belong to a team that has no column on the board (it left the
     # league, or the league has more teams than the draft). We have no roster to predict
     # for it, so say so instead of failing halfway through.

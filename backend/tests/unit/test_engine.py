@@ -614,3 +614,18 @@ class TestMutationEdges:
         engine.apply(PickMade(pick=make_pick(ctx, 1, "a", manager_id="m1", amount=10)))
         team = engine.team("m1")
         assert (team.roster_spots_left, team.budget_left, team.max_bid) == (2, 0, 0)
+
+
+def test_an_order_missing_a_column_is_no_order() -> None:
+    """Found by the fuzz tests: Sleeper can name only some columns (``null`` for a
+    roster that is gone). The snapshot raised KeyError looking up the empty column's
+    team; now the draft just has no pick order yet."""
+    context = make_context(teams=3, rounds=2, slot_to_manager_id={1: "m1", 3: "m3"})
+    assert not context.has_pick_order
+    engine = DraftEngine(context)
+    engine.apply(PickMade(pick=make_pick(context, 1, "p1", manager_id="m1")))
+    snapshot = engine.snapshot()
+    assert snapshot.on_the_clock is None
+    assert snapshot.picks_left is None
+    with pytest.raises(ValueError, match="missing a team"):
+        context.owner_of_pick(1)
