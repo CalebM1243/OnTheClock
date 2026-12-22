@@ -732,6 +732,7 @@ export interface LiveDraft {
  * team every week (docs/LUCK.md).
  */
 export interface LuckOut {
+  readonly medianGame?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1761,6 +1762,12 @@ export interface WaiverTrend {
   readonly worthClaim: boolean;
 }
 
+export interface WhatIfByeOut {
+  readonly score: number;
+  readonly team: number;
+  readonly week: number;
+}
+
 /**
  * One team's week touched by trades. `effects[mask]`: points added to the team's
  * real score when the trades whose bit is set in `mask` (bit i is `trades[i]`,
@@ -1784,12 +1791,23 @@ export interface WhatIfGameOut {
 }
 
 /**
+ * The league also plays the weekly median: in each of `weeks`, every team gets a
+ * second result against the median of all teams' scores that week (the games'
+ * and the `byes`').
+ */
+export interface WhatIfMedianOut {
+  readonly byes: readonly WhatIfByeOut[];
+  readonly weeks: readonly number[];
+}
+
+/**
  * Everything the page needs to replay the head-to-head season with any set of the
  * league's trades switched off, without asking again (docs/TRANSACTIONS.md).
  */
 export interface WhatIfOut {
   readonly cells: readonly WhatIfCellOut[];
   readonly games: readonly WhatIfGameOut[];
+  readonly median?: WhatIfMedianOut | null;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
   readonly teams: readonly number[];
