@@ -1861,8 +1861,9 @@ and findings. The server brings them from the projection source and serves the r
   without odds is taken to be there; at the first of two back-to-back picks the chances
   are for the pick after the pair). The waiver level is capped at the capped level.
   Measured on 393 replayed drafts (the tune part of 2025 and 2026), season points rose
-  by 1.3 [0.8, 1.8] on simulated seasons and 1.8 [1.1, 2.4] on five past seasons;
-  replays with real weeks showed no clear change.
+  by 1.3 [0.8, 1.8] on simulated seasons and 1.8 [1.1, 2.4] on five past seasons.
+  Replays with real weeks showed no clear change: -0.2 [-3.5, +3.1]. The ranges come
+  from resampling drafts only, so they leave out season luck.
 * **Team strength** (`team.py`). The season points a roster stands for: starters at
   their risk-adjusted points; an open starting slot at the replacement level while the
   team has a pick left to spend on it, and at the waiver level when it has not; a bench
