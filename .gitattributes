@@ -1,2 +1,4 @@
 # Shell scripts run in Linux containers: never check them out with Windows line endings.
 *.sh text eol=lf
+# The 2026 news test records this script's SHA-256, so its bytes must not differ by system.
+backend/src/ontheclock/news/score2026.py text eol=lf

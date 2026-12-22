@@ -233,6 +233,9 @@ class Schedule:
     def now(self) -> datetime:
         return datetime.now(UTC)
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def week(self, season: int, week: int) -> WeekLines:
         return self.lines
 

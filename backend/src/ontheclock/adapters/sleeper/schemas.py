@@ -319,8 +319,12 @@ class SleeperPickMetadata(SleeperModel):
     last_name: str | None = None
     position: str | None = None
     team: str | None = None
-    status: str | None = None
-    injury_status: str | None = None
+    status: LenientText = None
+    injury_status: LenientText = None
+    """The player's injury tag as it stood when he was picked (``PUP``, ``IR``,
+    ``Questionable``...); blank for a healthy player."""
+    news_updated: LenientInt = None
+    """When the player's news last changed, Unix epoch milliseconds."""
     amount: LooseInt = None
     """Auction price (unverified)."""
 

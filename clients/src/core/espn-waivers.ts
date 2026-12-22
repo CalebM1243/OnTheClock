@@ -131,6 +131,8 @@ export interface SnapshotPlayer {
   readonly seasonProjected: number | null;
   /** ESPN's average per game for `seasonProjected` (its games still to play). */
   readonly seasonPerGame: number | null;
+  /** What he has scored this scoring period; left out when nothing yet. */
+  readonly actual?: number;
 }
 
 export interface WaiverSnapshot {
@@ -165,6 +167,8 @@ export interface WaiverSnapshot {
   readonly tradeDeadline: number | null;
   /** The person's own starting lineup: who has played keeps his slot. */
   readonly lineup: SnapshotSeat[];
+  /** The players' `actual` scores were read (the Lineup tab's live odds). */
+  readonly actuals: true;
 }
 
 /** One of the person's own starters as ESPN has the lineup now. */
@@ -225,6 +229,21 @@ export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
   return out;
 }
 
+/** What the player has scored in this scoring period (ESPN's actual, not projected,
+ * stats), or null when there is nothing yet. */
+function scored(player: Json, season: number, period: number): number | null {
+  for (const stat of list(player.stats).slice(0, 40)) {
+    if (!isObject(stat)) continue;
+    if (stat.seasonId !== season || stat.statSourceId !== 0) continue;
+    if (stat.scoringPeriodId !== period || stat.statSplitTypeId !== 1) continue;
+    const value = stat.appliedTotal;
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.max(-100, Math.min(1000, Math.round(value * 100) / 100))
+      : null;
+  }
+  return null;
+}
+
 /** ESPN's projection in the league's scoring for one period (0: the season): its
  * total, or its average per game. */
 function projection(
@@ -254,6 +273,7 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
   if (id === null || position === null) return null;
   const name = typeof raw.fullName === "string" ? raw.fullName.slice(0, 80) : String(id);
   const injury = typeof raw.injuryStatus === "string" ? raw.injuryStatus.slice(0, 40) : null;
+  const actual = scored(raw, season, period);
   return {
     id,
     fullName: name,
@@ -263,6 +283,7 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
     projected: projection(raw, season, period),
     seasonProjected: projection(raw, season, 0),
     seasonPerGame: projection(raw, season, 0, "appliedAverage"),
+    ...(actual === null ? {} : { actual }),
   };
 }
 
@@ -555,6 +576,7 @@ export function waiverSnapshot(
       leagueType: leagueType(league),
       tradeDeadline: tradeDeadline(settings),
       lineup: startingLineup(league, teamId),
+      actuals: true,
     },
   };
 }

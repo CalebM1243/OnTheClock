@@ -56,11 +56,23 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 
 **Players' points** (`trades/points.py`). For each week from now to the end of the
 regular season (the playoff weeks when it is over), each player's expected points that
-week: the waiver helper's numbers (this week's projection with the injury status, next
-week's schedule, then points per game with a chance to play). For Sleeper the later weeks
+week: the waiver helper's numbers (this week's projection with the injury status, then
+points per game with a chance to play; 0 in the team's bye week, from the season's
+schedule). For Sleeper the later weeks
 come from this season's games (docs/WAIVERS.md, "The form estimate on a live league"); for
 ESPN, per game is ESPN's average over the games still to play (docs/WAIVERS.md, "ESPN
 leagues"). Added up over the players a side gets, minus those it gives.
+
+Byes come from the schedule (issue #505). Before, the analyzer counted two players
+as equal when one still had his bye to come and the other didn't, which in weeks 7 to
+11 was 31% to 51% of pairs of NFL teams. When the schedule can't be read, only next
+week's bye is known (Sleeper) or none (ESPN). What knowing byes is worth to the waiver
+helper (points a week against knowing all of them):
+
+| Byes known | Points a week |
+|---|---|
+| Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
+| None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
 
 On the 2025 league trades, form for later weeks named the winner more often than the
 preseason projection (by 0.6 points on the tune part [-2.8, +4.0] and 1.4 on test

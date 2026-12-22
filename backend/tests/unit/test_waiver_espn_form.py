@@ -277,3 +277,34 @@ def test_the_pages_answer_with_and_without_the_switch(on: bool) -> None:
         assert [m["add"]["playerId"] for m in sent.json()["moves"]] == expected
         kept = client.get(route).json()
         assert [m["add"]["playerId"] for m in kept["moves"]] == expected
+
+
+@pytest.mark.parametrize("news", [False, True])
+def test_values_too_slow_for_the_upload_are_there_at_the_next_look(news: bool) -> None:
+    app = create_app(
+        Settings(
+            environment="test",
+            api_requests_per_minute=100_000,
+            espn_waiver_form=True,
+            espn_injury_news=news,
+        )
+    )
+
+    class NoNews:
+        async def read(self, *args: Any) -> None:
+            return None
+
+    route = "/api/v1/espn/leagues/1234567/waivers"
+    waivers = Waivers(None)
+    with TestClient(app) as client:
+        app.state.espn_form = _form(waivers)
+        if news:
+            app.state.espn_news = NoNews()
+        body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
+        assert client.post(route, content=json.dumps(body)).json()["moves"] == []
+        assert client.get(route).json()["moves"] == []
+        waivers.stats = _stats()
+        for _ in range(2):
+            moves = client.get(route).json()["moves"]
+            assert [m["add"]["playerId"] for m in moves] == [str(FREE_WR)]
+        assert len(waivers.asked) == 3  # the upload and two looks; then they are held

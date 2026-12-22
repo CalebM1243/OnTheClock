@@ -75,6 +75,11 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
     --out data/sleeper --max-drafts 20000 --max-hours 3
 ```
 
+* `--from-day 08-20 --to-day 09-09` keeps only drafts started between those days of
+  their season (UTC), to collect preseason drafts of past years without spending calls on
+  the rest. Each pick keeps the player's injury status as it stood when he was taken, and
+  `uv run ontheclock sleeper statuses --corpus <dir> --out <dir>` writes it as one table
+  per season, with the share of the first 150 players that have one.
 * It stays at 600 requests a minute by default (`--per-minute`, at most 900; Sleeper asks
   for under 1,000). About 190 drafts a minute.
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a

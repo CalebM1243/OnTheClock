@@ -173,13 +173,23 @@ class EspnWaiverStore:
         return new
 
     def refreshed(
-        self, caller: str, kept: Kept, advice: LiveAdvice, started: frozenset[str]
+        self,
+        caller: str,
+        kept: Kept,
+        advice: LiveAdvice,
+        started: frozenset[str],
+        corrected: Mapping[str, float] | None = None,
     ) -> None:
         """``kept``'s advice worked out again; its age and place stay. Nothing happens
         if a newer snapshot has arrived meanwhile."""
         leagues = self._by_caller.get(caller)
         if leagues is not None and leagues.get(kept.league_id) is kept:
-            leagues[kept.league_id] = replace(kept, advice=advice, started=started)
+            leagues[kept.league_id] = replace(
+                kept,
+                advice=advice,
+                started=started,
+                corrected=kept.corrected if corrected is None else corrected,
+            )
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""

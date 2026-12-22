@@ -24,6 +24,7 @@ from ontheclock.config import Settings
 from ontheclock.league_copies import COPIES_FILE, Apply, Copy, Kind, LeagueCopies, Restorer
 from ontheclock.main import create_app
 from ontheclock.sealing import DataKey
+from ontheclock.waivers.espn_form import EspnForm
 from tests.espn_helpers import espn_league
 
 SNAPSHOTS = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
@@ -431,10 +432,21 @@ def test_the_latest_read_replaces_the_one_before(store: LeagueCopies) -> None:
 
 @pytest.mark.parametrize("my_week_out", [0, 12])
 def test_a_guillotine_card_is_the_same_after_a_restart(
-    tmp_path: Path, accounts: dict[str, dict[str, str]], my_week_out: int
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],
+    my_week_out: int,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The made-up part: the real league read as a Knockout, my team in or out."""
     jake = accounts["jake"]
+    # Kicker and defense values on both sides; the restarted server's first read is too slow.
+    reads = iter([{}, None])
+
+    async def read(*args: object) -> dict[str, float] | None:
+        return next(reads, {})
+
+    monkeypatch.setenv("ONTHECLOCK_ESPN_WAIVER_FORM", "true")
+    monkeypatch.setattr(EspnForm, "read", read)
     upload = _snapshot("waivers")
     upload |= {"scoringType": "WEEKLY_ALL_PLAY_POINTS", "leagueType": 6, "period": 15}
     for team in upload["teams"]:

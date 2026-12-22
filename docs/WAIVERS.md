@@ -814,6 +814,22 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+**Byes** (Sleeper and ESPN, issue #505). The season's schedule (nflverse, the file
+read for the betting lines) gives every team its bye, and a player is worth 0 in that
+week wherever a later week is counted: moves, alerts and the trade analyzer. This week's numbers don't come from it. It is used only when every
+team has exactly one of weeks 1 to 18 off; when it can't be read, is stale or is cut
+short, only next week's byes are known (Sleeper, from next week's projections) or none
+(ESPN). Where ESPN's points per game come from its total over the weeks left (team
+defenses, older extensions), a known bye still to come is left out of the divisor, so
+it isn't charged twice. Measured with the backtest's replay (2025 tune part, 200 leagues, 388 teams,
+same helper, only the bye knowledge changed; 95% range over leagues, so the true
+range is a little wider):
+
+| Byes known | Points a week against knowing all |
+|---|---|
+| Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
+| None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
+
 **News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
 page; Sleeper and ESPN alike). Free data only: the injury status in this week's
 projections (or ESPN's snapshot) and Sleeper's trending adds.
@@ -957,7 +973,8 @@ weeks ("Kickers and defenses" above), from this season's games in the league's s
 (`waivers/espn_form.py`). Kickers are matched to Sleeper as for injury news, defenses by
 NFL team. A kicker or defense keeps ESPN's number with no sure match, with nothing known
 about them, when ESPN gives them no points at all, or when Sleeper's weekly stats can't be
-read within 3 seconds. A move for a kicker or defense needs 6 only when they and every one
+read within 3 seconds. The first read after a server start takes longer than that, so a
+league worked out without the values asks for them again the next time it is looked at. A move for a kicker or defense needs 6 only when they and every one
 of your own players at that position have the corrected value, else 10.
 `ONTHECLOCK_ESPN_WAIVER_FORM=false` turns both the values and the lower floor off (so does
 `ONTHECLOCK_IN_SEASON_FORM=false`).

@@ -52,6 +52,24 @@ Each step waits for the one before it.
 A change to this plan after step 1 needs a dated amendment at the bottom saying what was known
 at the time. After step 5 starts there are no amendments, only notes.
 
+**The scoring command** (#636, step 4):
+
+```
+ontheclock news score-2026 --events july/events.json august/events.json --out data/news \
+    --projections 2026-season-projection.json --ranks ranks-2026-08-fpecr.csv \
+    --playerids db_playerids.csv --collect-output collect.txt --check
+```
+
+`--check` needs no results. The scoring run replaces it with
+`--results WEEKLY_DIR --events-sha256 HASH HASH`, one hash per events file as written into #429.
+`WEEKLY_DIR` holds Sleeper's weekly stats as sent, `2026-w01.json` to `2026-w17.json`. The command
+refuses to read them before 7 January 2027. The script's hash in #429 is that of
+`backend/src/ontheclock/news/score2026.py`.
+
+The ranks file is the rows of [DynastyProcess](https://github.com/dynastyprocess/data)'s
+`db_fpecr.parquet` with `scrape_date` up to 2026-08-21, saved as CSV (its `.csv.gz` copy stops in
+2025). It holds FantasyPros data and is not committed.
+
 ## The leak check
 
 The pinned model is `claude-sonnet-5-5`, listed with a June 2026 knowledge cutoff. If it knows
@@ -239,3 +257,30 @@ command (#477) had to settle. No question, wording, threshold or scoring rule ch
 - A call that returns no reply (a timeout or an error) isn't an invalid reply. The question stays
   unanswered and the next run asks it. Counting it as wrong would push towards a pass.
 - A reply wrapped in a code fence is read; extra fields in the JSON are ignored.
+
+2026-12-22, when the scoring command (#636) was written, with no 2026 results file opened and no
+August events extracted yet. It was tested on made-up results only. No rule, threshold or seed
+changed. These are the details the plan left open.
+
+- **Bands** include their upper edge: a draft position of 60.5 is in 61 to 120.
+- **Ranks and teams** are the positional cheat sheets (PPR for RB, WR and TE) of 21 August, ordered
+  by expert consensus. A player listed as a free agent is his own cluster. The `L1` curve was fitted
+  on draft-position ranks through 2024 and is applied to the consensus position rank, as in the
+  frozen script. Its 12 numbers are written into the command. A player without a rank is left out
+  of the baseline comparison only (at the time of writing, all 170 have one).
+- **An event's time** is when the newest item it cites was stored: 1 to 21 August is the window,
+  1 to 31 July the exclusion, older is ignored. An event the schema refuses, one whose quote the log
+  doesn't hold, or one citing an item stored after the cutoff stops the run.
+- **July exclusion** uses the same kinds and confidence as the main question.
+- **Too small** means fewer than 8 affected players who are in the effect, not counting those in
+  dropped cells.
+- **Side results** use medium confidence or higher and the main calculation around their own group.
+  Affected players of the main question who aren't in that group are left out, so their scores
+  can't move it. The splits by kind keep the main comparison.
+- **Without undated evidence, without week 1 outs, newest report only:** the players taken out are
+  on neither side. "Out in week 1" means no game in week 1's results, not the roster status the
+  earlier look used.
+- **Weeks 9 to 17** scale the projection by 9/17.
+- **Players with news** are counted two ways: named by an August item, and with an August event.
+- **Old-article drop counts** are only printed by `news collect`, not kept in the log. Its output for
+  July and August has to be saved and passed with `--collect-output`.

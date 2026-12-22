@@ -486,6 +486,9 @@ def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
         def now(self) -> datetime:
             return datetime.now(UTC)
 
+        async def byes(self, season: int) -> None:
+            return None
+
         async def week(self, season: int, week: int) -> WeekLines | None:
             at = datetime.now(UTC) + timedelta(hours=-1 if self.kicked_off else 24)
             teams = filter(None, map(nfl_team, PRO_TEAMS))
@@ -504,3 +507,38 @@ def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
         assert _on_roster(body, KICKER)["injury"] == "Out"
         assert body["injuriesAt"] is not None
     assert late["moves"] != early["moves"], "the kickoff was applied"
+
+
+def test_a_news_refresh_keeps_the_byes(league: League, monkeypatch: pytest.MonkeyPatch) -> None:
+    byes = {"KC": 17}
+
+    class Lines:
+        def now(self) -> datetime:
+            return datetime.now(UTC)
+
+        async def byes(self, season: int) -> dict[str, int]:
+            return byes
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return None
+
+    given: list[tuple[str, object]] = []
+
+    def spy(name: str) -> None:
+        real = getattr(api_waivers, name)
+
+        def call(*args: Any) -> Any:
+            given.append((name, args[-1]))
+            return real(*args)
+
+        monkeypatch.setattr(api_waivers, name, call)
+
+    spy("league_advice")
+    spy("espn_trade_league")
+    league.client.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+    league.post()
+    given.clear()
+    league.sleeper.says(KICKER, "Out")
+    league.clock.now += 3600.0
+    assert _on_roster(league.get(), KICKER)["injury"] == "Out"
+    assert given == [("league_advice", byes), ("espn_trade_league", byes)]
