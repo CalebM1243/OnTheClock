@@ -130,7 +130,7 @@ def run_chance_fit(args: argparse.Namespace) -> int:
     projections: dict[int, Path] = {}
     for item in args.projections:
         season, _, path = item.partition("=")
-        if not season.isdigit() or not path:
+        if not season.isdecimal() or not path:
             raise SystemExit(f"--projections: give SEASON=FILE, not {item!r}")
         projections[int(season)] = Path(path)
     if missing := [s for s in reports_fit.SEASONS if s not in projections]:

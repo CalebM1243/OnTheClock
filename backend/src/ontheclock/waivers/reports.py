@@ -196,20 +196,8 @@ class SeasonReports:
                 if entry[2] is not None and entry[2] not in here:
                     seen[i].setdefault(player, entry)
 
-        reports: list[dict[str, Report]] = [{} for _ in range(weeks)]
-        for row in injuries:
-            if row["game_type"] != "REG":
-                continue
-            player, week = ids.get(row["gsis_id"]), int(row["week"])
-            if player is None:
-                unmatched += 1
-                continue
-            if 1 <= week <= weeks:
-                status = row["report_status"]
-                practice = row["practice_status"].strip()[:1]
-                reports[week - 1][player] = Report(
-                    status if status in _REPORT_STATUS else "", _PRACTICE.get(practice, "")
-                )
+        reports, missing = _injuries(injuries, ids, weeks)
+        unmatched += missing
         return cls(
             tuple(reports),
             tuple({p: entry[1] for p, entry in week.items()} for week in seen),
@@ -218,6 +206,27 @@ class SeasonReports:
             tuple(frozenset(late.get(w, ())) for w in range(1, weeks + 1)),
             unmatched,
         )
+
+
+def _injuries(
+    rows: Iterable[Mapping[str, str]], ids: Mapping[str, str], weeks: int
+) -> tuple[list[dict[str, Report]], int]:
+    """Each week's reports by Sleeper id, and how many rows had no id."""
+    reports: list[dict[str, Report]] = [{} for _ in range(weeks)]
+    unmatched = 0
+    for row in rows:
+        if row["game_type"] != "REG":
+            continue
+        player, week = ids.get(row["gsis_id"]), int(row["week"])
+        if player is None:
+            unmatched += 1
+        elif 1 <= week <= weeks:
+            status = row["report_status"]
+            practice = row["practice_status"].strip()[:1]
+            reports[week - 1][player] = Report(
+                status if status in _REPORT_STATUS else "", _PRACTICE.get(practice, "")
+            )
+    return reports, unmatched
 
 
 def _sleeper_id(row: Mapping[str, str]) -> str:
