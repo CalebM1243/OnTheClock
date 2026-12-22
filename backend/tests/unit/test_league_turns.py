@@ -39,7 +39,7 @@ class Work:
 
 async def until(true: Callable[[], bool]) -> None:
     async with asyncio.timeout(WAIT):
-        while not true():
+        while not true():  # noqa: ASYNC110 (the flag is set on a thread)
             await asyncio.sleep(0.005)
 
 
