@@ -163,6 +163,15 @@ export interface WaiverSnapshot {
   readonly leagueType: number | null;
   /** When the league's trades close (epoch ms), or null: no deadline. */
   readonly tradeDeadline: number | null;
+  /** The person's own starting lineup: who has played keeps his slot. */
+  readonly lineup: SnapshotSeat[];
+}
+
+/** One of the person's own starters as ESPN has the lineup now. */
+export interface SnapshotSeat {
+  readonly playerId: number;
+  readonly slotId: number;
+  readonly locked: boolean;
 }
 
 export interface ScoringItem {
@@ -197,6 +206,24 @@ export interface SnapshotTeam {
 
 const BENCH_SLOT = 20;
 const IR_SLOT = 21;
+
+/** The team's starters (not bench or IR), with ESPN's `lineupLocked`. */
+export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
+  const team = list(league.teams).find((t) => isObject(t) && int(t.id) === teamId);
+  const roster = isObject(team) && isObject(team.roster) ? team.roster : {};
+  const out: SnapshotSeat[] = [];
+  for (const entry of list(roster.entries).slice(0, 60)) {
+    if (!isObject(entry) || !isObject(entry.playerPoolEntry)) continue;
+    const player = entry.playerPoolEntry.player;
+    const playerId = isObject(player) ? int(player.id) : null;
+    const slotId = int(entry.lineupSlotId);
+    if (playerId === null || slotId === null) continue;
+    if (slotId === BENCH_SLOT || slotId === IR_SLOT) continue;
+    const locked = entry.playerPoolEntry.lineupLocked === true || entry.lineupLocked === true;
+    out.push({ playerId, slotId, locked });
+  }
+  return out;
+}
 
 /** ESPN's projection in the league's scoring for one period (0: the season): its
  * total, or its average per game. */
@@ -527,6 +554,7 @@ export function waiverSnapshot(
       scoringItems: scoringItems(settings),
       leagueType: leagueType(league),
       tradeDeadline: tradeDeadline(settings),
+      lineup: startingLineup(league, teamId),
     },
   };
 }

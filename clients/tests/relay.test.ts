@@ -552,3 +552,82 @@ describe("DraftRelay telling the page what the diagnostics need", () => {
     expect(JSON.stringify(page.got)).not.toContain("secret-token-value");
   });
 });
+
+describe("DraftRelay when the page moves on while a watch is being set up", () => {
+  it("opens a new channel for another draft followed from the same team", async () => {
+    const r = rig();
+    const page = new Page();
+    r.relay.connected(page);
+    r.relay.received(page, WATCH);
+    await settle();
+    r.relay.received(page, { ...WATCH, draftId: "456" });
+    await settle();
+    expect(r.clients.map((c) => c.options.draftId)).toEqual(["123", "456"]);
+    expect(r.clients[0]?.stopped).toBe(1);
+  });
+
+  it("follows only the newest draft when the settings are slow to read", async () => {
+    const reads: ((settings: ServerSettings) => void)[] = [];
+    const opened: string[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => new Promise((resolve) => reads.push(resolve)),
+      openSettings: () => undefined,
+      createClient: (options) => {
+        opened.push(options.draftId);
+        return new Client(options);
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    relay.received(page, { ...WATCH, draftId: "456" });
+    const settings = { serverUrl: "https://example.test", token: "tok" };
+    reads[1]?.(settings);
+    await settle();
+    reads[0]?.(settings);
+    await settle();
+    expect(opened).toEqual(["456"]);
+  });
+
+  it("drops the old draft's feed when its first hand-over ends late", async () => {
+    const timers = new FakeTimers();
+    const held: (() => void)[] = [];
+    const opened: string[] = [];
+    const posts: string[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "tok" }),
+      openSettings: () => undefined,
+      createClient: (options) => {
+        opened.push(options.draftId);
+        return new Client(options);
+      },
+      feed: {
+        fetch: (url, init) => {
+          if (init.method === "POST") posts.push(url);
+          const body = url.includes("sleeper.app") ? "[]" : '{"taken":true}';
+          const answer = { ok: true, status: 200, text: () => Promise.resolve(body) };
+          // Only the first read of the old draft is slow.
+          if (!url.includes("/draft/123/picks") || held.length > 0) return Promise.resolve(answer);
+          return new Promise((resolve) => held.push(() => resolve(answer)));
+        },
+        setTimeout: (callback, ms) => timers.set(callback, ms),
+        clearTimeout: (handle) => timers.clear(handle),
+        now: () => timers.now(),
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    relay.received(page, { ...WATCH, draftId: "456" });
+    await settle();
+    held[0]?.();
+    await settle();
+    expect(opened).toEqual(["456"]);
+    const oldPosts = () => posts.filter((url) => url.includes("/drafts/123/")).length;
+    const before = oldPosts();
+    timers.advance(60_000);
+    await settle();
+    expect(oldPosts()).toBe(before);
+  });
+});

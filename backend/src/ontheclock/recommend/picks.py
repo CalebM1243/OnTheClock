@@ -305,7 +305,7 @@ def _taken(
     return expected, likeliest, chosen
 
 
-def _expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | None]:
+def expected_best(pairs: Sequence[tuple[float, float]]) -> tuple[float, int | None]:
     """Expected worth of the best thing still there: ``pairs`` are (worth, chance it is
     there), and something is only taken if worth more than nothing. With it, the
     index of the pair that carries most of that expectation (``None`` if none does)."""
@@ -329,7 +329,7 @@ def _urgency(
     a position the order stays best first (they all give up the same)."""
     offered: dict[Position | None, float] = {}
     for position in set(positions):
-        offered[position] = _expected_best(
+        offered[position] = expected_best(
             [
                 (worth, later)
                 for (worth, _), where, later in zip(pairs, positions, lasting, strict=True)

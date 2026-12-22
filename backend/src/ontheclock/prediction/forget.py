@@ -170,7 +170,7 @@ def _forget_seasons(shards: list[Path], out: Path, forgotten: ForgottenList) -> 
     kept = dropped = 0
     for shard in shards:
         with SeasonWriter(out / shard.name) as writer:
-            for season in read_seasons(shard, skip_invalid=False):
+            for season in read_seasons(shard, skip_invalid=False, open_seal=True):
                 if hashes & season_hashes(season):
                     dropped += 1
                 else:

@@ -25,7 +25,7 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.elimination_sleeper import (
@@ -47,8 +47,9 @@ from ontheclock.waivers.live import (
     with_unlisted,
 )
 from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
+from ontheclock.waivers.matchup import GameLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
-from ontheclock.waivers.replay import ReplayError, lineup_seats
+from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
 from ontheclock.waivers.stats import SeasonStats
@@ -156,7 +157,14 @@ class WaiverService:
         }
         return players, this_week.read_at, outlook, unseated
 
-    async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
+    async def advice(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+    ) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's
         projections are read again if a minute old."""
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
@@ -202,6 +210,9 @@ class WaiverService:
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         budget_left = _budget_left(settings, obj(team.get("settings")))
+        roster = _active(team)
+        started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         regular, _, playoffs = sleeper_season(settings, len(rosters))
         last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
         chop: SleeperElimination | None = None
@@ -220,7 +231,7 @@ class WaiverService:
             advise,
             week=week,
             roster_positions=lineup,
-            roster=_active(team),
+            roster=roster,
             rostered=rostered,
             players=players,
             budget_left=budget_left,
@@ -236,6 +247,8 @@ class WaiverService:
             returning=returning,
             stash=stash,
             open_ir=open_ir,
+            started=started,
+            locked=locked,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
@@ -344,6 +357,35 @@ class WaiverService:
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)
         return stats
+
+    async def _kickoffs(
+        self,
+        lines: GameLines | None,
+        season: int,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        team: Mapping[str, Any],
+        lineup: Sequence[str],
+    ) -> tuple[frozenset[str], dict[str, RosterSlot] | None]:
+        """Who can score nothing more this week, and which of the team's starters are
+        among them (by slot; ``None`` when Sleeper sends no starters). The team's own
+        bench counts only when its starters are known."""
+        if lines is None:
+            return frozenset(), None
+        games = await lines.week(season, week)
+        started = started_players(games, {p: x.team for p, x in players.items()}, lines.now())
+        if not started:
+            return started, None
+        starters = _list(team.get("starters"))
+        if not starters:
+            return started - frozenset(_players(team)), None
+        slots = [p for p in lineup if p not in NOT_ROSTER and p != RosterSlot.BENCH.value]
+        locked = {
+            str(pid): RosterSlot(slot)
+            for slot, pid in zip(slots, starters, strict=False)
+            if str(pid) in started
+        }
+        return started, locked
 
     async def _rows(
         self,
