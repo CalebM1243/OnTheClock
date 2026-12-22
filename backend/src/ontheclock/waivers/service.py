@@ -75,6 +75,9 @@ STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
 MAX_WEEK = 18
+USERS_TTL_SECONDS = 24 * 3600.0
+"""Team names (for the guillotine card) don't change within a week, so a day is fine."""
+USERS_KEPT = 200
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
@@ -107,6 +110,7 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
+        self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
@@ -227,10 +231,7 @@ class WaiverService:
     ) -> LiveAdvice:
         """The guillotine card's facts, and no advice to a team that is out or once
         the season is decided."""
-        try:
-            users: object = await self._client.get_raw(f"/league/{league_id}/users")
-        except AdapterError:
-            users = None  # only the team names: never worth failing the page for
+        users = await self._league_users(league_id)
         my_team = team.get("roster_id")
         view = guillotine_view(
             chop, league, rosters, users, my_team if isinstance(my_team, int) else 0
@@ -250,6 +251,22 @@ class WaiverService:
             budget_left=None,
             stream_pool=None,
         )
+
+    async def _league_users(self, league_id: str) -> object:
+        """The league's members, kept a day; ``None`` (not kept) when unreadable: only
+        the team names come from it, never worth failing the page for."""
+        kept = self._users.get(league_id)
+        if kept is not None and self._monotonic() - kept[1] < USERS_TTL_SECONDS:
+            return kept[0]
+        try:
+            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+        except AdapterError:
+            return None
+        self._users[league_id] = (users, self._monotonic())
+        self._users.move_to_end(league_id)
+        while len(self._users) > USERS_KEPT:
+            self._users.popitem(last=False)
+        return users
 
     async def _outlook(
         self,

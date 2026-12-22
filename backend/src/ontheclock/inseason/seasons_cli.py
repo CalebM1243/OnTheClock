@@ -68,8 +68,8 @@ def add_parser(
     seasons.add_argument(
         "--kinds",
         nargs="+",
+        action="extend",  # the job queue sends one --kinds=x for each
         choices=[k.value for k in LeagueKindCode],
-        default=[LeagueKindCode.REDRAFT.value, LeagueKindCode.KEEPER.value],
         help="league kinds to keep (default: redraft keeper)",
     )
     seasons.add_argument("--include-dynasty", action="store_true")
@@ -79,7 +79,7 @@ def add_parser(
 
 
 def _filter(args: argparse.Namespace) -> SeasonCrawlFilter:
-    kinds = {LeagueKindCode(k) for k in getattr(args, "kinds", ("redraft", "keeper"))}
+    kinds = {LeagueKindCode(k) for k in getattr(args, "kinds", None) or ("redraft", "keeper")}
     if args.include_dynasty:
         kinds.add(LeagueKindCode.DYNASTY)
     try:

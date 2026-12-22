@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -20,12 +22,18 @@ from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.season_crawl import SeasonCrawlFilter, SleeperSeasonCrawler
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind
+from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.sleeper import sleeper_week
 from ontheclock.main import create_app
 from ontheclock.prediction.corpus import UserHasher
-from ontheclock.waivers.elimination_sleeper import elimination_state
+from ontheclock.waivers.elimination_sleeper import (
+    elimination_state,
+    guillotine_view,
+    roster_players,
+    team_names,
+)
 from tests.conftest import FakeSleeperAPI
 from tests.season_graph import add_league, list_leagues, rosters_json, user_id
 
@@ -125,6 +133,58 @@ def test_missing_or_odd_fields_are_unknown() -> None:
     assert elimination_state({"settings": "?"}, rosters, week=4) is None
 
 
+@pytest.mark.parametrize("stamp", [0, -1])
+def test_a_stamp_that_is_no_week_means_still_in(stamp: int) -> None:
+    rosters = _rosters(3)
+    rosters[2]["settings"]["eliminated"] = stamp
+    state = elimination_state(_league(), rosters, week=4)
+    assert state is not None
+    assert len(state.alive) == 3
+
+
+def test_an_overspent_counter_leaves_no_money() -> None:
+    rosters = _rosters(2)
+    rosters[0]["settings"]["waiver_budget_used"] = 1200
+    state = elimination_state(_league(), rosters, week=2)
+    assert state is not None
+    assert state.alive[0].budget_left == 0
+
+
+def test_roster_zero_is_not_a_team() -> None:
+    state = elimination_state(_league(), [{"roster_id": 0, "players": ["a"]}, *_rosters(2)], week=2)
+    assert state is not None
+    assert [t.roster_id for t in state.alive] == [1, 2]
+
+
+def test_a_long_league_is_still_decided_by_week_18() -> None:
+    state = elimination_state(_league(), _rosters(32), week=5)
+    assert state is not None
+    assert state.final_week == 18
+
+
+def test_reserve_and_taxi_players_belong_to_the_team() -> None:
+    roster = {"players": ["a"], "reserve": ["b"], "taxi": ["c"]}
+    assert roster_players(roster) == ("a", "b", "c")
+
+
+def test_team_names_fall_back_to_the_shown_name() -> None:
+    users = [
+        {"user_id": "1", "display_name": "Ann", "metadata": {}},
+        {"user_id": "2", "display_name": "Bo", "metadata": {"team_name": "Bees"}},
+    ]
+    assert team_names(users) == {"1": "Ann", "2": "Bees"}
+
+
+def test_a_season_past_week_18_is_over() -> None:
+    rosters = _rosters(3, 1)
+    rosters[3]["settings"]["eliminated"] = 18
+    league = _league()
+    state = elimination_state(league, rosters, week=18)
+    assert state is not None
+    view = guillotine_view(state, league, rosters, [], 1)
+    assert view.over
+
+
 def test_type_3_is_a_kind_of_its_own_without_a_warning(caplog: pytest.LogCaptureFixture) -> None:
     league = SleeperLeague(league_id="1", season="2026", settings={"type": 3})  # type: ignore[arg-type]
     with caplog.at_level(logging.WARNING):
@@ -222,6 +282,13 @@ def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> Non
     assert [t["name"] for t in body["guillotine"]["teams"]] == ["Team 1", "Team 2"]
 
 
+def test_team_names_are_read_once_a_day(live: FakeSleeperAPI) -> None:
+    with _api() as api:
+        _advice(api, "me_user")
+        _advice(api, "me_user")
+    assert sum(c.endswith("/users") for c in live.calls) == 1
+
+
 def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
     live.responses[f"/league/{LEAGUE}"] = _league(type=0)
     with _api() as api:
@@ -283,6 +350,23 @@ async def _crawl(
         [owners[0]], found.append
     )
     return found
+
+
+@pytest.mark.parametrize(
+    ("given", "kinds"),
+    [
+        ([], {"redraft", "keeper"}),
+        (["--kinds", "guillotine"], {"guillotine"}),
+        (["--kinds=guillotine", "--kinds=redraft"], {"guillotine", "redraft"}),
+    ],
+)
+def test_the_kinds_option(given: list[str], kinds: set[str], tmp_path: Path) -> None:
+    parser = argparse.ArgumentParser()
+    seasons_cli.add_parser(
+        parser.add_subparsers(), default_salt=tmp_path, default_forgotten=tmp_path
+    )
+    args = parser.parse_args(["seasons", "--seed=a", "--season=2025", "--out=x", *given])
+    assert seasons_cli._filter(args).kinds == kinds
 
 
 async def test_the_crawl_keeps_a_guillotine_league_when_asked(
