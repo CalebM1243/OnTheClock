@@ -625,6 +625,26 @@ def test_sixteen_later_weeks_are_read_six_a_run_oldest_first(tmp_path: Path) -> 
     assert week_calls(reader) == list(range(3, 9))
 
 
+def test_a_later_weeks_newest_copy_says_when_it_is_due(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=1)), Clock()
+    record(store, WEEK3 - timedelta(hours=100), key="2027/w03")
+    for week in range(4, 19):
+        record(store, WEEK3 - timedelta(hours=60), [{"w": week}], key=f"2027/w{week:02d}")
+    record(store, WEEK3 - timedelta(hours=10), [{"a": 2}], key="2027/w03")
+    run(reader, store, clock)
+    # Week 3 was saved 10 hours ago, so it takes none of the six places.
+    assert week_calls(reader) == list(range(4, 10))
+
+
+def test_the_oldest_later_copies_are_read_first(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=1)), Clock()
+    # The higher the week, the older its copy: the reverse of week order.
+    for age, week in zip(range(65, 49, -1), range(18, 2, -1), strict=True):
+        record(store, WEEK3 - timedelta(hours=age), [{"w": week}], key=f"2027/w{week:02d}")
+    run(reader, store, clock)
+    assert week_calls(reader) == [18, 17, 16, 15, 14, 13]
+
+
 def test_a_failed_later_week_does_not_block_the_others(tmp_path: Path) -> None:
     store, clock = CaptureStore(tmp_path), Clock()
     reader = Reader(state=state(week=1), week4=ConnectionError("down"))
@@ -653,7 +673,6 @@ def test_a_filling_store_keeps_later_weeks_once_a_week(tmp_path: Path) -> None:
     assert week_calls(reader, 13) == []
     assert any("one copy of each later week per NFL week" in line for line in lines)
 
-    store.max_bytes += 100_000  # room to write, but still "filling" is tested above
     reader.answers["state"] = state(week=14)
     store.max_bytes = int(store.stored_bytes() / LATER_WEEKS_THIN_SHARE)
     clock.now += timedelta(days=5)
@@ -809,6 +828,21 @@ def test_copies_taken_far_ahead_do_not_hide_a_missed_week() -> None:
     # Saved while it was next week: not missed.
     near = capture("week-projections", "2027/w05", WEEK3 + timedelta(days=8))
     assert judge([near, *entries], entries[-1].taken_at + HOUR).status == "ok"
+
+
+def test_a_preseason_copy_counts_for_week_one() -> None:
+    august = datetime(2027, 8, 20, tzinfo=UTC)
+    opening = datetime(2027, 9, 9, tzinfo=UTC)
+    second = opening + timedelta(days=7)
+    entries = [
+        capture("state", "nfl", august, "2027 pre 1"),
+        capture("week-projections", "2027/w01", august),
+        capture("state", "nfl", opening, "2027 regular 1"),
+        capture("state", "nfl", second, "2027 regular 2"),
+        capture("week-projections", "2027/w02", second),
+        capture("players", "nfl", second),
+    ]
+    assert judge(entries, second + HOUR) == Health("ok", "2027 week 2")
 
 
 def test_no_calendar_read_in_season_is_late_and_out_of_season_is_off() -> None:
