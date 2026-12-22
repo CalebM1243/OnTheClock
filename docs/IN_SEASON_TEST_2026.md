@@ -272,3 +272,8 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 * Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
   reported-only list compares the floor with the old 10 and the correction with none (in the
   claims only).
+* Added to the reported-only list: questions 1 and 5's seats whose manager is competitive by
+  the rule of `backtest/whole_attention.py` (read from what the manager did over weeks 1 to 11:
+  no dead starts, a waiver claim, add or drop in at least 9 weeks, no kicker or defense drafted
+  before the last 4 rounds). Helper minus their own moves and helper minus no moves, weights
+  fitted on 2025. It changes no question and no pass line. The seats are the 2 sampled a league.

@@ -178,8 +178,18 @@ def _swap(league: TradeLeague, team: str) -> Idea:
     return Idea(other.team_id, other.label, sides, lineups.players.window())
 
 
-def test_the_idea_stage_runs_the_finder_the_random_trade_and_the_dummy() -> None:
+def test_the_idea_stage_runs_the_finder_the_random_trade_and_the_dummy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     name = next(h for n in range(100) if len(decisions(h := f"{n:016x}", 14)) == 1)
+    read: list[type] = []
+    real = finder.find_trades
+
+    def find(when: TradeLeague, team: str) -> Any:
+        read.append(type(when.outlook))
+        return real(when, team)
+
+    monkeypatch.setattr(jobs, "find_trades", find)
     league, stats = made_season(name)
     season = inputs.Season("2025", [], [], _reports(stats), {})
     found = jobs.idea_rows(league, season, lambda s: stats)  # type: ignore[arg-type]
@@ -187,6 +197,7 @@ def test_the_idea_stage_runs_the_finder_the_random_trade_and_the_dummy() -> None
     [page] = found[PAGE]
     assert set(verdict) == {"week", "idea", "random", "dummy"}
     assert set(page) == {"week", "idea"}
+    assert read == [Knowledge, SwappedKnowledge, Knowledge]  # the dummy finder reads others
     assert verdict["random"] is not None
     assert set(verdict["random"]) == {"mine", "theirs", "give", "get"}
     other = jobs.idea_rows(league.model_copy(update={"teams": 16}), season, lambda s: stats)  # type: ignore[arg-type]
@@ -435,7 +446,7 @@ def _waivers(verdict_gain: float, page_gain: float) -> list[dict[str, Any]]:
         better = {**base, f"q{league}": gain}
         arms = dict.fromkeys(("real", "nothing", "simple", "nolook", "dummy", "nofix"), base)
         arms |= dict.fromkeys(("helper", "floor", "stream", "olddrop"), better)
-        return {"seat": 1, "active": True, "arms": arms}
+        return {"seat": 1, "active": True, "competitive": league % 2 == 0, "arms": arms}
 
     return [
         {"league": f"{n:03d}", VERDICT: [seat(verdict_gain, n)], PAGE: [seat(page_gain, n)]}
@@ -814,7 +825,22 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     monkeypatch.setattr(jobs, "run_waiver_backtest", replay)
     league = made_season("0" * 16)[0]
     nothing = inputs.Season("2025", [], [], None, {})  # type: ignore[arg-type]
-    found = jobs.waiver_rows(league, nothing, None, 0, sealed=False)  # type: ignore[arg-type]
+    judged: list[tuple[int, int]] = []
+
+    def behaviour(season: Any, seat: int, reports: Any, positions: Any, weeks: int) -> Any:
+        judged.append((seat, weeks))
+        dead = 0 if seat == 1 else 1
+        return {"dead_starts": dead, "move_weeks": 9, "weeks": 11, "adds": 0,
+                "first_kdef_from_end": 1}  # fmt: skip
+
+    monkeypatch.setattr(jobs, "behaviour", behaviour)
+
+    def stats(_: Any) -> Any:
+        return SimpleNamespace(positions={})
+
+    found = jobs.waiver_rows(league, nothing, stats, 0, sealed=False)  # type: ignore[arg-type]
+    assert judged[0] == (1, 14)
+    assert found[VERDICT][0]["competitive"] is True
     assert [c.second_look for _, c in asked] == [True, False, True, False]
     fitted = inputs.FIT_2025_WEIGHTS
     assert [c.form_weights for _, c in asked] == [fitted, fitted, None, None]
@@ -824,7 +850,7 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     ]  # fmt: skip
     assert asked[2][0] == ["helper", "nothing", "simple"]
     assert found[VERDICT][0]["arms"]["helper"] == {"p": 3.0}  # points a week
-    jobs.waiver_rows(league, nothing, None, 0, sealed=True)  # type: ignore[arg-type]
+    jobs.waiver_rows(league, nothing, stats, 0, sealed=True)  # type: ignore[arg-type]
     assert asked[-1][1].part == "test"
     olddrop = next(s for s in jobs._strategies(VERDICT, nothing) if s.name == "olddrop")
     assert olddrop.hold_ties is False  # type: ignore[attr-defined]
@@ -895,6 +921,14 @@ def test_only_active_managers_seats_count() -> None:
     found = _waivers(1.0, 1.0)
     found[0][VERDICT][0] = {**found[0][VERDICT][0], "active": False}
     assert len(report.waiver_report(found, VERDICT).results) == 39
+
+
+def test_the_competitive_managers_are_reported_apart() -> None:
+    found = _waivers(5.0, 5.0)
+    assert len(report.waiver_report(found, VERDICT, "competitive").results) == 20
+    lines = report.reported(report.waiver_report(found, VERDICT), found, [])
+    assert any("no early kicker or defense; 20 seats" in x for x in lines)
+    assert any(x.startswith("  helper minus their own moves: +") for x in lines)
 
 
 def test_question_5_is_the_second_look_against_none() -> None:

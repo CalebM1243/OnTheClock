@@ -49,8 +49,11 @@ class Question:
 # ------------------------------------------------------------------ waivers
 
 
-def waiver_report(rows: Iterable[Mapping[str, Any]], weights: str) -> WaiverReport:
-    """The active managers' seats as the waiver backtest's report, odd leagues out."""
+def waiver_report(
+    rows: Iterable[Mapping[str, Any]], weights: str, group: str = "active"
+) -> WaiverReport:
+    """The seats of one ``group`` of managers (``active`` or ``competitive``) as the waiver
+    backtest's report, odd leagues out."""
     results: list[SeatResult] = []
     for row in rows:
         seats = row.get(weights)
@@ -59,7 +62,7 @@ def waiver_report(rows: Iterable[Mapping[str, Any]], weights: str) -> WaiverRepo
         if any(sum(s["arms"]["real"].values()) > ODD_POINTS for s in row[VERDICT]):
             continue
         for seat in seats:
-            if seat["active"]:
+            if seat[group]:
                 seasons = {
                     name: SeatSeason(name, (0.0,), 0.0, 0.0, False, 0, 0, started)
                     for name, started in seat["arms"].items()
@@ -362,6 +365,13 @@ def reported(
         f"{len(everything.leagues)} trades): {wide.text(1)}"
     )
     skipped = sum(1 for r in waiver_rows if "skipped" in r)
+    best = waiver_report(waiver_rows, VERDICT, "competitive")
+    found += [
+        "competitive managers, the headline group of whole_attention.py (no dead starts, a move "
+        f"in 9 of the first 11 weeks, no early kicker or defense; {len(best.results)} seats):",
+        f"  helper minus their own moves: {_difference(best, 'helper', 'real').text()}",
+        f"  helper minus no moves: {_difference(best, 'helper', 'nothing').text()}",
+    ]
     found.append(f"waiver leagues used {len(waiver_rows) - skipped}, skipped {skipped}")
     return found
 

@@ -10,10 +10,17 @@ from typing import Any
 import numpy as np
 
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT, WEIGHTS, Season
+from ontheclock.backtest.whole_attention import COMPETITIVE, behaviour, is_in
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.trades.backtest import TradeBacktest, TradeCheck, check_season
 from ontheclock.trades.finder import Idea, find_trades, random_lookalike
-from ontheclock.trades.finder_backtest import Past, decision_points, paid, usable
+from ontheclock.trades.finder_backtest import (
+    Past,
+    decision_points,
+    paid,
+    regular_weeks,
+    usable,
+)
 from ontheclock.trades.league import TradeLeague
 from ontheclock.waivers.backtest import (
     REAL,
@@ -125,17 +132,29 @@ def waiver_rows(
             replace(config, second_look=False),
             season.reports,
         )
-        out[weights] = [_seat(a, b) for a, b in zip(looked.results, once.results, strict=True)]
+        out[weights] = [
+            _seat(a, b, _competitive(league, a.seat, season, stats))
+            for a, b in zip(looked.results, once.results, strict=True)
+        ]
     return out
 
 
-def _seat(looked: SeatResult, once: SeatResult) -> dict[str, Any]:
+def _competitive(league: LeagueSeason, seat: int, season: Season, stats: _StatsCache) -> bool:
+    """Is this team's manager in the headline group of
+    :mod:`ontheclock.backtest.whole_attention`?"""
+    positions = stats(league).positions
+    signals = behaviour(league, seat, season.reports, positions, regular_weeks(league))
+    return is_in(signals, COMPETITIVE)
+
+
+def _seat(looked: SeatResult, once: SeatResult, competitive: bool) -> dict[str, Any]:
     if looked.seat != once.seat:  # both runs draw with the same seed
         raise RuntimeError("the two waiver runs chose different seats")
     seasons = {**looked.seasons, "nolook": once.seasons["nolook"]}
     return {
         "seat": looked.seat,
         "active": looked.active,
+        "competitive": competitive,
         "arms": {
             name: {p: x / len(s.points) for p, x in sorted(s.started.items())}
             for name, s in seasons.items()
