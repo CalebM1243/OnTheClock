@@ -10,6 +10,7 @@ import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.source import FOLLOW_UP_SECONDS
 from ontheclock.domain.events import PickMade
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
@@ -580,3 +581,51 @@ async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
     driver.at(150.0, finish(picks))
     await collect(source)
     assert due[0] <= 40 + 60  # the check after that is a minute on, not 120 s
+
+
+@pytest.mark.parametrize("picks_lag", [False, True])
+async def test_a_fed_sale_needs_none_of_the_hint_allowance(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    picks_lag: bool,
+) -> None:
+    """With no allowance left at all, a sale in the feed still reaches the board at
+    once, and feeds are not treated as hints (their follow-up reads used the allowance
+    up, so sales showed late). ``picks_lag``: the first feeds after the sale carry the
+    new draft and the old picks list."""
+    driver, picks, draft = auction
+    source = SleeperDraftSource(
+        sleeper_client,
+        AUCTION_ID,
+        config=PollingConfig(
+            picks_seconds=3, draft_seconds=30, idle_seconds=15, nudged_polls_per_minute=0
+        ),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+    )
+    sold = draft | {"last_picked": 5_000}
+
+    def feeding(held: list[Any], told: dict[str, Any]) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            fake.responses[AUCTION_DRAFT] = told
+            fake.responses[AUCTION_PICKS] = held
+            source.accept_feed(held, told)
+
+        return apply
+
+    for i in range(1, 16):
+        driver.at(i * 2.5, feeding(picks[:4], draft))
+    after = [picks[:4]] * (3 if picks_lag else 0) + [picks[:5]] * 8
+    for i, held in enumerate(after):
+        driver.at(40.0 + i * 2.5, feeding(held, sold))
+    driver.at(70.0, finish(picks))
+
+    seen: dict[int, float] = {}
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            seen.setdefault(event.pick.pick_no, driver.now)
+
+    in_feed = 40.0 + (3 if picks_lag else 0) * 2.5
+    assert seen[5] <= in_feed + 3.0  # the fake clock wakes only between sleeps
+    assert not set(driver.sleeps) & set(FOLLOW_UP_SECONDS)

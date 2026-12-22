@@ -219,6 +219,8 @@ class SleeperDraftSource:
         self._tokens_at = monotonic()
         self._last_tick_at = -math.inf
         self._follow_ups: list[float] = []
+        self._hinted = False  # the wake was a hint (look_now), not a feed
+        self._picks_were_fed = False
         # Auctions (see _tick): the block last sent, and the draft's last_picked as of
         # the last picks read that had every sale (with the reads made since it moved).
         self._block: AuctionBlock | None = None
@@ -508,12 +510,16 @@ class SleeperDraftSource:
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._follow_ups.clear()  # the pick a hint was about is in
             if await self._nap(self._next_wait()):
-                # Told a pick was just made: read now, then again shortly if it isn't
-                # on Sleeper's answer yet.
+                # Told a pick was just made, or fed: read now.
                 gap = self._last_tick_at + NUDGE_MIN_GAP_SECONDS - self._monotonic()
                 if gap > 0:
                     await self._sleep(gap)
-                self._follow_ups = list(FOLLOW_UP_SECONDS)
+                if self._hinted:
+                    # Read again shortly if it isn't on Sleeper's answer yet. (Not after
+                    # a feed: it brings its own picks, and the follow-ups would use up
+                    # the hint allowance, which an auction's sales are paid from.)
+                    self._follow_ups = list(FOLLOW_UP_SECONDS)
+                    self._hinted = False
 
     def look_now(self) -> bool:
         """A hint that a pick was just made (the draft page heard it): read the picks
@@ -527,9 +533,11 @@ class SleeperDraftSource:
         if context.settings.draft_type is DraftType.AUCTION:
             return False
         if self._wake.is_set():
+            self._hinted = True
             return True  # a read is already coming
         if not self._take_token():
             return False
+        self._hinted = True
         self._wake.set()
         return True
 
@@ -633,17 +641,20 @@ class SleeperDraftSource:
         """Whether this tick reads the picks: always, but in an auction. There: on the
         stream's first read and at every regular refresh, and when the draft says a
         player has been sold since the picks last had every sale, paid from the hint
-        allowance (so an auction costs no more a minute than a snake)."""
+        allowance (so an auction costs no more a minute than a snake). Fed picks cost no
+        read of Sleeper, so none of the allowance."""
         if draft is None or not self._is_auction or refreshed or not self._polled:
             return True
-        return draft.last_picked != self._picks_mark and self._take_token()
+        if draft.last_picked == self._picks_mark:
+            return False
+        return self._fed_picks() is not None or self._take_token()
 
     def _picks_read(self, draft: SleeperDraft, changed: bool) -> None:
         """An auction's picks were just read, with ``draft`` read before them. The sale
         the draft told of is in once the board changed, or after a second read (Sleeper's
         picks answer can lag its draft answer by a moment; the regular refresh catches
-        anything later still)."""
-        if draft.last_picked == self._picks_mark:
+        anything later still). A fed list without it is not a read: the next may have it."""
+        if draft.last_picked == self._picks_mark or (self._picks_were_fed and not changed):
             return
         self._picks_tries += 1
         if changed or self._picks_tries >= SALE_READS:
@@ -677,6 +688,7 @@ class SleeperDraftSource:
     async def _picks_now(self) -> list[SleeperPick]:
         """The picks to work from: the fed ones while they can be trusted, else Sleeper's."""
         fed = self._fed_picks()
+        self._picks_were_fed = fed is not None
         if fed is not None:
             return fed
         raw = await self._client.get_draft_picks(self._draft_id, fresh=True)
