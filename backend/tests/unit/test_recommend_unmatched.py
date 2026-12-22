@@ -3,15 +3,22 @@ advice runs, so they must count for the players they are."""
 
 from __future__ import annotations
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import DraftType, Position
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
+from ontheclock.recommend.auction import advise_auction
 from ontheclock.recommend.live import advise_draft
-from ontheclock.recommend.taken import gone_keys, projected
+from ontheclock.recommend.taken import found_by_name, gone_keys
+from ontheclock.report.build import report_draft
 from ontheclock.valuation.value import Adjusted, Baseline, adjust
-from tests.factories import make_pick
+from tests.factories import make_context, make_pick, make_player
+from tests.unit.test_recommend_auction import ADP as AUCTION_ADP
+from tests.unit.test_recommend_auction import BASELINES as AUCTION_BASELINES
+from tests.unit.test_recommend_auction import LINEUP as AUCTION_LINEUP
 from tests.unit.test_recommend_live import BASELINES, BY_SCORE, PLAIN, context_for, drafted
+from tests.unit.test_report_build import BASELINES as REPORT_BASELINES
+from tests.unit.test_report_build import QUICK, snake
 
 
 def surname(player_id: str) -> str:
@@ -67,29 +74,78 @@ def board(*rows: tuple[str, str, str]) -> dict[str, Adjusted]:
     return adjust(baselines, [])[0]
 
 
+def found(engine: DraftEngine, everyone: dict[str, Adjusted]) -> dict[str, Adjusted]:
+    return found_by_name(engine, engine.snapshot().teams, everyone)
+
+
 def test_namesakes_nobody_can_tell_apart_are_not_guessed_at() -> None:
     everyone = board(("sleeper:1", "Sam Back", "DET"), ("sleeper:2", "Sam Back", "MIA"))
-    stranger = unmatched(7, "Sam Back", Position.RB, "BUF")
-    assert projected(stranger, everyone, set()) is None
+    engine = picked(context_for(), unmatched(7, "Sam Back", Position.RB, "BUF"))
+    assert found(engine, everyone) == {}
     # Either could be the man drafted, so neither is suggested.
-    engine = picked(context_for(), stranger)
     assert gone_keys(engine, everyone) == {"espn:7", "sleeper:1", "sleeper:2"}
 
 
 def test_a_namesake_already_drafted_under_his_own_id_is_not_counted_twice() -> None:
     everyone = board(("sleeper:1", "Sam Back", "DET"), ("sleeper:2", "Sam Back", "MIA"))
-    other = unmatched(7, "Sam Back", Position.RB)
-    found = projected(other, everyone, {"sleeper:1"})
-    assert found is everyone["sleeper:2"]
-
-
-def test_only_an_espn_number_is_looked_up_by_name() -> None:
-    everyone = board(("sleeper:1", "Sam Back", "DET"))
-    sleeper = PlayerRef(
-        platform_id="9",
-        player_key="sleeper:9",
+    own = PlayerRef(
+        platform_id="1",
+        player_key="sleeper:1",
         name="Sam Back",
         position=Position.RB,
         nfl_team=None,
     )
-    assert projected(sleeper, everyone, set()) is None
+    engine = picked(context_for(), own, unmatched(7, "Sam Back", Position.RB))
+    assert found(engine, everyone) == {"espn:7": everyone["sleeper:2"]}
+
+
+def test_two_unmatched_players_never_share_one_projection() -> None:
+    everyone = board(("sleeper:1", "Sam Back", "DET"))
+    engine = picked(
+        context_for(),
+        unmatched(7, "Sam Back", Position.RB),
+        unmatched(8, "Sam Back", Position.RB),
+    )
+    assert found(engine, everyone) == {}
+
+
+def test_my_unmatched_auction_buys_count_at_their_own_projections() -> None:
+    context = make_context(
+        teams=2,
+        rounds=len(AUCTION_LINEUP),
+        lineup=AUCTION_LINEUP,
+        draft_type=DraftType.AUCTION,
+        budget=100,
+    )
+    back = next(b for b in AUCTION_BASELINES if b.player_id == "sleeper:r1")
+    named = [b.model_copy(update={"name": "Sam Ra"}) if b is back else b for b in AUCTION_BASELINES]
+
+    def bought(player: PlayerRef) -> DraftEngine:
+        engine = DraftEngine(context)
+        pick = make_pick(context, 1, player, manager_id="m1", amount=10)
+        engine.apply(PickMade(pick=pick))
+        return engine
+
+    matched = make_player("r1", Position.RB)
+    blind = advise_auction(
+        bought(unmatched(1, "Sam Ra", Position.RB)), "m1", named, adp=AUCTION_ADP
+    )
+    seeing = advise_auction(bought(matched), "m1", named, adp=AUCTION_ADP)
+    assert blind[2] == ()  # nobody is unknown
+    assert [o.gain for o in blind[0].options] == [o.gain for o in seeing[0].options]
+
+
+def test_the_draft_report_counts_an_unmatched_pick_as_the_player_he_is() -> None:
+    best = next(b for b in REPORT_BASELINES if b.player_id == "sleeper:q0")
+    named = [b.model_copy(update={"name": "Sam Qa"}) if b is best else b for b in REPORT_BASELINES]
+    seeing = snake("m1")
+    blind = DraftEngine(seeing.context)
+    for pick in seeing.picks:
+        if pick.player.player_key == "sleeper:q0":
+            stranger = unmatched(1, "Sam Qa", Position.QB)
+            pick = make_pick(seeing.context, pick.pick_no, stranger)
+        blind.apply(PickMade(pick=pick))
+    report = report_draft(blind, named, sim=QUICK)
+    top = next(team for team in report.teams if team.manager_id == "m1")
+    assert top.without_projection == ()
+    assert top.lineup[0].player_name == "Sam Qa"

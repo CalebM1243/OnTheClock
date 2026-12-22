@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Set
+from collections import Counter
+from collections.abc import Iterable, Mapping, Set
 
 from ontheclock.domain.models import PlayerRef
 from ontheclock.domain.nfl import name_key
-from ontheclock.engine import DraftEngine
+from ontheclock.engine import DraftEngine, TeamState
 from ontheclock.valuation.value import Adjusted
 
 
@@ -27,17 +28,29 @@ def gone_keys(engine: DraftEngine, everyone: Mapping[str, Adjusted]) -> set[str]
     return taken
 
 
-def projected(
-    player: PlayerRef, everyone: Mapping[str, Adjusted], taken: Set[str]
-) -> Adjusted | None:
-    """The projection of a drafted ESPN player with no Sleeper match, found by name and
-    position, so that a team that has him counts him for what he is. ``None`` when
-    nobody or more than one player fits, and for any other source's key. ``taken`` are
-    the keys drafted under their own ids."""
-    if not player.player_key.startswith("espn:"):
-        return None
-    found = _namesakes(player, _by_name(everyone, taken), everyone)
-    return everyone[found[0]] if len(found) == 1 else None
+def found_by_name(
+    engine: DraftEngine, teams: Iterable[TeamState], everyone: Mapping[str, Adjusted]
+) -> dict[str, Adjusted]:
+    """The projections of drafted ESPN players with no Sleeper match, by their ``espn:``
+    keys, found by name and position, so that a team that has one counts him for what he
+    is. A player is left out when nobody or more than one projection fits him, or
+    another unmatched player fits the same one."""
+    unmatched = {
+        entry.player.player_key: entry.player
+        for team in teams
+        for entry in team.entries
+        if entry.player.player_key.startswith("espn:")
+    }
+    if not unmatched:
+        return {}
+    named = _by_name(everyone, engine.taken_player_keys())
+    fits = {key: _namesakes(player, named, everyone) for key, player in unmatched.items()}
+    claims = Counter(found[0] for found in fits.values() if len(found) == 1)
+    return {
+        key: everyone[found[0]]
+        for key, found in fits.items()
+        if len(found) == 1 and claims[found[0]] == 1
+    }
 
 
 _Named = Mapping[tuple[str, object], list[str]]
