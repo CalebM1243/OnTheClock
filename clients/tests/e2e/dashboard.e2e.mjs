@@ -157,7 +157,7 @@ async function main() {
             await page.screenshot({ path: join(process.env.OTC_SHOTS, "espn-advice.png") });
         }
         hellos.length = 0;
-        await page.evaluate(() => localStorage.clear());
+        await page.evaluate(() => globalThis.localStorage.clear());
 
         // The form, and what it says about a draft that is not one.
         await page.goto(`${serverUrl}/`);
