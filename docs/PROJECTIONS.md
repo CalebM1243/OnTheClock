@@ -547,9 +547,18 @@ The advice backtest decides, as it did for the consensus-rank blend. With every 
 of a blended player scaled to the blended points, the tune part of the paired backtest (2025:
 50 drafts, 2026: 45 drafts, weeks 1-13, a quarter of the tune set) gives blend minus live
 advice on the wire measure of -6 [-35, +24] in 2025 and -2 [-35, +34] in 2026; projected
-lineups +13 and -32, best ball +27 and -21. Nothing is clear and the signs flip, so the
-blend is not built into the product and the test part was not run. This closes the question
-for the stat model as a projection source; the news layer does not depend on it (it needs a
-way to price an event, which can start from Sleeper's own projection). Scripts and raw
+lineups +13 and -32, best ball +27 and -21. Nothing is clear and the signs flip. At this
+power (about +-30 points a team) the backtest is inconclusive, not a proof of no effect: it
+cannot exclude an effect of up to about 30 points either way. The blend is not built, and the
+test part was not run.
+
+Caveats: 2025 lies inside the stat model's development window, so the whole 2025 comparison
+is exploratory and 2026 is the only held-out season; the blend weights (25% and 50%) were
+fixed before looking and not tuned; the 2026 advice run was cut at 9 of 40 shards by an
+environment restart; 2026 is a part season scaled by 14/17. What would reopen it: a season
+or more of clean preseason payloads (2027), a stat model change that first wins against
+`shrunk` beyond the placebo gap, or the full tune set run on both seasons with a result
+that agrees in sign. The news layer does not depend on this (it needs a way to price an
+event, which can start from Sleeper's own projection). Scripts and raw
 results: `projection-research/stat-model/score421/` in the project files.
 
