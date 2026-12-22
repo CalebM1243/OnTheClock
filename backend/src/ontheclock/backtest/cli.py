@@ -128,7 +128,8 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         default="best",
         help="with weekly stats: start each week's best lineup (best ball, hindsight), "
         "the lineup the projections favour among those who played (projected, no "
-        "hindsight), or that plus free agents for slots nobody can fill (wire)",
+        "hindsight), that plus free agents for slots nobody can fill (wire), or a second "
+        "score whose lineups follow the season's results (replay; report it beside wire)",
     )
     run.add_argument(
         "--last-week", type=_positive, default=17, help="the last week scored (default 17)"
@@ -181,7 +182,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         default=SEASON_WORLDS,
         help="other ways the season could have gone (seasons swapped among players "
         "projected alike), for the range of a gain in any season; 0 leaves it out "
-        "(needs weekly stats and projected or wire lineups)",
+        "(needs weekly stats and lineups other than best)",
     )
     run.add_argument(
         "--part",
