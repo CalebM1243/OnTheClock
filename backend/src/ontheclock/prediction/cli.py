@@ -160,6 +160,11 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="fit no same-team stack offsets (QB with his receivers, and so on)",
     )
+    parser.add_argument(
+        "--no-room-share",
+        action="store_true",
+        help="share no style beliefs across a draft room, and fit no start by format",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--workers",
@@ -302,6 +307,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         switching=not args.no_switching,
         empty_seats=not args.no_empty_seats,
         stacks=not getattr(args, "no_stacks", False),
+        room_share=not getattr(args, "no_room_share", False),
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
         workers=args.workers,
