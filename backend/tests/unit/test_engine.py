@@ -629,3 +629,5 @@ def test_an_order_missing_a_column_is_no_order() -> None:
     assert snapshot.picks_left is None
     with pytest.raises(ValueError, match="missing a team"):
         context.owner_of_pick(2)  # the empty column
+    with pytest.raises(ValueError, match="missing a team"):
+        context.picks_owned_by("m1")

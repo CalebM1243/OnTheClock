@@ -312,6 +312,22 @@ class EspnDraftSource:
 
     # ------------------------------------------------------------------- input
 
+    def _newest_inits(self, batch: list[str]) -> dict[int, Frame]:
+        """The ``INIT`` lines of ``batch`` to read, parsed, by their place in it: the
+        newest ``inits_per_batch`` that hold a board. One more than that is decoded at
+        most, so an unreadable newest one falls back on the one before."""
+        places = [index for index, line in enumerate(batch) if _is_init(line)]
+        found: dict[int, Frame] = {}
+        for index in reversed(places[-(self.limits.inits_per_batch + 1) :]):
+            frame = parse_line(batch[index], league_id=self._league_id)
+            if isinstance(frame, Init) and (frame.picks or frame.board):
+                found[index] = frame
+                if len(found) == self.limits.inits_per_batch:
+                    break
+        if not found and places:  # none holds a board: the newest is read as it is
+            found[places[-1]] = parse_line(batch[places[-1]], league_id=self._league_id)
+        return found
+
     def push(self, lines: Iterable[str]) -> PushResult:
         """Apply one batch of draft-room lines from the extension. An empty batch is a
         heartbeat. Lines that carry account data are refused and counted, never read.
@@ -325,9 +341,13 @@ class EspnDraftSource:
         events: list[DraftEvent] = []
         read = 0
         # A room that rejoins sends a newer INIT, and the extension may send both in one
-        # batch (after a server restart it sends every line again): the newest are read.
-        inits_to_skip = sum(map(_is_init, batch)) - self.limits.inits_per_batch
-        for line in batch:
+        # batch (after a server restart it sends every line again): the newest is read.
+        # Pick lines ahead of it wait for it: without the INIT skipped before them they
+        # would be placed at the wrong picks. It holds them, so they are repeats after it.
+        inits = self._newest_inits(batch)
+        newest = max(inits, default=-1)
+        held: list[Frame] = []
+        for index, line in enumerate(batch):
             if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
                 self.lines_refused += 1
                 continue
@@ -337,15 +357,22 @@ class EspnDraftSource:
                 # dropped here too, unread.
                 self.lines_refused += 1
                 continue
-            if command == "INIT":
-                inits_to_skip -= 1
-                if inits_to_skip >= 0:
-                    self.lines_refused += 1
-                    continue
+            if command == "INIT" and index not in inits:
+                self.lines_refused += 1
+                continue
             read += 1
-            frame = parse_line(line, league_id=self._league_id)
-            self._heard(frame)
-            events.extend(self.tracker.apply(frame, observed_at))
+            frame = inits.get(index) or parse_line(line, league_id=self._league_id)
+            if index < newest and command in ("SELECTED", "SOLD"):
+                held.append(frame)
+                continue
+            due = [frame]
+            if index == newest and held:
+                # Someone has picked, so the INIT's players are not all keepers.
+                events.extend(self.tracker.drafting())
+                due += held
+            for each in due:
+                self._heard(each)
+                events.extend(self.tracker.apply(each, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
         if self._reported is not None:

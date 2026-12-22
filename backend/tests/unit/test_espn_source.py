@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 from ontheclock.adapters.errors import NotFoundError, PlatformUnavailableError, WatchTimeoutError
-from ontheclock.adapters.espn.frames import encode_init
+from ontheclock.adapters.espn.frames import MAX_LINE_CHARS, encode_init
 from ontheclock.adapters.espn.schemas import EspnLeague, EspnPlayer
 from ontheclock.adapters.espn.source import (
     EspnDraftSource,
@@ -135,6 +136,100 @@ async def test_the_newest_init_of_a_batch_is_the_one_read() -> None:
     assert result.picks == 7
     assert result.missing == ()
     assert source.lines_refused == 1
+
+
+def rejoining_room(
+    source: EspnDraftSource, teams: int, script: list[tuple[str, int]], *, kept: int = 0
+) -> list[str]:
+    """A snake room's lines. ``script``: ``("heard", n)`` picks up to ``n`` arrive as
+    ``SELECTED``; ``("missed", n)`` they are made while the room's socket is down;
+    ``("init", n)`` the room rejoins and says the ``n`` picks made so far."""
+    order = [t.platform_id for t in source.context.managers]
+    owners = [
+        int(order[i if (n // teams) % 2 == 0 else teams - 1 - i])
+        for n in range(teams * 16)
+        for i in [n % teams]
+    ]
+    picks = [(team, 3000 + n) for n, team in enumerate(owners)]
+    lines: list[str] = []
+    made = kept
+    for what, n in script:
+        if what == "heard":
+            lines += [f"SELECTED {team} {player} 1" for team, player in picks[made:n]]
+        elif what == "init":
+            blob = encode_init(picks[:n], league_id=424242)
+            lines.append(f"INIT {blob}")
+        made = max(made, n)
+    return lines
+
+
+def final_board(batches: list[list[str]], **league: Any) -> list[tuple[int, str, str]]:
+    source = start(make_feeds(Clock()), **league)
+    for batch in batches:
+        source.push(batch)
+    return [
+        (n, p.manager.platform_id, p.player.platform_id)
+        for n, p in sorted(source.tracker.picks.items())
+    ]
+
+
+TEN = list(range(1, 11))
+
+
+@pytest.mark.parametrize("pick_order", [TEN, []], ids=["order known", "no order yet"])
+def test_picks_heard_before_a_skipped_init_are_placed_as_line_by_line(
+    pick_order: list[int],
+) -> None:
+    league: dict[str, Any] = {"teams": TEN, "pick_order": pick_order}
+    script = [("heard", 2), ("init", 13), ("heard", 15), ("init", 19), ("heard", 20)]
+    lines = rejoining_room(start(make_feeds(Clock()), teams=TEN, pick_order=TEN), 10, script)
+    together = final_board([lines], **league)
+    assert [n for n, _team, _player in together] == list(range(1, 21))
+    assert together == final_board([[line] for line in lines], **league)
+
+
+def test_a_rejoin_in_a_keeper_league_keeps_heard_picks_as_picks() -> None:
+    league: dict[str, Any] = {"teams": TEN, "pick_order": TEN, "keeper_count": 1}
+    script = [("heard", 3), ("init", 8), ("heard", 9)]
+    lines = rejoining_room(start(make_feeds(Clock()), **league), 10, script)
+    source = start(make_feeds(Clock()), **league)
+    source.push(lines)
+    assert sorted(source.tracker.picks) == list(range(1, 10))
+    assert not any(pick.is_keeper for pick in source.tracker.picks.values())
+
+
+@pytest.mark.parametrize("seed", range(150))
+def test_a_resent_backlog_gives_the_board_of_line_by_line(seed: int) -> None:
+    rng = random.Random(seed)  # noqa: S311 (test cases, not secrets)
+    teams = list(range(1, rng.randint(4, 12) + 1))
+    league: dict[str, Any] = {"teams": teams, "pick_order": rng.choice([teams, []])}
+    script: list[tuple[str, int]] = []
+    made = 0
+    for _ in range(rng.randint(1, 4)):
+        made += rng.randint(0, 9)
+        script.append(("heard", made))
+        made += rng.randint(1, 8)
+        script += [("missed", made), ("init", made)]
+    script.append(("heard", made + rng.randint(0, 4)))
+    room = start(make_feeds(Clock()), teams=teams, pick_order=teams)
+    lines = rejoining_room(room, len(teams), script)
+    assert final_board([lines], **league) == final_board([[x] for x in lines], **league)
+
+
+def test_an_unreadable_newest_init_falls_back_on_the_one_before() -> None:
+    source = start(make_feeds(Clock()))
+    picks = [(int(source.context.owner_of_pick(n)), 2000 + n) for n in range(1, 7)]
+    good = f"INIT {encode_init(picks, league_id=424242)}"
+    assert source.push([good, "INIT !!!!"]).picks == 6
+
+
+def test_an_init_too_long_to_read_or_a_line_that_is_no_text_is_not_counted() -> None:
+    source = start(make_feeds(Clock()))
+    picks = [(int(source.context.owner_of_pick(n)), 2000 + n) for n in range(1, 4)]
+    good = f"INIT {encode_init(picks, league_id=424242)}"
+    result = source.push([good, "INIT " + "A" * MAX_LINE_CHARS, None])  # type: ignore[list-item]
+    assert result.picks == 3
+    assert source.lines_refused == 2
 
 
 async def test_a_batch_too_long_is_refused() -> None:
