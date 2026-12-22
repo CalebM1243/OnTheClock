@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -142,3 +143,19 @@ def test_the_server_redacts_its_root_handlers() -> None:
         assert isinstance(added.formatter, RedactLogLines)
     finally:
         root.removeHandler(added)
+
+
+@pytest.mark.parametrize("unit", ["a", "1", "a.", "1.", "a:", "a@", "00000000-", "%31", "user="])
+def test_a_very_long_line_is_cleaned_quickly(unit: str) -> None:
+    """Lines are cleaned on the event loop, so the time must grow with the length only
+    (about 10 ms here)."""
+    line = (unit * 100_000)[:100_000]
+    started = time.perf_counter()
+    redact(line)
+    assert time.perf_counter() - started < 1.0
+
+
+def test_emails_next_to_other_text_are_still_found() -> None:
+    assert redact("x@y@example.com") == "x@<email>"
+    assert redact("a@example.com+b@example.org") == "<email><email>"
+    assert redact("no address: a@b, @example.com") == "no address: a@b, @example.com"
