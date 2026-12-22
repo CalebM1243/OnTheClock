@@ -669,6 +669,48 @@ the 2027 offseason does its work.
 default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it would do,
 `-Action RunNow` runs once, `-Action Register` registers it, `-Action Unregister` removes it.
 
+## The news agents (`ontheclock news extract`)
+
+```
+ontheclock news extract --out data/news --cutoff 2027-08-20T00:00:00+00:00 [--since TIME]
+                        [--model ID] [--teams KC NONE] [--dry-run]
+```
+
+Agents turn the news items in the evidence log into the events below. It runs on the
+owner's PC through `claude -p`, so it draws on the subscription's own limits and is never
+billed. Anthropic's help page says so (support.claude.com article 15036540, read
+2026-12-22); check it again before the 2027 offseason.
+
+**Never billed.** The child process has every `ANTHROPIC_*`, `CLAUDE*` and `AWS_*`
+variable removed except the three that only locate the plan's sign-in. The run refuses to
+start unless `claude auth status` reports a subscription sign-in, and stops if a call
+reports an API key, a tool, or that the plan's paid extra usage is being drawn.
+
+**One agent per team**, plus `NONE` for players without one. Each gets the items about its
+team's players, their Sleeper ids and the closed event list; an item about two teams goes
+to both. Without `--since`, a team gets what no earlier run's agent for it has finished
+reading; with it, items stored after that time. A team too big for one call is split by
+player. Nothing is dropped to save allowance. When the newest roster is newer than the
+cutoff it only groups the players, and the agent is not told the team.
+
+**News is untrusted.** The agent has no tools, web, MCP servers, settings or `CLAUDE.md`,
+runs in an empty folder and answers once. An event is accepted only if it is about a player
+(or team) the agent was given, quotes an item it was given that names him, and passes
+`check-events`. A rejected or unreadable answer is asked again with the reasons, at most
+three calls a batch; the valid events are then kept and the rest logged.
+
+**Caps:** 5 minutes and 150,000 characters a call, 120 calls and 3 hours a run, 2 at a
+time. On the usage limit the run stops at once, says which batches are left and exits 3 (a
+run cap exits 4); it never waits. Running the same command again resumes: the batches were
+fixed in `plan.json` and finished ones are skipped.
+
+**Run folder** `<out>/runs/<id>/`: `plan.json`, `agents/<batch>.json` (prompt version and
+hash, model, items, every raw answer, accepted and rejected events, tokens, time),
+`events.json` (all accepted events) and `manifest.json` (a hash of each), which is also
+added to the evidence log as source `news.run`. `--dry-run` prints the calls, characters
+and estimated tokens and calls nothing. The prompt is `news/prompts/extract_v1.txt`; a
+change to it is a new version and so a new run id.
+
 ## The news layer's events and effects (`ontheclock news check-events`)
 
 Agents read the evidence log and say *what happened*, from a closed list. They never say

@@ -7,6 +7,10 @@ ontheclock news verify --out data/news       re-hash the whole log and every fil
 ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00:00:00+00:00]
     check an agent's events: the schema, the cited lines, the quotes, and that the
     evidence was in the log by the cutoff
+ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--since TIME]
+                        [--model ID] [--teams KC NONE] [--dry-run]
+    agents on the subscription turn the news in the log into events (run folder in
+    <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -22,11 +26,15 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
+from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
+from ontheclock.news.batches import NO_TEAM
 from ontheclock.news.collect import collect
 from ontheclock.news.coverage import coverage
 from ontheclock.news.events import EventError, EvidenceIndex, check_evidence, known_by, parse_events
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
+from ontheclock.news.extract import DEFAULT_MODEL, Request, dry_run, extract
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.sources import SOURCES, pick
 from ontheclock.nflverse.cache import Cache, NflverseError
@@ -59,6 +67,14 @@ def _positive(text: str) -> int:
     if value < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return value
+
+
+def _model(text: str) -> str:
+    if not re.fullmatch(r"claude-[a-z0-9-]*[0-9][a-z0-9-]*", text):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a full model id like {DEFAULT_MODEL} (no aliases)"
+        )
+    return text
 
 
 def _checkpoint(text: str) -> tuple[int, str]:
@@ -103,6 +119,18 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         type=_aware,
         help="a time with a zone: evidence fetched after it makes an event unusable",
     )
+    extraction = commands.add_parser("extract", help="agents turn logged news into events")
+    extraction.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
+    extraction.add_argument("--cutoff", type=_aware, required=True, help="news stored by then")
+    extraction.add_argument(
+        "--since", type=_aware, help="news stored after then (default: what no run has read)"
+    )
+    extraction.add_argument("--model", type=_model, default=DEFAULT_MODEL)
+    extraction.add_argument(
+        "--teams", nargs="+", choices=sorted({*NFL_TEAMS, NO_TEAM}), metavar="TEAM"
+    )
+    extraction.add_argument("--claude", default="claude", help="the Claude Code program")
+    extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
     cover.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
@@ -125,6 +153,8 @@ def run(args: argparse.Namespace) -> int:
         return _check_events(args)
     if args.command == "coverage":
         return _coverage(args)
+    if args.command == "extract":
+        return _extract(args)
     return _collect(args)
 
 
@@ -173,6 +203,25 @@ def _check_events(args: argparse.Namespace) -> int:
         bad += bool(problems) or late
     print(f"{len(found)} event(s) read, {len(rejected)} rejected, {bad} with evidence problems")
     return 1 if rejected or bad else 0
+
+
+def _extract(args: argparse.Namespace) -> int:
+    request = Request(
+        args.out,
+        args.cutoff,
+        args.since,
+        args.model,
+        frozenset(args.teams) if args.teams else None,
+        args.claude,
+    )
+    try:
+        outcome = dry_run(request) if args.dry_run else extract(request)
+    except (AgentError, EventError, EvidenceError, SnapshotError, OSError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in outcome.lines:
+        print(line)
+    return outcome.code
 
 
 def _size_of(root: Path) -> int:
