@@ -80,6 +80,12 @@ export const MAX_REREADS = 20;
 /** The feed is not started again this soon after our own turn starts. */
 export const TURN_HOLD_MS = 5_000;
 type Json = Record<string, unknown>;
+type Start = Extract<CaptureToWorker, { kind: "espnStart" }>;
+/** A start and what it was made from, to go back to if a fuller one is refused. */
+interface Sent {
+  readonly start: Start;
+  readonly reads: PlayerReads;
+}
 /** ESPN's player list and ranking as last read; null is one still not read. */
 interface PlayerReads {
   players: unknown[] | null;
@@ -93,7 +99,7 @@ export class EspnCapture {
   feedId: string | null = null;
   slot: number | null = null;
   problem: { detail: string; fatal: boolean } | null = null;
-  private start: Extract<CaptureToWorker, { kind: "espnStart" }> | null = null;
+  private start: Start | null = null;
   private readonly lines: string[] = [];
   /** Lines of `lines` the worker has been given (on this port). */
   private given = 0;
@@ -103,6 +109,10 @@ export class EspnCapture {
   private reconnectTimer: unknown = null;
   private rereadTimer: unknown = null;
   private reads: PlayerReads | null = null;
+  /** The last start that got a feed, and the one to go back to. */
+  private accepted: Sent | null = null;
+  private earlier: Sent | null = null;
+  private refused = false;
   private rereadsOver = false;
   /** When our team last went on the clock, while no other team has since. */
   private ownTurnAt: number | null = null;
@@ -149,6 +159,7 @@ export class EspnCapture {
     if (reads === null) return null;
     const what = reads.players === null ? "player list" : "ranking";
     if (reads.players !== null && reads.rankings !== null) return null;
+    if (this.refused) return `ESPN's ${what} could not be used. Suggestions may be off.`;
     if (this.rereadsOver) {
       return `ESPN's ${what} could not be read. Reload this page to try again.`;
     }
@@ -302,6 +313,7 @@ export class EspnCapture {
     base: { room: DraftRoom; league: Json; history: Json[] },
     reads: PlayerReads,
   ): void {
+    this.earlier = this.accepted ?? this.sent();
     this.start = {
       kind: "espnStart",
       ...base,
@@ -309,6 +321,12 @@ export class EspnCapture {
     };
     this.reads = { ...reads };
     this.say(this.start);
+  }
+
+  private sent(): Sent | null {
+    return this.start === null || this.reads === null
+      ? null
+      : { start: this.start, reads: this.reads };
   }
 
   /** ESPN is busiest as drafts begin: keep asking for what the start lacks, and start
@@ -321,7 +339,7 @@ export class EspnCapture {
     for (let attempt = 0; attempt < MAX_REREADS; attempt += 1) {
       if (reads.players !== null && reads.rankings !== null) return;
       await this.wait(REREAD_FIRST_MS[attempt] ?? REREAD_EVERY_MS);
-      if (this.dead) return;
+      if (this.dead || this.refused) return;
       if (!(await this.readMissing(base.room, reads, 1))) continue;
       while (this.ownTurnAt !== null && this.now() - this.ownTurnAt < TURN_HOLD_MS) {
         await this.wait(this.ownTurnAt + TURN_HOLD_MS - this.now());
@@ -424,7 +442,14 @@ export class EspnCapture {
     if (message.kind === "espnFeed" && typeof message.feedId === "string") {
       this.feedId = message.feedId;
       this.slot = Number.isInteger(message.slot) ? message.slot : null;
+      this.accepted = this.sent();
       this.problem = null;
+      this.deps.onChange?.();
+    } else if (message.kind === "espnRefused" && this.earlier !== null) {
+      // The worker went back to that start; say it again if the worker restarts.
+      this.start = this.earlier.start;
+      this.reads = this.earlier.reads;
+      this.refused = true;
       this.deps.onChange?.();
     } else if (message.kind === "espnProblem" && typeof message.detail === "string") {
       this.setProblem(message.detail.slice(0, 200), message.fatal);

@@ -658,6 +658,100 @@ describe("EspnCapture: ESPN's list or ranking can't be read at first", () => {
     }
   });
 
+  it("asks every minute after the first three tries", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.capture.begin();
+    await settle();
+    for (const ms of REREAD_FIRST_MS) await rig.tick(ms);
+    const before = rig.reads.length;
+    await rig.tick(REREAD_EVERY_MS - 1);
+    expect(rig.reads).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.reads).toHaveLength(before + 1);
+  });
+
+  it("names the ranking when only that could never be read", async () => {
+    const rig = new Rig();
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    for (let i = 0; i < MAX_REREADS; i += 1) await rig.tick(REREAD_EVERY_MS);
+    expect(rig.capture.notice).toBe(
+      "ESPN's ranking could not be read. Reload this page to try again.",
+    );
+  });
+
+  it("asks nothing more when the page closes during the list request", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.hangs = "players_wl";
+    await rig.tick(REREAD_FIRST_MS[0]);
+    const before = rig.reads.length;
+    rig.capture.stop();
+    await rig.tick(READ_TIMEOUT_MS);
+    expect(rig.reads).toHaveLength(before);
+  });
+
+  async function held(rig: Rig): Promise<void> {
+    const working = rig.answers.players!;
+    rig.answers.players = failing;
+    rig.capture.begin();
+    await settle();
+    rig.answers.players = working;
+    rig.win.tap(["SELECTING 3 90000"], true);
+    await rig.tick(REREAD_FIRST_MS[0] - 1000);
+    rig.win.tap(["SELECTING 4 90000"]);
+    await rig.tick(1000);
+  }
+
+  it("keeps saying so while the new start is held", async () => {
+    const rig = new Rig();
+    await held(rig);
+    expect(rig.capture.notice).toBe(LIST);
+  });
+
+  it("drops a held start when the page closes", async () => {
+    const rig = new Rig();
+    await held(rig);
+    rig.capture.stop();
+    await rig.tick(TURN_HOLD_MS);
+    expect(starts(rig)).toHaveLength(1);
+  });
+
+  it("stops holding once another team is on the clock", async () => {
+    const rig = new Rig();
+    await held(rig);
+    rig.win.tap(["SELECTING 5 90000"]);
+    await rig.tick(TURN_HOLD_MS - 1000);
+    expect(starts(rig)).toHaveLength(2);
+  });
+
+  it("goes back to the start that worked when a fuller one is refused", async () => {
+    const rig = new Rig();
+    const working = rig.answers.players!;
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.port.send({ kind: "espnFeed", feedId: FEED, slot: 3 });
+    rig.answers.players = working;
+    await rig.tick(REREAD_FIRST_MS[0]);
+    rig.port.send({ kind: "espnRefused" });
+    expect(rig.capture.notice).toBe(
+      "ESPN's player list could not be used. Suggestions may be off.",
+    );
+    const reads = rig.reads.length;
+    await rig.tick(REREAD_EVERY_MS * MAX_REREADS);
+    expect(rig.reads).toHaveLength(reads);
+    rig.port.drop();
+    await rig.tick(1000);
+    expect(ids(rig)).toEqual([]); // a restarted worker is told the one that worked
+  });
+
   it("does not start again just after our own turn starts", async () => {
     const rig = new Rig();
     const working = rig.answers.players!;
