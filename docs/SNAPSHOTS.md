@@ -99,6 +99,8 @@ archives FantasyPros' weekly expert consensus rankings (`db_fpecr.parquet` on
 raw.githubusercontent.com) with a player id map to Sleeper (`db_playerids.csv`).
 Research reads those files when it needs ECR. The rankings still belong to
 FantasyPros; check their terms before ECR is shown to users of a public release.
+For dated projections and news through the API (your own key, by hand), see
+[FANTASYPROS.md](FANTASYPROS.md).
 
 ## Not built
 
