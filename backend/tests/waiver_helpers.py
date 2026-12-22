@@ -46,7 +46,7 @@ def base_points(player: str) -> float:
     position = POSITIONS[player]
     number = int("".join(c for c in player if c.isdigit()) or 0)
     if player == "star":
-        return 30.0
+        return 50.0
     if player == "spare":
         return 9.0
     return {Position.QB: 20.0, Position.RB: 14.0, Position.WR: 12.0}[position] - number

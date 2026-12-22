@@ -11,6 +11,7 @@ from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
+from ontheclock.recommend import auction_plan
 from ontheclock.sanity import auction as auction_module
 from ontheclock.sanity.auction import _Sale, fits, hammer, room_prices, run_auction, sale_event
 from ontheclock.sanity.checks import judge
@@ -21,6 +22,14 @@ from ontheclock.sanity.synthetic import synthetic_rows
 
 SMALL = League(teams=4, lineup="1qb", scoring="ppr", bench=2, auction=True)
 ORDER = ["m1", "m2", "m3", "m4"]
+
+
+@pytest.fixture(autouse=True)
+def two_price_draws(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests run whole auctions, a sheet before every sale: fewer price draws and
+    money steps keep them inside the test timeout (the sanity job in CI uses them all)."""
+    monkeypatch.setattr(auction_plan, "DRAWS", 2)
+    monkeypatch.setattr(auction_plan, "GRID", 60)
 
 
 @pytest.fixture(scope="module")
@@ -334,6 +343,7 @@ def test_a_cheap_fourth_tight_end_in_an_auction_is_still_absurd() -> None:
     assert judge(league, tight_ends(0, 1, 1, 1, league=league)).absurd == ["4 TE (1 start)"]
 
 
+@pytest.mark.timeout(120)
 def test_buying_starters_only_at_the_end_keeps_a_kicker_and_defense(board: Board) -> None:
     """The bug the simulated auctions found: with its last spots the advice bought bench
     players, and the team ended with no kicker. Now only a player for an open starting

@@ -27,37 +27,27 @@ put up are still chosen at the usual prices: in simulated auctions that ran hot,
 choosing them at the heated prices left the team holding more spare kickers and tight
 ends nobody bid on.
 
-**Worth to a team.** A player's worth to a team is what he adds to its strength
-(:class:`~ontheclock.recommend.team.TeamModel`: his place in the lineup or on the bench,
-against the replacement level of the slot he fills) at the team's own price of a
-point: what a room would pay for the points above replacement of the players its open
-starting slots will take (``ReplacementLevels.starters``), if every team had as much
-spare money per open spot as this one. A team with more money per spot than the
-others can pay more for the same points, and one that has spent big less. Two players
-at one position are not worth the sum of their worths: each is valued against the
-roster as it is now. Once a team has no more spots than open starting slots, only a
-player who fills one is worth anything to it, and each such player at least $1: anyone
+**Worth to a team, and the most to bid.** A player is worth what the team can pay for
+him and still end with as good a roster as if it passed: worked out from a plan for the
+whole roster and budget at the room's likely prices
+(:mod:`ontheclock.recommend.auction_plan`). A bid is never more than the team can bid and
+still fill every other spot at $1 (``TeamState.max_bid``). In an auction the winner pays
+about the second-highest bid, so bidding up to the worth costs nothing when nobody else
+values the player as much. Once a team has no more spots than open starting slots, only
+a player who fills one is worth anything to it, and each such player at least $1: anyone
 else would leave a starting slot empty at the end, and the slot must be bought.
+``gain`` stays what the player adds to the team's strength as it stands
+(:class:`~ontheclock.recommend.team.TeamModel`).
 
-**Money left over.** Money still unspent when the auction ends buys nothing, so the
-team's price of a point is never less than the one at which its spare money would buy
-the best players for its open spots twice over (:data:`SPEND_DOWN`; twice, because it
-wins only some of the players it bids on). Early on this changes nothing: the team's
-open spots hold far more points than its money buys at the room's prices. Late, with a
-few spots open and money to spare, it bids up for the best players left instead of
-filling its bench at $1 and keeping the money.
-
-Worth comes from the projections and price from the draft positions, so they differ
-where the two disagree: that difference is the edge, as the pick odds are in a snake
-draft. They differ for other reasons too. A team's worth counts a bench player (what
-he covers, and his chance to break out), so a backup can be worth a few dollars to a
-team and still go for $1. And worth is linear in points while rooms pay less per point
-for the very best players, so a star can be worth more than he goes for.
-
-**The most to bid** is the worth, never more than the team can bid and still fill
-every other spot at $1 (``TeamState.max_bid``). In an auction the winner pays about
-the second-highest bid, so bidding up to the worth costs nothing when nobody else
-values the player as much.
+**Where the plan does not reach** (a lineup it does not cover, a very deep roster, a plan
+out of time), a player's worth is what he adds to the team's strength (his place in the
+lineup or on the bench, against the replacement level of the slot he fills) at the team's
+own price of a point: what a room would pay for the points above replacement of the
+players its open starting slots will take (``ReplacementLevels.starters``), if every team
+had as much spare money per open spot as this one. Money still unspent when the auction
+ends buys nothing, so there the price of a point is never less than the one at which the
+spare money would buy the best players for the open spots twice over
+(:data:`SPEND_DOWN`).
 
 There are no pick odds here: an auction has no order of picks to predict, and the
 pick model does not predict auctions.
@@ -77,6 +67,7 @@ from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
+from ontheclock.recommend.auction_plan import plan_bids
 from ontheclock.recommend.taken import gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings
@@ -193,7 +184,8 @@ class AuctionAdvice(DomainModel):
     dollars_per_point: float = Field(ge=0)
     """The other teams' price of a point over replacement (see the module docstring)."""
     my_dollars_per_point: float = Field(ge=0)
-    """The team's own price of a point."""
+    """The team's own price of a point. Worth is worked out from it only where the roster
+    plan does not reach."""
     room_heat: float = Field(default=1.0, gt=0)
     """How far over (above 1) or under the usual prices this room has paid so far
     (:func:`room_heat`). The prices here already include it."""
@@ -445,9 +437,26 @@ def advise_auction_team(
         usable = (
             gain for _, position, gain in gains if starts_only is None or starts_only(position)
         )
-        my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
+        bids = None
+        if roster is not None:
+            bids = plan_bids(
+                model,
+                levels,
+                mine,
+                [asset for asset, _, _ in gains],
+                prices,
+                roster=roster,
+                spots=me.roster_spots_left,
+                money=spare(me),
+                budget_room=(me.budget_left + (me.budget_spent or 0)) * len(teams),
+            )
+        if bids is None:
+            my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
         for asset, position, gain in gains:
-            worth = round(MIN_AUCTION_BID + my_rate * gain) if gain > 0 else 0
+            if bids is not None:
+                worth = round(bids.get(asset.player_id, 0.0))
+            else:
+                worth = round(MIN_AUCTION_BID + my_rate * gain) if gain > 0 else 0
             if starts_only is not None:
                 # The slot has to be filled, at $1 at least, whatever a later sale
                 # might bring; nobody else is of any use.

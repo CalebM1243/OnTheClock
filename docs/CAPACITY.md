@@ -41,6 +41,10 @@ extension last sent for each kept league, compressed (about 13 KB for a real 12-
 league), 40 MB in all; past that the oldest are dropped and keep their advice without
 newer news.
 
+**Auction sheets** add one process of about 85 MB, started at the first auction sheet
+and kept: the roster plan behind the bids runs in it ([ARCHITECTURE.md](ARCHITECTURE.md),
+auction advice). On the 512 MB plan that leaves less room beside a draft rewind's worker.
+
 ## More than one CPU (issue 272)
 
 Advice used to run on one thread, so a second CPU did nothing for it. It now runs in

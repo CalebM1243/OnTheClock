@@ -219,7 +219,8 @@ machine was attacked with two accounts, a signed-in browser session and no key a
   get only what the panel shows. The ESPN account id is read and compared in the page and
   never sent; the login cookie itself is never read.
 * **Dependencies.** No known vulnerability in what runs. Five moderate ones in a build-only
-  chain (`css-what`), which only ever reads our own pages.
+  chain (`css-what`), which only ever reads our own pages; later lifted to fixed versions by
+  the `overrides` in `clients/package.json`.
 
 Known and accepted while access is invite-only; decide again before open sign-up:
 
