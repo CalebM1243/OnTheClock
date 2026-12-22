@@ -1,0 +1,198 @@
+"""The Lineup tab's routes and the Sleeper and ESPN readers."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from ontheclock.config import Settings
+from ontheclock.lineups.advice import advise
+from ontheclock.lineups.espn import (
+    KNOCKED_OUT,
+    LONG_MATCHUP,
+    NO_OPPONENT,
+    espn_week,
+)
+from ontheclock.main import create_app
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from tests.conftest import FakeSleeperAPI
+from tests.unit.test_trades_api import LEAGUE, ME, ROUTE, league
+from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
+from tests.unit.test_waiver_espn import _snapshot
+
+AT = datetime(2026, 12, 15, tzinfo=UTC)
+
+
+__all__ = ["league"]  # the Sleeper fixture, used by name
+
+
+def _api() -> TestClient:
+    return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
+
+
+def _matchups(mine: list[str], theirs: list[str], other: int | None = 1) -> list[dict[str, Any]]:
+    return [
+        {"roster_id": 1, "matchup_id": 1, "starters": mine},
+        {"roster_id": 2, "matchup_id": other, "starters": theirs},
+    ]
+
+
+def _read(fake: FakeSleeperAPI, matchups: object, user: str = "me_user") -> Any:
+    fake.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
+    with _api() as api:
+        return api.get(f"{ROUTE}/lineup", params={"user": user})
+
+
+def test_the_sleeper_week_shows_odds_holes_and_the_opponent(league: FakeSleeperAPI) -> None:
+    response = _read(league, _matchups(["q1", "r1", "0", "0"], ["q2", "r2", "w2", "0"]))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["week"], body["team"], body["opponent"]) == (9, "Mine", "Them")
+    assert (body["noOdds"], body["startersKnown"]) == (None, True)
+    assert [(h["slot"], h["reason"]) for h in body["holes"]] == [("WR", "empty"), ("FLEX", "empty")]
+    assert body["holes"][0]["fix"]["start"]["playerId"] == "w1"
+    assert body["holes"][1]["fix"] is None
+    assert 0 < body["oddsSet"] < body["oddsBest"] < 1
+    # Their injured-reserve receiver can't start, so their set lineup has holes.
+    assert [s["player"] and s["player"]["playerId"] for s in body["best"]] == [
+        "q1", "r1", "w1", None,
+    ]  # fmt: skip
+    assert body["projectionsAt"] is not None
+    player = body["best"][0]["player"]
+    assert player["low"] < player["projected"] < player["high"]
+
+
+@pytest.mark.parametrize(
+    "matchups",
+    [
+        _matchups(["q1"], ["q2"], other=None),
+        _matchups(["q1"], ["q2"], other=2),
+        [{"roster_id": 1, "matchup_id": None}],
+        [],
+        {"oops": 1},
+    ],
+)
+def test_no_opponent_still_gets_advice(league: FakeSleeperAPI, matchups: object) -> None:
+    response = _read(league, matchups)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["opponent"], body["oddsSet"], body["oddsBest"]) == (None, None, None)
+    assert body["noOdds"] == "No opponent this week."
+    assert body["best"]
+
+
+@pytest.mark.parametrize(
+    ("change", "status"),
+    [
+        ({"/state/nfl": {"season": "2026", "season_type": "post", "week": 18}}, 409),
+        ({"/state/nfl": {"season": "2027", "season_type": "regular", "week": 1}}, 409),
+        ({f"/league/{LEAGUE}/rosters": {"oops": 1}}, 502),
+        ({"/user/me_user": {"user_id": "999", "username": "me_user"}}, 404),
+    ],
+)
+def test_a_league_that_cannot_be_read(
+    league: FakeSleeperAPI, change: dict[str, Any], status: int
+) -> None:
+    league.responses.update(change)
+    assert _read(league, []).status_code == status
+
+
+def test_a_team_with_no_owner_and_odd_starters_answers(league: FakeSleeperAPI) -> None:
+    league.responses[f"/league/{LEAGUE}/rosters"] = [
+        {"roster_id": 1, "owner_id": ME, "players": ["q1", "nobody"]},
+        {"roster_id": 2, "owner_id": None, "players": None},
+    ]
+    response = _read(league, _matchups([None, "nobody"], []))  # type: ignore[list-item]
+    assert response.status_code == 200, response.text
+
+
+def test_odd_input_never_reaches_sleeper(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert api.get("/api/v1/sleeper/leagues/abc/lineup?user=a").status_code == 422
+        assert api.get(f"{ROUTE}/lineup").status_code == 422
+    assert league.router.calls.call_count == 0
+
+
+# ---------------------------------------------------------------------------- ESPN
+
+
+def _espn(**extra: Any) -> dict[str, Any]:
+    snapshot = _snapshot()
+    mine, theirs = snapshot["teams"][:2]
+    mine["starters"] = mine["players"][:1]
+    theirs["starters"] = theirs["players"][:1]
+    return snapshot | {"opponentTeamId": theirs["id"]} | extra
+
+
+def _week(snapshot: dict[str, Any]) -> Any:
+    return espn_week(EspnWaiverSnapshot.model_validate(snapshot), AT)
+
+
+def test_an_espn_week_is_kept_and_answered() -> None:
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.get(f"{route}/lineup").status_code == 404
+        assert api.post(f"{route}/waivers", content=json.dumps(_espn())).status_code == 200
+        response = api.get(f"{route}/lineup")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["team"], body["opponent"]) == ("Team 3", "Team 5")
+    assert body["startersKnown"] is True
+    assert 0 <= body["oddsSet"] <= body["oddsBest"] <= 1
+    assert body["holes"]  # one starter set for a whole lineup
+
+
+def test_an_older_extension_is_still_accepted() -> None:
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(_snapshot())).status_code == 200
+        body = api.get(f"{route}/lineup").json()
+    assert body["startersKnown"] is False
+    assert body["noOdds"] == NO_OPPONENT
+    assert (body["changes"], body["holes"]) == ([], [])
+
+
+def test_espn_reasons_for_no_odds() -> None:
+    assert _week(_espn()).no_odds is None
+    assert _week(_espn(matchupWeeks=2)).no_odds == LONG_MATCHUP
+    assert _week(_espn(opponentTeamId=None)).no_odds == NO_OPPONENT
+    assert _week(_espn(opponentTeamId=999)).no_odds == NO_OPPONENT
+    assert _week(_espn(opponentTeamId=_snapshot()["teamId"])).opponent is None
+
+
+def test_espn_starters_the_advice_cannot_seat_are_left_out() -> None:
+    snapshot = _espn()
+    snapshot["teams"][0]["starters"] = [*snapshot["teams"][0]["starters"], 123456789]
+    week = _week(snapshot)
+    assert week.mine.starters is not None
+    assert "123456789" not in week.mine.starters
+
+
+def _knockout(mine: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    """The ESPN snapshot as a guillotine league whose schedule still pairs the teams."""
+    raw = _espn(leagueType=6, scoringType="WEEKLY_ALL_PLAY_POINTS", **extra)
+    next(t for t in raw["teams"] if t["id"] == raw["teamId"]).update(mine)
+    return raw
+
+
+def test_a_guillotine_league_has_no_opponent_whatever_the_schedule_pairs() -> None:
+    raw = _knockout({"eliminatedInWeek": 0})
+    assert raw["opponentTeamId"] is not None
+    week = _week(raw)
+    assert (week.opponent, week.no_odds, week.out) == (None, None, False)
+    assert week.knockout is not None
+    advice = advise(week)
+    assert (advice.odds_set, advice.odds_best) == (None, None)
+    assert advice.survive is not None
+    assert advice.best
+
+
+def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
+    week = _week(_knockout({"players": [], "starters": [], "eliminatedInWeek": 9}))
+    assert (week.opponent, week.no_odds, week.out) == (None, KNOCKED_OUT, True)
+    advice = advise(week)
+    assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())

@@ -87,11 +87,13 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "board-notes",
         "draft-rewinds",
         "espn-league-copies",
+        "espn-lineups",
         "espn-live-drafts",
         "espn-playoff-odds",
         "espn-power-rankings",
         "espn-rivalries",
         "espn-scouting",
+        "espn-season-numbers",
         "espn-trades",
         "espn-transactions",
         "espn-waivers",
@@ -119,6 +121,7 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Your notes and tags on players (prep board)", "count": 0},
         {"what": "Past drafts you rewound against the advice (server memory only)", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
+        {"what": "ESPN leagues read for lineup advice (server memory only)", "count": 0},
         {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
         {"what": "ESPN league playoff odds by week (server memory only)", "count": 0},
         {
@@ -127,6 +130,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN league head-to-head records (server memory only)", "count": 0},
         {"what": "ESPN leagues' scouting reports (server memory only)", "count": 0},
+        {"what": "Weekly copies of ESPN's player projections from your league reads", "count": 0},
         {"what": "ESPN leagues read for the trade analyzer (server memory only)", "count": 0},
         {
             "what": "ESPN league trades and pickups graded (server memory only)",
@@ -453,14 +457,14 @@ def test_waiver_advice_written_after_the_delete_is_not_kept(
     from tests.unit.test_waiver_espn import LEAGUE, _snapshot
 
     jake = _id(accounts_path, "jake")
-    real = waivers_api.espn_advice  # type: ignore[attr-defined]
+    real = waivers_api.league_advice  # type: ignore[attr-defined]
 
     def delete_then_advise(*args: Any) -> Any:
         app.state.accounts.delete("jake")
         app.state.account_data.forget(jake)  # the delete's last drop
         return real(*args)  # the advice is stored after it
 
-    monkeypatch.setattr(waivers_api, "espn_advice", delete_then_advise)
+    monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
     import json
 
     sent = api.post(

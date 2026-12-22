@@ -105,27 +105,24 @@ It is the one place where a client writes into draft state that other people fol
 
 * **Who can write.** Any invited account (or the shared token), for any Sleeper draft
   id: Sleeper drafts are public, and one board is shared by everyone following the draft.
-* **What it can show.** Invented picks, or (in an auction) an invented block, so false
-  "available" lists, odds and advice on other people's boards. It cannot change or remove
-  a pick already on the board, read anything private, or touch ESPN feeds (those are
-  owned by the account that started them).
-* **For how long** (picks; the auction block is below). Until the next check against Sleeper itself: at most 60 seconds
-  (`verify_seconds`). The check removes what Sleeper doesn't have, and then feeds for
-  that draft are refused for 5 minutes (`distrust_seconds`), during which the server reads
-  Sleeper itself. A liar can therefore have false picks on the board for about one minute
-  in every six, and costs the draft the saving of the feed for the rest. Picks a feed
-  adds that are true are indistinguishable from honest ones, and are right.
-* **The auction block and time.** Bids move between the extension's read and the
-  server's, so a different block alone is not a lie. It is one when Sleeper's
+* **Who sees what is fed.** Only the one who fed it. A made-up bid can't be told from
+  an honest read that is one bid behind, so what is fed is used only while the draft has
+  a single viewer: one account, or one address for the shared token. Once a second one
+  watches or feeds it, the server reads Sleeper itself, as for a draft nobody feeds,
+  until it stops following that draft. The newcomer's first answer already comes from
+  Sleeper. A lying feed therefore changes nobody's board but the liar's own.
+* **What it can show (to the liar alone).** Invented picks, or (in an auction) an
+  invented block. It cannot change or remove a pick already on the board, read anything
+  private, or touch ESPN feeds (those are owned by the account that started them).
+* **The check.** While one viewer's feed is used, the picks are still checked against
+  Sleeper at most 60 seconds apart (`verify_seconds`). The check removes what Sleeper
+  doesn't have, and then feeds for that draft are refused for 5 minutes
+  (`distrust_seconds`). A different auction block is a lie when Sleeper's
   `last_action_at` says nothing happened since, or the fed draft claims a later action
-  than Sleeper knows of. A fed draft older than the last check is not shown.
-  **This does not bound a lie about the block.** A made-up block that claims a time the
-  server has not seen looks like an honest read one bid behind, so in a busy auction it
-  can be shown most of the time (measured: 112 of 119 steps, never distrusted) and is
-  caught only when nothing happens between the feed and the check. It covers only the
-  player up for bids (who, the high bid and whose it is); sales and picks are still
-  checked against Sleeper. Accepted while access is by invitation; to be closed before
-  sharing further.
+  than Sleeper knows of.
+* **What it costs.** A draft two people watch takes about 54 Sleeper calls a minute
+  instead of about 1.4 (docs/CAPACITY.md). Anyone with a key can cause that for a draft
+  they know the id of, within their account's draft allowance.
 * **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.
@@ -232,6 +229,23 @@ Known and accepted while access is invite-only; decide again before open sign-up
 * **Imported ESPN drafts are believed.** Any account can send past drafts for any league
   id, and the operator's export keeps the newest copy of a season. Nothing trains on them
   today. Before anything does, have the export compare copies from different accounts.
+
+### Rechecked the same afternoon
+
+What merged after that review was read and attacked the same way: sharing past ESPN drafts,
+copying the captures to the PC, following an ESPN draft on a phone, Knockout leagues, the
+log cleaner and the CI changes.
+
+* **Shared drafts.** One account can't see, refresh or delete what another shared; the
+  operator's export needs the admin token. Neither the league's number nor owner keys are
+  on the disk or in the log, and deleting the account removes the rows from the file.
+* **An ESPN draft on a phone.** Only the account that started a draft is listed it, may
+  watch it, or is told which one took over after a reload. The write key is never listed.
+* **The captures copy.** Needs the models or admin token and serves nothing outside its
+  folder. The PC checks every name and hash, follows no redirect, and keeps the token out
+  of the command line and the log. The files hold no person or league.
+* **Forgotten with the account.** The league numbers and player lists remembered for a
+  reload are now dropped when the account is deleted (they were in memory until a restart).
 
 ## Live news checks between picks (money)
 

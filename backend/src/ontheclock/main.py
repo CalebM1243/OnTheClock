@@ -26,6 +26,7 @@ from ontheclock.api import (
     account,
     admin,
     admin_captures,
+    admin_espn_numbers,
     admin_models,
     auth,
     board,
@@ -35,6 +36,7 @@ from ontheclock.api import (
     espn,
     imports,
     keepers,
+    lineup,
     playoff_odds,
     powerrank,
     practice,
@@ -70,6 +72,7 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
+from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
@@ -111,6 +114,8 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
+from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
 
 log = logging.getLogger(__name__)
@@ -297,6 +302,7 @@ def create_app(
         powerrank.router,
         draft_report.router,
         trades.router,
+        lineup.router,
         board.router,
         channel.router,
         espn.router,
@@ -345,6 +351,24 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         notes.close()
 
 
+def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN weeks kept for the Lineup tab (docs/LINEUP.md)."""
+    app.state.espn_lineups = LineupStore()
+
+    def count(account_id: int) -> int:
+        return get_lineup_store_of(app).count(caller_key(account_id))
+
+    def forget(account_id: int) -> int:
+        return get_lineup_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-lineups",
+        "ESPN leagues read for lineup advice (server memory only)",
+        count=count,
+        forget=forget,
+    )
+
+
 @contextlib.contextmanager
 def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The last ESPN league reads, sealed beside the accounts file, so a restart doesn't
@@ -382,6 +406,39 @@ def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None
         "Your last ESPN league page reads, encrypted (kept up to two weeks)",
         count=copies_count,
         forget=copies_forget,
+    )
+
+
+def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The weekly copies of ESPN's numbers, beside the accounts file
+    (:mod:`ontheclock.waivers.espn_numbers`). The store is there whenever accounts are,
+    so deleting an account always finds its copies; new ones are written only while
+    the in-season captures are on."""
+    settings: Settings = app.state.settings
+    beside = settings.accounts_db
+    app.state.espn_numbers = (
+        None
+        if beside is None
+        else EspnNumbers(
+            beside.with_name(ESPN_NUMBERS_FOLDER),
+            min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+            keeping=settings.captures_dir is not None,
+        )
+    )
+
+    def numbers_count(account_id: int) -> int:
+        store: EspnNumbers | None = app.state.espn_numbers
+        return 0 if store is None else store.count(account_id)
+
+    def numbers_forget(account_id: int) -> int:
+        store: EspnNumbers | None = app.state.espn_numbers
+        return 0 if store is None else store.forget(account_id)
+
+    holders.register(
+        "espn-season-numbers",
+        "Weekly copies of ESPN's player projections from your league reads",
+        count=numbers_count,
+        forget=numbers_forget,
     )
 
 
@@ -522,7 +579,9 @@ def _add_account_data(app: FastAPI) -> None:
     def espn_forget(account_id: int) -> int:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
 
+    _add_espn_numbers(app, holders)
     _add_trade_data(app, holders)
+    _add_lineup_data(app, holders)
 
     app.state.espn_transactions = CardStore()
 
@@ -867,6 +926,10 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_captures.router)
+    if settings.accounts_db is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_espn_numbers.router)
     # Set once the server has started.
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).

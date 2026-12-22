@@ -1,0 +1,80 @@
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../src/core/api.gen";
+import { AdviceView, playerLabel } from "../src/league/LeagueApp";
+import { actionText, limitText } from "../src/league/news-alerts";
+
+afterEach(cleanup);
+
+const QB: WaiverPlayer = {
+  playerId: "1",
+  name: "Al Passer",
+  position: "QB",
+  team: "KC",
+  injury: null,
+  perGame: 20,
+  updatedAt: null,
+  projected: 21,
+};
+const NOTE = "Your league allows 2 at QB. Check that this fits.";
+
+const ADVICE: WaiverAdvice = {
+  week: 4,
+  budgetLeft: null,
+  projectionsAt: null,
+  starters: [],
+  roster: [],
+  moves: [{ add: QB, drop: null, gain: 12, bid: null, overLimit: 2, toIr: null }],
+  streams: [],
+  linesAt: null,
+  trendingAt: "2026-10-01T00:00:00Z",
+  newsWindow: null,
+  refreshSeconds: null,
+  trending: [
+    { player: QB, adds: 5, gain: 12, drop: null, worthClaim: true, overLimit: 2, toIr: null },
+  ],
+  alerts: [],
+  hasDefenders: false,
+  irReturns: [],
+  guillotine: null,
+};
+
+describe("position limits and defensive players", () => {
+  it("notes a suggestion over the limit, and only that", () => {
+    expect(limitText(2, QB)).toBe(NOTE);
+    expect(limitText(null, QB)).toBe("");
+    expect(limitText(undefined, QB)).toBe("");
+  });
+
+  it("notes it on moves and trending players", () => {
+    render(<AdviceView advice={ADVICE} now={0} onRefresh={() => {}} />);
+    expect(screen.getAllByText(NOTE)).toHaveLength(2);
+  });
+
+  it("notes it in the news alerts", () => {
+    const alert: WaiverAlert = {
+      kind: "rising",
+      player: QB,
+      inLineup: false,
+      pointsAtStake: 12,
+      weeks: 3,
+      action: "claim",
+      replacement: null,
+      adds: null,
+      overLimit: 2,
+    };
+    expect(actionText(alert, playerLabel)).toContain(NOTE);
+    const fix: WaiverAlert = { ...alert, action: "replace", replacement: ADVICE.moves[0]! };
+    expect(actionText(fix, playerLabel)).toContain(NOTE);
+  });
+
+  it("says defensive players are never dropped, only where there are some", () => {
+    const line = /never suggest dropping them/;
+    render(<AdviceView advice={ADVICE} now={0} onRefresh={() => {}} />);
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    render(<AdviceView advice={{ ...ADVICE, hasDefenders: true }} now={0} onRefresh={() => {}} />);
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+});

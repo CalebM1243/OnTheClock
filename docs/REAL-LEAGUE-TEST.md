@@ -41,12 +41,49 @@ the real league fails CI.
 - Assert what the feature shows on the real league (counts, no empty tables) in the backend
   test, not just a 200.
 
+## The last copy of a finished season
+
+The same script keeps the owner's own leagues before ESPN rolls them over: every week's
+rosters, moves with their bids, and the 500 most-owned players with that week's projection
+and result, on a team or not. It reads only a league the signed-in account owns a team in,
+one request at a time with a pause between (about two minutes a league).
+
+**When:** after the league's last week is over. A 17-week league: from 5 January 2027. A
+guillotine league that plays week 18: from 12 January. Run earlier and it says which weeks
+are missing; run it again later.
+
+**Once:** make a bookmark with this as its address. It names one reviewed commit, so a later
+change to the script can't run in your ESPN page; a new version needs a new bookmark (put
+that commit's full hash here).
+
+```text
+javascript:void fetch("https://raw.githubusercontent.com/CalebM1243/OnTheClock/7b62298cf12011dc9b1f16c0051882df629c8d27ba80485e67a7af9f921cafa8/clients/scripts/espn-league-capture.mjs",{cache:"no-store"}).then(r=>r.text()).then(eval)
+```
+
+The script has only run on stand-ins made from the captured league: **the first run on real
+ESPN is the test**. If it says INCOMPLETE, keep the saved file and say what the box says.
+
+**Then, for each league:**
+
+1. Open the league's home page on fantasy.espn.com, signed in.
+2. Click the bookmark and leave the tab open until the box says **COMPLETE** or
+   **INCOMPLETE** (with what is missing).
+3. Click **Save the file**. It lands in Downloads, named
+   `ontheclock-espn-<season>-<league or guillotine>-<teams>-teams.json.gz`.
+
+Then add both files to the OnTheClock project chat. They go in the project's shared files,
+not in this repository.
+
+If the bookmark does nothing, the page blocked it: open the console (F12), paste the whole
+of `clients/scripts/espn-league-capture.mjs` and press Enter.
+
 ## Capturing again
 
-Read-only on ESPN; needs a signed-in ESPN tab on the league page. Paste
-`clients/scripts/espn-league-capture.mjs` into the tab's console. Nothing is downloaded: it
-adds a button that copies the gzipped file (base64) to the clipboard. On Windows, from the
-repo root:
+For a new test fixture. Read-only on ESPN; needs a signed-in ESPN tab on a league page you
+have a team in. Paste `clients/scripts/espn-league-capture.mjs` into the tab's console (or
+use the bookmark above). **Save the file** downloads it; **Copy as text** puts the same
+gzipped file (base64) on the clipboard, for a browser where downloading is off. From the
+clipboard on Windows, at the repo root:
 
 ```powershell
 New-Item -ItemType Directory -Force data\captures | Out-Null
@@ -55,6 +92,6 @@ New-Item -ItemType Directory -Force data\captures | Out-Null
 Set-Clipboard -Value ' '
 ```
 
-Copy it to `backend/tests/fixtures/espn/league/`, run `npm run fixture:espn-league`, run the
+Copy it to `backend/tests/fixtures/espn/league/` as `espn-league-fixture.json.gz`, run `npm run fixture:espn-league`, run the
 backend test, and commit. Never commit an unsanitized capture, and never put a real league
 id, team name or manager name in the repo, a log or a PR.

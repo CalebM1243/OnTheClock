@@ -118,7 +118,9 @@
                     time they open the league's pages (at most every 30 minutes). From ESPN it sends
                     every team's player ids and the teams' display names, but never a manager's name
                     or account. The advice worked out from it is kept in the server's memory for up
-                    to a week.
+                    to a week. From the same ESPN read, the lineup tab also keeps each team's
+                    starters and your opponent for the week (up to seven days, deleted with the
+                    account).
                 </li>
                 <li>
                     The trades and pickups report card also reads the league's season so far from
@@ -205,6 +207,15 @@
                     with your account. It is only there to show you those pages again: it is
                     separate from "Share past drafts" and is never used to improve the predictions.
                     A server without an encryption key writes none of it.
+                </li>
+                <li>
+                    To find out later how good ESPN's season projections are, the server also keeps
+                    one copy a week of the player numbers from your league reads: ESPN player ids,
+                    positions, injury statuses, this week's projection, season total left, average
+                    per game, and the league's scoring rules. No team, roster, owner, league name or
+                    league id is in it; your leagues are told apart by a scrambled code. It is filed
+                    under your account number, not shown to anyone, and kept until you delete your
+                    account.
                 </li>
                 <li>
                     Notes and tags you put on players on the prep board are kept on the server's

@@ -24,6 +24,7 @@ from ontheclock.practice.drafts import (
 from ontheclock.practice.league import PracticeSettings, context_for
 from ontheclock.practice.source import PracticeSource
 from ontheclock.prediction.live import LivePredictor
+from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.universe import Universe
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
 from tests.prediction_helpers import follower, make_table
@@ -343,3 +344,41 @@ async def test_the_persons_own_seat_never_gets_a_computer_prior(
     )
     assert seen == [{"m1", "m3", "m4"}]
     assert "every seat's history" in draft.notes
+
+
+async def test_a_league_practice_keeps_whose_history_is_the_leagues_own(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Leaving the person's seat out must not turn the priors into a plain dict: the
+    room would then play from another belief than the live report shows."""
+    held = drafts()
+    league = context_for(SETTINGS, draft_id="practice-" + "0" * 32, season="2027", slot=2)
+    league = league.model_copy(update={"league_id": "1180000000000000001"})
+
+    async def league_context(
+        _settings: object, draft_id: str, *_rest: object
+    ) -> tuple[DraftContext, Manager]:
+        mine = league.model_copy(update={"draft_id": draft_id})
+        return mine, mine.manager("m2")
+
+    async def styles(_context: DraftContext) -> tuple[dict[str, np.ndarray], str]:
+        priors = {m.platform_id: np.zeros(1) for m in league.managers}
+        return Starts(priors, {"m1", "m2", "m3"}), "every seat's history"
+
+    seen: list[object] = []
+    real_rebuild = LivePredictor.rebuild
+
+    def rebuild(self: LivePredictor, engine: object, priors: object = None, room: object = None):  # type: ignore[no-untyped-def]
+        seen.append(priors)
+        return real_rebuild(self, engine, priors, room)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(held, "_league_context", league_context)
+    monkeypatch.setattr(held._predictions, "starting_styles", styles)
+    monkeypatch.setattr(LivePredictor, "rebuild", rebuild)
+    await held.create(
+        PracticeSettings(sleeper_league="1180000000000000001", team="m2"), owner=None, client="c"
+    )
+    (priors,) = seen
+    assert isinstance(priors, Starts)
+    assert set(priors) == {"m1", "m3", "m4"}
+    assert priors.same_league == {"m1", "m3"}

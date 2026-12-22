@@ -103,6 +103,14 @@ export function stakeText(alert: WaiverAlert): string {
   return `${sign}${alert.pointsAtStake.toFixed(1)} pts ${span}`;
 }
 
+/** The note on a suggestion that would take the team over a league position limit;
+ * empty otherwise (and from a server that doesn't send limits). */
+export function limitText(limit: number | null | undefined, player: WaiverPlayer): string {
+  return typeof limit === "number"
+    ? `Your league allows ${limit} at ${player.position ?? "that position"}. Check that this fits.`
+    : "";
+}
+
 /** What to do about it, in a sentence. */
 export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => string): string {
   switch (alert.action) {
@@ -115,7 +123,8 @@ export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => strin
           : move.toIr
             ? `, moving ${label(move.toIr)} to IR`
             : "";
-      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks).`;
+      const limit = limitText(move.overLimit, move.add);
+      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks).${limit && ` ${limit}`}`;
     }
     case "sit":
       return alert.inLineup
@@ -127,7 +136,8 @@ export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => strin
         : "Bench player: no change needed.";
     case "claim": {
       const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
-      return `Free in your league and rising fast${adds}: worth a claim.`;
+      const limit = limitText(alert.overLimit, alert.player);
+      return `Free in your league and rising fast${adds}: worth a claim.${limit && ` ${limit}`}`;
     }
   }
 }

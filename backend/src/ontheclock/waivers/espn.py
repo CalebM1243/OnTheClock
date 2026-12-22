@@ -73,6 +73,8 @@ class EspnSnapshotTeam(ExtensionModel):
     extension didn't send it."""
     losses: Annotated[int, Field(ge=0, le=30)] | None = None
     ties: Annotated[int, Field(ge=0, le=30)] = 0
+    starters: Annotated[list[int], Field(max_length=MAX_ROSTER)] | None = None
+    """Players set in a starting slot; ``None`` from older extensions."""
     points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
     faab_spent: Annotated[int, Field(ge=-100_000, le=100_000)] | None = None
     """FAAB used, as ESPN counts it: budget traded between teams is netted in, so it
@@ -82,6 +84,19 @@ class EspnSnapshotTeam(ExtensionModel):
     eliminated_in_week: Annotated[int, Field(ge=0, le=25)] | None = None
     """Knockout leagues: the week the team went out, 0 while still in; ``None`` when
     ESPN didn't say (or an older extension)."""
+
+
+MAX_SCORING_ITEMS = 400
+ScoringPoints = Annotated[float, Field(ge=-10_000, le=10_000, allow_inf_nan=False)]
+
+
+class EspnSnapshotScoringItem(ExtensionModel):
+    stat_id: Annotated[int, Field(ge=0, le=100_000)]
+    points: ScoringPoints = 0.0
+    points_overrides: Annotated[
+        dict[Annotated[str, Field(pattern=r"^\d{1,3}$")], ScoringPoints], Field(max_length=40)
+    ] = Field(default_factory=dict)
+    """Points by lineup slot id where they differ."""
 
 
 class EspnSnapshotPlayer(ExtensionModel):
@@ -119,6 +134,11 @@ class EspnWaiverSnapshot(ExtensionModel):
     """The person's own team's FAAB counter (see ``EspnSnapshotTeam.faab_spent``)."""
     scoring_type: Annotated[str, Field(max_length=40)] | None = None
     """ESPN's ``scoringType``; ``None`` from older extensions."""
+    scoring_items: (
+        Annotated[list[EspnSnapshotScoringItem], Field(max_length=MAX_SCORING_ITEMS)] | None
+    ) = None
+    """The league's scoring rules, kept with the weekly copy of ESPN's numbers
+    (:mod:`ontheclock.waivers.espn_numbers`); ``None`` from older extensions."""
     league_type: Annotated[int, Field(ge=0, le=100)] | None = None
     """ESPN's ``createdAsLeagueType`` (6: Knockout)."""
     first_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
@@ -126,6 +146,11 @@ class EspnWaiverSnapshot(ExtensionModel):
     """Matchup periods in the regular season (the trade analyzer's odds, the news
     alerts' weeks); ``None``: the common 14."""
     playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
+    opponent_team_id: int | None = None
+    """The team the person's plays this matchup (the Lineup tab); ``None``: a bye, or
+    the schedule couldn't be read."""
+    matchup_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """NFL weeks this matchup lasts (some playoffs take two)."""
     final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     """The league's last scoring period, playoffs included (ESPN's
     ``status.finalScoringPeriod``); ``None`` from older extensions."""
