@@ -122,7 +122,10 @@ def grade_draft(
     auction: bool = False,
 ) -> DraftCard | None:
     """``None`` when nothing can be graded (no picks, or no week played)."""
-    picks = sorted({p.pick_no: p for p in picks}.values(), key=lambda p: p.pick_no)[:MAX_PICKS]
+    # The expected-value curve is drawn at every slot up to the last pick: a pick number
+    # past any real draft (bad platform data) would draw millions of slots.
+    kept = {p.pick_no: p for p in picks if 1 <= p.pick_no <= MAX_PICKS}
+    picks = sorted(kept.values(), key=lambda p: p.pick_no)
     weeks = data.weeks
     if not picks or not weeks:
         return None

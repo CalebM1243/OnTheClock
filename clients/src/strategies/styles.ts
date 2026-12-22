@@ -3,6 +3,8 @@
 export const STRATEGIES_CSS = `
 .otg-card table { display: table; table-layout: fixed; }
 .otg-card th, .otg-card td { white-space: normal; overflow-wrap: anywhere; }
+/* Five equal columns on a small phone: small plain headings keep their words whole. */
+@media (max-width: 480px) { .ots-frame .otg-card th { letter-spacing: 0; text-transform: none; padding-left: 2px; padding-right: 2px; } }
 .otg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); flex-wrap: wrap; }
 .otg-head h3 { margin: 0; }
 .otg-rule { margin: 6px 0; color: var(--ot-text); font-size: var(--ot-text-base); }

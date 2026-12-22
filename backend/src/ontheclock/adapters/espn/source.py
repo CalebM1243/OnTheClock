@@ -45,7 +45,14 @@ import math
 import secrets
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -120,8 +127,9 @@ class FeedLimits:
     per_client: int = 4
     """Feeds one client may have open at once (one draft tab or two, and a restart)."""
     inits_per_batch: int = 1
-    """``INIT`` lines read per batch (a room sends one when it joins); the rest are
-    refused. Decoding one is bounded but not free (tens of milliseconds at worst)."""
+    """``INIT`` lines read per batch (a room sends one each time it joins), the newest
+    ones; the rest are refused. Decoding one is bounded but not free (tens of
+    milliseconds at worst)."""
     batches_per_second: float = 2.0
     """Batches a feed may send per second, on average. A room sends a few lines a
     second; the extension's backlog of up to 20,000 lines is 40 batches."""
@@ -162,6 +170,15 @@ class PushResult:
     """Picks on the board after the batch."""
     missing: tuple[int, ...]
     complete: bool
+
+
+def _command(line: str) -> str:
+    return line.lstrip()[:16].split(" ", 1)[0].upper()
+
+
+def _is_init(line: object) -> bool:
+    """A line :meth:`EspnDraftSource.push` would read as an ``INIT``."""
+    return isinstance(line, str) and len(line) <= MAX_LINE_CHARS and _command(line) == "INIT"
 
 
 class EspnDraftSource:
@@ -302,6 +319,40 @@ class EspnDraftSource:
 
     # ------------------------------------------------------------------- input
 
+    def _newest_inits(self, batch: list[str]) -> dict[int, Frame]:
+        """The ``INIT`` lines of ``batch`` to read, parsed, by their place in it: the
+        newest ``inits_per_batch`` that hold a board. One more than that is decoded at
+        most, so an unreadable newest one falls back on the one before."""
+        places = [index for index, line in enumerate(batch) if _is_init(line)]
+        found: dict[int, Frame] = {}
+        for index in reversed(places[-(self.limits.inits_per_batch + 1) :]):
+            frame = parse_line(batch[index], league_id=self._league_id)
+            if isinstance(frame, Init) and (frame.picks or frame.board):
+                found[index] = frame
+                if len(found) == self.limits.inits_per_batch:
+                    break
+        if not found and places:  # none holds a board: the newest is read as it is
+            found[places[-1]] = parse_line(batch[places[-1]], league_id=self._league_id)
+        return found
+
+    def _readable(
+        self, batch: list[str], inits: Mapping[int, Frame]
+    ) -> Iterator[tuple[int, str, str]]:
+        """The lines of ``batch`` to read, each with its place and command. The rest
+        are counted as refused: of the ``INIT`` lines, only those in ``inits`` are read."""
+        for index, line in enumerate(batch):
+            if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
+                self.lines_refused += 1
+                continue
+            command = _command(line)
+            # The extension forwards only FORWARDED commands; anything else is dropped
+            # here too, unread.
+            unwanted = command in SECRET or command not in FORWARDED
+            if unwanted or (command == "INIT" and index not in inits):
+                self.lines_refused += 1
+                continue
+            yield index, command, line
+
     def push(self, lines: Iterable[str]) -> PushResult:
         """Apply one batch of draft-room lines from the extension. An empty batch is a
         heartbeat. Lines that carry account data are refused and counted, never read.
@@ -314,26 +365,29 @@ class EspnDraftSource:
         observed_at = self._now()
         events: list[DraftEvent] = []
         read = 0
-        inits = 0
-        for line in batch:
-            if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
-                self.lines_refused += 1
-                continue
-            command = line.lstrip()[:16].split(" ", 1)[0].upper()
-            if command in SECRET or command not in FORWARDED:
-                # The extension forwards only FORWARDED commands; anything else is
-                # dropped here too, unread.
-                self.lines_refused += 1
-                continue
-            if command == "INIT":
-                inits += 1
-                if inits > self.limits.inits_per_batch:
-                    self.lines_refused += 1
-                    continue
+        # A room that rejoins sends a newer INIT, and the extension may send both in one
+        # batch (after a server restart it sends every line again): the newest is read.
+        # Pick lines ahead of it wait for it: without the INIT skipped before them they
+        # would be placed at the wrong picks. Its picks are every one made before it, so
+        # those lines are then dropped: one it doesn't hold was undone or replaced.
+        inits = self._newest_inits(batch)
+        newest = max(inits, default=-1)
+        held: list[Frame] = []
+        for index, command, line in self._readable(batch, inits):
             read += 1
-            frame = parse_line(line, league_id=self._league_id)
-            self._heard(frame)
-            events.extend(self.tracker.apply(frame, observed_at))
+            frame = inits.get(index) or parse_line(line, league_id=self._league_id)
+            if index < newest and command in ("SELECTED", "SOLD"):
+                held.append(frame)
+                continue
+            due = [frame]
+            if index == newest and held:
+                # Someone has picked, so the INIT's players are not all keepers.
+                events.extend(self.tracker.drafting())
+                if not (isinstance(frame, Init) and frame.picks):
+                    due += held  # no INIT could be read: the lines are all there is
+            for each in due:
+                self._heard(each)
+                events.extend(self.tracker.apply(each, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
         if self._reported is not None:

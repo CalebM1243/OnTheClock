@@ -137,10 +137,10 @@ def test_snake_plan_is_pinned() -> None:
     plan = _snake([_c("RB3", 8), _c("WR6", 9)])
     by_id = {o.player_id: o for o in plan.options}
     assert plan.best.players == ("sleeper:RB3", "sleeper:WR6")
-    assert plan.best.gain == pytest.approx(186.78, abs=0.01)
+    assert plan.best.gain == pytest.approx(254.21, abs=0.01)
     rb, wr = by_id["sleeper:RB3"], by_id["sleeper:WR6"]
-    assert (rb.value, rb.alternative, rb.surplus, rb.pick_no) == (190.0, 82.52, 107.48, 77)
-    assert (wr.value, wr.alternative, wr.surplus, wr.pick_no) == (152.0, 72.69, 79.31, 84)
+    assert (rb.value, rb.alternative, rb.surplus, rb.pick_no) == (190.0, 47.89, 142.11, 77)
+    assert (wr.value, wr.alternative, wr.surplus, wr.pick_no) == (152.0, 39.9, 112.1, 84)
     alone_rb = _snake([_c("RB3", 8)]).best.gain
     alone_wr = _snake([_c("WR6", 9)]).best.gain
     assert rb.gain == pytest.approx(plan.best.gain - alone_wr, abs=0.02)
@@ -158,10 +158,10 @@ def test_a_second_passer_kept_with_the_first_is_pinned() -> None:
     plan = _snake([_c("QB0", 13), _c("QB1", 14)], slot=None)
     by_id = {o.player_id: o for o in plan.options}
     assert plan.best.players == ("sleeper:QB0", "sleeper:QB1")
-    assert plan.best.gain == pytest.approx(87.4, abs=0.01)
+    assert plan.best.gain == pytest.approx(137.71, abs=0.01)
     assert (by_id["sleeper:QB0"].value, by_id["sleeper:QB1"].value) == (120.0, 108.0)
-    assert by_id["sleeper:QB0"].gain == pytest.approx(9.59, abs=0.01)
-    assert by_id["sleeper:QB1"].gain == pytest.approx(1.08, abs=0.01)
+    assert by_id["sleeper:QB0"].gain == pytest.approx(35.07, abs=0.01)
+    assert by_id["sleeper:QB1"].gain == pytest.approx(25.9, abs=0.01)
 
 
 def test_auction_gains_are_what_the_set_loses_without_each() -> None:

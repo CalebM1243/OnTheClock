@@ -156,6 +156,17 @@ def test_keeping_at_the_round_he_goes_is_worth_less_than_a_round_later() -> None
     assert late.pick_no == pick_number(7, 10, 4)
 
 
+def test_a_pick_is_worth_a_set_share_of_the_expected_best() -> None:
+    # The measured scale, no base (docs/KEEPERS.md): a pick nobody useful lasts to is
+    # worth nothing, so a keeper there costs nothing.
+    assert (KeeperSettings().worth_scale, KeeperSettings().worth_base) == (0.62, 0.0)
+    raw = _snake([_c("RB3", 8)], settings=KeeperSettings(worth_scale=1.0)).options[0]
+    plan = _snake([_c("RB3", 8)]).options[0]
+    assert raw.alternative > 0
+    assert plan.alternative == pytest.approx(0.62 * raw.alternative, abs=0.01)
+    assert plan.surplus == pytest.approx(plan.value - plan.alternative, abs=0.02)
+
+
 def test_a_second_passer_adds_less_kept_together_than_alone() -> None:
     # One quarterback starts: the second is a bench player once the first is kept.
     plan = _snake([_c("QB0", 13), _c("QB1", 14)], slot=None)
@@ -254,7 +265,9 @@ def test_a_deep_candidate_outside_the_pool_is_still_on_the_board() -> None:
 def test_no_adp_list_treats_everyone_as_sure_to_last() -> None:
     plan = _snake([_c("RB3", 8)], places={})
     assert plan.options[0].chance_there == 1.0
-    assert plan.options[0].surplus <= 0
+    listed = _snake([_c("RB3", 8)])
+    assert plan.options[0].alternative > listed.options[0].alternative
+    assert plan.options[0].surplus < listed.options[0].surplus
 
 
 def test_the_slot_changes_the_pick_not_the_player() -> None:

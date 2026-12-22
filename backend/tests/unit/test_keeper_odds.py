@@ -173,7 +173,7 @@ def test_the_fit_command_prints_all_three_parts(
     out = capsys.readouterr().out
     assert "Fitted on 8 drafts, checked on 8 (2026)." in out
     assert "1. Who lasts:" in out
-    assert "2. A pick's worth in keeper leagues:" in out
+    assert "2. The best player left in keeper leagues:" in out
     assert "3. Kept players, every season" in out
 
 

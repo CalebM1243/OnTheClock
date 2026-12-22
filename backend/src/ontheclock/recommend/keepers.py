@@ -13,11 +13,12 @@ format's ADP list puts him (:data:`PLAYER_ODDS`, fitted on real drafts), and the
 expected best is taken the way the pick advice takes it: the best player lasts with
 his chance, the next best with his chance if the best is gone, and so on. That sum
 treats players as lasting independently, which they do not (when one falls, others
-went instead), and real keeper-league boards differ from the ADP list (other teams'
-keepers are gone, keeper rooms draft differently), so it is then calibrated against
-the best player really left at that pick in real keeper-league drafts
-(:data:`WORTH_SCALE`, :data:`WORTH_BASE`). The candidate is on the board too: a
-player who would last to his own cost round anyway has little surplus.
+went instead), and the best player there is worth more alone than he adds to a team
+that goes on drafting: the later picks fill much of the hole an earlier one leaves. So
+it is scaled to what the pick really added to the finished team when drafts were
+replayed with the keeper kept and thrown back (:data:`WORTH_SCALE`). The candidate is
+on the board too: a player who would last to his own cost round anyway has little
+surplus.
 
 **Together.** Keepers are not worth their separate surpluses added up: two backs and
 one starting back slot, and the lineup takes one of them as a starter and the other as
@@ -26,7 +27,7 @@ round) is valued as a whole: the team's strength with the set kept, less what ea
 pick spent would have brought. The best set is the one to keep, and each candidate's
 *gain* is what the set loses without him. What the pick spent would have brought
 is taken one pick at a time: a second quarterback kept does not make the later pick
-worth less. A choice to be tuned by measurement, not yet measured.
+worth less.
 
 **Auction.** A keeper's price against what the room would pay for him
 (:func:`~ontheclock.recommend.auction.money_shares`: his share of all the money in the
@@ -105,17 +106,17 @@ place, which was far too narrow), and within 0.04 of what happened in every band
 predicted chance; on 2026's keeper-league drafts alone, log loss 0.430 and within 0.03.
 Players go slightly later than their place (1 + 0.03 x place) and the spread is 10
 picks at place 12, 18 at 60 and 27 at 120."""
-WORTH_SCALE = 0.763
-WORTH_BASE = 23.59
-"""A pick's worth is ``WORTH_SCALE * expected best + WORTH_BASE``: the least-squares line
-from the expected best to the value of the best player really left (not kept, not
-taken before) at sampled picks of the 2024 and 2025 keeper-league drafts, fitted by
-``ontheclock keepers fit``. Checked on 2026's keeper-league drafts (888 picks of 111
-drafts): mean error -5.9 points raw, +4.1 calibrated. Keeper rooms leave good players
-longer than the ADP list says: from round 10 on the best player left was worth 45.6
-points, 30.6 expected raw, 47.0 calibrated. Rounds 1-2 come out high (126 calibrated
-against 114 left; 112 picks), so first-round keepers' surpluses are somewhat low. This
-line is for keeper leagues only."""
+WORTH_SCALE = 0.62
+WORTH_BASE = 0.0
+"""A pick's worth is ``WORTH_SCALE * expected best + WORTH_BASE``: what having the pick
+adds to the finished team. Fitted on 508 players kept in 38 real keeper drafts (2024 to
+2026): each draft was replayed with him kept and with him thrown back and the pick
+used, the rest drafted by the pick advice, and the two teams' projected strengths
+compared. The scale came out at 0.60 to 0.63 whichever season was left out, and a base
+didn't help. On 42 other drafts (781 kept players) the predicted gain was 0.4 points off on
+average, where the line used before (0.763 x + 23.59, fitted to the best player left on
+the board) was 31 too low and told teams to throw back players who helped them. See
+docs/KEEPERS.md."""
 POOL = 300
 """Players on the board compared at each pick (the best by their value)."""
 MIN_AUCTION_PRICE = 1

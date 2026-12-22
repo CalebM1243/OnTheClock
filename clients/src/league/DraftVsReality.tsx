@@ -117,6 +117,46 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   return <ReportView report={loaded.report} names={loaded.report.teamNames} />;
 }
 
+/** Every team's grade and best and worst pick. Five columns don't fit the smallest
+ * phones with their words whole, so the table can scroll sideways there. */
+function TeamTable(props: {
+  readonly report: SeasonDraftReport;
+  readonly names: Parameters<typeof teamName>[0];
+  readonly auction: boolean;
+}): JSX.Element {
+  const { report, names, auction } = props;
+  return (
+    <div class="otl-scroll" tabindex={0} role="region" aria-label="Draft grades, scrolls sideways">
+      <table class="otl-table">
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Grade</th>
+            <th scope="col">Over expected</th>
+            <th scope="col">Best pick</th>
+            <th scope="col">Worst pick</th>
+          </tr>
+        </thead>
+        <tbody>
+          {report.teamDrafts.map((team) => (
+            <tr key={team.team}>
+              <td>
+                {team.rank}. {teamName(names, team.team)}
+              </td>
+              <td>
+                <strong>{team.grade}</strong>
+              </td>
+              <td class="num">{signed(team.over)}</td>
+              <td>{team.best === null ? "" : pickText(team.best, auction)}</td>
+              <td>{team.worst === null ? "" : pickText(team.worst, auction)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ReportView(props: { readonly report: SeasonDraftReport; readonly names: Names }) {
   const { report, names } = props;
   const auction = report.kind === "auction";
@@ -125,32 +165,7 @@ export function ReportView(props: { readonly report: SeasonDraftReport; readonly
       <section class="ots-card" aria-labelledby="otv-teams-title">
         <h2 id="otv-teams-title">Draft grades in hindsight</h2>
         <TeamBars teams={report.teamDrafts} names={names} />
-        <table class="otl-table">
-          <thead>
-            <tr>
-              <th scope="col">Team</th>
-              <th scope="col">Grade</th>
-              <th scope="col">Over expected</th>
-              <th scope="col">Best pick</th>
-              <th scope="col">Worst pick</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.teamDrafts.map((team) => (
-              <tr key={team.team}>
-                <td>
-                  {team.rank}. {teamName(names, team.team)}
-                </td>
-                <td>
-                  <strong>{team.grade}</strong>
-                </td>
-                <td class="num">{signed(team.over)}</td>
-                <td>{team.best === null ? "" : pickText(team.best, auction)}</td>
-                <td>{team.worst === null ? "" : pickText(team.worst, auction)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TeamTable report={report} names={names} auction={auction} />
         <p class="otl-note">
           Graded on {report.weeksGraded} played weeks. A pick's value is the starting-lineup points
           his team's draft class lost without him (open spots count as a waiver pickup), whatever
