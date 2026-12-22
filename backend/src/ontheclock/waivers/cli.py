@@ -4,6 +4,7 @@ with waiver strategies against the real managers. See docs/WAIVERS.md."""
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import sys
 from collections import OrderedDict
@@ -25,6 +26,7 @@ from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
+from ontheclock.waivers.stream_replay import StreamingHelper, season_lines
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 STATS_CACHE = 16
@@ -68,7 +70,13 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     waivers.add_argument(
         "--strategies",
         default="nothing,simple,helper",
-        help="comma-separated: nothing, simple, helper, late (the helper on week-old news)",
+        help="comma-separated: nothing, simple, helper, late (the helper on week-old news), "
+        "stream (the helper plus the defense stream; needs --games)",
+    )
+    waivers.add_argument(
+        "--games",
+        type=Path,
+        help="nflverse's schedule file (schedules/games.csv): the lines the stream reads",
     )
     waivers.add_argument("--seats", type=int, help="seats per league (default: every seat)")
     waivers.add_argument("--max-leagues", type=int)
@@ -288,16 +296,29 @@ def run_projections(args: argparse.Namespace) -> int:
     return 0
 
 
-def _strategies(text: str) -> list[Strategy]:
+def _strategies(text: str, games: Path | None, season: str) -> list[Strategy]:
     names = [n.strip() for n in text.split(",") if n.strip()]
-    unknown = [n for n in names if n not in STRATEGIES]
+    known = [*STRATEGIES, "stream"]
+    unknown = [n for n in names if n not in known]
     if unknown or not names or len(set(names)) != len(names):
-        raise SystemExit(f"--strategies: pick from {', '.join(STRATEGIES)}, each once")
-    return [STRATEGIES[n]() for n in names]
+        raise SystemExit(f"--strategies: pick from {', '.join(known)}, each once")
+    return [_stream(games, season) if n == "stream" else STRATEGIES[n]() for n in names]
+
+
+def _stream(games: Path | None, season: str) -> Strategy:
+    if games is None or not games.is_file():
+        raise SystemExit("--strategies stream needs --games <schedules games.csv>")
+    if games.stat().st_size > MAX_PAYLOAD_BYTES:
+        raise SystemExit(f"{games} is larger than {MAX_PAYLOAD_BYTES // 2**20} MB")
+    with games.open(newline="", encoding="utf-8") as handle:
+        lines = season_lines(csv.DictReader(handle), int(season))
+    if not lines:
+        raise SystemExit(f"{games} has no {season} weeks")
+    return StreamingHelper(lines)
 
 
 def run(args: argparse.Namespace) -> int:
-    strategies = _strategies(args.strategies)
+    strategies = _strategies(args.strategies, args.games, args.season)
     excluded = set().union(*(read_league_hashes(folder) for folder in args.exclude))
     seasons = [
         s

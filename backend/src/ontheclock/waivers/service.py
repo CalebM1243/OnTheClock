@@ -182,6 +182,8 @@ class WaiverService:
             trending=await self._trending_adds(),
             last_week=last_regular_week(settings),
             knowledge=outlook,
+            season=int(season),
+            unlisted=live_players(season_rows.rows, None, [], table),
             season_end=final_week(regular, playoffs),
         )
         return replace(

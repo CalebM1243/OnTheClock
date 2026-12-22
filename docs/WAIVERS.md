@@ -418,6 +418,66 @@ Suspended and not-active players weren't measured and use the second row. Agains
 earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
 by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
 
+## Streaming a defense
+
+A move has to add 10 points over four weeks, so the helper never suggests a one-week
+defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
+the answer's `streams`, and its own block on the Waivers tab. It does not count against
+the helper's moves, and it changes none of them.
+
+**Weights** (frozen), in Sleeper's default scoring and not rescaled for a league's own
+table: `16.268 - 0.361 x (total/2 - spread/2) + 0.080 x spread - 0.304 x home`, where
+`spread` is the points the team is favoured by, `total` the game's over/under and `home`
+1 or 0.
+
+**Rules.** Per starting DEF spot, the best free one against the roster's, shown only
+when at least 1 point better. The drop is the current one (a spare first). FAAB leagues
+bid $0. With an empty spot and a full roster the page says someone must be dropped. A
+swap whose add or drop is already in one of the helper's moves is left out. A defense on
+bye scores 0 and is never offered; so is one on another roster or whose game has
+started. No line, or no fresh copy of the lines, means no suggestion.
+
+**The lines** are the current week's rows of nflverse's `schedules/games.csv` (CC BY
+4.0; `spread_line` is positive when the home team is favoured), read by the server, kept
+3 hours (12 while re-reads fail), refused over 16 MB or after 5 seconds, and dropped
+when nflverse hasn't republished the file for 3 days. They are posted for the coming
+week only. The page shows the source and when they were read.
+
+**What the gain rests on** is the 13 seasons below, not the 2025 replay. Every league in
+one season shares the same 32 defenses, so one season can't prove a gain this size.
+
+**Replay** (`--strategies helper,stream --games games.csv`; 2025 tune part, `results`
+news), stream on less stream off, lineup points a week:
+
+| defense, 2025 | points a week | 95% interval |
+|---|---|---|
+| all 1,957 seats, resampling leagues only | +0.63 | [+0.48, +0.84], far too narrow |
+| 982 seats in leagues that start a defense, leagues and team-weeks | +1.24 | [-0.66, +3.31] |
+
+Of the +1.24, +0.70 comes from weeks when the old defense had a bye and +0.54 from the
+rest. That was measured before the backtest's helper could see byes (PR 488, since
+merged), so the bye share is likely too high. About 3 extra adds a season.
+
+**Kickers are not streamed: it is not shown to help.** In the same replay the kicker
+swap was -0.43 a week [-0.51, -0.35] (leagues only, so also too narrow), while the 13
+seasons said +11 a season [+4, +19]. Its weights (in issue 474) ignore how good the
+kicker is. The scripts are in the project files (`replay_stream.py` for the kicker
+arm, `replay_stream_def_weeks.py` for the defense table).
+
+**Expect a small gain.** Issue 474 measured, on 213 real drafted leagues, +12 points a
+season [+8, +16] for rosters drafted by our own advice from streaming kicker and defense
+together, and +34.5 [+29, +40] for real managers' rosters. The often-quoted +42 is from
+simulated drafts against holding one defense all season.
+
+**How the line was chosen** (2012-2024, each season predicted by a model fitted on
+earlier ones): mean squared error against the defense's own form -2.20 [-2.77, -1.65],
+better in 13 of 13 seasons; correlation with the result 0.28, against 0.14 for own form.
+
+**Limits.** The measurements used closing lines (a waiver run sees earlier ones; a line
+off by a random 1.5 points changed nothing, off by 3 the gain fell about a third),
+rivals' weekly pickups were their real claims or simulated, and waiver order and
+competition for the same defense are only partly modelled.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
