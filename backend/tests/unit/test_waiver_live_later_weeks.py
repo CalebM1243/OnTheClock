@@ -333,7 +333,7 @@ class _Client:
 
 
 def _ask(service: WaiverService) -> object:
-    _, _, outlook = asyncio.run(service.league_players({}, "2026", 4))
+    _, _, outlook, _ = asyncio.run(service.league_players({}, "2026", 4))
     return outlook
 
 

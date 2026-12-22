@@ -30,6 +30,7 @@ from ontheclock.api.imports import keep_history
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import ExtensionModel
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.scouting.report import Leaguemate, ScoutingReport
 from ontheclock.scouting.service import ScoutingService
 from ontheclock.scouting.store import ReportStore
@@ -117,14 +118,22 @@ async def espn_scouting_from_snapshot(
         for team in sorted(snapshot.teams, key=lambda t: t.id)
     ]
     report = await service.espn(mates, drafts, notes)
-    report = report.model_copy(update={"read_at": datetime.now(UTC)})
+    read_at = datetime.now(UTC)
+    report = report.model_copy(update={"read_at": read_at})
     await keep_history(request, "espn", league_id, drafts)
     store.put(_caller_key(request), league_id, report)
+    # The report, not the upload: that holds past drafts, saved only with consent.
+    kept = report.model_dump_json(by_alias=True).encode()
+    await keep_copy(request, league_id, Kind.SCOUTING, kept, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return report
 
 
-@router.get("/espn/leagues/{league_id}/scouting", response_model=ScoutingReport)
+@router.get(
+    "/espn/leagues/{league_id}/scouting",
+    response_model=ScoutingReport,
+    dependencies=[restored(Kind.SCOUTING)],
+)
 def espn_scouting_kept(
     request: Request,
     league_id: EspnLeagueId,
@@ -138,3 +147,8 @@ def espn_scouting_kept(
             "open the league on ESPN with the extension.",
         )
     return report
+
+
+async def restore_scouting(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    report = ScoutingReport.model_validate_json(copy.payload)
+    return lambda: get_report_store_of(app).put(caller, copy.league_id, report, age=age)

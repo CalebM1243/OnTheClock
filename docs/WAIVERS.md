@@ -191,12 +191,54 @@ most raises this week's expected lineup, if by at least a point, for a $0 bid. T
 helper must beat both, and the real managers, before it ships.
 
 **The helper** (`helper`, `ontheclock.waivers.helper`): ranks add/drop pairs (the best
-four free agents per position against the four players the roster misses least) by
+four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 10 points, then the next on the new roster (two at
-most a week). FAAB bid: $1 per point gained, at most half the budget left.
+most a week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
+move in a $100 league and $120 in a $1,000 league), at most half the budget left.
+
+Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
+claims won, 2025 tune part, waiver floor 4, injury-report news:
+
+| Budget | $1 a point whatever the budget | Scaled to the budget | Contested claims |
+|---|---|---|---|
+| $100 | 42% | 42% (same bids) | 492 |
+| Over $100 | 35% | 54% | 283 |
+| $500 and up (24 teams) | 19% | 52% | 52 |
+
+Over all FAAB leagues that is worth +0.10 points a week [-0.26, +0.56] (leagues and
+players resampled); in leagues over $100, +0.27 [-0.66, +1.47].
+
+**Who is dropped (22 December 2026).** Bench players who would not start in the four
+weeks all cost nothing to drop, and before this change the tie went to the lowest player
+id as text ("11..." before "4..."), so the newest players were dropped first. Only the
+four cheapest drops were tried too, priced before the add, so the old defense was rarely
+offered for a new one. Now every roster player is tried, and among equal gains the one
+dropped is the one worth least to hold: what he adds above the three best free agents at
+his position in the weeks he plays (his expected points over every week left, times the
+share of his per-game score that is above theirs), so the weeks a hurt player misses don't
+count against him. Those level on that, mostly players no better than the free agents, are
+ordered by their points over the weeks left less the free agents'.
+
+**This is a bug fix for an arbitrary choice, not a proven gain in points.** Seven variants
+were tried.
+
+* The sixth, points over the weeks left less the free agents', is the one measured first.
+  On 2025's tune part, over 10,966 real add/drop moves with the same team and add, the
+  dropped player outscored the added one for the rest of the season 38.2% of the time with
+  real managers' drops, 38.1% with the old choice and 30.3% with that rule. On 578 leagues
+  not used to develop it, it gave +0.49 points a week, 95% range -0.44 to +1.51 with
+  leagues and players resampled (+0.36 to +0.61 with leagues only), which missed the pass
+  rule written beforehand. In made-up leagues on six other seasons it was up in five, by
+  0.20 on average. Measured on PR 488's code, before the injury-report changes.
+* It suggested dropping a star on injured reserve, so the seventh, the rule used now,
+  stopped counting missed weeks. Against the sixth on 390 of 2025's tune leagues it is
+  level: -0.06 points a week [-0.14, +0.02] with `results` news and +0.13 [+0.03, +0.23]
+  with `reports`, leagues only resampled, so not a proven gain either.
+
+The replay numbers elsewhere on this page were made with the old choice.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
@@ -471,6 +513,28 @@ off by a random 1.5 points changed nothing, off by 3 the gain fell about a third
 rivals' weekly pickups were their real claims or simulated, and waiver order and
 competition for the same defense are only partly modelled.
 
+## Who is never dropped
+
+Projections cover QB, RB, WR, TE, K and DEF. In a league that starts defensive players,
+a player at any other position, or whose position isn't known, counts as 0 points only
+because we can't value him, so he is never offered as a drop, in waiver moves, trending
+players or a trade's forced drops. His roster spot counts as taken. A team with nobody
+else worth dropping gets no move, and the Waivers tab says why. This applies to ESPN
+leagues too, even where ESPN itself projects them. In a league with no defensive slot
+nothing is protected: a defender can't start there, so he is a fair drop.
+
+A two-way player Sleeper lists as a defender (Travis Hunter: DB, also WR) is treated as
+his offensive position in every league, and valued on it.
+
+## Position limits
+
+Sleeper leagues' `position_limit_*` settings are read (0 or missing: no limit; players
+on IR or taxi aren't counted). When the best move would take the team over the limit at
+the added player's position, he is paired instead with the best drop at that same
+position, if that move still adds the helper's 10 points. If none does, the move is
+shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
+block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
@@ -493,6 +557,24 @@ real leagues' matchup weeks). ESPN: the league's
 `status.finalScoringPeriod`, else (an older extension) the regular season plus one week
 a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
 Never past NFL week 18.
+
+**IR slots.** If the roster is full and nobody on it may be dropped ("Who is never
+dropped"), the notice says so and leaves the choice to the manager. Both platforms stop a team adding anyone while a player in an IR slot may
+no longer be there, so the page says **Move X out of IR** first (`irReturns`) and counts
+him on the roster, this week's lineup included. On a full roster, someone who may go to IR
+takes his slot; else it names the drop that costs least (among equals, the one worth least
+to hold, as for a move), never a player just told to come
+out. If that drop is the returning player himself, the page only says to drop him. An
+empty IR slot and a bench player who may sit in it make the room for a move (`toIr`) in
+place of a drop. Only a player expected to score nothing this week is sent to IR. In
+later moves' values, one a move sends there keeps his later weeks (he is still the
+team's); one sent there to make room for a returning player is left out, like the others
+already in IR. Who may sit in IR: on ESPN only Out and Injury Reserve
+([ESPN's help](https://support.espn.com/hc/en-us/articles/115003860512-Move-a-Player-On-or-Off-Injured-Reserve-IR));
+on Sleeper IR and PUP, plus Out, Doubtful, Suspended, NA, COV and DNR where the league's
+`reserve_allow_*` setting is on, in `reserve_slots` slots. A player whose status we don't
+know (or whose setting the league doesn't send) is left where he is. Taxi slots are not
+touched.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
@@ -608,10 +690,16 @@ what the server made of it.
   scoring period, and each living team's money and waiver rank. A team ESPN says nothing
   about is out only if its roster is empty after the first week; when unsure it is still
   in. The League page shows a note instead of the tabs that assume head-to-head games
-  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
-  themselves don't yet treat these leagues differently. The elimination field names come
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). A knocked out team's
+  players count as free even where ESPN still lists them on it, and a person whose own team
+  is out gets no lineup, move or bid. The moves for a living team are otherwise worked out
+  as in any league. The elimination field names come
   from third-party readers of ESPN's answers and have not been checked against a raw
   answer of a real Knockout league. Older extensions send none of this.
+  The Waivers tab shows a card with the weeks left and each living team's money and waiver
+  rank. "unknown" means ESPN didn't send that number; when it is your own money, the moves
+  carry no bid. A league without FAAB shows no money column.
+  When your own team is out, the card says whether ESPN marked it or its roster was empty.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left
@@ -619,11 +707,15 @@ what the server made of it.
   for team defenses, whose ESPN average stays the total over 17 games all season, and is
   all an older extension, which sends no average, has; injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
-  lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
+  lineup or offered as a drop (Sleeper's IR and taxi players the same) unless they may no
+  longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
-* **Kept**: the latest advice per account and league, in memory only (at most 10
-  leagues an account, dropped after 7 days, forgotten on a restart until the extension
-  sends again): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
+* **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
+  account, dropped after 7 days). With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  the extension sent is also kept sealed beside the accounts file, and the first ask after a
+  restart works the advice out again from it; without one a restart forgets it until the
+  extension sends again. The same holds for every ESPN league page (trades, report card,
+  power rankings, playoff odds, rivalries, scouting, practice leagues): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
   "Per account" is the caller's key: an account key or Google sign-in is the account,
   but the operator's shared token (or a local server with no keys) is keyed by the
   client's address, so a phone on another network won't see what the PC's extension

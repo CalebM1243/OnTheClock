@@ -53,8 +53,16 @@ const OUT_ALERT: WaiverAlert = {
   pointsAtStake: 24.6,
   weeks: 6,
   action: "replace",
-  replacement: { add: FIX, drop: player("2", "Ben Bench"), gain: 12.3, bid: 8 },
+  replacement: {
+    add: FIX,
+    drop: player("2", "Ben Bench"),
+    gain: 12.3,
+    bid: 8,
+    toIr: null,
+    overLimit: null,
+  },
   adds: null,
+  overLimit: null,
 };
 const RISING: WaiverAlert = {
   kind: "rising",
@@ -65,11 +73,13 @@ const RISING: WaiverAlert = {
   action: "claim",
   replacement: null,
   adds: 4210,
+  overLimit: null,
 };
 
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    guillotine: null,
     budgetLeft: 50,
     projectionsAt: null,
     starters: ["3"],
@@ -77,11 +87,13 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     moves: [],
     streams: [],
     linesAt: null,
+    hasDefenders: false,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,
     trending: [],
     alerts: [OUT_ALERT, RISING],
+    irReturns: [],
     ...extra,
   };
 }
@@ -99,6 +111,10 @@ describe("alert wording", () => {
       "Bench him. Best fix: claim Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
         "(+12.3 pts over the next weeks).",
     );
+    const fix = OUT_ALERT.replacement;
+    if (fix === null) throw new Error("no fix");
+    const stashed = { ...OUT_ALERT, replacement: { ...fix, drop: null, toIr: FIX } };
+    expect(actionText(stashed, playerLabel)).toContain("moving Cal Pickup (RB, KC) to IR");
     expect(actionText({ ...OUT_ALERT, replacement: null }, playerLabel)).toBe("Bench him.");
     expect(actionText({ ...OUT_ALERT, action: "sit" }, playerLabel)).toMatch(/^Bench him\. No/);
     expect(actionText({ ...OUT_ALERT, action: "sit", inLineup: false }, playerLabel)).toBe(

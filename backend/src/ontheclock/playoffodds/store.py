@@ -29,10 +29,12 @@ class OddsStore:
         self._monotonic = monotonic
         self._by_caller: OrderedDict[str, OrderedDict[str, KeptOdds]] = OrderedDict()
 
-    def put(self, caller: str, league_id: str, season: int, report: OddsReport) -> None:
+    def put(
+        self, caller: str, league_id: str, season: int, report: OddsReport, age: float = 0.0
+    ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptOdds(league_id, season, report, self._monotonic())
+        leagues[league_id] = KeptOdds(league_id, season, report, self._monotonic() - age)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
