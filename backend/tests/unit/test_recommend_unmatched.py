@@ -149,3 +149,9 @@ def test_the_draft_report_counts_an_unmatched_pick_as_the_player_he_is() -> None
     top = next(team for team in report.teams if team.manager_id == "m1")
     assert top.without_projection == ()
     assert top.lineup[0].player_name == "Sam Qa"
+    # Nor is he also a free agent: the waiver wire, and so every number, is the same.
+    seen = report_draft(seeing, named, sim=QUICK)
+    assert [(t.manager_id, t.points, t.win_rate) for t in report.teams] == [
+        (t.manager_id, t.points, t.win_rate) for t in seen.teams
+    ]
+    assert [t.lineup for t in report.teams] == [t.lineup for t in seen.teams]
