@@ -9534,6 +9534,18 @@
       "title": "Hasdefenders",
       "type": "boolean"
      },
+     "injuriesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injuriesat"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9896,6 +9908,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "statusChanged": {
+      "default": false,
+      "title": "Statuschanged",
+      "type": "boolean"
      },
      "team": {
       "anyOf": [
