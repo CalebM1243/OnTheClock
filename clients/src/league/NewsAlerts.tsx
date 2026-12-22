@@ -4,6 +4,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import { More } from "./More";
 import {
   actionText,
   cleared,
@@ -72,14 +73,16 @@ export function AlertsSection(props: {
           ))}
         </ul>
       )}
-      <p class="otl-note">
-        Points are the best lineup your roster can field each week left in your league's regular
-        season (this week alone in the playoffs), with the player as he is now against the same
-        roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN)
-        gives the player; role changes show only as a rising add count, which only Sleeper sends.
-        The suggested actions are not yet scored against real managers: past injury news isn't kept
-        anywhere, so the 2027 season will score them.
-      </p>
+      <More label="How these are worked out">
+        <p class="otl-note">
+          Points are the best lineup your roster can field each week left in your league's regular
+          season (this week alone in the playoffs), with the player as he is now against the same
+          roster with him healthy. Injury news is the status your league's site (Sleeper or ESPN)
+          gives the player; role changes show only as a rising add count, which only Sleeper sends.
+          The suggested actions are not yet scored against real managers: past injury news isn't
+          kept anywhere, so the 2027 season will score them.
+        </p>
+      </More>
     </section>
   );
 }

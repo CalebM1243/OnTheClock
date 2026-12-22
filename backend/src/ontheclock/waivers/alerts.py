@@ -110,8 +110,11 @@ def stake_weeks(week: int, last_week: int) -> int:
 
 
 def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
+    if pid in view.locked:
+        return True
     worth = {p: healthy.expected(p, view.week) for p in view.roster}
-    return pid in best_lineup(view.seats, sorted(view.roster), view.positions, worth)
+    able = sorted(view.roster - set(view.locked))
+    return pid in best_lineup(view.open_seats(), able, view.positions, worth)
 
 
 def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:

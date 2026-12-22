@@ -1854,6 +1854,7 @@ export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
+  readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;

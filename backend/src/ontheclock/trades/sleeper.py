@@ -48,7 +48,7 @@ class TradeService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = None if username is None else (await client.get_user(username)).user_id
         players, read_at, outlook, unseated = await self._waivers.league_players(
-            league, season, week
+            league, season, week, rosters
         )
         read = sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,

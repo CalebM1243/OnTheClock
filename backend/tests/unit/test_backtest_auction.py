@@ -490,6 +490,7 @@ def _config(**changes: object) -> BacktestConfig:
     return replace(base, **changes)  # type: ignore[arg-type]
 
 
+@pytest.mark.timeout(120)
 def test_an_auction_run_compares_the_advice_with_the_managers() -> None:
     data = season()
     data.weekly = weekly(6)

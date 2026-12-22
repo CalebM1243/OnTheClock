@@ -8,7 +8,7 @@
  * sent on the platform.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   TradeAnalysisOut,
@@ -319,6 +319,11 @@ export function teamName(team: TradeTeamOut): string {
 
 function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   const { result } = props;
+  // The answer is below two long lists of players: bring it into view.
+  const shown = useRef<HTMLElement>(null);
+  useEffect(() => {
+    shown.current?.scrollIntoView?.({ block: "nearest" });
+  }, [result]);
   if (result.kind !== "ok") {
     return (
       <p class="otd-problem" role="alert">
@@ -330,7 +335,7 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
   }
   const { analysis } = result;
   return (
-    <section class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
+    <section ref={shown} class="ots-card" aria-labelledby="otl-trade-result" aria-live="polite">
       <h2 id="otl-trade-result">What this trade changes</h2>
       <p class="otl-trade-confidence">{confidenceLine(analysis)}</p>
       <div class="otl-trade-cols">

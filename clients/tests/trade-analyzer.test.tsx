@@ -272,8 +272,11 @@ describe("trade analyzer page", () => {
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
     expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
     fireEvent.click(button);
     await screen.findByText("What this trade changes");
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: "nearest" }));
     expect(JSON.parse(posted[0] ?? "{}")).toEqual({
       teamA: "1",
       teamB: "2",

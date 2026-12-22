@@ -117,8 +117,8 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   return <ReportView report={loaded.report} names={loaded.report.teamNames} />;
 }
 
-/** Every team's grade and best and worst pick. Five columns don't fit the smallest
- * phones with their words whole, so the table can scroll sideways there. */
+/** Every team's grade and best and worst pick. Five columns don't fit a phone, so there
+ * each row stacks (the roles keep it a table where CSS changes its display). */
 function TeamTable(props: {
   readonly report: SeasonDraftReport;
   readonly names: Parameters<typeof teamName>[0];
@@ -126,34 +126,48 @@ function TeamTable(props: {
 }): JSX.Element {
   const { report, names, auction } = props;
   return (
-    <div class="otl-scroll" tabindex={0} role="region" aria-label="Draft grades, scrolls sideways">
-      <table class="otl-table">
-        <thead>
-          <tr>
-            <th scope="col">Team</th>
-            <th scope="col">Grade</th>
-            <th scope="col">Over expected</th>
-            <th scope="col">Best pick</th>
-            <th scope="col">Worst pick</th>
+    <table class="otl-table otv-teams" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">
+            Team
+          </th>
+          <th scope="col" role="columnheader">
+            Grade
+          </th>
+          <th scope="col" role="columnheader">
+            Over expected
+          </th>
+          <th scope="col" role="columnheader">
+            Best pick
+          </th>
+          <th scope="col" role="columnheader">
+            Worst pick
+          </th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {report.teamDrafts.map((team) => (
+          <tr key={team.team} role="row">
+            <td role="cell">
+              {team.rank}. {teamName(names, team.team)}
+            </td>
+            <td role="cell">
+              <strong>{team.grade}</strong>
+            </td>
+            <td class="num" role="cell">
+              {signed(team.over)}
+            </td>
+            <td role="cell" data-label="Best">
+              {team.best === null ? "" : pickText(team.best, auction)}
+            </td>
+            <td role="cell" data-label="Worst">
+              {team.worst === null ? "" : pickText(team.worst, auction)}
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {report.teamDrafts.map((team) => (
-            <tr key={team.team}>
-              <td>
-                {team.rank}. {teamName(names, team.team)}
-              </td>
-              <td>
-                <strong>{team.grade}</strong>
-              </td>
-              <td class="num">{signed(team.over)}</td>
-              <td>{team.best === null ? "" : pickText(team.best, auction)}</td>
-              <td>{team.worst === null ? "" : pickText(team.worst, auction)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
