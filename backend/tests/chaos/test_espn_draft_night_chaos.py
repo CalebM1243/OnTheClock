@@ -15,6 +15,7 @@ does, while, one after another:
 * the server is killed outright (SIGKILL), then restarted as a deploy does (SIGTERM),
   each with picks made while it is down;
 * the network goes dead without a word, with a pick made meanwhile, and comes back;
+* the room's own socket rejoins past picks never heard, then the server restarts;
 * the tab is reloaded: a new page starts again, and the room's INIT replays the board.
 
 After each, the panel must show the true board and fresh advice for it within a time
@@ -268,6 +269,19 @@ def _draft_night(room: Room, server: Server, proxy: ChaosProxy) -> None:
     mark = panel.mark()
     proxy.resume()
     _fresh(room, mark, "after the network returned", RECOVER_SECONDS)
+
+    # The room's own socket drops and rejoins: its INIT is the only word on the picks
+    # missed. Then a deploy: the new feed is sent both of the room's INITs at once.
+    room.say([room.init()])
+    room.made += 3
+    mark = panel.mark()
+    room.say([room.init(), f"SELECTING {room.on_clock} 30000"])
+    _fresh(room, mark, "after the room rejoined", BOARD_SECONDS)
+    server.stop(signal.SIGTERM)
+    _picks(room, 1)
+    mark = panel.mark()
+    server.start()
+    _fresh(room, mark, "a restart after the room rejoined", BACK_SECONDS)
 
     # The tab is reloaded: the new page starts again and the room's INIT replays the
     # board, then the draft goes on.

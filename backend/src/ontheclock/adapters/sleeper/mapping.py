@@ -13,6 +13,7 @@ import logging
 import math
 import re
 from collections.abc import Iterable, Sequence
+from contextlib import suppress
 from datetime import datetime
 
 from pydantic import ValidationError
@@ -501,10 +502,11 @@ def _manager_for_pick(pick: SleeperPick, context: DraftContext) -> str:
         return str(pick.roster_id)
     if context.league_kind is LeagueKind.MOCK and str(pick.draft_slot) in known:
         return str(pick.draft_slot)
-    if context.has_pick_order:
+    if context.settings.draft_type is not DraftType.AUCTION:
         # Sleeper named a team we don't know. The pick number already says whose turn
         # it was, so the board's own owner of that pick is the best answer.
-        return context.owner_of_pick(pick.pick_no)
+        with suppress(ValueError):  # no order, or no team in that column
+            return context.owner_of_pick(pick.pick_no)
     raise UnexpectedPayloadError(
         f"cannot tell which team made pick {pick.pick_no} (roster_id={pick.roster_id})"
     )

@@ -411,6 +411,18 @@ def test_a_mocks_seats_outside_the_draft_order_have_no_account() -> None:
     assert all(m.has_account is False for m in ctx.managers if m.platform_id not in held)
 
 
+def test_an_order_missing_a_column_still_places_picks_in_the_other_columns() -> None:
+    """Such a draft has no pick order, but a pick whose team can't be read still has an
+    owner when its column does: the board must not stop at it."""
+    full = context_for("league_snake_3rr")
+    partial = full.model_copy(update={"slot_to_manager_id": {1: full.slot_to_manager_id[1]}})
+    assert not partial.has_pick_order
+    raw = load_sleeper("league_snake_3rr", "picks")[:1]
+    raw[0]["roster_id"] = None
+    (pick,) = map_picks(PICKS.validate_python(raw), partial, FIXED_NOW)
+    assert pick.manager.platform_id == full.owner_of_pick(pick.pick_no)
+
+
 def test_pick_owner_unknowable_raises() -> None:
     ctx = context_for("league_snake_3rr", slot_to_roster_id=None)
     raw = load_sleeper("league_snake_3rr", "picks")[:1]

@@ -120,8 +120,9 @@ class FeedLimits:
     per_client: int = 4
     """Feeds one client may have open at once (one draft tab or two, and a restart)."""
     inits_per_batch: int = 1
-    """``INIT`` lines read per batch (a room sends one when it joins); the rest are
-    refused. Decoding one is bounded but not free (tens of milliseconds at worst)."""
+    """``INIT`` lines read per batch (a room sends one each time it joins), the newest
+    ones; the rest are refused. Decoding one is bounded but not free (tens of
+    milliseconds at worst)."""
     batches_per_second: float = 2.0
     """Batches a feed may send per second, on average. A room sends a few lines a
     second; the extension's backlog of up to 20,000 lines is 40 batches."""
@@ -162,6 +163,15 @@ class PushResult:
     """Picks on the board after the batch."""
     missing: tuple[int, ...]
     complete: bool
+
+
+def _command(line: str) -> str:
+    return line.lstrip()[:16].split(" ", 1)[0].upper()
+
+
+def _is_init(line: object) -> bool:
+    """A line :meth:`EspnDraftSource.push` would read as an ``INIT``."""
+    return isinstance(line, str) and len(line) <= MAX_LINE_CHARS and _command(line) == "INIT"
 
 
 class EspnDraftSource:
@@ -314,20 +324,22 @@ class EspnDraftSource:
         observed_at = self._now()
         events: list[DraftEvent] = []
         read = 0
-        inits = 0
+        # A room that rejoins sends a newer INIT, and the extension may send both in one
+        # batch (after a server restart it sends every line again): the newest are read.
+        inits_to_skip = sum(map(_is_init, batch)) - self.limits.inits_per_batch
         for line in batch:
             if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
                 self.lines_refused += 1
                 continue
-            command = line.lstrip()[:16].split(" ", 1)[0].upper()
+            command = _command(line)
             if command in SECRET or command not in FORWARDED:
                 # The extension forwards only FORWARDED commands; anything else is
                 # dropped here too, unread.
                 self.lines_refused += 1
                 continue
             if command == "INIT":
-                inits += 1
-                if inits > self.limits.inits_per_batch:
+                inits_to_skip -= 1
+                if inits_to_skip >= 0:
                     self.lines_refused += 1
                     continue
             read += 1

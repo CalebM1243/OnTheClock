@@ -122,6 +122,21 @@ async def test_only_one_init_per_batch_is_read() -> None:
     assert source.lines_refused == 4
 
 
+async def test_the_newest_init_of_a_batch_is_the_one_read() -> None:
+    """The room rejoins after a dropped socket and sends a second INIT, the only word on
+    the picks made meanwhile. A server restart has the extension send every line again,
+    both INITs in one batch: reading the first one left the board behind for good."""
+    source = start(make_feeds(Clock()))
+    picks = [(int(source.context.owner_of_pick(n)), 2000 + n) for n in range(1, 8)]
+    joined, rejoined = (encode_init(picks[:n], league_id=424242) for n in (2, 6))
+    result = source.push(
+        [f"INIT {joined}", f"INIT {rejoined}", f"SELECTED {picks[6][0]} {picks[6][1]} 1"]
+    )
+    assert result.picks == 7
+    assert result.missing == ()
+    assert source.lines_refused == 1
+
+
 async def test_a_batch_too_long_is_refused() -> None:
     source = start(make_feeds(Clock(), max_lines=3))
     with pytest.raises(ValueError, match="at most 3"):

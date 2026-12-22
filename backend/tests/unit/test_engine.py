@@ -628,4 +628,4 @@ def test_an_order_missing_a_column_is_no_order() -> None:
     assert snapshot.on_the_clock is None
     assert snapshot.picks_left is None
     with pytest.raises(ValueError, match="missing a team"):
-        context.owner_of_pick(1)
+        context.owner_of_pick(2)  # the empty column
