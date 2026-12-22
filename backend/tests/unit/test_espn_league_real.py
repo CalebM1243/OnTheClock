@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -521,3 +522,27 @@ def test_the_real_league_luck_matches_espn_records(api: TestClient) -> None:
     order = [t["luck"] for t in luck["teams"]]
     assert order == sorted(order, reverse=True)
     assert order[0] > 0 > order[-1]  # a real schedule helps someone and hurts someone
+
+
+def test_the_real_leagues_shared_draft_is_saved(tmp_path: Path) -> None:
+    """What "Share past drafts" sends for the real league: its one finished season."""
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        accounts_db=tmp_path / "accounts.sqlite3",
+        admin_token=SecretStr("admin-token-for-the-share-test"),
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+    )
+    sent = _snapshot("share")
+    with TestClient(create_app(settings)) as client:
+        made = client.post(
+            "/api/v1/admin/accounts",
+            json={"name": "caleb"},
+            headers={"Authorization": "Bearer admin-token-for-the-share-test"},
+        )
+        caller = {"Authorization": f"Bearer {made.json()['key']}"}
+        path = f"/api/v1/espn/leagues/{LEAGUE}/share"
+        answer = client.post(path, json=sent, headers=caller)
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"shared": True, "seasons": [str(sent["season"])], "notes": []}

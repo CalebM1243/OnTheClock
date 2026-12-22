@@ -16,6 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.history import EspnPastSeason, past_season_draft
+from ontheclock.api.imports import keep_history
+from ontheclock.api.share import NOT_SAVED
 from ontheclock.config import Settings
 from ontheclock.imports import (
     IMPORTS_FILE,
@@ -718,3 +720,136 @@ def test_sharing_says_why_it_cannot_save(fake_sleeper: FakeSleeperAPI, tmp_path:
         refused = share(api, new_account(api))
         assert refused.status_code == 503
         assert "ONTHECLOCK_DATA_KEY" in refused.json()["detail"]
+
+
+def test_a_delete_during_a_read_is_not_undone(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The person presses Delete while a draft-room read is saving."""
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        assert share(api, caleb).status_code == 200
+        real = ExclusionList.load
+
+        def delete_then_load(*args: Any, **kwargs: Any) -> ExclusionList:
+            # After the read has decided to save, before it writes.
+            assert api.app.state.imports.delete_league(  # type: ignore[attr-defined]
+                api.app.state.imports.league_of("espn", LEAGUE)  # type: ignore[attr-defined]
+            )
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(ExclusionList, "load", delete_then_load)
+        feed_with_history(api, caleb)
+        assert api.get(IMPORTS, headers=caleb).json() == []
+
+
+def test_a_refresh_writes_only_what_is_still_held(store: ImportStore) -> None:
+    assert store.add("1", "espn", LEAGUE, [draft()], only_existing=True) == 0
+    assert len(store) == 0
+    store.add("1", "espn", LEAGUE, [draft()])
+    assert store.add("1", "espn", LEAGUE, [draft("2025")], only_existing=True) == 1
+    assert len(store) == 2
+
+
+def test_a_read_says_how_many_seasons_it_refreshed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept: list[int] = []
+    real = keep_history
+
+    async def counted(*args: Any) -> int:
+        kept.append(await real(*args))
+        return kept[-1]
+
+    monkeypatch.setattr("ontheclock.api.espn.keep_history", counted)
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        feed_with_history(api, caleb)  # not shared
+        share(api, caleb)
+        feed_with_history(api, caleb)  # refreshed
+        feed_with_history(api, caleb, history=[])  # nothing brought
+
+        def broken(*_: Any, **__: Any) -> int:
+            raise OSError("disk full")
+
+        monkeypatch.setattr(ImportStore, "add", broken)
+        feed_with_history(api, caleb)  # the draft still starts
+    assert kept == [0, 2, 0, 0]
+
+
+def test_a_shared_season_is_the_pages_own_or_earlier(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        # The page's season, just drafted, counts.
+        assert share(api, caleb, season=2026, seasons=[espn_past_season("2026")]).json()["shared"]
+        for season in (1999, 2101):
+            assert share(api, caleb, season=season).status_code == 422
+        too_big = api.post(SHARE, content=b" " * 2_000_001, headers=caleb)
+        assert too_big.status_code == 413
+
+
+def test_sharing_without_a_player_list_still_saves(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        api.app.state.sleeper_players = None  # type: ignore[attr-defined]
+        assert share(api, caleb).json()["shared"] is True
+
+
+def test_sharing_past_the_league_limit_is_refused(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontheclock.imports.MAX_LEAGUES", 0)
+    with imports_api(tmp_path) as api:
+        refused = share(api, new_account(api))
+        assert refused.status_code == 409
+        assert "imported leagues" in refused.json()["detail"]
+
+
+def test_a_share_that_cannot_be_saved_logs_no_league_data(
+    fake_sleeper: FakeSleeperAPI,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken(*_: Any, **__: Any) -> int:
+        raise OSError(f"disk full writing {LEAGUE} {owner_key(5)}")
+
+    monkeypatch.setattr(ImportStore, "add", broken)
+    with imports_api(tmp_path) as api:
+        refused = share(api, new_account(api))
+    assert refused.status_code == 503
+    assert refused.json()["detail"] == NOT_SAVED
+    assert "OSError" in caplog.text
+    assert owner_key(5) not in caplog.text
+
+
+def test_an_account_deleted_mid_share_keeps_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        state: Any = api.app.state  # type: ignore[attr-defined]
+        account_id = state.accounts.get("caleb").id
+        real = ImportStore.add
+
+        def delete_then_add(*args: Any, **kwargs: Any) -> int:
+            state.accounts.delete("caleb")
+            state.account_data.forget(account_id)  # the delete's last drop
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(ImportStore, "add", delete_then_add)
+        assert share(api, caleb).status_code == 401
+        assert len(state.imports) == 0
+
+
+def test_stopping_needs_the_salt(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        api.app.state.imports = None  # type: ignore[attr-defined]
+        refused = api.delete(SHARE, headers=caleb)
+        assert refused.status_code == 503
+        assert "account page" in refused.json()["detail"]

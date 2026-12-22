@@ -140,7 +140,10 @@ describe("callShare", () => {
 describe("the panel", () => {
   afterEach(() => document.getElementById(PANEL_ID)?.remove());
 
-  function panel(answers: Partial<Record<ShareRequest["action"], ShareAnswer>>, href = URL_) {
+  function panel(
+    answers: Partial<Record<ShareRequest["action"], ShareAnswer>>,
+    { href = URL_, trusted = (): boolean => true } = {},
+  ) {
     const sent: ShareRequest[] = [];
     const reads: string[] = [];
     let here = href;
@@ -159,11 +162,12 @@ describe("the panel", () => {
       },
       setInterval: () => 0,
       digest,
+      trusted,
       today: () => new Date("2026-12-22T00:00:00Z"),
     });
     made.start();
-    const root = () => document.getElementById(PANEL_ID)?.shadowRoot ?? null;
-    const text = () => root()?.querySelector(".root")?.textContent ?? "";
+    const root = () => made.content;
+    const text = () => root()?.textContent ?? "";
     const press = (label: string) => {
       const button = [...(root()?.querySelectorAll("button") ?? [])].find(
         (b) => b.textContent === label,
@@ -194,6 +198,34 @@ describe("the panel", () => {
     expect(ui.reads).toEqual([]);
   });
 
+  it("ignores clicks a page script makes: nothing is sent", async () => {
+    let person = true;
+    const ui = panel({ status: notShared, share: shared }, { trusted: () => person });
+    ui.press("Share past drafts");
+    await until(() => ui.text().includes(CONSENT_TITLE));
+    person = false;
+    ui.press("Share");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ui.sent.map((r) => r.action)).toEqual(["status"]);
+    expect(ui.reads).toEqual([]);
+  });
+
+  it("keeps its box out of the page's reach, and by default trusts only real clicks", () => {
+    const made = new SharePanel({
+      document,
+      href: () => URL_,
+      cookies: () => "",
+      read: () => Promise.resolve(null),
+      send: () => Promise.reject(new Error("must not be called")),
+      setInterval: () => 0,
+      today: () => new Date("2026-12-22T00:00:00Z"),
+    });
+    made.start();
+    expect(document.getElementById(PANEL_ID)?.shadowRoot).toBeNull();
+    made.content?.querySelector("button")?.click(); // a script's click
+    expect(made.content?.textContent).toBe("Share past drafts");
+  });
+
   it("shares after consent, says how many seasons were saved, and deletes", async () => {
     const ui = panel({ status: notShared, share: shared, delete: notShared });
     ui.press("Share past drafts");
@@ -202,7 +234,7 @@ describe("the panel", () => {
     await until(() => ui.text().includes("Saved 1 season: 2026."));
     expect(ui.sent[1]?.snapshot?.seasons).toHaveLength(1);
     ui.press("Delete them");
-    await until(() => ui.text().includes("no longer keeps"));
+    await until(() => ui.text().includes("Your copy of this league's drafts is deleted."));
     expect(ui.sent.map((r) => r.action)).toEqual(["status", "share", "delete"]);
   });
 

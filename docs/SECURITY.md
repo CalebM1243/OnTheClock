@@ -88,6 +88,10 @@ the admin page, or they can sign in again and get a new account.
 3. Check the findings list: every High item fixed.
 4. Re-run the dependency audit (`dependency audit` workflow, Run workflow) and read the
    latest run.
+5. Know that the server can't check who shares a league: that the sender has a team in it,
+   and read the drafts from ESPN, is checked only in the extension, so any signed-in
+   account could send invented drafts under any league id (as draft-room history always
+   could). Weigh this before imported drafts are used for training.
 
 ## Sleeper picks fed by the extension (threat model)
 

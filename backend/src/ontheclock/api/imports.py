@@ -110,13 +110,17 @@ async def keep_history(
         return 0
     account = str(caller.account.id)
 
-    def keep() -> int:
-        if not store.seasons(account, store.league_of(platform, league_id)):
-            return 0
-        return save_drafts(store, settings, account, platform, league_id, drafts)
-
     try:
-        return await asyncio.to_thread(keep)
+        return await asyncio.to_thread(
+            save_drafts,
+            store,
+            settings,
+            account,
+            platform,
+            league_id,
+            drafts,
+            only_existing=True,
+        )
     except Exception as exc:  # logged; the draft goes on
         log.warning("past drafts were not kept (%s)", type(exc).__name__)
         return 0
@@ -129,12 +133,22 @@ def save_drafts(
     platform: str,
     league_id: str,
     drafts: Sequence[CorpusDraft],
+    *,
+    only_existing: bool = False,
 ) -> int:
-    """Store ``drafts`` for ``account``, the excluded managers as unknown. Blocking."""
+    """Store ``drafts`` for ``account``, the excluded managers as unknown. Blocking.
+    ``only_existing`` refreshes a shared league and saves nothing otherwise."""
     if settings.profile_exclusions_file is None:  # checked by every caller
         raise ValueError("no exclusion list")
     exclusions = ExclusionList.load(
         settings.profile_exclusions_file, salt_file=settings.profile_salt_file
     )
     excluded = exclusions.excluded(key for draft in drafts for key in draft.team_managers.values())
-    return store.add(account, platform, league_id, drafts, excluded=excluded)
+    return store.add(
+        account,
+        platform,
+        league_id,
+        drafts,
+        excluded=excluded,
+        only_existing=only_existing,
+    )

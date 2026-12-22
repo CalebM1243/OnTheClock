@@ -49,6 +49,9 @@ export interface SharePanelDeps {
   readonly send: (request: ShareRequest) => Promise<ShareAnswer>;
   readonly setInterval: (callback: () => void, ms: number) => unknown;
   readonly digest?: Digest;
+  /** Whether a click came from the person, not from a script on the page (default:
+   * the browser's `isTrusted`; tests, whose clicks never are, pass their own). */
+  readonly trusted?: (event: Event) => boolean;
   readonly today?: () => Date;
 }
 
@@ -57,6 +60,11 @@ type Attributes = { readonly className?: string; readonly onClick?: () => void }
 export class SharePanel {
   private host: HTMLElement | null = null;
   private root: HTMLElement | null = null;
+
+  /** What the panel shows. Its shadow root is closed: page scripts can't reach it. */
+  get content(): HTMLElement | null {
+    return this.root;
+  }
   private leagueId: string | null = null;
   /** Counts what the box shows, so a late answer can't replace a newer view. */
   private view = 0;
@@ -95,7 +103,7 @@ export class SharePanel {
     host.style.cssText =
       "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; " +
       "font: 13px/1.4 system-ui, sans-serif;";
-    const shadow = host.attachShadow({ mode: "open" });
+    const shadow = host.attachShadow({ mode: "closed" });
     const style = doc.createElement("style");
     style.textContent = CSS;
     const root = doc.createElement("div");
@@ -110,7 +118,13 @@ export class SharePanel {
     const made = this.deps.document.createElement(tag);
     made.textContent = text;
     if (attributes.className !== undefined) made.className = attributes.className;
-    if (attributes.onClick !== undefined) made.addEventListener("click", attributes.onClick);
+    const onClick = attributes.onClick;
+    if (onClick !== undefined) {
+      // The panel is in ESPN's page: a script there must not be able to press it.
+      made.addEventListener("click", (event) => {
+        if ((this.deps.trusted ?? ((e: Event) => e.isTrusted))(event)) onClick();
+      });
+    }
     return made;
   }
 
@@ -219,7 +233,7 @@ export class SharePanel {
     const answer = await this.ask(this.request("delete"));
     if (view !== this.view) return;
     if (answer.ok) {
-      this.box("Deleted", ["The server no longer keeps this league's drafts."], [this.close()]);
+      this.box("Deleted", ["Your copy of this league's drafts is deleted."], [this.close()]);
     } else this.box("Not deleted", [answer.problem], [this.close()]);
   }
 }

@@ -275,12 +275,17 @@ class ImportStore:
         drafts: Iterable[CorpusDraft],
         *,
         excluded: frozenset[str] = frozenset(),
+        only_existing: bool = False,
     ) -> int:
         """Keep ``drafts`` (one league's seasons, with raw manager keys) for
         ``account``, replacing what it held for the same seasons. Managers in
         ``excluded`` (raw keys of people who asked not to be profiled) are stored as
         unknown. Returns how many were kept. Raises :class:`ImportLimitError` for a new
-        league past the limit."""
+        league past the limit.
+
+        ``only_existing``: a refresh. Write only while the account still holds the
+        league, decided in the same transaction as the write, so a delete that lands
+        first is never undone."""
         self._require_readable()
         self.expire()
         league = self.league_of(platform, league_id)
@@ -299,6 +304,8 @@ class ImportStore:
                     "SELECT DISTINCT league FROM imports WHERE account = ?", (account,)
                 )
             }
+            if only_existing and league not in leagues:
+                return 0
             if league not in leagues and len(leagues) >= MAX_LEAGUES:
                 raise ImportLimitError(f"an account may keep {MAX_LEAGUES} imported leagues")
             db.executemany(
