@@ -21,6 +21,8 @@ from ontheclock.adapters.sleeper.season_crawl import SeasonCrawlFilter, SleeperS
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
+from ontheclock.lineups.sleeper import sleeper_week
 from ontheclock.main import create_app
 from ontheclock.prediction.corpus import UserHasher
 from ontheclock.waivers.elimination_sleeper import elimination_state
@@ -227,6 +229,24 @@ def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
         form = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/format")
     assert body["guillotine"] is None
     assert form.json() == {"guillotine": False}
+
+
+@pytest.mark.parametrize(
+    ("user", "out", "why"), [("me_user", False, GUILLOTINE), ("gone", True, KNOCKED_OUT)]
+)
+def test_the_lineup_tab_has_no_opponent(
+    live: FakeSleeperAPI, user: str, out: bool, why: str
+) -> None:
+    league = live.responses[f"/league/{LEAGUE}"]
+    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
+    rows: dict[str, Any] = {}
+    week = sleeper_week(
+        league=league, rosters=rosters, users=[], week=15, players=rows, projections_at=None,
+        matchups=[{"roster_id": n, "matchup_id": 1} for n in (1, 3)],
+        user_id=live.responses[f"/user/{user}"]["user_id"],
+    )  # fmt: skip
+    assert week.opponent is None
+    assert (week.out, week.no_odds) == (out, why)
 
 
 # --------------------------------------------------------------------------- crawl
