@@ -22,7 +22,7 @@ from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.cpu_seats import model_for_room
 from ontheclock.prediction.evaluate import EvalConfig, evaluate
 from ontheclock.prediction.features import N_FEATURES, Weights
-from ontheclock.prediction.live import LivePredictor
+from ontheclock.prediction.live import LivePredictor, RebuildMemo
 from ontheclock.prediction.models import LogitMixture, autopick_init, load_model, save_model
 from ontheclock.prediction.priors import EvidenceKind, PriorConfig, StyleEvidence
 from ontheclock.prediction.room import (
@@ -540,3 +540,15 @@ def test_the_format_fit_minimises_the_penalised_loss(
     gradient[1:] += 2 * penalty * weights[1:]
     np.testing.assert_allclose(gradient, 0.0, atol=1e-4)
     assert np.abs(weights[1:]).max() > 0
+
+
+def test_a_carried_forward_state_shares_like_a_rebuilt_one() -> None:
+    predictor = LivePredictor(_model(room_share=0.9), make_table(), runs=200, team_range=None)
+    memo = RebuildMemo()
+    for upto in (3, 9):
+        _, engine = corpus_and_engine(PLAYERS, upto=upto)
+        carried, fresh = (
+            predictor.predict(engine, "m2", rng=np.random.default_rng(1), memo=held)
+            for held in (memo, None)
+        )
+        assert carried == fresh
