@@ -153,7 +153,7 @@ def test_a_league_paying_more_scales_opportunity_points() -> None:
     assert same.opportunity_points("q", 1) == pytest.approx(base)
 
 
-def _game(pid: str, then: str | None, now: str) -> dict[str, object]:
+def _game(pid: str, then: str | None, now: str | None) -> dict[str, object]:
     """A weekly stats row as Sleeper serves it: ``team`` is the team he played the game
     for, the player block's is his team when the file was downloaded."""
     return {
