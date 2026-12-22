@@ -45,7 +45,7 @@ Sets: `draft` (projections, expert consensus rank, ADP: 3 calls, at most one run
 
 ```
 data/fantasypros/
-  manifest.jsonl                                one line per call sent (failed ones too)
+  manifest.jsonl                                a started line per call sent, then its result
   projections/2027/20270801T120000Z.json.gz     {"fetchedAt", "name", "params", "body"}
   ecr/2027/...  adp/2027/...  news/...  news-injury/...
 ```
@@ -57,11 +57,16 @@ season, when)` returns the last copy taken at or before `when`; `load(entry)` ch
 
 ## Guards
 
-* A run is refused before any call if the day's calls (counted from the manifest, failed
-  ones too) plus the due ones would pass `--max-calls-per-day` (default 40, never above
-  the key's 100).
-* A call whose last copy is younger than its minimum gap is skipped, so running twice costs
-  nothing. At least 1.2 seconds between calls. No retries.
+* Every call writes a `started` line to the manifest *before* it is sent, so a call that
+  dies in flight, or whose answer cannot be saved, still counts. A run is refused before
+  any call if the calls started in the last 24 hours (a rolling window, the stricter
+  reading of "a day") plus the due ones would pass `--max-calls-per-day` (default 40,
+  never above the key's 100).
+* A call whose last attempt is younger than its minimum gap is skipped, so running twice
+  costs nothing. At least 1.2 seconds between calls, also between two runs (a run waits
+  until 1.2 s after the newest call in the manifest). No retries.
+* Only the season of the current year, the one before and the one after can be asked for:
+  older rankings are the historical data the terms exclude.
 * A 401, 403 or 429 stops the run at once and exits 1; nothing more is sent.
 * An answer that is not an object with a non-empty list is logged as failed and not saved.
 * Redirects are refused; one answer is capped at 25 MB; a whole run at 5 minutes; a lock

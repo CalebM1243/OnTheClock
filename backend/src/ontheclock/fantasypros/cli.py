@@ -62,7 +62,7 @@ def run(args: argparse.Namespace) -> int:
         if args.command == "list":
             return _list(args)
         season = args.season or str(_now().year)
-        calls = calls_for(args.selection, season, args.scoring)
+        calls = calls_for(args.selection, season, args.scoring, year=_now().year)
         if args.command == "plan":
             for call in calls:
                 print(f"GET {call.path} {call.params}  (at most once per {call.min_gap})")

@@ -12,8 +12,9 @@ import httpx
 import pytest
 
 from ontheclock import cli
+from ontheclock.fantasypros import capture as capture_module
 from ontheclock.fantasypros import cli as fp_cli
-from ontheclock.fantasypros.capture import calls_for, check_shape, run_capture
+from ontheclock.fantasypros.capture import Call, check_shape, run_capture
 from ontheclock.fantasypros.client import (
     KEY_VARIABLE,
     AuthError,
@@ -26,6 +27,16 @@ from ontheclock.fantasypros.store import Entry, FantasyProsStore, StoreError
 
 KEY = "madeupkey_1234567890"
 T0 = datetime(2027, 8, 1, 12, 0, tzinfo=UTC)
+
+
+def calls_for(selection: str, season: str, scoring: str = "PPR", *, year: int = 2027) -> list[Call]:
+    """The real function with the year pinned, so these tests do not age."""
+    return capture_module.calls_for(selection, season, scoring, year=year)
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fp_cli, "_now", lambda: T0)
 
 
 def players(n: int = 3, bump: float = 0.0) -> dict[str, Any]:
@@ -70,6 +81,17 @@ def test_call_sets_and_guards() -> None:
     for bad in (("weird", "2027", "PPR"), ("all", "27", "PPR"), ("all", "2027", "XX")):
         with pytest.raises(ValueError, match=r"unknown set|not a season|not a scoring"):
             calls_for(*bad)
+
+
+def test_old_and_far_seasons_are_refused() -> None:
+    """Past-season rankings are the archive the terms call historical."""
+    for season in ("1999", "2024", "2025", "2029"):
+        with pytest.raises(ValueError, match="more than a year"):
+            calls_for("draft", season)
+    for season in ("2026", "2027", "2028"):
+        assert calls_for("draft", season)
+    with pytest.raises(ValueError, match="more than a year"):
+        capture_module.calls_for("draft", "1999")  # the real clock, no pinned year
 
 
 def test_no_historical_statistics_endpoint_is_ever_planned() -> None:
@@ -218,7 +240,7 @@ def test_store_detects_tampering_and_path_escape(tmp_path: Path) -> None:
     with pytest.raises(StoreError, match="outside"):
         store.load(outside)
     failed = store.record_failure("news", "2027", "HTTP 500", T0)
-    with pytest.raises(StoreError, match="no file"):
+    with pytest.raises(StoreError, match="only a saved copy"):
         store.load(failed)
 
 
@@ -239,13 +261,33 @@ def test_manifest_cut_off_last_line_is_ignored_then_cut(tmp_path: Path) -> None:
         FantasyProsStore(tmp_path).entries()
 
 
-def test_calls_on_counts_failures_and_only_that_day(tmp_path: Path) -> None:
+def test_quota_count_is_started_calls_in_a_rolling_24_hours(tmp_path: Path) -> None:
     store = FantasyProsStore(tmp_path)
-    store.record_answer("news", "2027", {}, news(), T0)
-    store.record_failure("adp", "2027", "HTTP 500", T0 + timedelta(hours=1))
-    store.record_failure("adp", "2027", "HTTP 500", T0 + timedelta(days=1))
-    assert store.calls_on(T0) == 2
-    assert store.calls_on(T0 + timedelta(days=1)) == 1
+    store.record_started("news", "2027", T0)
+    store.record_failure("news", "2027", "HTTP 500", T0)  # a result line is not a call
+    store.record_started("adp", "2027", T0 + timedelta(hours=1))
+    store.record_started("adp", "2027", T0 + timedelta(hours=23, minutes=30))
+    assert store.calls_in_last_day(T0 + timedelta(hours=23, minutes=59)) == 3
+    # 24 h after the first call it has left the window; the others have not
+    assert store.calls_in_last_day(T0 + timedelta(hours=24, minutes=1)) == 2
+    assert store.calls_in_last_day(T0 + timedelta(hours=26)) == 1
+    # across UTC midnight nothing resets: all three are within 24 hours
+    late = FantasyProsStore(tmp_path / "late")
+    for minutes in (0, 10, 20):
+        late.record_started(
+            "news", "2027", datetime(2027, 8, 1, 23, 50, tzinfo=UTC) + timedelta(minutes=minutes)
+        )
+    assert late.calls_in_last_day(datetime(2027, 8, 2, 0, 30, tzinfo=UTC)) == 3
+
+
+def test_a_started_line_is_never_a_copy(tmp_path: Path) -> None:
+    store = FantasyProsStore(tmp_path)
+    started = store.record_started("news", "2027", T0)
+    assert store.as_of("news", "2027", T0 + timedelta(hours=1)) is None
+    with pytest.raises(StoreError, match="only a saved copy"):
+        store.load(started)
+    assert store.last_call_at() == T0
+    assert store.last_sent("news", "2027") == started  # but it holds the call's gap
 
 
 # ---------------------------------------------------------------------- the run
@@ -298,7 +340,7 @@ async def test_run_refuses_before_sending_when_the_day_quota_would_be_passed(
 ) -> None:
     store = FantasyProsStore(tmp_path)
     for _ in range(38):
-        store.record_failure("adp", "2027", "x", T0)
+        store.record_started("adp", "2027", T0 - timedelta(hours=1))
     reader = FakeReader()
     with pytest.raises(StoreError, match="over the 40"):
         await run_capture(reader, store, calls_for("all", "2027"), T0, sleep=no_sleep)
@@ -319,7 +361,7 @@ async def test_auth_and_quota_errors_stop_the_run(tmp_path: Path, error: Excepti
     )
     assert [o.status for o in out] == ["failed"] + ["not sent"] * 4
     assert len(reader.calls) == 1
-    assert store.calls_on(T0) == 1  # the one sent call is counted
+    assert store.calls_in_last_day(T0) == 1  # the one sent call is counted
 
 
 async def test_other_failures_and_odd_answers_are_logged_not_saved(tmp_path: Path) -> None:
@@ -331,7 +373,14 @@ async def test_other_failures_and_odd_answers_are_logged_not_saved(tmp_path: Pat
     )
     assert [o.status for o in out] == ["failed", "saved", "saved"]
     assert len(reader.calls) == 3
-    assert [e.status for e in store.entries()] == ["failed", "saved", "saved"]
+    assert [e.status for e in store.entries()] == [
+        "started",
+        "failed",
+        "started",
+        "saved",
+        "started",
+        "saved",
+    ]
     assert not (tmp_path / "projections").exists()
 
 
@@ -406,3 +455,103 @@ def test_capture_end_to_end_with_a_fake_api_and_list(
     assert "news-injury" in capsys.readouterr().out
     assert cli.main(["fantasypros", "list", "--out", str(tmp_path / "none")]) == 0
     assert KEY not in (tmp_path / "manifest.jsonl").read_text()
+
+
+# ------------------------------------------------- review 6460616155: counted before sent
+
+
+async def test_a_good_answer_that_cannot_be_saved_still_counts_and_does_not_abort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FantasyProsStore(tmp_path)
+    original = FantasyProsStore.record_answer
+
+    def refuse_first(self: FantasyProsStore, name: str, *args: Any) -> Entry:
+        if name == "projections":
+            raise StoreError("projections 2027 already has 3000 saved files")
+        return original(self, name, *args)
+
+    monkeypatch.setattr(FantasyProsStore, "record_answer", refuse_first)
+    reader = FakeReader()
+    out = await run_capture(
+        reader, store, calls_for("draft", "2027"), T0, pause=0, sleep=no_sleep, clock=lambda: T0
+    )
+    assert [o.status for o in out] == ["failed", "saved", "saved"]  # the run went on
+    assert len(reader.calls) == 3
+    assert store.calls_in_last_day(T0) == 3  # the refused one was sent and is counted
+
+
+async def test_a_call_cut_off_by_the_deadline_is_counted(tmp_path: Path) -> None:
+    class Hangs:
+        calls = 0
+
+        async def get(self, path: str, params: dict[str, str]) -> Any:
+            import asyncio
+
+            self.calls += 1
+            await asyncio.sleep(30)
+
+    store = FantasyProsStore(tmp_path)
+    reader = Hangs()
+    out = await run_capture(
+        reader,
+        store,
+        calls_for("draft", "2027"),
+        T0,
+        pause=0,
+        sleep=no_sleep,
+        deadline=0.2,
+        clock=lambda: T0,
+    )
+    assert reader.calls == 1
+    assert store.calls_in_last_day(T0) == 1  # sent, never answered, counted
+    assert [o.status for o in out] == ["failed", "not sent", "not sent"]
+    assert "may have been sent" in out[0].detail
+
+
+async def test_one_call_a_second_holds_across_runs(tmp_path: Path) -> None:
+    store = FantasyProsStore(tmp_path)
+    store.record_started("news", "2027", T0)
+    waits: list[float] = []
+
+    async def record(seconds: float) -> None:
+        waits.append(seconds)
+
+    # a second run starts 0.3 s after the last call of the first
+    start = T0 + timedelta(seconds=0.3)
+    await run_capture(
+        FakeReader(), store, calls_for("draft", "2027"), start, sleep=record, clock=lambda: start
+    )
+    assert waits[0] == pytest.approx(0.9)  # until last call + 1.2 s
+    assert waits[1:] == [1.2, 1.2]
+    # long after the last call there is no extra wait
+    waits.clear()
+    later = T0 + timedelta(hours=7)
+    await run_capture(
+        FakeReader(), store, calls_for("draft", "2027"), later, sleep=record, clock=lambda: later
+    )
+    assert waits == [1.2, 1.2]
+
+
+async def test_a_refused_key_stops_the_run_with_nothing_more_sent(tmp_path: Path) -> None:
+    """A free key that does not cover these endpoints answers 403 to the first call."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        return httpx.Response(403, json={"error": "forbidden"})
+
+    store = FantasyProsStore(tmp_path)
+    async with client_for(handler) as client:
+        out = await run_capture(
+            client,
+            store,
+            calls_for("all", "2027"),
+            T0,
+            pause=0,
+            sleep=no_sleep,
+            clock=lambda: T0,
+        )
+    assert len(seen) == 1
+    assert [o.status for o in out] == ["failed"] + ["not sent"] * 4
+    assert store.calls_in_last_day(T0) == 1

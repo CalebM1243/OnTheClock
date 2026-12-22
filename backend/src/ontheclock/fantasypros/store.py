@@ -22,7 +22,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -41,7 +41,9 @@ MAX_FILE_BYTES = 80_000_000
 MAX_SAVED_PER_CALL = 3_000
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,40}")
 
-Status = Literal["saved", "unchanged", "failed"]
+Status = Literal["started", "saved", "unchanged", "failed"]
+#: A ``started`` line is written before a call leaves the PC, so a call that dies in flight
+#: still counts against the quota. Every call has exactly one; its result is the next line.
 
 
 class StoreError(SnapshotError):
@@ -93,7 +95,9 @@ class Entry:
             )
         except (ValueError, KeyError, TypeError) as exc:
             raise StoreError(f"bad manifest line: {line[:80]!r}") from exc
-        if entry.status not in ("saved", "unchanged", "failed") or not _NAME.fullmatch(entry.name):
+        if entry.status not in ("started", "saved", "unchanged", "failed") or not _NAME.fullmatch(
+            entry.name
+        ):
             raise StoreError(f"bad manifest line: {line[:80]!r}")
         return entry
 
@@ -138,14 +142,29 @@ class FantasyProsStore:
                 found.append(entry)
         return found
 
-    def calls_on(self, day: datetime) -> int:
-        """Calls sent on the UTC day of ``day`` (failed ones too: they used quota)."""
-        d = _utc(day).date()
-        return sum(1 for e in self.entries() if e.taken_at.date() == d)
+    def calls_in_last_day(self, now: datetime) -> int:
+        """Calls sent in the 24 hours up to ``now`` (a rolling window: the stricter reading
+        of "100 a day", whatever hour the key's day resets). A call counts from the moment
+        it was started, whether or not an answer came back."""
+        now = _utc(now)
+        since = now - timedelta(hours=24)
+        return sum(1 for e in self.entries() if e.status == "started" and e.taken_at > since)
+
+    def last_call_at(self) -> datetime | None:
+        """When the newest call (of any kind) was started, for the one-a-second rule."""
+        started = [e.taken_at for e in self.entries() if e.status == "started"]
+        return max(started) if started else None
 
     def last_sent(self, name: str, season: str) -> Entry | None:
+        """The newest attempt of a call, started, failed or answered: all count for its gap."""
         sent = [e for e in self.entries(name) if e.season == season]
         return max(sent, key=lambda e: e.taken_at) if sent else None
+
+    def record_started(self, name: str, season: str, taken_at: datetime) -> Entry:
+        """Write the line that counts the call. Call this before the request is sent."""
+        entry = Entry(_utc(taken_at), name, season, "started", "sent", "", "", 0)
+        self._append(entry)
+        return entry
 
     def as_of(self, name: str, season: str, when: datetime) -> Entry | None:
         """The newest saved-or-unchanged copy of a call taken at or before ``when``."""
@@ -153,14 +172,14 @@ class FantasyProsStore:
         ok = [
             e
             for e in self.entries(name)
-            if e.season == season and e.status != "failed" and e.taken_at <= when
+            if e.season == season and e.status in ("saved", "unchanged") and e.taken_at <= when
         ]
         return max(ok, key=lambda e: e.taken_at) if ok else None
 
     def load(self, entry: Entry) -> dict[str, Any]:
         """The saved record (``fetchedAt``, ``name``, ``params``, ``body``), hash-checked."""
-        if entry.status == "failed":
-            raise StoreError("a failed call has no file")
+        if entry.status not in ("saved", "unchanged"):
+            raise StoreError("only a saved copy has a file")
         path = (self.root / entry.file).resolve()
         if self.root.resolve() not in path.parents:
             raise StoreError(f"{entry.file} is outside the folder")
