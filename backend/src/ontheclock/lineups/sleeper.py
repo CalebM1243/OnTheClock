@@ -117,7 +117,7 @@ def sleeper_week(
 
 def _season(league: Mapping[str, Any]) -> int:
     text = str(league.get("season") or "")
-    return int(text) if text.isdigit() else 0
+    return int(text) if text.isdecimal() else 0
 
 
 def _scored(
