@@ -76,7 +76,7 @@ class RivalryService:
         return value
 
     async def _read(self, league_id: str) -> LeagueRivalries:
-        found = await read_games(self._client, league_id)
+        found = await read_games(self._client, league_id, monotonic=self._monotonic)
         if not found.games:
             raise RivalriesNotReadyError("no game of this league has been played yet")
         return LeagueRivalries(
