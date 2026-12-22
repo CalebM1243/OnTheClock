@@ -52,11 +52,16 @@ one request at a time with a pause between (about two minutes a league).
 guillotine league that plays week 18: from 12 January. Run earlier and it says which weeks
 are missing; run it again later.
 
-**Once:** make a bookmark with this as its address.
+**Once:** make a bookmark with this as its address. It names one reviewed commit, so a later
+change to the script can't run in your ESPN page; a new version needs a new bookmark (put
+that commit's full hash here).
 
 ```text
-javascript:void fetch("https://raw.githubusercontent.com/CalebM1243/OnTheClock/main/clients/scripts/espn-league-capture.mjs",{cache:"no-store"}).then(r=>r.text()).then(eval)
+javascript:void fetch("https://raw.githubusercontent.com/CalebM1243/OnTheClock/7b62298cf12011dc9b1f16c0051882df629c8d27ba80485e67a7af9f921cafa8/clients/scripts/espn-league-capture.mjs",{cache:"no-store"}).then(r=>r.text()).then(eval)
 ```
+
+The script has only run on stand-ins made from the captured league: **the first run on real
+ESPN is the test**. If it says INCOMPLETE, keep the saved file and say what the box says.
 
 **Then, for each league:**
 
