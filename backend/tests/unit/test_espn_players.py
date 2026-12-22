@@ -10,10 +10,10 @@ from ontheclock.adapters.espn.players import (
     SleeperIndex,
     SleeperPlayer,
     catalog_from,
-    name_key,
 )
 from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import name_key
 from tests.espn_helpers import espn_players, sleeper_players_payload
 
 

@@ -74,6 +74,8 @@ class BoardOut(DomainModel):
     season: str | None
     stands_in_for: str | None
     """The asked season, when its projections are not out and this season's stand in."""
+    unread: bool = False
+    """With ``stands_in_for``: the asked season could not be read."""
     source: str | None
     teams: int
     ppr: float
@@ -154,7 +156,8 @@ async def board(
     today = datetime.now(UTC).date()
 
     def work() -> BoardOut:
-        history.record(inputs.payload.season, inputs.payload.rows, today)
+        if not inputs.payload.saved_copy:  # saved before a restart: not today's list
+            history.record(inputs.payload.season, inputs.payload.rows, today)
         made = make_board(
             inputs,
             season=wanted,
@@ -190,6 +193,7 @@ async def board(
         return BoardOut(
             season=made.season,
             stands_in_for=made.stands_in_for,
+            unread=made.unread,
             source=made.source,
             teams=teams,
             ppr=PPR[scoring],

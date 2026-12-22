@@ -30,7 +30,7 @@ The table below is the summary, with the PC-side copies.
 | Forgotten list (who was taken out of the corpus) | PC `~/.ontheclock/corpus_forgotten` | Keyed hashes only (corpus salt) |
 | Trained models | PC `data\models-*`, the volume | Averages (ADP, style clusters); no one's drafts |
 | Dynasty ADP tables (`dynasty adp`) | project files `dynasty/adp/` | Averages per player; no draft, manager or league ids |
-| Live drafts followed | server memory only | ESPN feeds readable only by the account that started them |
+| Live drafts followed | server memory only | ESPN feeds readable only by the account that started them. `GET /api/v1/espn/feeds/mine` lists an account its own open feeds (league name, size, team, picks; never the write key), and an old feed's channel names its replacement only to a caller allowed to read the new one |
 
 Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS_TOKEN`,
 `ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, and on GitHub `RAILWAY_TOKEN` and

@@ -182,6 +182,7 @@ class WaiverService:
             rostered=rostered,
             players=players,
             budget_left=_budget_left(settings, obj(team.get("settings"))),
+            budget_total=_budget_total(settings),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
             last_week=last_regular_week(settings),
@@ -359,9 +360,16 @@ def last_regular_week(settings: Mapping[str, float]) -> int | None:
     return int(start) - 1
 
 
-def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+def _budget_total(settings: Mapping[str, float]) -> int | None:
+    """The league's full FAAB budget; ``None`` in a waiver-order league."""
     if settings.get("waiver_type") != 2:
         return None
+    return int(settings.get("waiver_budget", 0))
+
+
+def _budget_left(settings: Mapping[str, float], team: Mapping[str, Any]) -> int | None:
+    budget = _budget_total(settings)
+    if budget is None:
+        return None
     used = team.get("waiver_budget_used")
-    budget = int(settings.get("waiver_budget", 0))
     return max(0, budget - (used if isinstance(used, int) else 0))

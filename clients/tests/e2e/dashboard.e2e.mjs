@@ -30,6 +30,11 @@ const strategies = JSON.parse(
     readFileSync(join(root, "../backend/src/ontheclock/showcase/strategies.json"), "utf8"),
 );
 const TOKEN = "e2e-token-0123456789";
+const FEED = `espn-${"e".repeat(32)}`;
+/** One open ESPN draft, the person's team in column 2 (the recorded messages' team). */
+const MINE = {
+    feeds: [{ feedId: FEED, leagueName: "Work League", teams: 12, slot: 2, picks: 1 }],
+};
 const WAIT = 20_000;
 /** The least height, in CSS pixels, of anything a thumb has to hit. */
 const TOUCH = 40;
@@ -78,6 +83,7 @@ async function main() {
         staticDir: dashboard,
         stats: { body: scoreboard, token: TOKEN },
         strategies: { body: strategies, token: TOKEN },
+        mine: { body: MINE, token: TOKEN },
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${server.address().port}`;
@@ -124,6 +130,34 @@ async function main() {
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());
         });
+
+        // An ESPN draft the computer is following: listed once the key is typed, and
+        // one tap from the advice, with the person's own team chosen.
+        await page.goto(`${serverUrl}/`);
+        await page.getByLabel("Access key").fill(TOKEN);
+        const listed = page.getByRole("button", { name: /Work League/ });
+        await listed.waitFor();
+        check(
+            (await fits(page)) && (await shortest(page, ".otd-espn button")) >= TOUCH,
+            "the ESPN draft is listed on the phone and is thumb-sized",
+        );
+        if (process.env.OTC_SHOTS) {
+            await page.screenshot({ path: join(process.env.OTC_SHOTS, "espn-list.png") });
+        }
+        await listed.tap();
+        await page.getByLabel("Best pick now").waitFor();
+        check(
+            hellos.length === 1 &&
+                hellos[0].path === `/api/v1/espn/feeds/${FEED}/channel` &&
+                hellos[0].hello.slot === 2 &&
+                hellos[0].hello.advice === true,
+            "tapping it asks for that draft's advice for the person's team",
+        );
+        if (process.env.OTC_SHOTS) {
+            await page.screenshot({ path: join(process.env.OTC_SHOTS, "espn-advice.png") });
+        }
+        hellos.length = 0;
+        await page.evaluate(() => globalThis.localStorage.clear());
 
         // The form, and what it says about a draft that is not one.
         await page.goto(`${serverUrl}/`);

@@ -70,6 +70,7 @@ const PLAN: KeeperPlanOut = {
   season: "2027",
   source: "madeup",
   standsInFor: null,
+  unread: false,
   research: false,
   rounds: 15,
 };

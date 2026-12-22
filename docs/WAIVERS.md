@@ -196,7 +196,20 @@ how much they raise the roster's value: expected best-lineup points over this we
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
 Claims the best pair worth at least 10 points, then the next on the new roster (two at
-most a week). FAAB bid: $1 per point gained, at most half the budget left.
+most a week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
+move in a $100 league and $120 in a $1,000 league), at most half the budget left.
+
+Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
+claims won, 2025 tune part, waiver floor 4, injury-report news:
+
+| Budget | $1 a point whatever the budget | Scaled to the budget | Contested claims |
+|---|---|---|---|
+| $100 | 42% | 42% (same bids) | 492 |
+| Over $100 | 35% | 54% | 283 |
+| $500 and up (24 teams) | 19% | 52% | 52 |
+
+Over all FAAB leagues that is worth +0.10 points a week [-0.26, +0.56] (leagues and
+players resampled); in leagues over $100, +0.27 [-0.66, +1.47].
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
@@ -595,6 +608,23 @@ what the server made of it.
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
   the league's regular-season length, playoff teams and final scoring period. No account
   ids, no manager names, no league name.
+* **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
+  `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
+  `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
+  `eliminationMatchupPeriod`, or its `eliminated` flag). `faabSpent` is ESPN's own counter
+  (`acquisitionBudgetSpent`): budget traded between teams and commissioner edits are netted
+  into it, so budget less the counter is ESPN's Budget column, and it can be below zero.
+  League type 6 marks a Knockout league on its own. Without a type, the scoring type
+  `WEEKLY_ALL_PLAY_POINTS` decides; with another type (ESPN's plain all-play leagues score
+  the same way) only an all-play league that has knocked a team out counts.
+  `waivers/elimination.py:elimination_state` gives the teams alive, weeks left to the final
+  scoring period, and each living team's money and waiver rank. A team ESPN says nothing
+  about is out only if its roster is empty after the first week; when unsure it is still
+  in. The League page shows a note instead of the tabs that assume head-to-head games
+  (playoff odds, luck, what-if, rivalries, power rankings, trades). The waiver moves
+  themselves don't yet treat these leagues differently. The elimination field names come
+  from third-party readers of ESPN's answers and have not been checked against a raw
+  answer of a real Knockout league. Older extensions send none of this.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left

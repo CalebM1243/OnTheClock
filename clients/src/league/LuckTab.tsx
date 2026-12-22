@@ -4,6 +4,7 @@ import { MovesPanel } from "./Moves";
 import type { LeagueTab } from "./types";
 
 export const luckTab: LeagueTab = {
+  needsOpponents: true,
   id: "luck",
   label: "Luck",
   panel: (props) => <MovesPanel {...props} as="luck" />,
