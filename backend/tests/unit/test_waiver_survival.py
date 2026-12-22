@@ -250,3 +250,86 @@ def test_the_bar_is_the_worth_a_new_player_must_beat() -> None:
         )
         after = (np.column_stack([worth, new_worth]) * with_him).sum(axis=1)
         assert np.allclose(after - total, np.maximum(new_worth - bar[:, code], 0.0))
+
+
+def _one_run(
+    w: int = 0,
+    moves: tuple[sv.Move, ...] = (),
+    *,
+    cap: int = 3,
+    cash: tuple[float, float] = (100, 100),
+    ranks: tuple[int, int] = (1, 2),
+    mine_joins: bool = True,
+) -> tuple[list[set[str]], list[float], np.ndarray]:
+    """One waiver run, small enough to work out by hand. I and one rival each start a
+    QB (10) and an RB (5); free: two better QBs (30, 28) and a better RB (15). The rival
+    bids 40% of its money for a first claim."""
+    values = {"q1": 30.0, "q2": 28.0, "r1": 15.0}
+    positions = {"q1": Position.QB, "q2": Position.QB, "r1": Position.RB}
+    teams = []
+    for t in (1, 2):
+        own = [(f"a{t}", Position.QB, 10.0), (f"b{t}", Position.RB, 5.0),
+               (f"x{t}", Position.RB, 1.0)][:cap]  # fmt: skip
+        for name, position, points in own:
+            values[name], positions[name] = points, position
+        teams.append(sv.AliveTeam(t, 100, ranks[t - 1], tuple(n for n, _, _ in own)))
+    state = sv.Elimination(
+        16, 18, (RosterSlot.QB, RosterSlot.RB), cap, tuple(teams), 1,
+        frozenset({"q1", "q2", "r1"}), positions,
+    )  # fmt: skip
+    a = sv.Assumptions(
+        rival_bids_chance=1.0, rival_low_share=0.4, rival_high_share=0.4, rival_noise=0.0,
+        rival_full_gain=0.01, my_claims=3 if mine_joins else 0,
+    )  # fmt: skip
+    board = sv._board(state, Flat(values))
+    season = sv._Season(state, board, a)
+    worlds = sv._draw(board, 2, 1, a, 18, 1)
+    roster = season.start[None].copy()
+    free = season.start_free[None].copy()
+    money = np.array([cash], dtype=float)
+    claimed = np.zeros((1, len(moves)), dtype=bool)
+    season._waivers(
+        w, worlds, np.array([0]), roster, free, money, np.ones((1, 2), dtype=bool), moves, claimed
+    )
+    held = [{board.ids[p] for p in roster[0, t] if p != board.nobody} for t in range(2)]
+    assert not free[0, roster[0][roster[0] != board.nobody]].any()
+    return held, money[0].tolist(), claimed[0]
+
+
+def test_a_rival_pays_for_two_claims_and_spreads_them_over_positions() -> None:
+    held, cash, _ = _one_run()
+    # The better QB at 40% of $100; then the RB, not the second QB, at half that share.
+    assert held == [{"a1", "b1", "x1"}, {"a2", "q1", "r1"}]
+    assert cash == [100, 40]
+
+
+def test_a_team_cannot_win_more_claims_than_it_has_spots() -> None:
+    held, cash, _ = _one_run(cap=1)
+    assert held == [{"a1"}, {"q1"}]
+    assert cash == [100, 60]
+
+
+@pytest.mark.parametrize(
+    ("bid", "ranks", "mine"),
+    [(41, (2, 1), True), (39, (1, 2), False), (40, (1, 2), True), (40, (2, 1), False)],
+)
+def test_the_price_decides_and_a_tie_goes_to_the_waiver_rank(
+    bid: int, ranks: tuple[int, int], mine: bool
+) -> None:
+    held, cash, claimed = _one_run(moves=(sv.Move("q1", "x1", bid),), ranks=ranks)
+    assert claimed.tolist() == [mine]
+    assert ("q1" in held[0]) is mine
+    assert ("x1" not in held[0]) is mine
+    assert cash[0] == (100 - bid if mine else 100)
+
+
+def test_in_a_later_run_i_bid_a_share_and_in_the_last_run_everything() -> None:
+    # Week 2 of 3: I bid a quarter of my money on each of three. The rival's 40% takes
+    # the best QB; my $25 beats its $20 for the RB and takes the other QB.
+    held, cash, _ = _one_run(1)
+    assert held[1] >= {"q1"}
+    assert held[0] >= {"q2", "r1"}
+    assert cash == [50, 60]
+    held, cash, _ = _one_run(2)
+    assert "q1" in held[0]
+    assert cash[0] == 0
