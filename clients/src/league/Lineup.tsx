@@ -85,6 +85,12 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
+/** "3–12"; with a score below zero, "-4 to 8" so the signs don't run together. */
+function range(low: number, high: number): string {
+  const [a, b] = [low.toFixed(0), high.toFixed(0)];
+  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
+}
+
 function who(player: LineupPlayerOut): string {
   const about = [player.position, player.team].filter(Boolean).join(" · ");
   return about === "" ? player.name : `${player.name} (${about})`;
@@ -97,14 +103,14 @@ function Swap(props: {
 }): JSX.Element {
   const { swap, goal } = props;
   const line = (label: string, player: LineupPlayerOut): JSX.Element => (
-    <p class="otl-line">
-      <span class="otl-verb">{label}</span> <strong>{who(player)}</strong>{" "}
-      <span class="otl-proj">{player.projected.toFixed(1)}</span>
-      {props.ranges === true && (
-        <span class="otl-range">
-          usually {player.low.toFixed(0)}–{player.high.toFixed(0)}
-        </span>
-      )}
+    <p class="otl-line otl-swapline">
+      <span class="otl-verb">{label}</span>{" "}
+      <span>
+        <strong>{who(player)}</strong> <span class="otl-proj">{player.projected.toFixed(1)}</span>
+        {props.ranges === true && (
+          <span class="otl-range">usually {range(player.low, player.high)}</span>
+        )}
+      </span>
     </p>
   );
   return (
@@ -112,8 +118,11 @@ function Swap(props: {
       {swap.start !== null && line("Start", swap.start)}
       {swap.sit !== null && line("Sit", swap.sit)}
       {swap.moves.map((move) => (
-        <p key={move.player.playerId} class="otl-line">
-          <span class="otl-verb">Move</span> {move.player.name} to {move.slot.replace("_", " ")}
+        <p key={move.player.playerId} class="otl-line otl-swapline">
+          <span class="otl-verb">Move</span>{" "}
+          <span>
+            {move.player.name} to {move.slot.replace("_", " ")}
+          </span>
         </p>
       ))}
       <p class="otl-effect">
@@ -402,9 +411,7 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
                   )}
                 </td>
                 <td class="num">
-                  {seat.player === null
-                    ? "–"
-                    : `${seat.player.low.toFixed(0)}–${seat.player.high.toFixed(0)}`}
+                  {seat.player === null ? "–" : range(seat.player.low, seat.player.high)}
                 </td>
                 <td class="num">{seat.player?.projected.toFixed(1) ?? "–"}</td>
               </tr>
