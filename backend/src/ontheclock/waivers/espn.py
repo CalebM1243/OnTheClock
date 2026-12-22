@@ -96,6 +96,19 @@ class EspnSnapshotSeat(ExtensionModel):
     """ESPN's own ``lineupLocked``: he can't be moved."""
 
 
+MAX_SCORING_ITEMS = 400
+ScoringPoints = Annotated[float, Field(ge=-10_000, le=10_000, allow_inf_nan=False)]
+
+
+class EspnSnapshotScoringItem(ExtensionModel):
+    stat_id: Annotated[int, Field(ge=0, le=100_000)]
+    points: ScoringPoints = 0.0
+    points_overrides: Annotated[
+        dict[Annotated[str, Field(pattern=r"^\d{1,3}$")], ScoringPoints], Field(max_length=40)
+    ] = Field(default_factory=dict)
+    """Points by lineup slot id where they differ."""
+
+
 class EspnSnapshotPlayer(ExtensionModel):
     id: int
     full_name: Annotated[str, Field(max_length=80)]
@@ -131,6 +144,11 @@ class EspnWaiverSnapshot(ExtensionModel):
     """The person's own team's FAAB counter (see ``EspnSnapshotTeam.faab_spent``)."""
     scoring_type: Annotated[str, Field(max_length=40)] | None = None
     """ESPN's ``scoringType``; ``None`` from older extensions."""
+    scoring_items: (
+        Annotated[list[EspnSnapshotScoringItem], Field(max_length=MAX_SCORING_ITEMS)] | None
+    ) = None
+    """The league's scoring rules, kept with the weekly copy of ESPN's numbers
+    (:mod:`ontheclock.waivers.espn_numbers`); ``None`` from older extensions."""
     league_type: Annotated[int, Field(ge=0, le=100)] | None = None
     """ESPN's ``createdAsLeagueType`` (6: Knockout)."""
     first_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None

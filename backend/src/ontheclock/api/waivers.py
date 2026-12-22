@@ -43,6 +43,7 @@ from ontheclock.waivers.elimination import (
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, kickoffs
+from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
@@ -508,8 +509,26 @@ async def espn_waivers_from_snapshot(
         request.app, _caller_key(request), league_id, snapshot, advice, read_at, started=started
     )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
+    await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await _streamed(advice, lines, guillotine_view(snapshot))
+
+
+async def _keep_numbers(
+    request: Request,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    lines: GameLines,
+) -> None:
+    """The week's copy of ESPN's numbers (:mod:`ontheclock.waivers.espn_numbers`), for
+    accounts only: it is deleted with the account. Before ``forget_if_deleted``."""
+    store: EspnNumbers | None = getattr(request.app.state, "espn_numbers", None)
+    account = _caller_account(request)
+    if store is None or account is None:
+        return
+    week = await lines.week(snapshot.season, snapshot.period)
+    await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
 def _keep_waivers(

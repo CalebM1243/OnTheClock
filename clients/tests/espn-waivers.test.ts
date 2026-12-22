@@ -152,6 +152,34 @@ describe("startingLineup", () => {
 });
 
 describe("ESPN league pages", () => {
+  it("sends the league's scoring rules, leaving out what isn't one", () => {
+    const answer = waiverSnapshot(
+      {
+        ...LEAGUE,
+        settings: {
+          ...LEAGUE.settings,
+          scoringSettings: {
+            scoringItems: [
+              { statId: 53, points: 1, pointsOverrides: { "6": 1.5, x: 2, "4": "3" }, id: 9 },
+              { statId: 4, points: -2, pointsOverrides: {} },
+              { statId: "5", points: 1 },
+              { statId: 6 },
+              null,
+            ],
+          },
+        },
+      },
+      null,
+      3,
+      2026,
+    );
+    if (!("snapshot" in answer)) throw new Error(answer.problem);
+    expect(answer.snapshot.scoringItems).toEqual([
+      { statId: 53, points: 1, pointsOverrides: { "6": 1.5 } },
+      { statId: 4, points: -2 },
+    ]);
+  });
+
   it("reads the league from a league page's address, never a draft room's", () => {
     const dec = new Date("2026-12-15T00:00:00Z");
     expect(
@@ -269,6 +297,7 @@ describe("ESPN league pages", () => {
     };
     expect(of({}).teams[0]).toEqual({ id: 3, players: [], reserve: [], starters: [] });
     expect(of({}).scoringType).toBeNull();
+    expect(of({}).scoringItems).toEqual([]);
     expect(of({}).leagueType).toBeNull();
     // Budget received in a trade can take the counter below zero.
     expect(of({ transactionCounter: { acquisitionBudgetSpent: -50 } }).faabSpent).toBe(-50);
