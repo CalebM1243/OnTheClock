@@ -28,11 +28,20 @@ of = {{"101": "KC", "102": "KC", "103": "DEN", "104": "NONE", "105": "LAR"}}
 team = named.group(1) if named else of[re.search(r'"id": "(\\d+)"', prompt).group(1)]
 log = home / "calls"
 log.mkdir(exist_ok=True)
-number = len(list(log.glob(team + "-*.json")))
 system = Path(argv[argv.index("--system-prompt-file") + 1]).read_text()
-(log / f"{{team}}-{{number}}.json").write_text(json.dumps({{
+record = json.dumps({{
     "argv": argv, "env": sorted(os.environ), "cwd": os.getcwd(), "files": os.listdir("."),
-    "prompt": prompt, "system": system}}))
+    "prompt": prompt, "system": system}})
+# Claim the number by creating the file: calls run in parallel, and counting the files
+# first let two of one team write the same one.
+number = 0
+while True:
+    try:
+        with (log / f"{{team}}-{{number}}.json").open("x") as file:
+            file.write(record)
+        break
+    except FileExistsError:
+        number += 1
 steps = scenario.get("teams", {{}}).get(team) or [scenario.get("default", {{}})]
 step = steps[min(number, len(steps) - 1)]
 time.sleep(step.get("sleep", 0))
