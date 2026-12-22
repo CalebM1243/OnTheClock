@@ -8,9 +8,11 @@ waiver rank. All of it comes from the extension's snapshot (docs/WAIVERS.md).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 
-from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, SleeperStatus, espn_advice
+from ontheclock.waivers.live import LiveAdvice
 
 ALL_PLAY = "WEEKLY_ALL_PLAY_POINTS"
 """ESPN's scoring type for Knockout leagues. Its plain "all play" leagues use it too."""
@@ -44,6 +46,35 @@ class EliminationState:
     def weeks_left(self) -> int:
         """Weeks still to be played, the current one included."""
         return self.final_week - self.week + 1
+
+
+@dataclass(frozen=True)
+class GuillotineView:
+    """What the Waivers tab shows of a guillotine league."""
+
+    state: EliminationState
+    my_team: int
+    names: Mapping[int, str]
+    """Team id -> the name ESPN shows (never a manager's); ``Team N`` without one."""
+    uses_faab: bool
+    over: bool
+    """One team is left, or the league's last week is past."""
+
+
+def guillotine_view(snapshot: EspnWaiverSnapshot) -> GuillotineView | None:
+    """From the snapshot as sent: :func:`league_advice` works on a trimmed copy."""
+    state = elimination_state(snapshot)
+    if state is None:
+        return None
+    names = {t.id: (t.name or "").strip() or f"Team {t.id}" for t in snapshot.teams}
+    return GuillotineView(
+        state=state,
+        my_team=snapshot.team_id,
+        names=names,
+        uses_faab=snapshot.faab_budget is not None,
+        over=len(state.alive) == 1
+        or snapshot.period > (snapshot.final_scoring_period or LAST_NFL_WEEK),
+    )
 
 
 def is_guillotine(snapshot: EspnWaiverSnapshot) -> bool:
@@ -85,6 +116,30 @@ def elimination_state(snapshot: EspnWaiverSnapshot) -> EliminationState | None:
         return None
     final = snapshot.final_scoring_period or LAST_NFL_WEEK
     return EliminationState(week=week, final_week=max(week, final), alive=tuple(alive), out=out)
+
+
+def league_advice(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    statuses: Mapping[int, SleeperStatus] | None = None,
+) -> LiveAdvice:
+    """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
+    team's players are free even where ESPN still lists them on it, and a person whose
+    own team is out has no lineup, move or bid."""
+    state = elimination_state(snapshot)
+    if state is None:
+        return espn_advice(snapshot, read_at, statuses)
+    if any(t.id == snapshot.team_id and t.faab_spent is None for t in snapshot.teams):
+        # ESPN sent no counter for my team: unknown money, so no bids from the whole budget.
+        snapshot = snapshot.model_copy(update={"faab_budget": None})
+    teams = [
+        t.model_copy(update={"players": [], "reserve": []}) if t.id in state.out else t
+        for t in snapshot.teams
+    ]
+    advice = espn_advice(snapshot.model_copy(update={"teams": teams}), read_at, statuses)
+    if snapshot.team_id not in state.out:
+        return advice
+    return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 
 def _living(team: EspnSnapshotTeam, budget: int | None) -> LivingTeam:

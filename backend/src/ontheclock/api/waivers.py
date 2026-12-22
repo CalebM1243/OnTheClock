@@ -37,8 +37,13 @@ from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
-from ontheclock.waivers.elimination import is_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
+from ontheclock.waivers.elimination import (
+    GuillotineView,
+    guillotine_view,
+    is_guillotine,
+    league_advice,
+)
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
 from ontheclock.waivers.espn_news import EspnNews, News, newer_statuses
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -138,6 +143,63 @@ class WaiverStream(DomainModel):
     """0 in FAAB leagues; ``None`` in a waiver-order league."""
 
 
+class GuillotineTeam(DomainModel):
+    name: str
+    mine: bool
+    budget_left: int | None
+    """FAAB left, as ESPN shows it; ``None``: unknown."""
+    waiver_rank: int | None
+
+
+class Guillotine(DomainModel):
+    """A guillotine league: who is still in and what each can bid."""
+
+    weeks_left: int
+    """Weeks still to be played, this one included."""
+    final_week: int
+    teams: list[GuillotineTeam]
+    """Teams still in, most money first."""
+    teams_out: int
+    you_are_out: bool
+    out_week: int | None
+    """The week ESPN marks your team out; ``None`` while in, or when it was told from an
+    empty roster because ESPN said nothing."""
+    uses_faab: bool
+    over: bool
+    """The season is decided: one team is left or the last week is past."""
+
+    @classmethod
+    def of(cls, view: GuillotineView) -> Guillotine:
+        state = view.state
+        richest = sorted(
+            state.alive,
+            key=lambda t: (
+                t.budget_left is None,  # unknown money last
+                -(t.budget_left or 0),
+                t.waiver_rank or 99,
+                t.team_id,
+            ),
+        )
+        return cls(
+            weeks_left=state.weeks_left,
+            final_week=state.final_week,
+            teams=[
+                GuillotineTeam(
+                    name=view.names[t.team_id],
+                    mine=t.team_id == view.my_team,
+                    budget_left=t.budget_left,
+                    waiver_rank=t.waiver_rank,
+                )
+                for t in richest
+            ],
+            teams_out=len(state.out),
+            you_are_out=view.my_team in state.out,
+            out_week=state.out.get(view.my_team),
+            uses_faab=view.uses_faab,
+            over=view.over,
+        )
+
+
 class WaiverAdvice(DomainModel):
     week: int
     starters: list[str]
@@ -168,10 +230,13 @@ class WaiverAdvice(DomainModel):
     lines_at: datetime | None = None
     """When the betting lines (from nflverse) were read; ``None`` when there are none
     to go by, or the league starts no DEF."""
+    guillotine: Guillotine | None = None
+    """Set for an ESPN guillotine league only."""
 
     @classmethod
-    def of(cls, advice: LiveAdvice) -> WaiverAdvice:
+    def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
         return cls(
+            guillotine=None if view is None else Guillotine.of(view),
             week=advice.week,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
@@ -217,10 +282,12 @@ class WaiverAdvice(DomainModel):
         )
 
 
-async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
+async def _streamed(
+    advice: LiveAdvice, lines: GameLines, view: GuillotineView | None = None
+) -> WaiverAdvice:
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
-    out = WaiverAdvice.of(advice)
+    out = WaiverAdvice.of(advice, view)
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
@@ -408,7 +475,7 @@ async def espn_waivers_from_snapshot(
     news = await _read_news(request.app, snapshot)
     statuses, news_at = _statuses(snapshot, news, read_at)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
-    advice = await asyncio.to_thread(espn_advice, snapshot, read_at, statuses)
+    advice = await asyncio.to_thread(league_advice, snapshot, read_at, statuses)
     advice = replace(advice, injuries_at=news_at)
     _keep_waivers(
         request.app,
@@ -423,7 +490,7 @@ async def espn_waivers_from_snapshot(
     )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
-    return await _streamed(advice, lines)
+    return await _streamed(advice, lines, guillotine_view(snapshot))
 
 
 def _keep_waivers(
@@ -451,6 +518,7 @@ def _keep_waivers(
         advice,
         read_at,
         shape,
+        guillotine_view(snapshot),
         age=age,
         upload=upload,
         checked=checked,
@@ -461,7 +529,7 @@ def _keep_waivers(
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
-    advice = await asyncio.to_thread(espn_advice, snapshot, copy.read_at)
+    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at)
     return lambda: _keep_waivers(
         app, caller, copy.league_id, snapshot, advice, copy.read_at, age, upload=copy.payload
     )
@@ -541,7 +609,7 @@ async def current_league(request: Request, league_id: str) -> Kept | None:
     statuses, news_at = _statuses(snapshot, news, kept.read_at)
     if news_at is None:
         return kept  # Sleeper down or slow: what was there
-    advice = await asyncio.to_thread(espn_advice, snapshot, kept.read_at, statuses)
+    advice = await asyncio.to_thread(league_advice, snapshot, kept.read_at, statuses)
     new = store.update(caller, kept, replace(advice, injuries_at=news_at))
     if new is None:
         return store.get(caller, league_id)
@@ -575,4 +643,4 @@ async def espn_waivers_kept(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
-    return await _streamed(kept.advice, lines)
+    return await _streamed(kept.advice, lines, kept.guillotine)

@@ -530,6 +530,27 @@ export interface GameOut {
   readonly week: number;
 }
 
+/**
+ * A guillotine league: who is still in and what each can bid.
+ */
+export interface Guillotine {
+  readonly finalWeek: number;
+  readonly outWeek: number | null;
+  readonly over: boolean;
+  readonly teams: readonly GuillotineTeam[];
+  readonly teamsOut: number;
+  readonly usesFaab: boolean;
+  readonly weeksLeft: number;
+  readonly youAreOut: boolean;
+}
+
+export interface GuillotineTeam {
+  readonly budgetLeft: number | null;
+  readonly mine: boolean;
+  readonly name: string;
+  readonly waiverRank: number | null;
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;
@@ -794,6 +815,7 @@ export interface LiveDraft {
  * team every week (docs/LUCK.md).
  */
 export interface LuckOut {
+  readonly medianGame?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1742,6 +1764,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly guillotine: Guillotine | null;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
@@ -1825,6 +1848,12 @@ export interface WaiverTrend {
   readonly worthClaim: boolean;
 }
 
+export interface WhatIfByeOut {
+  readonly score: number;
+  readonly team: number;
+  readonly week: number;
+}
+
 /**
  * One team's week touched by trades. `effects[mask]`: points added to the team's
  * real score when the trades whose bit is set in `mask` (bit i is `trades[i]`,
@@ -1848,12 +1877,23 @@ export interface WhatIfGameOut {
 }
 
 /**
+ * The league also plays the weekly median: in each of `weeks`, every team gets a
+ * second result against the median of all teams' scores that week (the games'
+ * and the `byes`').
+ */
+export interface WhatIfMedianOut {
+  readonly byes: readonly WhatIfByeOut[];
+  readonly weeks: readonly number[];
+}
+
+/**
  * Everything the page needs to replay the head-to-head season with any set of the
  * league's trades switched off, without asking again (docs/TRANSACTIONS.md).
  */
 export interface WhatIfOut {
   readonly cells: readonly WhatIfCellOut[];
   readonly games: readonly WhatIfGameOut[];
+  readonly median?: WhatIfMedianOut | null;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
   readonly teams: readonly number[];

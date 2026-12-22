@@ -72,12 +72,14 @@ def _ids(move: Any) -> tuple[str | None, str | None]:
 def test_a_healthy_player_comes_out_of_ir_with_the_cheapest_drop() -> None:
     advice = _advise(FULL, returning=["back"])
     [back] = advice.ir_returns
-    assert (back.player.player_id, _ids(back)) == ("back", ("w2", None))
-    # He is on the team again: in this week's lineup and listed; w2 still is until cut.
+    # Neither r2 nor w2 starts. A far better RB is free and no better WR is, so r2 (9 a
+    # game) is worth less to hold than w2 (2).
+    assert (back.player.player_id, _ids(back)) == ("back", ("r2", None))
+    # He is on the team again: in this week's lineup and listed; r2 still is until cut.
     assert "back" in advice.starters
     assert {p.player_id for p in advice.roster} == {*FULL, "back"}
     # Moves come after: the cut player isn't offered as a drop a second time.
-    assert all(m.drop is None or m.drop.player_id != "w2" for m in advice.moves)
+    assert all(m.drop is None or m.drop.player_id != "r2" for m in advice.moves)
 
 
 def test_no_drop_when_there_is_room() -> None:
@@ -243,3 +245,63 @@ def test_a_player_who_is_still_out_stays_where_he_is(status: str | None) -> None
     [held] = next(t for t in raw["teams"] if t["id"] == 11)["reserve"]
     players = [p | {"injuryStatus": status} if p["id"] == held else p for p in raw["players"]]
     assert _real(11, players=players).ir_returns == ()
+
+
+def test_a_star_out_for_the_whole_horizon_is_not_the_cut() -> None:
+    """He costs the next four weeks' lineups nothing, like the bench, and scores less
+    over them than anyone: what he is worth to hold is what keeps him."""
+
+    class StarBackLater(LiveKnowledge):
+        def outlook(self, player_id: str, week: int, now: int) -> float:
+            if player_id == "star":
+                return 0.0 if week < 13 else 20.0
+            return super().outlook(player_id, week, now)
+
+    players = {**PLAYERS, "star": _player("star", Position.RB, 20, "IR")}
+    roster = ["q1", "r1", "w1", "r2", "star"]
+    view = SeatView(
+        week=9,
+        remaining=tuple(range(9, 18)),
+        roster=frozenset(roster),
+        free=frozenset({"scrub"}),
+        budget=None,
+        roster_cap=5,
+        seats=lineup_seats(POSITIONS),
+        positions={p: x.position for p, x in players.items() if x.position is not None},
+        knowledge=StarBackLater(9, players),
+    )
+    _, [back] = _activate(view, ["w2"], [], 0, players, Helper())
+    assert back.drop is not None
+    assert back.drop.player_id != "star"
+
+
+def test_a_player_just_moved_to_an_open_ir_slot_is_never_a_later_drop() -> None:
+    """He is worth nothing to hold, so he would be the first drop if he still took a
+    spot."""
+    players = {
+        **PLAYERS,
+        "hurt": LivePlayer("hurt", "hurt", Position.RB, "KC", "Out", 0.0, 0.0),
+        "fa2": _player("fa2", Position.WR, 24),
+    }
+    roster = [*FULL[:-1], "hurt"]
+    advice = advise(
+        week=9, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
+        players=players, budget_left=None, projections_at=None, stash=["hurt"], open_ir=1,
+    )  # fmt: skip
+    first, second, *_ = advice.moves
+    assert _ids(first) == (None, "hurt")
+    assert second.drop is not None
+    assert all(_ids(m)[0] != "hurt" for m in advice.moves)
+
+
+def test_a_player_back_from_ir_who_is_not_listed_is_known_to_the_outlook() -> None:
+    players = {p: x for p, x in PLAYERS.items() if p != "back"}
+    advice = advise(
+        week=9, roster_positions=POSITIONS, roster=FULL, returning=["back"],
+        rostered=frozenset([*FULL, "back"]), players=players, budget_left=None,
+        projections_at=None, unlisted={"back": PLAYERS["back"]},
+    )  # fmt: skip
+    [back] = advice.ir_returns
+    assert back.drop is not None
+    assert back.drop.player_id != "back"  # worth something later, unlike a stranger
+    assert next(p for p in advice.roster if p.player_id == "back").per_game == 13

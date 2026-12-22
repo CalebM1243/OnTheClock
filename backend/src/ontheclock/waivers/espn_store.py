@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+from ontheclock.waivers.elimination import GuillotineView
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -44,6 +45,7 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    guillotine: GuillotineView | None = None
     upload: bytes = b""
     """What the extension sent, compressed (:meth:`sent`)."""
     checked: float | None = None
@@ -66,6 +68,7 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         read_at: datetime,
         shape: LeagueShape | None = None,
+        guillotine: GuillotineView | None = None,
         age: float = 0.0,
         upload: bytes = b"",
         checked: bool = False,
@@ -80,6 +83,7 @@ class EspnWaiverStore:
             read_at,
             now - age,
             shape,
+            guillotine,
             zlib.compress(upload, 1) if upload else b"",
             now if checked else None,
         )

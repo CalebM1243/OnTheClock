@@ -569,6 +569,16 @@ async def test_a_deleted_accounts_feeds_all_end_and_no_one_elses() -> None:
     assert len(feeds) == 1
 
 
+async def test_a_deleted_accounts_leagues_and_player_lists_are_forgotten() -> None:
+    feeds = EspnFeeds(FeedLimits())
+    start(feeds, client="account:7", league_id="1")
+    start(feeds, client="account:8", league_id="1")
+    assert {key[0] for key in feeds._lists} == {"account:7", "account:8"}
+    feeds.end_client("account:7")
+    assert [key[0] for key in feeds._last] == ["account:8"]
+    assert [key[0] for key in feeds._lists] == ["account:8"]
+
+
 async def test_a_failing_on_end_does_not_stop_a_feed_ending() -> None:
     def broken(feed: object) -> None:
         raise RuntimeError("boom")
