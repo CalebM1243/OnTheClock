@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -920,6 +921,28 @@ def _forget(args: argparse.Namespace) -> None:
         )
 
 
+def _add_weekly_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    weekly = commands.add_parser(
+        "weekly",
+        help="save Sleeper's results or projections for finished weeks, one file per week "
+        "(docs/CAPTURES.md)",
+    )
+    weekly.add_argument("--kind", required=True, choices=("stats", "projections"))
+    weekly.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
+    weekly.add_argument("--week", type=int, action="append", required=True, help="repeatable")
+    weekly.add_argument(
+        "--out",
+        type=Path,
+        required=True,
+        help="folder for <season>-wNN.json files (projections go in its projections folder)",
+    )
+    weekly.add_argument(
+        "--again",
+        action="store_true",
+        help="read a week already saved once more, into a dated file beside it",
+    )
+
+
 def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     sleeper = groups.add_parser("sleeper", help="Sleeper drafts")
     commands = sleeper.add_subparsers(dest="command", required=True)
@@ -970,25 +993,7 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     stats.add_argument(
         "--out", type=Path, required=True, help="folder for stats-<season>.json files"
     )
-    weekly = commands.add_parser(
-        "weekly",
-        help="save Sleeper's results or projections for finished weeks, one file per week "
-        "(docs/CAPTURES.md)",
-    )
-    weekly.add_argument("--kind", required=True, choices=("stats", "projections"))
-    weekly.add_argument("--season", action="append", required=True, help="e.g. 2026; repeatable")
-    weekly.add_argument("--week", type=int, action="append", required=True, help="repeatable")
-    weekly.add_argument(
-        "--out",
-        type=Path,
-        required=True,
-        help="folder for <season>-wNN.json files (projections go in its projections folder)",
-    )
-    weekly.add_argument(
-        "--again",
-        action="store_true",
-        help="read a week already saved once more, into a dated file beside it",
-    )
+    _add_weekly_parser(commands)
     snapshot = commands.add_parser(
         "snapshot",
         help="keep a dated copy of Sleeper's season projections and ADP (docs/SNAPSHOTS.md)",
@@ -1037,6 +1042,15 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     check.add_argument("--out", type=Path, help="also write the report to this new file")
 
 
+_EXIT_CODE_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "snapshot": _snapshot,
+    "captures": _captures,
+    "leak-check": _leak_check,
+    "weekly": _weekly,
+}
+"""The commands whose own return is the exit code."""
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "watch":
         asyncio.run(_watch(args.draft_id))
@@ -1057,16 +1071,10 @@ def run(args: argparse.Namespace) -> int:
         _exclude(args)
     elif args.command == "projections":
         _projections(args)
-    elif args.command == "snapshot":
-        return _snapshot(args)
-    elif args.command == "captures":
-        return _captures(args)
-    elif args.command == "leak-check":
-        return _leak_check(args)
+    elif args.command in _EXIT_CODE_COMMANDS:
+        return _EXIT_CODE_COMMANDS[args.command](args)
     elif args.command == "stats":
         _stats(args)
-    elif args.command == "weekly":
-        return _weekly(args)
     elif args.command == "predict":
         # httpx logs full URLs, and the history and profile calls have account ids
         # in them.
