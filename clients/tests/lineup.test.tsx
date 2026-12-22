@@ -144,6 +144,25 @@ describe("the Lineup tab's words", () => {
     expect(view({ ...LINEUP, changes: [moved!, plain] })).toContain(note);
   });
 
+  it("tells a knocked-out team so, with no lineup to set", () => {
+    const reason = "Your team is out of this guillotine league, so there's no lineup to set.";
+    const out: LineupOut = {
+      ...QUIET,
+      opponent: null,
+      opponentPoints: null,
+      oddsSet: null,
+      oddsBest: null,
+      oddsIfTheyFix: null,
+      noOdds: reason,
+      best: [],
+    };
+    const { container } = render(<LineupView lineup={out} now={NOW} onRefresh={() => {}} />);
+    expect(container.textContent).toContain(reason);
+    expect(container.textContent).not.toContain("projects");
+    expect(container.textContent).not.toContain("most projected points");
+    expect(container.querySelector("table")).toBeNull();
+  });
+
   it("shows the reason there are no odds", () => {
     const text = view({
       ...QUIET,

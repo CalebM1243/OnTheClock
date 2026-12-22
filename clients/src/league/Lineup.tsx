@@ -166,7 +166,9 @@ function Summary(props: {
       ) : (
         <>
           <p>{lineup.noOdds}</p>
-          <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
+          {lineup.best.length > 0 && (
+            <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
+          )}
         </>
       )}
       {lineup.notes.map((note) => (
@@ -258,6 +260,16 @@ export function LineupView(props: {
   return (
     <div class="otl-lineup">
       <Summary {...props} />
+      {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
+      {lineup.best.length > 0 && <Advised lineup={lineup} />}
+    </div>
+  );
+}
+
+function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
+  const { lineup } = props;
+  return (
+    <>
       <ToDo lineup={lineup} />
       <Risk lineup={lineup} />
       {lineup.closeCalls.length > 0 && (
@@ -309,7 +321,7 @@ export function LineupView(props: {
           OnTheClock never changes your lineup: make changes on your league's site.
         </p>
       </section>
-    </div>
+    </>
   );
 }
 

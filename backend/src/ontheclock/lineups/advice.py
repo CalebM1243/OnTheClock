@@ -382,6 +382,8 @@ def _close_calls(
 
 
 def advise(week: LineupWeek) -> Advice:
+    if week.out:
+        return Advice(True, (), 0.0, 0.0, None, None, None, None)
     roster = _Roster(week)
     notes: list[str] = []
     mine = week.mine

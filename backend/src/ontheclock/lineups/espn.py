@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from ontheclock.lineups.league import LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
+from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
@@ -23,6 +24,10 @@ LONG_MATCHUP = (
     "This matchup lasts more than one week, and the projections cover one, so there are "
     "no win odds."
 )
+GUILLOTINE = (
+    "A guillotine league has no opponent: this is the lineup with the most projected points."
+)
+KNOCKED_OUT = "Your team is out of this guillotine league, so there's no lineup to set."
 
 
 class LineupStore(CallerLeagues[LineupWeek]):
@@ -91,7 +96,14 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         None,
     )
     no_odds = None
-    if (snapshot.matchup_weeks or 1) > 1:
+    out = False
+    if is_guillotine(snapshot):
+        # Only the lowest score goes out, so beating any one team is the wrong goal,
+        # whatever the schedule pairs.
+        state = elimination_state(snapshot)
+        out = state is not None and snapshot.team_id in state.out
+        other, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+    elif (snapshot.matchup_weeks or 1) > 1:
         no_odds = LONG_MATCHUP
     elif other is None:
         no_odds = NO_OPPONENT
@@ -103,4 +115,5 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         opponent=None if other is None else team(other),
         no_odds=no_odds,
         projections_at=read_at,
+        out=out,
     )

@@ -46,6 +46,8 @@ The search is bounded: at most starters times bench single swaps.
 
 * Sleeper: the league, its rosters, users and this week's matchups, with the projections
   the waiver helper keeps.
+* Guillotine leagues (ESPN) have no opponent, so there are no win odds: the tab shows the
+  lineup with the most projected points, or says the team is out.
 * ESPN: the extension's league snapshot, which now carries each team's starters and the
   opponent from the league's schedule. An older extension sends neither: the tab then
   shows the best lineup only and says to update. A matchup lasting two weeks shows no

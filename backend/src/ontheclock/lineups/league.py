@@ -37,3 +37,5 @@ class LineupWeek:
     no_odds: str | None = None
     """Why there are no win odds (no opponent, a two-week matchup), else ``None``."""
     projections_at: datetime | None = None
+    out: bool = False
+    """The person's team has been knocked out, so there is no lineup to set."""
