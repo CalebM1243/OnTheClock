@@ -265,6 +265,9 @@ class Settings(BaseSettings):
     espn_injury_news: bool = True
     """Give kept ESPN leagues today's injury news from Sleeper (docs/WAIVERS.md, "Injury
     news"). Off: ESPN's statuses as they were at the last read."""
+    espn_projection_average: bool = True
+    """On ESPN leagues, average ESPN's projection for this week with Sleeper's
+    (docs/WAIVERS.md, "This week's number"). Off: ESPN's alone."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

@@ -20,6 +20,7 @@ function player(id: string, name: string, position: string): WaiverPlayer {
     projected: 7,
     updatedAt: null,
     statusChanged: false,
+    averaged: false,
   };
 }
 

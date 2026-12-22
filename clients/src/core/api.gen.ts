@@ -1863,6 +1863,7 @@ export interface WaiverMove {
 }
 
 export interface WaiverPlayer {
+  readonly averaged: boolean;
   readonly injury: string | null;
   readonly name: string;
   readonly perGame: number;

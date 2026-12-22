@@ -98,6 +98,8 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
     status_changed: bool = False
     """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
+    averaged: bool = False
+    """ESPN leagues: ``this_week`` is the average of ESPN's and Sleeper's numbers."""
     share: float = 1.0
     """The part of ``this_week`` to count: below 1 for a doubt the platform's number
     doesn't include. ``this_week`` stays what the platform shows."""

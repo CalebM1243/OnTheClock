@@ -22,6 +22,7 @@ from typing import Annotated
 from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
+from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
@@ -81,6 +82,11 @@ INACTIVES_OUT = timedelta(minutes=90)
 """How long before kickoff the inactive list is out: from then the doubt is gone."""
 
 
+AVERAGED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+"""Whose number this week is averaged with Sleeper's (not measured for kickers and
+defenses)."""
+
+
 @dataclass(frozen=True)
 class Today:
     """What is known besides the ESPN read itself."""
@@ -91,6 +97,8 @@ class Today:
     """This week's kickoff by team."""
     byes: Mapping[str, int] = field(default_factory=dict)
     """Each team's bye week."""
+    sleeper: Mapping[int, float] = field(default_factory=dict)
+    """Sleeper's projection this week, in the league's scoring, by ESPN id."""
 
 
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
@@ -288,18 +296,33 @@ def live_player(
     position = POSITIONS.get(player.default_position_id)
     team = defense_team(player.id) or nfl_team(player.pro_team_id)
     status = INJURY.get((player.injury_status or "").upper())
+    this_week = player.projected or 0.0
+    other = today.sleeper.get(player.id)
+    kickoff = today.kickoffs.get(team or "")
+    # Only a number read before his game, with one from each source (docs/WAIVERS.md).
+    averaged = bool(
+        position in AVERAGED
+        and this_week
+        and other
+        and kickoff is not None
+        and read_at is not None
+        and read_at < kickoff
+    )
+    if averaged and other is not None:
+        this_week = (this_week + other) / 2
     read = LivePlayer(
         player_id=str(player.id),
         name=player.full_name or str(player.id),
         position=position,
         team=team,
         injury=status,
-        this_week=player.projected or 0.0,
+        this_week=this_week,
+        averaged=averaged,
         per_game=_per_game(player, period, today.byes.get(team or "")),
     )
     news = today.statuses.get(player.id)
     now = read if news is None else _with_status(read, news)
-    return _with_doubt(now, today.kickoffs.get(team or ""), read_at)
+    return _with_doubt(now, kickoff, read_at)
 
 
 def _with_doubt(

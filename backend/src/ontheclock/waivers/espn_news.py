@@ -1,10 +1,12 @@
-"""Today's injury news for a kept ESPN league (docs/WAIVERS.md, "Injury news").
+"""Sleeper's part in a kept ESPN league: today's injury news (docs/WAIVERS.md, "Injury
+news") and this week's projections, averaged with ESPN's ("This week's number").
 
 An ESPN league is only as fresh as the last time it was open on ESPN, so its injury
 statuses are frozen then. Sleeper's weekly projections, which the server already reads
 for Sleeper leagues, carry every player's status as it is now and when news about him
 last changed. Where that news is newer than the ESPN read, Sleeper's status is used.
-ESPN's rosters and projections stay: they are the league's own, in its own scoring.
+ESPN's rosters stay. Its projections are the league's own, in its own scoring; Sleeper's
+are scored by the same rules before the two are averaged.
 
 Players are matched as the draft feed matches them (ESPN id from Sleeper's player list,
 then name, position and team). No sure match, no row this week or no news since the
@@ -20,13 +22,20 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
+from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, map_scoring, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.espn.schemas import EspnScoringItem
+from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.espn import INJURY, EspnSnapshotPlayer, SleeperStatus
+from ontheclock.waivers.espn import (
+    AVERAGED,
+    INJURY,
+    EspnSnapshotPlayer,
+    EspnSnapshotScoringItem,
+    SleeperStatus,
+)
 from ontheclock.waivers.live import STATUS_CHANCE
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 
@@ -156,6 +165,39 @@ def newer_statuses(
             continue
         newer[player.id] = SleeperStatus(status or None, projected="pts_std" in row.stats)
     return newer
+
+
+def week_points(
+    players: Sequence[EspnSnapshotPlayer],
+    scoring_items: Sequence[EspnSnapshotScoringItem] | None,
+    news: News,
+) -> dict[int, float]:
+    """By ESPN id, Sleeper's projection this week in the league's scoring, for every
+    matched QB, RB, WR and TE it projects. Empty without the league's scoring rules
+    (an older extension): Sleeper's standard totals are not the league's."""
+    if news.players is None or not scoring_items:
+        return {}
+    scoring, _ = map_scoring(
+        [
+            EspnScoringItem(
+                statId=item.stat_id, points=item.points, pointsOverrides=item.points_overrides
+            )
+            for item in scoring_items
+        ]
+    )
+    if not scoring.raw:
+        return {}
+    table = league_table(scoring)
+    found: dict[int, float] = {}
+    for player in players:
+        if POSITIONS.get(player.default_position_id) not in AVERAGED:
+            continue
+        key = sleeper_id(player, news.players)
+        row = None if key is None else news.rows.get(key)
+        points = None if row is None else league_points(row, table)
+        if points is not None:
+            found[player.id] = points
+    return found
 
 
 def _chance(status: str | None) -> float:
