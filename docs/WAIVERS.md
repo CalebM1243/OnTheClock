@@ -904,9 +904,27 @@ not shipped. The engine's chances of being knocked out missed by 11 points in th
 group (said 49%, happened 38%) in the first scoring, which left the last week's forecasts
 out, so none are shown from it.
 
-**Limits**: rivals are made up and mostly bid little, and no real guillotine leagues were
-found to measure how people bid, so a quarter of your money may win by more than needed or
-too little. The test had no kickers or defenses and used the backtest's projections, not
+### Checked again with real managers' habits
+
+Later the same day, 352 real 2025 Sleeper guillotine leagues were collected (290 usable).
+With three to six teams left, managers' top bid on an add worth 2 or more points a week was
+a median 32% of their money (middle half 15% to 52%). Rivals that copy their claim lists
+give, in 2,400 made-up leagues on 2020-2025 (95% ranges): the simple rule 23.4 titles per
+100, today's helper 15.7, no claims 11.2; the rule beat the helper by 7.8 [5.1, 10.2] and no
+claims by 12.2 [9.9, 14.7]. Bidding 10%, 25%, 40% or 60% of the money on big adds tied; 90%
+lost 5.8 [3.5, 8.0]. In 220 real leagues replayed from six teams left: 27.2, 20.9 and 11.3
+(one season, so support only; its projections leave out players who did not play that week,
+for every arm).
+
+**Small bids** (#666): four other bid sizes, written down first, were compared with the
+25% / $1 rule. The best on 2020-2022 (5% instead of $1 while a rival has money) gained
++0.6 [-1.2, +2.2] on 2023-2025, so $1 stays.
+
+**Safe drops** (#666): against the old drops, the new ones gave 24.7 titles per 100 against
+24.9, -0.2 [-1.1, +0.8]: they are for safety, not for more titles.
+
+**Limits**: the first test's rivals are made up and mostly bid little, and the real bids come
+from one season of Sleeper leagues, not ESPN. The test had no kickers or defenses and used the backtest's projections, not
 ESPN's.
 
 ## Sleeper guillotine ("Chopped") leagues
