@@ -869,22 +869,27 @@ the 2027 test says how good it is.
 **Applying** (`adjust(stats, player_id, events, effects, known=..., history=...)`). Sleeper
 already prices much of the news, so an effect is never multiplied onto its current number.
 
-1. The **reference** is the player's highest `pts_ppr` among the Sleeper snapshots
-   ([SNAPSHOTS.md](SNAPSHOTS.md), read by `news.reference.snapshot_history`) taken in the
-   14 days before the news was known (`known_by`); with several events, before the earliest.
-   Snapshots from the last day before it are skipped: the sources are read once a day, so
-   Sleeper may already have cut by then.
+1. The **reference** is the player's highest `pts_ppr` among all the season's copies of
+   Sleeper's projections ([SNAPSHOTS.md](SNAPSHOTS.md) and [CAPTURES.md](CAPTURES.md),
+   read by `news.reference.snapshot_history`) taken before the news was known
+   (`known_by`); with several events, before the earliest. Copies from the last day before
+   it are skipped: the sources are read once a day, so Sleeper may already have cut by
+   then. All earlier copies count, not only recent ones, because news is often first
+   collected long after Sleeper acted on it, and must not be taken off twice.
 2. The **target** is the reference times the effects multiplied together.
 3. The current line is scaled by `min(1, target / current points)`: cut to the target, or
    left alone if Sleeper has already cut as far ("already in the projection").
-4. With no snapshot in those 14 days nothing moves ("no projection from before the news").
+4. With no copy in the 14 days before that, nothing moves ("no projection from before the
+   news"): a gap is not bridged by an older number.
    A season-ending injury or a retirement needs none: it leaves nothing.
 
 A suspension of N games is worth (17 - N) / 17 by the same rule. `gp` is left as it came:
 Sleeper writes 18 for every drafted player, so it is not a forecast of games. Every counting
 stat and `pts_*` are scaled; rates and ADP are not. A volume factor above 1 (none is fitted)
-works the same way upward, from the lowest points of the window, and never more than 1.5
-times. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
+works the same way upward, from the lowest earlier points, and never more than 1.5 times.
+**Limits:** if Sleeper cut a player before the first copy that lists him (the server's start
+in April), the copies cannot show it and the news is priced again. An unrelated earlier drop
+in Sleeper's number makes the cut smaller than it should be. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
 are reported and move nothing; two different reports of one class for one player (an injury
 said to be season-ending and also to be over by week 1) price nothing; the same report twice
 counts once; other players' events never count. An effect map is

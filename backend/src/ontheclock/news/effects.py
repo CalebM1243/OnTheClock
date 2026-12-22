@@ -273,19 +273,18 @@ def _reference_factor(
     current: float, total: float, when: datetime, history: Sequence[Snapshot]
 ) -> tuple[float, Snapshot] | None:
     """The factor that takes ``current`` points to the reference times ``total``, never
-    past it in the other direction, and the copy used; None with no snapshot in the
-    window, which ends :data:`REFERENCE_LAG` before ``when``. The reference is the highest
-    points of the window for a cut (the lowest for a raise), so a number Sleeper was
-    already moving does not count the news twice."""
+    past it in the other direction, and the copy used. None unless there is a copy in the
+    window, which starts :data:`REFERENCE_WINDOW` and ends :data:`REFERENCE_LAG` before
+    ``when``: a gap right before the news is reported, not bridged. The reference is then
+    the highest points of **every** copy up to the window's end for a cut (the lowest for a
+    raise). News is often first collected long after Sleeper acted on it, and a reference
+    from the window alone would take it off a second time. An unrelated earlier move makes
+    the change smaller, which errs toward Sleeper's own number."""
     seen = sorted(
-        (
-            s
-            for s in history
-            if when - REFERENCE_WINDOW <= s.taken_at <= when - REFERENCE_LAG and s.points > 0
-        ),
+        (s for s in history if s.taken_at <= when - REFERENCE_LAG and s.points > 0),
         key=lambda s: s.taken_at,
     )
-    if not seen:
+    if not any(s.taken_at >= when - REFERENCE_WINDOW for s in seen):
         return None
     cut = total <= 1
     best = (max if cut else min)(seen, key=lambda s: s.points)
@@ -310,8 +309,8 @@ def adjust(
 
     ``known`` maps an event's id to when it could first have been known
     (:func:`ontheclock.news.events.known_by`) and ``history`` holds the player's earlier
-    snapshots. The reference is taken from the 14 days before the earliest priced event,
-    less the last day.
+    snapshots. The reference comes from the copies up to a day before the earliest priced
+    event was known, one of which must be from the 14 days before it.
     A season-ending injury or a retirement needs neither. ``effects`` defaults to the
     fitted map in the package. ``gp`` is left as it came: Sleeper writes a constant there.
     Nothing here reads a number from an event except a suspension's announced games."""

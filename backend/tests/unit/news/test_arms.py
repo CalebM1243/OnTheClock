@@ -17,6 +17,7 @@ from ontheclock.cli import main
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.news import arms
 from ontheclock.news import cli as news_cli
+from ontheclock.news.events import parse_event
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.reference import snapshot_history
@@ -203,6 +204,105 @@ def test_nothing_changes_when_sleeper_already_cut(setup: Setup) -> None:
     ).read_bytes()
 
 
+@pytest.mark.parametrize("cut_at", [NEWS_AT - timedelta(days=15), datetime(2027, 4, 5, tzinfo=UTC)])
+def test_news_sleeper_cut_long_before_it_was_collected_is_not_priced_again(
+    setup: Setup, cut_at: datetime
+) -> None:
+    setup.log()
+    capture(setup.captures, cut_at - timedelta(days=3), payload())
+    capture(setup.captures, cut_at, payload({JORDAN: 110.0}))
+    capture(setup.captures, BEFORE, payload({JORDAN: 110.0}))  # inside the window
+    capture(setup.captures, NEWEST, payload({JORDAN: 110.0}))
+    assert setup.run(setup.events(SUSPENDED)) == 0
+    assert setup.points("sleeper-news", JORDAN) == 110.0
+    assert setup.status(JORDAN) == ["already in the projection"]
+
+
+def test_a_copy_at_the_cutoff_itself_is_used(setup: Setup) -> None:
+    usual(setup)
+    capture(setup.captures, CUTOFF, payload({JORDAN: 171.0}))
+    assert setup.run(setup.events()) == 0
+    assert setup.points("sleeper", JORDAN) == 171.0
+
+
+def test_two_folders_with_the_same_file_names_are_both_read(tmp_path: Path) -> None:
+    snapshot(tmp_path / "one", BEFORE, payload())
+    snapshot(tmp_path / "two", BEFORE, payload({JORDAN: 150.0}))
+    stores = [SnapshotStore(tmp_path / "one"), SnapshotStore(tmp_path / "two")]
+    found = snapshot_history(stores, "2027", [JORDAN])
+    assert sorted(s.points for s in found[JORDAN]) == [150.0, 170.0]
+
+
+@pytest.mark.parametrize(
+    ("minimum", "confidence", "status"),
+    [("high", "medium", "below the minimum confidence"), ("low", "low", "applied")],
+)
+def test_the_minimum_confidence_asked_for_is_used(
+    setup: Setup, minimum: str, confidence: str, status: str
+) -> None:
+    usual(setup)
+    path = setup.events(event(JORDAN, "suspension", games=6, confidence=confidence))
+    assert setup.run(path, more=("--minimum", minimum)) == 0
+    assert setup.status(JORDAN) == [status]
+
+
+def test_of_two_equal_reports_the_first_known_sets_the_window(setup: Setup) -> None:
+    later_at = NEWS_AT + timedelta(days=3)
+    setup.log(later_at)
+    capture(setup.captures, NEWS_AT - timedelta(days=13), payload())  # only in the first's window
+    capture(setup.captures, NEWEST, payload())
+    early = event(JORDAN, "suspension", games=6)
+    # a later report whose id sorts first, so that only the time it was known puts it second
+    full = QUOTES[JORDAN]
+    quotes = [full[i:] for i in range(12)] + [full[:i] for i in range(26, len(full))]
+    late = next(
+        candidate
+        for quote in quotes
+        for candidate in [early | {"evidence": [{"seq": 2, "url": URL, "quote": quote}]}]
+        if parse_event(candidate).id < parse_event(early).id
+    )
+    assert setup.run(setup.events(late, early)) == 0
+    report = json.loads((setup.out / "report.json").read_bytes())
+    statuses = {e["id"]: e["status"] for e in report["events"]}
+    assert statuses == {
+        parse_event(early).id: "applied",
+        parse_event(late).id: "repeat of another report",
+    }
+
+
+def test_events_are_counted_once_and_written_in_id_order(setup: Setup) -> None:
+    setup.log(NEWS_AT + timedelta(days=1), AFTER)
+    capture(setup.captures, BEFORE, payload())
+    capture(setup.captures, NEWEST, payload())
+    events = [
+        event(player, "camp_report", seq=seq, detail=detail)
+        for player in (JORDAN, SAM, PAT, LOU)
+        for seq, detail in ((1, "positive"), (2, "negative"), (3, "positive"))
+    ]
+    one = setup.events(*events, name="one.json")
+    two = setup.events(*reversed(events), name="two.json")
+    assert setup.run(one, two) == 0
+    for name, key in (("events.json", None), ("report.json", "events")):
+        written = json.loads((setup.out / name).read_bytes())
+        ids = (
+            [parse_event(e).id for e in written] if key is None else [e["id"] for e in written[key]]
+        )
+        assert ids == sorted(set(ids))
+        assert len(ids) == (8 if key is None else 12)  # four were known after the cutoff
+
+
+@pytest.mark.parametrize(
+    ("age", "warned"), [(timedelta(days=8), False), (timedelta(8, 3600), True)]
+)
+def test_the_warning_starts_after_eight_days(
+    setup: Setup, capsys: pytest.CaptureFixture[str], age: timedelta, warned: bool
+) -> None:
+    setup.log()
+    capture(setup.captures, CUTOFF - age, payload())
+    assert setup.run(setup.events()) == 0
+    assert ("WARNING" in capsys.readouterr().out) is warned
+
+
 def test_a_copy_after_the_cutoff_is_never_read(setup: Setup) -> None:
     usual(setup)
     capture(setup.captures, CUTOFF + timedelta(minutes=1), payload({JORDAN: 1.0}))
@@ -322,15 +422,6 @@ def test_the_same_inputs_give_the_same_bytes(tmp_path: Path, setup: Setup) -> No
                      "sleeper.json"]  # fmt: skip
     for name in names:
         assert (setup.out / name).read_bytes() == (again / name).read_bytes()
-
-
-def test_an_old_newest_copy_is_warned_about(
-    setup: Setup, capsys: pytest.CaptureFixture[str]
-) -> None:
-    setup.log()
-    capture(setup.captures, BEFORE, payload())
-    assert setup.run(setup.events()) == 0
-    assert "WARNING: the newest copy is more than 8 days old" in capsys.readouterr().out
 
 
 def test_an_effect_map_given_is_the_one_used_and_sealed(setup: Setup) -> None:

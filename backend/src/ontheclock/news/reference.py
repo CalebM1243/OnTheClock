@@ -10,6 +10,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS
@@ -29,7 +30,8 @@ class Copy:
     where: str
     """``snapshots`` (the PC) or ``captures`` (the server)."""
     sha256: str
-    file: str
+    path: Path
+    """The stored file: two copies with one path hold the same payload."""
     load: Callable[[], Any]
 
     @property
@@ -46,7 +48,7 @@ def copies(
     for store in [stores] if isinstance(stores, SnapshotStore | CaptureStore) else stores:
         if isinstance(store, SnapshotStore):
             found += [
-                Copy(e.taken_at, "snapshots", e.sha256, e.file, partial(store.load, e))
+                Copy(e.taken_at, "snapshots", e.sha256, store.root / e.file, partial(store.load, e))
                 for e in store.entries(season)
             ]
         else:
@@ -54,7 +56,7 @@ def copies(
             if problems:
                 raise SnapshotError(f"{store.manifest}: {problems[0]}")
             found += [
-                Copy(e.taken_at, "captures", e.sha256, e.file, partial(store.load, e))
+                Copy(e.taken_at, "captures", e.sha256, store.root / e.file, partial(store.load, e))
                 for e in store.entries("season-projections", season)
             ]
     if cutoff is not None:
@@ -86,16 +88,15 @@ def snapshot_history(
     stamped with when it was taken, merged by time from all the stores. Each stored file
     is read once; a copy after ``cutoff`` is never read."""
     wanted = set(player_ids)
-    files: dict[tuple[str, str], dict[str, float]] = {}
+    files: dict[Path, dict[str, float]] = {}
     history: dict[str, list[Snapshot]] = {player: [] for player in wanted}
     for copy in copies(stores, season, cutoff):
-        key = (copy.where, copy.file)
-        if key not in files:
-            files[key] = {
+        if copy.path not in files:
+            files[copy.path] = {
                 row.player_id: row.stats["pts_ppr"]
                 for row in STAT_ROWS.validate_python(copy.load())
                 if row.player_id in wanted and row.stats.get("pts_ppr") is not None
             }
-        for player, points in files[key].items():
+        for player, points in files[copy.path].items():
             history[player].append(Snapshot(copy.taken_at, points, copy.name))
     return history
