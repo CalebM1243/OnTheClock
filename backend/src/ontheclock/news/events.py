@@ -25,7 +25,7 @@ from enum import StrEnum
 from typing import Any
 
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news.evidence import EvidenceError, EvidenceStore
+from ontheclock.news.evidence import EvidenceError, EvidenceStore, Record
 
 MAX_EVENTS = 20_000
 MAX_EVIDENCE = 5
@@ -285,52 +285,84 @@ def parse_events(text: str) -> tuple[list[Event], list[Rejected]]:
 
 # ------------------------------------------------------- checking against the evidence log
 
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+
 
 def _flat(text: str) -> str:
     return _SPACE.sub(" ", text).strip().casefold()
 
 
-def check_evidence(event: Event, store: EvidenceStore) -> list[str]:
+class EvidenceIndex:
+    """The log read once: its lines by number, and each body (flattened) the first time
+    it is asked for. Build one for a whole list of events, not one per event."""
+
+    def __init__(self, store: EvidenceStore) -> None:
+        self._store = store
+        self.records: dict[int, Record] = {r.seq: r for r in store.records()}
+        self._bodies: dict[int, str] = {}
+
+    def body(self, seq: int) -> str:
+        if seq not in self._bodies:
+            try:
+                raw = self._store.load(self.records[seq]).decode("utf-8", errors="replace")
+            except EvidenceError:
+                raw = ""
+            self._bodies[seq] = _flat(raw)
+        return self._bodies[seq]
+
+
+def _about(event: Event) -> str | None:
+    """The word a body must contain for a quote to be about this event: the player's
+    surname when his name is given, the team code for a team event."""
+    if event.scope is Scope.TEAM:
+        return (event.team or "").casefold() or None
+    parts = [p.strip(".,") for p in (event.player_name or "").casefold().split()]
+    names = [p for p in parts if p and p not in _SUFFIXES]
+    return names[-1] if names and len(names[-1]) >= 2 else None
+
+
+def check_evidence(event: Event, index: EvidenceIndex) -> list[str]:
     """What is wrong with the evidence an event cites: a line that is not in the log, a
-    URL that is not the line's, a quote that the stored body does not contain."""
-    records = {r.seq: r for r in store.records()}
+    URL that is not the line's, a quote that the stored body does not contain, or a body
+    that never mentions the player (surname) or team the event is about. This proves the
+    text exists and is about the right name; it does not prove the text says what the
+    event claims (that is the audit, #425)."""
     problems: list[str] = []
+    word = _about(event)
+    pattern = re.compile(rf"\b{re.escape(word)}\b") if word else None
     for item in event.evidence:
-        record = records.get(item.seq)
+        record = index.records.get(item.seq)
         if record is None:
             problems.append(f"seq {item.seq}: no such line in the log")
         elif record.url != item.url:
             problems.append(f"seq {item.seq}: the url is not the line's ({record.url})")
-        elif _flat(item.quote) not in _body_text(store, record):
+        elif _flat(item.quote) not in index.body(item.seq):
             problems.append(f"seq {item.seq}: the quote is not in the stored body")
+        elif pattern is not None and not pattern.search(index.body(item.seq)):
+            problems.append(f"seq {item.seq}: the stored body never mentions {word!r}")
     return problems
 
 
-def _body_text(store: EvidenceStore, record: Any) -> str:
-    try:
-        return _flat(store.load(record).decode("utf-8", errors="replace"))
-    except EvidenceError:
-        return ""
-
-
-def known_by(event: Event, store: EvidenceStore) -> datetime | None:
+def known_by(event: Event, index: EvidenceIndex) -> datetime | None:
     """When the event could first have been known: the latest fetch time among its
     evidence (None when a cited line is not in the log). Read from the log, never from
     the agent."""
-    records = {r.seq: r for r in store.records()}
-    times = [records[e.seq].fetched_at for e in event.evidence if e.seq in records]
+    times = [index.records[e.seq].fetched_at for e in event.evidence if e.seq in index.records]
     if len(times) != len(event.evidence):
         return None
     return max(times)
 
 
 def usable(events: Iterable[Event], store: EvidenceStore, cutoff: datetime) -> list[Event]:
-    """The events whose evidence was all in the log by ``cutoff`` (a time with a zone)."""
+    """The events to trust at ``cutoff`` (a time with a zone): every cited line is in the
+    log, the quotes are in the stored bodies and about the right name, and the evidence
+    was all fetched by the cutoff. The log is read once."""
     if cutoff.tzinfo is None:
         raise ValueError("the cutoff must carry a time zone")
+    index = EvidenceIndex(store)
     out = []
     for event in events:
-        when = known_by(event, store)
-        if when is not None and when <= cutoff:
+        when = known_by(event, index)
+        if when is not None and when <= cutoff and not check_evidence(event, index):
             out.append(event)
     return out

@@ -25,7 +25,7 @@ from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.collect import collect
 from ontheclock.news.coverage import coverage
-from ontheclock.news.events import EventError, check_evidence, known_by, parse_events
+from ontheclock.news.events import EventError, EvidenceIndex, check_evidence, known_by, parse_events
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.sources import SOURCES, pick
@@ -154,8 +154,8 @@ def _check_events(args: argparse.Namespace) -> int:
         if args.file.stat().st_size > MAX_EVENTS_FILE:
             raise EventError("the events file is too large")
         events, rejected = parse_events(args.file.read_text(encoding="utf-8"))
-        store = EvidenceStore(args.out)
-        found = [(e, check_evidence(e, store), known_by(e, store)) for e in events]
+        index = EvidenceIndex(EvidenceStore(args.out))
+        found = [(e, check_evidence(e, index), known_by(e, index)) for e in events]
     except (EventError, EvidenceError, SnapshotError, OSError, UnicodeDecodeError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1

@@ -317,3 +317,19 @@ def test_the_whole_path_from_an_agent_s_text_to_an_adjusted_line() -> None:
     )  # the low-confidence role change did not count
     assert [a.key for a in out.applied] == ["injury:out_long"]
     assert [s.reason for s in out.skipped] == ["confidence below medium"]
+
+
+def test_ranks_draft_positions_and_bye_weeks_are_never_scaled() -> None:
+    stats = STATS | {
+        "rank_ppr": 12.0,
+        "pos_rank_ppr": 5.0,
+        "pos_adp_ppr": 6.0,
+        "bye_week": 9.0,
+        "idp_tkl": 40.0,
+        "pts_allow_7_13": 2.0,
+    }
+    out = adjust(stats, "4881", [event("injury", "out_for_season")], EffectMap())
+    for key in ("rank_ppr", "pos_rank_ppr", "pos_adp_ppr", "bye_week", "idp_tkl", "adp_ppr"):
+        assert out.stats[key] == stats[key], key
+    for key in ("pts_ppr", "rec_yd", "pts_allow_7_13"):
+        assert out.stats[key] == 0.0, key

@@ -27,13 +27,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ontheclock.adapters.sleeper.projections import _is_amount
 from ontheclock.news.events import CLASSES, Confidence, Event, EventClass
 
 VOLUME_LOW, VOLUME_HIGH = 0.5, 1.5
 MAX_EFFECT_FILE_BYTES = 1_000_000
 # stat keys that are not season counts: never scaled
-_FIXED_KEYS = frozenset({"gp", "gs"})
-_FIXED_PARTS = ("adp", "_pct", "_avg", "_rate", "_ratio")
+_FIXED_KEYS = frozenset({"gp", "gs", "bye_week"})
+_FIXED_PARTS = ("_pct", "_avg", "_rate", "_ratio")
 
 
 class EffectError(ValueError):
@@ -166,7 +167,12 @@ class Adjusted:
 
 
 def _scaled(key: str) -> bool:
-    return key not in _FIXED_KEYS and not any(part in key for part in _FIXED_PARTS)
+    """A season count (or a points total, which is linear in the counts): not a rank, a
+    draft position, a bye week, a rate or a games count. Points totals (``pts_ppr``) scale
+    because the league's own scoring is applied on top of them as differences."""
+    if key in _FIXED_KEYS or any(part in key for part in _FIXED_PARTS):
+        return False
+    return key.startswith("pts_") or _is_amount(key)
 
 
 def _eligible(

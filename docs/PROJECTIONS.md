@@ -718,9 +718,11 @@ once; other players' events never count.
 **Evidence and leaks.** `ontheclock news check-events events.json --out data/news --cutoff
 2027-08-20T00:00:00+00:00` checks an agent's file: the schema, that each cited line is in
 the log with that URL, and that each quote appears in the stored body (spacing and case
-ignored). With a cutoff, an event is usable only if every line it cites was *fetched* by
-then, read from the log, never from anything the agent says. This is a mechanical part of
-the faithfulness audit (#425): a quote that is not in the source cannot pass.
+ignored) and mentions the player's surname (or the team code for a team event). The code
+that feeds the advice (`usable`) applies the same check and also requires every cited line
+to have been *fetched* by the cutoff, read from the log, never from anything the agent
+says. This proves the text exists and is about the right name; it does not prove the text
+says what the event claims. That is the faithfulness audit (#425).
 
 **What this does not do yet.** Part B of #422 fits the effects on nflverse history (injury
 report status at week 1 against games then played; depth chart and rookie draft capital

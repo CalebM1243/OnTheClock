@@ -13,6 +13,7 @@ from ontheclock.news.events import (
     Event,
     EventClass,
     EventError,
+    EvidenceIndex,
     Scope,
     check_evidence,
     known_by,
@@ -202,14 +203,18 @@ def test_the_id_is_the_claim_and_its_evidence_not_the_wording_of_the_name() -> N
 
 def test_the_cited_line_url_and_quote_are_checked_against_the_log(tmp_path: Path) -> None:
     store = store_with(tmp_path)
-    assert check_evidence(parse_event(raw()), store) == []
+    assert check_evidence(parse_event(raw()), EvidenceIndex(store)) == []
     wrong_seq = parse_event(raw(evidence=[{"seq": 9, "url": URL, "quote": QUOTE}]))
-    assert check_evidence(wrong_seq, store) == ["seq 9: no such line in the log"]
+    assert check_evidence(wrong_seq, EvidenceIndex(store)) == ["seq 9: no such line in the log"]
     other_url = "https://example.org/other"
     wrong_url = parse_event(raw(evidence=[{"seq": 1, "url": other_url, "quote": QUOTE}]))
-    assert check_evidence(wrong_url, store) == [f"seq 1: the url is not the line's ({URL})"]
+    assert check_evidence(wrong_url, EvidenceIndex(store)) == [
+        f"seq 1: the url is not the line's ({URL})"
+    ]
     invented = parse_event(raw(evidence=[{"seq": 1, "url": URL, "quote": "he will miss the year"}]))
-    assert check_evidence(invented, store) == ["seq 1: the quote is not in the stored body"]
+    assert check_evidence(invented, EvidenceIndex(store)) == [
+        "seq 1: the quote is not in the stored body"
+    ]
 
 
 def test_a_quote_matches_across_spacing_and_case_but_not_across_words(tmp_path: Path) -> None:
@@ -220,16 +225,16 @@ def test_a_quote_matches_across_spacing_and_case_but_not_across_words(tmp_path: 
         "Example traded",
     ):
         event = parse_event(raw(evidence=[{"seq": 1, "url": URL, "quote": quote}]))
-        assert check_evidence(event, store) == [], quote
+        assert check_evidence(event, EvidenceIndex(store)) == [], quote
     event = parse_event(raw(evidence=[{"seq": 1, "url": URL, "quote": "example traded to den"}]))
-    assert check_evidence(event, store)
+    assert check_evidence(event, EvidenceIndex(store))
 
 
 def test_every_cited_line_is_checked(tmp_path: Path) -> None:
     store = store_with(tmp_path)
     good = {"seq": 1, "url": URL, "quote": QUOTE}
     bad = {"seq": 2, "url": URL, "quote": "text that is not there"}
-    problems = check_evidence(parse_event(raw(evidence=[good, bad])), store)
+    problems = check_evidence(parse_event(raw(evidence=[good, bad])), EvidenceIndex(store))
     assert problems == ["seq 2: the quote is not in the stored body"]
 
 
@@ -237,7 +242,7 @@ def test_a_body_that_is_missing_from_the_store_fails_the_quote(tmp_path: Path) -
     store = store_with(tmp_path)
     for path in (tmp_path / "raw").rglob("*.gz"):
         path.unlink()
-    assert check_evidence(parse_event(raw()), store) == [
+    assert check_evidence(parse_event(raw()), EvidenceIndex(store)) == [
         "seq 1: the quote is not in the stored body"
     ]
 
@@ -247,10 +252,10 @@ def test_an_event_is_known_when_its_last_evidence_was_fetched(tmp_path: Path) ->
     event = parse_event(raw(evidence=[
         {"seq": 1, "url": URL, "quote": QUOTE}, {"seq": 2, "url": URL, "quote": QUOTE},
     ]))  # fmt: skip
-    assert known_by(event, store) == T0 + timedelta(days=30)
-    assert known_by(parse_event(raw()), store) == T0
+    assert known_by(event, EvidenceIndex(store)) == T0 + timedelta(days=30)
+    assert known_by(parse_event(raw()), EvidenceIndex(store)) == T0
     missing = parse_event(raw(evidence=[{"seq": 9, "url": URL, "quote": QUOTE}]))
-    assert known_by(missing, store) is None
+    assert known_by(missing, EvidenceIndex(store)) is None
 
 
 def test_only_events_whose_evidence_was_in_the_log_by_the_cutoff_are_usable(tmp_path: Path) -> None:
@@ -274,3 +279,51 @@ def test_a_repeated_claim_keeps_the_first_report_of_it() -> None:
     events, rejected = parse_events(json.dumps([first, again]))
     assert rejected == []
     assert [(e.confidence, e.player_name) for e in events] == [(Confidence.HIGH, "First Name")]
+
+
+def test_usable_drops_events_whose_evidence_does_not_check_out(tmp_path: Path) -> None:
+    store = store_with(tmp_path)
+    good = parse_event(raw())
+    fabricated = parse_event(
+        raw(evidence=[{"seq": 1, "url": URL, "quote": "he tore his acl in practice today"}])
+    )
+    wrong_url = parse_event(
+        raw(evidence=[{"seq": 1, "url": "https://example.org/x", "quote": QUOTE}])
+    )
+    missing = parse_event(raw(evidence=[{"seq": 9, "url": URL, "quote": QUOTE}]))
+    assert usable([fabricated, wrong_url, missing, good], store, T0 + timedelta(days=60)) == [good]
+
+
+def test_a_quote_must_be_about_the_player_or_team_the_event_names(tmp_path: Path) -> None:
+    store = store_with(tmp_path)
+    generic = {"seq": 1, "url": URL, "quote": "season 1,2027"}
+    other = parse_event(raw(player_name="Someone Else", evidence=[generic]))
+    assert check_evidence(other, EvidenceIndex(store)) == [
+        "seq 1: the stored body never mentions 'else'"
+    ]
+    suffix = parse_event(raw(player_name="Jordan Example Jr.", evidence=[generic]))
+    assert check_evidence(suffix, EvidenceIndex(store)) == []  # surname is 'example'
+    assert check_evidence(parse_event(raw_team("DEN")), EvidenceIndex(store)) == []
+    assert check_evidence(parse_event(raw_team("CHI")), EvidenceIndex(store)) == [
+        "seq 1: the stored body never mentions 'chi'"
+    ]
+
+
+def raw_team(team: str) -> dict[str, Any]:
+    return {
+        "class": "coaching_change",
+        "team": team,
+        "detail": "head_coach",
+        "confidence": "high",
+        "evidence": [{"seq": 1, "url": URL, "quote": "kc to den"}],
+    }
+
+
+def test_two_reports_of_one_quote_with_different_urls_keep_the_first(tmp_path: Path) -> None:
+    store = store_with(tmp_path)
+    first = raw()
+    second = raw(evidence=[{"seq": 1, "url": "https://example.org/x", "quote": QUOTE}])
+    events, rejected = parse_events(json.dumps([first, second]))
+    assert rejected == []
+    assert len(events) == 1
+    assert check_evidence(events[0], EvidenceIndex(store)) == []
