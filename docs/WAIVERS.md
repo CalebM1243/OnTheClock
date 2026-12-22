@@ -251,9 +251,10 @@ resampling players.
 
 * *Chance to play*: a logistic fit on 2020-2024 weekly stats (all clean for this:
   results, not projections) by team games missed in a row (0, 1, 2, 3+), weeks ahead,
-  and the share of team games played. The first estimate was far off both ways: a
-  player who played last week plays the next 82-88% of the time (not 92%), one who
-  missed one game plays 66% (not 25%), and four or more in a row 19-31%.
+  and the share of team games played. A player who played his team's last game plays
+  the next about 92% of the time, one who missed one 35%, two 28%, three or more 21%.
+  A bye is not a team game: each week's teams are the ones the stats rows were played
+  for (issue #480; before that fix byes counted as missed games).
 * *Points per game*: each game counts as a mix of his real points and his
   opportunity points (targets, air yards, carries, red-zone looks and passes, priced by
   a least-squares fit on 2021-2024: standard points plus expected catches times the

@@ -153,6 +153,50 @@ def test_a_league_paying_more_scales_opportunity_points() -> None:
     assert same.opportunity_points("q", 1) == pytest.approx(base)
 
 
+def _game(pid: str, then: str | None, now: str) -> dict[str, object]:
+    """A weekly stats row as Sleeper serves it: ``team`` is the team he played the game
+    for, the player block's is his team when the file was downloaded."""
+    return {
+        "player_id": pid,
+        "team": then,
+        "stats": {"gp": 1, "pts_std": 5},
+        "player": {"position": "WR", "team": now},
+    }
+
+
+def test_a_weeks_teams_are_the_games_own_not_the_download_days() -> None:
+    weeks = [
+        STAT_ROWS.validate_python([_game("1", "KC", "KC"), _game("2", "NYJ", "LV")]),
+        STAT_ROWS.validate_python([_game("2", "LV", "LV")]),  # KC has its bye
+    ]
+    stats = SeasonStats.build(weeks, [], league_scoring(1.0))
+    assert stats.teams_playing == (frozenset({"KC", "NYJ"}), frozenset({"LV"}))
+    assert not stats.has_game("1", 2)
+    # traded after week 1: in week 2 he is still the Jet he was last seen as
+    assert stats.team_before("2", 2) == "NYJ"
+    assert stats.team_before("2", 3) == "LV"
+
+
+def test_a_bye_is_not_a_missed_game() -> None:
+    weeks = [
+        STAT_ROWS.validate_python([_game("1", "KC", "KC"), _game("2", "LV", "LV")]),
+        # KC has its bye; a man who has since joined KC played for LV
+        STAT_ROWS.validate_python([_game("2", "LV", "LV"), _game("3", "LV", "KC")]),
+    ]
+    preseason = STAT_ROWS.validate_python([_game("1", "KC", "KC"), _game("2", "LV", "LV")])
+    stats = SeasonStats.build(weeks, preseason, league_scoring(1.0))
+    assert Knowledge(stats).plays("1", 2) == 0.0
+    # a bye behind him is no streak of missed games: one game, one played
+    stats = SeasonStats.build([*weeks, weeks[0]], preseason, league_scoring(1.0))
+    assert Knowledge(stats).plays("1", 3) == pytest.approx(chance_to_play(0, 1.0, 0))
+
+
+def test_a_row_without_its_own_team_falls_back_to_the_players() -> None:
+    weeks = [STAT_ROWS.validate_python([_game("1", None, "KC")])]
+    stats = SeasonStats.build(weeks, [], league_scoring(1.0))
+    assert stats.teams_playing == (frozenset({"KC"}),)
+
+
 # ------------------------------------------------------------- knowledge
 
 
