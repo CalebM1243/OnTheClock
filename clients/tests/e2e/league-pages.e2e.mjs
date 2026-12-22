@@ -115,6 +115,25 @@ async function remember(page) {
     await page.reload();
 }
 
+/** Table headings with a word split over two lines, as a squeezed column does. */
+function brokenHeadings(page) {
+    return page.evaluate(() =>
+        [...document.querySelectorAll("th")].flatMap((cell) =>
+            [...cell.childNodes]
+                .filter((node) => node.nodeType === 3)
+                .flatMap((node) =>
+                    [...node.textContent.matchAll(/[A-Za-z]+/g)].filter((word) => {
+                        const range = document.createRange();
+                        range.setStart(node, word.index);
+                        range.setEnd(node, word.index + word[0].length);
+                        return range.getClientRects().length > 1;
+                    }),
+                )
+                .map((word) => `layout: the heading word "${word[0]}" is split over lines`),
+        ),
+    );
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -195,7 +214,11 @@ async function main() {
                     await remember(page);
                     await screen.act(page);
                     await page.waitForTimeout(200);
-                    const found = [...errors, ...(await pageProblems(page, null, settings))];
+                    const found = [
+                        ...errors,
+                        ...(await pageProblems(page, null, settings)),
+                        ...(await brokenHeadings(page)),
+                    ];
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
                     if (SHOTS !== null)
                         await page.screenshot({
