@@ -162,10 +162,11 @@ part and fixed before the test part was opened once (22 Dec 2026):
 | 80 to 90% | 84% (427) | 83% (700) |
 | 90 to 95% | 95% (202) | 93% (295) |
 
-These rates hold for gaps made with the form estimate. ESPN leagues (and a Sleeper league
-whose weekly stats can't be read) still use the preseason projection for later weeks, and
-there rates shown from 65% up are 3 to 6 points too sure: held out, 70 to 75% shown came true 66% of the time, 80 to 90% shown 81%
-and 90 to 95% shown 90%.
+These rates hold for gaps made with the form estimate. A Sleeper league whose weekly stats
+can't be read falls back to the preseason projection for later weeks, and there rates shown
+from 65% up are 3 to 6 points too sure: held out, 70 to 75% shown came true 66% of the time,
+80 to 90% shown 81% and 90 to 95% shown 90%. The rates are unchecked on ESPN leagues, whose
+later weeks don't use the form estimate.
 
 The table counts 13,399 clear test trades, the first table 13,403: the research script
 behind it seats lineups with a simpler rule, which moves 12 trades across the 5-point line
