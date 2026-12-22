@@ -45,7 +45,14 @@ import math
 import secrets
 import time
 from collections import Counter
-from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Callable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -328,6 +335,24 @@ class EspnDraftSource:
             found[places[-1]] = parse_line(batch[places[-1]], league_id=self._league_id)
         return found
 
+    def _readable(
+        self, batch: list[str], inits: Mapping[int, Frame]
+    ) -> Iterator[tuple[int, str, str]]:
+        """The lines of ``batch`` to read, each with its place and command. The rest
+        are counted as refused: of the ``INIT`` lines, only those in ``inits`` are read."""
+        for index, line in enumerate(batch):
+            if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
+                self.lines_refused += 1
+                continue
+            command = _command(line)
+            # The extension forwards only FORWARDED commands; anything else is dropped
+            # here too, unread.
+            unwanted = command in SECRET or command not in FORWARDED
+            if unwanted or (command == "INIT" and index not in inits):
+                self.lines_refused += 1
+                continue
+            yield index, command, line
+
     def push(self, lines: Iterable[str]) -> PushResult:
         """Apply one batch of draft-room lines from the extension. An empty batch is a
         heartbeat. Lines that carry account data are refused and counted, never read.
@@ -343,23 +368,12 @@ class EspnDraftSource:
         # A room that rejoins sends a newer INIT, and the extension may send both in one
         # batch (after a server restart it sends every line again): the newest is read.
         # Pick lines ahead of it wait for it: without the INIT skipped before them they
-        # would be placed at the wrong picks. It holds them, so they are repeats after it.
+        # would be placed at the wrong picks. Its picks are every one made before it, so
+        # those lines are then dropped: one it doesn't hold was undone or replaced.
         inits = self._newest_inits(batch)
         newest = max(inits, default=-1)
         held: list[Frame] = []
-        for index, line in enumerate(batch):
-            if not isinstance(line, str) or len(line) > MAX_LINE_CHARS:
-                self.lines_refused += 1
-                continue
-            command = _command(line)
-            if command in SECRET or command not in FORWARDED:
-                # The extension forwards only FORWARDED commands; anything else is
-                # dropped here too, unread.
-                self.lines_refused += 1
-                continue
-            if command == "INIT" and index not in inits:
-                self.lines_refused += 1
-                continue
+        for index, command, line in self._readable(batch, inits):
             read += 1
             frame = inits.get(index) or parse_line(line, league_id=self._league_id)
             if index < newest and command in ("SELECTED", "SOLD"):
@@ -369,7 +383,8 @@ class EspnDraftSource:
             if index == newest and held:
                 # Someone has picked, so the INIT's players are not all keepers.
                 events.extend(self.tracker.drafting())
-                due += held
+                if not (isinstance(frame, Init) and frame.picks):
+                    due += held  # no INIT could be read: the lines are all there is
             for each in due:
                 self._heard(each)
                 events.extend(self.tracker.apply(each, observed_at))

@@ -143,7 +143,8 @@ def rejoining_room(
 ) -> list[str]:
     """A snake room's lines. ``script``: ``("heard", n)`` picks up to ``n`` arrive as
     ``SELECTED``; ``("missed", n)`` they are made while the room's socket is down;
-    ``("init", n)`` the room rejoins and says the ``n`` picks made so far."""
+    ``("init", n)`` the room rejoins and says the ``n`` picks made so far;
+    ``("replaced", n)`` the commissioner gives pick ``n`` another player."""
     order = [t.platform_id for t in source.context.managers]
     owners = [
         int(order[i if (n // teams) % 2 == 0 else teams - 1 - i])
@@ -159,6 +160,9 @@ def rejoining_room(
         elif what == "init":
             blob = encode_init(picks[:n], league_id=424242)
             lines.append(f"INIT {blob}")
+        elif what == "replaced":
+            picks[n - 1] = (picks[n - 1][0], 8000 + len(lines))
+            continue
         made = max(made, n)
     return lines
 
@@ -209,11 +213,23 @@ def test_a_resent_backlog_gives_the_board_of_line_by_line(seed: int) -> None:
         made += rng.randint(0, 9)
         script.append(("heard", made))
         made += rng.randint(1, 8)
-        script += [("missed", made), ("init", made)]
+        script.append(("missed", made))
+        if rng.random() < 0.5:
+            script.append(("replaced", rng.randint(1, made)))
+        script.append(("init", made))
     script.append(("heard", made + rng.randint(0, 4)))
     room = start(make_feeds(Clock()), teams=teams, pick_order=teams)
     lines = rejoining_room(room, len(teams), script)
     assert final_board([lines], **league) == final_board([[x] for x in lines], **league)
+
+
+@pytest.mark.parametrize("made", [5, 8])
+def test_a_resent_line_for_a_pick_since_replaced_does_not_bring_it_back(made: int) -> None:
+    script = [("heard", 5), ("missed", made), ("replaced", 5), ("init", made)]
+    lines = rejoining_room(start(make_feeds(Clock()), teams=TEN, pick_order=TEN), 10, script)
+    together = final_board([lines], teams=TEN, pick_order=TEN)
+    assert [n for n, _team, _player in together] == list(range(1, made + 1))
+    assert together == final_board([[line] for line in lines], teams=TEN, pick_order=TEN)
 
 
 def test_an_unreadable_newest_init_falls_back_on_the_one_before() -> None:
