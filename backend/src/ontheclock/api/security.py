@@ -178,6 +178,21 @@ class Gate:
         with self._wrong_lock:
             return self._wrong.retry_after(address) is not None
 
+    def knows(self, sent: str | None) -> bool:
+        """Whether :meth:`check` would let this key in, as far as memory says: nothing is
+        counted, marked or waited for. Only for deciding how much of a body to hold
+        before the real check (:mod:`ontheclock.api.body_limit`)."""
+        if self.is_open:
+            return True
+        sent = (sent or "").strip()
+        if not sent or len(sent) > MAX_KEY_LENGTH:
+            return False
+        if self.accounts is not None and self.accounts.still_valid(key_hash(sent)):
+            return True
+        shared = self.settings.api_token
+        expected = shared.get_secret_value() if shared is not None else ""
+        return bool(expected) and secrets.compare_digest(sent.encode(), expected.encode())
+
     def still_valid(self, caller: Caller) -> bool:
         """Whether a caller let in earlier may go on: its account's key has not been
         rotated and the account not disabled or deleted since. Never waits on the
@@ -196,7 +211,7 @@ def token_problem(settings: Settings, sent: str | None) -> tuple[int, str] | Non
     return None if isinstance(verdict, Caller) else verdict
 
 
-def bearer(request: Request) -> str | None:
+def bearer(request: HTTPConnection) -> str | None:
     scheme, _, sent = request.headers.get("Authorization", "").partition(" ")
     return sent if scheme.lower() == "bearer" else None
 
@@ -214,6 +229,13 @@ def require_token(request: Request) -> None:
             headers = {"Retry-After": "60"}
         raise HTTPException(status_code=status, detail=detail, headers=headers)
     request.state.caller = verdict
+
+
+def holds_a_key(connection: HTTPConnection) -> bool:
+    """Whether a request carries a key or session that lets someone in (see
+    :meth:`Gate.knows`). Not an authorization: ``require_token`` still decides."""
+    gate: Gate = connection.app.state.gate
+    return gate.knows(bearer(connection) or connection.cookies.get(SESSION_COOKIE))
 
 
 def own_origin(request: Request | WebSocket) -> str:
