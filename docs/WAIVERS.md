@@ -755,7 +755,9 @@ read for the betting lines) gives every team its bye, and a player is worth 0 in
 week wherever a later week is counted: moves, alerts and the trade analyzer. This week's numbers don't come from it. It is used only when every
 team has exactly one of weeks 1 to 18 off; when it can't be read, is stale or is cut
 short, only next week's byes are known (Sleeper, from next week's projections) or none
-(ESPN). Measured with the backtest's replay (2025 tune part, 200 leagues, 388 teams,
+(ESPN). Where ESPN's points per game come from its total over the weeks left (team
+defenses, older extensions), a known bye still to come is left out of the divisor, so
+it isn't charged twice. Measured with the backtest's replay (2025 tune part, 200 leagues, 388 teams,
 same helper, only the bye knowledge changed; 95% range over leagues, so the true
 range is a little wider):
 

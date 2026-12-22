@@ -8,11 +8,16 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
 
 from ontheclock.adapters.espn.mapping import PRO_TEAMS, defense_team, nfl_team
+from ontheclock.adapters.sleeper.client import (
+    DEFAULT_PROJECTIONS_URL,
+    DEFAULT_WEEKLY_PROJECTIONS_URL,
+)
 from ontheclock.api import waivers as waiver_api
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.config import Settings
@@ -25,13 +30,27 @@ from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers import elimination, matchup
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn import (
+    EspnSnapshotPlayer,
+    EspnWaiverSnapshot,
+    espn_advice,
+    live_player,
+)
 from ontheclock.waivers.live import LiveKnowledge, LiveOutlook, LivePlayer, advise, with_byes
 from ontheclock.waivers.live_form import form_outlook, form_stats
-from ontheclock.waivers.matchup import GameLines, parse_byes
-from tests.conftest import FakeSleeperAPI
+from ontheclock.waivers.matchup import Game, GameLines, WeekLines, parse_byes
+from tests.conftest import (
+    FakeSleeperAPI,
+)
 from tests.trade_helpers import make_league
-from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
+from tests.unit.test_api_waivers import (  # noqa: F401
+    LEAGUE,
+    PROJECTED,
+    ROUTE,
+    _api,
+    _row,
+    league,
+)
 
 SNAPSHOT = Path(__file__).parent.parent / "fixtures/espn/league/snapshots/waivers.json"
 AT = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -89,6 +108,8 @@ def test_the_playoffs_and_other_seasons_are_left_out() -> None:
         lambda rows: [r for r in rows if int(r["week"]) < 18],  # cut short
         lambda rows: [*rows[1:], dict(rows[0], home_team="???")],  # a team we don't know
         lambda rows: [],
+        # a team with a game in all 18 weeks
+        lambda rows: [*rows, dict(rows[0], week=str(_byes()[rows[0]["home_team"]]))],
     ],
 )
 def test_a_schedule_that_is_not_all_there_gives_no_byes(cut: object) -> None:
@@ -221,6 +242,11 @@ def test_an_espn_league_knows_every_later_bye() -> None:
             for w, a, b in zip(before.weeks, after.weekly(pid), before.weekly(pid), strict=True)
             if a != b
         ]
+        if player.per_game != plain.players[pid].per_game:
+            # A total over the weeks left: with the bye still to come, more per game.
+            assert player.per_game > plain.players[pid].per_game
+            assert bye >= given.week
+            continue
         assert changed == ([bye] if bye in before.weeks else [])
         checked += 1
     assert checked > 20
@@ -245,24 +271,126 @@ def test_byes_reach_the_advice_in_either_kind_of_espn_league(
     assert given == [byes]
 
 
-def test_a_read_restored_after_a_restart_knows_later_byes() -> None:
+def _defense(total: float) -> EspnSnapshotPlayer:
+    return EspnSnapshotPlayer.model_validate(
+        {
+            "id": -16012,
+            "fullName": "Chiefs D/ST",
+            "defaultPositionId": 16,
+            "proTeamId": 12,
+            "seasonProjected": total,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("bye", "per_game"),
+    [(10, 7.0), (8, 7.0), (6, 70 / 11), (None, 70 / 11)],
+)
+def test_a_total_over_the_weeks_left_is_not_charged_the_bye_twice(
+    bye: int | None, per_game: float
+) -> None:
+    byes = None if bye is None else {"KC": bye}
+    player = live_player(_defense(70.0), 8, byes)
+    assert player.team == "KC"
+    assert player.per_game == pytest.approx(per_game)
+    if bye is not None and bye >= 8:
+        games = [week for week in range(8, 19) if not player.no_game(week, 8)]
+        assert len(games) * player.per_game == pytest.approx(70.0)
+
+
+class _Schedule:
+    """A schedule with byes, where every team has or hasn't kicked off."""
+
+    def __init__(self, byes: Mapping[str, int]) -> None:
+        self.answer = byes
+        self.at = AT
+
+    def now(self) -> datetime:
+        return self.at
+
+    async def byes(self, season: int) -> Mapping[str, int]:
+        return self.answer
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        kickoff = AT + timedelta(days=1)
+        return WeekLines({team: Game(None, None, True, kickoff) for team in NFL_TEAMS}, kickoff)
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch, module: object, name: str) -> list[object]:
+    """The byes (the last argument) each call of ``module.name`` was given."""
+    given: list[object] = []
+    real = getattr(module, name)
+
+    def spy(*args: object) -> object:
+        given.append(args[-1])
+        return real(*args)
+
+    monkeypatch.setattr(module, name, spy)
+    return given
+
+
+def test_the_espn_routes_pass_the_byes_on(monkeypatch: pytest.MonkeyPatch) -> None:
     byes = _byes(9)
+    advised = _spy(monkeypatch, elimination, "espn_advice")
+    traded = _spy(monkeypatch, waiver_api, "espn_trade_league")
+    lines = _Schedule(byes)
+    route = "/api/v1/espn/leagues/11111111/waivers"
+    with _api() as api:
+        api.app.state.game_lines = lines  # type: ignore[attr-defined]
+        sent = api.post(route, json=_snapshot().model_dump(mode="json", by_alias=True))
+        assert sent.status_code == 200, sent.text
+        assert (advised, traded) == ([byes], [byes])
+        lines.at = AT + timedelta(days=2)  # kicked off: the kept answer is worked out again
+        assert api.get(route).status_code == 200
+    assert advised == [byes, byes]
 
-    class Lines:
-        async def byes(self, season: int) -> Mapping[str, int]:
-            return byes
 
+def test_a_read_restored_after_a_restart_knows_later_byes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    byes = _byes(9)
+    advised = _spy(monkeypatch, elimination, "espn_advice")
     app = create_app(Settings(environment="test"))
-    app.state.game_lines = Lines()
+    app.state.game_lines = _Schedule(byes)
     copy = Copy(Kind.WAIVERS, "11111111", AT, _snapshot().model_dump_json(by_alias=True).encode())
 
     async def restore() -> None:
         (await waiver_api.restore_waivers(app, "me", copy, 0.0))()
 
     asyncio.run(restore())
+    assert advised == [byes]
     kept = get_trade_store_of(app).get("me", "11111111")
     assert kept is not None
     assert all(p.bye_week == byes[p.team] for p in kept.players.values() if p.team)
+
+
+def test_sleeper_advice_knows_later_byes_of_listed_and_unlisted_players(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        weekly = request.url.path.rstrip("/").rsplit("/", 1)[-1] in {"15", "16"}
+        rows = PROJECTED if weekly else [*PROJECTED, _row("w2", "WR", 170)]
+        return httpx.Response(200, json=rows)
+
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(side_effect=answer)
+    seen: dict[str, Any] = {}
+    real = advise
+
+    def spy(**kwargs: Any) -> Any:
+        seen.update(kwargs)
+        return real(**kwargs)
+
+    monkeypatch.setattr("ontheclock.waivers.service.advise", spy)
+    with _api() as api:
+        api.app.state.game_lines = _Schedule({"KC": 17})  # type: ignore[attr-defined]
+        response = api.get(ROUTE, params={"user": "me_user"})
+        assert response.status_code == 200, response.text
+    for name in ("players", "unlisted"):
+        assert seen[name]["w2"].bye_week == 17, name
+    assert seen["players"]["q1"].bye_week == 17
 
 
 def test_a_sleeper_league_read_for_trades_knows_later_byes(league: FakeSleeperAPI) -> None:  # noqa: F811
