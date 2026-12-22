@@ -313,8 +313,7 @@ intervals resample drafts. Raw files and scripts are in the project files
   `value` takes 2.0-2.3 QBs a seat (managers 0.5-0.7): with no rookie near the bar, its
   value is all spread, and a constant spread per position favours deep QBs. The rookie
   map alone orders a class about as the market does (Spearman 0.758 vs 0.761 against
-  real points over the bar), so there is nothing to add. The live room advises rookie
-  drafts in their usual order.
+  real points over the bar), so there is nothing to add.
 * Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
 
   | dynasty settings | 1 | 2 | 3 | 4 seasons |
@@ -333,6 +332,26 @@ intervals resample drafts. Raw files and scripts are in the project files
 
 So the dynasty value stays off in the live room (`dynasty/live.py` `CALIBRATED`), and
 startups keep today's season-long advice.
+
+**What the live room does today, measured on 2025 and 2026 drafts (12-22, tune part
+only).** The live room ranks both kinds of dynasty draft by *this season's* projected
+points, through the same advice as a redraft; a rookie draft only cuts the board to
+rookies. (An earlier version of this page said rookie drafts were advised in their usual
+order. They are not.) A roster's future is counted as its value on Sleeper's December 2026
+dynasty list, in the trade chart's points (docs/DYNASTY_TRADES.md); that is a market
+price, not points scored. The 95% ranges include season luck (each season's results dealt
+among similar players) and 2026 is scaled from 13 to 17 weeks.
+
+| gain per seat, 2025 and 2026 pooled | points so far | future value | both |
+|---|---|---|---|
+| startups: live advice vs managers | +293 [+88, +498] | -367 [-562, -172] | -71 [-389, +248] |
+| rookie drafts: live advice vs managers | -2 [-10, +6] | -2 [-27, +24] | +1 [-26, +27] |
+| rookie drafts: rookie ADP vs live advice | +3 [-5, +12] | +22 [-7, +50] | +20 [-9, +49] |
+
+So the startup advice is a win-now draft: it wins the first season and gives up about as
+much later. In rookie drafts no edge over managers shows. Following rookie ADP instead
+looks better in both classes but is not proven, so nothing was changed; it needs the 2027
+season.
 
 ## Running it
 
