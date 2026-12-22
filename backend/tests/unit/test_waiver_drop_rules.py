@@ -12,7 +12,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
-from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.helper import Helper, _Hold, _Worth
 from ontheclock.waivers.live import (
     LiveAdvice,
     LiveKnowledge,
@@ -116,7 +116,7 @@ def test_a_league_that_starts_defenders_says_so() -> None:
 
 
 def test_a_player_on_bye_is_still_known_and_can_be_dropped() -> None:
-    points = {"q1": 20.0, "r1": 10.0, "r9": 30.0}
+    points = {"q1": 20.0, "r1": 10.0, "r9": 30.0, "w9": 25.0}
     advice = _advise(["q1", "r1", "w1"], points, unlisted={"w1": _player("w1", 0.0)})
     assert _moves(advice)[0] == ("r9", "w1", None)
 
@@ -127,9 +127,10 @@ LIMITED = {"q1": 10.0, "q9": 25.0, "r1": 12.0, "r2": 0.0}
 
 
 def test_over_the_limit_the_drop_moves_to_the_same_position() -> None:
-    free = _advise(["q1", "r1", "r2"], LIMITED)
+    slots = ("QB", "RB", "SUPER_FLEX")
+    free = _advise(["q1", "r1", "r2"], LIMITED, slots=slots)
     assert _moves(free)[0] == ("q9", "r2", None)
-    held = _advise(["q1", "r1", "r2"], LIMITED, limits={Position.QB: 1})
+    held = _advise(["q1", "r1", "r2"], LIMITED, slots=slots, limits={Position.QB: 1})
     assert _moves(held)[0] == ("q9", "q1", None)
 
 
@@ -162,10 +163,10 @@ def test_a_limit_of_zero_or_missing_is_no_limit() -> None:
     assert position_limits({}) == {}
 
 
-def test_over_limit_counts_the_drop_and_the_bye() -> None:
+def test_over_limit_counts_the_drop() -> None:
     view = SeatView(2, (2,), frozenset(), frozenset(), None, 3, (RosterSlot.QB,),
-                    {"q9": Position.QB}, knowledge=None,  # type: ignore[arg-type]
-                    unseated={"q1": Position.QB}, position_limits={Position.QB: 1})  # fmt: skip
+                    {"q1": Position.QB, "q9": Position.QB},
+                    knowledge=None, position_limits={Position.QB: 1})  # type: ignore[arg-type]  # fmt: skip
     assert over_limit(view, {"q1"}, "q9", None) == 1
     assert over_limit(view, {"q1"}, "q9", "q1") is None
 
@@ -223,7 +224,7 @@ BOTH_KINDS = [OFFENCE, (*OFFENCE, "IDP_FLEX")]
 
 def test_without_a_defensive_slot_a_defender_is_a_fair_drop() -> None:
     points = {"q1": 20.0, "r1": 10.0, "d1": 0.0, "r9": 30.0}
-    advice = _advise(["q1", "r1", "d1"], points, slots=("QB", "RB"), bench=1, unknown=("d1",))
+    advice = _advise(["q1", "r1", "d1"], points, slots=("QB", "RB", "RB"), unknown=("d1",))
     assert _moves(advice)[0] == ("r9", "d1", None)
     assert not advice.has_defenders
     lineups = Lineups(PlayerPoints(_league(_players({"r1": 8.0}), {}, (RosterSlot.RB,))), draws=0)
@@ -344,3 +345,44 @@ def test_a_spot_that_is_open_or_freed_is_not_no_room() -> None:
         )
         (back,) = advice.ir_returns
         assert not back.no_room
+
+
+@pytest.mark.parametrize(("limit", "drop"), [(2, "r1"), (1, "q2")])
+def test_a_player_already_in_ir_neither_counts_nor_is_paired(limit: int, drop: str) -> None:
+    # q1 went to IR for an earlier claim: at a limit of 2, q2 and q9 fit; at 1 the
+    # paired drop is q2, never q1, who would gain more if he still counted as a drop.
+    players = _players({"q1": 0.0, "q2": 5.0, "q9": 30.0, "r1": 3.0, "r9": 20.0})
+    roster = {"q1", "q2", "r1", "r9"}
+    view = SeatView(2, (2,), frozenset(roster), frozenset({"q9"}), None, 3,
+                    (RosterSlot.QB, RosterSlot.RB, RosterSlot.SUPER_FLEX),
+                    {p: pl.position for p, pl in players.items() if pl.position},
+                    LiveKnowledge(2, players), position_limits={Position.QB: limit})  # fmt: skip
+    helper = Helper()
+    best = helper._best_move(
+        view, roster, {"q9"}, _Worth(view, (2,), 1.0), _Hold(view), 10.0, {"q1"}
+    )
+    assert best is not None
+    assert best[1:] == ("q9", drop)
+
+
+def test_the_player_sent_to_ir_for_an_add_is_not_counted_on_the_page() -> None:
+    players = _players({"q1": 0.0, "r1": 12.0, "q9": 30.0})
+    advice = advise(
+        week=2,
+        roster_positions=["QB", "RB", "IR"],
+        roster=["q1", "r1"],
+        rostered=frozenset({"q1", "r1"}),
+        players=players,
+        budget_left=None,
+        projections_at=None,
+        stash=["q1"],
+        open_ir=1,
+        position_limits={Position.QB: 1},
+        trending=Trending({"q9": 5}, None),
+    )
+    (move,) = advice.moves
+    (trend,) = advice.trending
+    for suggestion in (move, trend):
+        assert suggestion.to_ir is not None
+        assert suggestion.to_ir.player_id == "q1"
+        assert suggestion.over_limit is None

@@ -15,10 +15,6 @@ nothing about him: he is never offered as a drop, and keeps his roster spot."""
 IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
 
 
-def position_of(view: SeatView, player: str) -> Position | None:
-    return view.positions.get(player) or view.unseated.get(player)
-
-
 def may_drop(seats: Collection[RosterSlot], position: Position | None) -> bool:
     """Where no slot starts a defensive player, one is worth nothing to the team, so
     anyone may be dropped."""
@@ -26,17 +22,17 @@ def may_drop(seats: Collection[RosterSlot], position: Position | None) -> bool:
 
 
 def droppable(view: SeatView, player: str) -> bool:
-    return may_drop(view.seats, position_of(view, player))
+    return may_drop(view.seats, view.positions.get(player))
 
 
 def over_limit(view: SeatView, roster: Collection[str], add: str, drop: str | None) -> int | None:
     """The league's limit at ``add``'s position when ``roster`` would hold more than it
     after adding him and dropping ``drop``; else ``None``."""
-    position = position_of(view, add)
+    position = view.positions.get(add)
     limit = None if position is None else view.position_limits.get(position)
     if limit is None:
         return None
-    held = sum(1 for p in roster if p != drop and position_of(view, p) is position)
+    held = sum(1 for p in roster if p != drop and view.positions.get(p) is position)
     return limit if held + 1 > limit else None
 
 
