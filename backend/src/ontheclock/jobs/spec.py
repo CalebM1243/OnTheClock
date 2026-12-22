@@ -187,7 +187,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "projections": PATH_IN,
             "stats": PATH_IN,
             "weekly-stats": PATH_IN,
-            "lineups": _choice("best", "projected", "wire"),
+            "lineups": _choice("best", "projected", "wire", "replay"),
             "last-week": _int(1, 18),
             "weeks": _text(r"20\d{2}-W\d{2}:20\d{2}-W\d{2}"),
             "models": PATH_IN,
