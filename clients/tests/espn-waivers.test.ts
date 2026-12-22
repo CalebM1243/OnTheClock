@@ -8,6 +8,7 @@ import {
   ownTeam,
   recordOf,
   seasonShape,
+  finalPeriod,
   teamNames,
   waiverSnapshot,
 } from "../src/core/espn-waivers";
@@ -419,6 +420,10 @@ describe("the worker's side", () => {
       wins: 3,
     });
     expect(recordOf({ record: { overall: { pointsFor: 1e9 } } })).toEqual({});
+    expect(finalPeriod({ status: { finalScoringPeriod: 17 } })).toBe(17);
+    for (const status of [undefined, {}, { finalScoringPeriod: 0 }, { finalScoringPeriod: 26 }]) {
+      expect(finalPeriod({ status })).toBeNull();
+    }
     expect(seasonShape({})).toEqual({ regularWeeks: null, playoffTeams: null });
     expect(
       seasonShape({ scheduleSettings: { matchupPeriodCount: 40, playoffTeamCount: 4 } }),

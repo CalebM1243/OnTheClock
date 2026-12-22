@@ -135,6 +135,8 @@ export interface WaiverSnapshot {
   /** Regular-season matchup periods and playoff teams (the trade analyzer's odds). */
   readonly regularWeeks: number | null;
   readonly playoffTeams: number | null;
+  /** The last scoring period, playoffs included: no week after it is valued. */
+  readonly finalScoringPeriod: number | null;
 }
 
 export interface SnapshotTeam {
@@ -251,6 +253,13 @@ export function seasonShape(settings: Json): {
   };
 }
 
+/** `status.finalScoringPeriod`: the fantasy season's last week, or null. */
+export function finalPeriod(league: Json): number | null {
+  const status = isObject(league.status) ? league.status : {};
+  const period = int(status.finalScoringPeriod);
+  return period !== null && period >= 1 && period <= 25 ? period : null;
+}
+
 interface Teams {
   readonly teams: WaiverSnapshot["teams"];
   readonly players: Map<number, SnapshotPlayer>;
@@ -318,6 +327,7 @@ export function waiverSnapshot(
       teams: withNames(teams, teamNames(league)),
       players: [...players.values()],
       ...seasonShape(settings),
+      finalScoringPeriod: finalPeriod(league),
     },
   };
 }

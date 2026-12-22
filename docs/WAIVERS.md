@@ -303,11 +303,22 @@ test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
 and your Sleeper username; the page remembers both in this browser and uses the
 dashboard's access key. It shows this week's best moves from the helper above (add,
-drop, FAAB bid in FAAB leagues, points gained over the next four weeks), the roster
+drop, FAAB bid in FAAB leagues, points gained over the next four weeks, see below), the roster
 with this week's projected points and expected lineup, players' injury status, and
 how old the projections are (with a Refresh button). It is read-only: it never makes
 a claim. The moves are not yet shown to beat real managers; the page says so until
 the backtest does.
+
+**Which weeks count.** A move is worth what it adds over this week and the next three,
+but never a week after the league's **final** fantasy week, playoffs included
+(`waivers/season_end.py`, the trade analyzer's too): in week 17 of a league ending
+there only week 17 counts, so gains and bids shrink as the season runs out, and after
+the final there are no moves. Sleeper: from `playoff_week_start`, `playoff_teams` (no
+more than the league's teams) and `playoff_round_type` (one week a round, a two-week
+final, or two weeks every round, as the community documents it). ESPN: the league's
+`status.finalScoringPeriod`, else (an older extension) the regular season plus one week
+a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
+Never past NFL week 18.
 
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
@@ -402,8 +413,8 @@ what the server made of it.
   team, injury status, this period's and the season's projection (with ESPN's average
   per game for it); for the trade
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
-  the league's regular-season length and playoff teams. No account ids, no manager
-  names, no league name.
+  the league's regular-season length, playoff teams and final scoring period. No account
+  ids, no manager names, no league name.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left
