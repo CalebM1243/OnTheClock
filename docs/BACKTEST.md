@@ -472,3 +472,22 @@ saved as `<folder>/<season>-w01.json` ... `-w17.json`.
   drafts under "League scoring"). Drafts without one (mocks, older corpora) are scored
   as standard with their reception points and TE premium, so 4 points a passing
   touchdown.
+
+## Guillotine league seasons
+
+Real guillotine waiver bids, for the guillotine bid engine (docs/WAIVERS.md). Kept in a
+folder of their own: the other backtests read every season in the folder they are given as
+a head-to-head league. Up to 1,000 leagues of 2025 and 2026, on the PC, after both seasons
+are over (only finished leagues are kept). Not queued anywhere; run it by hand:
+
+```
+backend\.venv\Scripts\ontheclock.exe -v sleeper seasons --seed CalebM1243 `
+    --seed-draft-season 2025 --seed-draft-season 2026 `
+    --season 2025 --season 2026 --kinds guillotine --min-teams 8 --max-teams 32 `
+    --out data\sleeper-guillotine --max-seasons 1000 --max-requests 300000 --max-hours 24
+```
+
+Few people play the format, so the crawl also walks on through other leagues (one call
+each) and may stop short of 1,000. `LeagueSeason.living(week)` gives each week's teams; every
+claim, won or lost, keeps its bid.
+

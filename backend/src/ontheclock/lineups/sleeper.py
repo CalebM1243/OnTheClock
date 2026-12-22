@@ -9,9 +9,11 @@ from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
 from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
@@ -76,6 +78,13 @@ def sleeper_week(
     own = entries.get(int(mine.team_id))
     other = _partner(own, entries)
     opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
+    no_odds = NO_OPPONENT if opponent is None else None
+    out = False
+    if is_guillotine(league):
+        # Only the lowest score goes out: there is no one team to beat.
+        state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
+        out = state is not None and int(mine.team_id) in state.out
+        opponent, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
     return LineupWeek(
         week=week,
         seats=read.seats,
@@ -84,8 +93,9 @@ def sleeper_week(
         opponent=None
         if opponent is None
         else _team(opponent, entries.get(int(opponent.team_id)), raw.get(int(opponent.team_id))),
-        no_odds=NO_OPPONENT if opponent is None else None,
+        no_odds=no_odds,
         projections_at=projections_at,
+        out=out,
     )
 
 

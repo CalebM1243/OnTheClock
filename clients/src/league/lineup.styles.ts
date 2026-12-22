@@ -8,6 +8,9 @@ export const LINEUP_CSS = `
 .otl-swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-swap { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; }
 .otl-hole { border-color: var(--ot-bad); }
+.ots-card.otl-danger { border: 2px solid var(--ot-bad); }
+.ots-card .otl-warning { margin: 0 0 var(--ot-space-3); color: var(--ot-bad); font-weight: 700; }
+.otl-mine td { font-weight: 700; }
 .ots-card .otl-line { margin: 0 0 var(--ot-space-1); overflow-wrap: anywhere; }
 .otl-verb { display: inline-block; min-width: 3.2em; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 700; text-transform: uppercase; }
 .otl-proj { font-variant-numeric: tabular-nums; color: var(--ot-text-2); }

@@ -696,7 +696,7 @@ export interface LeagueFormat {
   readonly teams: number;
 }
 
-export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
+export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
 export interface LeagueReadOut {
@@ -767,6 +767,7 @@ export interface LineupOut {
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
   readonly startersKnown: boolean;
+  readonly survive: LineupSurviveOut | null;
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
@@ -783,9 +784,26 @@ export interface LineupPlayerOut {
   readonly team: string | null;
 }
 
+export interface LineupRiskOut {
+  readonly chanceOut: number;
+  readonly mine: boolean;
+  readonly team: string;
+}
+
 export interface LineupSeatOut {
   readonly player: LineupPlayerOut | null;
   readonly slot: string;
+}
+
+/**
+ * A guillotine league: the week's lowest score is out.
+ */
+export interface LineupSurviveOut {
+  readonly chanceBest: number;
+  readonly chanceIfTheyFix: number | null;
+  readonly chanceSet: number;
+  readonly teams: readonly LineupRiskOut[];
+  readonly teamsLeft: number;
 }
 
 export interface LineupSwapOut {
@@ -1561,6 +1579,10 @@ export interface ShownHabit {
   readonly r: number;
   readonly text: string;
   readonly value: number;
+}
+
+export interface SleeperLeagueFormat {
+  readonly guillotine: boolean;
 }
 
 export interface SlotStrength {

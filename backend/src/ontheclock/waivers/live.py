@@ -40,6 +40,7 @@ from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 if TYPE_CHECKING:
     from ontheclock.waivers.alerts import LiveAlert
+    from ontheclock.waivers.elimination import GuillotineView
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -294,6 +295,8 @@ class LiveAdvice:
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
+    guillotine: GuillotineView | None = None
+    """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
