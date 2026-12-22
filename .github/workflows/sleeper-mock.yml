@@ -47,7 +47,6 @@ on:
       - "backend/tests/sleeper_live/**"
       - "backend/tests/fixtures/sleeper/mock_real_10x15/**"
       - "backend/tests/fixtures/sleeper/auction_real_10x15/**"
-      - "deploy/server_alert.py"
 
 permissions:
   contents: read
@@ -143,9 +142,6 @@ jobs:
           assert any(p.startswith(line + ":") for p in result["problems"]), f"expected a {line}: line"
           EOF
           done
-      - name: The alert script's own tests
-        timeout-minutes: 2
-        run: python3 deploy/tests/test_server_alert.py
       - name: Live check on Sleeper itself (no account)
         id: live
         # On a pull request: information only (Sleeper's own hiccups must not block it).

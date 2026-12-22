@@ -17,7 +17,7 @@ export default tseslint.config(
             "tests/sleeper-live/*.mjs",
           ],
           // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 48,
         },
         tsconfigRootDir: import.meta.dirname,
       },
