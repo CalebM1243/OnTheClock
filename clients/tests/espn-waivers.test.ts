@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   currentPeriod,
+  FREE_AGENTS as ASKED,
+  FREE_AGENTS_FALLBACK,
+  MAX_SNAPSHOT_PLAYERS,
   freeAgentsRequest,
   leaguePageFromUrl,
   leagueViewsUrl,
@@ -290,6 +293,84 @@ describe("LeagueReader", () => {
     expect(waivers?.leagueId).toBe("1249989");
     expect((waivers?.snapshot as { teamId: number }).teamId).toBe(3);
     expect(r.outcome).toBe("sent");
+  });
+
+  /** A reader whose free agents answers come from `reply`, by how many were asked. */
+  function freeAgentReader(reply: (limit: number) => ReturnType<typeof answer>) {
+    const limits: number[] = [];
+    const sent: SnapshotMessage[] = [];
+    const r = new LeagueReader({
+      href: () => TEAM_PAGE,
+      cookies: () => `SWID=${ME}`,
+      fetch: (url, init) => {
+        if (!url.includes("kona_player_info")) return answer(LEAGUE);
+        const filter = JSON.parse(init.headers["X-Fantasy-Filter"] ?? "{}") as {
+          players: { limit: number };
+        };
+        limits.push(filter.players.limit);
+        return reply(filter.players.limit);
+      },
+      send: (message) => {
+        sent.push(message);
+        return Promise.resolve("sent");
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+    });
+    const playerIds = () =>
+      (sent.at(-1)?.snapshot as { players: { id: number }[] }).players.map((p) => p.id);
+    return { r, limits, playerIds };
+  }
+
+  function freeList(count: number) {
+    return {
+      players: Array.from({ length: count }, (_, i) => ({
+        player: espnPlayer(100_000 + i, 3, 5, 80),
+      })),
+    };
+  }
+
+  it("asks for the long free agent list and sends every one once", async () => {
+    const { r, limits, playerIds } = freeAgentReader((n) => answer(freeList(n)));
+    await r.check();
+    expect(limits).toEqual([ASKED]);
+    expect(playerIds()).toHaveLength(4 + ASKED);
+    expect(new Set(playerIds()).size).toBe(4 + ASKED);
+  });
+
+  it.each([
+    ["an error", () => answer(null, false)],
+    ["no player list", () => answer({ messages: ["limit too high"] })],
+    ["a network failure", () => Promise.reject(new Error("aborted"))],
+  ])("falls back to the short list on %s", async (_, failed) => {
+    const { r, limits, playerIds } = freeAgentReader((n) =>
+      n === FREE_AGENTS_FALLBACK ? answer(freeList(n)) : failed(),
+    );
+    await r.check();
+    expect(limits).toEqual([ASKED, FREE_AGENTS_FALLBACK]);
+    expect(playerIds()).toHaveLength(4 + FREE_AGENTS_FALLBACK);
+  });
+
+  it("asks only twice and still sends the rosters when both lists fail", async () => {
+    const { r, limits, playerIds } = freeAgentReader(() => answer(null, false));
+    await r.check();
+    expect(limits).toEqual([ASKED, FREE_AGENTS_FALLBACK]);
+    expect(playerIds()).toEqual([1, 2, 6, 11]);
+  });
+
+  it("keeps the snapshot within the server's player limit, rostered players first", () => {
+    const teams = Array.from({ length: 32 }, (_, t) => ({
+      id: t + 1,
+      roster: {
+        entries: Array.from({ length: 60 }, (_e, i) => entry(espnPlayer(t * 60 + i + 1, 2, 1, 10))),
+      },
+    }));
+    const made = waiverSnapshot({ ...LEAGUE, teams }, freeList(ASKED), 3, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.players).toHaveLength(MAX_SNAPSHOT_PLAYERS);
+    expect(made.snapshot.players.slice(0, 1920).every((p) => p.id <= 1920)).toBe(true);
   });
 
   it("sends the league's settings and teams for practice drafts, without account ids", async () => {

@@ -464,12 +464,18 @@ what the server made of it.
 * **Reading** (`clients/src/extension/espn-league.ts`, shapes in
   `clients/src/core/espn-waivers.ts`): on any `fantasy.espn.com/football/` page with a
   `leagueId` that is not a draft room, the extension reads the league
-  (`mSettings`, `mRoster`, `mTeam`, `mStatus`) and this scoring period's 100 most-owned
+  (`mSettings`, `mRoster`, `mTeam`, `mStatus`) and this scoring period's 250 most-owned
   free agents and players on waivers (`kona_player_info`, with ESPN's season and
   period projections in the league's scoring), then again every 30 minutes while the
   page stays open, and soon after the page moves to another league. The person's own
   team is the one whose owners include the account id in the page's `SWID` cookie,
   compared in the page; it never leaves it.
+* **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
+  minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
+  leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
+  the list 11.5% of the time at 100, 4.1% at 150, 2.8% at 200 and 2.1% at 250 or more; the
+  points lost per move fell from 0.74 to 0.19. If ESPN doesn't answer the long list, the
+  extension asks for 100 as before. Not yet tried on a live league.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
