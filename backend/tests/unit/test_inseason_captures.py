@@ -412,11 +412,93 @@ def test_the_calendar_decides_what_is_fetched(tmp_path: Path) -> None:
 
 def test_outside_the_window_nothing_is_fetched(tmp_path: Path) -> None:
     reader = Reader()
-    lines = run(reader, CaptureStore(tmp_path), Clock(datetime(2027, 5, 1, tzinfo=UTC)))
+    lines = run(reader, CaptureStore(tmp_path), Clock(datetime(2027, 3, 1, tzinfo=UTC)))
     assert lines == ["all: outside window (08-01 to 02-15)"]
     assert reader.calls == []
-    run(reader, CaptureStore(tmp_path), Clock(datetime(2027, 5, 1, tzinfo=UTC)), window=None)
+    run(reader, CaptureStore(tmp_path), Clock(datetime(2027, 3, 1, tzinfo=UTC)), window=None)
     assert reader.calls[0] == "state"
+
+
+def dynasty_rows(season: str = "2027", n: int = 150) -> list[dict[str, Any]]:
+    """Next season as Sleeper has it in spring: places on lists, no points; as many
+    players on no list."""
+    return [
+        {
+            "player_id": str(1000 + i),
+            "stats": {"gp": 18.0, "adp_dynasty_ppr": float(i + 1) if i < n else 999.0},
+            "season": season,
+            "week": None,
+        }
+        for i in range(2 * n)
+    ]
+
+
+APRIL = datetime(2027, 4, 1, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("calendar", ["2026", "2027"])
+def test_spring_saves_the_coming_season_whatever_the_calendar_says(
+    tmp_path: Path, calendar: str
+) -> None:
+    store = CaptureStore(tmp_path)
+    reader = Reader(state=state("off", 0, calendar), season=dynasty_rows())
+    lines = run(reader, store, Clock(APRIL))
+    assert lines[0].startswith("season-projections 2027: saved (150 rows")
+    assert reader.calls == ["season"]
+    assert [(e.kind, e.key) for e in store.entries()] == [("season-projections", "2027")]
+
+
+@pytest.mark.parametrize(
+    ("day", "fetched"),
+    [
+        (datetime(2027, 3, 31, 23, 0, tzinfo=UTC), False),
+        (datetime(2027, 4, 1, tzinfo=UTC), True),
+        (datetime(2027, 7, 31, 23, 0, tzinfo=UTC), True),
+    ],
+)
+def test_the_spring_window(tmp_path: Path, day: datetime, fetched: bool) -> None:
+    reader = Reader(season=dynasty_rows())
+    run(reader, CaptureStore(tmp_path), Clock(day))
+    assert reader.calls == (["season"] if fetched else [])
+
+
+def test_spring_captures_are_a_week_apart_and_a_failure_is_retried(tmp_path: Path) -> None:
+    store, clock = CaptureStore(tmp_path), Clock(APRIL)
+    reader = Reader(season=ConnectionError("down"))
+    assert "failed" in run(reader, store, clock)[0]
+    assert store.entries() == []
+    reader.answers["season"] = dynasty_rows()
+    clock.now += HOUR
+    assert "saved" in run(reader, store, clock)[0]
+    clock.now += timedelta(days=7) - HOUR
+    assert "too soon" in run(reader, store, clock)[0]
+    clock.now += HOUR
+    assert "unchanged" in run(reader, store, clock)[0]
+
+
+def test_spring_captures_respect_the_size_limit(tmp_path: Path) -> None:
+    store, clock = CaptureStore(tmp_path, max_bytes=1), Clock(APRIL)
+    run(Reader(season=dynasty_rows()), store, clock)  # the first file: the store was empty
+    clock.now += timedelta(days=7)
+    lines = run(Reader(season=dynasty_rows(n=160)), store, clock)
+    assert "failed" in lines[0]
+    assert "limit" in lines[0]
+    assert len(store.entries()) == 1
+
+
+def test_rows_on_a_dynasty_list_are_kept_only_in_spring() -> None:
+    raw = dynasty_rows()
+    assert check_projections(raw, "2027", None, keep_listed=True).rows == 150
+    with pytest.raises(CaptureError, match="only 0 rows with projected points"):
+        check_projections(raw, "2027", None)
+
+
+def test_the_spring_gap_is_not_late(tmp_path: Path) -> None:
+    store = CaptureStore(tmp_path)
+    run(Reader(season=dynasty_rows()), store, Clock(APRIL))
+    assert health(store, APRIL + timedelta(days=60)).status == "off"
+    old = [capture("state", "nfl", datetime(2027, 2, 15, tzinfo=UTC), "2026 off 0")]
+    assert judge([*old, *store.entries()], APRIL).status == "off"
 
 
 def test_one_failure_does_not_stop_the_rest_and_is_retried_next_run(tmp_path: Path) -> None:

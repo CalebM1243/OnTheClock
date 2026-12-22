@@ -33,8 +33,12 @@ whatever is due:
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
 
 In preseason (`pre`) only week 1's projections are taken; after the regular season
-(`post`, `off`) only the calendar is read. Outside 1 August to 15 February nothing is
-fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
+(`post`, `off`) only the calendar is read.
+
+From 1 April to 31 July, when most dynasty drafts are held, only the coming season's
+projections are read, at most once a week, whatever Sleeper's calendar says. That copy
+also keeps players who have a place on a dynasty list but no projected points yet.
+Outside that and 1 August to 15 February nothing is fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
 queue), and a run waits while a draft is under way (at most 4 hours), so captures never
 slow a draft down.
 
