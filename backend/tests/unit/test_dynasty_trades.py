@@ -441,6 +441,10 @@ def test_the_trade_fit_command(tmp_path: Path, capsys: pytest.CaptureFixture[str
     assert set(chart.formats) == set(TradeFormat)
     one_qb = chart.formats[TradeFormat.ONE_QB]
     assert one_qb.players.at(1) > one_qb.players.at(50) > 0
+    # The margin rows add up the held-out made-up trades (here 2022's alone).
+    made_up = int(printed.split("made-up trades: ")[1].split(";")[0])
+    assert one_qb.margins[0].trades == made_up > 0
+    assert one_qb.margins[0].right > 0.5
     with pytest.raises(SystemExit, match="not a folder"):
         cli.main(["dynasty", "trade-fit", "--adp", str(tmp_path / "none"), "--stats",
                   str(stats), "--out", str(out_file)])  # fmt: skip
