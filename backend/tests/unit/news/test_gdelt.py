@@ -295,8 +295,16 @@ def test_a_minute_that_fails_twice_then_works_is_read() -> None:
 )
 def test_one_failed_minute_loses_the_day(got: object, reason: str) -> None:
     server = Server({5: got})
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        # Answered at once, the other workers can get through the whole day before the
+        # failing minute's thread has run its three tries (seen on a busy CI runner).
+        if not request.url.path.rsplit("/", 1)[-1].startswith(f"{DAY:%Y%m%d}000500"):
+            time.sleep(0.01)
+        return server(request)
+
     with pytest.raises(GdeltError, match=f"000500: failed 3 times.*{reason}"):
-        reader(server).read_day(DAY, NAMES)
+        reader(slow).read_day(DAY, NAMES)
     assert server.calls[5] == 3
     assert len(server.calls) < 1440  # the rest were not fetched once the day was lost
 

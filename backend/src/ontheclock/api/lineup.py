@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import _caller_key, get_game_lines, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
@@ -321,6 +321,7 @@ async def sleeper_lineup(
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+    await current_league(request, league_id)  # today's injury news, or 409
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)

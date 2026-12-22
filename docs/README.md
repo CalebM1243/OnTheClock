@@ -28,6 +28,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [STORE_LISTING.md](STORE_LISTING.md) | The Chrome Web Store listing and how a new extension version ships |
 | [PROJECTIONS.md](PROJECTIONS.md) | The in-house projection system: stat model, news layer, blend, and the nflverse data it reads |
 | [NEWS_TEST_2026.md](NEWS_TEST_2026.md) | The plan for the news layer's early read on the 2026 season, with its leak check |
+| [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) | The plan for the frozen 2027 projection test (news and expert ranks against Sleeper alone), with the summer calendar |
 | [FANTASYPROS.md](FANTASYPROS.md) | Dated private copies of FantasyPros projections, rankings and news (your own API key, run by hand) |
 | [SNAPSHOTS.md](SNAPSHOTS.md) | Dated copies of Sleeper's projections and ADP through draft season |
 | [CAPTURES.md](CAPTURES.md) | Hourly in-season Sleeper captures for fair waiver backtests |
@@ -38,6 +39,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [SCOREBOARD.md](SCOREBOARD.md) | The current numbers: advice edge, head to head, auction, pick prediction, speed |
 | [BACKTEST.md](BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair |
+| [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md) | The plan for the one test of waiver and trade advice on 2026 leagues, and the seal on them |
 | [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
 | [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |

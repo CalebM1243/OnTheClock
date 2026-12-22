@@ -212,6 +212,8 @@ class SleeperStatPlayer(SleeperModel):
     injury_status: LooseText = None
     """In weekly projections: the status when Sleeper answered (``Questionable``,
     ``Out``, ``IR`` ...); nothing for a healthy player."""
+    news_updated: LooseInt = None
+    """When news about him last changed (epoch milliseconds), in weekly projections."""
     years_exp: LooseInt = None
     """Seasons in the league before the one being played when the row was read."""
     metadata: Annotated[SleeperStatMetadata | None, BeforeValidator(_mapping_or_none)] = None
