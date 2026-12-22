@@ -210,8 +210,7 @@ weeks all cost nothing to drop, and before this change the tie went to the lowes
 id as text ("11..." before "4..."), so the newest players were dropped first. Only the
 four cheapest drops were tried too, priced before the add, so the old defense was rarely
 offered for a new one. Now every roster player is tried, and among equal gains the one
-dropped is the one worth least to hold: expected points over the weeks left (on the live
-page, the weeks it looks at, at most four), less the mean of the three best free agents
+dropped is the one worth least to hold: expected points over every week left, less the mean of the three best free agents
 at his position. On 2025's tune part, over 10,966 real add/drop moves with the same team
 and add, the dropped player outscored the added one for the rest of the season 38.2% of
 the time with real managers' drops, 38.1% with the old choice and 30.3% with the new.

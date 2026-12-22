@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
@@ -188,3 +190,50 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
             helper=with_(HELPER, min_gain=floor),
         ).trending[0]  # fmt: skip
         assert trend.worth_claim is worth
+
+
+# ----------------------------------------------- a hurt or resting star is not the drop
+
+_DEEP = ("QB", "RB", "WR", "BN", "BN")
+
+
+def _deep_league() -> dict[str, LivePlayer]:
+    """A bench back ("bench", 7 a game) and a hot free receiver worth claiming."""
+    return {
+        "q": _player("q", Position.QB, 18.0, 18.0),
+        "r": _player("r", Position.RB, 15.0, 15.0),
+        "w": _player("w", Position.WR, 12.0, 12.0),
+        "bench": _player("bench", Position.RB, 7.0, 7.0),
+        "f1": _player("f1", Position.RB, 6.0, 6.0),
+        "f2": _player("f2", Position.WR, 4.0, 4.0),
+        "hot": _player("hot", Position.WR, 17.0, 17.0),
+    }
+
+
+def _drops(players: dict[str, LivePlayer], **kwargs: object) -> list[str | None]:
+    advice = advise(
+        week=6,
+        roster_positions=_DEEP,
+        roster=["q", "r", "w", "bench", "star"],
+        rostered=frozenset({"q", "r", "w", "bench", "star"}),
+        players=players,
+        budget_left=100,
+        projections_at=None,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return [m.drop.player_id if m.drop else None for m in advice.moves]
+
+
+@pytest.mark.parametrize("status", ["Out", "IR"])
+def test_a_star_who_is_ruled_out_is_not_the_drop(status: str) -> None:
+    """Four weeks of an injured star are worth less than four of a bench back; the
+    weeks after them are what keep him."""
+    players = _deep_league() | {"star": _player("star", Position.RB, 0.0, 17.0, status)}
+    assert _drops(players)[0] == "bench"
+
+
+def test_a_star_on_a_bye_who_is_not_listed_this_week_is_not_the_drop() -> None:
+    star = _player("star", Position.RB, 250.0, 17.0)  # a season row: season points
+    assert _drops(_deep_league(), unlisted={"star": star})[0] == "bench"
+    # With no season projection either, he stays worth nothing.
+    assert _drops(_deep_league())[0] == "star"

@@ -245,17 +245,30 @@ def advise(
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
-    week (``None``: the platforms' default, 14). ``unlisted``: players this week's
-    projections leave out (a bye), so the stream still knows the team's defense.
-    ``season_end``: the last week of the fantasy season, playoffs included; no move is
+    week (``None``: the platforms' default, 14). ``unlisted``: season rows for players
+    this week's projections may leave out (a bye). The team's own who are missing count
+    0 this week and their per-game value later, so they aren't taken for worthless, and
+    the stream still knows the team's defense. ``season_end``: the last week of the
+    fantasy season, playoffs included; no move is
     valued on a week after it."""
     seats = lineup_seats(roster_positions)
+    unlisted = unlisted or {}
+    players = {
+        **players,
+        **{
+            p: replace(unlisted[p], this_week=0.0)
+            for p in roster
+            if p in unlisted and p not in players
+        },
+    }
     knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(
         week=week,
-        remaining=tuple(range(week, min(week + helper.horizon, season_end + 1))),
+        # Every week left: moves count only the first ``horizon`` of them, but what a
+        # player is worth to hold (a star who is hurt or on a bye) counts them all.
+        remaining=tuple(range(week, season_end + 1)),
         roster=frozenset(roster),
         free=frozenset(players) - rostered,
         budget=budget_left,
@@ -291,7 +304,7 @@ def advise(
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
-        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
+        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted),
     )  # fmt: skip
 
 

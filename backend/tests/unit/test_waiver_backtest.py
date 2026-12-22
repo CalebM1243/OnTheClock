@@ -1341,3 +1341,13 @@ def test_with_an_open_spot_nobody_is_dropped_and_the_first_best_add_is_claimed()
     )
     (first,) = Helper(max_moves=1).claims(view)
     assert (first.add, first.drop) == ("a", None)
+
+
+def test_gains_that_differ_only_by_rounding_are_equal() -> None:
+    """Dropping "1" costs a trillionth of a point more than dropping "2", which is not
+    a difference: "1" is worth less to hold, so he goes."""
+    view = _table_view(
+        {"starter": _rb(20), "1": _rb(20 + 1e-12, 0, 0, 0, 0, 0), "2": _rb(5)},
+        {"add": _rb(0, 30, 30, 30, 30, 30)},
+    )
+    assert Helper().add_value(view, "add")[1] == "1"
