@@ -55,6 +55,17 @@ def test_sleeper_settings() -> None:
     assert sleeper_season(settings, 4) == (14, 6, 4)  # only four teams to play it
 
 
+@pytest.mark.parametrize(("start", "regular"), [(1, 14), (2, 1), (18, 17), (19, 14)])
+def test_sleeper_playoff_start_bounds(start: int, regular: int) -> None:
+    assert sleeper_season({"playoff_week_start": start}, 12)[0] == regular
+
+
+def test_sleeper_round_type_and_the_default_field_of_six() -> None:
+    # Six teams by default: three rounds, and a two-week final adds one week.
+    assert sleeper_season({"playoff_round_type": 1}, 12) == (14, 6, 4)
+    assert sleeper_season({"playoff_round_type": 2}, 12) == (14, 6, 6)
+
+
 def _real(period: int, **changes: Any) -> list[tuple[int, str, float]]:
     raw = json.loads(SNAPSHOT.read_text(encoding="utf-8")) | {"period": period} | changes
     moves = []

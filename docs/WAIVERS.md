@@ -315,7 +315,8 @@ but never a week after the league's **final** fantasy week, playoffs included
 there only week 17 counts, so gains and bids shrink as the season runs out, and after
 the final there are no moves. Sleeper: from `playoff_week_start`, `playoff_teams` (no
 more than the league's teams) and `playoff_round_type` (one week a round, a two-week
-final, or two weeks every round, as the community documents it). ESPN: the league's
+final, or two weeks every round, as the community documents it; not yet checked against
+real leagues' matchup weeks). ESPN: the league's
 `status.finalScoringPeriod`, else (an older extension) the regular season plus one week
 a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
 Never past NFL week 18.
