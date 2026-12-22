@@ -728,3 +728,28 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+## Sleeper guillotine ("Chopped") leagues
+
+Sleeper's own format: every team plays the whole league each week, the lowest score is
+out and that roster goes to waivers
+([Sleeper's page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)).
+
+**Unverified.** These come from other public projects, not from a raw answer we have looked
+at: `league.settings.type == 3` means Chopped, `roster.settings.eliminated` is the week a
+team was chopped, and `league.settings.last_chopped_leg` is the last chop. The first type 3
+league the server or a crawl reads is logged once: the names and types of its settings and
+roster settings, no values and no ids.
+
+* **Who is out**: a team stamped with a week up to the current one. A team Sleeper says
+  nothing about is out only if its roster is empty once the league has a scored week.
+  Anything else (no counter, odd values) is unknown: the team is in and its money unknown.
+* **Weeks**: one chop a week (more, if the league has chopped more than one a week) until
+  one team is left, never past week 18. Moves and alerts count weeks to that week, not to a
+  playoff week.
+* **Advice**: a chopped team's players are free even where Sleeper still lists them. A team
+  that is out, or a decided season, gets no lineup, move, alert or bid. The moves for a
+  living team are otherwise worked out as in any league.
+* **League page**: the Waivers tab shows the guillotine card; tabs that assume head-to-head
+  games show a note (`GET /api/v1/sleeper/leagues/{id}/format`). A commissioner-run
+  guillotine league set up as redraft is not detected.

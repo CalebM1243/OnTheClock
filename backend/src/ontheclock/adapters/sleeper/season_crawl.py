@@ -51,6 +51,7 @@ from ontheclock.adapters.sleeper.seasons import (
     SeasonProblems,
     last_week,
     league_kind,
+    log_guillotine_shape,
     obj,
     to_league_season,
 )
@@ -61,6 +62,9 @@ log = logging.getLogger(__name__)
 MAX_SEED_DRAFTS = 50
 """Most of a seed's drafts (per season) whose drafters are visited: a handful of mock
 rooms already gives dozens of people, each with their own leagues."""
+
+WALK_PAST_QUEUE = 200
+"""Below this many queued people a guillotine-only crawl reads others' managers."""
 
 _SLEEPER_ID = re.compile(r"\d{1,30}")
 """Sleeper's account, league and draft ids are digits; anything else never reaches a
@@ -273,8 +277,19 @@ class SleeperSeasonCrawler:
                 continue
             if reason := self._league_problem(league, season):
                 self.stats.skipped[reason] += 1
+                await self._walk_past(league_id, reason)
                 continue
             await self._crawl_league(league_id, league, sink)
+
+    async def _walk_past(self, league_id: str, reason: str) -> None:
+        """A crawl for guillotine leagues alone would run out of people (few play them):
+        while the queue is short, a league of another kind still gives its managers,
+        for one call."""
+        kinds = self._filter.kinds
+        wanted = LeagueKindCode.GUILLOTINE in kinds and LeagueKindCode.REDRAFT not in kinds
+        if wanted and reason.startswith("kind ") and len(self._queue) < WALK_PAST_QUEUE:
+            rosters = await self._call(f"/league/{league_id}/rosters")
+            self._enqueue(_owners(rosters) if isinstance(rosters, list) else [])
 
     def _league_problem(self, league: dict[str, Any], season: str) -> str | None:
         """Why a league is not wanted, from its list entry alone (no call)."""
@@ -303,6 +318,8 @@ class SleeperSeasonCrawler:
             return
         owners = _owners(rosters)
         self._enqueue(owners)
+        if league_kind(league) is LeagueKindCode.GUILLOTINE:
+            log_guillotine_shape(league, rosters)
         hashed = {self._hasher(league_id), *(self._hasher(o) for o in owners)}
         if self._forgotten & {h for h in hashed if h}:
             self.stats.skipped["forgotten"] += 1
