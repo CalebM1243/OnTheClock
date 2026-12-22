@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import threading
 from collections.abc import Iterator
@@ -24,11 +25,14 @@ from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, ScoringSettings
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.adp import AdpEntry, AdpTable
+from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.live import (
     AvailabilityReport,
     PlayerOdds,
     PredictionUnavailableError,
 )
+from ontheclock.prediction.models import save_model
 from ontheclock.recommend.live import AdviceUnavailableError, advise_draft
 from ontheclock.research.check import current_findings
 from ontheclock.research.store import ResearchStore
@@ -48,8 +52,9 @@ from ontheclock.sessions.advice import (
     seasons_with_projections,
 )
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
-from ontheclock.sessions.predictions import PredictionBusyError, PredictionService
+from ontheclock.sessions.predictions import ModelStore, PredictionBusyError, PredictionService
 from tests.factories import make_context, make_pick, make_player
+from tests.prediction_helpers import follower
 from tests.research_helpers import keep_findings, made_up_finding
 
 LINEUP = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH]
@@ -291,6 +296,52 @@ async def test_advice_for_a_team_from_the_draft_and_the_projections(hold: Hold) 
         assert all(name.startswith("advice") for name in hold.threads)
     finally:
         await service.close()
+
+
+async def test_a_26_round_board_gets_advice_that_looks_ahead(tmp_path: Path) -> None:
+    """The whole way, with the server's own models folder reader: pick odds reach the
+    advice on a board deeper than the 22 rounds the models were trained on."""
+    teams, rounds, players = 10, 26, 300
+    lineup = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.SUPER_FLEX]
+    table = AdpTable(
+        key="2027",
+        drafts=50,
+        entries=tuple(
+            AdpEntry(
+                player_id=str(n),
+                name=f"Player {n}",
+                position=position_of(n),
+                adp=float(n + 1),
+                sd=3.0,
+                drafted_share=1.0,
+            )
+            for n in range(players)
+        ),
+    )
+    save_model(follower(8.0), tmp_path / "archetypes.json")
+    (tmp_path / "adp.json").write_text(json.dumps(AdpBook({"2027": table}).to_dict(history=False)))
+    info = {"max_rounds": 22, "min_teams": 8, "max_teams": 16}
+    (tmp_path / "report.json").write_text(json.dumps({"info": info}))
+
+    followed, sleeper = Followed(), Sleeper()
+    followed.context = make_context(
+        teams=teams, rounds=rounds, lineup=lineup + [RosterSlot.BENCH] * (rounds - len(lineup))
+    )
+    followed.engine = DraftEngine(followed.context)
+    followed.pick()
+    sleeper.rows = made_up_rows(players)
+    odds = PredictionService(ModelStore(tmp_path, runs=200).predictor_for)
+    service = AdviceService(
+        ProjectionStore(sleeper.fetch, QUICK, clock=Clock()), odds, QUICK, today=draft_season
+    )
+    try:
+        served = await service.advice(followed.session, "m2")
+        assert served.no_odds_because is None
+        assert served.advice.advice.looked_ahead
+        assert served.advice.odds_engine_version == followed.engine.version
+    finally:
+        await service.close()
+        await odds.close()
 
 
 async def test_the_leagues_scoring_is_applied_to_the_projections() -> None:
