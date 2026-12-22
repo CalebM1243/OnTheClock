@@ -86,6 +86,8 @@ class SeatView:
     stash: tuple[str, ...] = ()
     """Players of ``roster`` who may move to an open IR slot now, one for each open
     slot at most, in the order to move them (the backtest knows of none)."""
+    position_limits: Mapping[Position, int] = field(default_factory=dict)
+    """The most players the league lets a team hold at a position (live Sleeper)."""
 
 
 class Strategy(Protocol):

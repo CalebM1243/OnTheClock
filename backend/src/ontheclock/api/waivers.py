@@ -74,6 +74,8 @@ class WaiverMove(DomainModel):
     gain: float
     """Expected points added over the next four weeks (this week counting most)."""
     bid: int | None
+    over_limit: int | None = None
+    """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: WaiverPlayer | None
     """Who to move to an open IR slot to make room, in place of a drop."""
 
@@ -86,6 +88,8 @@ class WaiverIrReturn(DomainModel):
     """Who to cut for him when the roster is full."""
     to_ir: WaiverPlayer | None
     """Or who takes the IR slot instead, so nobody is cut."""
+    no_room: bool = False
+    """The roster is full and nobody on it may be dropped."""
 
 
 class WaiverTrend(DomainModel):
@@ -100,6 +104,8 @@ class WaiverTrend(DomainModel):
     worth_claim: bool
     """Whether the gain clears the helper's floor for a move (the page says so)."""
     to_ir: WaiverPlayer | None
+    over_limit: int | None = None
+    """As for a move."""
 
 
 class WaiverAlert(DomainModel):
@@ -119,6 +125,8 @@ class WaiverAlert(DomainModel):
     replacement: WaiverMove | None = None
     adds: int | None = None
     """Adds across Sleeper leagues in the last day (``rising`` only)."""
+    over_limit: int | None = None
+    """``rising``: the limit at his position, when claiming him would go over it."""
 
 
 class WaiverStream(DomainModel):
@@ -224,6 +232,8 @@ class WaiverAdvice(DomainModel):
     resting: list[str] = Field(default_factory=list)
     """In week 18: a line for each club, of a player here or suggested, whose seed is
     settled."""
+    has_defenders: bool = False
+    """The league starts, or the team holds, individual defensive players."""
     guillotine: Guillotine | None = None
     """Set for an ESPN guillotine league only."""
 
@@ -244,6 +254,7 @@ class WaiverAdvice(DomainModel):
                     gain=round(t.gain, 1),
                     drop=None if t.drop is None else _player(t.drop),
                     worth_claim=t.worth_claim,
+                    over_limit=t.over_limit,
                     to_ir=None if t.to_ir is None else _player(t.to_ir),
                 )
                 for t in advice.trending
@@ -261,14 +272,17 @@ class WaiverAdvice(DomainModel):
                     weeks=a.weeks,
                     replacement=None if a.replacement is None else _move(a.replacement),
                     adds=a.adds,
+                    over_limit=a.over_limit,
                 )
                 for a in advice.alerts
             ],
+            has_defenders=advice.has_defenders,
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),
                     drop=None if r.drop is None else _player(r.drop),
                     to_ir=None if r.to_ir is None else _player(r.to_ir),
+                    no_room=r.no_room,
                 )
                 for r in advice.ir_returns
             ],
@@ -331,6 +345,7 @@ def _move(m: LiveMove) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         bid=m.bid,
+        over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
     )
 
