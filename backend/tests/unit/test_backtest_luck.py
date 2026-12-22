@@ -214,15 +214,17 @@ def test_a_world_that_deals_nothing_scores_as_the_real_season(
             assert scores == pytest.approx((seat.points[name],) * 2, abs=0.01)
 
 
-def test_the_worlds_are_the_same_for_every_draft_and_follow_the_seed() -> None:
-    def dealt(seed: int) -> list[dict[str, float]]:
-        return [dict(w.weeks[0]) for w in weekly_season().worlds(4, seed, 1.0, 0.0)]
-
-    assert dealt(7) == dealt(7)
-    assert dealt(7) != dealt(8)
+def test_one_deal_per_world_serves_every_scoring_and_follows_the_seed() -> None:
     data = weekly_season()
-    assert data.worlds(4, 7, 1.0, 0.0) is data.worlds(4, 7, 1.0, 0.0)
-    assert len(data.worlds(2, 7, 1.0, 0.0)) == 2  # another count makes new ones
+    deals = data.deals(4, 7)
+    assert data.deals(4, 7) is deals
+    assert deals == weekly_season().deals(4, 7)
+    assert deals != weekly_season().deals(4, 8)
+    assert len(data.deals(2, 7)) == 2  # another count makes new ones
+    for ppr, table in ((1.0, None), (0.0, None), (1.0, {"pts_std": 2.0})):
+        real = data.actual(ppr, 0.0, table)
+        for world, source in zip(data.worlds(4, 7, ppr, 0.0, table), data.deals(4, 7), strict=True):
+            assert [dict(w) for w in world.weeks] == [dict(DealtWeek(w, source)) for w in real]
 
 
 @pytest.mark.parametrize("changes", [{"lineups": "best"}, {"season_worlds": 0}])

@@ -80,11 +80,13 @@ draft the same way, for one seat (docs/REWIND.md).
   taken players; nothing is redrafted. `season_luck` is the standard deviation of the
   mean gain over those worlds, and the range is the mean gain plus or minus 1.96 times
   the root of `season_luck` squared plus the draft bootstrap's variance. A world
-  depends only on the seed, its number and the scoring. It assumes that players
+  is one deal of results for the whole season, made from standard PPR projections and
+  applied by player id to every draft, scoring and strategy, and depends only on the
+  seed and its number. It assumes that players
   projected about the same could have had each other's season. It needs weekly stats
   and `--lineups projected` or `wire` (best ball has no projections to go by).
-  100 worlds cost about a second a draft of two seats on one core: 14% on a run with
-  pick odds, and nearly half again on a run without them, which is otherwise fast.
+  100 worlds cost about a second a draft of two seats on one core: about 17% more on a
+  run with pick odds, and nearly double on a run without them, which is otherwise fast.
 
 The tune, test and sealed parts hold different drafts of the **same season**, so they
 share its luck: holding a part out does not guard against it.

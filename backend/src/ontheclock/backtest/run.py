@@ -22,7 +22,7 @@ from __future__ import annotations
 import hashlib
 import time
 from collections import Counter, OrderedDict, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -381,9 +381,8 @@ class SeasonData:
     )
     _players: dict[str, PlayerRef] | None = None
     _wire: OrderedDict[ScoringKey, WireWeeks] = field(default_factory=OrderedDict)
-    _worlds: OrderedDict[ScoringKey, tuple[_World, ...]] = field(default_factory=OrderedDict)
-    _worlds_of: tuple[int, int] = (0, 0)
-    """The seed and number of the worlds kept in ``_worlds``."""
+    _deals: tuple[tuple[int, int], tuple[dict[str, str], ...]] | None = None
+    """The worlds' deals, with the seed and number they were made for."""
 
     def baselines(
         self, ppr: float, te: float, table: Mapping[str, float] | None = None
@@ -440,6 +439,39 @@ class SeasonData:
 
         return _remember(self._wire, _scoring_key(ppr, te, table), make)
 
+    def deals(self, count: int, seed: int) -> tuple[dict[str, str], ...]:
+        """``count`` other ways the season could have gone, each as player -> the player
+        whose season he has (:func:`ontheclock.backtest.luck.deal`). The season has one
+        set of results, so there is one deal per world for every draft, scoring and
+        strategy, made from standard PPR projections. A world depends only on ``seed``
+        and its number."""
+        if self._deals is None or self._deals[0] != (seed, count):
+            ranked = self._ranked(1.0, 0.0)
+            groups = [ranked[position] for position in sorted(ranked)]
+            self._deals = (
+                (seed, count),
+                tuple(
+                    deal(groups, np.random.default_rng(_seed(seed, f"world:{u}")))
+                    for u in range(count)
+                ),
+            )
+        return self._deals[1]
+
+    def _ranked(
+        self, ppr: float, te: float, table: Mapping[str, float] | None = None
+    ) -> dict[Position, list[str]]:
+        """Each position's players, best projection in a league's scoring first."""
+        players = self.players()
+        projected = {
+            one.player_id.removeprefix("sleeper:"): one.points
+            for one in self.baselines(ppr, te, table)
+        }
+        ranked: dict[Position, list[str]] = {}
+        for p in sorted(projected, key=lambda p: (-projected[p], p)):
+            if p in players and (position := players[p].position) is not None:
+                ranked.setdefault(position, []).append(p)
+        return ranked
+
     def worlds(
         self,
         count: int,
@@ -447,35 +479,13 @@ class SeasonData:
         ppr: float,
         te: float,
         table: Mapping[str, float] | None = None,
-    ) -> tuple[_World, ...]:
-        """``count`` other ways the season could have gone in a league's scoring. A
-        world depends only on ``seed``, its number and the scoring."""
-        key = _scoring_key(ppr, te, table)
-        if self._worlds_of != (seed, count):
-            self._worlds.clear()
-            self._worlds_of = (seed, count)
-
-        def make() -> tuple[_World, ...]:
-            players = self.players()
-            projected = {
-                one.player_id.removeprefix("sleeper:"): one.points
-                for one in self.baselines(ppr, te, table)
-            }
-            ranked: dict[Position, list[str]] = {}
-            for p in sorted(projected, key=lambda p: (-projected[p], p)):
-                if p in players and (position := players[p].position) is not None:
-                    ranked.setdefault(position, []).append(p)
-            groups = [ranked[position] for position in sorted(ranked)]
-            actual = self.actual(ppr, te, table)
-            out = []
-            for u in range(count):
-                source = deal(groups, np.random.default_rng(_seed(seed, f"world:{u}:{key}")))
-                weeks = tuple(DealtWeek(week, source) for week in actual)
-                wire = WireWeeks(tuple(DealtWire(ranked, week) for week in weeks))
-                out.append(_World(weeks, wire))
-            return tuple(out)
-
-        return _remember(self._worlds, key, make)
+    ) -> Iterator[_World]:
+        """The season's ``count`` worlds (:meth:`deals`) in a league's scoring."""
+        ranked = self._ranked(ppr, te, table)
+        actual = self.actual(ppr, te, table)
+        for source in self.deals(count, seed):
+            weeks = tuple(DealtWeek(week, source) for week in actual)
+            yield _World(weeks, WireWeeks(tuple(DealtWire(ranked, week) for week in weeks)))
 
     def players(self) -> dict[str, PlayerRef]:
         """Every projected player with a position, by Sleeper id."""
@@ -854,8 +864,10 @@ def _world_scorer(
     for, no weekly stats, or best-ball lineups (which no projection sets)."""
     if projected is None or not config.season_worlds:
         return lambda roster: ()
-    worlds = data.worlds(
-        config.season_worlds, config.seed, draft.ppr, draft.te_premium, draft.scoring_table
+    worlds = tuple(
+        data.worlds(
+            config.season_worlds, config.seed, draft.ppr, draft.te_premium, draft.scoring_table
+        )
     )
     taken = frozenset(pick.player_id for pick in draft.picks)
     wires = [w.wire.with_taken(taken) if config.lineups == "wire" else None for w in worlds]
