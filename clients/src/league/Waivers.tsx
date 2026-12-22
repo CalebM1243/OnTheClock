@@ -198,8 +198,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         </label>
       )}
       <p class="otl-note">
-        ESPN data is as fresh as the last time this league was open on ESPN with the extension
-        {ageText(league.readAt, now()) === "" ? "" : ` (${ageText(league.readAt, now())})`}.
+        {espnSourceLine(
+          loaded?.kind === "ok" ? loaded.advice.injuriesAt : null,
+          league.readAt,
+          now(),
+        )}
       </p>
       <Body
         loaded={loaded}
@@ -209,6 +212,32 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
+  );
+}
+
+/** Where an ESPN league's answer comes from, and how old each part is. */
+export function espnSourceLine(
+  injuriesAt: string | null | undefined,
+  readAt: string,
+  now: number,
+): string {
+  const news = ageText(injuriesAt ?? null, now);
+  const read = new Date(readAt);
+  if (news === "" || Number.isNaN(read.getTime())) {
+    const age = ageText(readAt, now);
+    return (
+      "ESPN data is as fresh as the last time this league was open on ESPN with the extension" +
+      `${age === "" ? "" : ` (${age})`}.`
+    );
+  }
+  const when = read.toLocaleString("en-US", {
+    weekday: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return (
+    `Injury news from Sleeper, ${news.replace(" old", " ago")}. ` +
+    `Rosters and projections from ESPN, ${when}.`
   );
 }
 
@@ -497,6 +526,11 @@ function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
+      {player.statusChanged && (
+        <span class="otl-hurt">
+          {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}
+        </span>
+      )}
     </>
   );
 }

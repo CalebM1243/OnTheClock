@@ -4,16 +4,19 @@ The extension sends a fresh snapshot whenever the person has an ESPN league page
 open; the League page then shows what the server made of it, on any device of the
 same account. Nothing is written to disk: a restart forgets every league until the
 extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
-dropped. What is kept is the advice (player names and numbers) and the league's shape
-(how many teams and lineup slots, for the cheat sheet's settings), never the snapshot.
+dropped. What is kept is the advice (player names and numbers), the league's shape
+(how many teams and lineup slots, for the cheat sheet's settings), and the upload,
+compressed, to work the advice out again with newer injury news
+(:mod:`ontheclock.waivers.espn_news`).
 """
 
 from __future__ import annotations
 
 import time
+import zlib
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ontheclock.waivers.live import LiveAdvice
@@ -41,6 +44,13 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    upload: bytes = b""
+    """What the extension sent, compressed (:meth:`sent`)."""
+    checked: float | None = None
+    """When injury news was last applied (``monotonic``); ``None``: never."""
+
+    def sent(self) -> bytes:
+        return zlib.decompress(self.upload) if self.upload else b""
 
 
 class EspnWaiverStore:
@@ -57,17 +67,43 @@ class EspnWaiverStore:
         read_at: datetime,
         shape: LeagueShape | None = None,
         age: float = 0.0,
+        upload: bytes = b"",
+        checked: bool = False,
     ) -> None:
+        now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = Kept(
-            league_id, season, advice, read_at, self._monotonic() - age, shape
+            league_id,
+            season,
+            advice,
+            read_at,
+            now - age,
+            shape,
+            zlib.compress(upload, 1) if upload else b"",
+            now if checked else None,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
         while len(self._by_caller) > MAX_CALLERS:
             self._by_caller.popitem(last=False)
+
+    def due(self, kept: Kept, seconds: float) -> bool:
+        """Whether news was last applied ``seconds`` or more ago (or never)."""
+        return kept.checked is None or self._monotonic() - kept.checked >= seconds
+
+    def age(self, kept: Kept) -> float:
+        return self._monotonic() - kept.at
+
+    def update(self, caller: str, old: Kept, advice: LiveAdvice) -> Kept | None:
+        """``old``'s advice worked out again; its age and place are unchanged. ``None``
+        when something newer has replaced ``old`` meanwhile."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.get(old.league_id) is not old:
+            return None
+        new = leagues[old.league_id] = replace(old, advice=advice, checked=self._monotonic())
+        return new
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""

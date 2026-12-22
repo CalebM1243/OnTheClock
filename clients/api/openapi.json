@@ -8789,6 +8789,18 @@
       ],
       "title": "Budgetleft"
      },
+     "injuriesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injuriesat"
+     },
      "linesAt": {
       "anyOf": [
        {
@@ -9052,6 +9064,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "statusChanged": {
+      "default": false,
+      "title": "Statuschanged",
+      "type": "boolean"
      },
      "team": {
       "anyOf": [

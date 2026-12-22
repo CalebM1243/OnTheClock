@@ -39,6 +39,7 @@ function player(id: string, name: string, extra: Partial<WaiverPlayer> = {}): Wa
     injury: null,
     perGame: 10,
     updatedAt: null,
+    statusChanged: false,
     projected: 11.5,
     ...extra,
   };
@@ -77,6 +78,7 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     moves: [],
     streams: [],
     linesAt: null,
+    injuriesAt: null,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,

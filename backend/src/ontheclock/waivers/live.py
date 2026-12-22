@@ -87,6 +87,8 @@ class LivePlayer:
     updated_at: datetime | None = None
     """When Sleeper last updated his projection for this week (``None`` if not
     given): how old the numbers behind a suggestion about him are."""
+    status_changed: bool = False
+    """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
 
     @property
     def status(self) -> str:
@@ -264,6 +266,9 @@ class LiveAdvice:
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
+    injuries_at: datetime | None = None
+    """ESPN leagues: when the injury news used here was read from Sleeper; ``None``
+    when the statuses are ESPN's own."""
 
 
 def advise(

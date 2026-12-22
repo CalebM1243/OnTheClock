@@ -1680,6 +1680,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly injuriesAt: string | null;
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
@@ -1721,6 +1722,7 @@ export interface WaiverPlayer {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly statusChanged: boolean;
   readonly team: string | null;
   readonly updatedAt: string | null;
 }

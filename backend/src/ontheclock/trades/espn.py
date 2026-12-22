@@ -9,21 +9,27 @@ older extension that sends none); never a manager's name. The person's own is ma
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.espn import (
     EspnWaiverSnapshot,
-    live_player,
+    SleeperStatus,
+    espn_players,
     roster_positions,
     season_shape,
 )
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 
 
-def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeLeague:
+def espn_trade_league(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    news: Mapping[int, SleeperStatus] | None = None,
+) -> TradeLeague:
     positions = roster_positions(snapshot.lineup_slot_counts)
-    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
+    players = espn_players(snapshot, news)
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),

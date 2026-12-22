@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
@@ -284,7 +284,8 @@ EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with the extension."
 
 
-def _kept(request: Request, league_id: str) -> TradeLeague:
+async def _kept(request: Request, league_id: str) -> TradeLeague:
+    await current_league(request, league_id)  # today's injury news, or 409
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
@@ -297,7 +298,7 @@ def _kept(request: Request, league_id: str) -> TradeLeague:
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, _kept(request, league_id))
+    return await asyncio.to_thread(league_out, await _kept(request, league_id))
 
 
 @router.post(
@@ -308,4 +309,4 @@ async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueO
 async def espn_trade_analysis(
     request: Request, league_id: EspnId, body: TradeRequest
 ) -> TradeAnalysisOut:
-    return await _analyze(request.app, _kept(request, league_id), body)
+    return await _analyze(request.app, await _kept(request, league_id), body)

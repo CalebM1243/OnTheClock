@@ -1,0 +1,146 @@
+"""Today's injury news for a kept ESPN league (docs/WAIVERS.md, "Injury news").
+
+An ESPN league is only as fresh as the last time it was open on ESPN, so its injury
+statuses are frozen then. Sleeper's weekly projections, which the server already reads
+for Sleeper leagues, carry every player's status as it is now and when news about him
+last changed. Where that news is newer than the ESPN read, Sleeper's status is used.
+ESPN's rosters and projections stay: they are the league's own, in its own scoring.
+
+Players are matched as the draft feed matches them (ESPN id from Sleeper's player list,
+then name, position and team). No sure match, no row this week or no news since the
+read: ESPN's status stays. It is an extra: a slow or failed read changes nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+
+from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
+from ontheclock.adapters.espn.players import SleeperIndex
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.tasks import looked_at
+from ontheclock.waivers.espn import EspnSnapshotPlayer, SleeperStatus
+from ontheclock.waivers.service import MAX_WEEK, WaiverService
+
+READ_SECONDS = 3.0
+"""The longest an ESPN answer waits for Sleeper; a slower read carries on and serves
+the next ask."""
+STATE_SECONDS = 5 * 60.0
+"""How long the NFL week is kept."""
+RETRY_SECONDS = 60.0
+"""After a failed read, how long answers go without asking Sleeper again."""
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class News:
+    moved_on: bool
+    """The NFL has passed the week the league was read in: its moves are last week's."""
+    rows: Mapping[str, SleeperStatRow]
+    """This week's rows by Sleeper player id (empty when ``moved_on``)."""
+    read_at: datetime | None
+    players: SleeperIndex | None
+
+
+class EspnNews:
+    def __init__(
+        self,
+        waivers: WaiverService,
+        players: SleeperPlayerList | None,
+        *,
+        monotonic: Callable[[], float] = time.monotonic,
+        read_seconds: float = READ_SECONDS,
+    ) -> None:
+        self._waivers = waivers
+        self._players = players
+        self._monotonic = monotonic
+        self._read_seconds = read_seconds
+        self._state: tuple[str, str, int, float] | None = None
+        """``(season, season type, week, when read)``."""
+        self._failed: float | None = None
+        self._tasks: set[asyncio.Task[News | None]] = set()
+
+    async def read(self, season: int, week: int, max_age: float) -> News | None:
+        """News for a league read in ``week`` of ``season``, the projections at most
+        ``max_age`` seconds old. ``None``: Sleeper can't be had now. Never raises."""
+        if self._failed is not None and self._monotonic() - self._failed < RETRY_SECONDS:
+            return None
+        task = asyncio.create_task(self._read(season, week, max_age), name="espn-news")
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(looked_at)
+        try:
+            return await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
+        except TimeoutError:
+            _log.warning("Sleeper's injury news is taking long; ESPN's statuses are kept")
+            return None
+
+    async def _read(self, season: int, week: int, max_age: float) -> News | None:
+        try:
+            now_season, kind, now_week = await self._nfl_state()
+            if now_season.isdecimal() and int(now_season) > season:
+                return News(True, {}, None, None)
+            if now_season == str(season) and (
+                kind == "post" or (kind == "regular" and now_week > week)
+            ):
+                return News(True, {}, None, None)
+            if not 1 <= week <= MAX_WEEK:
+                return None
+            rows, read_at = await self._waivers.week_rows(str(season), week, max_age=max_age)
+            players = None if self._players is None else await self._players.index()
+        except Exception as exc:  # an extra: it must never fail the page
+            _log.warning("Sleeper's injury news could not be read (%s)", type(exc).__name__)
+            self._failed = self._monotonic()
+            return None
+        return News(False, {row.player_id: row for row in rows}, read_at, players)
+
+    async def _nfl_state(self) -> tuple[str, str, int]:
+        kept = self._state
+        if kept is not None and self._monotonic() - kept[3] < STATE_SECONDS:
+            return kept[0], kept[1], kept[2]
+        state = obj(await self._waivers.client.get_raw_nfl_state())
+        season, kind, week = str(state.get("season")), str(state.get("season_type")), 0
+        if isinstance(state.get("week"), int):
+            week = state["week"]
+        self._state = (season, kind, week, self._monotonic())
+        return season, kind, week
+
+
+def sleeper_id(player: EspnSnapshotPlayer, players: SleeperIndex) -> str | None:
+    """The Sleeper id of this ESPN player, ``None`` when there is no sure match. Team
+    defenses have no injury status and are never matched."""
+    if defense_team(player.id) is not None:
+        return None
+    found = players.by_espn_id(player.id)
+    position = POSITIONS.get(player.default_position_id)
+    if found is None and position is not None and player.full_name:
+        found = players.by_name(player.full_name, position, nfl_team(player.pro_team_id))
+    return None if found is None else found.player_id
+
+
+def newer_statuses(
+    players: Sequence[EspnSnapshotPlayer], news: News, read_at: datetime
+) -> dict[int, SleeperStatus]:
+    """By ESPN id, Sleeper's status of every player with news since ``read_at``."""
+    if news.players is None:
+        return {}
+    read_ms = read_at.timestamp() * 1000
+    newer: dict[int, SleeperStatus] = {}
+    for player in players:
+        key = sleeper_id(player, news.players)
+        row = None if key is None else news.rows.get(key)
+        if row is None or row.player is None:
+            continue
+        stamp = row.player.news_updated or row.updated_at
+        if stamp is None or stamp <= read_ms:
+            continue
+        status = (row.player.injury_status or "").strip()[:40]
+        newer[player.id] = SleeperStatus(status or None, projected="pts_std" in row.stats)
+    return newer

@@ -634,8 +634,19 @@ what the server made of it.
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
   lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
   data age is when the extension read ESPN.
+* **Injury news** (`waivers/espn_news.py`): the rosters and projections are ESPN's, from
+  the last read; the injury statuses are Sleeper's where Sleeper has news about the player
+  since that read (a read newer than the news wins). Players are matched as the draft feed
+  matches them (ESPN id, then name, position and team); no sure match, no row this week,
+  or a team defense: ESPN's status stays. ESPN's projection for the week stays too, cut
+  by the chance to play when a status got worse; one that was 0 because he couldn't play
+  becomes his per-game number once he has no status at all. The answer is worked out again when asked for, at most
+  once per news refresh (5 minutes in a news window, 30 otherwise), waits at most 3
+  seconds for Sleeper, and marks changed players. Once the NFL week has passed the week
+  of the read, waivers and trades answer 409 ("open it on ESPN again") instead of showing
+  last week's moves. `ONTHECLOCK_ESPN_INJURY_NEWS=false` turns all of this off.
 * **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
-  account, dropped after 7 days). With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  account, dropped after 7 days), with what was sent, compressed, to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
   the extension sent is also kept sealed beside the accounts file, and the first ask after a
   restart works the advice out again from it; without one a restart forgets it until the
   extension sends again. The same holds for every ESPN league page (trades, report card,
