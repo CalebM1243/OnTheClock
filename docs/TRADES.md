@@ -46,7 +46,8 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 regular season (the playoff weeks when it is over), each player's expected points that
 week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
 injury status, next week's schedule, then the season projection per game with a
-recovering chance to play). Added up over the players a side gets, minus those it gives.
+recovering chance to play; on ESPN, per game is ESPN's average over the games still to
+play, docs/WAIVERS.md "ESPN leagues"). Added up over the players a side gets, minus those it gives.
 
 **Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
 roster can field (flex and superflex slots included), from the same numbers, with two

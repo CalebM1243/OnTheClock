@@ -18,6 +18,7 @@ import gzip
 import json
 import math
 import re
+import statistics
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -28,7 +29,7 @@ from fastapi.testclient import TestClient
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.trades.espn import espn_trade_league
-from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnWaiverSnapshot, live_player
 
 DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
 LEAGUE = "11111111"
@@ -79,6 +80,32 @@ def test_the_real_league_gets_waiver_advice(api: TestClient) -> None:
     advice, _ = _post_both(api)
     assert _finite(advice)
     assert api.get("/api/v1/espn/leagues").json()[0]["leagueId"] == LEAGUE
+
+
+@pytest.mark.parametrize("older_extension", [False, True])
+def test_the_real_leagues_later_weeks_are_on_the_scale_of_this_week(
+    older_extension: bool,
+) -> None:
+    """ESPN's season projection covers only the games left (week 15 here), so a game
+    later on must be worth about what this week's is, with or without the average."""
+    raw = _snapshot("waivers")
+    if older_extension:
+        for player in raw["players"]:
+            del player["seasonPerGame"]
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    players = [live_player(p, snapshot.period) for p in snapshot.players]
+    ratios: dict[str, list[float]] = {}
+    for p in players:
+        if p.injury is None and p.this_week > 5:
+            ratios.setdefault(str(p.position), []).append(p.per_game / p.this_week)
+    everyone = [r for found in ratios.values() for r in found]
+    assert len(everyone) > 100
+    assert 0.9 <= statistics.median(everyone) <= 1.1
+    # Each position on its own: team defenses alone can be wrong without moving the whole.
+    assert len(ratios) == 6, ratios.keys()
+    for position, found in ratios.items():
+        assert len(found) >= 10, position
+        assert 0.85 <= statistics.median(found) <= 1.15, position
 
 
 def test_the_real_league_gets_news_alerts(api: TestClient) -> None:
