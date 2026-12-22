@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
@@ -487,7 +488,7 @@ async def espn_waivers_from_snapshot(
     raw = await _body(request, MAX_SNAPSHOT_BYTES)
     snapshot = _parse(EspnWaiverSnapshot, raw)
     read_at = datetime.now(UTC)
-    news = await _read_news(request.app, snapshot)
+    news = await _read_news(request.app, snapshot.season, snapshot.period)
     statuses, news_at = _statuses(snapshot, news, read_at)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     advice = await asyncio.to_thread(league_advice, snapshot, read_at, statuses)
@@ -537,6 +538,7 @@ def _keep_waivers(
         age=age,
         upload=upload,
         checked=checked,
+        period=snapshot.period,
     )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age, statuses)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age, statuses)
@@ -570,7 +572,8 @@ def _keep_for_trades(
 
 REOPEN = (
     "The NFL week has moved on since this league was read: open it on ESPN again "
-    "(with the extension) to see this week."
+    "(with the extension) to see this week. Once the NFL regular season is over there "
+    "are no more moves to show."
 )
 
 
@@ -584,12 +587,12 @@ def get_espn_news(app: FastAPI) -> EspnNews | None:
     return news
 
 
-async def _read_news(app: FastAPI, snapshot: EspnWaiverSnapshot) -> News | None:
+async def _read_news(app: FastAPI, season: int, period: int) -> News | None:
     service = get_espn_news(app)
     if service is None:
         return None
     max_age = refresh_seconds(news_window(datetime.now(UTC)))
-    return await service.read(snapshot.season, snapshot.period, max_age)
+    return await service.read(season, period, max_age)
 
 
 def _statuses(
@@ -602,23 +605,44 @@ def _statuses(
     return newer_statuses(snapshot.players, news, read_at), news.read_at
 
 
-async def current_league(request: Request, league_id: str) -> Kept | None:
+async def current_league(
+    request: Request, league_id: str, *, this_week_only: bool = True
+) -> Kept | None:
     """The caller's kept league with today's injury news in it, worked out again at most
-    once per news refresh (:mod:`ontheclock.waivers.news`); the trade analyzer's copy
-    with it. ``None``: no league. 409 once the NFL week has passed the one it was read
-    in: last week's moves are never shown."""
+    once per news refresh (:mod:`ontheclock.waivers.news`); the trade analyzer's and the
+    Lineup tab's copies with it. ``None``: no league. Once the NFL week has passed the one
+    it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
+    shown), else the league as it was read."""
     store = get_espn_store_of(request.app)
     caller = _caller_key(request)
     kept = store.get(caller, league_id)
-    if kept is None or not kept.upload or get_espn_news(request.app) is None:
+    if kept is None or get_espn_news(request.app) is None:
         return kept
-    snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
-    news = await _read_news(request.app, snapshot)
+    news = await _read_news(request.app, kept.season, kept.period)
     if news is not None and news.moved_on:
-        raise HTTPException(status_code=409, detail=REOPEN)
-    kept = store.get(caller, league_id) or kept  # a newer read may have landed meanwhile
+        if this_week_only:
+            raise HTTPException(status_code=409, detail=REOPEN)
+        return kept
+    async with _league_lock(request.app, caller, league_id):  # one recompute at a time
+        return await _refreshed(request.app, caller, league_id, news)
+
+
+def _league_lock(app: FastAPI, caller: str, league_id: str) -> asyncio.Lock:
+    locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] | None
+    locks = getattr(app.state, "espn_news_locks", None)
+    if locks is None:
+        locks = app.state.espn_news_locks = WeakValueDictionary()
+    lock = locks.get((caller, league_id))
+    if lock is None:
+        lock = locks[(caller, league_id)] = asyncio.Lock()
+    return lock
+
+
+async def _refreshed(app: FastAPI, caller: str, league_id: str, news: News | None) -> Kept | None:
+    store = get_espn_store_of(app)
+    kept = store.get(caller, league_id)  # a newer read may have landed meanwhile
     seconds = refresh_seconds(news_window(datetime.now(UTC)))
-    if not store.due(kept, seconds):
+    if kept is None or not kept.upload or not store.due(kept, seconds):
         return kept
     snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
     statuses, news_at = _statuses(snapshot, news, kept.read_at)
@@ -629,8 +653,8 @@ async def current_league(request: Request, league_id: str) -> Kept | None:
     if new is None:
         return store.get(caller, league_id)
     age = store.age(new)
-    _keep_for_trades(request.app, caller, league_id, snapshot, new.read_at, age, statuses)
-    keep_espn_week(request.app, caller, league_id, snapshot, new.read_at, age, statuses)
+    _keep_for_trades(app, caller, league_id, snapshot, new.read_at, age, statuses)
+    keep_espn_week(app, caller, league_id, snapshot, new.read_at, age, statuses)
     return new
 
 

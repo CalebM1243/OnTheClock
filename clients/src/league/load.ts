@@ -151,7 +151,8 @@ export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_REOPEN =
   "The NFL week has moved on since this league was read. Open it on ESPN again, in a " +
-  "browser with the OnTheClock extension, to see this week.";
+  "browser with the OnTheClock extension, to see this week. Once the NFL regular season " +
+  "is over there are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";

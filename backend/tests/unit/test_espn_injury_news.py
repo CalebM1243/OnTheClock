@@ -7,6 +7,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,16 +19,25 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
+from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnWaiverSnapshot,
     SleeperStatus,
     live_player,
 )
-from ontheclock.waivers.espn_news import EspnNews, sleeper_id
+from ontheclock.waivers.espn_news import (
+    RETRY_SECONDS,
+    STATE_SECONDS,
+    EspnNews,
+    News,
+    newer_statuses,
+    sleeper_id,
+)
 from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.service import WaiverService
 
@@ -191,7 +202,7 @@ def test_a_player_out_at_the_read_and_cleared_later_is_back(league: League) -> N
     out = league.post(_with(QB_OUT_AT_READ, injuryStatus="OUT", projected=0.0))
     assert str(QB_OUT_AT_READ) not in out["starters"]
 
-    league.sleeper.says(QB_OUT_AT_READ, None)
+    league.sleeper.says(QB_OUT_AT_READ, None, after=25 * 3600.0)
     cleared = league.get()
 
     assert str(QB_OUT_AT_READ) in cleared["starters"]
@@ -244,14 +255,10 @@ def test_last_weeks_moves_are_never_shown(
     league.sleeper.kind = kind
     league.sleeper.week = WEEK + week
     league.clock.now += 3600.0
+    assert league.client.get(f"{LEAGUE}/trade-league").status_code == 200
     for answer in (
         league.client.get(f"{LEAGUE}/waivers"),
         league.client.get(f"{LEAGUE}/lineup"),
-        league.client.get(f"{LEAGUE}/trade-league"),
-        league.client.post(
-            f"{LEAGUE}/trade-analysis",
-            json={"teamA": "1", "teamB": "2", "aGives": [], "bGives": []},
-        ),
     ):
         assert answer.status_code == 409
         assert "open it on ESPN again" in answer.json()["detail"]
@@ -337,3 +344,133 @@ def test_a_cleared_player_sleeper_does_not_project_stays_at_zero() -> None:
         id=1, full_name="A B", default_position_id=3, injury_status="OUT", season_per_game=8.0
     )
     assert live_player(player, WEEK, SleeperStatus(None, projected=False)).this_week == 0.0
+
+
+async def _newer(sleeper: Sleeper, status: str, after: timedelta, **player: Any) -> dict[int, Any]:
+    """What one player's news ``after`` the read changes."""
+    read_at = datetime.now(UTC).replace(microsecond=0)
+    pid = _sleeper(KICKER)
+    sleeper.news[pid] = (status or None, read_at + after)
+    rows = await sleeper.get_week_projections(str(SEASON), WEEK)
+    news = News(False, {r.player_id: r for r in rows}, read_at, _index())
+    raw = next(p for p in SNAPSHOT["players"] if p["id"] == KICKER) | player
+    return newer_statuses([EspnSnapshotPlayer.model_validate(raw)], news, read_at)
+
+
+@pytest.mark.parametrize(
+    ("espn", "sleeper", "after", "applied"),
+    [
+        ("ACTIVE", "Out", timedelta(0), False),  # news at the very time of the read
+        ("ACTIVE", "Out", timedelta(seconds=1), True),
+        ("OUT", "", timedelta(hours=1), False),  # healthier: not yet believed
+        ("OUT", "", timedelta(hours=24), False),
+        ("OUT", "", timedelta(hours=25), True),
+        ("OUT", "Questionable", timedelta(hours=1), False),
+        ("QUESTIONABLE", "Out", timedelta(hours=1), True),  # worse: at once
+    ],
+)
+async def test_which_news_counts(espn: str, sleeper: str, after: timedelta, applied: bool) -> None:
+    found = await _newer(Sleeper(), sleeper, after, injuryStatus=espn)
+    assert (KICKER in found) is applied
+
+
+async def test_a_re_projection_is_not_news() -> None:
+    read_at = datetime.now(UTC)
+    later = int((read_at + timedelta(days=2)).timestamp() * 1000)
+    rows = await Sleeper().get_week_projections(str(SEASON), WEEK)
+    row = next(r for r in rows if r.player_id == _sleeper(KICKER))
+    assert row.player is not None
+    quiet = row.model_copy(
+        update={"updated_at": later, "player": row.player.model_copy(update={"news_updated": None})}
+    )
+    news = News(False, {row.player_id: quiet}, read_at, _index())
+    raw = next(p for p in SNAPSHOT["players"] if p["id"] == KICKER) | {"injuryStatus": "OUT"}
+    assert newer_statuses([EspnSnapshotPlayer.model_validate(raw)], news, read_at) == {}
+
+
+async def test_a_long_status_is_cut() -> None:
+    found = await _newer(Sleeper(), "x" * 90, timedelta(hours=30))
+    assert found[KICKER].injury == "x" * 40
+
+
+def _espn_news(sleeper: Any, clock: Clock) -> EspnNews:
+    service = WaiverService(sleeper, monotonic=clock, in_season_form=False)
+    return EspnNews(service, None, monotonic=clock)
+
+
+@pytest.mark.parametrize(("week", "read"), [(0, False), (1, True), (18, True), (19, False)])
+async def test_only_regular_season_weeks_are_read(week: int, read: bool) -> None:
+    sleeper = Sleeper()
+    sleeper.week = week
+    assert (await _espn_news(sleeper, Clock()).read(SEASON, week, 0.0) is not None) is read
+
+
+async def test_a_failed_read_is_left_alone_for_a_minute() -> None:
+    sleeper, clock = Sleeper(), Clock()
+    service = _espn_news(sleeper, clock)
+    sleeper.down = True
+    assert await service.read(SEASON, WEEK, 0.0) is None
+    sleeper.down = False
+    clock.now += RETRY_SECONDS - 1
+    assert await service.read(SEASON, WEEK, 0.0) is None
+    clock.now += 1
+    assert await service.read(SEASON, WEEK, 0.0) is not None
+
+
+async def test_the_week_is_kept_five_minutes() -> None:
+    sleeper, clock = Sleeper(), Clock()
+    service = _espn_news(sleeper, clock)
+    assert STATE_SECONDS == 300.0
+    first = await service.read(SEASON, WEEK, 0.0)
+    assert first is not None
+    assert not first.moved_on
+    sleeper.week += 1
+    clock.now += STATE_SECONDS - 1
+    held = await service.read(SEASON, WEEK, 0.0)
+    assert held is not None
+    assert not held.moved_on
+    clock.now += 1
+    fresh = await service.read(SEASON, WEEK, 0.0)
+    assert fresh is not None
+    assert fresh.moved_on
+
+
+async def test_a_state_without_a_week_has_not_moved_on() -> None:
+    class NoWeek(Sleeper):
+        async def get_raw_nfl_state(self) -> dict[str, Any]:
+            return {"season": str(SEASON), "season_type": "regular"}
+
+    found = await _espn_news(NoWeek(), Clock()).read(SEASON, WEEK, 0.0)
+    assert found is not None
+    assert not found.moved_on
+
+
+def test_two_asks_at_once_work_it_out_once(league: League, monkeypatch: pytest.MonkeyPatch) -> None:
+    league.post()
+    league.sleeper.says(KICKER, "Out")
+    league.clock.now += 3600.0
+    calls = []
+
+    def slow(*args: Any) -> Any:
+        calls.append(1)
+        time.sleep(0.3)
+        return league_advice(*args)
+
+    monkeypatch.setattr(api_waivers, "league_advice", slow)
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda _: league.client.get(f"{LEAGUE}/waivers"), range(2)))
+    assert [a.status_code for a in answers] == [200, 200]
+    assert len(calls) == 1
+    assert all(str(KICKER) not in a.json()["starters"] for a in answers)
+
+
+def test_uploads_past_the_cap_are_dropped_oldest_first() -> None:
+    clock = Clock()
+    store = EspnWaiverStore(monotonic=clock, max_upload_bytes=2 * len(zlib.compress(b"x" * 20, 1)))
+    advice = object()
+    for league_id in ("1", "2", "3"):
+        clock.now += 1
+        store.put("a", league_id, SEASON, advice, datetime.now(UTC), upload=b"x" * 20)  # type: ignore[arg-type]
+    kept = {k.league_id: bool(k.upload) for k in store.leagues("a")}
+    assert kept == {"3": True, "2": True, "1": False}
+    assert store.get("a", "1") is not None, "the league keeps its advice"

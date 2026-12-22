@@ -7,7 +7,7 @@
 import type { TradeAnalysisOut, TradeLeagueOut, TradeRequest } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { ESPN_404, ESPN_REOPEN, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
+import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
@@ -60,11 +60,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
     case 409:
-      return {
-        kind: "problem",
-        message:
-          platform === "espn" ? ESPN_REOPEN : "Trades are analyzed during the regular season.",
-      };
+      return { kind: "problem", message: "Trades are analyzed during the regular season." };
     case 422:
       return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
     case 429:

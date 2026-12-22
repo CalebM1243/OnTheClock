@@ -25,6 +25,9 @@ from ontheclock.waivers.live import LiveAdvice
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = 1000
+MAX_UPLOAD_BYTES = 40_000_000
+"""The compressed uploads kept in all (a real league's is about 13 KB); past it the oldest
+go first. Their leagues keep their advice, only without newer injury news."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,8 @@ class Kept:
     read_at: datetime
     at: float
     shape: LeagueShape | None = None
+    period: int = 0
+    """The NFL week the league was read in."""
     guillotine: GuillotineView | None = None
     upload: bytes = b""
     """What the extension sent, compressed (:meth:`sent`)."""
@@ -56,8 +61,13 @@ class Kept:
 
 
 class EspnWaiverStore:
-    def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        monotonic: Callable[[], float] = time.monotonic,
+        max_upload_bytes: int = MAX_UPLOAD_BYTES,
+    ) -> None:
         self._monotonic = monotonic
+        self._max_upload_bytes = max_upload_bytes
         self._by_caller: OrderedDict[str, OrderedDict[str, Kept]] = OrderedDict()
 
     def put(
@@ -72,6 +82,7 @@ class EspnWaiverStore:
         age: float = 0.0,
         upload: bytes = b"",
         checked: bool = False,
+        period: int = 0,
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
@@ -83,6 +94,7 @@ class EspnWaiverStore:
             read_at,
             now - age,
             shape,
+            period,
             guillotine,
             zlib.compress(upload, 1) if upload else b"",
             now if checked else None,
@@ -92,6 +104,21 @@ class EspnWaiverStore:
             leagues.popitem(last=False)
         while len(self._by_caller) > MAX_CALLERS:
             self._by_caller.popitem(last=False)
+        self._trim_uploads()
+
+    def _trim_uploads(self) -> None:
+        held = [k for kept in self._by_caller.values() for k in kept.items() if k[1].upload]
+        total = sum(len(kept.upload) for _, kept in held)
+        if total <= self._max_upload_bytes:
+            return
+        owners = {
+            id(kept): leagues for leagues in self._by_caller.values() for kept in leagues.values()
+        }
+        for league_id, kept in sorted(held, key=lambda k: k[1].at):
+            owners[id(kept)][league_id] = replace(kept, upload=b"")  # keeps its place
+            total -= len(kept.upload)
+            if total <= self._max_upload_bytes:
+                return
 
     def due(self, kept: Kept, seconds: float) -> bool:
         """Whether news was last applied ``seconds`` or more ago (or never)."""

@@ -18,7 +18,7 @@ import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
@@ -26,7 +26,8 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.espn import EspnSnapshotPlayer, SleeperStatus
+from ontheclock.waivers.espn import INJURY, EspnSnapshotPlayer, SleeperStatus
+from ontheclock.waivers.live import STATUS_CHANCE
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 
 READ_SECONDS = 3.0
@@ -36,6 +37,11 @@ STATE_SECONDS = 5 * 60.0
 """How long the NFL week is kept."""
 RETRY_SECONDS = 60.0
 """After a failed read, how long answers go without asking Sleeper again."""
+CLEAR_AFTER = timedelta(hours=24)
+"""News that makes a player healthier than ESPN had him counts only this long after the
+read. ``news_updated`` moves for any news (a role, a depth chart) and Sleeper's status can
+lag ESPN's, and clearing an injury wrongly costs more than missing a recovery. A judgement,
+not measured: there are no past weeks with both sources to measure it on."""
 _log = logging.getLogger(__name__)
 
 
@@ -128,19 +134,29 @@ def sleeper_id(player: EspnSnapshotPlayer, players: SleeperIndex) -> str | None:
 def newer_statuses(
     players: Sequence[EspnSnapshotPlayer], news: News, read_at: datetime
 ) -> dict[int, SleeperStatus]:
-    """By ESPN id, Sleeper's status of every player with news since ``read_at``."""
+    """By ESPN id, Sleeper's status of every player with news since ``read_at``; a status
+    that makes him healthier only with news :data:`CLEAR_AFTER` past it. Only news counts:
+    a row's ``updated_at`` also moves when Sleeper merely projects him again."""
     if news.players is None:
         return {}
     read_ms = read_at.timestamp() * 1000
+    clear_ms = read_ms + CLEAR_AFTER.total_seconds() * 1000
     newer: dict[int, SleeperStatus] = {}
     for player in players:
         key = sleeper_id(player, news.players)
         row = None if key is None else news.rows.get(key)
         if row is None or row.player is None:
             continue
-        stamp = row.player.news_updated or row.updated_at
+        stamp = row.player.news_updated
         if stamp is None or stamp <= read_ms:
             continue
         status = (row.player.injury_status or "").strip()[:40]
+        espn = INJURY.get((player.injury_status or "").upper())
+        if _chance(status) > _chance(espn) and stamp <= clear_ms:
+            continue
         newer[player.id] = SleeperStatus(status or None, projected="pts_std" in row.stats)
     return newer
+
+
+def _chance(status: str | None) -> float:
+    return STATUS_CHANCE.get((status or "").strip().lower(), 1.0)

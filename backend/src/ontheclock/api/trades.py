@@ -285,7 +285,9 @@ NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with th
 
 
 async def _kept(request: Request, league_id: str) -> TradeLeague:
-    await current_league(request, league_id)  # today's injury news, or 409
+    # Today's injury news. A league read in an earlier week is still shown: rosters and
+    # values over the weeks left are not last week's moves.
+    await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
