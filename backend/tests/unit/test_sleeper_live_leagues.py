@@ -259,3 +259,18 @@ def test_a_team_with_no_players_is_not_the_one_looked_at() -> None:
     league = leagues.League(LEAGUES[0], user_id(1), (), {})
     assert leagues.with_players(league, rosters).user_id == user_id(2)
     assert leagues.with_players(league, []).user_id == user_id(1)
+
+
+def test_a_guillotine_league_says_which_fields_it_has() -> None:
+    raw = fake_leagues.league(LEAGUES[0])
+    raw["settings"] |= {"type": 3, "last_chopped_leg": 8}
+    rosters = fake_leagues.rosters(LEAGUES[0])
+    rosters[0] |= {"players": None}
+    rosters[0]["settings"]["eliminated"] = 8
+    report = leagues.Report()
+    leagues.note_guillotine(report, "L1", leagues.League(LEAGUES[0], user_id(1), (), raw), rosters)
+    (note,) = report.notes
+    assert "type 3, last_chopped_leg 8, last_scored_leg 8; eliminated set on 1 of 8" in note
+    assert "(weeks 8-8, 1 different); 1 teams have no players" in note
+    assert "eliminated" in note.split("roster settings: ")[1]
+    _assert_private(report.text())

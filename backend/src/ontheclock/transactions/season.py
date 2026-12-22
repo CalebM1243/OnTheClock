@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping, Set
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
+    MAX_WEEK,
     LeagueSeason,
     Transaction,
     TransactionStatus,
@@ -100,19 +101,23 @@ def _move(t: Transaction) -> Move | None:
 
 def sleeper_schedule(season: LeagueSeason) -> Schedule:
     """The games of a Sleeper season (teams sharing a matchup id), split into regular
-    season and playoffs by the league's ``playoff_week_start``."""
+    season and playoffs by the league's ``playoff_week_start``. 0 is a league without
+    playoffs: every week counts, as in Sleeper's own records."""
     start = season.settings.get("playoff_week_start")
     teams = season.settings.get("playoff_teams")
     median = season.settings.get("league_average_match") == 1
     # A median league's records are held to the platform's, which begin at start_week.
     first = season.settings.get("start_week", 1) if median else 1
+    regular = int(start) - 1 if start is not None and start > 1 else None
+    if start == 0:
+        regular = MAX_WEEK
     return schedule_of_weeks(
         {
             w.week: [(t.roster_id, t.matchup_id, t.points) for t in w.teams]
             for w in season.weeks
             if w.week >= first
         },
-        regular_weeks=int(start) - 1 if start is not None and start > 1 else None,
+        regular_weeks=regular,
         playoff_teams=int(teams) if teams is not None and teams > 0 else None,
         median_game=median,
     )

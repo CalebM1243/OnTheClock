@@ -406,6 +406,8 @@ class Context:
     rosters: list[dict[str, Any]]
     scores: Mapping[int, Mapping[int, float]] = field(default_factory=dict)
     """Week -> roster number -> points, as Sleeper's matchups give them."""
+    custom_scores: int = 0
+    """Matchup rows where the commissioner set the score (``custom_points``)."""
     trade: dict[str, Any] = field(default_factory=dict)
     analysis: dict[str, Any] | None = None
 
@@ -564,6 +566,16 @@ class Context:
                     for t, total in totals.items()
                 )  # fmt: skip
                 best = max(best, (agree, first, last))
+        span = weeks or sorted(self.scores)
+        gaps = [
+            total - sum(self.scores.get(w, {}).get(t, 0) for w in span)
+            for t, total in totals.items()
+        ]
+        if gaps:
+            said += (
+                f"; Sleeper's total less ours is {min(gaps):.0f} to {max(gaps):.0f}"
+                f"; {self.custom_scores} scores set by hand"
+            )
         self.report.note(
             "records",
             league=self.label,
@@ -804,6 +816,8 @@ async def check_leagues(
                 label = f"L{index}"
                 report.kinds[label] = league.kinds
                 rosters = _dicts(await read(f"/league/{league.league_id}/rosters"))
+                if "guillotine" in league.kinds:
+                    note_guillotine(report, label, league, rosters)
                 league = with_players(league, rosters)
                 # The week the league itself says it is in: the server's (from
                 # Sleeper's state) must be it or the one being played now.
@@ -834,6 +848,29 @@ def with_players(league: League, rosters: Sequence[Mapping[str, Any]]) -> League
         if _ids(roster.get("players")) and _ID.fullmatch(owner):
             return replace(league, user_id=owner)
     return league
+
+
+def note_guillotine(report: Report, label: str, league: League, rosters: Sequence[Any]) -> None:
+    """What a real guillotine league says about who was chopped: field names and
+    numbers, to settle what our reader assumes."""
+    settings = _dict(league.raw.get("settings"))
+    teams = [_dict(r.get("settings")) for r in _dicts(rosters)]
+    names = sorted({k for t in teams for k in t if _SETTING.fullmatch(k)})
+    out = [t["eliminated"] for t in teams if isinstance(t.get("eliminated"), int)]
+    empty = sum(not _ids(r.get("players")) for r in _dicts(rosters))
+    said = (
+        f"type {_int(settings.get('type'))}, last_chopped_leg "
+        f"{_int(settings.get('last_chopped_leg'))}, last_scored_leg "
+        f"{_int(settings.get('last_scored_leg'))}; eliminated set on {len(out)} of "
+        f"{len(teams)} teams"
+    )
+    if out:
+        said += f" (weeks {min(out)}-{max(out)}, {len(set(out))} different)"
+    report.note(
+        "guillotine",
+        league=label,
+        detail=f"{said}; {empty} teams have no players; roster settings: {', '.join(names)}",
+    )
 
 
 async def check_league(
@@ -882,6 +919,11 @@ async def check_league(
         before = len(report.problems)
         if name == "transactions":
             context.scores = weekly_scores(recorder, context.league.league_id)
+            context.custom_scores = sum(
+                m.get("custom_points") is not None
+                for _, data in recorder.seen(rf"/league/{context.league.league_id}/matchups/\d+")
+                for m in _dicts(data)
+            )
         checker = getattr(context, name.replace("-", "_"), None)
         try:
             answer = response.json()
