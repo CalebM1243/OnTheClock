@@ -21,9 +21,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from typing import cast
 
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.live import LiveKnowledge, LiveMove, LivePlayer, Trend
+from ontheclock.waivers.live import LiveMove, LiveOutlook, LivePlayer, Trend
 from ontheclock.waivers.replay import SeatView, best_lineup
 
 DEFAULT_LAST_REGULAR_WEEK = 14
@@ -85,10 +86,12 @@ def injury_alerts(
         player = players.get(pid)
         if player is None or player.chance >= 1.0:
             continue
-        cleared = _cleared(players, pid)
-        healthy_view = replace(wide, knowledge=LiveKnowledge(view.week, cleared))
+        outlook = cast(LiveOutlook, view.knowledge)
+        cleared = _cleared(players, pid, outlook.per_game(pid, view.week))
+        healthy = outlook.healthy(cleared, pid)
+        healthy_view = replace(wide, knowledge=healthy)
         stake = max(0.0, season.roster_value(healthy_view, view.roster) - base)
-        out.append(_injury(player, _would_start(view, cleared, pid), stake, moves, weeks))
+        out.append(_injury(player, _would_start(view, healthy, pid), stake, moves, weeks))
     return out
 
 
@@ -104,16 +107,17 @@ def stake_weeks(week: int, last_week: int) -> int:
     return max(1, last_week + 1 - week)
 
 
-def _would_start(view: SeatView, cleared: Mapping[str, LivePlayer], pid: str) -> bool:
-    worth = {p: LiveKnowledge(view.week, cleared).expected(p, view.week) for p in view.roster}
+def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
+    worth = {p: healthy.expected(p, view.week) for p in view.roster}
     return pid in best_lineup(view.seats, sorted(view.roster), view.positions, worth)
 
 
-def _cleared(players: Mapping[str, LivePlayer], pid: str) -> dict[str, LivePlayer]:
+def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
     """The players with ``pid`` as if he were healthy: his projection undone for the
-    chance of playing (Sleeper's weekly number already weighs a doubt)."""
+    chance of playing (Sleeper's weekly number already weighs a doubt); ruled out, he
+    is worth ``per_game``."""
     p = players[pid]
-    this_week = p.this_week / p.chance if p.chance > 0 else max(p.this_week, p.per_game)
+    this_week = p.this_week / p.chance if p.chance > 0 else max(p.this_week, per_game)
     return {**players, pid: replace(p, injury=None, this_week=this_week)}
 
 
