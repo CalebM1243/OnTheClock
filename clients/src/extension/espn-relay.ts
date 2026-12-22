@@ -462,8 +462,7 @@ export class EspnRelay {
         capture.failures = 0;
         capture.troubleSince = null;
         capture.restarts = 0;
-        const more = capture.sent < capture.lines.length;
-        this.schedule(port, capture, more ? 0 : HEARTBEAT_MS);
+        this.scheduleRest(port, capture);
         return;
       }
       case 404:
@@ -477,7 +476,7 @@ export class EspnRelay {
         // A batch the server can't take would block every line after it.
         this.deps.log?.(`ESPN lines refused (${String(status)}); skipped`);
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
-        this.schedule(port, capture, 0);
+        this.scheduleRest(port, capture);
         return;
       case 401:
         this.tell(port, { kind: "espnProblem", detail: REFUSED_TOKEN, fatal: true });
@@ -526,11 +525,17 @@ export class EspnRelay {
     if (after !== null && after !== undefined && /^\d{1,4}$/.test(after))
       wait = Math.min(60_000, Number(after) * 1000);
     this.tell(port, { kind: "espnProblem", detail: retryNote(reply, why), fatal: false });
-    this.clearTimer(capture);
-    capture.timer = this.deps.timers.set(() => {
-      capture.timer = null;
-      again();
-    }, wait);
+    this.arm(capture, wait, again);
+  }
+
+  /** After an answer: what is still unsent, else the heartbeat. A full batch (a new feed
+   * being told the whole draft) goes at once, within the burst the server allows; lines
+   * that came during the request keep to the same pace as any new ones. */
+  private scheduleRest(port: CapturePort, capture: Capture): void {
+    const left = capture.lines.length - capture.sent;
+    if (left === 0) this.schedule(port, capture, HEARTBEAT_MS);
+    else if (left >= BATCH) this.schedule(port, capture, 0);
+    else this.linesArrived(port, capture, capture.lines.slice(capture.sent).some(isUrgent));
   }
 
   /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short
@@ -546,11 +551,16 @@ export class EspnRelay {
 
   private schedule(port: CapturePort, capture: Capture, ms: number): void {
     if (capture.feed === null || capture.busy || capture.stopped) return;
+    this.arm(capture, ms, () => void this.flush(port, capture));
+  }
+
+  /** The page's one timer (a send or a retry), and when it is due. */
+  private arm(capture: Capture, ms: number, run: () => void): void {
     this.clearTimer(capture);
     capture.due = this.deps.timers.now() + ms;
     capture.timer = this.deps.timers.set(() => {
       capture.timer = null;
-      void this.flush(port, capture);
+      run();
     }, ms);
   }
 
