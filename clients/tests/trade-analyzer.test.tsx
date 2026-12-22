@@ -1,8 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TradeAnalysisOut, TradeLeagueOut, TradeSideOut } from "../src/core/api.gen";
-import { TradeAnalyzer, confidenceLine, fraction, teamName } from "../src/league/TradeAnalyzer";
+import {
+  TradeAnalyzer,
+  confidenceLine,
+  deadlineNotice,
+  fraction,
+  teamName,
+} from "../src/league/TradeAnalyzer";
 import type { LeagueFetch } from "../src/league/load";
 import {
   analyzeTrade,
@@ -27,6 +33,8 @@ const TRADE_LEAGUE: TradeLeagueOut = {
   weeksCounted: 6,
   projectionsAt: "2026-12-15T12:00:00Z",
   maxPlayers: 10,
+  deadlineAt: null,
+  deadlineWeek: null,
   teams: [
     {
       teamId: "1",
@@ -281,6 +289,59 @@ describe("trade analyzer page", () => {
     // Changing a pick clears the old answer.
     fireEvent.click(screen.getByLabelText(/Wide One/));
     await waitFor(() => expect(screen.queryByText("What this trade changes")).toBeNull());
+  });
+
+  it.each([
+    ["ESPN, passed", { deadlineAt: "2026-12-02T17:00:00Z" }, "2026-12-15T12:00:00Z", /passed/],
+    [
+      "ESPN, days away",
+      { deadlineAt: "2026-12-02T17:00:00Z" },
+      "2026-11-28T12:00:00Z",
+      /Trades close Wednesday, December 2\./,
+    ],
+    ["Sleeper, passed", { deadlineWeek: 8 }, "2026-11-01T12:00:00Z", /passed/],
+    [
+      "Sleeper, that week",
+      { deadlineWeek: 9 },
+      "2026-11-01T12:00:00Z",
+      /after the last game of week 9\./,
+    ],
+  ])("shows the trade deadline (%s), the analyzer still usable", async (_, extra, now, text) => {
+    vi.setSystemTime(new Date(now));
+    try {
+      const fetchFn: LeagueFetch = () =>
+        Promise.resolve(answer(200, { ...TRADE_LEAGUE, ...extra }));
+      render(
+        <TradeAnalyzer
+          serverUrl={SERVER}
+          fetch={fetchFn}
+          token={TOKEN}
+          platform="espn"
+          leagueId="123"
+          username={null}
+        />,
+      );
+      await screen.findByText("Trade analyzer");
+      expect(screen.getByRole("status").textContent).toMatch(text);
+      fireEvent.click(screen.getByLabelText(/Star Back/));
+      const button = screen.getByRole("button", { name: "Analyze trade" });
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says nothing without a deadline, or with one over a week away", () => {
+    const now = Date.parse("2026-11-20T00:00:00Z");
+    for (const extra of [
+      {}, // an older server or extension
+      { deadlineAt: null, deadlineWeek: null },
+      { deadlineAt: "not a date" },
+      { deadlineAt: "2026-12-02T17:00:00Z" },
+      { deadlineWeek: 10 }, // the league is in week 9
+    ]) {
+      expect(deadlineNotice({ ...TRADE_LEAGUE, ...extra }, now)).toBeNull();
+    }
   });
 
   it("asks for the key, and can try again after a failure", async () => {

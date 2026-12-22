@@ -14,7 +14,7 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.league import LAST_NFL_WEEK, TradeLeague, TradeTeam
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.season_end import sleeper_season
@@ -72,6 +72,8 @@ def sleeper_league(
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
     regular, playoff_teams, playoffs = sleeper_season(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
+    # A week number; 0 or 99 (or nothing) is a league without a deadline.
+    deadline = int(settings.get("trade_deadline", 0))
     return TradeLeague(
         week=week,
         regular_weeks=regular,
@@ -83,6 +85,7 @@ def sleeper_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
+        deadline_week=deadline if 1 <= deadline <= LAST_NFL_WEEK else None,
     )
 
 
