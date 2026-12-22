@@ -30,6 +30,10 @@ from ontheclock.waivers.stats import SeasonStats
 
 _log = logging.getLogger(__name__)
 
+LOOK_SECONDS = 0.3
+"""How long a look at a kept league waits for values it lacks. It may have waited for
+injury news already, and the read carries on for the next look."""
+
 
 def league_scoring_of(snapshot: EspnWaiverSnapshot) -> ScoringSettings | None:
     """The league's rules; ``None`` from an older extension, which didn't send them."""
@@ -78,7 +82,9 @@ class EspnForm:
         self._read_seconds = read_seconds
         self._tasks: set[asyncio.Task[dict[str, float] | None]] = set()
 
-    async def read(self, snapshot: EspnWaiverSnapshot) -> dict[str, float] | None:
+    async def read(
+        self, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+    ) -> dict[str, float] | None:
         """:func:`corrected_values` for ``snapshot``; ``None``: ESPN's numbers it is.
         Never raises; a slower read carries on and serves the next ask."""
         task = asyncio.create_task(self._read(snapshot), name="espn-form")
@@ -86,7 +92,8 @@ class EspnForm:
         task.add_done_callback(self._tasks.discard)
         task.add_done_callback(looked_at)
         try:
-            return await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
+            wait = self._read_seconds if seconds is None else seconds
+            return await asyncio.wait_for(asyncio.shield(task), wait)
         except TimeoutError:
             _log.warning("Sleeper's weekly stats are taking long; ESPN's numbers are kept")
             return None

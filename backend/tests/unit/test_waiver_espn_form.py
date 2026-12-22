@@ -5,19 +5,31 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.api.waivers import restore_waivers
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.league_copies import Copy, Kind
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
-from ontheclock.waivers.espn_form import EspnForm, corrected_values, league_scoring_of
+from ontheclock.waivers.espn_form import (
+    LOOK_SECONDS,
+    EspnForm,
+    corrected_values,
+    league_scoring_of,
+)
+from ontheclock.waivers.espn_news import News
+from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import NFL_STATE_SECONDS, WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from tests.unit.test_waiver_live_later_weeks import SCORING, _Client
@@ -308,3 +320,157 @@ def test_values_too_slow_for_the_upload_are_there_at_the_next_look(news: bool) -
             moves = client.get(route).json()["moves"]
             assert [m["add"]["playerId"] for m in moves] == [str(FREE_WR)]
         assert len(waivers.asked) == 3  # the upload and two looks; then they are held
+
+
+def test_a_kickers_move_follows_the_same_rule() -> None:
+    mine = [_player(OWN_WR, 3, 5.0), _player(KICKER, 5, 5.0)]
+    free = [_player(10, 5, 5.0 + MORE)]
+    snapshot = _snapshot(mine, free).model_copy(update={"lineup_slot_counts": {4: 1, 17: 1}})
+    values = {str(KICKER): 5.0, "10": 5.0 + MORE}
+
+    def adds(corrected: Mapping[str, float]) -> list[str]:
+        return [m.add.player_id for m in espn_advice(snapshot, AT, corrected=corrected).moves]
+
+    assert adds(values) == ["10"]
+    assert adds({}) == []
+
+
+def test_the_higher_floor_shrinks_near_the_seasons_end_too() -> None:
+    helper = Helper(strict=frozenset({"k"}))
+    view: Any = SimpleNamespace(remaining=(17,), positions={"k": Position.K, "w": Position.WR})
+    one_of_four = 1 / sum(helper.discount**i for i in range(helper.horizon))
+    assert helper.floor(view, "k") == pytest.approx(10.0 * one_of_four)
+    assert helper.floor(view, "w") == pytest.approx(6.0 * one_of_four)
+
+
+@pytest.mark.parametrize(
+    ("key", "preseason", "played", "kept"),
+    [
+        ("projected", True, False, True),
+        ("played", False, True, True),
+        ("neither", False, False, False),
+    ],
+)
+def test_a_projection_or_a_game_is_enough(
+    key: str, preseason: bool, played: bool, kept: bool
+) -> None:
+    stats = _stats(
+        positions={key: Position.K},
+        preseason={key: 8.0} if preseason else {},
+        points=({key: 7.0},) * 4 if played else ({},) * 4,
+        teams_seen={},
+    )
+    values = corrected_values(_kicking_snapshot(), stats, _index((key, KICKER, "K")))
+    assert (str(KICKER) in values) is kept
+
+
+def test_a_match_at_another_position_is_not_used() -> None:
+    stats = _stats(positions={"wr": Position.WR}, preseason={"wr": 8.0})
+    assert corrected_values(_kicking_snapshot(), stats, _index(("wr", KICKER, "K"))) == {}
+
+
+ROUTE = "/api/v1/espn/leagues/1234567/waivers"
+
+
+class Values:
+    """An :class:`EspnForm` that gives its answers in turn, then the last one."""
+
+    def __init__(self, *answers: dict[str, float] | None) -> None:
+        self.answers = list(answers)
+        self.waits: list[float | None] = []
+
+    async def read(
+        self, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+    ) -> dict[str, float] | None:
+        self.waits.append(seconds)
+        return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+
+
+def _app(news: bool = False) -> Any:
+    return create_app(
+        Settings(
+            environment="test",
+            api_requests_per_minute=100_000,
+            espn_waiver_form=True,
+            espn_injury_news=news,
+        )
+    )
+
+
+def _adds(body: Mapping[str, Any]) -> list[str]:
+    return [m["add"]["playerId"] for m in body["moves"]]
+
+
+def test_a_look_waits_far_less_than_the_upload() -> None:
+    app = _app()
+    form = Values(None)
+    with TestClient(app) as client:
+        app.state.espn_form = form
+        body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
+        client.post(ROUTE, content=json.dumps(body))
+        client.get(ROUTE)
+    assert form.waits == [None, LOOK_SECONDS]
+    assert LOOK_SECONDS < 1
+
+
+def test_a_news_refresh_keeps_the_values() -> None:
+    app = _app(news=True)
+    reads = iter([None, News(False, {}, datetime.now(UTC), SleeperIndex([]))])
+
+    class Stub:
+        async def read(self, *args: Any) -> News | None:
+            return next(reads)
+
+    with TestClient(app) as client:
+        app.state.espn_form = Values(CORRECTED)
+        app.state.espn_news = Stub()
+        body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
+        assert _adds(client.post(ROUTE, content=json.dumps(body)).json()) == [str(FREE_WR)]
+        looked = client.get(ROUTE).json()
+    assert looked["injuriesAt"] is not None, "worked out again"
+    assert _adds(looked) == [str(FREE_WR)]
+
+
+class Schedule:
+    """One team, on nobody in the move, has kicked off once ``at`` is past ``AT``."""
+
+    at = AT
+
+    def now(self) -> datetime:
+        return self.at
+
+    async def byes(self, season: int) -> None:
+        return None
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        later, earlier = AT + timedelta(days=30), AT + timedelta(days=1)
+        games = {t: Game(None, None, True, earlier if t == "BUF" else later) for t in NFL_TEAMS}
+        return WeekLines(games, AT)
+
+
+def test_an_answer_worked_out_again_after_a_kickoff_keeps_the_values() -> None:
+    app = _app()
+    lines = Schedule()
+    early = _player(20, 3, 0.0, proTeamId=2)  # BUF
+    with TestClient(app) as client:
+        app.state.espn_form = Values(CORRECTED)
+        app.state.game_lines = lines
+        body = _snapshot(MINE, [BETTER_WR, early]).model_dump(by_alias=True, mode="json")
+        assert _adds(client.post(ROUTE, content=json.dumps(body)).json()) == [str(FREE_WR)]
+        lines.at = AT + timedelta(days=2)
+        before = [k for k in app.state.espn_waivers._by_caller.values() for k in k.values()]
+        assert before[0].started == frozenset()
+        assert _adds(client.get(ROUTE).json()) == [str(FREE_WR)]
+        after = [k for k in app.state.espn_waivers._by_caller.values() for k in k.values()]
+        assert after[0].started == frozenset({"20"}), "worked out again"
+
+
+async def test_a_restored_read_is_worked_out_with_the_values() -> None:
+    app = _app()
+    app.state.espn_form = Values(CORRECTED)
+    app.state.game_lines = Schedule()
+    payload = _snapshot(MINE, [BETTER_WR]).model_dump_json(by_alias=True).encode()
+    (await restore_waivers(app, "me", Copy(Kind.WAIVERS, "1234567", AT, payload), 0.0))()
+    kept = app.state.espn_waivers.get("me", "1234567")
+    assert kept is not None
+    assert [m.add.player_id for m in kept.advice.moves] == [str(FREE_WR)]

@@ -47,7 +47,7 @@ from ontheclock.waivers.elimination import (
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs
-from ontheclock.waivers.espn_form import EspnForm
+from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_news import EspnNews, News, newer_statuses
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
@@ -676,7 +676,9 @@ def get_espn_news(app: FastAPI) -> EspnNews | None:
     return news
 
 
-async def _corrected(app: FastAPI, snapshot: EspnWaiverSnapshot) -> dict[str, float] | None:
+async def _corrected(
+    app: FastAPI, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+) -> dict[str, float] | None:
     """``None``: ESPN's own numbers (switched off, ``espn_waiver_form``, or no stats)."""
     if not app.state.settings.espn_waiver_form:
         return None
@@ -685,7 +687,7 @@ async def _corrected(app: FastAPI, snapshot: EspnWaiverSnapshot) -> dict[str, fl
         advice: AdviceService | None = getattr(app.state, "advice", None)
         form = EspnForm(get_waivers_of(app), None if advice is None else advice.players)
         app.state.espn_form = form
-    return await form.read(snapshot)
+    return await form.read(snapshot, seconds)
 
 
 async def _read_news(app: FastAPI, season: int, period: int) -> News | None:
@@ -742,7 +744,7 @@ async def _with_late_values(
         kept = store.get(caller, league_id)
         if kept is None or kept.corrected is not None or kept.snapshot is None:
             return kept
-        corrected = await _corrected(app, kept.snapshot)
+        corrected = await _corrected(app, kept.snapshot, LOOK_SECONDS)
         if corrected is None:
             return kept
         games = await lines.week(kept.season, kept.period)
