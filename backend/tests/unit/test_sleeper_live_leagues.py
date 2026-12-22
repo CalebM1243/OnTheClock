@@ -325,3 +325,14 @@ def test_a_league_with_no_scored_week_said_keeps_a_difference_a_failure() -> Non
     _scored(context, WEEK - 1)
     _off(context, 8)
     assert context.explain_differences(range(1, WEEK), median=False) is True
+
+
+def test_a_trade_idea_with_a_player_the_team_does_not_have_fails() -> None:
+    context = _context()
+    mine, theirs = fake_leagues.roster_of(0)[0], fake_leagues.roster_of(1)[0]
+    good = {"teamId": "2", "gives": [{"playerId": mine}], "gets": [{"playerId": theirs}]}
+    context.trade_ideas({"week": WEEK, "ideas": [good]})
+    assert context.report.problems == []
+    bad = {"teamId": "2", "gives": [{"playerId": theirs}], "gets": [{"playerId": mine}]}
+    context.trade_ideas({"week": WEEK, "ideas": [bad]})
+    assert context.report.problems == ["L1 [trade-ideas] players-differ: 1"]

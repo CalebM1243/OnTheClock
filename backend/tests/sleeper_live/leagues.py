@@ -58,7 +58,13 @@ DISCOVERY_CALLS = 60
 LEAGUES = 6
 RUN_SECONDS = 900.0
 ROUTE_SECONDS = 60.0
-ROUTE_LIMITS = {"lineup": 35.0, "trade-analysis": 35.0, "trade-league": 35.0, "waivers": 45.0}
+ROUTE_LIMITS = {
+    "lineup": 35.0,
+    "trade-analysis": 35.0,
+    "trade-ideas": 35.0,
+    "trade-league": 35.0,
+    "waivers": 45.0,
+}
 MAY_REFUSE = frozenset(
     {"draft", "draft-report", "keepers", "playoff-odds", "power", "practice", "rivalries",
      "scouting", "transactions"}
@@ -521,6 +527,19 @@ class Context:
         if gave != [sent.get("aGives"), sent.get("bGives")]:
             self.bad("players-differ", "trade-analysis")
 
+    def trade_ideas(self, body: dict[str, Any]) -> None:
+        self.week_is(body, "trade-ideas")
+        squads = {str(r.get("roster_id")): set(_ids(r.get("players"))) for r in self.rosters}
+        mine = set(_ids(self.mine.get("players")))
+        wrong = 0
+        for idea in _dicts(body.get("ideas")):
+            theirs = squads.get(str(idea.get("teamId")), set())
+            gives = {p.get("playerId") for p in _dicts(idea.get("gives"))}
+            gets = {p.get("playerId") for p in _dicts(idea.get("gets"))}
+            wrong += not (gives <= mine and gets <= theirs)
+        if wrong:
+            self.bad("players-differ", "trade-ideas", str(wrong))
+
     def transactions(self, body: dict[str, Any]) -> None:
         luck = body.get("luck")
         if not luck:
@@ -921,10 +940,14 @@ async def check_league(
         params = {"user": context.league.user_id} if takes_user else {}
         body: dict[str, Any] | None = None
         if method == "post":
-            if name != "trade-analysis":
+            if name == "trade-analysis":
+                body = context.analysis = context.trade_request()
+            elif name == "trade-ideas":
+                number = context.mine.get("roster_id")
+                body = None if number is None else {"team": str(number)}
+            else:
                 context.bad("route-not-exercised", name)
                 continue
-            body = context.analysis = context.trade_request()
             if body is None:
                 context.bad("no-trade-to-try", name)
                 continue
