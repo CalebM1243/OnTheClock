@@ -12,9 +12,9 @@ import pytest
 from scipy import stats
 
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.lineups.advice import advise
+from ontheclock.lineups.advice import _Planner, _Roster, _upside, advise
 from ontheclock.lineups.espn import espn_week
-from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek, Live
 from ontheclock.lineups.live import (
     NO_SCHEDULE,
     NO_SCORES,
@@ -408,3 +408,57 @@ def test_an_unsent_lineup_gives_no_odds_once_games_start(guillotine: bool) -> No
     # Before the games their best lineup is still assumed.
     before = advise(live_week(changed, GAMES, THURSDAY - timedelta(hours=1)))
     assert (before.odds_set is None) is guillotine
+
+
+def test_a_game_in_progress_has_that_share_of_its_variance() -> None:
+    players = [_player("a", "EAR", 12.0, Position.TE), _player("z", "THU", 10.0)]
+    week = _week(players, ("a",), ("z",), scored={"a": 3.0, "z": 12.0})
+    advice = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(minutes=97.5)))
+    # Half the game left: mean 6 and half of 4.5 x 12 of variance, 9 points to make up.
+    exact = float(stats.gamma.sf(9.0, 6.0**2 / 27.0, scale=27.0 / 6.0))
+    assert advice.odds_set == pytest.approx(exact, abs=5e-4)
+
+
+def test_a_player_the_platform_locked_cannot_move() -> None:
+    players = [_player("a", "MNF", 8.0), _player("b", "MNF", 12.0), _player("z", "MNF", 9.0)]
+    week = _week(players, ("a",), ("z",), bench=("b",), locked=frozenset({"a"}))
+    assert [s.start for s in advise(week).changes] == ["b"]
+    advice = advise(live_week(week, GAMES, THURSDAY - timedelta(hours=1)))
+    assert advice.changes == ()
+    assert advice.best == (("WR", "a"),)
+
+
+def test_ahead_the_late_swap_is_called_safer() -> None:
+    advice = advise(live_week(_late_swap(trail=4.0, high=9.8, steady=10.0), _flex(), MONDAY))
+    assert advice.upside is not None
+    assert advice.upside.swap.start == "wild"
+    assert advice.upside.kind == "safer"
+
+
+@pytest.mark.parametrize(("scores", "kind"), [(False, "safer"), (True, "more upside")])
+def test_without_scores_the_wording_goes_by_variance(scores: bool, kind: str) -> None:
+    players = {p.player_id: p for p in (_player("sit", "MNF", 10.0), _player("in", "MNF", 8.0))}
+    week = _week(list(players.values()), ("sit",), ("sit",), live=Live(frozenset(), scores=scores))
+    planner = _Planner(_Roster(week), ["sit"], lambda lineup: 0.4 if "in" in lineup else 0.3)
+    upside = _upside(planner, [("in", "sit")], {"sit"})
+    assert upside is not None
+    assert upside.kind == kind
+
+
+def test_another_teams_games_dont_hide_an_unsent_lineup_that_hasnt_started() -> None:
+    players = [_player("a", "THU", 10.0), _player("z", "MNF", 10.0)]
+    week = _week(players, ("a",), ("z",), scored={"a": 8.0})
+    assert week.opponent is not None
+    unsent = LineupTeam("2", "Them", ("z",), None)
+    changed = LineupWeek(**{**week.__dict__, "opponent": unsent})
+    advice = advise(live_week(changed, GAMES, SUNDAY_1))
+    assert advice.odds_set is not None
+
+
+def test_an_espn_starter_in_a_slot_the_league_doesnt_list_is_kept() -> None:
+    raw = _espn()
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    first = mine["starters"][0]
+    raw["lineup"] = [{"playerId": first, "slotId": 6, "locked": False}]
+    week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
+    assert week.mine.starters == (str(first),)
