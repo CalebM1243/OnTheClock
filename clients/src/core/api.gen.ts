@@ -1858,6 +1858,7 @@ export interface WaiverMove {
   readonly gain: number;
   readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
+  readonly weeksLeft: number | null;
 }
 
 export interface WaiverPlayer {

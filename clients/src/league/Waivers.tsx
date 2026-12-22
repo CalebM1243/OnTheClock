@@ -349,17 +349,28 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
-      <p class="otl-note">
-        Moves come from projected points over the next few weeks. They are still being tested
-        against real managers' waiver moves, and this page never makes a claim for you. Check the
-        news before you claim: a role can change overnight.
-      </p>
+      <MovesNote moves={advice.moves} />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.
         </p>
       )}
     </section>
+  );
+}
+
+/** Where the moves come from: the usual helper, or the late guillotine bid rule. */
+function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Element {
+  // Missing from an answer saved or served before the field existed.
+  const late = props.moves.some((move) => typeof move.weeksLeft === "number");
+  return (
+    <p class="otl-note">
+      {late
+        ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
+        : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}{" "}
+      This page never makes a claim for you. Check the news before you claim: a role can change
+      overnight.
+    </p>
   );
 }
 
@@ -560,6 +571,12 @@ function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
   return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
 }
 
+/** A late guillotine bid's points cover every week left; other moves say no span. */
+function overWeeks(weeks: number | null | undefined): string {
+  if (typeof weeks !== "number") return "";
+  return weeks === 1 ? " this week" : ` over ${weeks} weeks`;
+}
+
 function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
   const { move } = props;
   return (
@@ -567,7 +584,9 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       <strong>
         Add <PlayerName player={move.add} />
       </strong>
-      <span class="otl-gain">+{move.gain.toFixed(1)} pts</span>
+      <span class="otl-gain">
+        +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
+      </span>
       <span class="otl-why">
         {move.drop !== null
           ? `Drop ${playerLabel(move.drop)}`
