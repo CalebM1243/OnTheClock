@@ -190,8 +190,6 @@ class _Plan:
         waiver = [levels.waiver_of(p) for p in _POSITIONS]
         flex_waiver = max(waiver[:3])
         super_waiver = max(flex_waiver, waiver[_QB]) if shape.superflex else 0.0
-        if not shape.flex:
-            flex_waiver = super_waiver
         self.superflex_cost = max(0.0, super_waiver - flex_waiver) if shape.superflex else 0.0
         """What a back, receiver or tight end loses by starting in the superflex."""
         self.positions: list[_Position] = []
@@ -428,9 +426,10 @@ def _others(
     return out
 
 
-def _ends(plan: _Plan, pos: _Position, others: Sequence[Table], bought: int) -> Table:
+def _ends(plan: _Plan, pos: _Position, others: Sequence[Table]) -> Table:
     """``[starters, bench, money]``: the best of everyone else for each way the position
-    can end, with ``bought`` of the spots already taken by the player being priced."""
+    can end. A player being priced is one of those starters or backups, so his spot is
+    counted with them."""
     held = sum(pos.held)
     end = np.full((pos.starters + 1, pos.bench + 1, plan.money + 1), _NONE, np.float32)
     for starters in range(pos.starters + 1):
@@ -438,7 +437,7 @@ def _ends(plan: _Plan, pos: _Position, others: Sequence[Table], bought: int) -> 
         if own >= len(others):
             continue
         for bench in range(pos.bench + 1):
-            left = plan.spots - bought - max(0, starters + bench - held - bought)
+            left = plan.spots - max(0, starters + bench - held)
             if left >= 0:
                 end[starters, bench] = others[own][left]
     return end
@@ -456,22 +455,16 @@ def _position_bids(
     bids = np.zeros(len(pos.ids))
     count = len(pos.ids)
     after: list[Table] = [np.empty(0, np.float32)] * (count + 1)
-    """After player n: what is still to come, without him bought."""
-    bought: list[Table] = [np.empty(0, np.float32)] * (count + 1)
-    """The same once the player being priced holds a spot."""
-    after[count] = _ends(plan, pos, others, 0)
-    bought[count] = _ends(plan, pos, others, 1)
+    """After player n: what is still to come."""
+    after[count] = _ends(plan, pos, others)
     for player in range(count - 1, -1, -1):
         after[player] = _take_back(after[player + 1], pos, player, costs[player], pos.held[player])
-        bought[player] = _take_back(
-            bought[player + 1], pos, player, costs[player], pos.held[player]
-        )
     top = plan.money
     for player in range(count):
         if pos.held[player]:
             continue
         without = _join(tables[player], after[player + 1], top)
-        with_him = _take_back(bought[player + 1], pos, player, 0, held=True)
+        with_him = _take_back(after[player + 1], pos, player, 0, held=True)
         best = _join(tables[player], with_him, top)
         if best <= without + 1e-3:
             continue

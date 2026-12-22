@@ -14,7 +14,7 @@ import logging
 import multiprocessing
 import threading
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import CancelledError, ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 
 import numpy as np
@@ -32,18 +32,22 @@ log = logging.getLogger(__name__)
 class PlanProcess:
     """Runs plans in one process, started when first needed and again after it dies."""
 
-    def __init__(self, wait_s: float = WAIT_S) -> None:
+    def __init__(
+        self, wait_s: float = WAIT_S, work: auction_plan.Runner = auction_plan.average_bids
+    ) -> None:
+        """``work``: what the process runs (a module-level function)."""
         self._wait_s = wait_s
+        self._work = work
         self._pool: ProcessPoolExecutor | None = None
         self._lock = threading.Lock()
 
     def __call__(self, job: auction_plan.Job) -> list[NDArray[np.float64]] | None:
         pool = self._pool_now()
         try:
-            return pool.submit(auction_plan.average_bids, job).result(timeout=self._wait_s)
+            return pool.submit(self._work, job).result(timeout=self._wait_s)
         except TimeoutError:
             log.error("the auction plan took over %.0f s; starting a new process", self._wait_s)
-        except (BrokenProcessPool, RuntimeError):
+        except (BrokenProcessPool, CancelledError, RuntimeError):
             # It died, or another sheet ended it (a pool shut down takes no more jobs).
             log.error("the auction plan process was lost")
         self._end(pool)

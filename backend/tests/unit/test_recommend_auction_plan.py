@@ -9,11 +9,14 @@ from collections.abc import Sequence
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from ontheclock.backtest.replay import player_key
+from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import RosterRequirements
 from ontheclock.engine import DraftEngine
+from ontheclock.main import create_app
 from ontheclock.recommend import auction as auction_module
 from ontheclock.recommend import auction_plan
 from ontheclock.recommend.auction import AuctionAdvice, advise_auction
@@ -480,3 +483,59 @@ def test_a_plan_that_never_answers_is_given_up() -> None:
     finally:
         auction_plan.set_runner(before)
         process.close()
+
+
+def test_more_held_at_a_position_than_the_plan_would_buy_are_all_kept() -> None:
+    held = [asset(f"te{n}", 150.0 - n, TE) for n in range(6)]
+    got = bids([asset("a", 260.0)], {"a": 3.0}, mine=held, spots=2, money=40)
+    assert got["a"] > 1  # the roster is still planned, with every one of them on it
+
+
+def stuck(job: auction_plan.Job) -> None:
+    """A plan that never finishes (for a plan process to run)."""
+    time.sleep(60)
+
+
+def test_sheets_waiting_behind_a_stuck_plan_all_fall_back() -> None:
+    process = PlanProcess(wait_s=4.0, work=stuck)
+    job = auction_plan.Job(None, [], [], [], 1.0)  # type: ignore[arg-type]
+    answers: list[object] = []
+
+    def ask() -> None:
+        answers.append(process(job))
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+        time.sleep(0.2)
+    for thread in threads:
+        thread.join()
+    process.close()
+    assert answers == [None] * 6
+
+
+def test_the_server_plans_in_a_process_of_its_own_while_it_runs() -> None:
+    def runner() -> auction_plan.Runner:
+        current = auction_plan.set_runner(auction_plan.average_bids)
+        auction_plan.set_runner(current)
+        return current
+
+    with TestClient(create_app(Settings(environment="test"))):
+        assert isinstance(runner(), PlanProcess)
+    assert runner() is auction_plan.average_bids
+
+
+def test_what_a_starter_counts_for_in_a_superflex() -> None:
+    """A second quarterback counts his points over the passers' waiver level; a back in
+    the superflex counts over the flex's, less what the superflex is worth to a passer:
+    the same level in all. (On most boards a passer takes that place with or without the
+    player priced, so no bid shows a mistake here.)"""
+    lineup = roster(QB=1, RB=1, SUPER_FLEX=1, BENCH=1)
+    shape = lineup_shape(lineup)
+    assert shape is not None
+    available = [asset("q", 300.0, QB), asset("r", 260.0)]
+    levels = ReplacementLevels(points={}, starters={}, waiver={QB: 220.0, RB: 110.0})
+    plan = auction_plan._Plan(shape, TeamModel(lineup, levels), levels, [], available, {}, 3, 20)
+    backs, passers = plan.positions[0], plan.positions[auction_plan._QB]
+    assert list(passers.value[0]) == [80.0, 80.0]
+    assert backs.value[0, 1] - plan.superflex_cost == 260.0 - 220.0

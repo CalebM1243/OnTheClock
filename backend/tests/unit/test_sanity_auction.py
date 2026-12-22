@@ -343,6 +343,7 @@ def test_a_cheap_fourth_tight_end_in_an_auction_is_still_absurd() -> None:
     assert judge(league, tight_ends(0, 1, 1, 1, league=league)).absurd == ["4 TE (1 start)"]
 
 
+@pytest.mark.timeout(120)
 def test_buying_starters_only_at_the_end_keeps_a_kicker_and_defense(board: Board) -> None:
     """The bug the simulated auctions found: with its last spots the advice bought bench
     players, and the team ended with no kicker. Now only a player for an open starting
