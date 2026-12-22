@@ -356,6 +356,17 @@ def test_the_deadline_is_for_the_body_not_the_answer(monkeypatch: pytest.MonkeyP
     assert statuses(sent) == [200]
 
 
+def test_time_before_the_first_read_is_not_the_clients(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("ontheclock.api.body_limit.BODY_SECONDS", 0.05)
+
+    async def late(scope: Scope, receive: Receive, send: Send) -> None:
+        await asyncio.sleep(0.15)
+        await read_all(scope, receive, send)
+
+    _got, sent = run(late, [part(1), part(1, more=False)], known=True)
+    assert statuses(sent) == [200]
+
+
 def test_the_operators_uploads_keep_their_own_checks(monkeypatch: pytest.MonkeyPatch) -> None:
     """They check their token before reading and have a longer deadline of their own."""
     monkeypatch.setattr("ontheclock.api.body_limit.BODY_SECONDS", 0.0)

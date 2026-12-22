@@ -66,6 +66,7 @@ from pathlib import Path
 from typing import Literal
 
 from ontheclock.sealing import DataKey, SealError, is_sealed
+from ontheclock.sqlite_erase import erase_deleted, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -298,6 +299,7 @@ class AccountStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
+            erase_deleted(self._db)  # a deleted account leaves no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
@@ -452,6 +454,7 @@ class AccountStore:
                         "UPDATE allowed_emails SET email = ? WHERE rowid = ?",
                         (self._seal(email, _ALLOWED_CONTEXT), rowid),
                     )
+        self._erase_log()  # the plain ones are not to stay in the log
 
     def _openable(self, stored: str | None, context: str) -> bool:
         """Whether a stored value is plain or opens with this store's key."""
@@ -637,6 +640,11 @@ class AccountStore:
             self._data_version = -1
             self._reload()
 
+    def _erase_log(self) -> None:
+        """No older copy of what was just deleted or sealed stays in the log file."""
+        with self._lock:
+            erase_log(self._db)
+
     def _id_of(self, db: sqlite3.Connection, name: str) -> int:
         row = db.execute("SELECT id FROM accounts WHERE name = ?", (name.strip(),)).fetchone()
         if row is None:
@@ -697,6 +705,7 @@ class AccountStore:
             account_id = self._id_of(db, name)
             db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+        self._erase_log()
 
     def delete_own(self, account_id: int) -> DeletedAccount:
         """A person deletes their own account: its sessions, the account (name, key
@@ -714,6 +723,7 @@ class AccountStore:
             if rowid is not None:
                 db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
             db.execute("DELETE FROM accounts WHERE id = ?", (account_id,))
+        self._erase_log()
         return DeletedAccount(sessions=sessions, invite_removed=rowid is not None)
 
     # ------------------------------------------------------------ Google sign-in
@@ -761,9 +771,13 @@ class AccountStore:
                 raise AccountNotFoundError(f"{email} is not on the allowlist")
             db.execute("DELETE FROM allowed_emails WHERE rowid = ?", (rowid,))
             account_id = self._id_by_email.get(email)
-            if email in self.always_allowed or account_id is None:
-                return 0
-            return db.execute("DELETE FROM sessions WHERE account_id = ?", (account_id,)).rowcount
+            ended = 0
+            if email not in self.always_allowed and account_id is not None:
+                ended = db.execute(
+                    "DELETE FROM sessions WHERE account_id = ?", (account_id,)
+                ).rowcount
+        self._erase_log()
+        return ended
 
     def account_for_google(self, subject: str, email: str) -> Account:
         """The account of this Google user, made the first time they sign in. Found by

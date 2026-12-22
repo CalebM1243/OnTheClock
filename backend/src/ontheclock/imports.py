@@ -57,6 +57,7 @@ from pathlib import Path
 
 from ontheclock.prediction.corpus import CorpusDraft, UserHasher
 from ontheclock.sealing import DataKey, SealError, is_sealed
+from ontheclock.sqlite_erase import erase_deleted, erase_log
 
 log = logging.getLogger(__name__)
 
@@ -140,6 +141,7 @@ class ImportStore:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         try:
             self._db.execute("PRAGMA journal_mode=WAL")
+            erase_deleted(self._db)  # deleted drafts leave no bytes behind
             self._db.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
             version = self._db.execute("PRAGMA user_version").fetchone()[0]
             if version > SCHEMA_VERSION:
@@ -324,23 +326,35 @@ class ImportStore:
             ).rowcount
         if gone:
             log.info("deleted %d imported drafts older than the retention limit", gone)
+            self._erase_log()
         return gone
 
     def delete(self, account: str, league: str) -> int:
         """Forget one imported league of ``account``; returns the drafts deleted."""
         with self._writing() as db:
-            return db.execute(
+            gone = db.execute(
                 "DELETE FROM imports WHERE account = ? AND league = ?", (account, league)
             ).rowcount
+        self._erase_log()
+        return gone
 
     def delete_account(self, account: str) -> int:
         with self._writing() as db:
-            return db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+            gone = db.execute("DELETE FROM imports WHERE account = ?", (account,)).rowcount
+        self._erase_log()
+        return gone
 
     def delete_league(self, league: str) -> int:
         """Forget a league for every account (the operator, asked by a league member)."""
         with self._writing() as db:
-            return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+            gone = db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
+        self._erase_log()
+        return gone
+
+    def _erase_log(self) -> None:
+        """No older copy of a deleted draft's pages stays in the log file."""
+        with self._lock:
+            erase_log(self._db)
 
     # ------------------------------------------------------------------ reading
 

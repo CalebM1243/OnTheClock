@@ -1,0 +1,108 @@
+# Data map: what the server keeps about people and leagues
+
+An audit of every piece of user or league data the extension and the dashboard send,
+and what the server does with it (December 16, 2026, brought up to date on
+December 22, 2026 with the stores added since). It complements [SECURITY.md](SECURITY.md), which has the removal
+runbook and the PC-side copies (training corpus, crawls, exclusion and forgotten
+lists). Read this before adding a route that receives or keeps anything about a person
+or a league.
+
+Two tests keep it true:
+
+* `backend/tests/unit/test_data_notice.py`: every account-data holder (the per-account
+  stores that account deletion drops, `ontheclock/account_data.py`) must have a row
+  here (its name in backticks) and a line in the public privacy notice
+  (`clients/src/dashboard/privacy/index.html`).
+* `backend/tests/unit/test_account_api.py`: the list of holders a server has.
+
+Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the operator's
+`admin accounts delete`) drops it. **Notice** says where the privacy notice names it.
+
+## On the server's disk (Railway volume `/data`)
+
+| Data | Sent by | File | Kept for | Encrypted | Deleted with the account | Notice |
+|---|---|---|---|---|---|---|
+| Account: name (the operator's choice, or the email's part before the @ with Google sign-in), SHA-256 of the key, key hint, created, last seen, disabled | operator or Google sign-in | `accounts.sqlite3` | until deleted | name plain; key never stored | yes | "If you use it" |
+| Google email and Google id | Google sign-in | `accounts.sqlite3` | until deleted | AES-256-GCM (`ONTHECLOCK_DATA_KEY`) | yes | "If you use it" |
+| Sessions: SHA-256 of the token, kind, times | sign-in | `accounts.sqlite3` | 30 days idle, 180 days max | hash only | yes | "If you use it" |
+| Invite list (emails) | operator | `accounts.sqlite3` | until removed | AES-256-GCM | the person's own entry, on self-delete | "If you use it" |
+| `league-imports`: an ESPN league's past drafts (players, picks, settings; league, draft and owner ids as keyed hashes; no names) | extension, at the start of an ESPN draft | `imports.sqlite3` | 3 years after the last import of that season | AES-256-GCM, ids HMAC (`ONTHECLOCK_IMPORT_SALT`) | yes | "If you draft in a league…" and "If you use it" |
+| `board-notes`: a person's own notes and tags on players | dashboard (prep board) | `notes.sqlite3` | until cleared | note text AES-256-GCM (`ONTHECLOCK_DATA_KEY`); player id and tag plain | yes | "If you use it" |
+| Live news spend: today's and this month's dollars, per account under an HMAC tag | server | `<live news dir>/spend.json` (+ `.salt`) | the current day (account lines), month total | tags keyed | no (one day, a dollar figure under a keyed tag) | "who else sees it" |
+| Live news findings: time, draft tag, player id, outcome, cost, the finding | server | `<live news dir>/findings.jsonl` (+ one rotated `.1`) | until the size cap rotates it out | draft named by an HMAC under a per-run random key (fixed here) | no (holds no account) | "who else sees it" |
+| In-season captures of Sleeper (projections, player status, trending) | server, from Sleeper | `/data/captures` | for backtests | n/a | n/a: no person or league in them | not needed |
+| Models | operator | `/data/models` | until replaced | n/a | n/a: averages | not needed |
+| Advice worker hand-off (projection rows only) | server | a temp dir, 3 files at most, removed on shutdown | minutes | n/a | n/a: no person or league | not needed |
+
+Deleting rows: all three SQLite files run with `secure_delete`, and the two with a
+write-ahead log truncate it after a delete, and after plain emails are sealed (`ontheclock/sqlite_erase.py`), so a deleted account's
+name, email ciphertext and imported drafts are overwritten in the files, not only marked
+free (fixed here; before, a copy of the volume taken after a deletion still held them).
+
+## In the server's memory only (gone on a restart)
+
+Per account (account-data holders):
+
+| Holder | What | Sent by | Kept for | Notice |
+|---|---|---|---|---|
+| `espn-waivers` | ESPN waiver advice: the league's lineup settings, every team's player ids and display names, free agents, projections; the person's roster | extension on an ESPN league page | 7 days, 10 leagues | "If you use it" and "If you draft…" |
+| `espn-transactions` | graded trades, pickups and draft picks, team names | extension (league history upload) | 7 days, 10 leagues | "If you draft…" |
+| `espn-power-rankings` | each team's points per week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
+| `espn-playoff-odds` | each team's playoff and title odds after each week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
+| `espn-trades` | the league as the trade analyzer reads it: rosters, records, team names | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
+| `espn-rivalries` | each pair of teams' head-to-head record, team names | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
+| `espn-scouting` | the scouting report: each team's drafting habits, team names (never the drafts) | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
+| `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet | "If you draft…" (added here) |
+| `practice-espn-leagues` | an ESPN league's settings and team names for practice drafts | extension on a league page | 14 days, 10 leagues | "If you draft…" (added here) |
+| `practice-drafts` | practice drafts being held (board, the league's names) | dashboard | while held | "If you draft…" (added here) |
+| `draft-rewinds` | the result of rewinding a past Sleeper draft | dashboard | until a restart or the season's files change; 64 results or fewer in all | "If you use it" |
+
+Shared, not per account (public data, or counters):
+
+| What | Kept for | Why it isn't deleted with an account |
+|---|---|---|
+| Sleeper drafts being followed (board, Sleeper display names), fed by the server or by the extension's picks | while followed | public draft rooms shared by everyone watching |
+| Sleeper league reads for the report card, draft report, playoff odds, waivers (`?user=` username) | 10 minutes, 50 leagues; usernames-to-ids 1,000 | public Sleeper data, not tied to the account that asked |
+| Who is picking for a team in a Sleeper draft ("on autopick", "back"), as someone watching said | while the draft is followed | about the draft room, not the account; shared by everyone watching it |
+| Draft allowance: which drafts an account follows | the idle time of a draft (minutes) | counter for per-account limits; holds ids only |
+| Live news per-draft flags | the last 200 drafts | keyed by draft, holds player news only |
+
+## Logs (Railway's log view)
+
+* No access log (`--no-access-log`, Dockerfile).
+* The app's own lines named Sleeper draft and league ids (for example "draft <id>:
+  Sleeper returned no picks", "league <id>: season settings make no season") and could
+  carry ids inside exception text. **Fixed here:** `ontheclock/log_privacy.py` wraps the
+  formatter of every server log handler (root and uvicorn's), so every line and
+  traceback has digit ids of six or more digits, `/user/<name>` paths, ESPN SWIDs and
+  emails replaced before it is written, whoever logged it. Random ids the server makes
+  (ESPN feeds, practice drafts) stay readable.
+* Sign-in lines name the account number only (not personal).
+
+## Sent to other services
+
+| Service | What | When |
+|---|---|---|
+| Google | the sign-in flow | Sign in with Google |
+| Anthropic API | a player's name, position and NFL team | live news checks, only when the operator turns them on |
+| ESPN / Sleeper image servers | the viewer's IP and the player ids pictured | the trades page, from the browser |
+| Sleeper API | league, draft and user ids the person asks about | Sleeper league pages and drafts (read by the server) |
+
+## In the browser (extension storage)
+
+Settings, the sign-in (or access key), the panel's layout. The ESPN account id (SWID)
+and members' names are used in the page to find the person's team and match past seasons
+by owner id, and are never sent.
+
+## Findings of this audit
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Server log lines carried Sleeper draft and league ids, against the notice ("no logs of the drafts you follow") | fixed, `test_log_privacy.py` |
+| 2 | Deleted accounts and imported drafts stayed readable in the SQLite files and their logs | fixed, `test_sqlite_erase.py` |
+| 3 | The live news findings log on the volume kept Sleeper draft ids with no time limit | fixed, `test_live_news.py` |
+| 4 | Privacy notice did not name ESPN draft room data, practice drafts, power rankings, playoff odds, or the live news checks and their use of Anthropic's API | fixed, `test_data_notice.py` |
+| 5 | Nothing tied new holders to the notice | fixed, `test_data_notice.py` |
+| 6 | `PowerStore.count` doesn't drop expired leagues before counting, so the account page can count a league already expired (nothing expired is ever shown) | open, cosmetic |
+| 7 | With Google sign-in the account name is made from the email's part before the @ and kept plain, though the email itself is sealed; the notice said the operator chose every name | notice corrected here; sealing names (they are looked up by name) left for before open sign-up |
+| 8 | Draft allowance entries and the live news day spend outlive a deleted account by minutes and a day | accepted: ids and a dollar figure only, never reused |
