@@ -46,7 +46,9 @@ _NAMED_ID = re.compile(r"(?i)((?:draft|user|member|owner|account)(?:_?ids?)?)\d{
 _LEAGUE_ID = re.compile(r"(?i)(leagues?(?:_?ids?)?(?:%[0-9a-f]{2}|[\s:=/\"']){0,3})\d+")
 _ACCOUNT = re.compile(r"/user/[^/\s?#\"']+")
 _USERNAME = re.compile(r"(?i)\b(user(?:name)?(?:=|%3D)|username:? )[^\s&,;)\"']+")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_EMAIL = re.compile(r"[\w.+-]++(@[\w-]+(?:\.[\w-]+)+)?")
+"""Every word, with the group set if it is an email address. Taking whole words keeps the
+time in step with the line's length: lines are cleaned on the server's event loop."""
 _IP = re.compile(
     r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){3}(?![\w.]*\w)"
     r"|(?<![\w:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,5}){2,8}(?![\w:])"
@@ -66,10 +68,14 @@ def _ip(match: re.Match[str]) -> str:
     return found
 
 
+def _email(match: re.Match[str]) -> str:
+    return match[0] if match[1] is None else "<email>"
+
+
 def redact(text: str) -> str:
     """``text`` without ids, usernames, emails or IP addresses (see the module's
     docstring)."""
-    text = _ACCOUNT.sub("/user/<id>", _EMAIL.sub("<email>", _SWID.sub("<swid>", text)))
+    text = _ACCOUNT.sub("/user/<id>", _EMAIL.sub(_email, _SWID.sub("<swid>", text)))
     text = _USERNAME.sub(r"\1<name>", _IP.sub(_ip, text))
     text = _LEAGUE_ID.sub(r"\1<id>", _NAMED_ID.sub(r"\1<id>", text))
     return _LONG_ID.sub("<id>", text)

@@ -25,6 +25,7 @@ DATA_MAP = ROOT / "docs" / "DATA_MAP.md"
 SAID_IN_NOTICE: dict[str, tuple[str, ...]] = {
     "board-notes": ("Notes and tags you put on players on the prep board",),
     "draft-rewinds": ("When you rewind one of your past drafts",),
+    "espn-league-copies": ("So that a server restart does not empty your League page",),
     "espn-live-drafts": ("In an ESPN draft room it sends", "while the draft is followed"),
     "espn-playoff-odds": ("playoff odds tab keeps each team's odds",),
     "espn-power-rankings": ("power rankings keep each team's points per week",),
