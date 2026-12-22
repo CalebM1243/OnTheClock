@@ -875,7 +875,9 @@ on a live league is still to be checked.
 In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
 tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
 lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
-or more points a week (else $1), and repeat up to three times. Earlier in the season, and on
+or more points a week (else $1), and repeat up to three times. Each claim's drop is
+chosen as if the claims above it had lost, so no claim can leave a starting spot with nobody
+for it when an earlier one fails (#666, added after the test below). Earlier in the season, and on
 Sleeper, the moves are the usual ones: nothing else is tested.
 
 ### The test

@@ -162,8 +162,8 @@ def test_three_claims_from_a_full_roster_at_six_teams() -> None:
     # quarter of $225. The QB (half a point) is a fourth claim, which is never made.
     assert _claims(_full_league()) == [
         ("900", "106", 100, 36.0),
-        ("901", "102", 75, 24.0),
-        ("902", "104", 56, 7.5),  # the WR now on the bench
+        ("901", "104", 75, 24.0),  # the WR he replaces
+        ("902", "105", 56, 7.5),  # the TE he replaces
     ]
 
 
@@ -194,3 +194,32 @@ def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPa
     advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
     assert all(m.from_next_week for m in advice.moves)
+
+
+def test_a_later_drop_never_counts_on_an_earlier_claim() -> None:
+    # A better TE first (dropping the spare RB), then a WR. Without the safe
+    # drop the old TE would go next. The second claim must not
+    # drop the old TE: if the first one loses, nobody else could start there.
+    free = ((900, 4, 24.0), (901, 3, 20.0))
+    base = _full_league().model_dump(by_alias=True)
+    players = [p for p in base["players"] if p["id"] < 900]
+    players += [_player(*p) | {"seasonPerGame": p[2] / 0.92} for p in free]
+    snapshot = EspnWaiverSnapshot.model_validate(base | {"players": players})
+    claims = _claims(snapshot)
+    assert [(add, drop) for add, drop, _, _ in claims][:2] == [("900", "106"), ("901", "104")]
+    assert all(drop != "105" for _, drop, _, _ in claims)
+
+
+def test_the_only_player_at_a_position_goes_for_one_who_plays_it() -> None:
+    free = ((902, 4, 24.0),)
+    base = _full_league().model_dump(by_alias=True)
+    players = [p for p in base["players"] if p["id"] < 900]
+    players += [_player(*p) | {"seasonPerGame": p[2] / 0.92} for p in free]
+    snapshot = EspnWaiverSnapshot.model_validate(base | {"players": players})
+    state = elimination_state(snapshot)
+    assert state is not None
+    moves = late_bids(snapshot, state)
+    assert moves is not None
+    assert moves[0].drop is not None
+    assert moves[0].add.player_id == "902"
+    assert moves[0].drop.player_id in {"105", "106"}
