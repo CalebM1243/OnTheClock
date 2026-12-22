@@ -13,9 +13,10 @@ drop (only when the roster is full) is tried; the best pair whose gain clears
 The drop is chosen by the same number, so a player back from injury or covering a bye
 is kept when he is worth more than the add.
 
-**Bids.** ``dollars_per_point`` dollars per point of roster value gained, at most
-``max_share`` of the budget left. Both are settings to tune on the backtest's tune
-part; a price model from the league's past bids comes later.
+**Bids.** ``dollars_per_point`` dollars per point of roster value gained per $100 of
+the league's full budget (a $1,000 league bids ten times what a $100 league does), at
+most ``max_share`` of the budget left. Scaling by the budget is a units fix, not a
+proven points gain (docs/WAIVERS.md, "The helper").
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ class Helper:
     candidates_per_position: int = 4
     drops_tried: int = 4
     dollars_per_point: float = 1.0
+    """Per $100 of the league's full FAAB budget."""
     max_share: float = 0.5
 
     def __post_init__(self) -> None:
@@ -64,7 +66,7 @@ class Helper:
             if best is None:
                 break
             gain, add, drop = best
-            bid = self._bid(gain, budget)
+            bid = self._bid(gain, budget, view.budget_total)
             to_ir = None if drop else self._stash_for(view, roster, stashed)
             out.append(Claim(add, drop, bid, gain, to_ir))
             if to_ir is not None:
@@ -145,10 +147,14 @@ class Helper:
                     best = (gain, add, drop)
         return best
 
-    def _bid(self, gain: float, budget: int | None) -> int:
+    def _bid(self, gain: float, budget: int | None, total: int | None = None) -> int:
+        """``budget``: dollars left (caps the bid). ``total``: the league's full budget
+        (sets the scale); missing or not above 0 counts as $100."""
         if budget is None or budget <= 0:
             return 0
-        return max(0, min(round(gain * self.dollars_per_point), int(budget * self.max_share)))
+        scale = total / 100 if total is not None and total > 0 else 1.0
+        dollars = round(gain * self.dollars_per_point * scale)
+        return max(0, min(dollars, int(budget * self.max_share)))
 
 
 class _Worth:

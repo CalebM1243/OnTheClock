@@ -20,9 +20,13 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass
+from functools import cached_property
+from typing import cast
 
 import numpy as np
+from numpy.typing import NDArray
 from scipy.optimize import linear_sum_assignment
 
 from ontheclock.adapters.sleeper.projections import (
@@ -270,3 +274,210 @@ def ranks(scores: Mapping[int, float]) -> dict[int, float]:
         last = len(ordered) - ordered[::-1].index(score)
         out[team] = (first + last) / 2
     return out
+
+
+# ---------------------------------------------------------------------------- season replay
+
+REPLAY_PRIOR_GAMES: Mapping[Position, int] = {
+    Position.QB: 10,
+    Position.RB: 4,
+    Position.WR: 6,
+    Position.TE: 8,
+}
+"""How many games of results the preseason projection counts for, by position (others
+:data:`REPLAY_OTHER_PRIOR_GAMES`). Fitted on 2020-2024."""
+REPLAY_OTHER_PRIOR_GAMES = 8
+REPLAY_GAMES_PER_SEASON = 17
+"""A season projection over this is its points per game."""
+REPLAY_PICKUP_WEIGHT = 0.45
+"""The weight of the reading in which a free agent may replace a weaker starter: the
+chance that this team, not a rival, picked him up."""
+
+
+@dataclass(frozen=True)
+class ReplaySeason:
+    """A season as the replay score reads it (:class:`ReplayLeague`): every player who
+    was projected or played, best projection first, with his weeks."""
+
+    ids: tuple[str, ...]
+    positions: tuple[Position, ...]
+    per_game: NDArray[np.float64]
+    """Preseason projected points per game (0 for a player nobody projected)."""
+    points: NDArray[np.float64]
+    """Weeks x players: what he scored (0 where he did not play)."""
+    played: NDArray[np.bool_]
+
+    @classmethod
+    def build(
+        cls,
+        weeks: Sequence[Mapping[str, float]],
+        positions: Mapping[str, Position | None],
+        projected: Mapping[str, float],
+    ) -> ReplaySeason:
+        """``weeks`` as :func:`team_weeks` takes them; ``projected`` is season points.
+        A player of unknown position is left out: he can't start."""
+        known = {p for week in weeks for p in week} | projected.keys()
+        ids = tuple(
+            sorted(
+                (p for p in known if positions.get(p) is not None),
+                key=lambda p: (-projected.get(p, 0.0), p),
+            )
+        )
+        return cls(
+            ids,
+            tuple(position for p in ids if (position := positions.get(p)) is not None),
+            np.array([projected.get(p, 0.0) / REPLAY_GAMES_PER_SEASON for p in ids]),
+            np.array([[week.get(p, 0.0) for p in ids] for week in weeks]),
+            np.array([[p in week for p in ids] for week in weeks], dtype=bool),
+        )
+
+    @cached_property
+    def index(self) -> dict[str, int]:
+        return {p: i for i, p in enumerate(self.ids)}
+
+    def columns(self, source: Mapping[str, str]) -> list[int]:
+        """Whose column of results each player has in a world
+        (:func:`ontheclock.backtest.luck.deal`): the player ``source`` names, else his
+        own."""
+        index = self.index
+        return [index.get(source.get(p, p), i) for i, p in enumerate(self.ids)]
+
+    @cached_property
+    def prior(self) -> NDArray[np.float64]:
+        """Games of results each player's preseason projection counts for."""
+        return np.array(
+            [REPLAY_PRIOR_GAMES.get(p, REPLAY_OTHER_PRIOR_GAMES) for p in self.positions],
+            dtype=np.float64,
+        )
+
+
+def replay_estimates(
+    season: ReplaySeason, points: NDArray[np.float64], played: NDArray[np.bool_]
+) -> NDArray[np.float64]:
+    """Weeks x players: the points expected of each before that week, the preseason
+    projection moving toward the results of **earlier weeks only**:
+    ``(k x projection per game + points so far) / (k + games so far)``."""
+    first = np.zeros((1, len(season.ids)))
+    games = np.vstack([first, np.cumsum(played, axis=0)[:-1]])
+    scored = np.vstack([first, np.cumsum(points * played, axis=0)[:-1]])
+    prior = season.prior
+    estimates: NDArray[np.float64] = (prior * season.per_game + scored) / (prior + games)
+    return estimates
+
+
+def _rows(table: NDArray[np.float64]) -> list[Sequence[float]]:
+    """A table's rows as memory views: read like lists of floats, without first making
+    every float."""
+    return [cast("Sequence[float]", row.data) for row in np.ascontiguousarray(table)]
+
+
+class ReplayLeague:
+    """One league's replay score: each week a roster starts the best lineup by the
+    points expected then (:func:`replay_estimates`) among those who played, and
+    is credited with what the starters really scored.
+
+    Two readings are averaged. In one, a free agent fills only a slot nobody on the
+    roster can; in the other (weight :data:`REPLAY_PICKUP_WEIGHT`) he also replaces a
+    weaker starter. Free agents are never the players in ``taken`` (the draft's real
+    picks) nor those on the roster scored."""
+
+    def __init__(
+        self, season: ReplaySeason, slots: Mapping[RosterSlot, int], taken: frozenset[str]
+    ) -> None:
+        self._season = season
+        self._slots = slots
+        seats = _seats(slots)
+        groups = Counter(slot.eligible for slot in seats)
+        self._groups = sorted(groups.items(), key=lambda g: (len(g[0]), sorted(g[0])))
+        # Seating best first into the narrowest open slot is exact only when any two
+        # slots' positions nest or do not overlap.
+        self._greedy = all(a <= b or b <= a or not a & b for a in groups for b in groups)
+        # For each position that can start: how many free agents of it could, and who
+        # is free to be one. The same in every world.
+        self._spare = sum(slots.values())  # enough to still have some after a roster's own
+        self._rooms: list[tuple[int, NDArray[np.intp]]] = []
+        for position in sorted(set(season.positions)):
+            room = sum(1 for slot in seats if position in slot.eligible)
+            free = np.array(
+                [
+                    i
+                    for i, (p, his) in enumerate(zip(season.ids, season.positions, strict=True))
+                    if his == position and p not in taken
+                ],
+                dtype=np.intp,
+            )
+            if room and len(free):
+                self._rooms.append((room, free))
+        self._read(season.points, season.played)
+
+    def dealt(self, source: Mapping[str, str]) -> ReplayLeague:
+        """This league in a world of the season: each player has the weeks of the player
+        ``source`` names, and his own projection."""
+        columns = self._season.columns(source)
+        world = copy(self)
+        world._read(self._season.points[:, columns], self._season.played[:, columns])
+        return world
+
+    def _read(self, points: NDArray[np.float64], played: NDArray[np.bool_]) -> None:
+        """Take in one season of results."""
+        value = replay_estimates(self._season, points, played) * played
+        # Rows as memory views: read like lists, without first making every float.
+        self._values = _rows(value)
+        self._points = _rows(points)
+        self._free: list[list[tuple[int, list[int]]]] = [[] for _ in self._values]
+        for room, free in self._rooms:
+            # Stable: players expected the same stay in order of projection.
+            order = np.argsort(-value[:, free], axis=1, kind="stable")[:, : room + self._spare]
+            for week, row in enumerate(free[order].tolist()):
+                values = self._values[week]
+                self._free[week].append((room, [i for i in row if values[i] > 0]))
+
+    def team_weeks(self, roster: Sequence[str]) -> list[float]:
+        """The roster's score in each week."""
+        index = self._season.index
+        mine = [index[p] for p in roster if p in index]
+        on_roster = set(mine)
+        out: list[float] = []
+        for values, points, free in zip(self._values, self._points, self._free, strict=True):
+            own = [i for i in mine if values[i] > 0]
+            pool = own.copy()
+            for room, ranked in free:
+                for i in ranked:
+                    if room == 0:
+                        break
+                    if i not in on_roster:
+                        pool.append(i)
+                        room -= 1
+            open_to_all = [values[i] for i in pool]
+            own_first = [v + _SEAT if j < len(own) else v for j, v in enumerate(open_to_all)]
+            total = 0.0
+            for weight, worth in (
+                (1 - REPLAY_PICKUP_WEIGHT, own_first),
+                (REPLAY_PICKUP_WEIGHT, open_to_all),
+            ):
+                total += weight * sum(points[pool[j]] for j in self._lineup(pool, worth))
+            out.append(total)
+        return out
+
+    def _lineup(self, pool: Sequence[int], worth: Sequence[float]) -> list[int]:
+        """Who of ``pool`` (player indices, each worth more than 0) starts, as places
+        in ``pool``."""
+        if not self._greedy:
+            return chosen_lineup(
+                self._slots,
+                [(self._season.positions[i], v) for i, v in zip(pool, worth, strict=True)],
+            )
+        room = [n for _, n in self._groups]
+        left = sum(room)
+        out: list[int] = []
+        for j in sorted(range(len(pool)), key=worth.__getitem__, reverse=True):
+            position = self._season.positions[pool[j]]
+            for g, (eligible, _) in enumerate(self._groups):
+                if room[g] and position in eligible:
+                    room[g] -= 1
+                    left -= 1
+                    out.append(j)
+                    break
+            if not left:
+                break
+        return out

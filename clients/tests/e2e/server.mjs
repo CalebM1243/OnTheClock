@@ -88,11 +88,12 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
+ * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, mine?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
  *   `strategies`: the same for `GET /api/v1/strategies`
  *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
  *   backend does (api/access.py): `account` to a caller with `token`, 401 else
+ *   `mine`: the same as `stats` for `GET /api/v1/espn/feeds/mine`
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
  * @returns the server (not yet listening), the hellos it has been sent, what
  *   clients said after their hello, and the Sleeper feeds posted to it
@@ -133,7 +134,9 @@ export function standInServer(recorded, options = {}) {
                 ? options.stats
                 : path === "/api/v1/strategies"
                   ? options.strategies
-                  : undefined;
+                  : path === "/api/v1/espn/feeds/mine"
+                    ? options.mine
+                    : undefined;
         if (showcase !== undefined) {
             const ok = request.headers.authorization === `Bearer ${showcase.token}`;
             response.writeHead(ok ? 200 : 401, { "content-type": "application/json" });

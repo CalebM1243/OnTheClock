@@ -172,6 +172,11 @@ def espn_players() -> list[dict[str, Any]]:
     return [espn_player(e, n, pos, team) for e, n, pos, team, _ in POOL]
 
 
+def whole_list(players: dict[str, Any]) -> dict[str, Any]:
+    """``players`` padded to the size of a real list: the server refuses a short one."""
+    return {f"filler{n}": {} for n in range(2000)} | players
+
+
 def sleeper_players_payload() -> dict[str, Any]:
     """Sleeper's ``/players/nfl`` body for the pool, plus defenses and a namesake."""
     positions = {1: "QB", 2: "RB", 3: "WR", 4: "TE"}
@@ -199,4 +204,4 @@ def sleeper_players_payload() -> dict[str, Any]:
     for team in ("DET", "MIN", "WAS"):
         payload[team] = {"player_id": team, "position": "DEF", "team": team}
     payload["broken"] = "not an object"
-    return payload
+    return whole_list(payload)

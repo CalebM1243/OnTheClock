@@ -375,7 +375,7 @@ class PracticeDraft(HeldDraft):
                 [(team, clock.pick_no)],
                 runs=1,
                 rng=self._rng,
-                log_posteriors=live.log_posteriors,
+                log_posteriors=live.beliefs(),
                 count_picks=1,
             )
         except Exception:  # a seat that can't be drawn takes the best player left

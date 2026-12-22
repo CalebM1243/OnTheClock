@@ -241,6 +241,16 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes[1]).toBe(
       "Using 2026 projections: 2027 projections are not out yet.",
     );
+    // The season could not be read at all, and old numbers say how old.
+    early.projections = { ...early.projections, unread: true, daysOld: 1 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes.slice(1, 3)).toEqual([
+      "Could not read the 2027 projections. Using 2026's for now.",
+      "These projections were read 1 day ago.",
+    ]);
+    early.projections = { ...early.projections, unread: false, daysOld: 3 };
+    expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes).toContain(
+      "These projections were read 3 days ago.",
+    );
     advice.research = { ...advice.research, used: false, reason: "it did not pass its check" };
     advice.advice.rosterWithoutProjection = [];
     advice.noOddsBecause = null;
@@ -290,6 +300,25 @@ describe("buildView: what can be missing or wrong", () => {
     });
     advice.advice.pickNo = null;
     expect(buildView({ ...state, advice }, 7, NOW).advice.reason).toBe("You have no picks left.");
+  });
+
+  it("warns while more than one drafted ESPN player in ten is unmatched", () => {
+    const warning =
+      "Some drafted players could not be matched. Check that a suggestion is still available.";
+    const board = (unmatched: number, platform = "espn") =>
+      withLive(demoState(), (live) => {
+        (live.snapshot.context as { platform: string }).platform = platform;
+        live.snapshot.picks.forEach((pick: any, index: number) => {
+          pick.player.playerKey = index < unmatched ? `espn:${index}` : `sleeper:${index}`;
+        });
+      });
+    const picks = demoState().live!.snapshot.picks.length;
+    const tenth = Math.floor(picks / 10);
+    expect(buildView(board(tenth), 7, NOW).notices).not.toContain(warning);
+    expect(buildView(board(tenth + 1), 7, NOW).notices).toContain(warning);
+    // Matched again (or a Sleeper draft): it goes away.
+    expect(buildView(board(0), 7, NOW).notices).not.toContain(warning);
+    expect(buildView(board(picks, "sleeper"), 7, NOW).notices).not.toContain(warning);
   });
 
   it("says when the board may be behind, or is the last one seen", () => {
@@ -883,6 +912,7 @@ describe("buildView: the player on the block", () => {
     const team3 = view.teams.find((team) => team.slot === 3)!.name;
     expect(view.advice.auction!.onBlock).toEqual({
       playerId: "a1",
+      injury: null,
       name: "Player a1",
       position: "RB",
       nflTeam: "KC",

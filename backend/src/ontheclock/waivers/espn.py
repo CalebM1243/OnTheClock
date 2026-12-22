@@ -74,6 +74,14 @@ class EspnSnapshotTeam(ExtensionModel):
     losses: Annotated[int, Field(ge=0, le=30)] | None = None
     ties: Annotated[int, Field(ge=0, le=30)] = 0
     points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
+    faab_spent: Annotated[int, Field(ge=-100_000, le=100_000)] | None = None
+    """FAAB used, as ESPN counts it: budget traded between teams is netted in, so it
+    can be below zero."""
+    waiver_rank: Annotated[int, Field(ge=1, le=MAX_TEAMS)] | None = None
+    """Place in the waiver order (1 = first)."""
+    eliminated_in_week: Annotated[int, Field(ge=0, le=25)] | None = None
+    """Knockout leagues: the week the team went out, 0 while still in; ``None`` when
+    ESPN didn't say (or an older extension)."""
 
 
 class EspnSnapshotPlayer(ExtensionModel):
@@ -107,7 +115,13 @@ class EspnWaiverSnapshot(ExtensionModel):
     ]
     faab_budget: Annotated[int, Field(ge=0, le=100_000)] | None = None
     """The league's FAAB budget, ``None`` when it doesn't use one."""
-    faab_spent: Annotated[int, Field(ge=0, le=100_000)] = 0
+    faab_spent: Annotated[int, Field(ge=-100_000, le=100_000)] = 0
+    """The person's own team's FAAB counter (see ``EspnSnapshotTeam.faab_spent``)."""
+    scoring_type: Annotated[str, Field(max_length=40)] | None = None
+    """ESPN's ``scoringType``; ``None`` from older extensions."""
+    league_type: Annotated[int, Field(ge=0, le=100)] | None = None
+    """ESPN's ``createdAsLeagueType`` (6: Knockout)."""
+    first_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
     regular_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
     """Matchup periods in the regular season (the trade analyzer's odds, the news
     alerts' weeks); ``None``: the common 14."""
@@ -220,6 +234,7 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         rostered=rostered,
         players=players,
         budget_left=budget,
+        budget_total=snapshot.faab_budget,
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
         season=snapshot.season,

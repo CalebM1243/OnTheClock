@@ -277,7 +277,11 @@ async def test_ages_show_at_the_same_board_once_the_list_is_read() -> None:
 
     store = ProjectionStore(sleeper.fetch, QUICK, clock=Clock())
     service = AdviceService(
-        store, Odds().service, QUICK, today=draft_season, players=SleeperPlayerList(fetch)
+        store,
+        Odds().service,
+        QUICK,
+        today=draft_season,
+        players=SleeperPlayerList(fetch, PlayerListLimits(min_players=0)),
     )
     draft = RookieDraft()
     try:
@@ -307,7 +311,7 @@ async def test_birth_dates_follow_a_new_read_of_the_list() -> None:
         return {"1": {"full_name": "A", "position": "RB", "birth_date": born[0]}}
 
     players = SleeperPlayerList(
-        fetch, PlayerListLimits(ttl_seconds=100.0), monotonic=lambda: now[0]
+        fetch, PlayerListLimits(ttl_seconds=100.0, min_players=0), monotonic=lambda: now[0]
     )
     service = AdviceService(None, Odds().service, players=players)
     try:
@@ -342,7 +346,7 @@ class Fetches:
 
 async def test_index_now_starts_one_read_while_one_is_running() -> None:
     fetch = Fetches()
-    players = SleeperPlayerList(fetch)
+    players = SleeperPlayerList(fetch, PlayerListLimits(min_players=0))
     try:
         assert players.index_now() is None
         await settle()
@@ -357,7 +361,7 @@ async def test_index_now_starts_one_read_while_one_is_running() -> None:
 async def test_index_now_reads_no_more_while_the_list_is_fresh() -> None:
     fetch = Fetches()
     fetch.gate.set()
-    players = SleeperPlayerList(fetch)
+    players = SleeperPlayerList(fetch, PlayerListLimits(min_players=0))
     try:
         players.index_now()
         await settle()
@@ -374,7 +378,7 @@ async def test_index_now_rests_after_a_failed_read() -> None:
     fetch.fail = True
     now = [0.0]
     players = SleeperPlayerList(
-        fetch, PlayerListLimits(retry_seconds=60.0), monotonic=lambda: now[0]
+        fetch, PlayerListLimits(retry_seconds=60.0, min_players=0), monotonic=lambda: now[0]
     )
     try:
         assert players.index_now() is None
@@ -491,7 +495,7 @@ async def advice_order(
             str(young): {"full_name": "Young", "position": "RB", "birth_date": "2005-01-01"},
         }
 
-    players = SleeperPlayerList(fetch)
+    players = SleeperPlayerList(fetch, PlayerListLimits(min_players=0))
     service = AdviceService(store, Odds().service, QUICK, today=draft_season, players=players)
     try:
         players.index_now()

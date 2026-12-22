@@ -24,6 +24,7 @@ function RivalriesPanel(props: TabProps): JSX.Element {
 }
 
 export const rivalriesTab: LeagueTab = {
+  needsOpponents: true,
   id: "rivalries",
   label: "Rivalries",
   panel: (props) => <RivalriesPanel {...props} />,

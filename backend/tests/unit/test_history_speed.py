@@ -33,7 +33,7 @@ from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.engine import DraftEngine
 from ontheclock.sessions.predictions import ModelStore
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import espn_past_season
+from tests.espn_helpers import espn_past_season, whole_list
 from tests.unit.test_api_espn import FEEDS, espn_api, start_body
 from tests.unit.test_espn_history import Feeds, context, read, sleeper_index_payload
 
@@ -95,7 +95,7 @@ def test_a_pick_takes_no_longer_with_three_past_seasons(models_dir: Path, tmp_pa
 def test_starting_a_feed_with_three_past_seasons_stays_quick(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
-    fake_sleeper.responses["/players/nfl"] = sleeper_index_payload()
+    fake_sleeper.responses["/players/nfl"] = whole_list(sleeper_index_payload())
     plain = start_body(owner_keys=True)
     with_history = {**plain, "history": [espn_past_season(s) for s in SEASONS]}
     with espn_api() as api:

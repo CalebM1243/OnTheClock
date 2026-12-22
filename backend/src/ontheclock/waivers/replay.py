@@ -81,6 +81,8 @@ class SeatView:
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
     knowledge: Outlook
+    budget_total: int | None = None
+    """The league's full FAAB budget, not what is left (sets the size of bids)."""
     stash: tuple[str, ...] = ()
     """Players of ``roster`` who may move to an open IR slot now, one for each open
     slot at most, in the order to move them (the backtest knows of none)."""
@@ -305,7 +307,7 @@ def replay(
         view = SeatView(
             week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
             None if state.budget is None else state.budget - state.spent, league.roster_cap,
-            league.seats, league.stats.positions, knowledge,
+            league.seats, league.stats.positions, knowledge, league.season.faab_budget,
         )  # fmt: skip
         for claim in strategy.claims(view):
             _settle(league, seat, week, claim, state, free)

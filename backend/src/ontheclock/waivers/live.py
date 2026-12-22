@@ -303,6 +303,7 @@ def advise(
     returning: Sequence[str] = (),
     stash: Sequence[str] = (),
     open_ir: int = 0,
+    budget_total: int | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -314,7 +315,9 @@ def advise(
 
     ``roster``: the players outside IR. ``returning``: players in an IR slot who may
     no longer be there; they are counted as on the roster again. ``stash``: players of
-    ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now."""
+    ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now.
+    ``budget_total``: the league's full FAAB budget, which sets the size of bids
+    (``None``: $100)."""
     seats = lineup_seats(roster_positions)
     if knowledge is None:
         knowledge = LiveKnowledge(week, players)
@@ -330,6 +333,7 @@ def advise(
         seats=seats,
         positions=positions,
         knowledge=knowledge,
+        budget_total=budget_total,
     )
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
     moves = tuple(

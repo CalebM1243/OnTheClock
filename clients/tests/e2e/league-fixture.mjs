@@ -428,6 +428,7 @@ export function keeperPlan(extremes = false) {
         season: "2027",
         source: "sleeper",
         standsInFor: null,
+        unread: false,
         research: false,
         rounds: 15,
     };
