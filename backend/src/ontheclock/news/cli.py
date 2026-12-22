@@ -13,6 +13,7 @@ ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--si
                         [--model ID] [--teams KC NONE] [--dry-run]
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
+ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -32,6 +33,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.news import seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.batches import NO_TEAM
@@ -153,6 +155,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
+    seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
     cover.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
@@ -176,6 +179,8 @@ def run(args: argparse.Namespace) -> int:
         return _list()
     if args.command == "verify":
         return _verify(args)
+    if args.command == "seal":
+        return seal_cli.run(args, _now, AUTHORITIES)
     if args.command == "check-events":
         return _check_events(args)
     if args.command == "coverage":

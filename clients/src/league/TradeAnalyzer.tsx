@@ -289,19 +289,19 @@ function names(players: readonly TradePlayerOut[]): string {
   return players.length === 0 ? "nothing" : players.map((p) => p.name).join(", ");
 }
 
-/** How sure to be: how often real trades this lopsided went the way the number says. */
+/** Below this, real trades went the number's way little more often than a coin. */
+const COIN_FLIP = 0.55;
+
+/** How sure to be: how often real trades like this one went the way the number says. */
 export function confidenceLine(analysis: TradeAnalysisOut): string {
   const { confidence } = analysis;
   const percent = `${Math.round(confidence.rate * 100)}%`;
-  if (confidence.bandLow === 0) {
-    return `Close to even. Real trades this close went the way the number said only ${percent} of the time: a coin flip.`;
+  if (confidence.rate < COIN_FLIP) {
+    return `Close to even. Real trades this close went the way the number said only ${percent} of the time: about a coin flip.`;
   }
   const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
-  const band =
-    confidence.bandHigh === null
-      ? `${confidence.bandLow} points or more`
-      : `${confidence.bandLow} to ${confidence.bandHigh} points`;
-  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number. In real trades with a gap of ${band}, the side ahead came out ahead ${percent} of the time.`;
+  const weeks = analysis.weeksCounted === 1 ? "1 week" : `${analysis.weeksCounted} weeks`;
+  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, over ${weeks}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
 }
 
 /** "a quarter" for 0.25, else "0.4 x". */
