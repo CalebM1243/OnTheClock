@@ -220,6 +220,22 @@ describe("EspnCapture", () => {
     expect(rig.capture.heardLines).toBe(3);
   });
 
+  it("passes a pick or a bid on at once, and holds the rest for a batch", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    await settle();
+    rig.win.tap([], true);
+    await rig.tick(250);
+    rig.win.tap(["CLOCK 1 1 1"]);
+    expect(rig.port.lines()).toEqual([]);
+    rig.win.tap(["SELECTED 1 2 3"]); // no time passes
+    expect(rig.port.lines()).toEqual(["CLOCK 1 1 1", "SELECTED 1 2 3"]);
+    rig.win.tap(["BID 1 2 3 4 5"]);
+    expect(rig.port.lines()).toContain("BID 1 2 3 4 5");
+    await rig.tick(250); // the batch that was waiting is not sent twice
+    expect(rig.port.lines()).toHaveLength(3);
+  });
+
   it("filters what it is posted again, whoever posted it", async () => {
     const rig = new Rig();
     rig.capture.begin();
@@ -504,7 +520,7 @@ describe("EspnCapture", () => {
   it("stops everything", async () => {
     const rig = new Rig();
     rig.capture.begin();
-    rig.win.tap(["SELECTED 1 2 3"], true);
+    rig.win.tap(["CLOCK 1 2 3"], true); // waiting for its batch
     rig.capture.stop();
     await rig.tick(60_000);
     expect(rig.port.closed).toBe(true);

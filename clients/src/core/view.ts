@@ -39,6 +39,7 @@ import {
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
+import { unappliedNote } from "./unapplied";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -903,6 +904,8 @@ function sourceNotes(served: ServedAdvice): string[] {
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
   }
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) notes.push(unapplied);
   const research = researchNote(served);
   if (research !== null) notes.push(research);
   const unknown = served.advice.rosterWithoutProjection.length;

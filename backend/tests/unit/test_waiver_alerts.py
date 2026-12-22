@@ -115,11 +115,11 @@ def test_cleared_undoes_the_doubt_in_the_weekly_projection() -> None:
         "o": _player("o", Position.RB, 0.0, 12.0, "Out"),
         "d": _player("d", Position.RB, 2.5, 9.0, "Doubtful"),
     }
-    assert _cleared(players, "q")["q"].this_week == pytest.approx(10.0)
-    assert _cleared(players, "q")["q"].injury is None
-    assert _cleared(players, "o")["o"].this_week == 12.0
-    assert _cleared(players, "d")["d"].this_week == pytest.approx(10.0)
-    assert _cleared(players, "q")["o"] is players["o"]
+    assert _cleared(players, "q", 12.0)["q"].this_week == pytest.approx(10.0)
+    assert _cleared(players, "q", 12.0)["q"].injury is None
+    assert _cleared(players, "o", 12.0)["o"].this_week == 12.0
+    assert _cleared(players, "d", 9.0)["d"].this_week == pytest.approx(10.0)
+    assert _cleared(players, "q", 12.0)["o"] is players["o"]
 
 
 def test_the_stake_ends_at_the_leagues_last_regular_week() -> None:

@@ -88,6 +88,10 @@ class Settings(BaseSettings):
     its apps use (``sleeper_projections_url``), which is not part of Sleeper's
     published API and can change without notice."""
     sleeper_projections_url: str = "https://api.sleeper.com"
+    in_season_form: bool = True
+    """Value the weeks after this one, on the live Sleeper waiver and trade pages, from
+    this season's games (docs/WAIVERS.md, "The form estimate on a live league"). Off:
+    from the season projection per game, which Sleeper leaves as it was at draft day."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
     """How long a season's projections are used before they are read again."""
     advice_workers: int = Field(default=1, ge=0, le=8)

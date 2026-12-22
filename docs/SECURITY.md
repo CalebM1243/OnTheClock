@@ -6,6 +6,10 @@ else access, and whenever someone asks to be removed.
 
 ## What is kept, where
 
+Every piece of user and league data the server receives, feature by feature (where,
+how long, encrypted, deleted with the account, named in the notice): [DATA_MAP.md](DATA_MAP.md).
+The table below is the summary, with the PC-side copies.
+
 | Data | Where | Protection |
 |---|---|---|
 | Accounts: name, SHA-256 of the key, created/last seen; for Google sign-in also the email and Google's user id | `accounts.sqlite3` on the Railway volume | No key or session token is ever stored (SHA-256 only). Emails and Google ids sealed with AES-256-GCM (`ONTHECLOCK_DATA_KEY`), each bound to its account; plain until that variable is set |
@@ -186,6 +190,35 @@ tool PRs (300-333).
   public Sleeper league (about 35 to 110 Sleeper calls a read, cached 10 minutes); the
   per-client limit and the background Sleeper share bound it. Revisit before open
   sign-up.
+
+## The full review before sharing (December 22, 2026)
+
+The whole of `main` was read again, and a production-mode server on the reviewer's own
+machine was attacked with two accounts, a signed-in browser session and no key at all.
+
+* **Another account's data.** Every ESPN league page, live draft, live channel, practice
+  league and import of one account answered 404 or empty to the other. `test_route_auth.py`
+  covers every route without a key.
+* **Forged requests.** Changes sent with a signed-in browser's cookie but from another
+  site, with no `Origin`, a `null` one or a look-alike were refused, on the API, the admin
+  forms and the websocket. A forged `X-Forwarded-For` doesn't dodge the sign-in limit.
+* **Revoking.** Turning an account off closes its open live channel and refuses its key.
+* **Files.** Model and rewind uploads refuse paths, links, duplicates, bombs and anything
+  but the known names; captures are served only through their manifest.
+* **The extension.** The key and sessions stay in the worker; pages and content scripts
+  get only what the panel shows. The ESPN account id is read and compared in the page and
+  never sent; the login cookie itself is never read.
+* **Dependencies.** No known vulnerability in what runs. Five moderate ones in a build-only
+  chain (`css-what`), which only ever reads our own pages.
+
+Known and accepted while access is invite-only; decide again before open sign-up:
+
+* **Who is picking.** Anyone with an account who watches a Sleeper draft can say that a
+  team is on autopick or back, and that changes the predictions of everyone watching the
+  same draft on this server. ESPN drafts take it only from the account that started them.
+* **Imported ESPN drafts are believed.** Any account can send past drafts for any league
+  id, and the operator's export keeps the newest copy of a season. Nothing trains on them
+  today. Before anything does, have the export compare copies from different accounts.
 
 ## Live news checks between picks (money)
 

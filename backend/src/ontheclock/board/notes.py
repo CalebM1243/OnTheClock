@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ontheclock.sealing import DataKey, SealError, is_sealed
+from ontheclock.sqlite_erase import erase_deleted, erase_earlier
 
 TAGS = ("target", "avoid", "sleeper", "watch")
 MAX_NOTE = 500
@@ -58,7 +59,9 @@ class NoteStore:
             check_same_thread=False,
             isolation_level=None,
         )
+        erase_deleted(self._db)  # a deleted or replaced note leaves no bytes behind
         self._db.executescript(_SCHEMA)
+        erase_earlier(self._db)
 
     def close(self) -> None:
         with self._lock:

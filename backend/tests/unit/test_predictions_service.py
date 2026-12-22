@@ -1298,3 +1298,28 @@ async def test_a_report_that_lands_after_shutdown_starts_no_read() -> None:
         await waiting
     await settle()
     assert past.calls == 0
+
+
+async def test_a_draft_is_rebuilt_once_and_then_carried_forward(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rebuild = LivePredictor.rebuild
+    rebuilt: list[str] = []
+
+    def counting(self: LivePredictor, engine: DraftEngine, *args: object) -> object:
+        rebuilt.append(engine.context.draft_id)
+        return rebuild(self, engine, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LivePredictor, "rebuild", counting)
+    workshop, first, second = Workshop(), Followed(), Followed("d2")
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        for _ in range(3):
+            first.pick()
+            second.pick()
+            report = await service.availability(first.session, "m4")
+            assert report.engine_version == first.engine.version
+            await service.availability(second.session, "m4")
+        assert rebuilt == ["d1", "d2"]  # each draft has its own
+    finally:
+        await service.close()
