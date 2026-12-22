@@ -719,10 +719,10 @@ def _inputs(
     *,
     rates: Mapping[str, float] | None = None,
     free: int = 11,
+    week: int = 6,
 ) -> Any:
-    """The finder's table for players "a" (on a team) and free running backs, in week
-    6 of 14, each playing this week with chance 0.25."""
-    week = 6
+    """The finder's table for players "a" (on a team) and free running backs, in
+    ``week`` of 14, each playing this week with chance 0.25."""
     others = [f"f{i:02}" for i in range(free)]
     ids = ["a", *others]
     rates = rates or {"a": 10.0, **{p: float(i + 1) for i, p in enumerate(others)}}
@@ -769,6 +769,14 @@ def test_a_chance_to_play_looks_two_weeks_ahead(
     monkeypatch: pytest.MonkeyPatch, week: int, chance: float
 ) -> None:
     table = _inputs(monkeypatch, {"a": {week: 8.0}})
+    assert table.board.chance[table.ids.index("a")] == pytest.approx(chance)
+
+
+@pytest.mark.parametrize(("back", "chance"), [(14, 0.8), (15, 0.25)])
+def test_a_chance_to_play_never_looks_past_the_regular_season(
+    monkeypatch: pytest.MonkeyPatch, back: int, chance: float
+) -> None:
+    table = _inputs(monkeypatch, {"a": {back: 8.0}}, week=13)
     assert table.board.chance[table.ids.index("a")] == pytest.approx(chance)
 
 

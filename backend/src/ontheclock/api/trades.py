@@ -34,6 +34,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key, get_waivers
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
     MAX_TRADE_PLAYERS,
     SUM_WEIGHT,
@@ -419,12 +420,20 @@ def _kept(request: Request, league_id: str) -> TradeLeague:
     return league
 
 
-@router.get("/espn/leagues/{league_id}/trade-league", response_model=TradeLeagueOut)
+@router.get(
+    "/espn/leagues/{league_id}/trade-league",
+    response_model=TradeLeagueOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
     return await asyncio.to_thread(league_out, _kept(request, league_id))
 
 
-@router.post("/espn/leagues/{league_id}/trade-analysis", response_model=TradeAnalysisOut)
+@router.post(
+    "/espn/leagues/{league_id}/trade-analysis",
+    response_model=TradeAnalysisOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_trade_analysis(
     request: Request, league_id: EspnId, body: TradeRequest
 ) -> TradeAnalysisOut:

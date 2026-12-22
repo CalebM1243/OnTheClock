@@ -20,7 +20,7 @@ when switched off: every trade can still be switched, the combination is approxi
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ontheclock.transactions.grade import (
     Move,
@@ -53,6 +53,27 @@ class Schedule:
     regular_weeks: int
     """Weeks 1 to this count toward the standings; later weeks are playoffs."""
     playoff_teams: int | None
+    median_game: bool = False
+    """Sleeper's ``league_average_match``: every team also plays the week's median."""
+    median_scores: Mapping[int, Mapping[int, float]] = field(default_factory=dict)
+    """With ``median_game``: every team's score, byes included, for each week in which
+    all of the league's teams have one (:func:`schedule_of_weeks`)."""
+
+
+@dataclass(frozen=True)
+class WhatIfBye:
+    """A team's score in a week it has no game, which still counts toward the median."""
+
+    week: int
+    team: int
+    score: float
+
+
+@dataclass(frozen=True)
+class WhatIfMedian:
+    weeks: tuple[int, ...]
+    """The regular-season weeks in which every team also plays the median."""
+    byes: tuple[WhatIfBye, ...]
 
 
 @dataclass(frozen=True)
@@ -92,6 +113,8 @@ class WhatIf:
     cells: tuple[Cell, ...]
     regular_weeks: int
     playoff_teams: int | None
+    median: WhatIfMedian | None = None
+    """``None`` when the league does not play the median."""
 
 
 def whatif_of(
@@ -108,7 +131,9 @@ def whatif_of(
     real: dict[tuple[int, int], float] = {}
     first: dict[tuple[int, int], int | None] = {}
     cells: list[Cell] = []
-    teams = sorted({t for g in games for t in (g.home, g.away)})
+    median = _median(schedule, games) if schedule.median_game else None
+    byes = () if median is None else median.byes
+    teams = sorted({t for g in games for t in (g.home, g.away)} | {b.team for b in byes})
     for week in sorted({g.week for g in games}):
         if week not in data.rosters:
             continue
@@ -129,6 +154,21 @@ def whatif_of(
         tuple(cells),
         schedule.regular_weeks,
         schedule.playoff_teams,
+        median,
+    )
+
+
+def _median(schedule: Schedule, games: Sequence[Game]) -> WhatIfMedian:
+    weeks = sorted({g.week for g in games} & schedule.median_scores.keys())
+    playing = {(g.week, t) for g in games for t in (g.home, g.away)}
+    return WhatIfMedian(
+        tuple(weeks),
+        tuple(
+            WhatIfBye(week, team, score)
+            for week in weeks
+            for team, score in sorted(schedule.median_scores[week].items())
+            if (week, team) not in playing
+        ),
     )
 
 
@@ -215,6 +255,7 @@ def schedule_of_weeks(
     *,
     regular_weeks: int | None,
     playoff_teams: int | None,
+    median_game: bool = False,
 ) -> Schedule:
     """From each week's ``(team, matchup id, points)`` rows: teams sharing a matchup id
     played each other. Weeks with a missing score are left out whole."""
@@ -235,7 +276,35 @@ def schedule_of_weeks(
         tuple(games),
         DEFAULT_REGULAR_WEEKS if regular_weeks is None else regular_weeks,
         playoff_teams,
+        median_game,
+        _full_weeks(weeks) if median_game else {},
     )
 
 
-__all__ = ["Cell", "Game", "Schedule", "WhatIf", "schedule_of_weeks", "whatif_of"]
+def _full_weeks(
+    weeks: Mapping[int, Sequence[tuple[int, int | None, float | None]]],
+) -> dict[int, dict[int, float]]:
+    """Each week's scores, for the weeks in which every team of the league has one, so
+    that a median never comes from part of the league. A 0 is what a week still to play
+    lists, so it is a score only once a later week has been scored (a team that started
+    nobody)."""
+    league = {team for rows in weeks.values() for team, _, _ in rows}
+    last = max((w for w, rows in weeks.items() if any(p for _, _, p in rows)), default=0)
+    out: dict[int, dict[int, float]] = {}
+    for week, rows in weeks.items():
+        scores = {t: p for t, _, p in rows if p is not None and (p != 0 or week < last)}
+        if scores.keys() == league and any(scores.values()):
+            out[week] = scores
+    return out
+
+
+__all__ = [
+    "Cell",
+    "Game",
+    "Schedule",
+    "WhatIf",
+    "WhatIfBye",
+    "WhatIfMedian",
+    "schedule_of_weeks",
+    "whatif_of",
+]

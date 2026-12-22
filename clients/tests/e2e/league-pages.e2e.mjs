@@ -23,6 +23,7 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    lineupAdvice,
     playoffOdds,
     powerRankings,
     practicePlayers,
@@ -46,6 +47,7 @@ const DEVICES = [
 ];
 const TABS = [
     ["waivers", "Waivers", "Show waiver moves"],
+    ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
     ["regret", "Lineup regret", "Points left on the bench"],
@@ -68,7 +70,7 @@ const json = (route, body, status = 200) =>
     route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 /** Answers every API call the pages make, from the fixtures. */
-async function answerAll(page, extremes) {
+async function answerAll(page, extremes, guillotine = false) {
     await page.route("https://sleepercdn.com/**", (route) =>
         route.fulfill({ status: 200, contentType: "image/svg+xml", body: SILHOUETTE }),
     );
@@ -76,6 +78,7 @@ async function answerAll(page, extremes) {
         const url = new URL(route.request().url());
         const path = url.pathname;
         if (path.includes("/sleeper/leagues/")) {
+            if (path.endsWith("/lineup")) return json(route, lineupAdvice(extremes, guillotine));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
@@ -207,6 +210,17 @@ function screens() {
         });
     for (const extremes of [false, true])
         list.push({
+            name: `league-lineup-guillotine${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            guillotine: true,
+            act: async (page) => {
+                await page.getByRole("button", { name: "Lineup", exact: true }).click();
+                await page.getByRole("heading", { name: "Who could go out" }).waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
             name: `keepers${extremes ? "-extremes" : ""}`,
             path: "/keepers/",
             extremes,
@@ -252,7 +266,7 @@ async function main() {
                 const errors = [];
                 page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
                 try {
-                    await answerAll(page, screen.extremes);
+                    await answerAll(page, screen.extremes, screen.guillotine);
                     await page.goto(`${base}${screen.path}`);
                     await remember(page);
                     await screen.act(page);

@@ -2541,6 +2541,7 @@ The League page's tabs, in button order, and the code behind each:
 | Tab | Code | Doc |
 |---|---|---|
 | Waivers (adds, drops, FAAB bids, trending players, news) | `waivers/`, `api/waivers.py` | [WAIVERS.md](WAIVERS.md) |
+| Lineup advice with win odds (holes, changes, upside) | `lineups/`, `api/lineup.py` | [LINEUP.md](LINEUP.md) |
 | Trades and pickups (the transaction report card) | `transactions/`, `api/transactions.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |
