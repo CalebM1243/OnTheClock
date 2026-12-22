@@ -201,6 +201,17 @@ def test_each_league_keeps_its_own_copy_without_its_id(tmp_path: Path) -> None:
     assert averages == {2.0, 3.0}
 
 
+def test_the_league_tag_depends_on_the_stores_own_secret(tmp_path: Path) -> None:
+    def tag(store: EspnNumbers) -> str:
+        assert store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
+        (kept,) = store.files()
+        return kept.file.split("/")[2]
+
+    first = tag(EspnNumbers(tmp_path / "one"))
+    assert tag(EspnNumbers(tmp_path / "two")) != first
+    assert tag(EspnNumbers(tmp_path / "one")) == first  # after a restart
+
+
 def test_an_older_extension_sends_no_scoring_rules(tmp_path: Path) -> None:
     body = snapshot()
     del body["scoringItems"]
