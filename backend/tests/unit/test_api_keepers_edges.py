@@ -153,7 +153,7 @@ def test_the_form_and_the_league_agree_on_the_team_limit(fake_sleeper: FakeSleep
 def test_the_plan_says_it_is_for_the_coming_season(fake_sleeper: FakeSleeperAPI) -> None:
     with _api(fake_sleeper) as api:
         plan = _post(api, LEAGUE, ONE).json()
-        assert plan["season"] == "2028"
+        assert plan["season"] == "2027"
         assert plan["standsInFor"] is None
         assert plan["research"] is False
 

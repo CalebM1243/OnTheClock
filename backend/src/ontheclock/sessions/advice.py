@@ -567,11 +567,28 @@ def seasons_with_projections(today: date) -> tuple[str, str]:
     return str(playing), str(playing + 1)
 
 
+def draft_season(today: date) -> str:
+    """The season a draft held around ``today`` is for: drafts run in late summer, so
+    from October on the next one is next year's. (:func:`seasons_with_projections`
+    turns over in March instead: from then until October the draft season is the one
+    "being played" there, not the next.)"""
+    return str(today.year + 1 if today.month >= 10 else today.year)
+
+
+def season_started(season: str, today: date) -> bool:
+    """Whether ``season``'s games have begun (1 September is close enough: they start a
+    few days later)."""
+    return today >= date(int(season), 9, 1)
+
+
 MIN_PROJECTED = 10
 """A season's payload with fewer projected players than this is not projected yet."""
 MIN_SHARE = 0.5
-"""Next season's own projections are used once they cover at least this share of the
-players projected for the season being played; until then that season stands in."""
+"""A season's own projections are used once they cover at least this share of the
+players projected for the season before it; until then that one stands in."""
+WHOLE_BOARD = 300
+"""A season not yet started with this many players projected has its whole board out
+(Sleeper projects 600 to 700), so the season before is not read to compare."""
 NO_AUCTION_ODDS = "an auction has no pick order to predict"
 """Why an auction's advice comes without odds."""
 
@@ -611,6 +628,11 @@ def format_list(context: DraftContext, rows: Iterable[SleeperStatRow]) -> dict[s
 def current_seasons() -> tuple[str, str]:
     """:func:`seasons_with_projections` for today."""
     return seasons_with_projections(_today())
+
+
+def current_draft_season() -> str:
+    """:func:`draft_season` for today."""
+    return draft_season(_today())
 
 
 def _today() -> date:
@@ -817,18 +839,17 @@ class AdviceService:
             )
 
     def upcoming_season(self) -> str:
-        """The season whose drafts are being held now (the next one's, or the one being
-        played): what a draft with no draft of its own is advised for."""
-        return seasons_with_projections(self._today())[1]
+        """The season whose drafts are being held now (:func:`draft_season`): what a
+        draft with no draft of its own is advised for."""
+        return draft_season(self._today())
 
     async def season_inputs(self, season: str | None = None) -> Inputs:
         """What advice for a draft of ``season`` (the next season's by default) is
         worked out from, with no draft: the keeper calculator reads these."""
         self._check_ready()
-        seasons = seasons_with_projections(self._today())
-        season = season or seasons[1]
+        season = season or self.upcoming_season()
         self._check_season(season)
-        return await self._inputs_of(season, seasons)
+        return await self._inputs_of(season)
 
     async def inputs(self, session: DraftSession) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
@@ -836,12 +857,12 @@ class AdviceService:
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
-        return await self._inputs_of(context.season, seasons_with_projections(self._today()))
+        return await self._inputs_of(context.season)
 
-    async def _inputs_of(self, season: str, seasons: tuple[str, str]) -> Inputs:
+    async def _inputs_of(self, season: str) -> Inputs:
         store = self._projections
         assert store is not None  # noqa: S101 - the caller checked
-        payload = await self._payload_for(store, season, seasons)
+        payload = await self._payload_for(store, season, self._today())
         researched = None
         if self._findings is not None:
             # Findings adjust the projections they were made on: the payload's season.
@@ -985,26 +1006,31 @@ class AdviceService:
             raise AdviceBusyError("the advice could not be worked out; try again") from None
 
     @staticmethod
-    async def _payload_for(
-        store: ProjectionStore, season: str, seasons: tuple[str, str]
-    ) -> Payload:
-        """The projections to advise a draft of ``season`` on: its own, or, for next
-        season before its projections are out, the season's being played.
+    async def _payload_for(store: ProjectionStore, season: str, today: date) -> Payload:
+        """The projections to advise a draft of ``season`` on: its own, or, for a
+        season that has not started and is not projected yet, the season before's.
 
-        Drafts are held for next season months before anyone projects it (mock
-        drafts above all), and last season's projections are then the best there
-        are. The advice says so (``stands_in_for``). Only that one step back: a
-        draft of the season being played with nothing to go on is refused."""
-        playing, upcoming = seasons
-        if season != upcoming:
+        Drafts are held months before anyone projects their season (mock drafts above
+        all, and every draft from March until the platform's projections come out), and
+        last season's projections are then the best there are. The advice says so
+        (``stands_in_for``). Only that one step back: a draft of a season under way
+        with nothing to go on is refused."""
+        playing, upcoming = seasons_with_projections(today)
+        if season == upcoming:
+            previous = playing
+        elif season == playing and not season_started(season, today):
+            previous = str(int(season) - 1)
+        else:
             return await store.payload(season)
         try:
             payload: Payload | None = await store.payload(season)
         except ProjectionsUnavailableError:
             payload = None
         own = payload is not None and payload.projected >= MIN_PROJECTED
+        if payload is not None and season == playing and payload.projected >= WHOLE_BOARD:
+            return payload
         try:
-            stand_in = await store.payload(playing)
+            stand_in = await store.payload(previous)
         except ProjectionsUnavailableError as exc:
             if payload is not None and own:
                 return payload
@@ -1020,7 +1046,7 @@ class AdviceService:
                 return payload
             raise AdviceUnavailableError(
                 f"there are no projections for the {season} season yet, "
-                f"nor for {playing} to stand in"
+                f"nor for {previous} to stand in"
             )
         return stand_in
 
