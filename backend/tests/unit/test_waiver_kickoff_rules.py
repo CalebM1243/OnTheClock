@@ -263,6 +263,9 @@ class Lines:
     def now(self) -> datetime:
         return self.at
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def week(self, season: int, week: int) -> WeekLines | None:
         return self.games
 

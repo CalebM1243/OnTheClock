@@ -169,7 +169,7 @@ class LiveForm:
         player = self.players.get(player_id)
         if player is None:
             return 0.0
-        if week == now + 1 and player.plays_next_week is False:
+        if player.no_game(week, now):
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:

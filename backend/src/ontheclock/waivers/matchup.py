@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from ontheclock.domain.nfl import team_code
+from ontheclock.domain.nfl import NFL_TEAMS, team_code
 from ontheclock.nflverse.tables import TABLES
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,8 @@ SOURCE_URL = TABLES["schedules"].urls(None)[0]
 SOURCE_NAME = "nflverse"
 EASTERN = ZoneInfo("America/New_York")
 """The schedule file's kickoff times are US Eastern."""
+REGULAR_WEEKS = range(1, 19)
+"""The NFL's regular-season weeks: each team plays all of them but its bye."""
 MIN_EDGE = 1.0
 """Points the free one must be better by to be worth a swap."""
 MIN_GAMES = 13
@@ -130,6 +132,27 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
         games[away] = Game(None if spread is None else -spread, total, False, kickoff)
         count += 1
     return games if count >= MIN_GAMES else {}
+
+
+def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]:
+    """Each team's bye week from the schedule file's rows. Empty unless every team is
+    there with exactly one regular-season week off: a cut-off file would pass its
+    missing games for byes."""
+    played: dict[str, set[int]] = {team: set() for team in NFL_TEAMS}
+    wanted = str(season)
+    for row in rows:
+        week = row.get("week") or ""
+        if row.get("season") != wanted or not week.isdecimal() or int(week) not in REGULAR_WEEKS:
+            continue
+        for side in ("home_team", "away_team"):
+            team = team_code(row.get(side))
+            if team not in played:
+                return {}
+            played[team].add(int(week))
+    off = {team: set(REGULAR_WEEKS) - weeks for team, weeks in played.items()}
+    if any(len(weeks) != 1 for weeks in off.values()):
+        return {}
+    return {team: min(weeks) for team, weeks in off.items()}
 
 
 def started_players(
@@ -260,7 +283,8 @@ def _rows(body: bytes) -> list[dict[str, str]]:
 
 
 class GameLines:
-    """This week's betting lines, read from nflverse and kept a few hours."""
+    """The season's games and this week's betting lines, read from nflverse and kept a
+    few hours."""
 
     def __init__(
         self,
@@ -283,13 +307,28 @@ class GameLines:
 
     async def week(self, season: int, week: int) -> WeekLines | None:
         """The week's games, or ``None`` when no fresh copy of them can be had."""
+        kept = await self._fresh()
+        if kept is None:
+            return None
+        games = await asyncio.to_thread(parse_week, kept.rows, season, week)
+        return WeekLines(games, kept.read_at) if games else None
+
+    async def byes(self, season: int) -> Mapping[str, int] | None:
+        """Each team's bye week that season, or ``None`` when the schedule can't be
+        had (:meth:`week`'s limits)."""
+        kept = await self._fresh()
+        if kept is None:
+            return None
+        return await asyncio.to_thread(parse_byes, kept.rows, season) or None
+
+    async def _fresh(self) -> _Kept | None:
+        """The file as last read, unless the source stopped republishing it."""
         kept = await self._read()
         if kept is None:
             return None
         if kept.modified is not None and self._clock() - kept.modified > MAX_FILE_AGE:
             return None
-        games = await asyncio.to_thread(parse_week, kept.rows, season, week)
-        return WeekLines(games, kept.read_at) if games else None
+        return kept
 
     async def _read(self) -> _Kept | None:
         async with self._lock:

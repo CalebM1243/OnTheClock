@@ -814,6 +814,22 @@ for the trending data, as Sleeper's API terms ask.
 Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
 Suspended 0; Doubtful 0.25; Questionable 0.75).
 
+**Byes** (Sleeper and ESPN, issue #505). The season's schedule (nflverse, the file
+read for the betting lines) gives every team its bye, and a player is worth 0 in that
+week wherever a later week is counted: moves, alerts and the trade analyzer. This week's numbers don't come from it. It is used only when every
+team has exactly one of weeks 1 to 18 off; when it can't be read, is stale or is cut
+short, only next week's byes are known (Sleeper, from next week's projections) or none
+(ESPN). Where ESPN's points per game come from its total over the weeks left (team
+defenses, older extensions), a known bye still to come is left out of the divisor, so
+it isn't charged twice. Measured with the backtest's replay (2025 tune part, 200 leagues, 388 teams,
+same helper, only the bye knowledge changed; 95% range over leagues, so the true
+range is a little wider):
+
+| Byes known | Points a week against knowing all |
+|---|---|
+| Next week only (live Sleeper before) | -0.51 [-0.70, -0.31] |
+| None after this week (live ESPN before) | -0.37 [-0.60, -0.13] |
+
 **News alerts** (`waivers/alerts.py`, `alerts` in the answer, the first card on the
 page; Sleeper and ESPN alike). Free data only: the injury status in this week's
 projections (or ESPN's snapshot) and Sleeper's trending adds.
