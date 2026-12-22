@@ -10,6 +10,7 @@ import pytest
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.guillotine_bids import late_bids
+from ontheclock.waivers.matchup import WeekLines
 
 SPOTS = ((1, 18.0), (2, 14.0), (2, 12.0), (3, 14.0), (3, 12.0), (4, 9.0))
 """(ESPN position id, projected points): a QB, two RBs, two WRs and a TE."""
@@ -171,3 +172,25 @@ def test_two_teams_still_get_bids_and_one_does_not() -> None:
     state = elimination_state(_full_league(teams=1))
     assert state is not None
     assert late_bids(_full_league(teams=1), state) is None
+
+
+def test_a_free_player_who_has_played_counts_from_next_week() -> None:
+    state = elimination_state(_full_league())
+    assert state is not None
+    moves = late_bids(_full_league(), state, frozenset({"900"}))
+    assert moves is not None
+    # The RB (24 for 12) now adds 12 points in two of the three weeks: 24, not 36. That
+    # ties the WR, and the lower id goes first. The TE's gain is unchanged.
+    assert [(m.add.player_id, round(m.gain, 2), m.from_next_week) for m in moves] == [
+        ("900", 24.0, True),
+        ("901", 24.0, False),
+        ("902", 7.5, False),
+    ]
+
+
+def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team is not None)
+    read = datetime(2026, 12, 22, tzinfo=UTC)
+    advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
+    assert advice.moves
+    assert all(m.from_next_week for m in advice.moves)

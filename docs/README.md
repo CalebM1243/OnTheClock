@@ -38,6 +38,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [SCOREBOARD.md](SCOREBOARD.md) | The current numbers: advice edge, head to head, auction, pick prediction, speed |
 | [BACKTEST.md](BACKTEST.md) | Replaying past drafts with the advice, and how the data is kept fair |
+| [IN_SEASON_TEST_2026.md](IN_SEASON_TEST_2026.md) | The plan for the one test of waiver and trade advice on 2026 leagues, and the seal on them |
 | [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
 | [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |

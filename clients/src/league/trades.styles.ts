@@ -3,7 +3,6 @@ import { BARS_CSS } from "./DivergingBars";
 export const TRADES_CSS = `${BARS_CSS}
 
 
-.otl-explain { border-left: 3px solid var(--ot-accent); }
 .otl-up { color: var(--ot-good) !important; }
 .otl-down { color: var(--ot-bad) !important; }
 .otl-flat { color: var(--ot-muted) !important; }

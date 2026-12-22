@@ -123,7 +123,13 @@ describe("a knocked-out team", () => {
     view(false);
     expect(root.textContent).toContain("Week 16 waiver moves");
     expect(root.textContent).toContain("Back Seven");
+    // Your own moves lead while you're in; once out, the table of teams does.
+    const headings = (): string[] =>
+      [...root.querySelectorAll("h2")].map((h) => h.textContent ?? "");
+    const at = (start: string): number => headings().findIndex((h) => h.startsWith(start));
+    expect(at("Week 16 waiver moves")).toBeLessThan(at("Still in"));
     view(true);
+    expect(at("Still in")).toBe(0);
     expect(root.textContent).not.toContain("waiver moves");
     expect(root.textContent).not.toContain("Back Seven");
     expect(root.textContent).toContain("Your team counts as out");

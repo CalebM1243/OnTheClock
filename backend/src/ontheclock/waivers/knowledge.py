@@ -27,7 +27,7 @@ from typing import Protocol
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers import reports as rp
-from ontheclock.waivers.form import chance_to_play, weights
+from ontheclock.waivers.form import NO_PROJECTION_SHARE, chance_to_play, weights
 from ontheclock.waivers.stats import SeasonStats
 
 
@@ -185,8 +185,11 @@ class Knowledge:
     def _form(self, player_id: str, week: int) -> float:
         """The :data:`Estimate.FORM` points per game: each game before ``week`` worth a
         mix of his points and his opportunity points, weighted down by age, against the
-        (scaled) projection worth a position's ``prior_games``."""
-        w = weights(self.stats.positions.get(player_id))
+        (scaled) projection worth a position's ``prior_games``. Without a projection a
+        low prior stands in (:data:`~ontheclock.waivers.form.NO_PROJECTION_SHARE`); with
+        no game either, 0."""
+        position = self.stats.positions.get(player_id)
+        w = weights(position)
         num = den = 0.0
         for played in range(1, min(week, self.stats.weeks + 1)):
             if (pts := self.stats.week_points(played).get(player_id)) is None:
@@ -200,10 +203,22 @@ class Knowledge:
             weight = w.recency ** (week - 1 - played)
             num += weight * value
             den += weight
-        prior = self.stats.preseason.get(player_id)
-        if prior is None:
-            return num / den if den else 0.0
-        return (w.prior_games * w.prior_scale * prior + num) / (w.prior_games + den)
+        if (projected := self.stats.preseason.get(player_id)) is not None:
+            return (w.prior_games * w.prior_scale * projected + num) / (w.prior_games + den)
+        if not den:
+            return 0.0
+        if (stand_in := self._stand_in(position)) is None:
+            return num / den
+        # It only takes away: a mop-up game is not raised to what a regular scores.
+        return min(num / den, (w.prior_games * stand_in + num) / (w.prior_games + den))
+
+    def _stand_in(self, position: Position | None) -> float | None:
+        """The prior for a player of ``position`` without a projection; ``None`` when
+        his games are to count in full."""
+        if position is None or (share := NO_PROJECTION_SHARE.get(position)) is None:
+            return None
+        level = self.stats.position_level(position)
+        return None if level is None else share * level
 
     def _form_chance(self, player_id: str, week: int, now: int) -> float:
         """The :data:`Estimate.FORM` chance he plays ``week`` (his team plays it), from

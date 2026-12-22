@@ -21,7 +21,7 @@ from ontheclock.waivers.espn import (
     live_player,
     roster_positions,
 )
-from ontheclock.waivers.live import LiveKnowledge, LiveMove
+from ontheclock.waivers.live import AfterKickoff, LiveKnowledge, LiveMove
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 
 if TYPE_CHECKING:
@@ -101,12 +101,16 @@ def simple_claims(view: SeatView) -> list[Claim]:
     return out
 
 
-def late_bids(snapshot: EspnWaiverSnapshot, state: EliminationState) -> tuple[LiveMove, ...] | None:
+def late_bids(
+    snapshot: EspnWaiverSnapshot,
+    state: EliminationState,
+    started: frozenset[str] = frozenset(),
+) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
     ``None`` when the rule has nothing to say, so the usual moves stand: more than
     :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
-    FAAB money known for it.
+    FAAB money known for it. A player in ``started`` scores nothing more this week.
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -120,6 +124,7 @@ def late_bids(snapshot: EspnWaiverSnapshot, state: EliminationState) -> tuple[Li
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}
+    knowledge = LiveKnowledge(state.week, players)
     view = SeatView(
         week=state.week,
         remaining=tuple(range(state.week, state.final_week + 1)),
@@ -129,7 +134,7 @@ def late_bids(snapshot: EspnWaiverSnapshot, state: EliminationState) -> tuple[Li
         roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
         seats=lineup_seats(names),
         positions=positions,
-        knowledge=LiveKnowledge(state.week, players),
+        knowledge=AfterKickoff(knowledge, state.week, started) if started else knowledge,
     )
     weeks = len(view.remaining)
     return tuple(
@@ -139,6 +144,7 @@ def late_bids(snapshot: EspnWaiverSnapshot, state: EliminationState) -> tuple[Li
             gain=c.gain * weeks,
             bid=c.bid,
             weeks_left=weeks,
+            from_next_week=c.add in started,
         )
         for c in simple_claims(view)
     )

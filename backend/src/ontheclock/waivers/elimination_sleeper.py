@@ -1,10 +1,10 @@
 """Sleeper's guillotine ("Chopped") leagues, league type 3: who is still in.
 
 The same facts :mod:`ontheclock.waivers.elimination` gives for ESPN, read from
-``/league/<id>`` and ``/league/<id>/rosters``. **Unverified**: the type number,
+``/league/<id>`` and ``/league/<id>/rosters``. The type number,
 ``roster.settings.eliminated`` (the week a team was chopped) and
-``league.settings.last_chopped_leg`` come from other public projects, not from a raw
-answer we have looked at (docs/WAIVERS.md).
+``league.settings.last_chopped_leg`` were checked against one real 2026 league on
+2026-12-22 (docs/WAIVERS.md).
 """
 
 from __future__ import annotations

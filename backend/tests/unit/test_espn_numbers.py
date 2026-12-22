@@ -230,6 +230,9 @@ class Schedule:
         kickoff = datetime.now(UTC) + timedelta(days=2)
         self.lines = WeekLines({"A": Game(None, None, True, kickoff)}, kickoff)
 
+    def now(self) -> datetime:
+        return datetime.now(UTC)
+
     async def week(self, season: int, week: int) -> WeekLines:
         return self.lines
 

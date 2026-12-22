@@ -192,9 +192,13 @@ def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
     assert [by_id[f"sleeper:{pid}"].stays for pid in ("q1", "w1", "r2", "q2")] == [
         1.0, 0.2, 0.5, 1.0
     ]  # fmt: skip
-    # The receiver and the passer add the same today (both start); the receiver is
-    # the one who would be gone.
-    assert by_id["sleeper:w1"].team_value == by_id["sleeper:q1"].team_value
+    # The receivers would be gone, so the team can expect less of the position later
+    # than the passers leave: the receiver adds more over that, and goes first.
+    left = [190.0, 170.0, 140.0, 90.0]
+    expected = sum(points * 0.2 * 0.8**better for better, points in enumerate(left))
+    assert result.replacement[WR] == pytest.approx(expected)
+    assert result.replacement[QB] == 250.0  # sure to last: the level on the board
+    assert by_id["sleeper:w1"].team_value > by_id["sleeper:q1"].team_value
     assert result.advice.options[0].player_id == "sleeper:w1"
     # With a wait before the following pick, the report's chances for it are used.
     apart = paired.model_copy(update={"picks_before_following": 1})
@@ -550,3 +554,146 @@ def test_a_player_listed_twice_for_one_team_counts_once() -> None:
     assert result.pick_no == 5
     assert RosterSlot.RB not in result.advice.open_slots  # r1 fills the RB slot, once
     assert "sleeper:r1" not in {option.player_id for option in result.advice.options}
+
+
+# ---------------------------------------------------- no counting a player undrafted
+
+DEF = Position.DEF
+SPENT_LINEUP = [RosterSlot.WR, RosterSlot.DEF, RosterSlot.BENCH, RosterSlot.BENCH]
+"""Two teams that each start one receiver and one defense: once both have a receiver,
+no team in the league has that slot open."""
+
+
+def spent_board(
+    mine: float = 178.0,
+) -> tuple[DraftEngine, list[Baseline]]:
+    """m1 on the clock (pick 4, then 5) starting a ``mine``-point receiver; both teams
+    have a receiver, and receivers of 198 and 174 points are left with a defense."""
+    context = make_context(teams=2, rounds=4, lineup=SPENT_LINEUP)
+    engine = DraftEngine(context)
+    for pick_no, (pid, position) in enumerate(
+        [("mine", WR), ("theirs", WR), ("stash", RB)], start=1
+    ):
+        engine.apply(PickMade(pick=make_pick(context, pick_no, make_player(pid, position))))
+    players = [
+        ("mine", WR, mine), ("theirs", WR, 200.0), ("stash", RB, 50.0),
+        ("w198", WR, 198.0), ("w174", WR, 174.0),
+        ("d1", DEF, 120.0), ("d2", DEF, 100.0), ("d3", DEF, 90.0),
+    ]  # fmt: skip
+    return engine, [
+        Baseline(player_id=f"sleeper:{pid}", name=pid, position=position, points=points)
+        for pid, position, points in players
+    ]
+
+
+def spent_report(
+    engine: DraftEngine, odds: Mapping[str, tuple[float, float]], **changes: Any
+) -> AvailabilityReport:
+    turn = engine.picks_until_next_turn("m1")
+    positions = {"w": WR, "d": DEF}
+    return AvailabilityReport(
+        draft_id=engine.context.draft_id,
+        engine_version=engine.version,
+        manager_id="m1",
+        model_name="test",
+        adp_key="test",
+        runs=100,
+        on_the_clock=True,
+        next_pick_no=turn.next_pick_no,
+        following_pick_no=5,
+        picks_before_next=0,
+        picks_before_following=2,
+        players=tuple(
+            PlayerOdds(
+                player_id=pid,
+                name=pid,
+                position=positions[pid[0]],
+                adp=1.0,
+                p_next=p_next,
+                p_following=p_following,
+            )
+            for pid, (p_next, p_following) in odds.items()
+        ),
+        opponents=(),
+    ).model_copy(update=changes)
+
+
+UNLIKELY_TO_LAST = {"w198": (1.0, 0.1), "w174": (1.0, 0.9), "d1": (1.0, 1.0), "d2": (1.0, 1.0)}
+
+
+def test_a_receiver_nobody_else_needs_is_not_counted_before_he_is_drafted() -> None:
+    engine, baselines = spent_board()
+    without = advise_draft(engine, "m1", baselines, team=PLAIN, settings=BY_SCORE)
+    assert without.replacement[WR] == 198.0  # the best left: nobody has the slot open
+    report = spent_report(engine, UNLIKELY_TO_LAST)
+    result = advise_draft(engine, "m1", baselines, report=report, team=PLAIN, settings=BY_SCORE)
+    expected = 198.0 * 0.1 + 174.0 * 0.9 * 0.9
+    assert result.replacement[WR] == pytest.approx(expected)
+    assert result.waiver[WR] <= result.replacement[WR]
+    by_id = {option.player_id: option for option in result.advice.options}
+    # His lead over the team's own receiver, not nothing.
+    assert by_id["sleeper:w198"].team_value >= 20.0
+    assert by_id["sleeper:d1"].stays == 1.0
+    assert result.advice.options[0].player_id == "sleeper:w198"
+
+
+def test_a_receiver_sure_to_last_leaves_the_level() -> None:
+    engine, baselines = spent_board()
+    report = spent_report(engine, {**UNLIKELY_TO_LAST, "w198": (1.0, 1.0)})
+    result = advise_draft(engine, "m1", baselines, report=report, team=PLAIN, settings=BY_SCORE)
+    assert result.replacement[WR] == 198.0
+
+
+def test_a_position_many_teams_still_need_keeps_its_levels() -> None:
+    engine, baselines = spent_board()
+    report = spent_report(engine, UNLIKELY_TO_LAST | {"d1": (1.0, 0.9), "d2": (1.0, 0.9)})
+    plain = advise_draft(engine, "m1", baselines, team=PLAIN, settings=BY_SCORE)
+    result = advise_draft(engine, "m1", baselines, report=report, team=PLAIN, settings=BY_SCORE)
+    assert plain.replacement[DEF] == 90.0  # both teams still need one
+    assert (result.replacement[DEF], result.waiver[DEF]) == (90.0, plain.waiver[DEF])
+
+
+def test_the_first_of_two_picks_back_to_back_looks_past_the_pair() -> None:
+    engine, baselines = spent_board()
+    report = spent_report(
+        engine,
+        {"w198": (1.0, 1.0), "w174": (1.0, 1.0)},
+        picks_before_following=0,
+        after_pick_no=8,
+        picks_before_after=2,
+    )
+    players = tuple(
+        one.model_copy(update={"p_after": 0.1 if one.player_id == "w198" else 0.9})
+        for one in report.players
+    )
+    report = report.model_copy(update={"players": players})
+    result = advise_draft(engine, "m1", baselines, report=report, team=PLAIN, settings=BY_SCORE)
+    assert result.replacement[WR] == pytest.approx(198.0 * 0.1 + 174.0 * 0.9 * 0.9)
+
+
+def test_the_last_pick_leaves_the_levels() -> None:
+    context = make_context(teams=2, rounds=2, lineup=[RosterSlot.WR, RosterSlot.BENCH])
+    engine = DraftEngine(context)
+    for pick_no, pid in enumerate(["mine", "theirs", "other"], start=1):
+        engine.apply(PickMade(pick=make_pick(context, pick_no, make_player(pid, WR))))
+    baselines = [
+        Baseline(player_id=f"sleeper:{pid}", name=pid, position=WR, points=points)
+        for pid, points in [("mine", 178.0), ("theirs", 200.0), ("w198", 198.0), ("w174", 174.0)]
+    ]
+    report = spent_report(
+        engine, {"w198": (1.0, 0.1)}, following_pick_no=None, picks_before_following=None
+    )
+    result = advise_draft(engine, "m1", baselines, report=report)
+    assert result.following_pick_no is None
+    assert result.replacement[WR] == 198.0
+
+
+@pytest.mark.parametrize("chance", [0.0, 0.3, 1.0])
+def test_a_capped_level_stays_between_nothing_and_the_uncapped_one(chance: float) -> None:
+    engine, baselines = spent_board()
+    plain = advise_draft(engine, "m1", baselines)
+    odds = {pid: (1.0, chance) for pid in ("w198", "w174", "d1", "d2", "d3")}
+    result = advise_draft(engine, "m1", baselines, report=spent_report(engine, odds))
+    for position, level in result.replacement.items():
+        assert 0.0 <= level <= plain.replacement[position]
+        assert result.waiver[position] <= level

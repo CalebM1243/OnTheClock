@@ -79,6 +79,7 @@ from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
 from ontheclock.practice.drafts import PracticeDrafts, PracticeLimits
 from ontheclock.prediction.corpus import CorpusDraft
+from ontheclock.recommend.plan_process import planning_in_a_process
 from ontheclock.rewind.service import RewindService
 from ontheclock.rivalry.store import RivalryStore
 from ontheclock.scouting.service import Models as ScoutingModels
@@ -163,6 +164,8 @@ def create_app(
             _import_store(settings) as imported,
             _board_stores(app, settings),
             _league_copies(app, settings),
+            # Auction sheets' roster plans, off this process's interpreter lock.
+            planning_in_a_process(),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
