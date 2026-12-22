@@ -21,8 +21,6 @@ predictions count him as "someone we don't know was drafted", and advice can't r
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -31,24 +29,11 @@ from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, nfl_team
 from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
-from ontheclock.domain.nfl import normalize_position, normalize_team
-
-_SUFFIX = re.compile(r"\b(jr|sr|ii|iii|iv|v)\b")
-_NOT_LETTERS = re.compile(r"[^a-z ]")
-_SPACES = re.compile(r"\s+")
+from ontheclock.domain.nfl import name_key, normalize_position, normalize_team
 
 MAX_CATALOG = 6000
 """Players accepted from the extension's list (ESPN lists about 1,100 football players
 by draft rank; this only bounds what a client can make the server hold)."""
-
-
-def name_key(name: str) -> str:
-    """A name as it is compared: ASCII, lower case, no punctuation or suffixes
-    (``D.J. Moore Jr.`` and ``DJ Moore`` are the same)."""
-    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    lowered = ascii_name.lower().replace(".", "").replace("'", "").replace("-", " ")
-    cleaned = _SUFFIX.sub(" ", _NOT_LETTERS.sub(" ", lowered))
-    return _SPACES.sub(" ", cleaned).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,11 +135,29 @@ def _espn_id(value: object) -> int | None:
     return None
 
 
+_MAIN = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF})
+
+
+def _position(entry: Mapping[object, object]) -> Position | None:
+    """The listed position if a standard lineup has it, else the first of his fantasy
+    positions that does (a cornerback who also plays receiver is a receiver, as the
+    projections read him), else the listed one."""
+    listed = normalize_position(_text(entry.get("position")))
+    if listed in _MAIN:
+        return listed
+    others = entry.get("fantasy_positions")
+    for code in others if isinstance(others, list) else []:
+        position = normalize_position(_text(code))
+        if position in _MAIN:
+            return position
+    return listed
+
+
 def _sleeper_players(payload: Mapping[object, object]) -> Iterable[SleeperPlayer]:
     for key, entry in payload.items():
         if not isinstance(key, str) or not isinstance(entry, Mapping):
             continue
-        position = normalize_position(_text(entry.get("position")))
+        position = _position(entry)
         if position is Position.DEF:
             name = f"{key} D/ST"
         else:
@@ -182,6 +185,17 @@ class PlayerResolver:
         self._cache: dict[int, PlayerRef] = {}
         self.matched_by: dict[str, int] = {"defense": 0, "espnId": 0, "name": 0, "none": 0}
         """How each resolved player was matched (for the feed's status and logs)."""
+
+    @property
+    def has_index(self) -> bool:
+        """Whether Sleeper's player list was there to match with."""
+        return self._index is not None
+
+    def use(self, index: SleeperIndex) -> None:
+        """Match with this list from now on; everyone is matched again when next asked."""
+        self._index = index
+        self._cache.clear()
+        self.matched_by = dict.fromkeys(self.matched_by, 0)
 
     @property
     def unmatched(self) -> int:

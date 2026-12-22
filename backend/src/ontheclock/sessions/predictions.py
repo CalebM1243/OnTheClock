@@ -412,6 +412,21 @@ class PredictionService:
         if draft.listing is not None:
             draft.listing.cancel()
 
+    def reread(self, draft_id: str) -> None:
+        """The draft's room list and past drafts have changed (an ESPN draft's players
+        were matched again): both are read again, and reports worked out anew."""
+        draft = self._drafts.get(draft_id)
+        if draft is None:
+            return
+        for job in draft.running.values():
+            job.stop.set()
+        for task in (draft.listing, draft.reading):
+            if task is not None:
+                task.cancel()
+        draft.listing, draft.room_list, draft.unlisted_at = None, None, None
+        draft.reading, draft.history, draft.priors = None, None, {}
+        self._outdate(draft)
+
     # ----------------------------------------------------------- the room's list
 
     async def _listed(self, draft: _Draft) -> None:

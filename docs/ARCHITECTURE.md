@@ -285,8 +285,13 @@ pool, their picks skipped when counting turns. Kept players the league lists
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
-NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
-predicted). Predictions use Sleeper ADP for the league's scoring, with ESPN's own
+NFL team, and team defenses by team. Both need Sleeper's list: without it only defenses
+match. Unmatched players stay as `espn:<id>` (shown, never predicted), and pick advice
+also drops every projected player with an unmatched pick's name and position
+(`recommend/taken.py`). While an open feed has no list, the server reads it again after
+15 s, 30 s, then every 60 s, and matches the board again when it arrives. A list of fewer
+than 2,000 players counts as a failed read. The panel warns while more than one drafted
+player in ten is unmatched. Predictions use Sleeper ADP for the league's scoring, with ESPN's own
 draft ranking for the league's kind (PPR, standard or superflex) as the room's list,
 the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
 rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
