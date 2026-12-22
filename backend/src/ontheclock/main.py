@@ -51,6 +51,7 @@ from ontheclock.api import (
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.restore import restore_read
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -68,6 +69,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
@@ -153,6 +155,7 @@ def create_app(
             ) as accounts,
             _import_store(settings) as imported,
             _board_stores(app, settings),
+            _league_copies(app, settings),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
@@ -337,6 +340,46 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.adp_history = None
         notes.close()
+
+
+@contextlib.contextmanager
+def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
+    """The last ESPN league reads, sealed beside the accounts file, so a restart doesn't
+    empty the League page (:mod:`ontheclock.league_copies`)."""
+    beside = settings.accounts_db
+    path = None if beside is None else beside.with_name(COPIES_FILE)
+    with opened_copies(path, _data_key(settings)) as store:
+        app.state.league_restorer = None if store is None else Restorer(store, restore_read)
+        try:
+            yield
+        finally:
+            app.state.league_restorer = None
+
+
+def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def copies() -> Restorer | None:
+        restorer: Restorer | None = getattr(app.state, "league_restorer", None)
+        settings: Settings = app.state.settings
+        beside = settings.accounts_db
+        # As for imports: a file that can't even be opened may hold the account's reads.
+        if restorer is None and beside is not None and beside.with_name(COPIES_FILE).exists():
+            raise RuntimeError("the ESPN league reads file can't be opened")
+        return restorer
+
+    def copies_count(account_id: int) -> int:
+        restorer = copies()
+        return 0 if restorer is None else restorer.store.count(account_id)
+
+    def copies_forget(account_id: int) -> int:
+        restorer = copies()
+        return 0 if restorer is None else restorer.forget(account_id)
+
+    holders.register(
+        "espn-league-copies",
+        "Your last ESPN league page reads, encrypted (kept up to two weeks)",
+        count=copies_count,
+        forget=copies_forget,
+    )
 
 
 def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -541,6 +584,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _add_rewind_holder(app, holders)
+    _add_league_copies_holder(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:

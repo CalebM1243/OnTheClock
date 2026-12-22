@@ -505,9 +505,12 @@ what the server made of it.
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
   lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
   data age is when the extension read ESPN.
-* **Kept**: the latest advice per account and league, in memory only (at most 10
-  leagues an account, dropped after 7 days, forgotten on a restart until the extension
-  sends again): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
+* **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
+  account, dropped after 7 days). With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  the extension sent is also kept sealed beside the accounts file, and the first ask after a
+  restart works the advice out again from it; without one a restart forgets it until the
+  extension sends again. The same holds for every ESPN league page (trades, report card,
+  power rankings, playoff odds, rivalries, scouting, practice leagues): `GET /api/v1/espn/leagues` and `GET /api/v1/espn/leagues/{id}/waivers`.
   "Per account" is the caller's key: an account key or Google sign-in is the account,
   but the operator's shared token (or a local server with no keys) is keyed by the
   client's address, so a phone on another network won't see what the PC's extension

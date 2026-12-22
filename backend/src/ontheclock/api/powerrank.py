@@ -20,6 +20,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Restored
 from ontheclock.powerrank.blurb import blurb
 from ontheclock.powerrank.rank import Ranking, rank_through
 from ontheclock.powerrank.service import LeagueWeeks, PowerNotReadyError, PowerService
@@ -130,7 +131,9 @@ async def sleeper_power(
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
-@router.get("/espn/leagues/{league_id}/power", response_model=PowerRankings)
+@router.get(
+    "/espn/leagues/{league_id}/power", response_model=PowerRankings, dependencies=[Restored]
+)
 def espn_power(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],

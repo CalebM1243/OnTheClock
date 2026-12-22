@@ -16,10 +16,11 @@ lives in the server's memory only, ends when it is finished and left alone for a
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, WebSocket
-from pydantic import Field, ValidationError
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket
+from pydantic import BaseModel, Field, ValidationError
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
@@ -36,6 +37,7 @@ from ontheclock.api.security import (
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import UpcomingPick
+from ontheclock.league_copies import Apply, Copy, Kind, Restored, keep_copy
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
@@ -277,8 +279,11 @@ async def _body(request: Request, most: int = MAX_BODY_BYTES) -> bytes:
     return bytes(body)
 
 
-async def _parse[M: DomainModel](request: Request, model: type[M], most: int = MAX_BODY_BYTES) -> M:
-    raw = await _body(request, most)
+async def _parse[M: DomainModel](request: Request, model: type[M]) -> M:
+    return _validate(await _body(request), model)
+
+
+def _validate[M: BaseModel](raw: bytes, model: type[M]) -> M:
     try:
         return model.model_validate_json(raw)
     except ValidationError as exc:
@@ -308,7 +313,7 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
-@router.post("", response_model=PracticeState, status_code=201)
+@router.post("", response_model=PracticeState, status_code=201, dependencies=[Restored])
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = await _parse(request, PracticeSettings)
@@ -334,7 +339,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
     return PracticeTeams(teams=[PracticeTeam(team_id=i, name=n) for i, n in teams])
 
 
-@router.get("/espn-leagues", response_model=list[EspnPracticeLeague])
+@router.get("/espn-leagues", response_model=list[EspnPracticeLeague], dependencies=[Restored])
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
@@ -443,10 +448,12 @@ async def espn_practice_snapshot(
 ) -> EspnPracticeLeague:
     """An ESPN league's settings and teams, sent by the extension from a league page,
     for practice drafts in it (docs/PRACTICE.md). Kept in memory only."""
-    snapshot = await _parse(request, EspnPracticeSnapshot, MAX_ESPN_BYTES)
+    raw = await _body(request, MAX_ESPN_BYTES)
+    snapshot = _validate(raw, EspnPracticeSnapshot)
     if not any(t.id == snapshot.team_id for t in snapshot.league.teams):
         raise HTTPException(status_code=422, detail="the person's team is not in the league")
     kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
+    await keep_copy(request, league_id, Kind.PRACTICE, raw, datetime.now(UTC))
     caller = getattr(request.state, "caller", None)
     if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
         # Deleted while this was sent (issue #226): the snapshot is dropped again.
@@ -480,3 +487,13 @@ async def practice_channel(websocket: WebSocket, draft_id: PracticeId) -> None:
         limited=limit.retry_after(client) is not None,
         cookie_token=websocket_session(websocket),
     )
+
+
+async def restore_practice(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    snapshot = EspnPracticeSnapshot.model_validate_json(copy.payload)
+    drafts: PracticeDrafts = app.state.practice_drafts
+
+    def apply() -> None:
+        drafts.espn_leagues.put(caller, copy.league_id, snapshot, age=age)
+
+    return apply
