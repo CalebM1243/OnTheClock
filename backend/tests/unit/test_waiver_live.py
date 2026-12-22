@@ -237,3 +237,21 @@ def test_a_star_on_a_bye_who_is_not_listed_this_week_is_not_the_drop() -> None:
     assert _drops(_deep_league(), unlisted={"star": star})[0] == "bench"
     # With no season projection either, he stays worth nothing.
     assert _drops(_deep_league())[0] == "star"
+
+
+def test_a_free_player_missing_from_this_week_is_not_offered() -> None:
+    """Only the team's own are filled in from the season rows: someone else on a bye
+    can't be claimed as if he were listed."""
+    resting = _player("resting", Position.WR, 500.0, 30.0)  # free, and far the best
+    advice = advise(
+        week=6,
+        roster_positions=_DEEP,
+        roster=["q", "r", "w", "bench"],
+        rostered=frozenset({"q", "r", "w", "bench"}),
+        players=_deep_league(),
+        unlisted={"resting": resting},
+        budget_left=100,
+        projections_at=None,
+    )
+    assert "resting" not in [m.add.player_id for m in advice.moves]
+    assert advice.moves  # there is something to claim, just not him
