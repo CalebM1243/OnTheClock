@@ -173,6 +173,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "skip-drafts": _int(0, 1_000_000),
             "weights": NUMBERS,
             "baseline": NUMBERS,
+            "baseline-start-only": FLAG,
             "out": PATH_OUT,
             "seed": SEED,
         },

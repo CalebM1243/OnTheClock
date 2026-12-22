@@ -245,7 +245,12 @@ plan a different one, and drafts the model was trained on would be scored as if 
 never seen them. So keep `report.json` next to the models. It prints the log-loss with no
 history, with same-league history only, and with all history at half, full and double the
 default weights, each with a 95% interval against "no history", overall and for rounds 1
-to 3 (where a starting point matters most). The last line is the verdict. `--out FILE`
+to 3 (where a starting point matters most). The last line is the verdict. `--baseline
+SCALE,CAP` adds fixed weights to hold the current ones against; with
+`--baseline-start-only` that baseline uses history the way it was used before a manager's
+past drafts were kept apart from the room's shared belief (it only matters for a model
+that shares beliefs across a room), so `--baseline 1,0.6 --baseline-start-only` holds the
+two forms against each other at the live weights. `--out FILE`
 saves the numbers as JSON. Run it after `train` and send the output back with the training
 report: it decides whether history stays on by default and how strong it should be.
 

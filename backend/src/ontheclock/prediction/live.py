@@ -53,8 +53,8 @@ from ontheclock.prediction.dataset import (
 )
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
-from ontheclock.prediction.priors import HistoryReport
-from ontheclock.prediction.room import live_features, shared_beliefs
+from ontheclock.prediction.priors import HistoryReport, Starts
+from ontheclock.prediction.room import Apart, live_features, shared_beliefs, stand_apart
 from ontheclock.prediction.simulate import MAX_RUNS, SimulationStopped, simulate_availability
 from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
 from ontheclock.prediction.universe import (
@@ -395,13 +395,16 @@ class LiveState:
     (:func:`~ontheclock.prediction.cpu_seats.model_for_room`)."""
     starts: dict[int, Array] = field(default_factory=dict)
     """Team index -> the belief it started from."""
+    apart: dict[int, Apart] = field(default_factory=dict)
+    """Team index -> how its past drafts set it apart from the room (teams that started
+    from past drafts, for a model that shares beliefs across the room)."""
 
     def beliefs(self) -> Mapping[int, Array]:
         """:attr:`log_posteriors` as they are turned into pick odds: shared across the
         room for a model that does that (see :mod:`ontheclock.prediction.room`)."""
         if not isinstance(self.model, LogitMixture):
             return self.log_posteriors
-        return shared_beliefs(self.model, self.log_posteriors, self.starts)
+        return shared_beliefs(self.model, self.log_posteriors, self.starts, self.apart)
 
 
 @dataclass(frozen=True)
@@ -416,6 +419,8 @@ class _Basis:
     team_range: tuple[int, int] | None
     context: DraftContext
     priors: dict[str, bytes]
+    same_league: frozenset[str] | None
+    """Whose priors are from this league's own past drafts; ``None``: not said."""
     room_list: object
     before: tuple[tuple[str, str, Position | None], ...]
     """Kept players: (team, player, position), from before the draft or its board."""
@@ -565,26 +570,29 @@ class LivePredictor:
                     context.draft_id,
                     {position.value: n for position, n in spec.position_limits.items()},
                 )
+        same_league = priors.same_league if isinstance(priors, Starts) else None
         priors = priors or {}
         model = model_for_room(self.model, context)
         state = BatchState(spec, universe.size)
         posteriors: dict[int, Array] = {}
+        bases: dict[int, Array] = {}
         if isinstance(model, LogitMixture):
             features = live_features(context)
             for manager_id, team in teams.items():
                 # A seat the platform says no account holds starts as such seats do.
                 empty = context.manager(manager_id).has_account is False
-                prior = np.asarray(
-                    priors.get(
-                        manager_id,
-                        model.shares_for(empty_seat=empty, format_features=features),
-                    ),
-                    dtype=np.float64,
-                )
+                base = model.shares_for(empty_seat=empty, format_features=features)
+                prior = np.asarray(priors.get(manager_id, base), dtype=np.float64)
                 if prior.shape != model.log_prior.shape:
                     raise ValueError(f"prior for {manager_id!r} has the wrong number of styles")
                 posteriors[team] = model.start(prior)
+                if manager_id in priors:
+                    bases[team] = model.start(base)
         starts = dict(posteriors)
+        apart: dict[int, Apart] = {}
+        if isinstance(model, LogitMixture) and same_league is not None:
+            league = {teams[m] for m in same_league if m in teams}
+            apart = stand_apart(model, starts, bases, league)
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
@@ -604,7 +612,7 @@ class LivePredictor:
                 state.seed_roster(owner, index, group)
         for pick in engine.picks:
             unknown += self._record(model, universe, state, teams, posteriors, pick)
-        return LiveState(universe, spec, teams, state, posteriors, unknown, model, starts)
+        return LiveState(universe, spec, teams, state, posteriors, unknown, model, starts, apart)
 
     def _remembered(
         self,
@@ -670,6 +678,7 @@ class LivePredictor:
                 manager_id: np.asarray(prior, dtype=np.float64).tobytes()
                 for manager_id, prior in (priors or {}).items()
             },
+            same_league=priors.same_league if isinstance(priors, Starts) else None,
             room_list=listed,
             before=tuple(
                 (team.manager_id, self._player_id_of(entry.player), entry.player.position)
