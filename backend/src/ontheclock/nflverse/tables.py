@@ -116,6 +116,14 @@ TABLES: dict[str, Table] = {
             "every draft pick (all seasons in one file)",
         ),
         Table(
+            "trades",
+            ("trades/trades.csv",),
+            None,
+            (("trade_id", "season", "trade_date", "gave", "received"),),
+            1000,
+            "every trade since 2002, one row per asset moved (all seasons in one file)",
+        ),
+        Table(
             "schedules",
             ("schedules/games.csv",),
             None,

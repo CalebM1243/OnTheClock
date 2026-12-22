@@ -27,6 +27,8 @@
     ontheclock jobs run --data data                 run queued jobs (data/jobs/queue) one at a time
     ontheclock nflverse fetch|check --out data/nflverse --seasons 2015-2025
                                                    download and check free nflverse tables
+    ontheclock news collect|verify|list|coverage --out data/news
+                                                   the news layer's evidence log (dated copies)
     ontheclock projection teams --data data/nflverse --seasons 2016-2025
                                                    compare the as-of team-assignment rules
     ontheclock admin accounts create <name> --server https://...
@@ -45,6 +47,7 @@ from ontheclock import admin_cli, sleeper_cli
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.dynasty import cli as dynasty_cli
 from ontheclock.jobs import cli as jobs_cli
+from ontheclock.news import cli as news_cli
 from ontheclock.nflverse import cli as nflverse_cli
 from ontheclock.prediction import cli as predict_cli
 from ontheclock.projection import cli as projection_cli
@@ -69,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     keepers_cli.add_parser(platforms)
     nflverse_cli.add_parser(platforms)
     projection_cli.add_parser(platforms)
+    news_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -88,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         "keepers": keepers_cli.run,
         "nflverse": nflverse_cli.run,
         "projection": projection_cli.run,
+        "news": news_cli.run,
     }
     try:
         return runs[args.platform](args)

@@ -107,6 +107,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/snapshot-task.tests.ps1
+      - name: The news evidence task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/news-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The news evidence task script shows before it changes anything
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/news-task.tests.ps1
       - name: Scheduled tasks start through the hidden launcher
         shell: pwsh
         timeout-minutes: 3

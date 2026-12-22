@@ -562,3 +562,53 @@ that agrees in sign. The news layer does not depend on this (it needs a way to p
 event, which can start from Sleeper's own projection). Scripts and raw
 results: `projection-research/stat-model/score421/` in the project files.
 
+
+## The news layer's evidence (`ontheclock news`)
+
+The news layer is only worth testing prospectively (the 2027 season) if nothing that
+explains a result could have been added afterwards. This is the part that collects the
+evidence and proves when it was collected (#423); it scores nothing.
+
+```
+ontheclock news collect --out data/news        # read each free source, append to the log
+ontheclock news verify  --out data/news        # re-hash the whole log and every file
+ontheclock news list                           # the sources and their terms
+ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
+```
+
+**The log** (`data/news/`, git-ignored): `evidence.jsonl` has one line per fetch: source,
+URL, fetch time (UTC), the sha256 and size of the body, the file that holds it, and `prev`,
+the hash of the line before. A line's own `hash` covers all its other fields, so changing,
+removing or reordering any earlier line breaks every hash after it. Bodies are kept gzipped
+as received under `raw/<two hex>/<sha256>.gz`, named by content: a body identical to the
+source's last one is not stored again, and its line says `unchanged`, so the log still
+shows the source had not moved that day. `digests.jsonl` adds a checkpoint at every run
+that added something: the head hash of the chain at that moment. Copying a checkpoint
+somewhere outside the store (a commit message, an email) proves the log up to it was not
+rewritten; `verify` checks every line, every body and every checkpoint.
+
+**The guards**, because the collector runs unattended on Caleb's PC: only `https`, only the
+hosts a source names (GitHub's release files redirect to one more GitHub host, listed; any
+other redirect is refused), at most 5 redirects, a size cap per source, one deadline per
+fetch, one second between two fetches to a host, a source read at most once per 20 hours,
+a body that is empty, not text or missing the table's columns is refused (an error page is
+never evidence), one source failing does not stop the next, one run at a time (a lock), and
+a crash mid-append leaves a cut-off last line that is ignored and cut before the next line.
+
+**The sources** are all nflverse tables so far: trades, draft picks, depth charts, injury
+reports and rosters. nflverse-data is CC BY 4.0 (its `LICENSE.md`, checked 2026-12-22), so a
+dated private copy for research is fine; attribution goes with anything derived and
+published. A source is listed only after its terms were read, and Sleeper's payload is not
+copied out (it carries licensed news). Free text from team and league sites is added the same
+way once its terms are read; nothing is fetched from a site whose terms were not checked.
+
+**Coverage** (a dry run on a past offseason, no scoring): for 1 March to 20 August 2025,
+trades name 29 of 32 teams (215 rows; Cincinnati, Green Bay and Tampa Bay have none),
+depth charts 32 of 32 (the daily scrape starts in August), draft picks and rosters 32 of 32
+(undated for a window), injury reports 0 of 32: they exist only from week 1, so the structured
+sources say little about the offseason beyond trades, picks and depth charts. That is the case
+for adding free text sources before the 2027 offseason does its work.
+
+**Running it daily**: `deploy/news-task.ps1` registers a daily Windows task (10:30 by
+default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it would do,
+`-Action RunNow` runs once, `-Action Register` registers it, `-Action Unregister` removes it.
