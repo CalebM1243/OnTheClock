@@ -225,6 +225,7 @@ def good_event(quote: str = "WR Jordan Example traded") -> dict[str, object]:
     return {
         "class": "injury",
         "player_id": "4881",
+        "player_name": "Jordan Example",
         "detail": "out_long",
         "confidence": "high",
         "evidence": [{"seq": 1, "url": EVENTS_URL, "quote": quote}],

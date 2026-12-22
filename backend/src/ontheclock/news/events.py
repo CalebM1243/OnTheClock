@@ -243,10 +243,13 @@ def parse_event(raw: object) -> Event:
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_EVIDENCE:
         raise EventError(f"give 1 to {MAX_EVIDENCE} pieces of evidence")
     player, team = _subject(event_class, raw)
+    name = _text(raw, "player_name", MAX_NAME)
+    if player is not None and not _surname(name):
+        raise EventError("a player event needs player_name, so the quote can be checked for it")
     return Event(
         event_class,
         player,
-        _text(raw, "player_name", MAX_NAME),
+        name,
         team,
         _detail(event_class, raw),
         _games(event_class, raw),
@@ -316,7 +319,11 @@ def _about(event: Event) -> str | None:
     surname when his name is given, the team code for a team event."""
     if event.scope is Scope.TEAM:
         return (event.team or "").casefold() or None
-    parts = [p.strip(".,") for p in (event.player_name or "").casefold().split()]
+    return _surname(event.player_name)
+
+
+def _surname(name: str | None) -> str | None:
+    parts = [p.strip(".,") for p in (name or "").casefold().split()]
     names = [p for p in parts if p and p not in _SUFFIXES]
     return names[-1] if names and len(names[-1]) >= 2 else None
 

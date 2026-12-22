@@ -327,3 +327,11 @@ def test_two_reports_of_one_quote_with_different_urls_keep_the_first(tmp_path: P
     assert rejected == []
     assert len(events) == 1
     assert check_evidence(events[0], EvidenceIndex(store)) == []
+
+
+@pytest.mark.parametrize("name", [None, "", "  ", "J.", "Jr."])
+def test_a_player_event_needs_a_name_with_a_surname(name: str | None) -> None:
+    with pytest.raises(EventError, match="player_name"):
+        parse_event(raw(player_name=name))
+    team_event = parse_event(raw_team("DEN"))  # team events need no name
+    assert team_event.player_name is None

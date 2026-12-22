@@ -39,6 +39,7 @@ def event(kind: str, detail: str | None = None, confidence: str = "high", **extr
     fields: dict[str, Any] = {
         "class": kind,
         "player_id": "4881",
+        "player_name": "Jordan Example",
         "confidence": confidence,
         "evidence": [{"seq": 1, "url": URL, "quote": QUOTE + str(len(extra) + len(kind))}],
     }
@@ -297,11 +298,14 @@ def test_the_whole_path_from_an_agent_s_text_to_an_adjusted_line() -> None:
 
     agent_output = json.dumps(
         [
-            {"class": "injury", "player_id": "4881", "detail": "out_long", "confidence": "high",
+            {"class": "injury", "player_id": "4881", "player_name": "Jordan Example",
+             "detail": "out_long", "confidence": "high",
              "evidence": [{"seq": 1, "url": URL, "quote": "he is expected to miss 10 weeks"}]},
-            {"class": "role_change", "player_id": "4881", "detail": "up", "confidence": "low",
+            {"class": "role_change", "player_id": "4881", "player_name": "Jordan Example",
+             "detail": "up", "confidence": "low",
              "evidence": [{"seq": 2, "url": URL, "quote": "the coach says he is the lead"}]},
-            {"class": "injury", "player_id": "4881", "detail": "tomorrow", "confidence": "high",
+            {"class": "injury", "player_id": "4881", "player_name": "Jordan Example",
+             "detail": "tomorrow", "confidence": "high",
              "evidence": [{"seq": 3, "url": URL, "quote": "an invented detail"}]},
         ]
     )  # fmt: skip
