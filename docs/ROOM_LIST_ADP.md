@@ -93,7 +93,7 @@ refresh that turns the whole result around, and adding alone is not shipped on i
 240 real drafts a season (weeks 34 to 36), the pick model trained on 2024 only, both
 columns with the refresh above. Log-loss and Brier changes are with minus without the
 rule, on picks and players both have; 95% bootstrap over drafts. Script
-`swarm-1222/stand-in-adp/measure483.py` in project files.
+`measure483.py` in the project files.
 
 | Drafts, table | Top-5 without | Top-5 with | Log-loss change | Availability Brier change |
 | --- | --- | --- | --- | --- |
