@@ -7,10 +7,14 @@ ontheclock news verify --out data/news       re-hash the whole log and every fil
 ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00:00:00+00:00]
     check an agent's events: the schema, the cited lines, the quotes, and that the
     evidence was in the log by the cutoff
+ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
     nothing)
+ontheclock news fit-effects --data data/nflverse --out effects.json
+    [--first-season 2016 --last-season 2025]
+    fit what an injury costs from week-1 status and games played
 """
 
 from __future__ import annotations
@@ -22,12 +26,20 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
+from ontheclock.news import seal_cli
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.collect import collect
 from ontheclock.news.coverage import coverage
 from ontheclock.news.events import EventError, EvidenceIndex, check_evidence, known_by, parse_events
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher
+from ontheclock.news.fit import (
+    FIRST_SEASON,
+    FitError,
+    effect_map_text,
+    fit,
+    load_samples,
+)
 from ontheclock.news.sources import SOURCES, pick
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
@@ -103,12 +115,18 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         type=_aware,
         help="a time with a zone: evidence fetched after it makes an event unusable",
     )
+    seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
     cover.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
     cover.add_argument("--season", type=int, required=True)
     cover.add_argument("--from", dest="start", type=_iso, required=True)
     cover.add_argument("--to", dest="end", type=_iso, required=True)
+    fitting = commands.add_parser("fit-effects", help="fit what an injury costs from history")
+    fitting.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
+    fitting.add_argument("--first-season", type=int, default=FIRST_SEASON)
+    fitting.add_argument("--last-season", type=int, default=2025)
+    fitting.add_argument("--out", type=Path, required=True, help="the effect map to write")
 
 
 def _now() -> datetime:
@@ -121,10 +139,14 @@ def run(args: argparse.Namespace) -> int:
         return _list()
     if args.command == "verify":
         return _verify(args)
+    if args.command == "seal":
+        return seal_cli.run(args, _now, AUTHORITIES)
     if args.command == "check-events":
         return _check_events(args)
     if args.command == "coverage":
         return _coverage(args)
+    if args.command == "fit-effects":
+        return _fit_effects(args)
     return _collect(args)
 
 
@@ -223,4 +245,27 @@ def _coverage(args: argparse.Namespace) -> int:
             continue
         missing = ", ".join(found.missing) or "none"
         print(f"{source.id}: {len(found.teams)}/32 teams, {found.items} items; missing: {missing}")
+    return 0
+
+
+def _fit_effects(args: argparse.Namespace) -> int:
+    first, last = args.first_season, args.last_season
+    try:
+        fits = fit(load_samples(Cache(args.data), first, last))
+        args.out.write_text(effect_map_text(fits, first, last), encoding="utf-8")
+    except (FitError, NflverseError, OSError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for found in fits:
+        line = f"{found.key}: n={found.n}"
+        if found.mean is not None:
+            line += (
+                f" ({found.seasons}) games {found.mean:.2f} [{found.low:.2f}, {found.high:.2f}],"
+                f" points kept {found.points_mean:.2f}"
+            )
+        price = f"share {found.share:.3f}" if found.share is not None else None
+        print(f"{line}; {price or 'not priced: ' + str(found.refused)}")
+        if found.eras:
+            print(f"    by era, {found.eras}")
+    print(f"wrote {args.out}")
     return 0
