@@ -40,6 +40,7 @@ from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 if TYPE_CHECKING:
     from ontheclock.waivers.alerts import LiveAlert
+    from ontheclock.waivers.elimination import GuillotineView
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -299,6 +300,8 @@ class LiveAdvice:
     injuries_at: datetime | None = None
     """ESPN leagues: when the injury news used here was read from Sleeper; ``None``
     when the statuses are ESPN's own."""
+    guillotine: GuillotineView | None = None
+    """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
