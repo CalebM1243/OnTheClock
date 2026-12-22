@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   currentPeriod,
   freeAgentsRequest,
+  matchupOf,
   leaguePageFromUrl,
   leagueViewsUrl,
   ownTeam,
@@ -201,12 +202,12 @@ describe("ESPN league pages", () => {
           ties: 1,
           pointsFor: 1500.46,
         },
-        { id: 5, players: [11], reserve: [] },
+        { id: 5, players: [11], reserve: [], starters: [] },
       ],
       regularWeeks: 14,
       playoffTeams: 6,
     });
-    expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [] });
+    expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [], starters: [] });
     expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);
     expect(snap.players[0]).toEqual({
       id: 1,
@@ -282,6 +283,7 @@ describe("LeagueReader", () => {
     expect(calls.map((c) => c.url.split("?")[1])).toEqual([
       "view=mSettings&view=mRoster&view=mTeam&view=mStatus",
       "view=kona_player_info&scoringPeriodId=14",
+      "view=mStandings",
     ]);
     expect(calls[1]?.headers["X-Fantasy-Filter"]).toContain("FREEAGENT");
     expect(sent.map((m) => m.route)).toEqual(["practice", undefined]);
@@ -338,10 +340,10 @@ describe("LeagueReader", () => {
     await r.check();
     tick(REFRESH_MS - 1);
     await r.check();
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     tick(1);
     await r.check();
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("sends nothing without the person's team, or off a league page", async () => {
@@ -432,5 +434,33 @@ describe("the worker's side", () => {
       }),
     ).toEqual([{ id: 1, name: "Big Dogs" }]);
     expect(teamNames(null)).toEqual([]);
+  });
+});
+
+describe("this matchup, for the Lineup tab", () => {
+  const league = {
+    status: { currentMatchupPeriod: 15 },
+    settings: { scheduleSettings: { matchupPeriods: { "14": [14], "15": [15, 16] } } },
+  };
+  const schedule = {
+    schedule: [
+      { matchupPeriodId: 14, home: { teamId: 3 }, away: { teamId: 9 } },
+      { matchupPeriodId: 15, home: { teamId: 5 }, away: { teamId: 3 } },
+    ],
+  };
+
+  it("names the other team and the matchup's length", () => {
+    expect(matchupOf(league, schedule, 3)).toEqual({ opponentTeamId: 5, matchupWeeks: 2 });
+    expect(matchupOf(league, schedule, 5)).toEqual({ opponentTeamId: 3, matchupWeeks: 2 });
+  });
+
+  it("says nothing it cannot read", () => {
+    expect(matchupOf(league, null, 3)).toEqual({ matchupWeeks: 2 });
+    expect(matchupOf(league, { schedule: [null, { matchupPeriodId: 15 }] }, 3)).toEqual({
+      matchupWeeks: 2,
+    });
+    const bye = { schedule: [{ matchupPeriodId: 15, home: { teamId: 3 } }] };
+    expect(matchupOf(league, bye, 3)).toEqual({ matchupWeeks: 2 });
+    expect(matchupOf({}, schedule, 3)).toEqual({});
   });
 });

@@ -17,14 +17,14 @@ MAX_LEAGUES_PER_CALLER = 10
 MAX_CALLERS = 1000
 
 
-class TradeLeagueStore:
+class CallerLeagues[L]:
+    """One league of any kind per caller and league id, in memory, for a while."""
+
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
         self._monotonic = monotonic
-        self._by_caller: OrderedDict[str, OrderedDict[str, tuple[TradeLeague, float]]] = (
-            OrderedDict()
-        )
+        self._by_caller: OrderedDict[str, OrderedDict[str, tuple[L, float]]] = OrderedDict()
 
-    def put(self, caller: str, league_id: str, league: TradeLeague) -> None:
+    def put(self, caller: str, league_id: str, league: L) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = (league, self._monotonic())
@@ -34,7 +34,7 @@ class TradeLeagueStore:
         while len(self._by_caller) > MAX_CALLERS:
             self._by_caller.popitem(last=False)
 
-    def get(self, caller: str, league_id: str) -> TradeLeague | None:
+    def get(self, caller: str, league_id: str) -> L | None:
         leagues = self._by_caller.get(caller)
         if leagues is None:
             return None
@@ -54,6 +54,14 @@ class TradeLeagueStore:
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""
         return len(self._by_caller.pop(caller, {}))
+
+
+class TradeLeagueStore(CallerLeagues[TradeLeague]):
+    """The ESPN leagues kept for the trade analyzer."""
+
+    def forget(self, caller: str) -> int:
+        """Drop everything kept for ``caller`` (their account was deleted)."""
+        return super().forget(caller)
 
 
 def get_trade_store_of(app: FastAPI) -> TradeLeagueStore:

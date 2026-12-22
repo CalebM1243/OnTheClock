@@ -1,0 +1,319 @@
+"""The Lineup tab's odds and advice (docs/LINEUP.md)."""
+
+from __future__ import annotations
+
+import itertools
+import random
+import time
+
+import pytest
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.lineups.advice import MIN_GAIN, advise
+from ontheclock.lineups.league import LineupTeam, LineupWeek
+from ontheclock.lineups.odds import (
+    SPREAD,
+    Spread,
+    likely_range,
+    player_spread,
+    total,
+    win_chance,
+)
+from ontheclock.waivers.live import LivePlayer
+
+QB, RB, WR, TE = Position.QB, Position.RB, Position.WR, Position.TE
+
+
+def pl(pid: str, pos: Position | None, pts: float, injury: str | None = None) -> LivePlayer:
+    return LivePlayer(pid, pid, pos, "KC", injury, pts, pts)
+
+
+def week(
+    seats: tuple[RosterSlot, ...],
+    mine: list[LivePlayer],
+    set_to: list[str] | None,
+    theirs: list[LivePlayer] | None = None,
+    their_set: list[str] | None = None,
+    **extra: object,
+) -> LineupWeek:
+    players = {p.player_id: p for p in [*mine, *(theirs or [])]}
+    opponent = None
+    if theirs is not None:
+        opponent = LineupTeam(
+            "2", "Them", tuple(p.player_id for p in theirs),
+            tuple(their_set if their_set is not None else [p.player_id for p in theirs]),
+            in_slot_order=True,
+        )  # fmt: skip
+    return LineupWeek(
+        week=9,
+        seats=seats,
+        players=players,
+        mine=LineupTeam(
+            "1",
+            "Me",
+            tuple(p.player_id for p in mine),
+            None if set_to is None else tuple(set_to),
+            in_slot_order=True,
+        ),
+        opponent=opponent,
+        **extra,  # type: ignore[arg-type]
+    )
+
+
+# ------------------------------------------------------------------------------ odds
+
+
+def test_the_spread_table_is_the_fitted_one() -> None:
+    assert SPREAD == {
+        QB: (50.0, 0.6),
+        RB: (3.6, 4.4),
+        WR: (6.7, 3.9),
+        TE: (0.0, 4.5),
+        Position.K: (22.0, 0.0),
+        Position.DEF: (11.3, 3.3),
+    }
+    assert player_spread(RB, 10).variance == pytest.approx(47.6)
+    assert player_spread(TE, 0.1).variance == 2.0  # the floor
+    assert player_spread(WR, 0) == Spread(0.0, 0.0)
+    assert player_spread(WR, -3) == Spread(0.0, 0.0)
+    assert player_spread(WR, float("nan")) == Spread(0.0, 0.0)
+    assert player_spread(None, 10) == player_spread(Position.LB, 10) == player_spread(WR, 10)
+
+
+def test_ranges() -> None:
+    low, high = likely_range(QB, 20)
+    assert (low, high) == pytest.approx((20 - 1.2816 * 62**0.5, 20 + 1.2816 * 62**0.5))
+    low, high = likely_range(WR, 10)
+    assert (low, high) == pytest.approx((2.881, 18.975), abs=0.01)  # leans upward
+    assert high - 10 > 10 - low
+    assert likely_range(RB, 0) == (0.0, 0.0)
+    assert likely_range(TE, 0.2)[0] >= 0
+
+
+def test_a_hand_worked_matchup() -> None:
+    mine = total([player_spread(WR, 10), player_spread(TE, 8.1)])
+    theirs = total([player_spread(WR, 16.5)] * 2)
+    assert win_chance(mine, theirs) == pytest.approx(0.160, abs=0.001)
+
+
+def test_no_spread_at_all() -> None:
+    nothing = Spread(0.0, 0.0)
+    assert win_chance(nothing, nothing) == 0.5
+    assert win_chance(Spread(1.0, 0.0), nothing) == 1.0
+    assert win_chance(nothing, Spread(1.0, 0.0)) == 0.0
+
+
+def test_odds_are_probabilities_that_flip_and_rise_with_points() -> None:
+    rng = random.Random(1)  # noqa: S311 - made-up rosters
+    for _ in range(5000):
+        a, b = (Spread(rng.uniform(0, 1000), rng.uniform(0, 1000)) for _ in range(2))
+        p = win_chance(a, b)
+        assert 0.0 <= p <= 1.0
+        assert win_chance(b, a) == pytest.approx(1.0 - p, abs=1e-9)
+        assert win_chance(Spread(a.mean + rng.uniform(0, 100), a.variance), b) >= p - 1e-12
+
+
+def test_identical_lineups_are_even() -> None:
+    a = total([player_spread(RB, 12), player_spread(QB, 20)])
+    assert win_chance(a, a) == 0.5
+
+
+# ------------------------------------------------------- the worked cases of issue 515
+
+SEATS = (RosterSlot.WR, RosterSlot.SUPER_FLEX)
+
+
+def case(te: float, qb: float, opp: float) -> LineupWeek:
+    mine = [pl("w", WR, 10), pl("te", TE, te), pl("qb", QB, qb)]
+    start = "te" if te > qb else "qb"
+    theirs = [pl("o1", WR, opp), pl("o2", WR, opp)]
+    return week(SEATS, mine, ["w", start], theirs)
+
+
+def test_an_underdog_is_offered_more_upside() -> None:
+    advice = advise(case(8.1, 8.0, 16.5))
+    assert advice.upside is not None
+    assert advice.odds_best is not None
+    assert advice.upside.swap.odds is not None
+    assert (advice.upside.swap.start, advice.upside.swap.sit) == ("qb", "te")
+    assert advice.upside.kind == "more upside"
+    assert advice.odds_best == pytest.approx(0.160, abs=0.001)
+    assert advice.odds_best + advice.upside.swap.odds == pytest.approx(0.168, abs=0.001)
+
+
+def test_a_favorite_is_offered_the_safer_player() -> None:
+    advice = advise(case(8.0, 8.1, 1.5))
+    assert advice.upside is not None
+    assert advice.odds_best is not None
+    assert advice.upside.swap.odds is not None
+    assert (advice.upside.swap.start, advice.upside.swap.sit) == ("te", "qb")
+    assert advice.upside.kind == "safer"
+    assert advice.odds_best == pytest.approx(0.911, abs=0.001)
+    assert advice.odds_best + advice.upside.swap.odds == pytest.approx(0.927, abs=0.001)
+
+
+def test_an_even_matchup_has_no_swap() -> None:
+    advice = advise(case(8.1, 8.0, 9))
+    assert advice.upside is None
+    assert [(s.start, s.sit) for s in advice.close_calls] == [("qb", "te")]
+
+
+def test_a_small_rise_is_never_upside() -> None:
+    for opp in [x / 2 for x in range(0, 60)]:
+        advice = advise(case(8.1, 8.0, opp))
+        assert advice.upside is None or (advice.upside.swap.odds or 0.0) >= MIN_GAIN
+
+
+# ----------------------------------------------------------------------------- holes
+
+
+@pytest.mark.parametrize(
+    ("set_to", "extra", "reason"),
+    [
+        (["q", "0"], [], "empty"),
+        (["q", "hurt"], [pl("hurt", RB, 12, "Out")], "Out"),
+        (["q", "bye"], [pl("bye", RB, 0)], "no game or no points projected"),
+    ],
+)
+def test_holes_are_found_and_filled(
+    set_to: list[str], extra: list[LivePlayer], reason: str
+) -> None:
+    seats = (RosterSlot.QB, RosterSlot.RB)
+    mine = [pl("q", QB, 20), pl("r", RB, 9), *extra]
+    advice = advise(week(seats, mine, set_to, [pl("oq", QB, 18)], ["oq", "0"]))
+    (hole,) = advice.holes
+    assert (hole.slot, hole.reason) == ("RB", reason)
+    assert hole.fix is not None
+    assert hole.fix.start == "r"
+    assert hole.fix.points == pytest.approx(9)
+    assert hole.fix.odds is not None
+    assert hole.fix.odds > 0
+    assert advice.changes == ()
+    assert advice.odds_best is not None
+    assert advice.odds_set is not None
+    assert advice.odds_best > advice.odds_set
+
+
+def test_a_hole_nobody_can_fill() -> None:
+    seats = (RosterSlot.QB, RosterSlot.RB)
+    advice = advise(week(seats, [pl("q", QB, 20), pl("w", WR, 9)], ["q", "0"]))
+    (hole,) = advice.holes
+    assert hole.fix is None
+    assert hole.player is None
+    assert advice.odds_set is None  # no opponent
+
+
+def test_the_opponents_hole_gets_a_second_number() -> None:
+    seats = (RosterSlot.WR,)
+    theirs = [pl("o", WR, 0), pl("ob", WR, 10)]
+    advice = advise(week(seats, [pl("w", WR, 10)], ["w"], theirs, ["o"]))
+    assert advice.odds_set is not None
+    assert advice.odds_set > 0.9
+    assert advice.odds_if_they_fix == pytest.approx(0.5)
+
+
+def test_a_tie_keeps_who_is_set() -> None:
+    advice = advise(week((RosterSlot.WR,), [pl("a", WR, 10), pl("b", WR, 10.01)], ["a"]))
+    assert advice.changes == ()
+    assert advice.best == (("WR", "a"),)
+
+
+def test_changes_are_paired_and_largest_first() -> None:
+    seats = (RosterSlot.RB, RosterSlot.WR)
+    mine = [pl("r1", RB, 5), pl("w1", WR, 5), pl("r2", RB, 9), pl("w2", WR, 15)]
+    advice = advise(week(seats, mine, ["r1", "w1"]))
+    assert [(s.start, s.sit) for s in advice.changes] == [("w2", "w1"), ("r2", "r1")]
+    assert (advice.points_set, advice.points_best) == (10, 24)
+
+
+def test_unknown_starters_are_not_compared() -> None:
+    advice = advise(week((RosterSlot.WR,), [pl("a", WR, 10)], None))
+    assert not advice.starters_known
+    assert (advice.changes, advice.holes) == ((), ())
+    assert "Update the extension" in advice.notes[0]
+
+
+def test_odd_rosters_get_an_answer() -> None:
+    seats = (RosterSlot.QB, RosterSlot.FLEX)
+    advice = advise(week(seats, [], ["ghost", "0"], [], []))
+    assert [h.fix for h in advice.holes] == [None, None]
+    assert advice.best == (("QB", None), ("FLEX", None))
+    assert advice.odds_best == 0.5
+    lone = advise(week(seats, [pl("x", None, 10)], ["x", "0"]))
+    assert lone.best == (("QB", None), ("FLEX", None))
+
+
+# ------------------------------------------------------------ search and speed
+
+
+def brute_best(seats: tuple[RosterSlot, ...], players: list[LivePlayer]) -> float:
+    best = 0.0
+    for size in range(1, min(len(seats), len(players)) + 1):
+        for chosen in itertools.combinations(players, size):
+            for order in itertools.permutations(range(len(seats)), size):
+                if all(p.position in seats[i].eligible for p, i in zip(chosen, order, strict=True)):
+                    best = max(best, sum(p.this_week for p in chosen))
+                    break
+    return best
+
+
+def test_flex_chains_match_brute_force() -> None:
+    rng = random.Random(515)  # noqa: S311 - made-up rosters
+    slots = [
+        RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, RosterSlot.TE,
+        RosterSlot.FLEX, RosterSlot.SUPER_FLEX,
+    ]  # fmt: skip
+    for _ in range(200):
+        seats = tuple(rng.choice(slots) for _ in range(rng.randint(1, 4)))
+        mine = [
+            pl(f"p{i}", rng.choice([QB, RB, WR, TE]), float(rng.randint(1, 30)))
+            for i in range(rng.randint(1, 6))
+        ]
+        set_to = [p.player_id for p in mine[: len(seats)]]
+        advice = advise(week(seats, mine, set_to))
+        assert advice.points_best == pytest.approx(brute_best(seats, mine))
+
+
+def test_any_roster_gets_an_answer_and_legal_suggestions() -> None:
+    rng = random.Random(2)  # noqa: S311 - made-up rosters
+    starting = [s for s in RosterSlot if s is not RosterSlot.BENCH]
+
+    def team(prefix: str) -> list[LivePlayer]:
+        return [
+            pl(
+                f"{prefix}{i}",
+                rng.choice([QB, RB, WR, TE, Position.K, Position.DEF, None]),
+                rng.choice([0.0, -1.0, rng.uniform(0, 60)]),
+                rng.choice([None, None, "Out"]),
+            )
+            for i in range(rng.randint(0, 10))
+        ]
+
+    for _ in range(200):
+        seats = tuple(rng.choice(starting) for _ in range(rng.randint(1, 8)))
+        mine, theirs = team("m"), team("o")
+        ids = [p.player_id for p in mine] + ["0"]
+        set_to = [rng.choice(ids) for _ in seats]
+        advice = advise(week(seats, mine, set_to, theirs))
+        for value in (advice.odds_set, advice.odds_best):
+            assert value is not None
+            assert 0.0 <= value <= 1.0
+        assert advice.upside is None or (advice.upside.swap.odds or 0.0) >= MIN_GAIN
+        seated = [p for _, p in advice.best if p is not None]
+        assert len(seated) == len(set(seated))
+        by_id = {p.player_id: p for p in mine}
+        for slot, player in advice.best:
+            if player is not None:
+                assert by_id[player].position in RosterSlot(slot).eligible
+
+
+def test_a_big_league_is_quick() -> None:
+    seats = tuple([RosterSlot.QB, RosterSlot.FLEX, RosterSlot.FLEX, RosterSlot.SUPER_FLEX] * 4)
+    rng = random.Random(1)  # noqa: S311 - made-up rosters
+    mine = [pl(f"m{i}", rng.choice([QB, RB, WR, TE]), rng.uniform(1, 25)) for i in range(32)]
+    theirs = [pl(f"o{i}", rng.choice([QB, RB, WR, TE]), rng.uniform(1, 25)) for i in range(32)]
+    built = week(seats, mine, [p.player_id for p in mine[:16]], theirs,
+                 [p.player_id for p in theirs[:16]])  # fmt: skip
+    started = time.perf_counter()
+    advise(built)
+    assert time.perf_counter() - started < 0.3

@@ -40,6 +40,7 @@ HOLDERS: dict[str, str] = {
     "ontheclock.adapters.espn.source.EspnFeeds": "espn-live-drafts",
     "ontheclock.board.notes.NoteStore": "board-notes",
     "ontheclock.imports.ImportStore": "league-imports",
+    "ontheclock.lineups.espn.LineupStore": "espn-lineups",
     "ontheclock.playoffodds.store.OddsStore": "espn-playoff-odds",
     "ontheclock.powerrank.store.PowerStore": "espn-power-rankings",
     "ontheclock.practice.drafts.PracticeDrafts": "practice-drafts",
@@ -55,6 +56,7 @@ HOLDERS: dict[str, str] = {
 # class -> why it is not a store of someone's data.
 NOT_ACCOUNT_DATA: dict[str, str] = {
     "ontheclock.account_data.AccountDataHolders": "the registry itself",
+    "ontheclock.trades.store.CallerLeagues": "the base of the trade and lineup stores below",
     "ontheclock.api.security.DraftAllowance": "a count of drafts followed, not content",
 }
 

@@ -61,6 +61,8 @@ class EspnSnapshotTeam(ExtensionModel):
     extension didn't send it."""
     losses: Annotated[int, Field(ge=0, le=30)] | None = None
     ties: Annotated[int, Field(ge=0, le=30)] = 0
+    starters: Annotated[list[int], Field(max_length=MAX_ROSTER)] | None = None
+    """Players set in a starting slot; ``None`` from older extensions."""
     points_for: Annotated[float, Field(ge=0, le=100_000, allow_inf_nan=False)] | None = None
 
 
@@ -100,6 +102,11 @@ class EspnWaiverSnapshot(ExtensionModel):
     """Matchup periods in the regular season (the trade analyzer's odds, the news
     alerts' weeks); ``None``: the common 14."""
     playoff_teams: Annotated[int, Field(ge=0, le=16)] | None = None
+    opponent_team_id: int | None = None
+    """The team the person's plays this matchup (the Lineup tab); ``None``: a bye, or
+    the schedule couldn't be read."""
+    matchup_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
+    """NFL weeks this matchup lasts (some playoffs take two)."""
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""

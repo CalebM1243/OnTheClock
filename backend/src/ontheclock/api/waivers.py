@@ -29,6 +29,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.lineups.espn import keep_espn_week
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -290,6 +291,7 @@ async def espn_waivers_from_snapshot(
     )
     store.put(_caller_key(request), league_id, snapshot.season, advice, read_at, shape)
     _keep_for_trades(request.app, _caller_key(request), league_id, snapshot, read_at)
+    keep_espn_week(request.app, _caller_key(request), league_id, snapshot, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return WaiverAdvice.of(advice)
 

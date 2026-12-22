@@ -179,7 +179,10 @@ export class LeagueReader {
     if (!Number.isInteger(period)) return "waivers: no current week in the league";
     const request = freeAgentsRequest(page, period as number);
     const freeAgents = await this.json(request.url, { "X-Fantasy-Filter": request.filter });
-    const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season);
+    // For the Lineup tab's opponent, the report card's games and the Rivalries tab;
+    // a failed read only leaves those parts out.
+    const schedule = await this.json(scheduleUrl(page), {});
+    const made = waiverSnapshot(league, freeAgents ?? {}, team, page.season, schedule);
     if ("problem" in made) return `waivers: ${made.problem}`;
     let result: string;
     try {
@@ -194,9 +197,9 @@ export class LeagueReader {
     if (this.deps.history === true) {
       this.deps.log?.(result); // the waivers read is done: say so before the slower history
       this.loggedEarly = true;
-      this.historyOutcome = await this.readHistory(page, league, period as number);
+      this.historyOutcome = await this.readHistory(page, league, period as number, schedule);
       this.deps.log?.(this.historyOutcome);
-      this.rivalriesOutcome = await this.readRivalries(page, league, team);
+      this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
       this.deps.log?.(this.rivalriesOutcome);
       this.scoutingOutcome = await this.readPastDrafts(page);
       this.deps.log?.(this.scoutingOutcome);
@@ -209,7 +212,12 @@ export class LeagueReader {
    * again at most every {@link HISTORY_REFRESH_MS} (and again soon after a failure);
    * in between the last history is sent again, as the server keeps cards in memory
    * only and forgets them at every deploy. */
-  private async readHistory(page: LeaguePage, league: unknown, period: number): Promise<string> {
+  private async readHistory(
+    page: LeaguePage,
+    league: unknown,
+    period: number,
+    schedule: unknown,
+  ): Promise<string> {
     const last = this.history;
     const fresh =
       last !== null &&
@@ -244,7 +252,7 @@ export class LeagueReader {
       known,
       feed === null ? [] : parseActivity(feed),
       // The schedule is extra: a failed read only leaves the what-if standings out.
-      parseGames(await this.json(scheduleUrl(page), {})),
+      parseGames(schedule),
       drafted,
     );
     if ("problem" in made) return `history: ${made.problem}`;
@@ -297,7 +305,12 @@ export class LeagueReader {
   /** This season's and the earlier seasons' games for the Rivalries tab: one request
    * per season, at most every {@link HISTORY_REFRESH_MS}; in between the last games
    * are sent again (the server keeps them in memory only). */
-  private async readRivalries(page: LeaguePage, league: unknown, team: number): Promise<string> {
+  private async readRivalries(
+    page: LeaguePage,
+    league: unknown,
+    team: number,
+    standings: unknown,
+  ): Promise<string> {
     const last = this.rivalries;
     if (
       last !== null &&
@@ -306,9 +319,8 @@ export class LeagueReader {
     ) {
       return this.sendRivalries(page.leagueId, last.snapshot);
     }
-    // This season: the teams and settings already read, with the schedule the history
-    // reads too (the same views as the real-league capture).
-    const standings = await this.json(scheduleUrl(page), {});
+    // This season: the teams and settings already read, with the schedule (the same
+    // views as the real-league capture).
     if (standings === null) return "rivalries: couldn't read this season's games from ESPN";
     const current = {
       ...(league as object),

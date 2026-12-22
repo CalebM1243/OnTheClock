@@ -35,6 +35,7 @@ from ontheclock.api import (
     espn,
     imports,
     keepers,
+    lineup,
     playoff_odds,
     powerrank,
     practice,
@@ -67,6 +68,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
@@ -285,6 +287,7 @@ def create_app(
         powerrank.router,
         draft_report.router,
         trades.router,
+        lineup.router,
         board.router,
         channel.router,
         espn.router,
@@ -330,6 +333,24 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.adp_history = None
         notes.close()
+
+
+def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN weeks kept for the Lineup tab (docs/LINEUP.md)."""
+    app.state.espn_lineups = LineupStore()
+
+    def count(account_id: int) -> int:
+        return get_lineup_store_of(app).count(caller_key(account_id))
+
+    def forget(account_id: int) -> int:
+        return get_lineup_store_of(app).forget(caller_key(account_id))
+
+    holders.register(
+        "espn-lineups",
+        "ESPN leagues read for lineup advice (server memory only)",
+        count=count,
+        forget=forget,
+    )
 
 
 def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -470,6 +491,7 @@ def _add_account_data(app: FastAPI) -> None:
         return waivers.get_espn_store_of(app).forget(caller_key(account_id))
 
     _add_trade_data(app, holders)
+    _add_lineup_data(app, holders)
 
     app.state.espn_transactions = CardStore()
 

@@ -542,3 +542,19 @@ def test_the_real_league_luck_matches_espn_records(api: TestClient) -> None:
     order = [t["luck"] for t in luck["teams"]]
     assert order == sorted(order, reverse=True)
     assert order[0] > 0 > order[-1]  # a real schedule helps someone and hurts someone
+
+
+def test_the_real_league_gets_lineup_advice(api: TestClient) -> None:
+    """Lineup tab (docs/LINEUP.md): the person's starters against this week's opponent."""
+    _post_both(api)
+    sent = _snapshot("waivers")
+    response = api.get(f"/api/v1/espn/leagues/{LEAGUE}/lineup")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert _finite(body)
+    assert body["week"] == sent["period"]
+    assert body["startersKnown"] is True
+    assert body["team"] == f"Team {sent['teamId']}"
+    assert body["opponent"] == f"Team {sent['opponentTeamId']}"
+    assert 0 <= body["oddsSet"] <= body["oddsBest"] + 0.01 <= 1.01
+    assert any(seat["player"] for seat in body["best"])
