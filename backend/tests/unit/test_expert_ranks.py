@@ -6,11 +6,16 @@ Everything here is made up, in the shapes of DynastyProcess' two files."""
 from __future__ import annotations
 
 import asyncio
+import csv
+import io
 from datetime import date
 from typing import Any, cast
 
+import httpx
 import pytest
+from fastapi import FastAPI
 
+from ontheclock import main
 from ontheclock.adapters.consensus import (
     MIN_RANKED,
     consensus_ranks,
@@ -18,6 +23,7 @@ from ontheclock.adapters.consensus import (
     sleeper_ids,
     snapshots,
 )
+from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow, season_baselines
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
@@ -26,6 +32,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.main import _expert_mix
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.sessions import DraftSession
+from ontheclock.sessions import consensus as consensus_session
 from ontheclock.sessions.advice import AdviceService, ProjectionStore
 from ontheclock.sessions.consensus import (
     MAX_AGE_DAYS,
@@ -294,7 +301,7 @@ async def test_ranks_are_read_behind_once_a_day() -> None:
 async def test_a_source_that_is_down_slow_or_garbage_gives_nothing(answer: Any) -> None:
     ranks = source([answer], timeout_seconds=0.05)
     assert ranks.latest() is None
-    await ranks.settled()
+    await asyncio.wait_for(ranks.settled(), 5)  # the source's own timeout, well before
     assert ranks.latest() is None
     assert ranks.reads == 1
     await ranks.close()
@@ -505,3 +512,137 @@ async def test_the_served_advice_is_on_the_mix_and_says_so_only_when_switched_on
     assert mixed["sleeper:c"] == pytest.approx(150.0)
     assert raw["sleeper:a"] == 300.0
     assert mixed["sleeper:a"] == pytest.approx(262.5)
+
+
+# --- the promises of the daily read and the cache -------------------------------------------
+
+
+async def test_a_new_read_of_either_side_gives_a_new_mix() -> None:
+    clock = Clock()
+    later = date(2027, 8, 22)
+    ranks = source([rankings(ORDER), rankings(["a", "b", "c"], later)], clock, refresh_seconds=10)
+    ranks.latest()
+    await ranks.settled()
+    mix = ExpertMix(ranks)
+    stamps = iter(range(100, 200))
+
+    async def mixed(rows: list[SleeperStatRow], stamp: int) -> Any:
+        return await mix.mixed(
+            rows,
+            stamp,
+            rows_season="2027",
+            draft_season="2027",
+            today=TODAY,
+            new_stamp=lambda: next(stamps),
+        )
+
+    first = await mixed(receivers(), 2)
+    assert await mixed(receivers(), 2) is first
+    reread = await mixed(receivers(c_injury="Out"), 4)
+    assert reread.stamp != first.stamp
+    assert points(reread.rows)["c"] == 100.0
+    clock.now = 10
+    ranks.latest()
+    await ranks.settled()
+    reranked = await mixed(receivers(), 2)
+    assert reranked.stamp not in (first.stamp, reread.stamp)
+    # c is now last of the three ranked, so he takes the 3rd of the curve (150).
+    assert points(reranked.rows) == {**RAW, "c": 112.5}
+    assert reranked.ranks.scraped == later
+
+
+async def test_reads_are_spaced_and_one_at_a_time() -> None:
+    clock = Clock()
+    gate = asyncio.Event()
+    answers: list[Any] = [gate, RuntimeError("down"), rankings(ORDER)]
+    ranks = source(answers, clock, refresh_seconds=100, retry_seconds=10)
+
+    async def read_at(now: float) -> int:
+        clock.now = now
+        ranks.latest()
+        await ranks.settled()
+        return ranks.reads
+
+    ranks.latest()
+    await asyncio.sleep(0)
+    ranks.latest()  # while the first read is under way
+    gate.set()
+    await ranks.settled()
+    assert ranks.reads == 1
+    assert await read_at(99) == 1
+    assert await read_at(100) == 2  # it fails
+    assert await read_at(109) == 2
+    assert await read_at(110) == 3
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [(404, b"gone", httpx.HTTPStatusError), (200, b"x" * 11, ValueError)],
+)
+async def test_a_download_that_fails_or_is_too_large_raises(
+    monkeypatch: pytest.MonkeyPatch, status: int, body: bytes, error: type[Exception]
+) -> None:
+    monkeypatch.setattr(consensus_session, "MAX_BYTES", 10)
+    transport = httpx.MockTransport(lambda _request: httpx.Response(status, content=body))
+    async with httpx.AsyncClient(transport=transport) as client:
+        with pytest.raises(error):
+            await consensus_session._download(client, "https://ranks.invalid/file")
+
+
+@pytest.mark.parametrize("through_the_service", [False, True])
+async def test_closing_cancels_the_read_under_way(through_the_service: bool) -> None:
+    ended = asyncio.Event()
+
+    async def fetch() -> tuple[bytes, bytes]:
+        try:
+            await asyncio.wait_for(asyncio.Event().wait(), 10)
+        finally:
+            ended.set()
+        raise AssertionError("never answers")
+
+    ranks = ConsensusSource(fetch)
+    ranks.latest()
+    await asyncio.sleep(0)
+    if through_the_service:
+        await service(ExpertMix(ranks)).close()
+    else:
+        await ranks.close()
+    assert ended.is_set()
+
+
+async def test_the_server_reads_the_ranks_as_it_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = asyncio.Event()
+
+    async def fetch() -> tuple[bytes, bytes]:
+        asked.set()
+        return rankings(ORDER)
+
+    monkeypatch.setattr(main, "http_fetch", lambda: fetch)
+    app = FastAPI()
+    advice, reports = main._advice_parts(
+        app,
+        Settings(advice_consensus=True, espn_player_list=False),
+        ProjectionStore(Sleeper().fetch),
+        cast(PredictionService, None),
+        cast(SleeperClient, None),
+    )
+    try:
+        assert advice.experts is not None
+        await asyncio.wait_for(asked.wait(), 5)
+    finally:
+        app.state.adp_snapshots.cancel()
+        await reports.close()
+        await advice.close()
+
+
+def test_a_player_listed_twice_keeps_his_better_rank() -> None:
+    day = SCRAPED.isoformat()
+    entries = line("x", "WR", 7, day) + line("x", "WR", 3, day) + line("x", "WR", 9, day)
+    assert consensus_ranks(*files(entries, SCRAPED, "x")).ranks["x"].ecr == 3.0
+
+
+def test_the_earliest_allowed_day_is_included() -> None:
+    found = snapshots(
+        csv.DictReader(io.StringIO(HEADER + filler("2027-08-13"))), sleeper_ids(id_map())
+    )
+    assert newest_complete(found, not_before=date(2027, 8, 13)).scraped == date(2027, 8, 13)
