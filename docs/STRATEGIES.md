@@ -86,8 +86,9 @@ and the fix goes into the calculation, measured the usual way (tune part, then t
 **Guillotine leagues** (lowest score each week is out; issue #585, December 2026): no change.
 27 changed drafters, among them early weeks first, byes spread out, no stashes and safe
 players, gained at most 0.9 titles per 100 leagues in simulated seasons (the bar was 2),
-and none of the 7 taken further gained on 2020-2022 results. A point in a late week is
-worth more titles than one in September. Numbers:
+and none of the 7 taken further clearly gained on 2020-2022 results (best: no stashes,
++0.2 [-1.7, +2.0]). A point in a late week is worth more titles than one in September.
+Numbers:
 `/mnt/project-files/swarm-1222/guillotine-draft/RESULTS.md`.
 
 Scripts: `/mnt/project-files/strategies/` (`strat.py` forced-variation drafter,
