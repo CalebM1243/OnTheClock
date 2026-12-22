@@ -37,6 +37,7 @@ const ADVICE: WaiverAdvice = {
   alerts: [],
   hasDefenders: false,
   irReturns: [],
+  guillotine: null,
 };
 
 describe("position limits and defensive players", () => {
