@@ -275,3 +275,37 @@ def test_my_unknown_money_means_no_bids() -> None:
     assert advice.moves
     assert advice.budget_left is None
     assert all(m.bid is None for m in advice.moves)
+
+
+def test_the_last_week_itself_is_not_over() -> None:
+    last, _ = _posted(period=18)
+    assert last["guillotine"]["over"] is False
+    assert last["guillotine"]["weeksLeft"] == 1
+
+
+def test_a_rival_without_a_counter_leaves_my_bids_alone() -> None:
+    league = _league(8, out_keeps=[4])
+    teams = [t.model_copy(update={"faab_spent": None}) if t.id == 3 else t for t in league.teams]
+    advice = league_advice(league.model_copy(update={"teams": teams}), READ_AT)
+    assert advice.budget_left == 180
+    assert advice.moves
+    assert all(m.bid is not None for m in advice.moves)
+
+
+def test_a_knocked_out_teams_injured_reserve_is_free_too() -> None:
+    league = _league(8, out_keeps=[4])
+    teams = [t.model_copy(update={"reserve": [4]}) if t.id == 9 else t for t in league.teams]
+    moves = league_advice(league.model_copy(update={"teams": teams}), READ_AT).moves
+    assert moves[0].add.player_id == "4"
+
+
+def test_unknown_money_is_listed_last_and_equal_money_by_waiver_rank() -> None:
+    teams = [
+        _team(8, faabSpent=None, waiverRank=1),
+        _team(3, faabSpent=900, waiverRank=3),
+        _team(7, faabSpent=900, waiverRank=2),
+        _team(5, faabSpent=1000, waiverRank=4),
+    ]
+    sent, _ = _posted(teams=teams, faabSpent=0)
+    listed = [(t["name"], t["budgetLeft"]) for t in sent["guillotine"]["teams"]]
+    assert listed == [("Team 7", 100), ("Team 3", 100), ("Team 5", 0), ("Team 8", None)]
