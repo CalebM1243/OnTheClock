@@ -13,7 +13,8 @@ out at random by that chance (the same draws for him on any roster), and the bes
 lineups are averaged: a bench player is worth the starts he really gets.
 
 **Roster limit.** A side that ends up with more players than the roster allows drops
-the players its lineup misses least until it fits (the drops are reported).
+the players its lineup misses least until it fits (the drops are reported). A player
+we can't value (:data:`ontheclock.waivers.rules.VALUED`) is never one of them.
 
 On its own this view picked real trade winners no better than adding up the players'
 points; blended with that sum it did better (docs/TRADES.md, :mod:`analysis`).
@@ -30,6 +31,7 @@ import numpy as np
 from ontheclock.domain.enums import Position
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.replay import best_lineup
+from ontheclock.waivers.rules import VALUED
 
 WIRE_DEPTH = 10
 """Free agents averaged into one position's replacement level. Chosen on the trade
@@ -152,13 +154,21 @@ class Lineups:
     def fit(self, roster: Iterable[str], limit: int) -> tuple[frozenset[str], list[str]]:
         """``roster`` cut to ``limit`` players, dropping each time the player the
         lineup misses least (ties: the lower expected points, then the id). The kept
-        roster and the players dropped, first drop first."""
+        roster and the players dropped, first drop first. The roster stays over
+        ``limit`` when nobody left may be dropped."""
         kept = set(roster)
         dropped: list[str] = []
         while len(kept) > limit:
+            candidates = [
+                p
+                for p in sorted(kept)
+                if (self._positions.get(p) or self.league.unseated.get(p)) in VALUED
+            ]
+            if not candidates:
+                break
             base = self.points(kept)
             worst = min(
-                sorted(kept),
+                candidates,
                 key=lambda p: (round(base - self.points(kept - {p}), 9), self.players.of(p)),
             )
             kept.discard(worst)

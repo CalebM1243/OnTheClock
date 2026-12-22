@@ -347,6 +347,7 @@ export function waiverAdvice() {
             add: player(i + 20),
             drop: player(i + 10),
             bid: [12, 3, 0][i],
+            overLimit: null,
             gain: [8.25, 3.4, 0.6][i],
         })),
         trendingAt: "2026-12-15T17:30:00Z",
@@ -355,6 +356,7 @@ export function waiverAdvice() {
             adds: [12345, 4300, 900, 12][i],
             gain: [4.5, 2.1, 1.2, 0][i],
             worthClaim: i < 2,
+            overLimit: null,
             drop: i < 2 ? player(i + 10) : null,
         })),
     };

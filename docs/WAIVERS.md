@@ -478,6 +478,24 @@ off by a random 1.5 points changed nothing, off by 3 the gain fell about a third
 rivals' weekly pickups were their real claims or simulated, and waiver order and
 competition for the same defense are only partly modelled.
 
+## Who is never dropped
+
+Projections cover QB, RB, WR, TE, K and DEF. A player at any other position (a
+defensive player), or whose position isn't known, counts as 0 points only because we
+can't value him, so he is never offered as a drop, in waiver moves, trending players or
+a trade's forced drops. His roster spot counts as taken. A team with nobody else worth
+dropping gets no move. The Waivers tab says so in leagues that start defensive players.
+This applies to ESPN leagues too, even where ESPN itself projects them.
+
+## Position limits
+
+Sleeper leagues' `position_limit_*` settings are read (0 or missing: no limit; players
+on IR or taxi aren't counted). When the best move would take the team over the limit at
+the added player's position, he is paired instead with the best drop at that same
+position, if that move still adds the helper's 10 points. If none does, the move is
+shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
+block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID

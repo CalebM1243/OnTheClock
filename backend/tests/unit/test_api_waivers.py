@@ -377,3 +377,26 @@ def test_week_one_is_advised_and_only_this_and_next_week_are_read(league: FakeSl
     assert ends == ["1", "2", "2026"], urls
     assert not any(u.split("?")[0].endswith("/3") for u in urls), urls
     assert any(u.split("?")[0].endswith("/2026") for u in urls), urls  # the season's own list
+
+
+def test_the_leagues_limits_and_defenders_reach_the_answer(league: FakeSleeperAPI) -> None:
+    league.responses[f"/league/{LEAGUE}"] = {
+        "league_id": LEAGUE,
+        "season": "2026",
+        "roster_positions": ["QB", "RB", "WR", "FLEX", "IDP_FLEX", "BN"],
+        "scoring_settings": {"rec": 1.0},
+        "settings": {"position_limit_rb": 1},
+    }
+    league.responses[f"/league/{LEAGUE}/rosters"] = [
+        {"roster_id": 1, "owner_id": ME, "players": ["q1", "r1", "r2", "w1", "idp", "x"]},
+        {"roster_id": 2, "owner_id": "2", "players": ["theirs"]},
+    ]
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["hasDefenders"] is True
+    drops = [m["drop"]["playerId"] for m in body["moves"] if m["drop"]]
+    assert "idp" not in drops
+    assert "x" not in drops
+    adds = [m for m in body["moves"] if m["add"]["playerId"] == "fa"]
+    assert adds, body["moves"]
+    assert adds[0]["overLimit"] == 1 or adds[0]["drop"]["position"] == "RB"

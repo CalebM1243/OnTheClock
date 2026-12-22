@@ -50,11 +50,13 @@ const ADVICE: WaiverAdvice = {
       add: player("9", "Cal Pickup", { position: "WR", updatedAt: "2026-10-14T15:00:00Z" }),
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
+      overLimit: null,
       gain: 8.25,
     },
   ],
   streams: [],
   linesAt: null,
+  hasDefenders: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -65,10 +67,25 @@ const ADVICE: WaiverAdvice = {
       adds: 12345,
       gain: 4.5,
       worthClaim: true,
+      overLimit: null,
       drop: player("2", "Ben Bench", { team: null }),
     },
-    { player: player("7", "Eli Meh"), adds: 900, gain: 1.2, drop: null, worthClaim: false },
-    { player: player("6", "Fay No"), adds: 800, gain: 0, drop: null, worthClaim: false },
+    {
+      player: player("7", "Eli Meh"),
+      adds: 900,
+      gain: 1.2,
+      drop: null,
+      worthClaim: false,
+      overLimit: null,
+    },
+    {
+      player: player("6", "Fay No"),
+      adds: 800,
+      gain: 0,
+      drop: null,
+      worthClaim: false,
+      overLimit: null,
+    },
   ],
 };
 
@@ -139,7 +156,7 @@ describe("league inputs", () => {
   });
 
   it("says what a trending player is worth to this roster", () => {
-    const base = { player: player("1", "Ann"), adds: 5, drop: null };
+    const base = { player: player("1", "Ann"), adds: 5, drop: null, overLimit: null };
     expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
       "Wouldn't improve your lineup",
     );

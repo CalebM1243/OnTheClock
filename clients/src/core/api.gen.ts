@@ -1655,6 +1655,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly hasDefenders: boolean;
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
@@ -1676,6 +1677,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly kind: "injury" | "rising";
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
@@ -1687,6 +1689,7 @@ export interface WaiverMove {
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
 }
 
 export interface WaiverPlayer {
@@ -1720,6 +1723,7 @@ export interface WaiverTrend {
   readonly adds: number;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly worthClaim: boolean;
 }

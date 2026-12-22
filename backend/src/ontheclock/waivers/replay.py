@@ -79,6 +79,11 @@ class SeatView:
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
     knowledge: Outlook
+    unseated: Mapping[str, Position] = field(default_factory=dict)
+    """Positions of players left out of ``positions``, who can't be started this week
+    (live: a bye), so that they still count as what they are."""
+    position_limits: Mapping[Position, int] = field(default_factory=dict)
+    """The most players the league lets a team hold at a position (live Sleeper)."""
 
 
 class Strategy(Protocol):

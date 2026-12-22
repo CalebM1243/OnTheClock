@@ -18,12 +18,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow, league_points, league_table
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.rules import over_limit, position_of
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
     DEFAULT_REGULAR_WEEKS,
@@ -69,6 +70,8 @@ DEFAULT_FINAL_WEEK = final_week(DEFAULT_REGULAR_WEEKS, playoff_weeks(DEFAULT_PLA
 MAX_SEATS = 40
 """Most starting seats a lineup may have: the lineup search grows with it, and real
 leagues have well under 20."""
+DEFENDERS = frozenset({Position.DL, Position.LB, Position.DB})
+IDP_SLOTS = frozenset({RosterSlot.DL, RosterSlot.LB, RosterSlot.DB, RosterSlot.IDP_FLEX})
 
 
 @dataclass(frozen=True)
@@ -204,6 +207,8 @@ class LiveMove:
     """Expected points added over the next weeks (this week counting most)."""
     bid: int | None
     """Suggested FAAB bid; ``None`` in a waiver-order league."""
+    over_limit: int | None = None
+    """The league's limit at ``add``'s position, when the move would go over it."""
 
 
 @dataclass(frozen=True)
@@ -220,6 +225,8 @@ class Trend:
     drop: LivePlayer | None
     worth_claim: bool = False
     """Whether the gain clears the helper's floor for a move (``Helper.min_gain``)."""
+    over_limit: int | None = None
+    """As for a move."""
 
 
 @dataclass(frozen=True)
@@ -264,6 +271,9 @@ class LiveAdvice:
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
+    has_defenders: bool = False
+    """The league starts, or the team holds, individual defensive players: the page
+    says they are never suggested as drops."""
 
 
 def advise(
@@ -282,11 +292,13 @@ def advise(
     season: int | None = None,
     unlisted: Mapping[str, LivePlayer] | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
+    position_limits: Mapping[Position, int] | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
     week (``None``: the platforms' default, 14). ``unlisted``: players this week's
-    projections leave out (a bye), so the stream still knows the team's defense.
+    projections leave out (a bye), so the stream still knows the team's defense and
+    the drop rules their positions. ``position_limits``: the league's (Sleeper).
     ``season_end``: the last week of the fantasy season, playoffs included; no move is
     valued on a week after it. ``knowledge``: what each player is expected to score,
     built from the same ``players`` (``None``: :class:`LiveKnowledge`)."""
@@ -305,10 +317,14 @@ def advise(
         seats=seats,
         positions=positions,
         knowledge=knowledge,
+        unseated={
+            p: pl.position
+            for p, pl in (unlisted or {}).items()
+            if p not in positions and pl.position is not None
+        },
+        position_limits=position_limits or {},
     )
-    moves = tuple(
-        _move(c, players, budget_left) for c in replace(helper, max_moves=MOVES_SHOWN).claims(view)
-    )
+    moves = _moves(view, players, budget_left, helper)
     worth = {p: knowledge.expected(p, week) for p in roster}
     starters = best_lineup(seats, sorted(roster), positions, worth)
     ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
@@ -334,6 +350,8 @@ def advise(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
         stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
+        has_defenders=not IDP_SLOTS.isdisjoint(seats)
+        or any(position_of(view, p) in DEFENDERS for p in roster),
     )  # fmt: skip
 
 
@@ -371,6 +389,7 @@ def _trends(
                 gain,
                 _known(players, drop) if drop else None,
                 worth_claim=gain >= helper.min_gain,
+                over_limit=over_limit(view, view.roster, player, drop),
             )
         )
     return tuple(out)
@@ -391,12 +410,29 @@ def trending_adds(raw: object) -> dict[str, int]:
     return adds
 
 
-def _move(claim: Claim, players: Mapping[str, LivePlayer], budget_left: int | None) -> LiveMove:
+def _moves(
+    view: SeatView, players: Mapping[str, LivePlayer], budget_left: int | None, helper: Helper
+) -> tuple[LiveMove, ...]:
+    """The helper's claims, each checked against the roster the ones before it leave."""
+    roster = set(view.roster)
+    out = []
+    for claim in replace(helper, max_moves=MOVES_SHOWN).claims(view):
+        limit = over_limit(view, roster, claim.add, claim.drop)
+        out.append(_move(claim, players, budget_left, limit))
+        roster.add(claim.add)
+        roster.discard(claim.drop or "")
+    return tuple(out)
+
+
+def _move(
+    claim: Claim, players: Mapping[str, LivePlayer], budget_left: int | None, limit: int | None
+) -> LiveMove:
     return LiveMove(
         add=players[claim.add],
         drop=_known(players, claim.drop) if claim.drop else None,
         gain=claim.gain,
         bid=None if budget_left is None else claim.bid,
+        over_limit=limit,
     )
 
 

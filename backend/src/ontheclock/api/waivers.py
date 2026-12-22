@@ -65,6 +65,8 @@ class WaiverMove(DomainModel):
     gain: float
     """Expected points added over the next four weeks (this week counting most)."""
     bid: int | None
+    over_limit: int | None = None
+    """The league's limit at ``add``'s position, when the move would go over it."""
 
 
 class WaiverTrend(DomainModel):
@@ -78,6 +80,8 @@ class WaiverTrend(DomainModel):
     drop: WaiverPlayer | None
     worth_claim: bool
     """Whether the gain clears the helper's floor for a move (the page says so)."""
+    over_limit: int | None = None
+    """As for a move."""
 
 
 class WaiverAlert(DomainModel):
@@ -97,6 +101,8 @@ class WaiverAlert(DomainModel):
     replacement: WaiverMove | None = None
     adds: int | None = None
     """Adds across Sleeper leagues in the last day (``rising`` only)."""
+    over_limit: int | None = None
+    """``rising``: the limit at his position, when claiming him would go over it."""
 
 
 class WaiverStream(DomainModel):
@@ -140,6 +146,8 @@ class WaiverAdvice(DomainModel):
     lines_at: datetime | None = None
     """When the betting lines (from nflverse) were read; ``None`` when there are none
     to go by, or the league starts no DEF."""
+    has_defenders: bool = False
+    """The league starts, or the team holds, individual defensive players."""
 
     @classmethod
     def of(cls, advice: LiveAdvice) -> WaiverAdvice:
@@ -157,6 +165,7 @@ class WaiverAdvice(DomainModel):
                     gain=round(t.gain, 1),
                     drop=None if t.drop is None else _player(t.drop),
                     worth_claim=t.worth_claim,
+                    over_limit=t.over_limit,
                 )
                 for t in advice.trending
             ],
@@ -173,9 +182,11 @@ class WaiverAdvice(DomainModel):
                     weeks=a.weeks,
                     replacement=None if a.replacement is None else _move(a.replacement),
                     adds=a.adds,
+                    over_limit=a.over_limit,
                 )
                 for a in advice.alerts
             ],
+            has_defenders=advice.has_defenders,
         )
 
 
@@ -222,6 +233,7 @@ def _move(m: LiveMove) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         bid=m.bid,
+        over_limit=m.over_limit,
     )
 
 

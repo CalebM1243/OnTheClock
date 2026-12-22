@@ -13,6 +13,7 @@ from typing import Any
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.knowledge import Outlook
@@ -44,10 +45,12 @@ class TradeService:
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = None if username is None else (await client.get_user(username)).user_id
-        players, read_at, outlook = await self._waivers.league_players(league, season, week)
+        players, read_at, outlook, unseated = await self._waivers.league_players(
+            league, season, week
+        )
         return sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,
-            projections_at=read_at, user_id=user_id, outlook=outlook,
+            projections_at=read_at, user_id=user_id, outlook=outlook, unseated=unseated,
         )  # fmt: skip
 
 
@@ -61,6 +64,7 @@ def sleeper_league(
     projections_at: datetime | None,
     user_id: str | None,
     outlook: Outlook | None = None,
+    unseated: Mapping[str, Position] | None = None,
 ) -> TradeLeague:
     if not isinstance(rosters, list) or not 2 <= len(rosters) <= MAX_TEAMS:
         raise UnexpectedPayloadError("rosters are not a list of 2 to 32 teams")
@@ -86,6 +90,7 @@ def sleeper_league(
         free=frozenset(players) - rostered,
         projections_at=projections_at,
         outlook=outlook,
+        unseated=unseated or {},
     )
 
 

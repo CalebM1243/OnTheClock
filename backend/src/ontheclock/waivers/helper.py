@@ -11,7 +11,9 @@ the week is decided.
 drop (only when the roster is full) is tried; the best pair whose gain clears
 ``min_gain`` is claimed, then the next best on the new roster, up to ``max_moves``.
 The drop is chosen by the same number, so a player back from injury or covering a bye
-is kept when he is worth more than the add.
+is kept when he is worth more than the add. A player we can't value is never the
+drop, and a move over the league's position limit is paired with a drop at the added
+player's position when that still clears ``min_gain`` (:mod:`ontheclock.waivers.rules`).
 
 **Bids.** ``dollars_per_point`` dollars per point of roster value gained, at most
 ``max_share`` of the budget left. Both are settings to tune on the backtest's tune
@@ -24,6 +26,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from ontheclock.waivers.replay import Claim, SeatView, best_lineup
+from ontheclock.waivers.rules import droppable, over_limit, position_of
 from ontheclock.waivers.strategies import top_free
 
 
@@ -78,7 +81,7 @@ class Helper:
         when every drop costs more than he brings (a trending player who doesn't fit)."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
         best = self._best_move(view, set(view.roster), {add}, worth, float("-inf"))
-        if best is None:  # pragma: no cover - always one pair with no gain floor
+        if best is None:  # a full roster with nobody who may be dropped
             return 0.0, None
         return best[0], best[2]
 
@@ -94,8 +97,8 @@ class Helper:
         drops: list[str | None] = [None]
         if len(roster) >= view.roster_cap:
             # Only the players the roster misses least are offered as drops.
-            cost = {p: base - worth.value(roster - {p}) for p in roster}
-            drops = list(sorted(roster, key=lambda p: (cost[p], p))[: self.drops_tried])
+            cost = {p: base - worth.value(roster - {p}) for p in roster if droppable(view, p)}
+            drops = list(sorted(cost, key=lambda p: (cost[p], p))[: self.drops_tried])
         best: tuple[float, str, str | None] | None = None
         for add in sorted(free):
             for drop in drops:
@@ -103,6 +106,22 @@ class Helper:
                 gain = worth.value(trial) - base
                 if gain >= min_gain and (best is None or gain > best[0]):
                     best = (gain, add, drop)
+        if best is None or over_limit(view, roster, best[1], best[2]) is None:
+            return best
+        return self._same_position(view, roster, best[1], worth, base) or best
+
+    def _same_position(
+        self, view: SeatView, roster: set[str], add: str, worth: _Worth, base: float
+    ) -> tuple[float, str, str] | None:
+        """The best drop at ``add``'s own position, if that move still clears the floor."""
+        position = position_of(view, add)
+        best: tuple[float, str, str] | None = None
+        for drop in sorted(roster):
+            if position_of(view, drop) is not position or not droppable(view, drop):
+                continue
+            gain = worth.value((roster | {add}) - {drop}) - base
+            if gain >= self.min_gain and (best is None or gain > best[0]):
+                best = (gain, add, drop)
         return best
 
     def _bid(self, gain: float, budget: int | None) -> int:

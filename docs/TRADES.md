@@ -69,7 +69,10 @@ more things:
   costs what he is worth above that.
 
 A side with more players than its roster allows drops, one at a time, the player its
-lineup misses least.
+lineup misses least. Players we can't value (defensive players, or an unknown position:
+docs/WAIVERS.md, "Who is never dropped") are never dropped and keep their spots; when
+nobody else is left, the side stays over the limit. Position limits are not applied to
+trades.
 
 **Value** (`trades/analysis.py`): lineup change + `SUM_WEIGHT` (0.25) x points added up.
 

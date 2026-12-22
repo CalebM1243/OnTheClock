@@ -8645,6 +8645,11 @@
       ],
       "title": "Budgetleft"
      },
+     "hasDefenders": {
+      "default": false,
+      "title": "Hasdefenders",
+      "type": "boolean"
+     },
      "linesAt": {
       "anyOf": [
        {
@@ -8794,6 +8799,17 @@
       "title": "Kind",
       "type": "string"
      },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
+     },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
@@ -8857,6 +8873,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      }
     },
     "required": [
@@ -9029,6 +9056,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
