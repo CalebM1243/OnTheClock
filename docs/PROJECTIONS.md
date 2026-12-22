@@ -925,10 +925,10 @@ the first kickoff).
 
 ```
 ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00 \
-    --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news \
+    --deadline 2027-09-07T00:00:00+00:00 --require sleeper sleeper-news \
     --arm sleeper=a.json --arm sleeper-news=b.json --support effects=map.json
 ontheclock news seal --verify --out data/news \
-    --protocol 2027-08-27T23:59:00+00:00=2027-09-09T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
+    --protocol 2027-08-27T23:59:00+00:00=2027-09-07T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
 ```
 
 `seal` copies each arm and support file (effect map, prompt, player list, model id) into

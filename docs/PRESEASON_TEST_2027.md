@@ -154,7 +154,8 @@ The change is in squared error, for about 3,170 player-weeks a season:
 
 - **Chance to find a gain of that size in 2027:** 89%, or 74% without 2021, a season in which
   Sleeper's numbers were unusually weak. If the gain is half as big, 27 to 38%. The smallest gain
-  found four times in five is about 0.3.
+  found four times in five is about 0.3. These chances cover the range, part 1 of the rule, for the
+  average season. Taken one by one, 3 of the 5 seasons passed all three parts.
 - **Provisional until the leak check (#337).** The files were read years later. An indirect check found
   no sign of results in them, and 2026 copies saved before kickoff match today's files closely.
 - **They are kickoff numbers.** They already know Sunday's inactive players, while the 2027 test uses
@@ -240,13 +241,17 @@ team in 2025 and -13 in 2026. It is a check for harm only.
 | Result | What happens |
 | --- | --- |
 | **Weekly: shown** | The mix becomes the weekly number for lineups and waivers, in a personal setup only (the ranks' terms). |
-| Weekly: not shown | Sleeper's number stays. If the range still allows a gain of 0.3, it is tested once more in 2028. Otherwise it is closed. |
+| Weekly: not shown | Sleeper's number stays. If the range still allows a gain of 0.3, it is tested once more in 2028, with both seasons pooled. Otherwise it is closed. |
 | Weekly: range all above 0 | Closed for good. |
 | **Preseason: shown**, and the replay's range isn't all below 0 | `sleeper-news-ranks` feeds the 2028 draft advice. A half that made the error bigger by itself is left out. |
 | Preseason: shown, but the replay's range is all below 0 | Stays off. The replay is explained first. |
 | Preseason: not shown, error lower than Sleeper's | Stays off. The same four versions are sealed again in August 2028 and both seasons are pooled for the second and last look. |
-| Preseason: not shown, error higher than Sleeper's | Stays off. Only a half that lowered the error by itself is sealed again in 2028. If neither did, the news agents stop and the ranks mix is closed. |
+| Preseason: not shown, error higher than Sleeper's | Stays off. Only a half that lowered the error by itself is sealed again in 2028, and judged on 2028 alone. If neither did, the news agents stop and the ranks mix is closed. |
 | No valid late-August seal | No preseason verdict. The other cutoffs are reported as side results. |
+
+**What the 2028 look is made of:** both seasons are pooled only if the same version was the main one
+in both years. If the version was picked after seeing 2027, or a fallback changed it in either year,
+2028 counts alone.
 
 There is no third season. If the pooled look doesn't show a gain, the news layer is kept only
 as text a manager can read, and the ranks mix is dropped from the draft.
@@ -263,7 +268,7 @@ This is the one list for the summer. It replaces the lists in #427, #441, #238 a
 | By 30 April | Server saves Sleeper's season projections weekly from 1 April | by itself | The captures check fails on GitHub and emails you |
 | By 15 June | Turn on both PC tasks (step A) | **you, once** | Do it at once. News more than 30 days old needs `--day` |
 | By 30 June | Freeze: amendments merged, hashes filled in | a thread | Nothing may change later. What isn't ready stays out |
-| 1 July to 6 September | News, Sleeper copies and the server's captures come in daily | by itself, PC on | A gap of a few days fills itself, but news fetched after a cutoff doesn't count for it |
+| 1 July to 6 September | News and Sleeper copies come in daily on the PC. The server saves its own weekly in July and daily from 1 August | by itself, PC on | A gap of a few days of news fills itself, but news fetched after a cutoff doesn't count for it. Without the PC's copies, July starts from a copy up to a week old |
 | Fri 16 July, by 10:30 AM | PC on | **you** | News since the last run is left out |
 | Sat 17 to Thu 22 July | Seal July (step B) | **you**, or a thread on your PC | Skip it. Never seal late |
 | Fri 13 August, by 10:30 AM | PC on | **you** | As above |
