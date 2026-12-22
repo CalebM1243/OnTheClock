@@ -66,7 +66,12 @@ from ontheclock.domain.models import PlayerRef
 from ontheclock.prediction.adp import AdpTable
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
-from ontheclock.prediction.live import LivePredictor, PredictionUnavailableError, check_predictable
+from ontheclock.prediction.live import (
+    LivePredictor,
+    PredictionUnavailableError,
+    check_predictable,
+    live_max_rounds,
+)
 from ontheclock.prediction.models import PickModel
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.picks import AdviceSettings
@@ -555,7 +560,7 @@ def _drafter(
             data.model,
             table,
             runs=config.runs,
-            max_rounds=data.max_rounds,
+            max_rounds=live_max_rounds(data.max_rounds),
             team_range=data.team_range,
         )
     advice = AdviceDrafter(
@@ -616,7 +621,9 @@ def _usable(
             else:
                 try:
                     check_predictable(
-                        context_for(draft), max_rounds=data.max_rounds, team_range=data.team_range
+                        context_for(draft),
+                        max_rounds=live_max_rounds(data.max_rounds),
+                        team_range=data.team_range,
                     )
                 except PredictionUnavailableError:
                     reason = "outside what the pick model was fitted on"

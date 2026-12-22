@@ -46,7 +46,6 @@ from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.cpu_seats import model_for_room
 from ontheclock.prediction.dataset import (
     IDP_SLOTS,
-    MAX_ROUNDS,
     MAX_TEAMS,
     MIN_TEAMS,
     AdpBook,
@@ -197,15 +196,36 @@ TEAM_RANGE = (MIN_TEAMS, MAX_TEAMS)
 AUCTION_NOT_PREDICTED = "auction drafts are not predicted yet"
 
 
+LIVE_MAX_ROUNDS = 30
+"""The deepest board predicted live, deeper than the boards the models are trained on
+(:data:`~ontheclock.prediction.dataset.MAX_ROUNDS`).
+
+Boards of 23 rounds or more draft differently enough to stay out of ADP and training, but
+the served model still predicts them about as well as ordinary ones. Chance a player lasts
+to the team's following pick, model trained on 2024, ADP from boards of up to 22 rounds
+(2025 and 2026 Brier): superflex with no kicker or defense, 23-30 rounds 0.121 and 0.141,
+14-22 rounds 0.117 and 0.124. With these odds the advice gained 70 points a season over
+advice without them on 288 held-back deep drafts in best-ball scoring, and 83 with weekly
+lineups and a waiver wire (issue #511). Deeper than 30 is not measured: the replay stops
+there."""
+
+
+def live_max_rounds(trained: int | None) -> int | None:
+    """The deepest board to predict for models trained on boards of up to ``trained``
+    rounds: at least :data:`LIVE_MAX_ROUNDS` (``None``: no limit)."""
+    return None if trained is None else max(trained, LIVE_MAX_ROUNDS)
+
+
 def check_predictable(
     context: DraftContext,
     *,
-    max_rounds: int | None = MAX_ROUNDS,
+    max_rounds: int | None = LIVE_MAX_ROUNDS,
     team_range: tuple[int, int] | None = TEAM_RANGE,
 ) -> None:
     """Raise :class:`PredictionUnavailableError` if this draft can't be predicted.
-    ``max_rounds`` is the deepest board the models were fitted on and ``team_range`` the
-    smallest and largest league (``None``: no limit)."""
+    ``max_rounds`` is the deepest board to predict (see :func:`live_max_rounds`) and
+    ``team_range`` the smallest and largest league the models were fitted on (``None``:
+    no limit)."""
     if context.settings.draft_type is DraftType.AUCTION:
         raise PredictionUnavailableError(AUCTION_NOT_PREDICTED)
     # The models were fitted on redraft and keeper drafts of offensive players. For
@@ -224,7 +244,7 @@ def check_predictable(
         )
     rounds = context.settings.rounds
     if max_rounds is not None and rounds > max_rounds:
-        # Measured, not assumed: boards this deep draft differently (dataset.MAX_ROUNDS).
+        # Only as deep as the predictions were measured (LIVE_MAX_ROUNDS).
         raise PredictionUnavailableError(
             f"drafts of more than {max_rounds} rounds are not predicted yet (this one has {rounds})"
         )
@@ -326,7 +346,7 @@ def load_predictor(
     """A predictor for ``context`` from what ``ontheclock predict train --out`` wrote:
     ``<model>.json``, ``adp.json`` and, for the deepest board and the league sizes
     trained on, ``report.json``."""
-    max_rounds = trained_max_rounds(models_dir)
+    max_rounds = live_max_rounds(trained_max_rounds(models_dir))
     team_range = trained_team_range(models_dir)
     check_predictable(context, max_rounds=max_rounds, team_range=team_range)
     model_path = models_dir / f"{model}.json"
@@ -385,7 +405,7 @@ class LivePredictor:
         runs: int = 5000,
         likely_picks: int = 8,
         player_id_of: Callable[[PlayerRef], str] = lambda player: player.platform_id,
-        max_rounds: int | None = MAX_ROUNDS,
+        max_rounds: int | None = LIVE_MAX_ROUNDS,
         team_range: tuple[int, int] | None = TEAM_RANGE,
     ) -> None:
         """``player_id_of`` maps a pick's player to the id used in the ADP table (for
