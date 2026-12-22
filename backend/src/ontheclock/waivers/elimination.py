@@ -11,7 +11,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, espn_advice, kickoffs
+from ontheclock.waivers.espn import (
+    EspnSnapshotTeam,
+    EspnWaiverSnapshot,
+    SleeperStatus,
+    espn_advice,
+    kickoffs,
+)
 from ontheclock.waivers.guillotine_bids import late_bids
 from ontheclock.waivers.live import LiveAdvice
 from ontheclock.waivers.matchup import WeekLines
@@ -125,13 +131,15 @@ def league_advice(
     read_at: datetime,
     games: WeekLines | None = None,
     now: datetime | None = None,
+    statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> LiveAdvice:
     """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
     team's players are free even where ESPN still lists them on it, and a person whose
     own team is out has no lineup, move or bid."""
     state = elimination_state(snapshot)
     if state is None:
-        return espn_advice(snapshot, read_at, games, now)
+        return espn_advice(snapshot, read_at, games, now, statuses, byes)
     if any(t.id == snapshot.team_id and t.faab_spent is None for t in snapshot.teams):
         # ESPN sent no counter for my team: unknown money, so no bids from the whole budget.
         snapshot = snapshot.model_copy(update={"faab_budget": None})
@@ -142,10 +150,10 @@ def league_advice(
     changed: dict[str, object] = {"teams": teams}
     if snapshot.team_id in state.out:
         changed["lineup"] = None  # his old starters are no longer his
-    advice = espn_advice(snapshot.model_copy(update=changed), read_at, games, now)
+    advice = espn_advice(snapshot.model_copy(update=changed), read_at, games, now, statuses, byes)
     if snapshot.team_id not in state.out:
         started, _ = kickoffs(snapshot, games, now or read_at)
-        moves = late_bids(snapshot, state, started)
+        moves = late_bids(snapshot, state, started, statuses, byes)
         return advice if moves is None else replace(advice, moves=moves)
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 

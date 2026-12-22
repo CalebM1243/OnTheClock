@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from ontheclock.waivers.elimination import elimination_state, league_advice
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
 from ontheclock.waivers.guillotine_bids import late_bids
 from ontheclock.waivers.matchup import WeekLines
 
@@ -194,3 +194,44 @@ def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPa
     advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
     assert all(m.from_next_week for m in advice.moves)
+
+
+def _espn_had_him_out() -> EspnWaiverSnapshot:
+    base = _snapshot().model_dump(by_alias=True)
+    for player in base["players"]:
+        if player["id"] == 900:  # ESPN projects nothing for a player it has out
+            player |= {"injuryStatus": "OUT", "projected": 0.0}
+    return EspnWaiverSnapshot.model_validate(base)
+
+
+def _bids(
+    snapshot: EspnWaiverSnapshot, statuses: dict[int, SleeperStatus] | None = None
+) -> list[tuple[str, int | None]]:
+    state = elimination_state(snapshot)
+    assert state is not None
+    moves = late_bids(snapshot, state, statuses=statuses)
+    assert moves is not None
+    read = datetime(2026, 12, 22, tzinfo=UTC)
+    assert league_advice(snapshot, read, statuses=statuses).moves == moves
+    return [(m.add.player_id, m.bid) for m in moves]
+
+
+@pytest.mark.parametrize(
+    ("status", "bids"),
+    [
+        # He may be back for weeks 17 and 18: worth a dollar, not a quarter of the money.
+        ("Out", [("900", 1), ("901", 1)]),
+        ("IR", [("901", 1)]),
+    ],
+)
+def test_news_after_the_read_cuts_the_bid_on_a_hurt_free_player(
+    status: str, bids: list[tuple[str, int]]
+) -> None:
+    assert _bids(_snapshot()) == [("900", 100), ("901", 1)]
+    assert _bids(_snapshot(), {900: SleeperStatus(status, projected=False)}) == bids
+
+
+def test_a_free_player_cleared_after_the_read_is_bid_on_in_full() -> None:
+    assert _bids(_espn_had_him_out()) == [("900", 1), ("901", 1)]
+    cleared = {900: SleeperStatus(None, projected=True)}
+    assert _bids(_espn_had_him_out(), cleared) == [("900", 100), ("901", 1)]

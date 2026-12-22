@@ -283,9 +283,11 @@ describe("trade analyzer page", () => {
       aGives: ["r1"],
       bGives: ["r2"],
     });
-    expect(screen.getByText("Players' points: 120 in, 90 out")).toBeTruthy();
+    // the two parts add up to the number above them: -30.0 and -7.5 make -37.5
+    expect(screen.getByText("Best lineup -30.0, players' points -7.5")).toBeTruthy();
     expect(screen.getByText("-37.5 pts")).toBeTruthy();
-    expect(screen.getByText(/Best lineup 600 → 570/)).toBeTruthy();
+    expect(screen.getByText(/shown are 71% of that sum/)).toBeTruthy();
+    expect(screen.getByText(/total still runs high: about three quarters/)).toBeTruthy();
     expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
     expect(screen.getByText(/plus a quarter of the/)).toBeTruthy();
     expect(screen.getByText(/came out ahead 79% of the time/)).toBeTruthy();

@@ -19,6 +19,7 @@ function player(id: string, name: string, position: string): WaiverPlayer {
     perGame: 7,
     projected: 7,
     updatedAt: null,
+    statusChanged: false,
   };
 }
 
@@ -49,6 +50,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     irReturns: [],
     streams: [],
     linesAt: "2026-12-22T16:00:00Z",
+    injuriesAt: null,
     hasDefenders: false,
     ...extra,
   };
