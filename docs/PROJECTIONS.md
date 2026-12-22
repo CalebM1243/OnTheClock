@@ -989,10 +989,10 @@ the first kickoff).
 
 ```
 ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00 \
-    --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news \
+    --deadline 2027-09-07T00:00:00+00:00 --require sleeper sleeper-news \
     --arm sleeper=a.json --arm sleeper-news=b.json --support effects=map.json
 ontheclock news seal --verify --out data/news \
-    --protocol 2027-08-27T23:59:00+00:00=2027-09-09T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
+    --protocol 2027-08-27T23:59:00+00:00=2027-09-07T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
 ```
 
 `seal` copies each arm and support file (effect map, prompt, player list, model id) into
@@ -1014,5 +1014,5 @@ enforced per evidence folder. A second folder is outside what any tool can see, 
 the printed block before the deadline**: it shows which seal counts.
 
 CI rehearses all of this on made-up values with a throwaway timestamp authority
-(`tests/unit/news/test_seal.py`). The real scoring measure comes with the protocol
-document, which is not written yet.
+(`tests/unit/news/test_seal.py`). The cutoffs, deadlines, pass rules and the summer calendar
+are in [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md).
