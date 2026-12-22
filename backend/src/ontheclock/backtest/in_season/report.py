@@ -1,0 +1,423 @@
+"""Add the saved rows up into the five questions of docs/IN_SEASON_TEST_2026.md. Pass
+lines and wording are the plan's; only the verdict weights decide."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+from ontheclock.backtest.in_season import ranges as rg
+from ontheclock.backtest.in_season.inputs import PAGE, VERDICT
+from ontheclock.backtest.in_season.jobs import floor_arm
+from ontheclock.trades.analysis import CONFIDENCE_MIN_WEEKS, CONFIDENCE_SLOPE
+from ontheclock.trades.backtest import CLEAR_WINNER
+from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
+from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.replay import SeatSeason
+
+PLANNED_SCALE = 0.65
+"""The scale question 3 asks about (issue #601). Read it from the code once #601 puts
+it there."""
+ODD_POINTS = 300.0
+"""A real manager averaging more points a week than this plays in a league with odd
+scoring, which would outweigh hundreds of others: its league is left out."""
+CONFIDENCE_LINE = 0.5
+"""Question 4's pass line: shuffled gap sizes score 0.49."""
+TWO_CONDITIONS = 0.95
+"""Chance a range around the truth holds it, for the questions with a second condition."""
+
+
+@dataclass(frozen=True)
+class Question:
+    number: int
+    title: str
+    result: rg.Estimate
+    page: rg.Estimate
+    """The same with the page's own weights: printed, never the verdict."""
+    passed: bool
+    page_passes: bool
+    then: str
+    """What the verdict calls for."""
+    measure: str
+    chance: float
+    dummy: rg.Estimate | None = None
+    dummy_passes: bool = False
+    notes: tuple[str, ...] = ()
+
+
+# ------------------------------------------------------------------ waivers
+
+
+def waiver_report(rows: Iterable[Mapping[str, Any]], weights: str) -> WaiverReport:
+    """The active managers' seats as the waiver backtest's report, odd leagues out."""
+    results: list[SeatResult] = []
+    for row in rows:
+        seats = row.get(weights)
+        if seats is None:
+            continue
+        if any(sum(s["arms"]["real"].values()) > ODD_POINTS for s in row[VERDICT]):
+            continue
+        for seat in seats:
+            if seat["active"]:
+                seasons = {
+                    name: SeatSeason(name, (0.0,), 0.0, 0.0, False, 0, 0, started)
+                    for name, started in seat["arms"].items()
+                }
+                results.append(SeatResult(row["league"], seat["seat"], seasons, True))
+    return WaiverReport(WaiverBacktestConfig(), (), results)
+
+
+def _difference(report: WaiverReport, first: str, second: str) -> rg.Estimate:
+    if not report.results:
+        return rg.NOTHING
+    return rg.estimate(*report.points_draws(first, second, seed=rg.SEED))
+
+
+def _above_0(e: rg.Estimate) -> bool:
+    return e.low > 0
+
+
+def question_1(verdict: WaiverReport, page: WaiverReport) -> Question:
+    result = _difference(verdict, "helper", "nothing")
+    shown = _difference(page, "helper", "nothing")
+    simple = _difference(verdict, "helper", "simple")
+    dummy = _difference(verdict, "dummy", "nothing")
+    notes = [f"mean only, helper minus the simple rule, points a week: {simple.text()}"]
+    if simple.value < 0:
+        notes.append(
+            "  the helper's mean is behind: file an issue to compare them on made-up leagues"
+        )
+    passed = _above_0(result)
+    return Question(
+        1,
+        "Do the helper's moves beat making none?",
+        result,
+        shown,
+        passed,
+        _above_0(shown),
+        "the Waivers tab keeps ranking moves"
+        if passed
+        else "the Waivers tab stops ranking moves and lists free agents by expected points",
+        "points a week, helper with the second look minus no moves",
+        result.chance_above(0.0),
+        dummy,
+        _above_0(dummy),
+        tuple(notes),
+    )
+
+
+def question_5(verdict: WaiverReport, page: WaiverReport) -> Question:
+    result = _difference(verdict, "helper", "nolook")
+    shown = _difference(page, "helper", "nolook")
+    passed = _above_0(result)
+    return Question(
+        5,
+        "Is a second look before Sunday worth it?",
+        result,
+        shown,
+        passed,
+        _above_0(shown),
+        "the page asks you to look again after Friday's injury reports"
+        if passed
+        else "the page doesn't ask for a second look; nothing else changes",
+        "points a week, helper with the second look minus without",
+        result.chance_above(0.0),
+    )
+
+
+# -------------------------------------------------------------------- ideas
+
+
+def _ideas(
+    rows: Iterable[Mapping[str, Any]], weights: str, key: str
+) -> tuple[list[str], list[tuple[str, str]], list[float]]:
+    leagues, players, mine = [], [], []
+    for row in rows:
+        for decision in row.get(weights, ()):
+            if (trade := decision.get(key)) is not None:
+                leagues.append(row["league"])
+                players.append((trade["give"], trade["get"]))
+                mine.append(trade["mine"])
+    return leagues, players, mine
+
+
+def _gain(rows: Sequence[Mapping[str, Any]], weights: str, key: str) -> rg.Estimate:
+    leagues, players, mine = _ideas(rows, weights, key)
+    return rg.resampled(leagues, players, rg.mean(np.array(mine)))
+
+
+def _over_random(rows: Sequence[Mapping[str, Any]]) -> rg.Estimate:
+    ideas, others = _ideas(rows, VERDICT, "idea"), _ideas(rows, VERDICT, "random")
+    if not ideas[0] or not others[0]:
+        return rg.NOTHING
+    values = np.array(ideas[2] + others[2])
+    ours = np.arange(len(values)) < len(ideas[2])
+
+    def statistic(w: rg.Floats) -> float:
+        a, b = w * ours, w * ~ours
+        if not a.sum() or not b.sum():
+            return math.nan
+        return float(a @ values / a.sum() - b @ values / b.sum())
+
+    return rg.resampled(ideas[0] + others[0], ideas[1] + others[1], statistic)
+
+
+def question_2(rows: Sequence[Mapping[str, Any]]) -> Question:
+    result = _gain(rows, VERDICT, "idea")
+    shown = _gain(rows, PAGE, "idea")
+    dummy = _gain(rows, VERDICT, "dummy")
+    over = _over_random(rows)
+    looked = sum(len(r.get(VERDICT, ())) for r in rows)
+    offered = len(_ideas(rows, VERDICT, "idea")[0])
+    notes = [
+        f"team-weeks {looked}, with a suggestion {offered}",
+        f"mean only, your gain over a random trade that looks as real: {over.text()}",
+    ]
+    if over.value < 0:
+        notes.append("  the mean is behind: file an issue to find out what the choosing adds")
+    passed = _above_0(result)
+    return Question(
+        2,
+        "Do the suggested trades help you?",
+        result,
+        shown,
+        passed,
+        _above_0(shown),
+        "the list stays" if passed else '"Trades worth offering" comes off the page',
+        "the first idea's real gain for you, points a week",
+        result.chance_above(0.0),
+        dummy,
+        _above_0(dummy),
+        tuple(notes),
+    )
+
+
+# ------------------------------------------------------------------- trades
+
+
+@dataclass(frozen=True)
+class Trades:
+    leagues: list[str]
+    players: list[tuple[str, str]]
+    weeks: rg.Floats
+    size: rg.Floats
+    """Players who changed teams."""
+    lineup: rg.Floats
+    total: rg.Floats
+    """The players' points added up."""
+    blend: rg.Floats
+    real: rg.Floats
+
+    def only(self, keep: np.ndarray[Any, np.dtype[np.bool_]]) -> Trades:
+        index = np.flatnonzero(keep)
+        return Trades(
+            [self.leagues[i] for i in index],
+            [self.players[i] for i in index],
+            *(
+                x[index]
+                for x in (self.weeks, self.size, self.lineup, self.total, self.blend, self.real)
+            ),
+        )
+
+
+def trades_of(rows: Iterable[Mapping[str, Any]], weights: str, *, every: bool = False) -> Trades:
+    """Redraft trades without draft picks; ``every``: all of them."""
+    leagues: list[str] = []
+    players: list[tuple[str, str]] = []
+    numbers: list[list[float]] = []
+    for row in rows:
+        if not every and row.get("kind") != "redraft":
+            continue
+        for t in row.get(weights, ()):
+            if every or not t["picks"]:
+                leagues.append(row["league"])
+                players.append((t["a"], t["b"]))
+                numbers.append(
+                    [t[k] for k in ("weeks", "players", "lineup", "sum", "blend", "real")]
+                )
+    columns = np.array(numbers, dtype=float).reshape(-1, 6).T
+    return Trades(leagues, players, *columns)
+
+
+def _clear(trades: Trades) -> Trades:
+    return trades.only(np.abs(trades.real) >= CLEAR_WINNER)
+
+
+def _shuffled(values: rg.Floats) -> rg.Floats:
+    return np.random.default_rng(rg.SEED).permutation(values)
+
+
+def _slope(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
+    forecast, real = trades.lineup / trades.weeks, trades.real / trades.weeks
+    if shuffled:
+        forecast = _shuffled(forecast)
+    return rg.resampled(trades.leagues, trades.players, rg.slope(forecast, real))
+
+
+def _strength(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
+    clear = _clear(trades)
+    spread = np.maximum(clear.weeks, CONFIDENCE_MIN_WEEKS) * np.sqrt(np.maximum(clear.size, 1))
+    z = CONFIDENCE_SLOPE * np.abs(clear.blend) / spread
+    if shuffled:
+        z = _shuffled(z)
+    right = (clear.blend * clear.real > 0).astype(float)
+    return rg.resampled(clear.leagues, clear.players, rg.strength(z, right))
+
+
+def _scale_passes(e: rg.Estimate) -> bool:
+    return e.high < 1 and e.low <= PLANNED_SCALE <= e.high
+
+
+def _honest(e: rg.Estimate) -> bool:
+    return e.low > CONFIDENCE_LINE and e.low <= 1 <= e.high
+
+
+def question_3(rows: Sequence[Mapping[str, Any]]) -> Question:
+    trades, page = trades_of(rows, VERDICT), trades_of(rows, PAGE)
+    result, shown = _slope(trades), _slope(page)
+    dummy = _slope(trades, shuffled=True)
+    passed = _scale_passes(result)
+    if passed:
+        then = f"shown points are scaled by {PLANNED_SCALE}"
+    elif math.isnan(result.value):
+        then = "nothing changes"
+    elif result.high >= 1:
+        then = "the scale is taken out"
+    else:
+        then = "the scale becomes the average of the two seasons' slopes"
+    below = 1 - result.value
+    chance = rg.Estimate(below, below, below, result.spread).chance_above(0.0) * TWO_CONDITIONS
+    return Question(
+        3,
+        "Are shown trade points too big?",
+        result,
+        shown,
+        passed,
+        _scale_passes(shown),
+        then,
+        f"share of the forecast lineup gap that came true ({len(trades.leagues)} trades)",
+        chance,
+        dummy,
+        _scale_passes(dummy),
+    )
+
+
+def question_4(rows: Sequence[Mapping[str, Any]]) -> Question:
+    trades, page = trades_of(rows, VERDICT), trades_of(rows, PAGE)
+    result, shown = _strength(trades), _strength(page)
+    dummy = _strength(trades, shuffled=True)
+    clear = _clear(trades)
+    right = (clear.blend * clear.real > 0).astype(float)
+    favoured = rg.resampled(clear.leagues, clear.players, rg.mean(right))
+    passed = _honest(result)
+    return Question(
+        4,
+        "Is the trade confidence honest?",
+        result,
+        shown,
+        passed,
+        _honest(shown),
+        "the confidence shown stays"
+        if passed
+        else "the page shows the average winner rate of both seasons instead of a rate per trade",
+        f"best multiplier of the confidence formula's strength ({len(clear.leagues)} clear trades)",
+        result.chance_above(CONFIDENCE_LINE) * TWO_CONDITIONS,
+        dummy,
+        _honest(dummy),
+        (f"the favoured side won {favoured.value:.1%} [{favoured.low:.1%}, {favoured.high:.1%}]",),
+    )
+
+
+# ------------------------------------------------------------ reported only
+
+
+def reported(
+    waivers: WaiverReport,
+    waiver_rows: Sequence[Mapping[str, Any]],
+    trade_rows: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    floor = floor_arm()[0]
+    code = Helper().min_gain
+    low, high = sorted((floor, code))
+    first, second = ("floor", "helper") if floor < code else ("helper", "floor")
+    found = [
+        "Reported only (one season can't show these; points a week, active managers)",
+        f"helper minus the real managers: {_difference(waivers, 'helper', 'real').text()}",
+        f"claim floor {low:g} minus {high:g} (#506): {_difference(waivers, first, second).text()}",
+        "kicker and defense fix (#605): not measured, the code has no switch for it",
+        f"defense stream: {_difference(waivers, 'stream', 'helper').text()}",
+        f"whom to drop (PR 546): {_difference(waivers, 'helper', 'olddrop').text()}",
+    ]
+    clear = _clear(trades_of(trade_rows, VERDICT))
+    blend = (clear.blend * clear.real > 0).astype(float)
+    total = (clear.total * clear.real > 0).astype(float)
+    gap = rg.resampled(clear.leagues, clear.players, rg.mean((blend - total) * 100))
+    found.append(f"trade value minus adding up points, winner rate points: {gap.text(1)}")
+    everything = _clear(trades_of(trade_rows, VERDICT, every=True))
+    rate = (everything.blend * everything.real > 0).astype(float)
+    wide = rg.resampled(everything.leagues, everything.players, rg.mean(rate * 100))
+    found.append(
+        f"winner named over all trades, any league kind, with or without picks (percent, "
+        f"{len(everything.leagues)} trades): {wide.text(1)}"
+    )
+    skipped = sum(1 for r in waiver_rows if "skipped" in r)
+    found.append(f"waiver leagues used {len(waiver_rows) - skipped}, skipped {skipped}")
+    return found
+
+
+# --------------------------------------------------------------------- text
+
+
+def _lines(q: Question, *, chance: bool) -> list[str]:
+    found = [
+        f"{q.number}. {q.title}",
+        f"   {q.measure}",
+        f"   result (weights fitted on 2025): {q.result.text()}",
+        f"   smallest effect seen four times in five: {q.result.smallest_effect:.2f}"
+        + (f"; chance to pass on a season like this: {q.chance:.0%}" if chance else ""),
+        f"   VERDICT: {'PASS' if q.passed else 'NOT SHOWN'}. So {q.then}.",
+        f"   page's own weights: {q.page.text()} ({'passes' if q.page_passes else 'misses'})",
+    ]
+    if q.passed and not q.page_passes:
+        found.append(
+            "   passes on the 2025-only weights and not on the page's: counted as passed, "
+            "and the page changes to the 2025-only weights"
+        )
+    if q.dummy is not None:
+        found.append(
+            f"   dummy: {q.dummy.text()}: "
+            + (
+                "PASSES, so this question's test is broken"
+                if q.dummy_passes
+                else "fails, as it must"
+            )
+        )
+    found += [f"   {note}" for note in q.notes]
+    return found
+
+
+def text(
+    waiver: Sequence[Mapping[str, Any]],
+    ideas: Sequence[Mapping[str, Any]],
+    trades: Sequence[Mapping[str, Any]],
+    *,
+    header: list[str],
+    sealed: bool,
+) -> str:
+    verdict, page = waiver_report(waiver, VERDICT), waiver_report(waiver, PAGE)
+    questions = [
+        question_1(verdict, page),
+        question_2(ideas),
+        question_3(trades),
+        question_4(trades),
+        question_5(verdict, page),
+    ]
+    lines = list(header)
+    for q in questions:
+        lines += ["", *_lines(q, chance=not sealed)]
+    lines += ["", *reported(verdict, waiver, trades)]
+    return "\n".join(lines) + "\n"

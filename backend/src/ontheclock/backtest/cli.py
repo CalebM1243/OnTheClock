@@ -28,6 +28,7 @@ from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.adp_check import adp_agreement, leak_check, payload_adp
 from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
+from ontheclock.backtest.in_season import cli as in_season_cli
 from ontheclock.backtest.run import (
     AUCTION_STRATEGIES,
     LINEUPS,
@@ -201,6 +202,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     waivers_cli.add_parser(commands)
     trades_cli.add_parser(commands)
     trades_cli.add_ideas_parser(commands)
+    in_season_cli.add_parser(commands)
     add_dynasty_parser(commands)
     rewind_cli.add_pack_parser(commands)
 
@@ -458,6 +460,8 @@ def run(args: argparse.Namespace) -> int:
         return trades_cli.run(args)
     if args.command == "trade-ideas":
         return trades_cli.run_ideas(args)
+    if args.command == "in-season":
+        return in_season_cli.run_command(args)
     if args.command == "chance-fit":
         return waivers_cli.run_chance_fit(args)
     if args.command == "projections":

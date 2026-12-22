@@ -21,13 +21,19 @@ Fair by construction: every estimate for week ``w`` reads results from weeks bef
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Protocol
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers import reports as rp
-from ontheclock.waivers.form import NO_PROJECTION_SHARE, chance_to_play, weights
+from ontheclock.waivers.form import (
+    NO_PROJECTION_SHARE,
+    FormWeights,
+    chance_to_play,
+    weights,
+)
 from ontheclock.waivers.stats import SeasonStats
 
 
@@ -121,6 +127,8 @@ class Knowledge:
     """The season's injury reports and rosters (``reports`` news only)."""
     kickoff: bool = False
     """``reports`` news: this week's report is out (see :meth:`before_sunday`)."""
+    form_weights: Mapping[Position, FormWeights] | None = None
+    """``None``: the ``form`` estimate's own :data:`~ontheclock.waivers.form.FORM_WEIGHTS`."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
@@ -189,7 +197,7 @@ class Knowledge:
         low prior stands in (:data:`~ontheclock.waivers.form.NO_PROJECTION_SHARE`); with
         no game either, 0."""
         position = self.stats.positions.get(player_id)
-        w = weights(position)
+        w = weights(position, self.form_weights)
         num = den = 0.0
         for played in range(1, min(week, self.stats.weeks + 1)):
             if (pts := self.stats.week_points(played).get(player_id)) is None:

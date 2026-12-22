@@ -55,6 +55,8 @@ class Move:
     week: int
     """The week the platform filed it under."""
     sides: tuple[Side, ...]
+    picks: int = 0
+    """Future draft picks that changed hands in it (only counted)."""
 
 
 @dataclass(frozen=True)

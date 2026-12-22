@@ -95,7 +95,7 @@ def _move(t: Transaction) -> Move | None:
         return None
     if kind is not MoveKind.TRADE and len(sides) != 1:
         return None
-    return Move(kind, t.week, sides)
+    return Move(kind, t.week, sides, t.traded_draft_picks)
 
 
 def sleeper_schedule(season: LeagueSeason) -> Schedule:

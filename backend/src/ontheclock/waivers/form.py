@@ -115,8 +115,12 @@ CHANCE_FIRST = (2.31, -0.61)
 (0.91 for week 1 falling to 0.77 by week 6, on 2020-2024)."""
 
 
-def weights(position: Position | None) -> FormWeights:
-    return FORM_WEIGHTS.get(position, OTHER_WEIGHTS) if position is not None else OTHER_WEIGHTS
+def weights(
+    position: Position | None, table: Mapping[Position, FormWeights] | None = None
+) -> FormWeights:
+    """``table``: another set of weights than :data:`FORM_WEIGHTS` (a backtest's)."""
+    table = FORM_WEIGHTS if table is None else table
+    return table.get(position, OTHER_WEIGHTS) if position is not None else OTHER_WEIGHTS
 
 
 def opportunity_points(

@@ -22,8 +22,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
+from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason
-from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.sealed import in_tune_part, is_left_out
+from ontheclock.waivers.form import FormWeights
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.replay import (
     ACTIVE_ADDS,
@@ -68,6 +70,8 @@ class WaiverBacktestConfig:
     """:attr:`Knowledge.estimate` for every strategy."""
     second_look: bool = False
     """A second round of free-agent adds before Sunday (``reports`` news only)."""
+    form_weights: Mapping[Position, FormWeights] | None = None
+    """:attr:`Knowledge.form_weights` for every strategy."""
 
     def __post_init__(self) -> None:
         if self.part not in (None, "tune", "test"):
@@ -138,7 +142,18 @@ class WaiverReport:
         self, first: str, second: str, *, seed: int = 0
     ) -> tuple[float, float, float]:
         """Mean of ``first - second`` in points per week, and its 95% interval with both
-        leagues and players resampled. The difference is written as a sum over players of
+        leagues and players resampled (:meth:`points_draws`)."""
+        mean, draws = self.points_draws(first, second, seed=seed)
+        if draws is None:
+            return mean, mean, mean
+        low, high = np.percentile(draws, [2.5, 97.5])
+        return mean, float(low), float(high)
+
+    def points_draws(
+        self, first: str, second: str, *, seed: int = 0
+    ) -> tuple[float, NDArray[np.float64] | None]:
+        """Mean of ``first - second`` in points per week and its bootstrap draws (``None``:
+        no seats, or nobody started). The difference is written as a sum over players of
         the points they started for one side less the other, per league; each draw weighs
         every league and, independently, every player."""
         leagues: dict[str, int] = {}
@@ -156,10 +171,10 @@ class WaiverReport:
                     cell = (league, players.setdefault(player, len(players)))
                     cells[cell] = cells.get(cell, 0.0) + sign * points / len(season.points)
         if not leagues:
-            return (float("nan"),) * 3
+            return float("nan"), None
         counts = np.array(seats, dtype=float)
         if not players:
-            return 0.0, 0.0, 0.0
+            return 0.0, None
         table = np.zeros((len(leagues), len(players)))
         for cell, value in cells.items():
             table[cell] = value
@@ -169,8 +184,7 @@ class WaiverReport:
             by_league = _weights(rng, len(leagues))
             by_player = _weights(rng, len(players))
             boot.append(((by_league @ table) * by_player).sum(axis=1) / (by_league @ counts))
-        low, high = np.percentile(np.concatenate(boot), [2.5, 97.5])
-        return float(table.sum() / counts.sum()), float(low), float(high)
+        return float(table.sum() / counts.sum()), np.concatenate(boot)
 
     def summary(self) -> str:
         second = ", second look" if self.config.second_look else ""
@@ -280,6 +294,7 @@ def run_waiver_backtest(
                 estimate=config.estimate,
                 usage=config.usage,
                 reports=reports,
+                form_weights=config.form_weights,
             )
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
@@ -309,7 +324,7 @@ def run_waiver_backtest(
 
 def _left_out(season: LeagueSeason, config: WaiverBacktestConfig) -> str | None:
     key = _ByLeague(season.league_hash)
-    if is_sealed(key):
+    if is_left_out(season.season, season.league_hash):
         return "sealed"
     if config.part is not None and in_tune_part(key) != (config.part == "tune"):
         return "other part"

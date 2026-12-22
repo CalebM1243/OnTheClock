@@ -40,6 +40,7 @@ from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.live_form import LiveForm
 from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.swapped import SwappedKnowledge
 
 FIRST_WEEK = 4
 """The first week ideas are shown: the earliest one the method was measured in."""
@@ -119,7 +120,7 @@ def _season(league: TradeLeague) -> tuple[SeasonStats, Callable[[str], float]] |
     outlook = league.outlook
     if isinstance(outlook, LiveForm):
         return outlook.knowledge.stats, outlook.play_chance
-    if isinstance(outlook, Knowledge):
+    if isinstance(outlook, Knowledge | SwappedKnowledge):
         return outlook.stats, lambda p: outlook.plays(p, league.week)
     return None
 
@@ -329,3 +330,48 @@ def find_trades(
     for idea in sorted(passed, key=lambda i: -i.mine_per_week):
         shown.setdefault(idea.team_id, idea)
     return list(shown.values())[:IDEAS_SHOWN]
+
+
+def random_lookalike(
+    league: TradeLeague, team_id: str, rng: np.random.Generator, *, model: Model | None = None
+) -> Idea | None:
+    """The comparison the finder is measured against: any one of the trades that look as
+    real as :func:`find_trades` asks for, picked at random with no value rule. ``None``
+    when there is none, or ideas are :func:`unavailable`."""
+    me = league.team(team_id)
+    if me is None:
+        raise TradeError("that team is not in the league")
+    if unavailable(league) is not None:
+        return None
+    points = PlayerPoints(league)
+    lineups = Lineups(points)
+    table = _table(league, points, lineups)
+    board = table.board
+    mine = board.rosters[me.team_id]
+    if len(mine) < MIN_ROSTER:
+        return None
+    model = model or load_model()
+    found: list[tuple[TradeTeam, Ints, Ints]] = []
+    for team in sorted(league.teams, key=_team_order):
+        theirs = board.rosters[team.team_id]
+        if team.team_id == me.team_id or len(theirs) < MIN_ROSTER:
+            continue
+        gives, gets = candidates(
+            mine[board.pos[mine] < TRADED_POSITIONS], theirs[board.pos[theirs] < TRADED_POSITIONS]
+        )
+        real = model.score(board, me.team_id, team.team_id, gives, gets) >= model.floor
+        if real.any():
+            found.append((team, gives[real], gets[real]))
+    total = sum(len(gives) for _, gives, _ in found)
+    if not total:
+        return None
+    pick = int(rng.integers(total))
+    at = 0
+    while pick >= len(found[at][1]):
+        pick -= len(found[at][1])
+        at += 1
+    team, gives, gets = found[at]
+    give = frozenset(table.ids[i] for i in gives[pick] if i >= 0)
+    get = frozenset(table.ids[i] for i in gets[pick] if i >= 0)
+    sides = trade_sides(lineups, me, team, give, get)
+    return Idea(team.team_id, team.label, sides, points.window())

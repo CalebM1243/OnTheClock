@@ -67,6 +67,14 @@ class _League:
     draft_hash: str
 
 
+def is_left_out(season: str, league_hash: str) -> bool:
+    """Whether a backtest of crawled league seasons skips this league as sealed. A
+    season of :data:`ONE_LOOK_SEASONS` has only the two parts of :func:`is_shut`, which
+    :func:`~ontheclock.inseason.seasons.read_seasons` enforces: its one run reads
+    everything outside the tune part, so nothing more is left out."""
+    return season not in ONE_LOOK_SEASONS and is_sealed(_League(league_hash))
+
+
 def is_shut(season: str, league_hash: str) -> bool:
     """Whether a crawled league season may not be read yet: its season is one of
     :data:`ONE_LOOK_SEASONS` and the league is outside the tune part (70% of leagues)."""

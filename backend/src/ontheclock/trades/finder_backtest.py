@@ -23,13 +23,14 @@ import numpy as np
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import LeagueSeason
-from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.sealed import in_tune_part, is_left_out
 from ontheclock.trades.finder import IDEAS_SHOWN, MIN_ROSTER, Idea, find_trades
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import WIRE_DEPTH
 from ontheclock.trades.sleeper import adp_of
 from ontheclock.transactions.season import season_input
 from ontheclock.waivers.cli import _StatsCache
+from ontheclock.waivers.form import FormWeights
 from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER
@@ -107,7 +108,7 @@ def select(
         if not usable(season, year):
             continue
         key = _Key(season.league_hash)
-        if is_sealed(key):
+        if is_left_out(season.season, season.league_hash):
             continue
         kept += 1
         if in_tune_part(key) == (part == "tune"):
@@ -193,7 +194,7 @@ def _started(
 
 
 @dataclass(frozen=True)
-class _Past:
+class Past:
     """One season ready to decide in: what is the same for every decision week."""
 
     season: LeagueSeason
@@ -203,8 +204,12 @@ class _Past:
     """Everyone ever rostered, and the best projected free agents at each position."""
 
 
-def _past(season: LeagueSeason, stats: SeasonStats) -> _Past:
-    knowledge = Knowledge(stats)
+def _past(
+    season: LeagueSeason,
+    stats: SeasonStats,
+    form_weights: Mapping[Position, FormWeights] | None = None,
+) -> Past:
+    knowledge = Knowledge(stats, form_weights=form_weights)
     ever = {p for week in season.weeks for t in week.teams for p in t.players}
     free: dict[Position, list[tuple[float, str]]] = {}
     for player, position in stats.positions.items():
@@ -214,7 +219,7 @@ def _past(season: LeagueSeason, stats: SeasonStats) -> _Past:
     universe = [p for p in ever if p in stats.positions]
     for found in free.values():
         universe += [p for _, p in sorted(found, reverse=True)[:FREE_PER_POSITION]]
-    return _Past(season, stats, knowledge, sorted(universe))
+    return Past(season, stats, knowledge, sorted(universe))
 
 
 def decide(
@@ -223,6 +228,17 @@ def decide(
     preseason_rows: Sequence[SleeperStatRow],
 ) -> list[Outcome]:
     """The finder's suggestions in one league season, each paid off."""
+    return [_pay(*found) for found in decision_points(season, stats, preseason_rows)]
+
+
+def decision_points(
+    season: LeagueSeason,
+    stats: SeasonStats,
+    preseason_rows: Sequence[SleeperStatRow],
+    form_weights: Mapping[Position, FormWeights] | None = None,
+) -> list[tuple[TradeLeague, Past, str]]:
+    """The league as it stood before each decision week looked at, what is known then,
+    and the team the suggestion is for."""
     regular = regular_weeks(season)
     looked = decisions(season.league_hash, regular)
     if not looked:
@@ -233,7 +249,7 @@ def decide(
         return []
     if min(data.rosters, default=9) > 1:
         return []
-    past = _past(season, stats)
+    past = _past(season, stats, form_weights)
     superflex = sum(p in ("QB", "SUPER_FLEX") for p in season.roster_positions) > 1
     adp = adp_of(preseason_rows, ppr=stats.points_per_reception, superflex=superflex)
     players = {
@@ -265,30 +281,31 @@ def decide(
             outlook=past.knowledge,
             adp=adp,
         )
-        found.append(_pay(league, past, team))
+        found.append((league, past, team))
     return found
 
 
-def _pay(league: TradeLeague, past: _Past, team: str) -> Outcome:
+def paid(league: TradeLeague, past: Past, idea: Idea) -> tuple[float, float]:
+    """Real points a week the trade gained the team it was made for, and the other."""
+    rosters = {t.team_id: frozenset(t.players) for t in league.teams}
+    gains = []
+    for side, gives, gets in (
+        (idea.sides[0], idea.gives, idea.gets),
+        (idea.sides[1], idea.gets, idea.gives),
+    ):
+        before = rosters[side.team_id]
+        after = ((before - set(gives)) | set(gets)) - set(side.dropped)
+        gains.append(payoff(league, past.stats, past.knowledge.per_game, before, after))
+    return gains[0], gains[1]
+
+
+def _pay(league: TradeLeague, past: Past, team: str) -> Outcome:
     ideas = find_trades(league, team)
     name, week = past.season.league_hash, league.week
     if not ideas:
         return Outcome(name, week, offered=False, team=team)
-    rosters = {t.team_id: frozenset(t.players) for t in league.teams}
-
-    def paid(idea: Idea) -> tuple[float, float]:
-        gains = []
-        for side, gives, gets in (
-            (idea.sides[0], idea.gives, idea.gets),
-            (idea.sides[1], idea.gets, idea.gives),
-        ):
-            before = rosters[side.team_id]
-            after = ((before - set(gives)) | set(gets)) - set(side.dropped)
-            gains.append(payoff(league, past.stats, past.knowledge.per_game, before, after))
-        return gains[0], gains[1]
-
     idea = ideas[0]
-    gains = paid(idea)
+    gains = paid(league, past, idea)
     return Outcome(
         name,
         week,
@@ -301,7 +318,7 @@ def _pay(league: TradeLeague, past: _Past, team: str) -> Outcome:
         idea.team_id,
         idea.gives,
         idea.gets,
-        tuple(paid(other) for other in ideas[1:]),
+        tuple(paid(league, past, other) for other in ideas[1:]),
     )
 
 

@@ -222,7 +222,49 @@ marked "not blind".
 A change to this plan before step 5 is a dated note at the bottom saying what was known then.
 From step 5 on there are none.
 
+## The command
+
+`ontheclock backtest in-season` (`backend/src/ontheclock/backtest/in_season/`) is the whole run:
+all five questions, the reported-only list and the dummies in one report.
+
+```
+ontheclock backtest in-season --season 2025 --seasons <2025 sleeper seasons> \
+  --weekly-stats <folder of 2025-wNN.json and 2026-wNN.json> \
+  --projections <2025 preseason projections> --nflverse <nflverse fetch folder> \
+  --games <nflverse folder>/schedules/games.csv --out <new folder>
+```
+
+That is the dry run and the reference of step 3: the tune part only. For 2026 give its leagues
+and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else.
+Step 6 adds:
+
+```
+  --open-seal --freeze <commit> \
+  --rehearsal-seasons <2025 sleeper seasons> --rehearsal-projections <2025 projections>
+```
+
+It then refuses unless the code is at that commit with no local change and `--out` holds no
+report, checks every input, and runs 20 tune leagues of 2025 through every stage before it reads
+anything sealed. Rows are saved league by league in `--out`. A run that dies is started again
+with the same command and goes on; no verdict is printed before all five are done. The job
+queue has no entry for it, so it can't be opened by a queued job.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
+
+## Changes before step 5
+
+**22 December 2026, when the command was built (no 2026 league had been crawled).**
+
+* "News is `reports`" holds for questions 1 and 5. The trade questions (2 to 4) are replayed on
+  results news, as they always were measured: the trade replays have no injury reports.
+* A league where a real manager averaged over 300 points a week is left out of questions 1
+  and 5: odd scoring there would outweigh hundreds of leagues (4 of the 300 sizing leagues).
+* "The first by hash" counts usable leagues (not best ball), and each league draws its two
+  seats from its own seed made from seed 0 and its hash.
+* "Best player on each side" is the one expected to score most, as known at the trade.
+* Question 3's scale, 0.65, is written in the command until issue #601 puts it in the code.
+* The kicker and defense fix (#605) is not in the code and has no off switch, so its
+  reported-only line says "not measured".

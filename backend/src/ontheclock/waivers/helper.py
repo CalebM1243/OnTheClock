@@ -61,6 +61,9 @@ class Helper:
     dollars_per_point: float = 1.0
     """Per $100 of the league's full FAAB budget."""
     max_share: float = 0.5
+    hold_ties: bool = True
+    """``False``: among equal gains the player id decides whom to drop, as before the
+    hold value (kept to measure it)."""
 
     def __post_init__(self) -> None:
         if self.horizon < 1 or self.max_moves < 0 or self.candidates_per_position < 1:
@@ -223,7 +226,11 @@ class Helper:
         # Among equal gains: drop who is worth least to hold, then add who is worth most.
         return min(
             (m for m in moves if m[0] >= top - TIE),
-            key=lambda m: (hold.of(m[2]), tuple(-v for v in hold.of(m[1])), m[1], m[2]),
+            key=(
+                (lambda m: (hold.of(m[2]), tuple(-v for v in hold.of(m[1])), m[1], m[2]))
+                if self.hold_ties
+                else (lambda m: (m[1], m[2]))
+            ),
         )
 
     def _same_position(
