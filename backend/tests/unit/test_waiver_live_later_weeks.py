@@ -158,7 +158,7 @@ def test_later_weeks_come_from_this_seasons_games(
     by_hand = _per_game(points, CARRIES.get(pid, 0.0))
     assert form.per_game(pid, 4) == pytest.approx(by_hand, abs=1e-6)
     grow = 0.6931471805986  # log(1 + 1 week ahead)
-    logit = {0: 1.509 - 0.378 * grow + 0.964 - 0.464, 3: -1.686 + 0.864 * grow}[streak]
+    logit = {0: 1.117 - 0.551 * grow + 0.236 + 1.241, 3: -1.362 + 0.788 * grow}[streak]
     chance = 1.0 / (1.0 + 2.718281828459045**-logit)
     assert form.outlook(pid, 5, 4) == pytest.approx(chance * by_hand, abs=1e-6)
 
@@ -207,8 +207,8 @@ def _returning(this_week: float, injury: str | None = None) -> float:
 
 def test_a_player_back_this_week_is_not_held_to_the_games_he_missed() -> None:
     grow = 1.0986122886681  # log(1 + 2 weeks ahead)
-    back = 1.509 - 0.378 * grow + (0.964 - 0.464) / 3
-    missing = -1.404 + 0.8 * grow + 0.964 / 3
+    back = 1.117 - 0.551 * grow + (0.236 + 1.241) / 3
+    missing = -1.042 + 0.786 * grow + 0.236 / 3
     assert _returning(12.0) == pytest.approx(1 / (1 + 2.718281828459045**-back), abs=1e-6)
     # Untagged but not projected this week, or tagged: today's rule.
     for chance in (_returning(0.0), _returning(12.0, "Questionable")):

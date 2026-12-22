@@ -45,13 +45,16 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 **Players' points** (`trades/points.py`). For each week from now to the end of the
 regular season (the playoff weeks when it is over), each player's expected points that
 week: the waiver helper's numbers (this week's projection with the injury status, next
-week's schedule, then points per game with a chance to play; for Sleeper the later weeks
-come from this season's games, for ESPN from the season projection: docs/WAIVERS.md,
-"The form estimate on a live league"). On the 2025 league
-trades, form for later weeks named the winner more often than the preseason projection
-(by 0.6 points on the tune part [-2.8, +4.0] and 1.4 on test [-1.7, +5.0]) and
-correlated better with the result (0.37 against 0.32, and 0.30 against 0.25): the
-direction favours form in both parts, but a gain in picking winners is not proven. Added up over the players a side gets, minus those it gives.
+week's schedule, then points per game with a chance to play). For Sleeper the later weeks
+come from this season's games (docs/WAIVERS.md, "The form estimate on a live league"); for
+ESPN, per game is ESPN's average over the games still to play (docs/WAIVERS.md, "ESPN
+leagues"). Added up over the players a side gets, minus those it gives.
+
+On the 2025 league trades, form for later weeks named the winner more often than the
+preseason projection (by 0.6 points on the tune part [-2.8, +4.0] and 1.4 on test
+[-1.7, +5.0]) and correlated better with the result (0.37 against 0.32, and 0.30 against
+0.25): the direction favours form in both parts, but a gain in picking winners is not
+proven.
 
 **Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
 roster can field (flex and superflex slots included), from the same numbers, with two

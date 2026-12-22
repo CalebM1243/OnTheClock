@@ -118,6 +118,17 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/news-task.tests.ps1
+      - name: The captures copy task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/captures-task.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The captures copy task keeps the token out of sight and stops on time
+        shell: pwsh
+        timeout-minutes: 3
+        run: ./deploy/tests/captures-task.tests.ps1
       - name: Scheduled tasks start through the hidden launcher
         shell: pwsh
         timeout-minutes: 3

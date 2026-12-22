@@ -60,17 +60,17 @@ MISSED_LAST = 0.25
 """... and for one who missed it."""
 NO_GAME_YET = 0.9
 """Week 1, or no game of his team seen yet: the preseason view."""
-ACTIVE_PLAYED_LAST = 0.956
+ACTIVE_PLAYED_LAST = 0.951
 """``inactives`` mode: chance to play for a player on this week's active list who
 played his team's last game. Fitted on 2024 Sleeper weekly stats with these very
 definitions (QB/RB/WR/TE whose team plays; his team's last game before the week):
-0.956, n 4,290; 2025: 0.957, n 4,944."""
-ACTIVE_DRESSED_LAST = 0.114
+0.951, n 5,765; 2025: 0.953, n 5,749."""
+ACTIVE_DRESSED_LAST = 0.080
 """... who was active for his team's last game but never got on the field (a dressed
-backup: n 1,709; 2025: 0.095, n 2,439)."""
-ACTIVE_BACK = 0.729
-"""... who was not active for his team's last game (back from injury: n 665; 2025:
-0.692, n 897)."""
+backup: n 4,077; 2025: 0.073, n 4,154)."""
+ACTIVE_BACK = 0.577
+"""... who was not active for his team's last game (back from injury: n 477; 2025:
+0.590, n 547)."""
 RECOVERY_PER_WEEK = 0.15
 """How much a missing player's chance to play grows per week ahead, up to
 :data:`PLAYED_LAST`."""

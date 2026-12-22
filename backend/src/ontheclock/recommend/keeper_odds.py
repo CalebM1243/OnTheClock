@@ -9,10 +9,13 @@ Three steps, each fitted on some seasons and checked on a later one:
    example, labelled 1 if he was still on the board at pick ``n`` (taken at ``n`` or
    later, or never). Keeper picks are not examples. The four numbers of
    :class:`~ontheclock.recommend.keepers.Odds` minimise the log loss.
-2. **What a pick is worth** (``WORTH_SCALE``, ``WORTH_BASE``). At sampled picks of
-   keeper-league drafts, the expected best (by the calculator's value, in the draft's
-   lineup and scoring, from the season's projections) against the value of the best
-   player really left there (not kept, not taken before): a least-squares line.
+2. **The best player left.** At sampled picks of keeper-league drafts, the expected
+   best (by the calculator's value, in the draft's lineup and scoring, from the
+   season's projections) against the value of the best player really left there (not
+   kept, not taken before), and the least-squares line between them: a check on the
+   odds. It is **not** the pick's worth: used as that, it priced picks about 31 points
+   too high, because a pick's player adds less to a finished team than he is worth
+   alone. ``WORTH_SCALE`` comes from replayed drafts instead (docs/KEEPERS.md).
 3. **Does surplus predict?** For every player kept in those drafts (a keeper pick: the
    round he cost), the surplus the calculator gives him against the surplus he really
    had: his value from the season's real points, less the real value of the player
@@ -209,7 +212,7 @@ def odds_report(name: str, odds: Odds, data: Examples) -> list[str]:
     return lines
 
 
-# ------------------------------------------------------- 2. what a pick is worth
+# -------------------------------------------------------- 2. the best player left
 
 
 @dataclass(frozen=True)

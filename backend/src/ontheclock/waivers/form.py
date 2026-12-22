@@ -72,18 +72,18 @@ OPPORTUNITY_RECEPTIONS: Mapping[Position, tuple[float, ...]] = {
 """Receptions per game, fitted the same way (scaled by the league's points per
 reception, and the TE bonus for tight ends)."""
 
-CHANCE_START = (1.509, -0.022, -1.404, -1.686)
+CHANCE_START = (1.117, -0.759, -1.042, -1.362)
 """Log-odds to play next week by games missed in a row (0, 1, 2, 3 or more), before
 the share-played terms. Logistic fit on 2020-2024 Sleeper weekly stats (each
 position's top players before the week, by preseason projection or points so far;
 weeks 1-6 ahead with his team playing)."""
-CHANCE_AHEAD = (-0.378, 0.289, 0.8, 0.864)
+CHANCE_AHEAD = (-0.551, 0.702, 0.786, 0.788)
 """Change in log-odds per log(1 + weeks ahead), by the same streaks: a healthy player
 grows less sure, a missing one more likely back."""
-CHANCE_SHARE = 0.964
+CHANCE_SHARE = 0.236
 """Log-odds per unit of the share of his team's games he played."""
-CHANCE_SHARE_PLAYING = -0.464
-"""... less this for a player who played his team's last game."""
+CHANCE_SHARE_PLAYING = 1.241
+"""... plus this for a player who played his team's last game."""
 CHANCE_FIRST = (2.31, -0.61)
 """No team game seen yet (week 1): log-odds then its change per log(1 + weeks ahead)
 (0.91 for week 1 falling to 0.77 by week 6, on 2020-2024)."""
