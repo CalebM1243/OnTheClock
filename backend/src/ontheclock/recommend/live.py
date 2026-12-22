@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
 from urllib.parse import urlsplit
 
 from pydantic import Field
@@ -35,12 +36,13 @@ from ontheclock.recommend.picks import (
     Option,
     OptionFinding,
     advise,
+    expected_best,
 )
 from ontheclock.recommend.taken import gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
-from ontheclock.valuation.replacement import Demand, replacement_levels
+from ontheclock.valuation.replacement import Demand, ReplacementLevels, replacement_levels
 from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
 LIVE_TEAM = TeamSettings()
@@ -67,7 +69,9 @@ class DraftAdvice(DomainModel):
     """The state of the draft the pick predictions were made for (``None``: none were
     given). When it is behind ``engine_version`` the chances are a pick or two old."""
     replacement: dict[Position, float]
-    """Replacement-level points per position on the board as it stands."""
+    """Replacement-level points per position on the board as it stands; with pick
+    predictions, never above what the position is expected to offer at the team's
+    following pick."""
     waiver: dict[Position, float]
     roster_without_projection: tuple[str, ...] = ()
     """Players on the team with no baseline here (names). They are counted at their
@@ -162,6 +166,36 @@ def _later(chance: PlayerOdds, paired: bool) -> float | None:
     """The chance that counts as "still there at the following pick": at the first of
     two back-to-back picks, the chance for the pick after the pair."""
     return chance.p_after if paired else chance.p_following
+
+
+def _within_reach(
+    levels: ReplacementLevels,
+    available: Iterable[Adjusted],
+    odds: Mapping[str, PlayerOdds],
+    paired: bool,
+) -> ReplacementLevels:
+    """``levels`` with no position above what it is expected to offer at the team's
+    following pick.
+
+    An open starting slot counts the replacement level: the player the team can expect
+    to get for it later. When nobody in the league has the slot open, that level is the
+    best player left, and the team would be credited with him before drafting him, so
+    drafting him would add nothing. What the team can expect is the best of those
+    still there at its following pick (a player without odds is taken to be there).
+    """
+    players: dict[Position | None, list[tuple[float, float]]] = {}
+    for one in available:
+        chance = odds.get(one.baseline.player_id)
+        there = None if chance is None else _later(chance, paired)
+        players.setdefault(one.baseline.position, []).append(
+            (one.points, 1.0 if there is None else there)
+        )
+    points = {
+        position: min(level, expected_best(players[position])[0])
+        for position, level in levels.points.items()
+    }
+    waiver = {position: min(level, points[position]) for position, level in levels.waiver.items()}
+    return replace(levels, points=points, waiver=waiver)
 
 
 def _room(
@@ -289,6 +323,21 @@ def advise_draft(
             len(snapshot.teams) * context.roster.slots.get(RosterSlot.BENCH, 0) - demand.bench,
         ),
     )
+    odds = {}
+    if report is not None:
+        # The odds name players by Sleeper id on every platform (the ADP tables are
+        # Sleeper's), and so do the projections the candidates come from.
+        odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in report.players}
+    # Two picks back to back (either end of a snake draft's order) are one turn: nobody
+    # can be lost between them, so what waiting costs is who is gone at the pick after
+    # the pair. The first of the two is advised by that wait, as the second will be.
+    paired = (
+        report is not None
+        and report.after_pick_no is not None
+        and report.picks_before_following == report.picks_before_next
+    )
+    if report is not None and len(my_picks) > 1:
+        levels = _within_reach(levels, available.values(), odds, paired)
     model = TeamModel(context.roster, levels, team)
 
     mine: list[Asset] = []
@@ -316,19 +365,6 @@ def advise_draft(
             )
     room = _room(snapshot.teams, me, context.roster.position_limits, report)
 
-    odds = {}
-    if report is not None:
-        # The odds name players by Sleeper id on every platform (the ADP tables are
-        # Sleeper's), and so do the projections the candidates come from.
-        odds = {f"{Platform.SLEEPER.value}:{one.player_id}": one for one in report.players}
-    # Two picks back to back (either end of a snake draft's order) are one turn: nobody
-    # can be lost between them, so what waiting costs is who is gone at the pick after
-    # the pair. The first of the two is advised by that wait, as the second will be.
-    paired = (
-        report is not None
-        and report.after_pick_no is not None
-        and report.picks_before_following == report.picks_before_next
-    )
     candidates: list[Candidate] = []
     for key, one in available.items():
         asset = _asset(key, one)

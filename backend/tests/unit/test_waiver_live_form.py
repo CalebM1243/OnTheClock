@@ -4,6 +4,7 @@ the outlook built from weeks played, and how Sleeper's live news overrides it.""
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import httpx
@@ -13,8 +14,10 @@ from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL, SleeperClient
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import Position
-from ontheclock.waivers.form import chance_to_play, weights
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.points import PlayerPoints
+from ontheclock.waivers.form import THIS_WEEK_SHARE, chance_to_play, weights
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import LiveKnowledge, LivePlayer
 from ontheclock.waivers.live_form import (
@@ -86,7 +89,7 @@ def _knowledge(weeks: int = 3) -> Knowledge:
 
 
 def test_points_per_game_are_the_backtests_form_estimate() -> None:
-    form = _form({"rb": _player("rb", 9.0), "wr": _player("wr", 9.0)})
+    form = _form({"rb": _player("rb", 0.0), "wr": _player("wr", 0.0)})  # nothing to mix in
     k = _knowledge()
     assert form.per_game("rb", 4) == pytest.approx(k.per_game("rb", 4))
     assert form.per_game("wr", 4) == pytest.approx(k.per_game("wr", 4))
@@ -162,7 +165,7 @@ def test_later_weeks_follow_the_fitted_chance_or_the_measured_return() -> None:
     healthy = _form({"rb": _player("rb", 9.0)})
     streak, share = k.history("rb", 4)
     assert healthy.outlook("rb", 6, 4) == pytest.approx(
-        chance_to_play(streak, share, 2) * k.per_game("rb", 4, later=True)
+        chance_to_play(streak, share, 2) * (0.64 * k.per_game("rb", 4, later=True) + 0.36 * 9.0)
     )
     hurt = _form({"rb": _player("rb", 0.0, injury="IR")})
     assert hurt.outlook("rb", 6, 4) == pytest.approx(0.15 * k.per_game("rb", 4, later=True))
@@ -187,7 +190,7 @@ def test_a_player_the_season_knows_nothing_about_uses_sleepers_numbers() -> None
 
 def test_only_weeks_before_the_decided_week_are_read() -> None:
     """A backtest may pass a whole season: weeks from ``week`` on must not count."""
-    players = {"rb": _player("rb", 9.0)}
+    players = {"rb": _player("rb", 0.0)}
     early = live_form(week=2, weekly=WEEKS, season=SEASON, players=players, scoring=SCORING)
     assert early.knowledge.stats.weeks == 1
     assert early.per_game("rb", 2) == pytest.approx(_knowledge(1).per_game("rb", 2))
@@ -201,11 +204,11 @@ def test_only_weeks_before_the_decided_week_are_read() -> None:
 def test_a_player_seen_only_in_week_one_uses_his_games() -> None:
     weekly = [_rows([("new", "RB", "KC", 20.0)], 1), *WEEKS[1:]]
     form = live_form(
-        week=4, weekly=weekly, season=SEASON, players={"new": _player("new", 1.0)},
+        week=4, weekly=weekly, season=SEASON, players={"new": _player("new", 0.0)},
         scoring=SCORING,
     )  # fmt: skip
     assert form.per_game("new", 4) == pytest.approx(form.knowledge.per_game("new", 4))
-    assert form.per_game("new", 4) != 1.0
+    assert form.per_game("new", 4) != 0.0
 
 
 def test_expected_is_kept_per_player() -> None:
@@ -213,6 +216,104 @@ def test_expected_is_kept_per_player() -> None:
     first = form.expected("rb", 4)
     assert form._cache == {"rb": first}
     assert form.expected("rb", 4) == first
+
+
+# ------------------------------------------- this week's role in later weeks (#608)
+
+
+def _at(position: Position, this_week: float, **kw: Any) -> tuple[LiveForm, float]:
+    """A form outlook for one player, "p", who scored 4 a game, and his form number."""
+    season = _rows([("p", position.value, "KC", 170.0)], None)
+    weekly = [_rows([("p", position.value, "KC", 4.0)], w) for w in (1, 2, 3)]
+    player = _player("p", this_week, **kw)
+    form = live_form(
+        week=4, weekly=weekly, season=season, scoring=SCORING, sleeper_weight=1.0,
+        players={"p": replace(player, position=position)},
+    )  # fmt: skip
+    return form, form.knowledge.per_game("p", 4, later=True)
+
+
+def _later(form: LiveForm) -> float:
+    """Points per game as a later week's outlook reads it: its chance divided out."""
+    streak, share = form.knowledge.history("p", 4)
+    return form.outlook("p", 6, 4) / chance_to_play(streak, share, 2)
+
+
+@pytest.mark.parametrize("position", list(THIS_WEEK_SHARE))
+@pytest.mark.parametrize("gap", [12.0, -3.0])
+def test_later_weeks_move_toward_this_weeks_projection(position: Position, gap: float) -> None:
+    _, base = _at(position, 0.0)
+    form, _ = _at(position, base + gap)
+    mixed = base + THIS_WEEK_SHARE[position] * gap
+    assert form.per_game("p", 4) == pytest.approx(mixed)
+    assert _later(form) == pytest.approx(mixed)
+    assert form.expected("p", 4) == form.outlook("p", 4, 4) == base + gap
+
+
+def test_a_projection_equal_to_form_moves_nothing() -> None:
+    _, base = _at(Position.RB, 0.0)
+    form, _ = _at(Position.RB, base)
+    assert form.per_game("p", 4) == pytest.approx(base)
+
+
+def test_the_shares_are_frozen() -> None:
+    """Fitted once by research #600; a change needs a new measurement."""
+    assert dict(THIS_WEEK_SHARE) == {
+        Position.QB: 0.48,
+        Position.RB: 0.36,
+        Position.WR: 0.38,
+        Position.TE: 0.41,
+    }
+
+
+@pytest.mark.parametrize(
+    ("position", "this_week", "tag"),
+    [
+        (Position.RB, 0.0, None),  # a bye, no projection, or a game already counted out
+        (Position.RB, -0.5, None),
+        (Position.RB, 20.0, "Questionable"),
+        (Position.RB, 20.0, "Doubtful"),
+        (Position.RB, 20.0, "Out"),
+        (Position.RB, 20.0, "IR"),
+        (Position.RB, 20.0, "DNR"),
+        (Position.K, 20.0, None),
+        (Position.DEF, 20.0, None),
+    ],
+)
+def test_later_weeks_stay_on_form(position: Position, this_week: float, tag: str | None) -> None:
+    form, base = _at(position, this_week, injury=tag)
+    assert form.per_game("p", 4) == pytest.approx(base)
+
+
+def test_a_bye_this_week_does_not_pull_later_weeks_toward_zero() -> None:
+    zero, base = _at(Position.RB, 0.0)
+    assert _later(zero) == pytest.approx(base)
+
+
+def test_a_player_taken_as_healthy_is_not_mixed() -> None:
+    """:meth:`LiveForm.healthy` is given a made-up projection, not Sleeper's."""
+    form, base = _at(Position.RB, 20.0)
+    healed = form.healthy(form.players, "p")
+    assert healed.per_game("p", 4) == pytest.approx(base)
+
+
+def test_a_player_the_season_knows_nothing_about_is_not_mixed() -> None:
+    form = _form({"new": _player("new", 3.0, per_game=8.0)})
+    assert form.per_game("new", 4) == 8.0
+
+
+def test_a_trade_value_moves_with_this_weeks_projection() -> None:
+    def rest(this_week: float) -> float:
+        form, _ = _at(Position.RB, this_week)
+        league = TradeLeague(
+            week=4, regular_weeks=8, playoff_teams=2, playoff_weeks=1, seats=(RosterSlot.RB,),
+            roster_cap=3, players=form.players, teams=(TradeTeam("1", "A", ("p",)),),
+            free=frozenset(), outlook=form,
+        )  # fmt: skip
+        return PlayerPoints(league).of("p")
+
+    # This week's own points differ by 20; the four later weeks add the rest.
+    assert rest(25.0) - rest(5.0) > 20.0 + 3 * THIS_WEEK_SHARE[Position.RB] * 20.0 * 0.8
 
 
 # ------------------------------------------------------------- the stats reader

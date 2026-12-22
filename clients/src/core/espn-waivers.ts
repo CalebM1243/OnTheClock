@@ -156,10 +156,29 @@ export interface WaiverSnapshot {
   /** ESPN's `scoringType`; with {@link WaiverSnapshot.leagueType}, what marks a
    * Knockout (guillotine) league. */
   readonly scoringType: string | null;
+  /** The league's scoring rules (ESPN's `scoringSettings.scoringItems`), kept with the
+   * server's weekly copy of ESPN's numbers so they can be measured later. */
+  readonly scoringItems: ScoringItem[];
   /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
   readonly leagueType: number | null;
   /** When the league's trades close (epoch ms), or null: no deadline. */
   readonly tradeDeadline: number | null;
+  /** The person's own starting lineup: who has played keeps his slot. */
+  readonly lineup: SnapshotSeat[];
+}
+
+/** One of the person's own starters as ESPN has the lineup now. */
+export interface SnapshotSeat {
+  readonly playerId: number;
+  readonly slotId: number;
+  readonly locked: boolean;
+}
+
+export interface ScoringItem {
+  readonly statId: number;
+  readonly points: number;
+  /** Points by lineup slot id where they differ. */
+  readonly pointsOverrides?: Record<string, number>;
 }
 
 export interface SnapshotTeam {
@@ -187,6 +206,24 @@ export interface SnapshotTeam {
 
 const BENCH_SLOT = 20;
 const IR_SLOT = 21;
+
+/** The team's starters (not bench or IR), with ESPN's `lineupLocked`. */
+export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
+  const team = list(league.teams).find((t) => isObject(t) && int(t.id) === teamId);
+  const roster = isObject(team) && isObject(team.roster) ? team.roster : {};
+  const out: SnapshotSeat[] = [];
+  for (const entry of list(roster.entries).slice(0, 60)) {
+    if (!isObject(entry) || !isObject(entry.playerPoolEntry)) continue;
+    const player = entry.playerPoolEntry.player;
+    const playerId = isObject(player) ? int(player.id) : null;
+    const slotId = int(entry.lineupSlotId);
+    if (playerId === null || slotId === null) continue;
+    if (slotId === BENCH_SLOT || slotId === IR_SLOT) continue;
+    const locked = entry.playerPoolEntry.lineupLocked === true || entry.lineupLocked === true;
+    out.push({ playerId, slotId, locked });
+  }
+  return out;
+}
 
 /** ESPN's projection in the league's scoring for one period (0: the season): its
  * total, or its average per game. */
@@ -342,6 +379,34 @@ function scoringType(settings: Json): string | null {
   return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
 }
 
+/** ESPN's limit on scoring rules (the server's). */
+const MAX_SCORING_ITEMS = 400;
+
+function scoringItems(settings: Json): ScoringItem[] {
+  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  return list(scoring.scoringItems)
+    .slice(0, MAX_SCORING_ITEMS)
+    .flatMap((raw) => {
+      if (!isObject(raw)) return [];
+      const statId = int(raw.statId);
+      const points = raw.points;
+      if (statId === null || statId < 0 || !isPoints(points)) return [];
+      const overrides = Object.entries(isObject(raw.pointsOverrides) ? raw.pointsOverrides : {})
+        .filter(
+          (entry): entry is [string, number] => /^\d{1,3}$/.test(entry[0]) && isPoints(entry[1]),
+        )
+        .slice(0, 40);
+      const item = { statId, points };
+      return overrides.length === 0
+        ? [item]
+        : [{ ...item, pointsOverrides: Object.fromEntries(overrides) }];
+    });
+}
+
+function isPoints(value: unknown): value is number {
+  return typeof value === "number" && Math.abs(value) <= 10_000;
+}
+
 function leagueType(league: Json): number | null {
   const status = isObject(league.status) ? league.status : {};
   const type = int(status.createdAsLeagueType);
@@ -486,8 +551,10 @@ export function waiverSnapshot(
       finalScoringPeriod: finalPeriod(league),
       firstScoringPeriod: statusWeek(league, "firstScoringPeriod"),
       scoringType: scoringType(settings),
+      scoringItems: scoringItems(settings),
       leagueType: leagueType(league),
       tradeDeadline: tradeDeadline(settings),
+      lineup: startingLineup(league, teamId),
     },
   };
 }

@@ -42,7 +42,8 @@ from ontheclock.waivers.elimination import (
     league_advice,
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnWaiverSnapshot, kickoffs
+from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
@@ -79,6 +80,10 @@ class WaiverMove(DomainModel):
     """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: WaiverPlayer | None
     """Who to move to an open IR slot to make room, in place of a drop."""
+    weeks_left: int | None
+    """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
+    from_next_week: bool
+    """His game this week has started: the points all come from later weeks."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -331,9 +336,11 @@ def _move(m: LiveMove) -> WaiverMove:
         add=_player(m.add),
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
+        weeks_left=m.weeks_left,
         bid=m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
+        from_next_week=m.from_next_week,
     )
 
 
@@ -344,7 +351,8 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         position=None if p.position is None else p.position.value,
         team=p.team,
         injury=p.injury,
-        projected=round(p.this_week, 1),
+        # Ruled out: nothing this week, as the Lineup tab counts him.
+        projected=0.0 if p.chance == 0.0 else round(p.this_week, 1),
         per_game=round(p.per_game, 1),
         updated_at=p.updated_at,
     )
@@ -383,7 +391,7 @@ async def league_waivers(
     ] = False,
 ) -> WaiverAdvice:
     try:
-        advice = await service.advice(league_id, user, refresh=refresh)
+        advice = await service.advice(league_id, user, refresh=refresh, lines=lines)
         return await _streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -497,11 +505,34 @@ async def espn_waivers_from_snapshot(
     snapshot = _parse(EspnWaiverSnapshot, raw)
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
-    advice = await asyncio.to_thread(league_advice, snapshot, read_at)
-    _keep_waivers(request.app, _caller_key(request), league_id, snapshot, advice, read_at)
+    games = await lines.week(snapshot.season, snapshot.period)
+    now = lines.now()
+    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now)
+    started, _ = kickoffs(snapshot, games, now)
+    _keep_waivers(
+        request.app, _caller_key(request), league_id, snapshot, advice, read_at, started=started
+    )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
+    await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await _streamed(advice, lines, guillotine_view(snapshot))
+
+
+async def _keep_numbers(
+    request: Request,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    lines: GameLines,
+) -> None:
+    """The week's copy of ESPN's numbers (:mod:`ontheclock.waivers.espn_numbers`), for
+    accounts only: it is deleted with the account. Before ``forget_if_deleted``."""
+    store: EspnNumbers | None = getattr(request.app.state, "espn_numbers", None)
+    account = _caller_account(request)
+    if store is None or account is None:
+        return
+    week = await lines.week(snapshot.season, snapshot.period)
+    await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
 def _keep_waivers(
@@ -512,6 +543,7 @@ def _keep_waivers(
     advice: LiveAdvice,
     read_at: datetime,
     age: float = 0.0,
+    started: frozenset[str] = frozenset(),
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
@@ -519,8 +551,18 @@ def _keep_waivers(
         guillotine=is_guillotine(snapshot),
     )
     view = guillotine_view(snapshot)
-    store = get_espn_store_of(app)
-    store.put(caller, league_id, snapshot.season, advice, read_at, shape, view, age=age)
+    get_espn_store_of(app).put(
+        caller,
+        league_id,
+        snapshot.season,
+        advice,
+        read_at,
+        shape,
+        view,
+        age=age,
+        snapshot=snapshot,
+        started=started,
+    )
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age)
 
@@ -575,4 +617,12 @@ async def espn_waivers_kept(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
-    return await _streamed(kept.advice, lines, kept.guillotine)
+    advice = kept.advice
+    if kept.snapshot is not None:
+        games = await lines.week(kept.season, advice.week)
+        now = lines.now()
+        started, _ = kickoffs(kept.snapshot, games, now)
+        if games is not None and started != kept.started:
+            advice = await asyncio.to_thread(league_advice, kept.snapshot, kept.read_at, games, now)
+            store.refreshed(_caller_key(request), kept, advice, started)
+    return await _streamed(advice, lines, kept.guillotine)

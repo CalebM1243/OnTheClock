@@ -9,11 +9,12 @@ the week is decided.
 
 **Moves.** Every pair of one of the best free agents at each position and a player to
 drop (any of the roster, only when it is full) is tried; the best pair whose gain clears
-``min_gain`` is claimed, then the next best on the new roster, up to ``max_moves``.
+the floor (:meth:`Helper.floor`: ``min_gain``, less when fewer weeks than ``horizon`` are
+left, except for a defense) is claimed, then the next best on the new roster, up to ``max_moves``.
 The drop is chosen by the same number, so a player back from injury or covering a bye
 is kept when he is worth more than the add. A player we can't value is never the
 drop, and a move over the league's position limit is paired with a drop at the added
-player's position when that still clears ``min_gain`` (:mod:`ontheclock.waivers.rules`).
+player's position when that still clears the floor (:mod:`ontheclock.waivers.rules`).
 
 **Equal gains.** Bench players who would not start in the horizon all cost nothing to
 drop, so ties are common. The one dropped is the one worth least to hold: what he adds,
@@ -30,7 +31,7 @@ proven points gain (docs/WAIVERS.md, "The helper").
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.domain.enums import Position
@@ -50,7 +51,8 @@ class Helper:
     horizon: int = 4
     discount: float = 0.85
     min_gain: float = 10.0
-    """Points of roster value (over the horizon) a move must add. Tuned on the first
+    """Points of roster value a move must add over a full horizon (:meth:`floor` shrinks
+    it near the season's end). Tuned on the first
     real crawl's tune leagues (docs/WAIVERS.md): moves the helper expected to add 2-10
     points lost points once played, and a floor of 10 beat 2, 5 and 20 in both news
     modes."""
@@ -68,17 +70,35 @@ class Helper:
         if self.dollars_per_point < 0:
             raise ValueError("dollars_per_point must be at least 0")
 
+    def floor(self, view: SeatView, add: str) -> float:
+        """The points a move for ``add`` must bring with the weeks this view has left:
+        ``min_gain`` for a full horizon, and the same per week counted when fewer are
+        left. A gain sums only the weeks left, so a fixed floor asks three times as much
+        of a move in the final week and silences the helper in the fantasy playoffs
+        (docs/WAIVERS.md).
+
+        A defense always needs the full ``min_gain``: which one to play for a week is the
+        betting-line pick's question (:mod:`ontheclock.waivers.matchup`), which answers it
+        better and is hidden when a move here shares a player with it. With no week left
+        the floor stays ``min_gain`` too, so a move that gains nothing is never claimed."""
+        left = len(view.remaining)
+        if not 0 < left < self.horizon or view.positions.get(add) is Position.DEF:
+            return self.min_gain
+        counted = sum(self.discount**i for i in range(left))
+        return self.min_gain * counted / sum(self.discount**i for i in range(self.horizon))
+
     def claims(self, view: SeatView) -> Sequence[Claim]:
         weeks = view.remaining[: self.horizon]
         worth = _Worth(view, weeks, self.discount)
         hold = _Hold(view)
         roster = set(view.roster)
-        free = set(top_free(view, self.candidates_per_position))
+        free = set(top_free(view, self.candidates_per_position)) | set(view.played)
         budget = view.budget
+        floors = {p: self.floor(view, p) for p in free}
         stashed: set[str] = set()
         out: list[Claim] = []
         for _ in range(self.max_moves):
-            best = self._best_move(view, roster, free, worth, hold, self.min_gain, stashed)
+            best = self._best_move(view, roster, free, worth, hold, floors, stashed)
             if best is None:
                 break
             gain, add, drop = best
@@ -97,11 +117,11 @@ class Helper:
     def add_value(self, view: SeatView, add: str) -> tuple[float, str | None]:
         """What adding one given free agent is worth to this roster, with the best
         drop for him: ``(gain, drop)`` (no drop when :meth:`ir_room` can make the space
-        instead). The gain may be below ``min_gain``, or below 0
+        instead). The gain may be below :meth:`floor`, or below 0
         when every drop costs more than he brings (a trending player who doesn't fit)."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
         best = self._best_move(
-            view, set(view.roster), {add}, worth, _Hold(view), float("-inf"), set()
+            view, set(view.roster), {add}, worth, _Hold(view), {add: float("-inf")}, set()
         )
         if best is None:  # a full roster with nobody who may be dropped
             return 0.0, None
@@ -124,7 +144,9 @@ class Helper:
         worth = _Worth(view, weeks, self.discount)
         held = set(roster)
         base = worth.value(held)
-        cost = {p: base - worth.value(held - {p}) for p in held if droppable(view, p)}
+        cost = {
+            p: base - worth.value(held - {p}) for p in held - set(view.locked) if droppable(view, p)
+        }
         if not cost:
             return None
         # Bench players often cost the lineup nothing: then the one worth least to
@@ -145,13 +167,14 @@ class Helper:
         free: set[str],
         worth: _Worth,
         hold: _Hold,
-        min_gain: float,
+        floors: Mapping[str, float],
         stashed: set[str],
     ) -> tuple[float, str, str | None] | None:
-        """``stashed``: players of ``roster`` already moved to IR: still the team's (and
-        worth their later weeks), but taking no spot and not offered as a drop."""
+        """``floors``: what a move for each of ``free`` must gain. ``stashed``: players of
+        ``roster`` already moved to IR: still the team's (and worth their later weeks),
+        but taking no spot and not offered as a drop."""
         base = worth.value(roster)
-        best = self._best_pair(view, roster, free, worth, hold, min_gain, stashed, base)
+        best = self._best_pair(view, roster, free, worth, hold, floors, stashed, base)
         if best is None:
             return None
         # Who is in IR, or goes there for this add, no longer counts against a limit.
@@ -168,7 +191,7 @@ class Helper:
         free: set[str],
         worth: _Worth,
         hold: _Hold,
-        min_gain: float,
+        floors: Mapping[str, float],
         stashed: set[str],
         base: float,
     ) -> tuple[float, str, str | None] | None:
@@ -178,21 +201,21 @@ class Helper:
             best: tuple[float, str, str | None] | None = None
             for add in sorted(free):
                 gain = worth.value(roster | {add}) - base
-                if gain >= min_gain and (best is None or gain > best[0]):
+                if gain >= floors[add] and (best is None or gain > best[0]):
                     best = (gain, add, None)
             return best
-        drops = [p for p in sorted(roster - stashed) if droppable(view, p)]
+        drops = [p for p in sorted(roster - stashed - set(view.locked)) if droppable(view, p)]
         moves: list[tuple[float, str, str]] = []
         for add in sorted(free):
             everyone = roster | {add}
             full, starters = worth.value_and_starters(everyone)
-            if full - base < min_gain - TIE:  # dropping someone can't add to it
+            if full - base < floors[add] - TIE:  # dropping someone can't add to it
                 continue
             for drop in drops:
                 # Without a player who starts in no week, the lineups are the same.
                 value = worth.value(everyone - {drop}) if drop in starters else full
                 gain = value - base
-                if gain >= min_gain:
+                if gain >= floors[add]:
                     moves.append((gain, add, drop))
         if not moves:
             return None
@@ -218,10 +241,11 @@ class Helper:
         position = view.positions.get(add)
         moves = [
             (worth.value((roster | {add}) - {drop}) - base, add, drop)
-            for drop in sorted(roster - stashed)
+            for drop in sorted(roster - stashed - set(view.locked))
             if view.positions.get(drop) is position
         ]
-        moves = [m for m in moves if m[0] >= self.min_gain]
+        floor = self.floor(view, add)
+        moves = [m for m in moves if m[0] >= floor]
         if not moves:
             return None
         top = max(gain for gain, _, _ in moves)
@@ -259,10 +283,16 @@ class _Worth:
         """The value, and everyone who starts in at least one of the weeks."""
         players = sorted(roster)
         total = 0.0
+        view = self._view
         used: set[str] = set()
         for i, weight in enumerate(self._weights):
             week_worth = {p: self._of(p)[i] for p in players}
-            starters = best_lineup(self._view.seats, players, self._view.positions, week_worth)
+            # This week a locked starter's slot is taken. His own points are the same
+            # whatever else is done, so they are left out of every value alike.
+            now = self._weeks[i] == view.week and view.locked
+            seats = view.open_seats() if now else view.seats
+            able = [p for p in players if p not in view.locked] if now else players
+            starters = best_lineup(seats, able, view.positions, week_worth)
             total += weight * sum(week_worth[p] for p in starters)
             used.update(starters)
         return total, used

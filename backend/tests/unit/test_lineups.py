@@ -314,9 +314,12 @@ def test_a_big_league_is_quick() -> None:
     theirs = [pl(f"o{i}", rng.choice([QB, RB, WR, TE]), rng.uniform(1, 25)) for i in range(32)]
     built = week(seats, mine, [p.player_id for p in mine[:16]], theirs,
                  [p.player_id for p in theirs[:16]])  # fmt: skip
-    started = time.perf_counter()
+    # This thread's CPU time, so other work on the runner doesn't count. It takes about
+    # 0.03 s, and seven times that under coverage, which CI runs: the limit is for work
+    # that grows out of hand, not for a slow runner.
+    started = time.thread_time()
     advise(built)
-    assert time.perf_counter() - started < 0.3
+    assert time.thread_time() - started < 1.0
 
 
 # ------------------------------------------------ every step listed can be seated

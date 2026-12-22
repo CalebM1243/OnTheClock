@@ -10,8 +10,9 @@ name: dependency audit
 # - any known vulnerability in an npm package the product ships (the extension and
 #   the phone page: `npm audit --omit=dev`);
 # - a high or critical one in the npm build tools. Moderate ones there only show in
-#   the log: build tools read our own code, never a user's input (Dec 2026: 5 moderate
-#   in css-what, through @preact/preset-vite's prerender plugin, which we don't use).
+#   the log: build tools read our own code, never a user's input. The `overrides` in
+#   clients/package.json lift @preact/preset-vite's prerender plugin (which we don't
+#   use) off an old HTML parser with advisories; drop it once the plugin asks for 9+.
 
 on:
   push:

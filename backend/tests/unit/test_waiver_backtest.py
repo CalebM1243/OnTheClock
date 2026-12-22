@@ -981,6 +981,29 @@ def test_the_default_floor_is_the_tuned_one() -> None:
     assert Helper().min_gain == 10.0
 
 
+@pytest.mark.parametrize(
+    ("left", "floor"),
+    [
+        (0, 10.0),  # no week to play: nothing may clear it at a gain of 0
+        (1, 10 * 1 / 3.186625),
+        (2, 10 * 1.85 / 3.186625),
+        (3, 10 * 2.5725 / 3.186625),
+        (4, 10.0),
+        (9, 10.0),
+    ],
+)
+def test_the_floor_shrinks_with_the_weeks_left(left: int, floor: float) -> None:
+    league = _league()
+    view = SeatView(
+        1, tuple(range(1, left + 1)), league.initial[1], frozenset(), None, league.roster_cap,
+        league.seats, {"back": Position.RB, "kicker": Position.K, "KC": Position.DEF},
+        Knowledge(league.stats),
+    )  # fmt: skip
+    assert Helper().floor(view, "back") == Helper().floor(view, "kicker") == pytest.approx(floor)
+    assert Helper().floor(view, "KC") == 10.0  # the betting-line pick's question
+    assert Helper(min_gain=0.0).floor(view, "back") == 0.0
+
+
 def test_helper_bids() -> None:
     helper = Helper(dollars_per_point=2.0, max_share=0.25)
     assert helper._bid(10.0, None) == 0  # a waiver-order league

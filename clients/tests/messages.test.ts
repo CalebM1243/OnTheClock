@@ -241,6 +241,17 @@ describe("parseMessage", () => {
   });
 });
 
+describe("parseMessage: what a draft night sends", () => {
+  it.each(["following", "finished", "stopped"])("takes a board whose feed is %s", (feed) => {
+    expect(parseMessage(JSON.stringify({ ...live, feed })).ok).toBe(true);
+  });
+
+  it.each([1, 64])("takes a moved feed for column %i", (slot) => {
+    const moved = { type: "moved", draftId: `espn-${"0a".repeat(16)}`, slot };
+    expect(parseMessage(JSON.stringify(moved)).ok).toBe(true);
+  });
+});
+
 describe("encodeHello", () => {
   it("writes what the server reads", () => {
     expect(

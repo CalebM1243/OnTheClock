@@ -29,7 +29,7 @@ keeps hurting a manager who changed strategy. Intervals resample whole drafts
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -41,8 +41,14 @@ from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import spec_for, universe_for
 from ontheclock.prediction.evaluate import bootstrap_interval
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture
-from ontheclock.prediction.priors import PriorConfig, StyleEvidence, blend
-from ontheclock.prediction.room import corpus_features, shared_belief, sharing
+from ontheclock.prediction.priors import PriorConfig, StyleEvidence, blend, from_league
+from ontheclock.prediction.room import (
+    Apart,
+    corpus_features,
+    shared_belief,
+    sharing,
+    stand_apart,
+)
 from ontheclock.prediction.training import replay
 
 Array = NDArray[np.float64]
@@ -107,6 +113,13 @@ def score_draft(
         return None
     universe, spec = universe_for(draft, table), spec_for(draft)
     teams, starts = _teams(model, draft, spec.teams, team_evidence, prior, baseline)
+    nones = starts["none"]
+    apart = {
+        "history": apart_for(model, draft.season, starts["history"], nones, team_evidence, prior),
+        "baseline": apart_for(
+            model, draft.season, starts.get("baseline", {}), nones, team_evidence, baseline
+        ),
+    }
     out = DraftRecovery(with_baseline=baseline is not None)
     for step in replay(draft, universe, spec):
         team = teams.get(step.team)
@@ -117,7 +130,7 @@ def score_draft(
         known = step.pick.picked_by_known
         if step.team in team_evidence:
             log_h, log_n, log_b = (
-                _log_p(model, teams, starts, step.team, kind, seen)
+                _log_p(model, teams, starts, step.team, kind, seen, apart.get(kind))
                 if getattr(team, kind) is not None
                 else 0.0
                 for kind in _KINDS
@@ -131,6 +144,24 @@ def score_draft(
 
 
 _KINDS = ("history", "none", "baseline")
+
+
+def apart_for(
+    model: LogitMixture,
+    season: str,
+    starts: Mapping[int, Array],
+    nones: Mapping[int, Array],
+    team_evidence: Mapping[int, Sequence[StyleEvidence]],
+    prior: PriorConfig | None,
+) -> dict[int, Apart]:
+    """How the teams with past drafts stand apart from the room under ``prior``
+    (:func:`~ontheclock.prediction.room.stand_apart`): nothing without a rule, or with
+    one that only moves the team's own start. ``nones``: every team's start without
+    history."""
+    if prior is None or not prior.apart or not starts:
+        return {}
+    league = {t for t, items in team_evidence.items() if from_league(items, season, prior)}
+    return stand_apart(model, starts, {t: nones[t] for t in team_evidence}, league)
 
 
 def _teams(
@@ -176,10 +207,11 @@ def _log_p(
     team: int,
     kind: str,
     seen: Array,
+    apart: Mapping[int, Apart] | None = None,
 ) -> float:
     """The log-probability of the pick made, from one kind of belief."""
     beliefs = {t: getattr(state, kind) for t, state in teams.items()}
-    shared = shared_belief(model, beliefs, starts[kind], team)
+    shared = shared_belief(model, beliefs, starts[kind], team, apart)
     return max(float(np.logaddexp.reduce(seen + model.weights(shared))), -MAX_SURPRISE)
 
 

@@ -13,8 +13,13 @@ import { waiversTab } from "./Waivers";
 import { whatifTab } from "./WhatIfTab";
 
 export const TABS: readonly LeagueTab[] = [
+  // What you act on this week comes first: a phone shows only the first few buttons.
   waiversTab,
   lineupTab,
+  tradeTab,
+  oddsTab,
+  powerTab,
+  // Then looking back.
   movesTab,
   whatifTab,
   regretTab,
@@ -22,10 +27,7 @@ export const TABS: readonly LeagueTab[] = [
   recapTab,
   managersTab,
   rivalriesTab,
-  oddsTab,
   draftTab,
-  powerTab,
-  tradeTab,
 ];
 
 /** The shared styles followed by every tab's own. */

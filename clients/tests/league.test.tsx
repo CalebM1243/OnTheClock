@@ -53,8 +53,10 @@ const ADVICE: WaiverAdvice = {
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
       overLimit: null,
+      weeksLeft: null,
       gain: 8.25,
       toIr: null,
+      fromNextWeek: false,
     },
   ],
   streams: [],
@@ -261,6 +263,38 @@ describe("LeagueApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
     expect(screen.getByRole("alert").textContent).toContain("username");
     expect(calls).toEqual([]);
+  });
+
+  it("folds a remembered league into one line until asked to change it", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    const { fetch } = server();
+    app(store, fetch);
+    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change league" }));
+    const field = screen.getByLabelText("Sleeper league link or ID");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    await waitFor(() => screen.getByRole("button", { name: "Change league" }));
+  });
+
+  it("fades the edge of the section buttons while more are past it", async () => {
+    const { fetch } = server();
+    app(new Store(), fetch);
+    const bar = screen.getByRole("group", { name: "Section" });
+    const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
+    expect(names.slice(0, 3)).toEqual(["Waivers", "Lineup", "Trade analyzer"]);
+    Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
+    Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
+    for (const [left, more] of [
+      [0, "right"],
+      [400, "left right"],
+      [940, "left"],
+    ] as const) {
+      bar.scrollLeft = left;
+      fireEvent.scroll(bar);
+      await waitFor(() => expect(bar.getAttribute("data-more")).toBe(more));
+    }
   });
 
   it("asks for the key, then shows moves, roster and data age", async () => {

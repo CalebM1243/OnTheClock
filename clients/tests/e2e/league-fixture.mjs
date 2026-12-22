@@ -351,6 +351,7 @@ export function waiverAdvice() {
                 gain: [8.25, 3.4, 0.6][i],
                 overLimit: null,
                 toIr: null,
+                fromNextWeek: i === 2,
             }))
             .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
         irReturns: [{ player: player(13), drop: player(12), toIr: null, noRoom: false }],
@@ -580,6 +581,26 @@ export function tradeLeague() {
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],
             players: Array.from({ length: 12 }, (_, k) => p(i + 1, k)),
+        })),
+    };
+}
+export function tradeIdeas(extremes = false) {
+    const [mine, ...others] = tradeLeague().teams;
+    const gives = [mine.players[1], ...(extremes ? [mine.players[2]] : [])];
+    return {
+        week: 10,
+        weeksCounted: 7,
+        hidden: false,
+        unavailable: null,
+        projectionsAt: "2026-12-15T12:00:00Z",
+        ideas: others.slice(0, 3).map((team, i) => ({
+            teamId: team.teamId,
+            label: team.label,
+            gives,
+            gets: [team.players[i]],
+            drops: extremes ? [team.players[i + 1]] : [],
+            yourWeekly: extremes ? 123.4 : 3.2 - i,
+            theirWeekly: -1.4,
         })),
     };
 }

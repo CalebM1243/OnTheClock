@@ -306,7 +306,7 @@ ROUTE = re.compile(r"(?<![\w.])(/(?:api/v\d+|auth|app|healthz)(?:/[^\s`'\"?#)*,;
 
 
 def _app() -> object:
-    """The real app with every optional route on (admin, models, captures, dashboard)."""
+    """The real app with every optional route on (admin, accounts, models, captures, dashboard)."""
     import os
     import tempfile
 
@@ -317,6 +317,7 @@ def _app() -> object:
         (tmp / d).mkdir()
     os.environ.update(
         {
+            "ONTHECLOCK_ACCOUNTS_DB": str(tmp / "accounts.sqlite3"),
             "ONTHECLOCK_ADMIN_TOKEN": "a" * 40,
             "ONTHECLOCK_MODELS_TOKEN": "b" * 40,
             "ONTHECLOCK_MODEL_UPLOADS": "true",

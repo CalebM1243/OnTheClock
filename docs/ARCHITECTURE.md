@@ -661,10 +661,16 @@ Managers in one draft room draft alike, mostly because the styles follow the lea
 format. A model may carry `room_share`: a team's starting point moves that far from its
 own start (the population's shares, or its history prior) to the mean of the other teams'
 current beliefs, and the team's own pick evidence is applied on top. Each of the others
-counts with its real belief, its history included. At a high share a team's own history
-moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
-sharing, 0.0096 without it), but sharing with histories still scored those managers
-better than any lower share or their history alone. Beliefs are stored unshared and shared
+counts with its real belief, its history included. As a start of its own, a team's
+history would be all but replaced by the room at a high share (on the small model it
+gained 0.0007 a pick on top of sharing, 0.0096 without it). So a team with past drafts is
+shared from the start it would have without them, and what its history says is put back
+on top as a ratio (`stand_apart`): its history start over the mean of the other teams'
+starts when the past drafts are this league's own, so that what they say about the room,
+which the others' beliefs already carry, is not counted twice and only the person is
+left; over the population shares when they are from other leagues. `starting_points`
+says whose history is the league's own (`Starts.same_league`); `PriorConfig.apart` off
+is the form before. Beliefs are stored unshared and shared
 on read by one function, used by the live report and the evaluation alike. A model may
 also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
 defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
@@ -1852,6 +1858,19 @@ and findings. The server brings them from the projection source and serves the r
   positions the way the lineup uses them (a RB/WR/TE flex is a third of a slot for
   each), with none for kickers and defenses. A starter is measured against the first
   level, a backup against the second.
+* **No counting a player before he is drafted.** When nobody in the league has a
+  position's starting slot open, its replacement level is the best player left there.
+  An open slot would then count him already, so drafting him would add nothing and he
+  was passed over for a defense or a backup. So in snake drafts, when there are pick
+  predictions and a following pick, each position's replacement level is capped at what
+  the position is expected to offer at that pick: each player left, best first, times
+  his chance of being there, times the chance that everyone better is gone (a player
+  without odds is taken to be there; at the first of two back-to-back picks the chances
+  are for the pick after the pair). The waiver level is capped at the capped level.
+  Measured on 393 replayed drafts (the tune part of 2025 and 2026), season points rose
+  by 1.3 [0.8, 1.8] on simulated seasons and 1.8 [1.1, 2.4] on five past seasons.
+  Replays with real weeks showed no clear change: -0.2 [-3.5, +3.1]. The ranges come
+  from resampling drafts only, so they leave out season luck.
 * **Team strength** (`team.py`). The season points a roster stands for: starters at
   their risk-adjusted points; an open starting slot at the replacement level while the
   team has a pick left to spend on it, and at the waiver level when it has not; a bench
@@ -2124,26 +2143,46 @@ bid, and up to five players to nominate.
   There, choosing nominees at the heated prices left the advice seat with spare
   kickers and tight ends that nobody bid on: 2 absurd rosters and 20 second defenses
   in 144 made-up-board auctions, against none and 13 at the usual prices.
-* *Worth* is the player's gain to the team's strength (the same `TeamModel` as the
-  snake advice) at the team's price of a point: what the room's prices pay, per point
-  above replacement, for the players its open starting slots will take, scaled to this
-  team's spare money per open spot. On an empty team in an even room the worths of the
-  starters track the prices; they part where the projections and the ADP list
-  disagree (the edge), for bench players (a backup worth a few dollars to a team
-  still goes for $1), and for the very best players (worth is linear in points, prices
-  are not, so a star is worth more than he goes for).
-* *Money left over* (`SPEND_DOWN`, `spend_down_rate`): money unspent at the end buys
-  nothing, so the team's price of a point is never less than the one at which its
-  spare money would buy the best players for its open spots twice over (it wins only
-  some of the players it bids on). It changes no bid at the start of a 12-team
-  auction and acts mostly once fewer than seven spots are open. In the fair replay of
-  real Sleeper auctions (rivals going up to the headroom measured for each price band,
-  always $1 or more over the price; wire lineups) it gained 27.4 [18.9, 36.0] (2025)
-  and 8.4 [2.2, 14.8] (2026) points a season on the tune part, where it was chosen
-  over 1 (14.0, 2.5) and 3 (30.4, 13.3, no surer than 2 and already raising bids with
-  10 to 12 spots open), and 13.9 [7.3, 20.6] and 9.9 [4.7, 15.0] run once on the test
-  part. The money a team leaves fell from $10.0 to $3.1 and from $9.1 to $4.0 there
-  (the real managers leave $2.5 and $2.7).
+* *Worth, and the most to bid* (`recommend/auction_plan.py`): the most money at which
+  owning the player still leads to as good a final roster as passing on him. That is the
+  usual answer for sequential auctions under a budget (Boutilier et al., 1999;
+  Greenwald and Boyan, 2004).
+  * The plan finds, for every whole amount of spare money, the best final roster the
+    team can still buy. A player is planned to cost the room's likely price times one
+    plus the headroom measured for his price band (`HEADROOM`, the one the fair replay
+    uses). Starters count points over the waiver level. A bench player counts his
+    points over it times the chance he is needed, plus his chance to break out.
+  * Each position's table is `[starters][bench][money]`, exact, players best first; the
+    tables are folded together over spots and flex places used, quarterbacks last
+    because a superflex place is worth less to anyone else. A test checks the tables
+    against trying every roster.
+  * The bench of a position holds a set number of backups (QB 1, or 2 in superflex; RB and
+    WR 4; TE 1; none for K and DEF). That is a limit of the plan, not a cap: a player who
+    would start ahead of one already held still gets a bid, and past that room a backup
+    is worth 0.
+  * A bid is $1 plus the most `x` for which the plan with him, one spot and `x` less
+    money, is at least as good as without him; $0 if owning him for $1 does not beat
+    passing. Money the plan cannot use has no value, so it goes into the bids.
+  * Prices are uncertain: the bid is averaged over 8 price draws (4 mirrored pairs,
+    log-normal, as widely spread as one player's price between rooms, by price band),
+    seeded from the player and the spots left, so a board always gets the same bids.
+  * The best 45 unsold players of each position are planned (anyone past them is worth
+    no bid), the money is counted in at most 120 steps, and a first sheet for a 12- or
+    14-team superflex $200 room takes about 0.6 s on one core. Past 3 s of planning the
+    price draws finished so far are averaged.
+  * The server runs the plan in a process of its own (`recommend/plan_process.py`,
+    started at the first auction sheet, about 85 MB). The plan is many small array
+    operations, each giving up the interpreter lock: in threads, two sheets at once ran
+    past the time limit, and one beside a busy thread took 38 s.
+* *Where the plan does not reach* (a flex that takes only some of RB, WR and TE, a
+  defensive-player slot, more than 30 spots to fill, or not one pair of draws in 3 s),
+  worth is the
+  player's gain to the team's strength (the same `TeamModel` as the snake advice) at
+  the team's price of a point: what the room's prices pay, per point above replacement,
+  for the players its open starting slots will take, scaled to this team's spare money
+  per open spot. There the price of a point is never less than the one at which the
+  spare money would buy the best players for the open spots twice over
+  (`SPEND_DOWN`, `spend_down_rate`).
 * *The last spots*: once a team has no more spots than open starting slots, only a
   player who fills one is worth anything, and each at least $1 (the slot has to be
   bought). Without it the simulated auctions ended teams with no kicker: the bench
@@ -2170,7 +2209,8 @@ bid, and up to five players to nominate.
   auctions. The panel picks the team by its board column: both adapters give an
   auction's teams columns (Sleeper's nomination order; ESPN's, or by team id), which
   carry no pick order.
-* Tried and not kept (12-12): a plan over the team's whole budget. Each player was
+* Tried and not kept (12-12): a greedy plan over the team's whole budget, unlike the
+  exact one above (no headroom, and priced at the old price of a point). Each player was
   valued against the best plan for the open spots at the room's prices (bought one
   at a time, the most added for the money first) instead of against the roster as it
   is.

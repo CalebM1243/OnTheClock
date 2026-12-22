@@ -86,6 +86,22 @@ class SeatView:
     stash: tuple[str, ...] = ()
     """Players of ``roster`` who may move to an open IR slot now, one for each open
     slot at most, in the order to move them (the backtest knows of none)."""
+    locked: Mapping[str, RosterSlot] = field(default_factory=dict)
+    """Starters whose game this week has started, by the slot each holds: they can't be
+    moved or dropped, and the slot is taken for this week (the backtest decides before
+    any game, so it has none)."""
+
+    played: tuple[str, ...] = ()
+    """Free agents whose game has started, still worth a look for the weeks after."""
+
+    def open_seats(self) -> tuple[RosterSlot, ...]:
+        """This week's starting slots no locked player holds."""
+        seats = list(self.seats)
+        for slot in self.locked.values():
+            if slot in seats:
+                seats.remove(slot)
+        return tuple(seats)
+
     position_limits: Mapping[Position, int] = field(default_factory=dict)
     """The most players the league lets a team hold at a position (live Sleeper)."""
 
