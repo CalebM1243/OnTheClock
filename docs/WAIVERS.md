@@ -867,8 +867,21 @@ what the server made of it.
   lineup or offered as a drop (Sleeper's IR and taxi players the same) unless they may no
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
+* **Injury news** (`waivers/espn_news.py`): the rosters and projections are ESPN's, from
+  the last read; the injury statuses are Sleeper's where Sleeper has news about the player
+  since that read (a read newer than the news wins; only Sleeper's news time counts, not a
+  re-projection, and news that makes him healthier than ESPN had him counts only 24 hours
+  after the read, a judgement that isn't measured). Players are matched as the draft feed
+  matches them (ESPN id, then name, position and team); no sure match, no row this week,
+  or a team defense: ESPN's status stays. ESPN's projection for the week stays too, cut
+  by the chance to play when a status got worse; one that was 0 because he couldn't play
+  becomes his per-game number once he has no status at all. The answer is worked out again when asked for, at most
+  once per news refresh (5 minutes in a news window, 30 otherwise), waits at most 3
+  seconds for Sleeper, and marks changed players. Once the NFL week has passed the week
+  of the read, waivers and the Lineup tab answer 409 ("open it on ESPN again") instead of
+  showing last week's moves; the trade analyzer still shows the league as read. `ONTHECLOCK_ESPN_INJURY_NEWS=false` turns all of this off.
 * **Kept**: the latest advice per account and league, in memory (at most 10 leagues an
-  account, dropped after 7 days). With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
+  account, dropped after 7 days), with what was sent, compressed (40 MB in all, oldest first), to apply newer news to. With a data key (`ONTHECLOCK_DATA_KEY`) and accounts, what
   the extension sent is also kept sealed beside the accounts file, and the first ask after a
   restart works the advice out again from it; without one a restart forgets it until the
   extension sends again. The same holds for every ESPN league page (trades, report card,
@@ -885,6 +898,43 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+## Guillotine leagues: late-season bids
+
+In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
+lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
+or more points a week (else $1), and repeat up to three times. Earlier in the season, and on
+Sleeper, the moves are the usual ones: nothing else is tested.
+
+### The test
+
+`python -m ontheclock.waivers.guillotine_backtest` (design and pass rule in issue #554,
+written before the code): twelve made-up teams draft on preseason projections; from week 5 the
+lowest score is out each week and its players go to a blind-bid run. Rivals follow made-up
+habits ($1 bids, today's helper, big bids on the best released player, steady spending).
+Weeks are scored with real results, dealt among similar players in each world so ranges see
+that leagues share a season.
+
+Seasons 2023-2026, late phase, 2,400 leagues, read once on 22 December 2026 (code at `c483ab23`):
+
+| Claims by | Titles per 100 |
+|---|---|
+| the simple rule | 29.0 |
+| a season-simulating engine | 25.2 |
+| today's helper | 17.5 |
+| nobody | 13.9 |
+
+The simple rule beat today's helper by 11.5 [8.0, 15.0] and no claims by 15.1 [11.7, 18.5]
+(97.5% ranges), in all four seasons. It beat the engine by 3.7 [0.6, 6.8], so the engine was
+not shipped. The engine's chances of being knocked out missed by 11 points in the highest
+group (said 49%, happened 38%) in the first scoring, which left the last week's forecasts
+out, so none are shown from it.
+
+**Limits**: rivals are made up and mostly bid little, and no real guillotine leagues were
+found to measure how people bid, so a quarter of your money may win by more than needed or
+too little. The test had no kickers or defenses and used the backtest's projections, not
+ESPN's.
 
 ## Sleeper guillotine ("Chopped") leagues
 

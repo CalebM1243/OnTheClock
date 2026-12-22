@@ -15,7 +15,8 @@ from datetime import UTC, datetime
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.espn import (
     EspnWaiverSnapshot,
-    live_player,
+    SleeperStatus,
+    espn_players,
     roster_positions,
     season_shape,
 )
@@ -23,10 +24,13 @@ from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 
 
 def espn_trade_league(
-    snapshot: EspnWaiverSnapshot, read_at: datetime, byes: Mapping[str, int] | None = None
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    news: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> TradeLeague:
     positions = roster_positions(snapshot.lineup_slot_counts)
-    players = {str(p.id): live_player(p, snapshot.period, byes) for p in snapshot.players}
+    players = espn_players(snapshot, news, byes)
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),

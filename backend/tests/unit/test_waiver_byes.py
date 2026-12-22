@@ -229,7 +229,7 @@ def _snapshot() -> EspnWaiverSnapshot:
 def test_an_espn_league_knows_every_later_bye() -> None:
     byes = _byes(9)
     plain = espn_trade_league(_snapshot(), AT)
-    given = espn_trade_league(_snapshot(), AT, byes)
+    given = espn_trade_league(_snapshot(), AT, byes=byes)
     before, after = PlayerPoints(plain), PlayerPoints(given)
     checked = 0
     for pid, player in given.players.items():
@@ -291,7 +291,7 @@ def test_a_total_over_the_weeks_left_is_not_charged_the_bye_twice(
     bye: int | None, per_game: float
 ) -> None:
     byes = None if bye is None else {"KC": bye}
-    player = live_player(_defense(70.0), 8, byes)
+    player = live_player(_defense(70.0), 8, byes=byes)
     assert player.team == "KC"
     assert player.per_game == pytest.approx(per_game)
     if bye is not None and bye >= 8:

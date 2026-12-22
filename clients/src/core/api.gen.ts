@@ -1811,6 +1811,7 @@ export interface WaiverAdvice {
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
+  readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
@@ -1858,6 +1859,7 @@ export interface WaiverMove {
   readonly gain: number;
   readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
+  readonly weeksLeft: number | null;
 }
 
 export interface WaiverPlayer {
@@ -1867,6 +1869,7 @@ export interface WaiverPlayer {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly statusChanged: boolean;
   readonly team: string | null;
   readonly updatedAt: string | null;
 }

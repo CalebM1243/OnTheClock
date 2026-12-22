@@ -128,6 +128,14 @@ class WaiverService:
     def client(self) -> SleeperClient:
         return self._client
 
+    async def week_rows(
+        self, season: str, week: int, *, max_age: float
+    ) -> tuple[list[SleeperStatRow], datetime]:
+        """Week ``week``'s projection rows and when they were read, from the kept copy
+        while younger than ``max_age`` seconds."""
+        kept = await self._rows(season, week, max_age=max_age)
+        return kept.rows, kept.read_at
+
     async def league_players(
         self,
         league: Mapping[str, Any],

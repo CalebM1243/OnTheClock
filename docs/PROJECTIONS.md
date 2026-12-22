@@ -869,22 +869,27 @@ the 2027 test says how good it is.
 **Applying** (`adjust(stats, player_id, events, effects, known=..., history=...)`). Sleeper
 already prices much of the news, so an effect is never multiplied onto its current number.
 
-1. The **reference** is the player's highest `pts_ppr` among the Sleeper snapshots
-   ([SNAPSHOTS.md](SNAPSHOTS.md), read by `news.reference.snapshot_history`) taken in the
-   14 days before the news was known (`known_by`); with several events, before the earliest.
-   Snapshots from the last day before it are skipped: the sources are read once a day, so
-   Sleeper may already have cut by then.
+1. The **reference** is the player's highest `pts_ppr` among all the season's copies of
+   Sleeper's projections ([SNAPSHOTS.md](SNAPSHOTS.md) and [CAPTURES.md](CAPTURES.md),
+   read by `news.reference.snapshot_history`) taken before the news was known
+   (`known_by`); with several events, before the earliest. Copies from the last day before
+   it are skipped: the sources are read once a day, so Sleeper may already have cut by
+   then. All earlier copies count, not only recent ones, because news is often first
+   collected long after Sleeper acted on it, and must not be taken off twice.
 2. The **target** is the reference times the effects multiplied together.
 3. The current line is scaled by `min(1, target / current points)`: cut to the target, or
    left alone if Sleeper has already cut as far ("already in the projection").
-4. With no snapshot in those 14 days nothing moves ("no projection from before the news").
+4. With no copy in the 14 days before that, nothing moves ("no projection from before the
+   news"): a gap is not bridged by an older number.
    A season-ending injury or a retirement needs none: it leaves nothing.
 
 A suspension of N games is worth (17 - N) / 17 by the same rule. `gp` is left as it came:
 Sleeper writes 18 for every drafted player, so it is not a forecast of games. Every counting
 stat and `pts_*` are scaled; rates and ADP are not. A volume factor above 1 (none is fitted)
-works the same way upward, from the lowest points of the window, and never more than 1.5
-times. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
+works the same way upward, from the lowest earlier points, and never more than 1.5 times.
+**Limits:** if Sleeper cut a player before the first copy that lists him (the server's start
+in April), the copies cannot show it and the news is priced again. An unrelated earlier drop
+in Sleeper's number makes the cut smaller than it should be. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
 are reported and move nothing; two different reports of one class for one player (an injury
 said to be season-ending and also to be over by week 1) price nothing; the same report twice
 counts once; other players' events never count. An effect map is
@@ -916,6 +921,65 @@ exist only for 2025 and 2026, so history cannot show what they add beyond what S
 already knows, and the stat model found no gain from team changes. The 2027 test measures
 them.
 
+## Building the forecast files (`ontheclock news arms`)
+
+Writes what `news seal` takes for the 2027 test (#637). Run it after the cutoff.
+
+```
+ontheclock news arms --season 2027 --cutoff 2027-08-27T23:00:00+00:00 \
+    --events data/news/runs/RUN_ID/events.json [MORE ...] \
+    --captures data/server-captures --snapshots data/snapshots --out data/arms/2027-08-27
+```
+
+**Where Sleeper's earlier numbers come from.** `--captures` is the folder `admin captures
+pull` writes (the server saves the season's projections by itself, [CAPTURES.md](CAPTURES.md)),
+`--snapshots` the folder of the PC's daily task ([SNAPSHOTS.md](SNAPSHOTS.md)). Give one or
+both. Their copies are merged by time, and a copy taken after the cutoff is never read.
+
+**The arms** are the entries of `ARMS` in `news/arms.py`:
+
+| Arm | File | What it is |
+| --- | --- | --- |
+| `sleeper` | `sleeper.json` | the newest copy at the cutoff |
+| `sleeper-news` | `sleeper-news.json` | the same after `adjust`, with the events that pass `usable` |
+
+A forecast file is a JSON list of Sleeper projection rows sorted by player id, holding only
+players with projected points (all a server capture keeps). Another arm (expert ranks,
+#634, or a stat model) is one more entry: a name and a function from the shared inputs, and
+the arms listed before it, to its rows.
+
+Beside them it writes `effects.json` (the effect map used, the packaged one unless
+`--effects`), `events.json` (the usable events), and `report.json`: the copy each arm starts
+from, and each event as `applied` (with the copy and points it was measured against),
+`already in the projection`, `no earlier copy` (with the last one before the 14-day window:
+a gap is reported, never filled), `unpriced`, `below the minimum confidence`, `conflicting
+reports`, `repeat of another report`, `no games left after another event`, `player not in
+the newest copy`, `evidence fetched after the cutoff` or `evidence does not check out`,
+with counts per class. The same inputs give the same bytes. It refuses, writing nothing,
+before the cutoff, with a rejected event, with no copy at the cutoff or with a damaged
+store, and warns when the newest copy is more than 8 days old. It ends by printing the
+`news seal` command for these files. `--deadline` fills in that command's deadline.
+
+These files hold Sleeper's numbers: keep them in the git-ignored `data/`.
+
+### The August sequence
+
+On the owner's PC, for each cutoff. `news-task.ps1`, registered beforehand, runs the
+`collect` step daily by itself; turn extra usage off before `extract`.
+
+```
+ontheclock news collect --out data/news
+ontheclock news extract --out data/news --cutoff CUTOFF
+ontheclock admin captures pull --out data/server-captures --server https://<the server>
+ontheclock news arms --season 2027 --cutoff CUTOFF --deadline DEADLINE --events data/news/runs/RUN_ID/events.json --captures data/server-captures --snapshots data/snapshots --out data/arms/NAME
+ontheclock news seal ...        # the command `arms` printed, before DEADLINE
+ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
+```
+
+Give `--events` the `events.json` of every extraction run of the season: a run reads only
+what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
+commit the block `seal` printed, before the deadline.
+
 ## Sealing the forecasts (`ontheclock news seal`)
 
 The prospective test (#426) is fair only if every arm's forecasts are fixed before the
@@ -925,10 +989,10 @@ the first kickoff).
 
 ```
 ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00 \
-    --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news \
+    --deadline 2027-09-07T00:00:00+00:00 --require sleeper sleeper-news \
     --arm sleeper=a.json --arm sleeper-news=b.json --support effects=map.json
 ontheclock news seal --verify --out data/news \
-    --protocol 2027-08-27T23:59:00+00:00=2027-09-09T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
+    --protocol 2027-08-27T23:59:00+00:00=2027-09-07T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
 ```
 
 `seal` copies each arm and support file (effect map, prompt, player list, model id) into
@@ -950,5 +1014,5 @@ enforced per evidence folder. A second folder is outside what any tool can see, 
 the printed block before the deadline**: it shows which seal counts.
 
 CI rehearses all of this on made-up values with a throwaway timestamp authority
-(`tests/unit/news/test_seal.py`). The real scoring measure comes with the protocol
-document, which is not written yet.
+(`tests/unit/news/test_seal.py`). The cutoffs, deadlines, pass rules and the summer calendar
+are in [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md).

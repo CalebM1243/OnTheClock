@@ -97,6 +97,8 @@ class LivePlayer:
     updated_at: datetime | None = None
     """When Sleeper last updated his projection for this week (``None`` if not
     given): how old the numbers behind a suggestion about him are."""
+    status_changed: bool = False
+    """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
 
     @property
     def status(self) -> str:
@@ -261,6 +263,9 @@ class LiveMove:
     """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: LivePlayer | None = None
     """Who to move to an open IR slot for him, in place of a drop."""
+    weeks_left: int | None = None
+    """Set for a late guillotine bid: ``gain`` is then over this many weeks, all that
+    are left, and each move assumes those above it were won."""
     from_next_week: bool = False
     """His game this week has started: the gain is all from later weeks."""
 
@@ -343,6 +348,9 @@ class LiveAdvice:
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
+    injuries_at: datetime | None = None
+    """ESPN leagues: when the injury news used here was read from Sleeper; ``None``
+    when the statuses are ESPN's own."""
     guillotine: GuillotineView | None = None
     """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
     has_defenders: bool = False
