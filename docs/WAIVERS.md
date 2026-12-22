@@ -513,6 +513,28 @@ off by a random 1.5 points changed nothing, off by 3 the gain fell about a third
 rivals' weekly pickups were their real claims or simulated, and waiver order and
 competition for the same defense are only partly modelled.
 
+## Who is never dropped
+
+Projections cover QB, RB, WR, TE, K and DEF. In a league that starts defensive players,
+a player at any other position, or whose position isn't known, counts as 0 points only
+because we can't value him, so he is never offered as a drop, in waiver moves, trending
+players or a trade's forced drops. His roster spot counts as taken. A team with nobody
+else worth dropping gets no move, and the Waivers tab says why. This applies to ESPN
+leagues too, even where ESPN itself projects them. In a league with no defensive slot
+nothing is protected: a defender can't start there, so he is a fair drop.
+
+A two-way player Sleeper lists as a defender (Travis Hunter: DB, also WR) is treated as
+his offensive position in every league, and valued on it.
+
+## Position limits
+
+Sleeper leagues' `position_limit_*` settings are read (0 or missing: no limit; players
+on IR or taxi aren't counted). When the best move would take the team over the limit at
+the added player's position, he is paired instead with the best drop at that same
+position, if that move still adds the helper's 10 points. If none does, the move is
+shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
+block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID
@@ -536,7 +558,8 @@ real leagues' matchup weeks). ESPN: the league's
 a playoff round. A league that doesn't say: 14 weeks and six playoff teams, so week 17.
 Never past NFL week 18.
 
-**IR slots.** Both platforms stop a team adding anyone while a player in an IR slot may
+**IR slots.** If the roster is full and nobody on it may be dropped ("Who is never
+dropped"), the notice says so and leaves the choice to the manager. Both platforms stop a team adding anyone while a player in an IR slot may
 no longer be there, so the page says **Move X out of IR** first (`irReturns`) and counts
 him on the roster, this week's lineup included. On a full roster, someone who may go to IR
 takes his slot; else it names the drop that costs least (among equals, the one worth least
@@ -706,61 +729,64 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
-## Guillotine leagues: bids that keep you alive
+## Guillotine leagues: late-season bids
 
-In a guillotine (Knockout) league a move is worth what it adds to the chance of being the
-last team standing, not lineup points. `waivers/survival.py` plays the rest of the season
-many times over: waiver runs, free pickups, lineups, scores and the knock-out, week by week.
-`waivers/survival_espn.py` runs it from the ESPN snapshot (the League page part is issue
-#555).
-
-### Method
-
-* **Projections** are the live engine's (`LiveKnowledge`), lineups the usual slot rules.
-* **Luck**: a player's weekly score is drawn around his projection with a spread
-  `a + b x mean` by position (QB 5.6 + 0.1m, RB 3.7 + 0.29m, WR 3.3 + 0.32m,
-  TE 2.15 + 0.42m, fitted on 2020-2022 weekly PPR points; K 4.5 and DEF 6 are guesses).
-  Injuries last: a player out one week tends to stay out.
-* **Plans**: keep the money, or claim; claims are added one at a time (up to three) while the
-  chance to win rises at all. Every plan meets the same injuries, scores and rival habits, so
-  a difference is the plan's alone. The answer's numbers come from worlds the plan was not
-  picked in, with their 95% error.
-* **Too close to call**: the chosen plan's gain is inside its error, or turns negative under
-  another reasonable guess about rivals or luck (`ALTERNATIVES`).
-
-### Guesses about other people
-
-All are in `survival.Assumptions` and returned with every answer. Rivals take part in a run
-3 times in 4, claim up to two players and bid 0-50% of their money, scaled by how much the
-player helps. Later in a run I claim up to three players at a quarter of my money for one
-adding 2 points a week ($1 for less), and all of it in the last week. Teams fill a hole with a
-free agent 90% (me) or 60% (rivals) of weeks. NFL teams rest starters in week 18 15% of the
-time. **None of these is measured on real guillotine leagues**: none were found in the 2025
-crawl of 10,530 readable Sleeper leagues.
+In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
+lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
+or more points a week (else $1), and repeat up to three times. Earlier in the season, and on
+Sleeper, the moves are the usual ones: nothing else is tested.
 
 ### The test
 
-`python -m ontheclock.waivers.survival_backtest` (design and pass rule in issue #554,
+`python -m ontheclock.waivers.guillotine_backtest` (design and pass rule in issue #554,
 written before the code): twelve made-up teams draft on preseason projections; from week 5 the
-lowest score is out each week and its players go to a blind-bid run. Rivals follow habits the
-engine does not know ($1 bids, today's helper, big bids on the best released player, steady
-spending). One seat uses an arm: no claims, today's helper, a simple rule (add who lifts the
-lineup most, bid 25% if he adds 2+ points a week) or the engine. Weeks are scored with real
-results, dealt among similar players in each world so ranges see that leagues share a season.
+lowest score is out each week and its players go to a blind-bid run. Rivals follow made-up
+habits ($1 bids, today's helper, big bids on the best released player, steady spending).
+Weeks are scored with real results, dealt among similar players in each world so ranges see
+that leagues share a season.
 
-Tune seasons 2020-2022, late phase (from six teams left), titles per 100 leagues. Seven
-versions were tried. What helped: rivals assumed to bid less, all claims settled blind by
-price, and taking any gain instead of one over its error. More worlds and dearer tie-break
-bids did not.
+Seasons 2023-2026, late phase, 2,400 leagues, read once on 22 December 2026 (code at `c483ab23`):
 
-| Dummy checks (52 leagues) | titles per 100 |
+| Claims by | Titles per 100 |
 |---|---|
-| engine told the coming scores (must pass) | 81 |
-| engine | 40 |
-| no claims | 14 |
-| random claims with the engine's bids (must fail) | 10 |
-| engine on projections shuffled within position (must fail) | 0 |
+| the simple rule | 29.0 |
+| a season-simulating engine | 25.2 |
+| today's helper | 17.5 |
+| nobody | 13.9 |
 
-The test plan asked that cheaper test settings pick the same first claim as fuller ones in
-90% of cases. They agreed in 47% of 80 (the plans' win chances were within 0.7 points: many
-claims are near ties), so the shipped settings are the tested ones.
+The simple rule beat today's helper by 11.5 [8.0, 15.0] and no claims by 15.1 [11.7, 18.5]
+(97.5% ranges), in all four seasons. It beat the engine by 3.7 [0.6, 6.8], so the engine was
+not shipped. The engine's chances of being knocked out missed by 11 points in the highest
+group (said 49%, happened 38%) in the first scoring, which left the last week's forecasts
+out, so none are shown from it.
+
+**Limits**: rivals are made up and mostly bid little, and no real guillotine leagues were
+found to measure how people bid, so a quarter of your money may win by more than needed or
+too little. The test had no kickers or defenses and used the backtest's projections, not
+ESPN's.
+
+## Sleeper guillotine ("Chopped") leagues
+
+Sleeper's own format: every team plays the whole league each week, the lowest score is
+out and that roster goes to waivers
+([Sleeper's page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)).
+
+**Unverified.** These come from other public projects, not from a raw answer we have looked
+at: `league.settings.type == 3` means Chopped, `roster.settings.eliminated` is the week a
+team was chopped, and `league.settings.last_chopped_leg` is the last chop. The first type 3
+league the server or a crawl reads is logged once: the names and types of its settings and
+roster settings, no values and no ids.
+
+* **Who is out**: a team stamped with a week up to the current one. A team Sleeper says
+  nothing about is out only if its roster is empty once the league has a scored week.
+  Anything else (no counter, odd values) is unknown: the team is in and its money unknown.
+* **Weeks**: one chop a week (more, if the league has chopped more than one a week) until
+  one team is left, never past week 18. Moves and alerts count weeks to that week, not to a
+  playoff week.
+* **Advice**: a chopped team's players are free even where Sleeper still lists them. A team
+  that is out, or a decided season, gets no lineup, move, alert or bid. The moves for a
+  living team are otherwise worked out as in any league.
+* **League page**: the Waivers tab shows the guillotine card; tabs that assume head-to-head
+  games show a note (`GET /api/v1/sleeper/leagues/{id}/format`). A commissioner-run
+  guillotine league set up as redraft is not detected.

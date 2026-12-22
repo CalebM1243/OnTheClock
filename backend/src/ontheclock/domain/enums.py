@@ -60,6 +60,8 @@ class LeagueKind(StrEnum):
     KEEPER = "keeper"
     DYNASTY = "dynasty"
     """Read and mapped, but not a supported product target in v1."""
+    GUILLOTINE = "guillotine"
+    """Sleeper's "Chopped" format (league type 3): the lowest score each week is out."""
     MOCK = "mock"
     """A draft with no league behind it (e.g. a Sleeper mock draft)."""
 

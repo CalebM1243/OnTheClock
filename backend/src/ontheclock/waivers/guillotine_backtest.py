@@ -1,9 +1,10 @@
-"""Does the survival engine help? Made-up guillotine leagues on real NFL seasons.
+"""Which waiver rule wins made-up guillotine leagues on real NFL seasons?
 
 Twelve teams draft on preseason projections, then from week 5 the lowest score each week
 is out, its players go to a blind-bid run, and two teams play week 15. One seat tries an
-"arm" (no claims, today's helper, a simple rule, the engine); rivals follow habits the
-engine knows nothing of. Every arm knows only what was known before each week.
+"arm" (no claims, today's helper, the simple rule of
+:mod:`ontheclock.waivers.guillotine_bids`); rivals follow habits of their own. Every arm
+knows only what was known before each week.
 
 Weeks are scored with real results, *dealt* anew in each world: each player's season goes
 to one of the six nearest players by preseason projection at his position. Leagues on one
@@ -12,7 +13,7 @@ season share its luck; the deals let a range see it.
 Run (weekly stats and preseason projections as Sleeper's payloads, ``{season}-wNN.json``
 and ``pre-{season}.json``)::
 
-    python -m ontheclock.waivers.survival_backtest --data DIR --season 2023 \\
+    python -m ontheclock.waivers.guillotine_backtest --data DIR --season 2023 \\
         --phase late --deals 10 --leagues 60 --out results.jsonl
 
 The pass rule is in issue #554; results in docs/WAIVERS.md.
@@ -25,7 +26,7 @@ import json
 import multiprocessing as mp
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -33,10 +34,16 @@ import numpy as np
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring, points_by_player
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.waivers import survival as sv
 from ontheclock.waivers.cli import _payload, _weekly
+from ontheclock.waivers.guillotine_bids import (
+    MOST_TEAMS,
+    best_adds,
+    drop_for,
+    rest_of_season,
+    simple_claims,
+)
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import Knowledge, Outlook
+from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.replay import Claim, SeatView, best_lineup
 from ontheclock.waivers.stats import SeasonStats
 
@@ -48,16 +55,9 @@ TEAMS = 12
 BUDGET = 1000
 FIRST_WEEK = 5
 LAST_WEEK = 15
-LATE_TEAMS = 6
 DEAL = 6
 STYLES = ("low", "helper", "big", "steady")
-ARMS = ("none", "today", "simple", "engine")
-CHECKS = ("shuffled", "random", "cheat")
-TEST_SETTINGS = sv.Settings(
-    check_assumptions=False,  # reporting only: neither changes the claims
-    money_points=False,
-    time_limit=60.0,  # never binds: a result must not depend on the machine
-)
+ARMS = ("none", "today", "simple")
 
 
 def deal(
@@ -198,67 +198,6 @@ def _view(season: Season, state: State, team: int) -> SeatView:
     )
 
 
-def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
-    worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
-    return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
-
-
-def _rest(view: SeatView, player: str) -> float:
-    return sum(view.knowledge.outlook(player, w, view.week) for w in view.remaining)
-
-
-def _drop(view: SeatView, roster: Sequence[str]) -> str | None:
-    """Nobody with a spot free; else the player the lineups over the weeks left miss least."""
-    if len(roster) < view.roster_cap:
-        return None
-    weeks = view.remaining[:4]
-    total = {p: _rest(view, p) for p in roster}
-    lowest = sorted(roster, key=lambda p: (total[p], p))[:5]
-
-    def cost(player: str) -> tuple[float, float, str]:
-        others = [p for p in roster if p != player]
-        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
-
-    return min(lowest, key=cost)
-
-
-def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
-    """Free players by points a week they add to the best lineup over the weeks left."""
-    top = sorted(view.free, key=lambda p: (-_rest(view, p), p))
-    seen: dict[Position, int] = {}
-    pool = []
-    for player in top:
-        position = view.positions[player]
-        if seen.get(position, 0) < 4 and _rest(view, player) > 0:
-            seen[position] = seen.get(position, 0) + 1
-            pool.append(player)
-    roster = sorted(view.roster)
-    base = sum(_lineup_total(view, roster, w) for w in view.remaining)
-    out = []
-    for player in pool:
-        lift = sum(_lineup_total(view, [*roster, player], w) for w in view.remaining) - base
-        if lift > 0:
-            out.append((lift / len(view.remaining), player))
-    return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
-
-
-def simple_claims(view: SeatView) -> list[Claim]:
-    money, out = view.budget or 0, []
-    roster = list(view.roster)
-    for _ in range(3):
-        found = best_adds(replace(view, roster=frozenset(roster)), 1)
-        if not found or money <= 0:
-            break
-        lift, add = found[0]
-        bid = max(1, round(money * 0.25)) if lift >= 2 else 1
-        drop = _drop(view, roster)
-        out.append(Claim(add, drop, bid, lift))
-        money -= bid
-        roster = [p for p in roster if p != drop] + [add]
-        view = replace(view, free=view.free - {add})
-    return out
-
-
 def rival_claims(
     style: str, season: Season, state: State, team: int, rng: np.random.Generator
 ) -> list[Claim]:
@@ -273,106 +212,20 @@ def rival_claims(
         released = [p for p in state.released if p in view.free]
         if not released:
             return []
-        add = max(released, key=lambda p: (_rest(view, p), p))
-        return [Claim(add, _drop(view, sorted(view.roster)), round(money * (0.2 + 0.3 * share)))]
+        add = max(released, key=lambda p: (rest_of_season(view, p), p))
+        return [Claim(add, drop_for(view, sorted(view.roster)), round(money * (0.2 + 0.3 * share)))]
     found = best_adds(view, 1)
     if not found:
         return []
     bid = 1 if style == "low" else max(1, round(money * (0.05 + 0.1 * share)))
-    return [Claim(found[0][1], _drop(view, sorted(view.roster)), bid)]
+    return [Claim(found[0][1], drop_for(view, sorted(view.roster)), bid)]
 
 
-class Shuffled:
-    """A dummy that must fail: each player's outlook is another's at his position."""
-
-    def __init__(self, base: Knowledge, seed: int) -> None:
-        rng = np.random.default_rng(seed)
-        by_position: dict[Position, list[str]] = {}
-        for player in sorted(base.stats.preseason):
-            if (position := base.stats.positions.get(player)) is not None:
-                by_position.setdefault(position, []).append(player)
-        self.base = base
-        self.swap: dict[str, str] = {}
-        for players in by_position.values():
-            for player, other in zip(players, rng.permutation(players), strict=True):
-                self.swap[player] = str(other)
-
-    def per_game(self, player_id: str, week: int) -> float:
-        return self.base.per_game(self.swap.get(player_id, player_id), week)
-
-    def expected(self, player_id: str, week: int) -> float:
-        return self.base.expected(self.swap.get(player_id, player_id), week)
-
-    def outlook(self, player_id: str, week: int, now: int) -> float:
-        return self.base.outlook(self.swap.get(player_id, player_id), week, now)
-
-
-class Cheat:
-    """Told the coming scores: the test must see this help, or it can see nothing."""
-
-    def __init__(self, stats: SeasonStats) -> None:
-        self.stats = stats
-
-    def per_game(self, player_id: str, week: int) -> float:
-        return self.stats.week_points(week).get(player_id, 0.0)
-
-    def expected(self, player_id: str, week: int) -> float:
-        return self.per_game(player_id, week)
-
-    def outlook(self, player_id: str, week: int, now: int) -> float:
-        return self.per_game(player_id, week)
-
-
-def engine_state(season: Season, state: State, seat: int) -> sv.Elimination:
-    teams = tuple(
-        sv.AliveTeam(t, state.cash[t], state.order.index(t) + 1, tuple(state.rosters[t]))
-        for t in state.living
-    )
-    held = frozenset(p for r in state.rosters for p in r)
-    return sv.Elimination(
-        state.week, LAST_WEEK, SEATS, CAP, teams, seat,
-        season.known_players() - held, season.stats.positions,
-    )  # fmt: skip
-
-
-@dataclass
-class Odds:
-    """One forecast of going out this week, and what happened."""
-
-    week: int
-    teams: int
-    said: dict[int, float] = field(default_factory=dict)
-
-
-def arm_claims(
-    arm: str, season: Season, state: State, seat: int, seed: int, odds: list[Odds]
-) -> list[Claim]:
-    if arm == "none" or state.cash[seat] < 0:
+def arm_claims(arm: str, season: Season, state: State, seat: int) -> list[Claim]:
+    if arm == "none":
         return []
-    if arm in ("today", "simple"):
-        view = _view(season, state, seat)
-        return list(Helper().claims(view)) if arm == "today" else simple_claims(view)
-    knowledge: Outlook = season.knowledge
-    assumptions = None
-    if arm == "shuffled":
-        knowledge = Shuffled(season.knowledge, seed)
-    elif arm == "cheat":
-        knowledge = Cheat(season.stats)
-        assumptions = sv.Assumptions(projection_error=0.0, spread_scale=0.05)
-    settings = replace(TEST_SETTINGS, seed=seed)
-    answer = sv.plan(
-        engine_state(season, state, seat), knowledge, assumptions=assumptions, settings=settings
-    )
-    claims = [Claim(c.add, c.drop, c.bid) for c in answer.claims]
-    if arm == "engine":
-        odds.append(Odds(state.week, len(state.living), dict(answer.out_this_week)))
-    if arm == "random":
-        rng = np.random.default_rng([seed, 9])
-        view = _view(season, state, seat)
-        pool = sorted(view.free, key=lambda p: (-_rest(view, p), p))[:40]
-        picks = rng.choice(len(pool), size=len(claims), replace=False)
-        claims = [replace(c, add=pool[int(i)]) for c, i in zip(claims, picks, strict=True)]
-    return claims
+    view = _view(season, state, seat)
+    return list(Helper().claims(view)) if arm == "today" else simple_claims(view)
 
 
 def settle(state: State, claims: Mapping[int, Sequence[Claim]]) -> None:
@@ -425,7 +278,7 @@ def free_pickups(season: Season, state: State) -> None:
                 best = (lift, player)
         if best is None:
             continue
-        drop = _drop(_view(season, state, team), roster)
+        drop = drop_for(_view(season, state, team), roster)
         if drop is not None:
             roster.remove(drop)
             held.discard(drop)
@@ -471,34 +324,23 @@ class Table:
         rng = np.random.default_rng([*self.key, state.week, team])
         return rival_claims(self.styles[team], self.season, state, team, rng)
 
-    def week(self, state: State, seat: int | None, arm: str, odds: list[Odds]) -> int | None:
+    def week(self, state: State, seat: int | None, arm: str) -> None:
         claims = {}
         for team in state.living:
             if team == seat:
-                seed = int(np.random.default_rng([*self.key, state.week]).integers(2**31))
-                claims[team] = arm_claims(arm, self.season, state, team, seed, odds)
+                claims[team] = arm_claims(arm, self.season, state, team)
             else:
                 claims[team] = self.rival(state, team)
-        return play_week(self.season, state, claims)
+        play_week(self.season, state, claims)
 
 
-def play(table: Table, start: State, seat: int, arm: str, phase: str) -> dict[str, object]:
-    """One arm from ``start``: did the seat win the league, and the forecasts made."""
+def play(table: Table, start: State, seat: int, arm: str, phase: str) -> int:
+    """One arm from ``start``: whether the seat won the league."""
     state = start.copy()
-    odds: list[Odds] = []
-    record = []
     while state.alive[seat] and len(state.living) > 1:
-        use = arm
-        if phase == "early" and len(state.living) <= LATE_TEAMS:
-            use = "today"
-        made = len(odds)
-        out = table.week(state, seat, use, odds)
-        if len(odds) > made:
-            forecast = odds[-1]
-            # The last week puts out everyone but the winner: it counts too.
-            gone = [out] if out is not None else [t for t in forecast.said if not state.alive[t]]
-            record.append([forecast.week, forecast.teams, forecast.said, gone])
-    return {"won": int(state.alive[seat]), "odds": record}
+        late = len(state.living) <= MOST_TEAMS
+        table.week(state, seat, "today" if phase == "early" and late else arm)
+    return int(state.alive[seat])
 
 
 def league(
@@ -516,15 +358,15 @@ def league(
         [True] * TEAMS,
     )
     if phase == "late":
-        while len(state.living) > LATE_TEAMS:
-            table.week(state, None, "none", [])
+        while len(state.living) > MOST_TEAMS:
+            table.week(state, None, "none")
         seat = int(rng.choice(state.living))
     else:
         seat = int(rng.integers(TEAMS))
     return {
         "seat": seat,
         "style": styles[seat],
-        "arms": {arm: play(table, state, seat, arm, phase) for arm in arms},
+        "won": {arm: play(table, state, seat, arm, phase) for arm in arms},
     }
 
 
@@ -557,7 +399,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="JSON lines; finished leagues are kept")
     args = parser.parse_args(argv)
     arms = tuple(args.arms.split(","))
-    if unknown := set(arms) - {*ARMS, *CHECKS}:
+    if unknown := set(arms) - set(ARMS):
         parser.error(f"unknown arms {sorted(unknown)}")
     out = Path(args.out)
     done = set()

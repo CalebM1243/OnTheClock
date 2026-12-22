@@ -1,9 +1,8 @@
-"""The made-up guillotine leagues that test the engine, on a made-up NFL season."""
+"""The made-up guillotine leagues that test the bid rule, on a made-up NFL season."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +10,7 @@ import numpy as np
 import pytest
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.waivers import survival as sv
-from ontheclock.waivers import survival_backtest as bt
+from ontheclock.waivers import guillotine_backtest as bt
 from ontheclock.waivers.replay import Claim
 
 COUNTS = {"QB": 30, "RB": 72, "WR": 84, "TE": 30}
@@ -60,20 +58,6 @@ def season() -> bt.Season:
 @pytest.fixture
 def quick(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(bt, "LAST_WEEK", 11)  # a shorter season: the same code, faster
-    monkeypatch.setattr(
-        bt,
-        "TEST_SETTINGS",
-        sv.Settings(
-            worlds=200,
-            screen_worlds=200,
-            candidates=2,
-            finalists=1,
-            max_claims=1,
-            check_assumptions=False,
-            money_points=False,
-            time_limit=60.0,
-        ),
-    )
 
 
 def test_a_deal_moves_whole_seasons_between_near_players_only() -> None:
@@ -116,32 +100,13 @@ def test_the_run_takes_the_higher_bid_then_the_waiver_order() -> None:
 
 
 @pytest.mark.usefixtures("quick")
-@pytest.mark.parametrize(
-    ("phase", "arms"),
-    [("late", (*bt.ARMS, *bt.CHECKS)), ("early", ("none", "engine"))],
-)
-def test_arms_play_a_league_and_repeat_themselves(
-    season: bt.Season, phase: str, arms: tuple[str, ...]
-) -> None:
-    one = bt.league(season, (2021, 0, 0, 0), phase, arms)
-    played: dict[str, Any] = one["arms"]  # type: ignore[assignment]
-    assert set(played) == set(arms)
-    assert all(a["won"] in (0, 1) for a in played.values())
-    assert one == bt.league(season, (2021, 0, 0, 0), phase, arms)
-    for _week, teams, said, out in played["engine"]["odds"]:
-        assert len(said) == teams
-        assert out
-        assert set(out) <= set(said)
-
-
-def test_the_odds_come_from_the_same_league(season: bt.Season) -> None:
-    state = bt.State(5, bt.draft(season, np.random.default_rng(3)), [1000] * 12,
-                     list(range(12)), [True] * 12)  # fmt: skip
-    engine = bt.engine_state(season, state, 4)
-    assert engine.my_team_id == 4
-    assert len(engine.teams) == 12
-    assert not engine.free & {p for r in state.rosters for p in r}
-    assert replace(engine, week=15).week == 15
+@pytest.mark.parametrize("phase", ["late", "early"])
+def test_arms_play_a_league_and_repeat_themselves(season: bt.Season, phase: str) -> None:
+    one = bt.league(season, (2021, 0, 0, 0), phase, bt.ARMS)
+    won: dict[str, int] = one["won"]  # type: ignore[assignment]
+    assert set(won) == set(bt.ARMS)
+    assert set(won.values()) <= {0, 1}
+    assert one == bt.league(season, (2021, 0, 0, 0), phase, bt.ARMS)
 
 
 @pytest.mark.usefixtures("quick")

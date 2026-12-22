@@ -3731,6 +3731,7 @@
      "redraft",
      "keeper",
      "dynasty",
+     "guillotine",
      "mock"
     ],
     "title": "LeagueKind",
@@ -4154,6 +4155,16 @@
       "title": "Startersknown",
       "type": "boolean"
      },
+     "survive": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupSurviveOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "team": {
       "title": "Team",
       "type": "string"
@@ -4266,6 +4277,30 @@
     "title": "LineupPlayerOut",
     "type": "object"
    },
+   "LineupRiskOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chanceOut": {
+      "title": "Chanceout",
+      "type": "number"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "chanceOut",
+     "mine"
+    ],
+    "title": "LineupRiskOut",
+    "type": "object"
+   },
    "LineupSeatOut": {
     "additionalProperties": false,
     "properties": {
@@ -4289,6 +4324,51 @@
      "player"
     ],
     "title": "LineupSeatOut",
+    "type": "object"
+   },
+   "LineupSurviveOut": {
+    "additionalProperties": false,
+    "description": "A guillotine league: the week's lowest score is out.",
+    "properties": {
+     "chanceBest": {
+      "title": "Chancebest",
+      "type": "number"
+     },
+     "chanceIfTheyFix": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chanceiftheyfix"
+     },
+     "chanceSet": {
+      "title": "Chanceset",
+      "type": "number"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/LineupRiskOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "teamsLeft": {
+      "title": "Teamsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teamsLeft",
+     "chanceSet",
+     "chanceBest",
+     "chanceIfTheyFix",
+     "teams"
+    ],
+    "title": "LineupSurviveOut",
     "type": "object"
    },
    "LineupSwapOut": {
@@ -8223,6 +8303,20 @@
     "title": "ShownHabit",
     "type": "object"
    },
+   "SleeperLeagueFormat": {
+    "additionalProperties": false,
+    "properties": {
+     "guillotine": {
+      "title": "Guillotine",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "guillotine"
+    ],
+    "title": "SleeperLeagueFormat",
+    "type": "object"
+   },
    "SlotStrength": {
     "additionalProperties": false,
     "properties": {
@@ -9310,6 +9404,11 @@
        }
       ]
      },
+     "hasDefenders": {
+      "default": false,
+      "title": "Hasdefenders",
+      "type": "boolean"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9467,6 +9566,17 @@
       "title": "Kind",
       "type": "string"
      },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
+     },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
@@ -9513,6 +9623,11 @@
         "type": "null"
        }
       ]
+     },
+     "noRoom": {
+      "default": false,
+      "title": "Noroom",
+      "type": "boolean"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
@@ -9566,6 +9681,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "toIr": {
       "anyOf": [
@@ -9749,6 +9875,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
@@ -12990,6 +13127,50 @@
     "summary": "Sleeper Draft Report",
     "tags": [
      "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/format": {
+   "get": {
+    "description": "What kind of league this is, for the League page's tabs.",
+    "operationId": "sleeper_league_format_api_v1_sleeper_leagues__league_id__format_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SleeperLeagueFormat"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper League Format",
+    "tags": [
+     "waivers"
     ]
    }
   },

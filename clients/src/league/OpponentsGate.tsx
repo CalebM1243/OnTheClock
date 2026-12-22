@@ -1,9 +1,10 @@
 /** The chosen tab's panel, or, for a tab that assumes head-to-head games while the
- * ESPN league shown is a guillotine one, a note saying why it has nothing. */
+ * league shown (ESPN, or the Sleeper one picked on the Waivers tab) is a guillotine
+ * one, a note saying why it has nothing. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { loadEspnLeagues } from "./load";
+import { loadChoice, loadEspnLeagues, loadSleeperGuillotine } from "./load";
 import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY } from "./Waivers";
 
@@ -12,22 +13,32 @@ export function OpponentsGate(
 ): JSX.Element {
   const { tab, ...shared } = props;
   const { serverUrl, storage, fetch, token, platform } = shared;
-  const check = platform === "espn" && tab?.needsOpponents === true;
-  const [guillotine, setGuillotine] = useState(false);
+  const check = tab?.needsOpponents === true;
+  const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
+  // The answer is kept with the league it was for, so switching never shows a stale note.
+  const [found, setFound] = useState<string | null>(null);
+  const league = platform === "sleeper" ? `sleeper:${sleeperId}` : "espn";
   useEffect(() => {
     if (!check) return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
-      if (!live || result.kind !== "ok") return;
-      const kept = storage.getItem(ESPN_CHOICE_KEY);
-      const league = result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0];
-      setGuillotine(league?.guillotine === true);
-    });
+    if (platform === "sleeper") {
+      if (sleeperId === null) return undefined;
+      void loadSleeperGuillotine(fetch, serverUrl, token, sleeperId).then((guillotine) => {
+        if (live) setFound(guillotine ? league : null);
+      });
+    } else {
+      void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+        if (!live || result.kind !== "ok") return;
+        const kept = storage.getItem(ESPN_CHOICE_KEY);
+        const shown = result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0];
+        setFound(shown?.guillotine === true ? league : null);
+      });
+    }
     return () => {
       live = false;
     };
-  }, [check, tab?.id, fetch, serverUrl, token, storage]);
-  if (check && guillotine) {
+  }, [check, tab?.id, league, fetch, serverUrl, token, storage]);
+  if (check && found === league) {
     return (
       <p class="ots-status">
         This is a guillotine league: there are no head-to-head games, so {tab.label.toLowerCase()}{" "}

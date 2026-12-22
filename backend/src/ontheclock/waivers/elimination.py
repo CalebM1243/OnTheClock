@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.guillotine_bids import late_bids
 from ontheclock.waivers.live import LiveAdvice
 
 ALL_PLAY = "WEEKLY_ALL_PLAY_POINTS"
@@ -134,7 +135,8 @@ def league_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice
     ]
     advice = espn_advice(snapshot.model_copy(update={"teams": teams}), read_at)
     if snapshot.team_id not in state.out:
-        return advice
+        moves = late_bids(snapshot, state)
+        return advice if moves is None else replace(advice, moves=moves)
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 
