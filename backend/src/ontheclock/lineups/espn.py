@@ -10,7 +10,7 @@ from fastapi import FastAPI
 
 from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
-from ontheclock.waivers.elimination import elimination_state
+from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
@@ -24,6 +24,10 @@ LONG_MATCHUP = (
     "This matchup lasts more than one week, and the projections cover one, so there are "
     "no win odds."
 )
+GUILLOTINE = (
+    "A guillotine league has no opponent: this is the lineup with the most projected points."
+)
+KNOCKED_OUT = "Your team is out of this guillotine league, so there's no lineup to set."
 
 
 class LineupStore(CallerLeagues[LineupWeek]):
@@ -83,22 +87,6 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         )
 
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
-    state = elimination_state(snapshot)
-    if state is not None:
-        alive = {t.team_id for t in state.alive}
-        return LineupWeek(
-            week=snapshot.period,
-            seats=seats,
-            players=players,
-            mine=team(mine),
-            opponent=None,
-            projections_at=read_at,
-            knockout=Knockout(
-                rivals=tuple(team(t) for t in snapshot.teams if t.id in alive and t.id != mine.id),
-                out=mine.id not in alive,
-                out_in_week=state.out.get(mine.id),
-            ),
-        )
     other = next(
         (
             t
@@ -108,7 +96,22 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         None,
     )
     no_odds = None
-    if (snapshot.matchup_weeks or 1) > 1:
+    out = False
+    knockout = None
+    if is_guillotine(snapshot):
+        # Only the lowest score goes out, so beating any one team is the wrong goal,
+        # whatever the schedule pairs.
+        state = elimination_state(snapshot)
+        out = state is not None and snapshot.team_id in state.out
+        other, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+        if state is not None and not out:
+            # The chance to survive takes the place of win odds.
+            no_odds = None
+            alive = {t.team_id for t in state.alive}
+            knockout = Knockout(
+                tuple(team(t) for t in snapshot.teams if t.id in alive and t.id != mine.id)
+            )
+    elif (snapshot.matchup_weeks or 1) > 1:
         no_odds = LONG_MATCHUP
     elif other is None:
         no_odds = NO_OPPONENT
@@ -120,4 +123,6 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         opponent=None if other is None else team(other),
         no_odds=no_odds,
         projections_at=read_at,
+        out=out,
+        knockout=knockout,
     )

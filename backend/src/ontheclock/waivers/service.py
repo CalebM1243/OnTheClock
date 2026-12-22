@@ -167,6 +167,7 @@ class WaiverService:
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        returning, stash, open_ir = _injured_reserve(team, settings, players)
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         regular, _, playoffs = sleeper_season(settings, len(rosters))
@@ -186,6 +187,9 @@ class WaiverService:
             unlisted=live_players(season_rows.rows, None, [], table),
             knowledge=outlook,
             season_end=final_week(regular, playoffs),
+            returning=returning,
+            stash=stash,
+            open_ir=open_ir,
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
@@ -318,6 +322,49 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     (never free) but are neither in the lineup nor offered as a drop."""
     away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
     return [p for p in _players(roster) if p not in away]
+
+
+IR_ALWAYS = frozenset({"ir", "pup"})
+"""Sleeper statuses (lower case) every league lets sit in an IR slot."""
+IR_BY_SETTING: Mapping[str, str] = {
+    "out": "reserve_allow_out",
+    "doubtful": "reserve_allow_doubtful",
+    "sus": "reserve_allow_sus",
+    "na": "reserve_allow_na",
+    "cov": "reserve_allow_cov",
+    "dnr": "reserve_allow_dnr",
+}
+"""The other statuses, each allowed by the league setting named."""
+NEVER_IR = frozenset({"", "questionable"})
+
+
+def ir_allowed(status: str | None, settings: Mapping[str, float]) -> bool | None:
+    """Whether a player with this Sleeper injury status may sit in the league's IR
+    slots; ``None`` for a status we don't know, or one whose setting the league doesn't
+    send (nothing is said about him)."""
+    key = (status or "").strip().lower()
+    if key in IR_ALWAYS:
+        return True
+    if key in IR_BY_SETTING:
+        allow = settings.get(IR_BY_SETTING[key])
+        return None if allow is None else allow == 1
+    return False if key in NEVER_IR else None
+
+
+def _injured_reserve(
+    team: Mapping[str, Any], settings: Mapping[str, float], players: Mapping[str, LivePlayer]
+) -> tuple[list[str], list[str], int]:
+    """``(who must leave IR, who may go there, empty slots)``. A player this week's
+    projections don't list has no known status, so he is in neither list."""
+
+    def allowed(player_id: str) -> bool | None:
+        player = players.get(player_id)
+        return None if player is None else ir_allowed(player.injury, settings)
+
+    reserve = _players(team, "reserve")
+    returning = [p for p in reserve if allowed(p) is False]
+    stash = [p for p in _active(team) if allowed(p) is True]
+    return returning, stash, max(0, int(settings.get("reserve_slots", 0)) - len(reserve))
 
 
 def _lineup(league: Mapping[str, Any]) -> list[str]:

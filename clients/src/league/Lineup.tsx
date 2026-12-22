@@ -181,7 +181,9 @@ function Summary(props: {
       ) : (
         <>
           <p>{lineup.noOdds}</p>
-          <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
+          {lineup.best.length > 0 && (
+            <p class="otl-note">Your lineup as set projects {lineup.pointsSet.toFixed(1)}.</p>
+          )}
         </>
       )}
       {lineup.notes.map((note) => (
@@ -209,7 +211,6 @@ function SurvivalSummary(props: {
   readonly todo: boolean;
 }): JSX.Element {
   const { lineup, survive, todo } = props;
-  if (survive.chanceSet === null || survive.chanceBest === null) return <></>;
   if (survive.teamsLeft < 2) return <p>You're the last team standing.</p>;
   return (
     <>
@@ -265,25 +266,6 @@ function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
   );
 }
 
-/** A team that is out: that, and no advice. */
-function Eliminated(props: {
-  readonly lineup: LineupOut;
-  readonly week: number | null;
-}): JSX.Element {
-  return (
-    <div class="otl-lineup">
-      <section class="ots-card" aria-labelledby="otl-lineup-title">
-        <h2 id="otl-lineup-title">Week {props.lineup.week} lineup</h2>
-        <p>
-          <strong>Your team is out</strong>
-          {props.week !== null && ` (it went out in week ${props.week})`}. There is no lineup to
-          set.
-        </p>
-      </section>
-    </div>
-  );
-}
-
 function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
   const goal = goalOf(props.lineup);
@@ -333,7 +315,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const { upside, oddsBest, survive } = props.lineup;
   const goal = goalOf(props.lineup);
   const alone = survive ? survive.teamsLeft < 2 : false;
-  if ((survive ? survive.chanceBest : oddsBest) === null || alone) return null;
+  if ((!survive && oddsBest === null) || alone) return null;
   if (upside === null) {
     return (
       <p class="ots-card">
@@ -369,11 +351,20 @@ export function LineupView(props: {
   readonly onRefresh: () => void;
 }): JSX.Element {
   const { lineup } = props;
-  const { survive } = lineup;
-  if (survive?.out === true) return <Eliminated lineup={lineup} week={survive.outInWeek} />;
   return (
     <div class="otl-lineup">
       <Summary {...props} />
+      {/* No seats: a knocked-out team, with nothing to set. The summary says why. */}
+      {lineup.best.length > 0 && <Advised lineup={lineup} />}
+    </div>
+  );
+}
+
+function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
+  const { lineup } = props;
+  const { survive } = lineup;
+  return (
+    <>
       <ToDo lineup={lineup} />
       <Risk lineup={lineup} />
       {lineup.closeCalls.length > 0 && (
@@ -426,7 +417,7 @@ export function LineupView(props: {
           OnTheClock never changes your lineup: make changes on your league's site.
         </p>
       </section>
-    </div>
+    </>
   );
 }
 

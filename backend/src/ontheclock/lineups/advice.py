@@ -67,13 +67,11 @@ class Risk:
 
 @dataclass(frozen=True)
 class Survive:
-    """A guillotine league's week. The chances are ``None`` once my team is out."""
+    """A guillotine league's week, for a team still in."""
 
     teams_left: int
-    out: bool
-    out_in_week: int | None
-    chance_set: float | None = None
-    chance_best: float | None = None
+    chance_set: float
+    chance_best: float
     chance_if_they_fix: float | None = None
     """With the suggested lineup, if every rival with a hole fills it."""
     teams: tuple[Risk, ...] = ()
@@ -416,13 +414,12 @@ def _close_calls(
 
 
 def advise(week: LineupWeek) -> Advice:
+    if week.out:
+        return Advice(True, (), 0.0, 0.0, None, None, None, None)
     roster = _Roster(week)
     notes: list[str] = []
     mine = week.mine
     knockout = week.knockout
-    if knockout is not None and knockout.out:
-        gone = Survive(len(knockout.rivals), True, knockout.out_in_week)
-        return Advice(False, (), 0.0, 0.0, None, None, None, None, survive=gone)
     active = sorted(dict.fromkeys(mine.active))[:MAX_PLAYERS_SHOWN]
     best = roster.best(active)
     holes: list[tuple[int, str]] = []
@@ -529,8 +526,6 @@ def _survive(
         fixed = Survival([later for _, _, later in rivals]).chance(suggested)
     return Survive(
         teams_left=len(names),
-        out=False,
-        out_in_week=None,
         chance_set=mine,
         chance_best=survival.chance(suggested),
         chance_if_they_fix=fixed,

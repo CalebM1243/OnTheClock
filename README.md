@@ -35,10 +35,14 @@ merge. Built so far:
 * dynasty startup and rookie drafts, a keeper calculator, practice drafts against
   computer leaguemates, a printable backup cheat sheet, and a post-draft report;
 * the panel: in the draft page as a browser extension (Sleeper and ESPN), and as a
-  phone page that the server serves at `/app/`;
+  phone page that the server serves at `/app/` (an ESPN draft is followed on a phone
+  through the extension on the computer);
+* in the panel, injury tags beside players; on ESPN, sharing a league's past drafts;
 * the League page (`/app/league/`) for Sleeper and ESPN leagues: waivers, trades and
   pickups graded, what-if standings, lineup regret, schedule luck, season recap,
-  manager profiles, playoff odds week by week, draft vs reality and power rankings;
+  manager profiles, playoff odds week by week, draft vs reality, power rankings, a trade
+  analyzer and a defense to stream; ESPN guillotine leagues are recognized (the tabs that
+  need head-to-head games say so);
 * a deployed server (Railway) with invite-only accounts and Google sign-in, automatic
   deploys after every check passes, and alerts when it is in trouble.
 

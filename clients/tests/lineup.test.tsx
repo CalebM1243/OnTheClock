@@ -145,6 +145,25 @@ describe("the Lineup tab's words", () => {
     expect(view({ ...LINEUP, changes: [moved!, plain] })).toContain(note);
   });
 
+  it("tells a knocked-out team so, with no lineup to set", () => {
+    const reason = "Your team is out of this guillotine league, so there's no lineup to set.";
+    const out: LineupOut = {
+      ...QUIET,
+      opponent: null,
+      opponentPoints: null,
+      oddsSet: null,
+      oddsBest: null,
+      oddsIfTheyFix: null,
+      noOdds: reason,
+      best: [],
+    };
+    const { container } = render(<LineupView lineup={out} now={NOW} onRefresh={() => {}} />);
+    expect(container.textContent).toContain(reason);
+    expect(container.textContent).not.toContain("projects");
+    expect(container.textContent).not.toContain("most projected points");
+    expect(container.querySelector("table")).toBeNull();
+  });
+
   it("shows the reason there are no odds", () => {
     const text = view({
       ...QUIET,
@@ -171,8 +190,6 @@ const SURVIVING: LineupOut = {
   oddsBest: null,
   survive: {
     teamsLeft: 3,
-    out: false,
-    outInWeek: null,
     chanceSet: 0.93,
     chanceBest: 0.97,
     chanceIfTheyFix: null,
@@ -225,25 +242,6 @@ describe("a guillotine league", () => {
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
       "chance with this lineup is 90%",
-    );
-  });
-
-  it("tells a team that is out, and advises nothing", () => {
-    const survive = {
-      ...SURVIVING.survive!,
-      out: true,
-      outInWeek: 7,
-      chanceSet: null,
-      chanceBest: null,
-      teams: [],
-    };
-    const text = view({ ...SURVIVING, survive });
-    expect(text).toContain("Your team is out (it went out in week 7)");
-    expect(text).not.toContain("Best lineup");
-    expect(text).not.toContain("Fix first");
-    cleanup();
-    expect(view({ ...SURVIVING, survive: { ...survive, outInWeek: null } })).toContain(
-      "Your team is out. There is no lineup",
     );
   });
 

@@ -99,12 +99,9 @@ class LineupSurviveOut(DomainModel):
     """A guillotine league: the week's lowest score is out."""
 
     teams_left: int
-    out: bool
-    """Whether my team is already out (then there is no advice)."""
-    out_in_week: int | None
-    chance_set: float | None
+    chance_set: float
     """Chance to survive with the lineup as set now."""
-    chance_best: float | None
+    chance_best: float
     """Chance to survive with the lineup below."""
     chance_if_they_fix: float | None
     """Chance with the lineup below if the other teams fill their holes."""
@@ -135,7 +132,7 @@ class LineupOut(DomainModel):
     best: list[LineupSeatOut]
     projections_at: datetime | None
     survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
-    """Guillotine leagues only; left out of every other league's answer."""
+    """Guillotine leagues with my team still in; left out of every other answer."""
 
 
 def lineup_out(week: LineupWeek) -> LineupOut:
@@ -190,10 +187,8 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         found = advice.survive
         survive = LineupSurviveOut(
             teams_left=found.teams_left,
-            out=found.out,
-            out_in_week=found.out_in_week,
-            chance_set=odds(found.chance_set),
-            chance_best=odds(found.chance_best),
+            chance_set=round(found.chance_set, 4),
+            chance_best=round(found.chance_best, 4),
             chance_if_they_fix=odds(found.chance_if_they_fix),
             teams=[
                 LineupRiskOut(team=r.team, chance_out=round(r.chance_out, 4), mine=r.mine)

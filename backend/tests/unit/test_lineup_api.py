@@ -10,7 +10,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.config import Settings
-from ontheclock.lineups.espn import LONG_MATCHUP, NO_OPPONENT, espn_week
+from ontheclock.lineups.advice import advise
+from ontheclock.lineups.espn import (
+    KNOCKED_OUT,
+    LONG_MATCHUP,
+    NO_OPPONENT,
+    espn_week,
+)
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.conftest import FakeSleeperAPI
@@ -164,3 +170,29 @@ def test_espn_starters_the_advice_cannot_seat_are_left_out() -> None:
     week = _week(snapshot)
     assert week.mine.starters is not None
     assert "123456789" not in week.mine.starters
+
+
+def _knockout(mine: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    """The ESPN snapshot as a guillotine league whose schedule still pairs the teams."""
+    raw = _espn(leagueType=6, scoringType="WEEKLY_ALL_PLAY_POINTS", **extra)
+    next(t for t in raw["teams"] if t["id"] == raw["teamId"]).update(mine)
+    return raw
+
+
+def test_a_guillotine_league_has_no_opponent_whatever_the_schedule_pairs() -> None:
+    raw = _knockout({"eliminatedInWeek": 0})
+    assert raw["opponentTeamId"] is not None
+    week = _week(raw)
+    assert (week.opponent, week.no_odds, week.out) == (None, None, False)
+    assert week.knockout is not None
+    advice = advise(week)
+    assert (advice.odds_set, advice.odds_best) == (None, None)
+    assert advice.survive is not None
+    assert advice.best
+
+
+def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
+    week = _week(_knockout({"players": [], "starters": [], "eliminatedInWeek": 9}))
+    assert (week.opponent, week.no_odds, week.out) == (None, KNOCKED_OUT, True)
+    advice = advise(week)
+    assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())

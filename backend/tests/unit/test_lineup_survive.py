@@ -193,17 +193,6 @@ def test_a_rivals_gap_gets_a_second_number_and_unsent_lineups_are_said() -> None
     assert "1 team's set lineup wasn't sent: the best lineup is assumed." in advice.notes
 
 
-def test_a_team_that_is_out_gets_no_advice() -> None:
-    week = league(EVEN, [EVEN, EVEN])
-    assert week.knockout is not None
-    gone = Knockout(week.knockout.rivals, out=True, out_in_week=7)
-    out = lineup_out(LineupWeek(9, SEATS, week.players, week.mine, None, knockout=gone))
-    assert out.survive is not None
-    assert (out.survive.out, out.survive.out_in_week, out.survive.teams_left) == (True, 7, 2)
-    assert (out.survive.chance_set, out.survive.teams) == (None, [])
-    assert [out.holes, out.changes, out.close_calls, out.best, out.upside] == [[], [], [], [], None]
-
-
 def test_the_same_week_gives_the_same_answer_quickly() -> None:
     seats = (*SEATS, RosterSlot.TE, RosterSlot.FLEX, RosterSlot.K, RosterSlot.DEF)
     positions = [Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF]
@@ -237,7 +226,7 @@ def test_an_espn_knockout_league_answers_with_survival() -> None:
         body = api.get(f"{route}/lineup").json()
     assert (body["opponent"], body["noOdds"], body["oddsSet"]) == (None, None, None)
     survive = body["survive"]
-    assert (survive["teamsLeft"], survive["out"]) == (2, False)
+    assert survive["teamsLeft"] == 2
     assert 0 <= survive["chanceSet"] <= survive["chanceBest"] <= 1
     assert [t["mine"] for t in survive["teams"]].count(True) == 1
 
@@ -246,14 +235,15 @@ def test_espn_knockout_reads_who_is_out() -> None:
     snapshot = _knockout_snapshot()
     snapshot["teams"][0]["eliminatedInWeek"] = 12
     week = _week(snapshot)
-    assert week.knockout is not None
-    assert week.knockout.out
-    assert week.knockout.out_in_week == 12
+    assert (week.out, week.knockout) == (True, None)
+    out = lineup_out(week)
+    assert out.survive is None
+    assert [out.holes, out.changes, out.close_calls, out.best] == [[], [], [], []]
     snapshot = _knockout_snapshot()
     snapshot["teams"][1]["eliminatedInWeek"] = 12
     week = _week(snapshot)
     assert week.knockout is not None
-    assert (week.knockout.out, week.knockout.rivals, week.opponent) == (False, (), None)
+    assert (week.out, week.knockout.rivals, week.opponent) == (False, (), None)
 
 
 def test_a_league_with_opponents_has_no_survival_key() -> None:
