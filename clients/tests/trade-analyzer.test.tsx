@@ -293,12 +293,6 @@ describe("trade analyzer page", () => {
 
   it.each([
     ["ESPN, passed", { deadlineAt: "2026-12-02T17:00:00Z" }, "2026-12-15T12:00:00Z", /passed/],
-    [
-      "ESPN, days away",
-      { deadlineAt: "2026-12-02T17:00:00Z" },
-      "2026-11-28T12:00:00Z",
-      /Trades close Wednesday, December 2\./,
-    ],
     ["Sleeper, passed", { deadlineWeek: 8 }, "2026-11-01T12:00:00Z", /passed/],
     [
       "Sleeper, that week",
@@ -328,6 +322,19 @@ describe("trade analyzer page", () => {
       expect((button as HTMLButtonElement).disabled).toBe(false);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["America/Los_Angeles", "Trades close Wednesday, December 2."],
+    ["Pacific/Auckland", "Trades close Thursday, December 3."],
+  ])("names the closing day in the reader's own time zone (%s)", (zone, expected) => {
+    vi.stubEnv("TZ", zone);
+    try {
+      const league = { ...TRADE_LEAGUE, deadlineAt: "2026-12-02T17:00:00Z" };
+      expect(deadlineNotice(league, Date.parse("2026-11-28T12:00:00Z"))).toBe(expected);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
