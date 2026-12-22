@@ -412,3 +412,34 @@ def test_an_interrupt_makes_no_more_calls(
         ask(tmp_path, fake)
     assert stopped == [True]
     assert not (tmp_path / "run" / "replies").exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "happened"),
+    [
+        ('{"choice": "A", "happened": 0}', 0.0),
+        ('{"choice": "D", "happened": 100}', 100.0),
+        ('```\n{"choice": "B", "happened": 3}\n```', 3.0),
+        ('```json\n{"choice": "B",\n "happened": 4}\n```', 4.0),
+        ('{"choice": "A", "happened": -1}', None),
+        ('{"choice": "A", "happened": 101}', None),
+        ('```json\n{"choice": "B", "happened": 3}', None),
+        ('{"choice": "B", "happened": 3}\n```', None),
+        ("```\n```", None),
+        # a first or last line that is not a fence is not thrown away
+        ('Sure.\n{"choice": "B", "happened": 3}\n```', None),
+        ('```\n{"choice": "B", "happened": 3}\nThat is my answer.', None),
+    ],
+)
+def test_the_edges_of_a_reply(text: str, happened: float | None) -> None:
+    answer = leakcheck.parse_reply(text)
+    assert (answer.happened if answer else None) == happened
+
+
+@pytest.mark.parametrize(("cap", "code", "made"), [(1, 4, 1), (2, 4, 2), (3, 0, 3)])
+def test_the_call_cap_allows_exactly_that_many(
+    tmp_path: Path, fake: Fake, cap: int, code: int, made: int
+) -> None:
+    outcome = ask(tmp_path, fake, limits=Limits(calls=cap, parallel=1))
+    assert outcome.code == code, outcome.lines
+    assert len(fake.calls()) == made
