@@ -2879,6 +2879,10 @@
       "title": "Finalweek",
       "type": "integer"
      },
+     "over": {
+      "title": "Over",
+      "type": "boolean"
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/GuillotineTeam"
@@ -2889,6 +2893,10 @@
      "teamsOut": {
       "title": "Teamsout",
       "type": "integer"
+     },
+     "usesFaab": {
+      "title": "Usesfaab",
+      "type": "boolean"
      },
      "weeksLeft": {
       "title": "Weeksleft",
@@ -2904,7 +2912,9 @@
      "finalWeek",
      "teams",
      "teamsOut",
-     "youAreOut"
+     "youAreOut",
+     "usesFaab",
+     "over"
     ],
     "title": "Guillotine",
     "type": "object"

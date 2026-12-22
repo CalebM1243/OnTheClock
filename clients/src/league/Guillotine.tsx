@@ -8,19 +8,22 @@ export function GuillotineSection(props: { readonly league: Guillotine }): JSX.E
   const { league } = props;
   return (
     <section class="ots-card" aria-labelledby="otl-guillotine-title">
-      <h2 id="otl-guillotine-title">Still in: {league.teams.length} teams</h2>
+      <h2 id="otl-guillotine-title">
+        {league.over ? "The season is over" : `Still in: ${league.teams.length} teams`}
+      </h2>
       <p>
-        {league.weeksLeft === 1
-          ? "This is the last week."
-          : `${league.weeksLeft} weeks to play, through week ${league.finalWeek}.`}
-        {` ${league.teamsOut} out so far.`}
+        {!league.over &&
+          (league.weeksLeft === 1
+            ? "This is the last week. "
+            : `${league.weeksLeft} weeks to play, through week ${league.finalWeek}. `)}
+        {`${league.teamsOut} out${league.over ? "" : " so far"}.`}
         {league.youAreOut && " Your team is out."}
       </p>
       <table class="otl-table">
         <thead>
           <tr>
             <th scope="col">Team</th>
-            <th scope="col">Money left</th>
+            {league.usesFaab && <th scope="col">Money left</th>}
             <th scope="col">Waiver rank</th>
           </tr>
         </thead>
@@ -31,7 +34,9 @@ export function GuillotineSection(props: { readonly league: Guillotine }): JSX.E
                 {team.name}
                 {team.mine && " (you)"}
               </td>
-              <td class="num">{team.budgetLeft === null ? "unknown" : `$${team.budgetLeft}`}</td>
+              {league.usesFaab && (
+                <td class="num">{team.budgetLeft === null ? "unknown" : `$${team.budgetLeft}`}</td>
+              )}
               <td class="num">{team.waiverRank ?? "unknown"}</td>
             </tr>
           ))}

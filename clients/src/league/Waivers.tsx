@@ -307,42 +307,48 @@ export function AdviceView(props: {
   const age = ageText(advice.projectionsAt, props.now);
   const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
   const starters = new Set(advice.starters);
+  // A knocked-out team has nothing to claim: no moves card, no news about its players.
+  const out = advice.guillotine?.youAreOut === true;
   return (
     <>
       {advice.guillotine && <GuillotineSection league={advice.guillotine} />}
-      <AlertsSection
-        key={props.seen?.key}
-        advice={advice}
-        seen={props.seen}
-        now={props.now}
-        label={playerLabel}
-      />
-      <section class="ots-card" aria-labelledby="otl-moves-title">
-        <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
-        <p class="otl-age">
-          {age === "" ? "Projection age unknown." : `Projections ${age}.`}
-          {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
-          <button type="button" class="otl-refresh" onClick={props.onRefresh}>
-            Refresh
-          </button>
-        </p>
-        {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
-        {advice.moves.length === 0 ? (
-          <p>No add beats your roster by enough to be worth a claim this week.</p>
-        ) : (
-          <ol class="otl-moves">
-            {advice.moves.map((move) => (
-              <MoveItem key={move.add.playerId} move={move} now={props.now} />
-            ))}
-          </ol>
-        )}
-        <p class="otl-note">
-          Moves come from projected points over the next few weeks. They are still being tested
-          against real managers' waiver moves, and this page never makes a claim for you. Check the
-          news before you claim: a role can change overnight.
-        </p>
-      </section>
-      <StreamSection advice={advice} now={props.now} />
+      {!out && (
+        <>
+          <AlertsSection
+            key={props.seen?.key}
+            advice={advice}
+            seen={props.seen}
+            now={props.now}
+            label={playerLabel}
+          />
+          <section class="ots-card" aria-labelledby="otl-moves-title">
+            <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
+            <p class="otl-age">
+              {age === "" ? "Projection age unknown." : `Projections ${age}.`}
+              {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
+              <button type="button" class="otl-refresh" onClick={props.onRefresh}>
+                Refresh
+              </button>
+            </p>
+            {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+            {advice.moves.length === 0 ? (
+              <p>No add beats your roster by enough to be worth a claim this week.</p>
+            ) : (
+              <ol class="otl-moves">
+                {advice.moves.map((move) => (
+                  <MoveItem key={move.add.playerId} move={move} now={props.now} />
+                ))}
+              </ol>
+            )}
+            <p class="otl-note">
+              Moves come from projected points over the next few weeks. They are still being tested
+              against real managers' waiver moves, and this page never makes a claim for you. Check
+              the news before you claim: a role can change overnight.
+            </p>
+          </section>
+          <StreamSection advice={advice} now={props.now} />
+        </>
+      )}
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>

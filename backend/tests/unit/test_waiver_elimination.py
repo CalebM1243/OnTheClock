@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -9,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.waivers.elimination import elimination_state, is_guillotine
+from ontheclock.waivers.elimination import elimination_state, is_guillotine, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 
 ALIVE = {8: (820, 4), 3: (1000, 1), 7: (966, 2), 5: (855, 3)}
@@ -205,3 +206,72 @@ def test_other_leagues_have_no_guillotine_and_an_out_team_is_told() -> None:
     assert other["guillotine"] is None
     out, _ = _posted(teams=[_team(8, eliminatedInWeek=12), _team(3)])
     assert out["guillotine"]["youAreOut"] is True
+
+
+def test_a_decided_season_and_a_league_without_faab() -> None:
+    going, _ = _posted()
+    assert (going["guillotine"]["over"], going["guillotine"]["usesFaab"]) == (False, True)
+    one, _ = _posted(teams=[_team(8)])
+    assert one["guillotine"]["over"] is True
+    past, _ = _posted(period=19, faabBudget=None)
+    assert (past["guillotine"]["over"], past["guillotine"]["usesFaab"]) == (True, False)
+
+
+READ_AT = datetime(2026, 12, 22, tzinfo=UTC)
+
+
+def _player(player_id: int, points: float) -> dict[str, Any]:
+    """A running back ESPN projects for ``points`` this week and each later one."""
+    return {
+        "id": player_id,
+        "fullName": f"Back {player_id}",
+        "defaultPositionId": 2,
+        "projected": points,
+        "seasonProjected": points * 3,
+        "seasonPerGame": points,
+    }
+
+
+def _league(mine: int, out_keeps: list[int]) -> EspnWaiverSnapshot:
+    """Team 8 is in; team 9 is out and ESPN may still list ``out_keeps`` on it."""
+    teams = [
+        _team(8, players=[1, 2]),
+        _team(3, players=[3]),
+        _team(9, players=out_keeps),
+    ]
+    players = [_player(1, 5.0), _player(2, 4.0), _player(3, 9.0), _player(4, 20.0)]
+    return _snapshot(teams, teamId=mine, players=players)
+
+
+def test_a_knocked_out_teams_players_are_free() -> None:
+    moves = league_advice(_league(8, out_keeps=[4]), READ_AT).moves
+    assert moves
+    assert moves[0].add.player_id == "4"
+    assert "3" not in {m.add.player_id for m in moves}  # a living team's stays his
+
+
+@pytest.mark.parametrize("out_keeps", [[], [4]])
+def test_no_advice_to_a_team_that_is_out(out_keeps: list[int]) -> None:
+    advice = league_advice(_league(9, out_keeps), READ_AT)
+    assert (advice.moves, advice.alerts, advice.starters, advice.roster) == ((), (), (), ())
+    assert advice.budget_left is None
+    assert advice.stream_pool is None
+
+
+def test_other_leagues_get_the_usual_advice() -> None:
+    league = _league(9, out_keeps=[4]).model_copy(
+        update={"league_type": 0, "scoring_type": "H2H_POINTS"}
+    )
+    advice = league_advice(league, READ_AT)
+    assert [p.player_id for p in advice.roster] == ["4"]
+    assert advice.budget_left is not None
+
+
+def test_my_unknown_money_means_no_bids() -> None:
+    """ESPN sent no counter for my team: moves are still named, but none with a bid."""
+    league = _league(8, out_keeps=[4])
+    teams = [t.model_copy(update={"faab_spent": None}) if t.id == 8 else t for t in league.teams]
+    advice = league_advice(league.model_copy(update={"teams": teams, "faab_spent": 0}), READ_AT)
+    assert advice.moves
+    assert advice.budget_left is None
+    assert all(m.bid is None for m in advice.moves)

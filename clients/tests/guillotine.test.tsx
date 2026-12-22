@@ -2,8 +2,9 @@
 import { render } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { Guillotine } from "../src/core/api.gen";
+import type { Guillotine, WaiverAdvice } from "../src/core/api.gen";
 import { GuillotineSection } from "../src/league/Guillotine";
+import { AdviceView } from "../src/league/Waivers";
 
 const root = document.createElement("div");
 afterEach(() => render(null, root));
@@ -13,6 +14,8 @@ const league: Guillotine = {
   finalWeek: 18,
   teamsOut: 8,
   youAreOut: false,
+  usesFaab: true,
+  over: false,
   teams: [
     { name: "Alpha", mine: true, budgetLeft: 180, waiverRank: 4 },
     { name: "Bravo", mine: false, budgetLeft: null, waiverRank: null },
@@ -38,6 +41,50 @@ describe("GuillotineSection", () => {
   it("says when it is the last week and your team is out", () => {
     render(<GuillotineSection league={{ ...league, weeksLeft: 1, youAreOut: true }} />, root);
     expect(root.textContent).toContain("This is the last week.");
+    expect(root.textContent).toContain("Your team is out.");
+  });
+
+  it("says the season is over, and shows no money without FAAB", () => {
+    render(<GuillotineSection league={{ ...league, over: true, usesFaab: false }} />, root);
+    expect(root.textContent).toContain("The season is over");
+    expect(root.textContent).not.toContain("to play");
+    expect(root.textContent).not.toContain("Money left");
+    expect(rows()[1]).toEqual(["Bravo", "unknown"]);
+  });
+});
+
+describe("a knocked-out team", () => {
+  const advice: WaiverAdvice = {
+    week: 16,
+    starters: [],
+    roster: [],
+    moves: [],
+    budgetLeft: null,
+    projectionsAt: null,
+    trending: [],
+    trendingAt: null,
+    newsWindow: null,
+    refreshSeconds: null,
+    alerts: [],
+    linesAt: null,
+    streams: [],
+    guillotine: null,
+  };
+
+  it("gets no moves card, while a team still in does", () => {
+    const view = (youAreOut: boolean): void =>
+      render(
+        <AdviceView
+          advice={{ ...advice, guillotine: { ...league, youAreOut } }}
+          now={0}
+          onRefresh={() => undefined}
+        />,
+        root,
+      );
+    view(false);
+    expect(root.textContent).toContain("Week 16 waiver moves");
+    view(true);
+    expect(root.textContent).not.toContain("waiver moves");
     expect(root.textContent).toContain("Your team is out.");
   });
 });

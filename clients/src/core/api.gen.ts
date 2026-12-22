@@ -534,8 +534,10 @@ export interface GameOut {
  */
 export interface Guillotine {
   readonly finalWeek: number;
+  readonly over: boolean;
   readonly teams: readonly GuillotineTeam[];
   readonly teamsOut: number;
+  readonly usesFaab: boolean;
   readonly weeksLeft: number;
   readonly youAreOut: boolean;
 }

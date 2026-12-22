@@ -32,8 +32,13 @@ from ontheclock.domain.models import DomainModel
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
-from ontheclock.waivers.elimination import GuillotineView, guillotine_view, is_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+from ontheclock.waivers.elimination import (
+    GuillotineView,
+    guillotine_view,
+    is_guillotine,
+    league_advice,
+)
+from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, picks
@@ -134,6 +139,9 @@ class Guillotine(DomainModel):
     """Teams still in, most money first."""
     teams_out: int
     you_are_out: bool
+    uses_faab: bool
+    over: bool
+    """The season is decided: one team is left or the last week is past."""
 
     @classmethod
     def of(cls, view: GuillotineView) -> Guillotine:
@@ -161,6 +169,8 @@ class Guillotine(DomainModel):
             ],
             teams_out=len(state.out),
             you_are_out=view.my_team in state.out,
+            uses_faab=view.uses_faab,
+            over=view.over,
         )
 
 
@@ -194,18 +204,13 @@ class WaiverAdvice(DomainModel):
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
-        budget_left = advice.budget_left
-        if view is not None and any(
-            t.team_id == view.my_team and t.budget_left is None for t in view.state.alive
-        ):
-            budget_left = None  # ESPN didn't send my counter: unknown, not the whole budget
         return cls(
             guillotine=None if view is None else Guillotine.of(view),
             week=advice.week,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
             moves=[_move(m) for m in advice.moves],
-            budget_left=budget_left,
+            budget_left=advice.budget_left,
             projections_at=advice.projections_at,
             trending=[
                 WaiverTrend(
@@ -267,7 +272,7 @@ async def _streamed(
             current_points=round(s.current_points, 1),
             drop=None if s.drop is None else _player(players[s.drop]),
             needs_drop=s.drop is None and pool.full,
-            bid=None if out.budget_left is None else 0,
+            bid=None if advice.budget_left is None else 0,
         )
         for s in found
         if s.add not in moving and s.drop not in moving
@@ -421,7 +426,7 @@ async def espn_waivers_from_snapshot(
     snapshot = _parse(EspnWaiverSnapshot, await _body(request, MAX_SNAPSHOT_BYTES))
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
-    advice = await asyncio.to_thread(espn_advice, snapshot, read_at)
+    advice = await asyncio.to_thread(league_advice, snapshot, read_at)
     shape = LeagueShape(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
