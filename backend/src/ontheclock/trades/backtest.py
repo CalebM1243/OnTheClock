@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
-from ontheclock.trades.analysis import CONFIDENCE, SUM_WEIGHT, confidence_band
+from ontheclock.trades.analysis import SUM_WEIGHT, confidence
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
@@ -43,6 +43,8 @@ MIN_WEEKS_LEFT = 2
 """A trade made with fewer regular-season weeks left than this is left out: its result
 is mostly one week's luck."""
 FORECASTS = ("lineup", "sum", "blend")
+CONFIDENCE_CHECKS = (0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.90)
+"""Lower bounds of the groups of shown confidence that :func:`calibration` checks."""
 CLEAR_WINNER = 5.0
 """Real point gaps under this count as no clear winner (left out of the winner rate)."""
 
@@ -52,9 +54,12 @@ class SideCheck:
     league: str
     week: int
     weeks: int
+    """Weeks the forecasts add up."""
     lineup: float
     sum: float
     real: float
+    players: int = 2
+    """Players who changed teams in the trade, both sides together."""
 
     @property
     def blend(self) -> float:
@@ -64,6 +69,12 @@ class SideCheck:
 @dataclass(frozen=True)
 class TradeCheck:
     sides: tuple[SideCheck, SideCheck]
+
+    @property
+    def confidence(self) -> float:
+        """The confidence the page would have shown for the side ahead."""
+        a, b = self.sides
+        return confidence(a.blend - b.blend, a.weeks, a.players)
 
 
 @dataclass
@@ -87,28 +98,27 @@ class TradeBacktest:
                 f"winner right {winner_rate(self.trades, name):.1%}"
             )
         bands = ", ".join(
-            f"{floor:g}+: {rate:.0%} of {n}" for floor, n, rate in calibration(self.trades)
+            f"{floor:.0%}+: {rate:.0%} of {n}" for floor, n, rate in calibration(self.trades)
         )
-        lines.append(f"blend favoured side right, by gap: {bands}")
+        lines.append(f"blend favoured side right, by confidence shown: {bands}")
         return "\n".join(lines)
 
 
 def calibration(trades: Sequence[TradeCheck]) -> list[tuple[float, int, float]]:
-    """For each :data:`~ontheclock.trades.analysis.CONFIDENCE` band of the gap between
-    the two sides' blends: its floor, the trades with a clear real winner in it, and the
-    share whose real winner the blend favoured (the page's confidence, checked)."""
-    floors = [floor for floor, _rate in CONFIDENCE]
-    right = dict.fromkeys(floors, 0)
-    total = dict.fromkeys(floors, 0)
+    """The page's confidence, checked. For each :data:`CONFIDENCE_CHECKS` group of the
+    confidence shown: its floor, the trades with a clear real winner in it, and the share
+    whose real winner the blend favoured (close to the group's own rates when honest)."""
+    right = dict.fromkeys(CONFIDENCE_CHECKS, 0)
+    total = dict.fromkeys(CONFIDENCE_CHECKS, 0)
     for trade in trades:
         a, b = trade.sides
         gap = a.real - b.real
         if abs(gap) < CLEAR_WINNER:
             continue
-        floor = confidence_band(a.blend - b.blend)[0]
+        floor = max(f for f in CONFIDENCE_CHECKS if trade.confidence >= f)
         total[floor] += 1
         right[floor] += (a.blend - b.blend) * gap > 0
-    return [(f, total[f], right[f] / total[f] if total[f] else 0.0) for f in floors]
+    return [(f, total[f], right[f] / total[f] if total[f] else 0.0) for f in CONFIDENCE_CHECKS]
 
 
 def pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
@@ -226,10 +236,15 @@ def _check_trade(
     points = PlayerPoints(league, knowledge)
     lineups = Lineups(points, stats.positions)
     sides = []
+    players = sum(len(s.gets) for s in move.sides)
     for side, graded in zip(move.sides, grade.sides, strict=True):
         start = before[side.team]
         after, _dropped = lineups.fit((start - side.gives) | side.gets, max(cap, len(start)))
         lineup = lineups.points(after) - lineups.points(start)
         added = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
-        sides.append(SideCheck(season.league_hash, week, graded.weeks, lineup, added, graded.gain))
+        sides.append(
+            SideCheck(
+                season.league_hash, week, points.window(), lineup, added, graded.gain, players
+            )
+        )
     return TradeCheck((sides[0], sides[1]))
