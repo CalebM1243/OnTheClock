@@ -3,11 +3,13 @@
 ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00
     --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news
     --arm sleeper=a.json --arm sleeper-news=b.json [--support effects=map.json]
-ontheclock news seal --verify --out data/news [--require ...] [--cutoff ...]
+ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
+    [--protocol ...] [--require ...]         the protocol's times: every cutoff sealed so far
     [--expect SEQ:HASH]                      the ``log`` line of a committed block
 
 Exit codes: 0 done or passed, 1 refused or a problem, 2 sealed and intact but **not
-proven**: no checked timestamp shows the seal existed by its deadline.
+proven**: no checked timestamp shows the seal existed by its deadline, or the protocol's
+cutoffs and deadlines were not given to compare with.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
@@ -44,6 +46,19 @@ def add_parser(
     command.add_argument("--verify", action="store_true", help="check the seals instead")
     command.add_argument("--cutoff", type=cutoff_type, help="a time with a zone")
     command.add_argument("--deadline", type=cutoff_type, help="the seal must exist by then")
+
+    def pair(text: str) -> tuple[datetime, datetime]:
+        cutoff, _, deadline = text.partition("=")
+        return cutoff_type(cutoff).astimezone(UTC), cutoff_type(deadline).astimezone(UTC)
+
+    command.add_argument(
+        "--protocol",
+        type=pair,
+        action="append",
+        default=[],
+        metavar="CUTOFF=DEADLINE",
+        help="with --verify: the protocol's times, once for each cutoff",
+    )
     command.add_argument("--require", nargs="+", default=[], metavar="NAME", help="arms needed")
     for flag, what in (("--arm", "a forecast"), ("--support", "a file frozen with them")):
         command.add_argument(
@@ -75,16 +90,19 @@ def _verify(
     clock: Callable[[], datetime],
     authorities: Sequence[Authority],
 ) -> int:
-    if args.arm or args.support or args.deadline:
-        print(
-            "failed: --verify reads the sealed copies: no --arm, --support or --deadline",
-            file=sys.stderr,
-        )
+    protocol = dict(args.protocol)
+    problem = None
+    if args.arm or args.support or args.cutoff or args.deadline:
+        problem = "--verify takes --protocol, not --arm, --support, --cutoff or --deadline"
+    elif len(protocol) != len(args.protocol):
+        problem = "a cutoff is given twice"
+    if problem:
+        print(f"failed: {problem}", file=sys.stderr)
         return 1
     report = verify_seals(
         store,
         required=args.require,
-        cutoff=args.cutoff,
+        protocol=protocol,
         expect=args.expect,
         authorities=authorities,
         now=clock(),
@@ -113,8 +131,8 @@ def _seal(
     problem = None
     if args.cutoff is None or args.deadline is None:
         problem = "give the --cutoff and the --deadline"
-    elif args.expect is not None:
-        problem = "--expect goes with --verify"
+    elif args.expect is not None or args.protocol:
+        problem = "--expect and --protocol go with --verify"
     elif len(set(names)) != len(names):
         problem = "a name is given twice"
     if problem:

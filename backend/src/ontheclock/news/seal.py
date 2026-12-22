@@ -12,8 +12,14 @@ authorities, so the manifest is covered by the same outside proof as the evidenc
 ``seal`` refuses a seal before the cutoff or after the deadline, a second seal for the same
 cutoff (so nobody can seal several versions and choose later), and a missing, unexpected or
 empty arm. ``verify_seals`` re-reads everything: a changed, missing or added file, or a
-manifest that does not match its log line, is a problem. A seal that no signature-checked
-stamp shows to have existed by its deadline is **not proven**, which never passes.
+manifest that does not match its log line, is a problem.
+
+A seal's times are whatever the sealer typed, so ``verify_seals`` is also given the
+**protocol's** pairs of cutoff and deadline: every seal in the folder must carry one of
+those cutoffs with its deadline, and each cutoff must be sealed exactly once. Without them, or
+without a signature-checked stamp dated by the deadline, a seal is **not proven**, which
+never passes. A second evidence folder is outside what any tool can see: the printed block
+has to be committed before the deadline.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from pathlib import Path
 import httpx
 from cryptography import x509
 
+from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.news.anchor import (
     ANCHOR_DIR,
     Anchor,
@@ -218,6 +225,7 @@ def seal(
     _check_names(list(arms), required, list(support))
     paths = {**{n: ("arm", p) for n, p in arms.items()}}
     paths.update({n: ("support", p) for n, p in support.items()})
+    # all held at once (each up to MAX_ARM_BYTES), so what is hashed is what is copied
     bodies = {name: _read_file(name, paths[name][1]) for name in sorted(paths)}
     entries = tuple(
         Entry(n, paths[n][0], hashlib.sha256(b).hexdigest(), len(b)) for n, b in bodies.items()
@@ -230,10 +238,16 @@ def seal(
         for name, body in bodies.items():
             _write(store.root / manifest.folder() / name, body)
         record = store.append(SOURCE, f"seal:{cutoff.isoformat()}", manifest.body(), now)
-    # a run with no sources: today's checkpoint and the stamps, which cover the manifest
-    run = collect(store, fetcher or Fetcher(), (), (), clock, authorities, http)
-    trust = _roots(store, authorities)
-    return Sealed(manifest, record, run.anchors, _stamped_by(store, record, manifest, trust))
+    try:
+        # a run with no sources: today's checkpoint and the stamps, which cover the manifest
+        run = collect(store, fetcher or Fetcher(), (), (), clock, authorities, http)
+        stamped = _stamped_by(store, record, deadline, _roots(store, authorities))
+    except (EvidenceError, SnapshotError, OSError) as exc:
+        raise EvidenceError(
+            f"the seal IS in the log (seq {record.seq}: do not seal again), but stamping it "
+            f"failed: {exc}. Run `ontheclock news collect` on this folder before the deadline"
+        ) from exc
+    return Sealed(manifest, record, run.anchors, stamped)
 
 
 def _roots(
@@ -267,7 +281,7 @@ def _good_stamp(
 def _stamped_by(
     store: EvidenceStore,
     record: Record,
-    manifest: Manifest,
+    deadline: datetime,
     trust: Mapping[str, Sequence[x509.Certificate]],
 ) -> bool:
     """Whether a signature-checked stamp dated by the deadline covers ``record``: the
@@ -280,7 +294,7 @@ def _stamped_by(
         if records[anchor.seq - 1].hash != anchor.head:
             continue
         when = _good_stamp(store, anchor, roots)
-        if when is not None and when <= manifest.deadline:
+        if when is not None and when <= deadline:
             return True
     return False
 
@@ -310,29 +324,31 @@ def _check_copies(store: EvidenceStore, manifest: Manifest) -> list[str]:
 class Verdict:
     problems: list[str]
     unproven: list[str]
-    """Seals with no outside proof of time: intact as far as this folder says."""
+    """Why nothing is proven: no outside proof of time, or no protocol to compare with."""
     notes: list[str]
 
-    @property
-    def passed(self) -> bool:
-        return not self.problems and not self.unproven
+
+UNCHECKED = "the cutoffs and deadlines were not checked against the protocol: give each pair"
 
 
 def verify_seals(
     store: EvidenceStore,
     *,
     required: Sequence[str] = (),
-    cutoff: datetime | None = None,
+    protocol: Mapping[datetime, datetime] | None = None,
     expect: tuple[int, str] | None = None,
     authorities: Sequence[Authority] = (),
     now: datetime | None = None,
 ) -> Verdict:
-    """Check the log, then every seal (or only the one for ``cutoff``). ``required`` arms
-    must all be in each; ``expect`` is the ``log SEQ:HASH`` line of a committed block."""
+    """Check the log, then every seal. ``protocol`` maps each of the protocol's cutoffs
+    to its deadline: each seal must carry one of those pairs, and each cutoff must be
+    sealed once. ``required`` arms must all be in each; ``expect`` is the ``log SEQ:HASH`` line
+    of a committed block."""
     trust = _roots(store, authorities)
     base = store.verify(expect=expect, trust=trust or None, now=now)
     problems, notes = list(base.problems), list(base.notes)
-    unproven: list[str] = []
+    protocol = protocol or {}
+    unproven = [] if protocol else [UNCHECKED]
     try:
         records = [r for r in store.records() if r.source == SOURCE]
     except (EvidenceError, OSError):
@@ -344,29 +360,43 @@ def verify_seals(
         except EvidenceError as exc:
             problems.append(f"seal at seq {record.seq}: {exc}")
             continue
-        if cutoff is not None and manifest.cutoff != cutoff:
-            continue
         name = f"seal at seq {record.seq}"
         found = _check_seal(store, record, manifest, required)
+        found += _check_protocol(manifest, protocol)
         if manifest.cutoff in seen:
             found.append(f"its cutoff was already sealed at seq {seen[manifest.cutoff]}")
         seen.setdefault(manifest.cutoff, record.seq)
         problems += [f"{name}: {p}" for p in found]
-        if not _proven(store, record, manifest, trust):
+        deadline = protocol.get(manifest.cutoff, manifest.deadline)
+        if not _proven(store, record, deadline, trust):
             unproven.append(f"{name}: no signature-checked timestamp by its deadline")
-    if not seen:
+    problems += [
+        f"the cutoff {c.isoformat()} is not sealed" for c in sorted(set(protocol) - set(seen))
+    ]
+    if not records:
         problems.append("no seal found")
     return Verdict(problems, unproven, notes)
+
+
+def _check_protocol(manifest: Manifest, protocol: Mapping[datetime, datetime]) -> list[str]:
+    if not protocol:
+        return []
+    deadline = protocol.get(manifest.cutoff)
+    if deadline is None:
+        return [f"its cutoff {manifest.cutoff.isoformat()} is not one of the protocol's"]
+    if manifest.deadline != deadline:
+        return [f"its deadline {manifest.deadline.isoformat()} is not the protocol's"]
+    return []
 
 
 def _proven(
     store: EvidenceStore,
     record: Record,
-    manifest: Manifest,
+    deadline: datetime,
     trust: Mapping[str, Sequence[x509.Certificate]],
 ) -> bool:
     try:
-        return _stamped_by(store, record, manifest, trust)
+        return _stamped_by(store, record, deadline, trust)
     except (EvidenceError, OSError):
         return False
 

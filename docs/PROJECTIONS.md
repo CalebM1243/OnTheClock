@@ -741,7 +741,8 @@ the first kickoff).
 ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00 \
     --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news \
     --arm sleeper=a.json --arm sleeper-news=b.json --support effects=map.json
-ontheclock news seal --verify --out data/news --require sleeper sleeper-news --expect SEQ:HASH
+ontheclock news seal --verify --out data/news \
+    --protocol 2027-08-27T23:59:00+00:00=2027-09-09T00:00:00+00:00 --require sleeper sleeper-news --expect SEQ:HASH
 ```
 
 `seal` copies each arm and support file (effect map, prompt, player list, model id) into
@@ -750,11 +751,17 @@ and has its head time-stamped. It prints a block of digests to commit; no foreca
 printed or logged. It refuses to seal before the cutoff or after the deadline, to seal the
 same cutoff twice, or to seal with a required arm missing or an unnamed one present.
 
+The times in a seal are whatever was typed when sealing, so `--verify` takes the protocol's:
+`--protocol CUTOFF=DEADLINE`, once for each cutoff sealed so far. Every seal in the folder must
+carry one of those cutoffs with its own deadline, and each cutoff must be sealed exactly once.
+
 `--verify` exits 0 when everything holds, 1 on a problem (a changed, missing or added file,
 a broken log) and 2 when the files are intact but **not proven**: no signature-checked
-timestamp on this line or a later one is dated by the deadline. If no authority answers,
+timestamp on this line or a later one is dated by the deadline, or the protocol's times were
+not given. If no authority answers,
 the seal is kept, and `news collect` before the deadline stamps it. One seal per cutoff is
-enforced per evidence folder; the committed block is what shows which folder's seal counts.
+enforced per evidence folder. A second folder is outside what any tool can see, so **commit
+the printed block before the deadline**: it shows which seal counts.
 
 CI rehearses all of this on made-up values with a throwaway timestamp authority
 (`tests/unit/news/test_seal.py`). The real scoring measure comes with the protocol

@@ -7,8 +7,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -17,7 +18,9 @@ import respx
 from ontheclock.cli import main
 from ontheclock.news import cli as news_cli
 from ontheclock.news import evidence
+from ontheclock.news import seal as seal_module
 from ontheclock.news.anchor import Anchor, Authority, _children, _read, imprint_of
+from ontheclock.news.collect import collect
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.seal import SOURCE, Manifest, SealRefusedError, seal, verify_seals
@@ -108,8 +111,15 @@ def _seal_args(
     return args
 
 
-def _verify(out: Path, *more: str) -> int:
-    return main(["news", "seal", "--verify", "--out", str(out), *more])
+def _pair(cutoff: datetime, deadline: datetime = DEADLINE) -> tuple[str, str]:
+    return "--protocol", f"{cutoff.isoformat()}={deadline.isoformat()}"
+
+
+PROTOCOL = _pair(CUTOFF)
+
+
+def _verify(out: Path, *more: str, protocol: tuple[str, ...] = PROTOCOL) -> int:
+    return main(["news", "seal", "--verify", "--out", str(out), *protocol, *more])
 
 
 def _score(out: Path) -> dict[str, float]:
@@ -305,6 +315,20 @@ def test_a_later_stamp_of_the_log_by_the_deadline_covers_the_seal(
     assert _verify(out) == 0
 
 
+def test_a_deadline_belongs_to_its_own_cutoff(
+    sealed: Path, files: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = CUTOFF - timedelta(days=30)
+    later = DEADLINE + timedelta(days=1)
+    args = _swap(_swap(_seal_args(sealed, files), CUTOFF, other), DEADLINE, later)
+    assert main(args) == 0
+    assert _verify(sealed, *_pair(other, later)) == 0
+    capsys.readouterr()
+    # the two deadlines swapped between the cutoffs
+    assert _verify(sealed, *_pair(other), protocol=_pair(CUTOFF, later)) == 1
+    assert capsys.readouterr().out.count("is not the protocol's") == 2
+
+
 def test_a_cutoff_is_sealed_once(
     sealed: Path,
     files: dict[str, Path],
@@ -315,12 +339,155 @@ def test_a_cutoff_is_sealed_once(
     assert main(_seal_args(sealed, files)) == 1  # the same files too
     assert "already sealed (seq 1)" in capsys.readouterr().err
     assert len(EvidenceStore(sealed).records()) == 1
-    later = [a if a != CUTOFF.isoformat() else NOW.isoformat() for a in _seal_args(sealed, files)]
-    assert main(later) == 0  # another cutoff is another seal
-    assert _verify(sealed, "--cutoff", CUTOFF.isoformat()) == 0
-    assert _verify(sealed) == 0
-    assert _verify(sealed, "--cutoff", DEADLINE.isoformat()) == 1
-    assert "no seal found" in capsys.readouterr().out
+
+
+def _swap(args: list[str], old: datetime, new: datetime) -> list[str]:
+    return [new.isoformat() if a == old.isoformat() else a for a in args]
+
+
+def test_a_second_cutoff_the_protocol_does_not_name_is_a_problem(
+    sealed: Path, files: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = CUTOFF + timedelta(seconds=1)
+    assert main(_swap(_seal_args(sealed, files), CUTOFF, other)) == 0
+    capsys.readouterr()
+    assert _verify(sealed) == 1  # never skipped
+    assert f"seq 2: its cutoff {other.isoformat()} is not one of" in capsys.readouterr().out
+    assert _verify(sealed, *_pair(other)) == 0  # both named
+
+
+def test_a_cutoff_the_protocol_names_must_be_sealed(
+    sealed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = CUTOFF - timedelta(days=30)
+    assert _verify(sealed, *_pair(missing)) == 1
+    assert f"the cutoff {missing.isoformat()} is not sealed" in capsys.readouterr().out
+
+
+def test_a_deadline_the_sealer_made_up_does_not_pass(
+    tmp_path: Path,
+    files: dict[str, Path],
+    stamps: Stamps,
+    clock: Clock,
+    authority: Authority,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out = tmp_path / "news"
+    clock.now = DEADLINE + timedelta(days=11)  # too late for the protocol
+    typed = datetime(2030, 1, 1, tzinfo=UTC)
+    assert main(_swap(_seal_args(out, files), DEADLINE, typed)) == 0
+    capsys.readouterr()
+    assert _verify(out) == 1
+    text = capsys.readouterr().out
+    assert "its deadline 2030-01-01T00:00:00+00:00 is not the protocol's" in text
+    # and the stamp is held to the protocol's deadline, not the typed one
+    report = verify_seals(
+        EvidenceStore(out), protocol={CUTOFF: DEADLINE}, now=clock.now,
+        authorities=(authority,),
+    )  # fmt: skip
+    assert report.unproven == [f"seal at seq 1: {NO_STAMP}"]
+
+
+def test_without_the_protocols_times_nothing_is_proven(
+    sealed: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _verify(sealed, protocol=()) == 2
+    assert "not checked against the protocol" in capsys.readouterr().out
+
+
+def test_the_protocols_times_may_be_in_another_zone(sealed: Path) -> None:
+    zone = timezone(timedelta(hours=-5))
+    given = _pair(CUTOFF.astimezone(zone), DEADLINE.astimezone(zone))
+    assert _verify(sealed, protocol=given) == 0
+
+
+def test_a_file_over_the_size_limit_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(seal_module, "MAX_ARM_BYTES", 4)
+    store = EvidenceStore(tmp_path / "news")
+    path = tmp_path / "a"
+    path.write_bytes(b"12345")
+    with pytest.raises(SealRefusedError, match="too large"):
+        seal(store, {"a": path}, ["a"], CUTOFF, DEADLINE, Clock())
+    assert not store.records()
+    path.write_bytes(b"1234")  # the limit itself fits
+    assert seal(store, {"a": path}, ["a"], CUTOFF, DEADLINE, Clock()).record.seq == 1
+
+
+def test_the_deadline_may_be_the_cutoff(tmp_path: Path, files: dict[str, Path]) -> None:
+    clock = Clock()
+    clock.now = CUTOFF
+    store = EvidenceStore(tmp_path / "news")
+    assert seal(store, files, list(files), CUTOFF, CUTOFF, clock).record.seq == 1
+
+
+@pytest.mark.parametrize("sealed_at", [CUTOFF, DEADLINE])
+def test_verify_takes_a_seal_made_at_either_end(tmp_path: Path, sealed_at: datetime) -> None:
+    store = EvidenceStore(tmp_path / "news")
+    store.append(SOURCE, "seal:made-up", _manifest_body(sealed_at), sealed_at)
+    assert verify_seals(store, now=DEADLINE).problems == []
+
+
+def test_stamps_that_cannot_be_read_leave_the_seal_unproven(
+    sealed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object) -> bool:
+        raise OSError("disk")
+
+    monkeypatch.setattr(seal_module, "_stamped_by", broken)
+    report = verify_seals(EvidenceStore(sealed), protocol={CUTOFF: DEADLINE}, now=NOW)
+    assert report.unproven == [f"seal at seq 1: {NO_STAMP}"]
+
+
+def test_a_failure_after_the_seal_is_logged_says_so(
+    tmp_path: Path,
+    files: dict[str, Path],
+    stamps: Stamps,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(*args: object) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(seal_module, "collect", broken)
+    out = tmp_path / "news"
+    assert main(_seal_args(out, files)) == 1
+    error = capsys.readouterr().err
+    assert "the seal IS in the log (seq 1: do not seal again)" in error
+    assert "news collect" in error
+    assert len(EvidenceStore(out).records()) == 1
+
+
+def test_the_callers_fetcher_is_the_one_used(
+    tmp_path: Path, files: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    used: list[object] = []
+    real = collect
+
+    def spy(store: EvidenceStore, fetcher: Fetcher, *rest: Any) -> Any:
+        used.append(fetcher)
+        return real(store, fetcher, *rest)
+
+    monkeypatch.setattr(seal_module, "collect", spy)
+    fetcher = Fetcher()
+    seal(
+        EvidenceStore(tmp_path / "news"), files, list(files), CUTOFF, DEADLINE, Clock(),
+        fetcher=fetcher,
+    )  # fmt: skip
+    assert used == [fetcher]
+
+
+def test_without_authorities_the_logs_own_pins_still_check_stamps(
+    tmp_path: Path, files: dict[str, Path], stamps: Stamps, authority: Authority
+) -> None:
+    out = tmp_path / "news"
+    stamps.down = True
+    assert main(_seal_args(out, files)) == 2
+    store = EvidenceStore(out)
+    _stamp(store, FakeTsa(name="Someone"), 1, store.records()[0].hash)
+    problems = verify_seals(store, now=NOW).problems
+    assert any(p.startswith("anchor test for seq 1") for p in problems)
 
 
 def test_a_rewritten_log_line_is_caught(sealed: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -364,9 +531,12 @@ def test_command_line_mistakes(
     for more, message in [
         (["--require", "sleeper", "--arm", arm], "give the --cutoff"),
         ([*times[:2], "--arm", arm], "give the --cutoff"),
+        ([*times, *PROTOCOL], "go with --verify"),
+        (["--verify", *times[:2]], "takes --protocol"),
+        (["--verify", *PROTOCOL, *PROTOCOL], "given twice"),
         ([*times, "--arm", arm, "--support", arm], "given twice"),
-        ([*times, "--expect", f"1:{'a' * 64}"], "goes with --verify"),
-        (["--verify", "--arm", arm], "no --arm"),
+        ([*times, "--expect", f"1:{'a' * 64}"], "go with --verify"),
+        (["--verify", "--arm", arm], "takes --protocol"),
     ]:
         assert main([*base, *more]) == 1
         assert message in capsys.readouterr().err
@@ -407,7 +577,6 @@ def test_a_stamp_that_does_not_cover_the_seal_is_not_one(
         _stamp(store, FakeTsa(name="Someone"), 2, done.record.hash)
     report = verify_seals(store, authorities=(authority,), now=NOW)
     assert f"seal at seq 2: {NO_STAMP}" in report.unproven
-    assert not report.passed
 
 
 def _manifest_body(sealed_at: datetime) -> bytes:
