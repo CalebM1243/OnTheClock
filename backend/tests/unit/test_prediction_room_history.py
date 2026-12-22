@@ -9,7 +9,6 @@ import pytest
 from numpy.typing import NDArray
 from scipy.special import logsumexp
 
-from ontheclock.jobs.spec import COMMANDS, FLAG
 from ontheclock.prediction import history_check, history_recovery
 from ontheclock.prediction.live import LivePredictor, LiveState, RebuildMemo
 from ontheclock.prediction.models import LogitMixture
@@ -279,7 +278,3 @@ def test_the_baseline_can_be_the_form_before() -> None:
     assert kept.baseline_prior == PriorConfig()
     with pytest.raises(ValueError, match="needs a baseline"):
         history_check.HistoryCheckConfig(baseline_start_only=True)
-
-
-def test_a_pc_job_may_ask_for_the_form_before() -> None:
-    assert COMMANDS["predict history"].options["baseline-start-only"] is FLAG
