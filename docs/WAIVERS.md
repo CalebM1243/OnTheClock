@@ -630,6 +630,7 @@ what the server made of it.
   The Waivers tab shows a card with the weeks left and each living team's money and waiver
   rank. "unknown" means ESPN didn't send that number; when it is your own money, the moves
   carry no bid. A league without FAAB shows no money column.
+  When your own team is out, the card says whether ESPN marked it or its roster was empty.
 * **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
   ESPN's season projection covers only the games still to play, so a later week is worth the
   larger of ESPN's average per game for it and the total divided by the weeks left

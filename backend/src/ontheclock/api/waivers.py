@@ -140,6 +140,9 @@ class Guillotine(DomainModel):
     """Teams still in, most money first."""
     teams_out: int
     you_are_out: bool
+    out_week: int | None
+    """The week ESPN marks your team out; ``None`` while in, or when it was told from an
+    empty roster because ESPN said nothing."""
     uses_faab: bool
     over: bool
     """The season is decided: one team is left or the last week is past."""
@@ -170,6 +173,7 @@ class Guillotine(DomainModel):
             ],
             teams_out=len(state.out),
             you_are_out=view.my_team in state.out,
+            out_week=state.out.get(view.my_team),
             uses_faab=view.uses_faab,
             over=view.over,
         )

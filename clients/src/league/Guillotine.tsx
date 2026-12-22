@@ -17,7 +17,10 @@ export function GuillotineSection(props: { readonly league: Guillotine }): JSX.E
             ? "This is the last week. "
             : `${league.weeksLeft} weeks to play, through week ${league.finalWeek}. `)}
         {`${league.teamsOut} out${league.over ? "" : " so far"}.`}
-        {league.youAreOut && " Your team is out."}
+        {league.youAreOut &&
+          (league.outWeek === null
+            ? " Your team counts as out: its roster is empty and ESPN didn't say otherwise."
+            : ` Your team is out: ESPN marks it out in week ${league.outWeek}.`)}
       </p>
       <table class="otl-table">
         <thead>

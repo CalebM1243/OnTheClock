@@ -2884,6 +2884,17 @@
       "title": "Finalweek",
       "type": "integer"
      },
+     "outWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outweek"
+     },
      "over": {
       "title": "Over",
       "type": "boolean"
@@ -2918,6 +2929,7 @@
      "teams",
      "teamsOut",
      "youAreOut",
+     "outWeek",
      "usesFaab",
      "over"
     ],

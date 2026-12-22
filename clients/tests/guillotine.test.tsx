@@ -14,6 +14,7 @@ const league: Guillotine = {
   finalWeek: 18,
   teamsOut: 8,
   youAreOut: false,
+  outWeek: null,
   usesFaab: true,
   over: false,
   teams: [
@@ -41,7 +42,9 @@ describe("GuillotineSection", () => {
   it("says when it is the last week and your team is out", () => {
     render(<GuillotineSection league={{ ...league, weeksLeft: 1, youAreOut: true }} />, root);
     expect(root.textContent).toContain("This is the last week.");
-    expect(root.textContent).toContain("Your team is out.");
+    expect(root.textContent).toContain("its roster is empty");
+    render(<GuillotineSection league={{ ...league, youAreOut: true, outWeek: 12 }} />, root);
+    expect(root.textContent).toContain("ESPN marks it out in week 12.");
   });
 
   it("says the season is over, and shows no money without FAAB", () => {
@@ -85,6 +88,6 @@ describe("a knocked-out team", () => {
     expect(root.textContent).toContain("Week 16 waiver moves");
     view(true);
     expect(root.textContent).not.toContain("waiver moves");
-    expect(root.textContent).toContain("Your team is out.");
+    expect(root.textContent).toContain("Your team counts as out");
   });
 });

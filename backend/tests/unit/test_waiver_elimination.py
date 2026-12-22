@@ -131,9 +131,17 @@ def test_odd_counters(spent: int | None, left: int | None) -> None:
 
 
 def test_a_team_out_this_week_is_out() -> None:
-    state = elimination_state(_snapshot([_team(8), _team(1, eliminatedInWeek=16)]))
+    listed = _team(1, eliminatedInWeek=16, players=[100, 101])
+    state = elimination_state(_snapshot([_team(8), listed]))
     assert state is not None
     assert state.out == {1: 16}
+
+
+def test_the_card_says_why_you_are_out() -> None:
+    marked, _ = _posted(teams=[_team(8, eliminatedInWeek=12), _team(3)])
+    assert marked["guillotine"]["outWeek"] == 12
+    guessed, _ = _posted(teams=[_team(8, eliminatedInWeek=None, players=[]), _team(3)])
+    assert (guessed["guillotine"]["youAreOut"], guessed["guillotine"]["outWeek"]) == (True, None)
 
 
 def test_odd_data() -> None:
