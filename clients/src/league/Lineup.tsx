@@ -201,6 +201,11 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
       {changes.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-changes">
           <h2 id="otl-lineup-changes">Changes to make</h2>
+          {changes.length > 1 && changes.some((swap) => swap.moves.length > 0) && (
+            <p class="otl-note">
+              Each change is worked out on its own. The lineup below shows where everyone ends up.
+            </p>
+          )}
           <ul class="otl-swaps">
             {changes.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">

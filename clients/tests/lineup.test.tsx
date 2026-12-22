@@ -133,6 +133,17 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("If they fill it, your chance with these changes is 28%");
   });
 
+  it("says changes stand alone only when there are several and one moves somebody", () => {
+    const note = "Each change is worked out on its own";
+    const [moved] = LINEUP.changes;
+    const plain = { ...moved!, start: p("Other"), sit: p("Else"), moves: [] };
+    expect(view(LINEUP)).not.toContain(note);
+    expect(view({ ...LINEUP, changes: [plain, { ...plain, start: p("Third") }] })).not.toContain(
+      note,
+    );
+    expect(view({ ...LINEUP, changes: [moved!, plain] })).toContain(note);
+  });
+
   it("shows the reason there are no odds", () => {
     const text = view({
       ...QUIET,

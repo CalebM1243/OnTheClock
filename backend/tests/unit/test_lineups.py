@@ -348,6 +348,14 @@ def test_a_hole_is_never_filled_by_somebody_who_cannot_sit_there() -> None:
     assert (hole.slot, hole.fix) == ("QB", None)
 
 
+def test_a_fix_is_listed_under_the_hole_it_fills() -> None:
+    seats = (RosterSlot.RB, RosterSlot.RB, RosterSlot.WR)
+    mine = [pl("r", RB, 8.2), pl("w", WR, 9.6)]
+    advice = advise(week(seats, mine, ["0", "0", "0"]))
+    listed = {(h.slot, h.fix and h.fix.start) for h in advice.holes}
+    assert listed == {("RB", "r"), ("WR", "w"), ("RB", None)}
+
+
 def _check_steps(week_: LineupWeek) -> None:
     """Follow the steps seat by seat, as a person would: every move named is possible and
     the player coming in ends up with a legal seat."""
@@ -382,6 +390,8 @@ def _check_steps(week_: LineupWeek) -> None:
             ]
             assert open_to, (start, sit, moves)
             named = [i for i in open_to if week_.seats[i].value == slot_named]
+            if sit is None:  # a hole fix with no moves goes into the hole it is under
+                assert named, (start, slot_named)
             vacated = (named or open_to)[0]
         assert mine[start].position in week_.seats[vacated].eligible, (start, sit, moves)
         out[vacated] = start

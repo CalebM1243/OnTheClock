@@ -194,6 +194,7 @@ def _set_lineup(
     else:
         placed = [(slot, p or EMPTY) for slot, p in roster.seating(starters)]
     by_seat = [p if p in active else EMPTY for _, p in placed]
+    by_seat = [EMPTY if p in by_seat[:i] else p for i, p in enumerate(by_seat)]
     holes = [(i, p) for i, p in enumerate(by_seat) if p == EMPTY or roster.points(p) == 0.0]
     return starters, by_seat, holes
 
@@ -225,55 +226,47 @@ class _Planner:
         points = self.roster.spread(after).mean - self.roster.spread(lineup).mean
         return Swap(start, sit, points, None if before is None or now is None else now - before)
 
-    def seated(self, by_seat: Sequence[str], holes: Collection[int]) -> list[str | None]:
-        """The set starters who score, each in his seat (moved only if it doesn't take
-        his position)."""
-        roster = self.roster
-        placed: list[str | None] = [None] * len(by_seat)
-        rest = []
-        for i, player in enumerate(by_seat):
-            if i in holes or player in placed:
-                continue
-            if roster.eligible(player, i):
-                placed[i] = player
-            else:
-                rest.append(player)
-        for player in rest:
-            roster.place(placed, player)
-        return placed
-
-    def fills(
-        self, placed: Sequence[str | None], holes: Sequence[int], ins: Sequence[str]
-    ) -> dict[int, str]:
-        """Which bench player goes into which hole: as many as fit without anybody
+    def fills(self, placed: Sequence[str | None], ins: Sequence[str]) -> list[str]:
+        """Which bench players go into empty seats: as many as fit without anybody
         sitting, those who go straight into one first."""
         roster = self.roster
-        held = {p for p in placed if p is not None}
-        chosen: list[str] = []
-        direct = {p: any(roster.eligible(p, i) for i in holes) for p in ins}
-        for player in sorted(ins, key=lambda p: (not direct[p], -roster.points(p), p)):
-            if len(chosen) < len(holes) and roster.fits(held | {*chosen, player}):
-                chosen.append(player)
-        if not chosen:
-            return {}
-        cost = np.full((len(chosen), len(holes)), 1000.0)
-        for row, player in enumerate(chosen):
-            for col, seat in enumerate(holes):
-                path = roster.path(placed, player, seat)
-                if path is not None:
-                    cost[row, col] = len(path)
-        rows, cols = linear_sum_assignment(cost)
-        return {
-            holes[int(c)]: chosen[int(r)]
-            for r, c in zip(rows, cols, strict=True)
-            if cost[r, c] < 1000.0
-        }
+        free = [i for i, p in enumerate(placed) if p is None]
+        direct = {p: any(roster.eligible(p, i) for i in free) for p in ins}
+        trial = list(placed)
+        return [
+            p
+            for p in sorted(ins, key=lambda p: (not direct[p], -roster.points(p), p))
+            if roster.place(trial, p) is not None
+        ]
+
+    def fill_steps(
+        self, fixed: list[str | None], holes: Sequence[int], fills: Sequence[str]
+    ) -> list[tuple[int, str, tuple[tuple[str, str], ...]]]:
+        """(hole seat filled, player, slot changes), one step at a time on ``fixed``
+        (changed in place), the fewest moves first."""
+        roster = self.roster
+        left, open_seats = list(fills), list(holes)
+        steps: list[tuple[int, str, tuple[tuple[str, str], ...]]] = []
+        while left:
+            options = [
+                (len(path[1]), seat, order, player)
+                for order, player in enumerate(left)
+                for seat in open_seats
+                if (path := roster.path(fixed, player, seat)) is not None
+            ]
+            if not options:  # the fills all fit together
+                raise RuntimeError(f"no seat for {left}")
+            _, seat, _, player = min(options)
+            steps.append((seat, player, roster.place(fixed, player, seat) or ()))
+            left.remove(player)
+            open_seats.remove(seat)
+        return steps
 
     def pairs(
-        self, held: set[str], outs: Sequence[str], ins: Sequence[str]
+        self, fixed: Sequence[str | None], outs: Sequence[str], ins: Sequence[str]
     ) -> list[tuple[str, str]]:
-        """(start, sit) one to one, only pairs that can be seated: ``held`` without
-        the one sitting and with the one coming in. Ones that don't lose points and keep
+        """(start, sit) one to one, only pairs that can be seated once the one sitting
+        leaves ``fixed``. Ones that don't lose points and keep
         the position come first."""
         roster = self.roster
         if not outs or not ins:
@@ -281,7 +274,8 @@ class _Planner:
         cost = np.full((len(ins), len(outs)), 10_000.0)
         for row, start in enumerate(ins):
             for col, sit in enumerate(outs):
-                if not roster.fits((held - {sit}) | {start}):
+                freed = [None if p == sit else p for p in fixed]
+                if roster.path(freed, start, None) is None:
                     continue
                 worse = roster.points(start) < roster.points(sit)
                 moved = roster.positions.get(start) != roster.positions.get(sit)
@@ -303,30 +297,34 @@ def _plan(
     roster = planner.roster
     seats = roster.week.seats
     empty = [i for i, _ in holes]
-    placed = planner.seated(by_seat, set(empty))
+    # Who scores stays in the seat he is set in (the platform allows him there).
+    placed = [None if i in empty else p for i, p in enumerate(by_seat)]
     held = {p for p in placed if p is not None}
     ins = sorted(best - set(planner.current), key=lambda p: (-roster.points(p), p))
-    fills = planner.fills(placed, empty, ins)
+    fills = planner.fills(placed, ins)
+    fixed = list(placed)  # the lineup once the fixes are made
+    players_in = dict(holes)
+
+    def hole(seat: int, fix: Swap | None) -> Hole:
+        player = players_in[seat]
+        return Hole(
+            seats[seat].value,
+            None if player == EMPTY else player,
+            _reason(roster.week.players.get(player)),
+            fix,
+        )
+
     found: list[Hole] = []
-    fixed = list(placed)  # the lineup once the fixes above are made
-    for seat, player in holes:
-        sit = None if player == EMPTY else player
-        start = fills.get(seat)
-        fix = None
-        if start is not None:
-            moves = roster.place(fixed, start, seat)
-            if moves is None:  # the fills all fit together
-                raise RuntimeError(f"no seat for {start}")
-            fix = replace(
-                planner.swap(planner.current, start, sit),
-                moves=moves,
-            )
-        found.append(Hole(seats[seat].value, sit, _reason(roster.week.players.get(player)), fix))
-    rest = [p for p in ins if p not in fills.values()]
+    for seat, start, moves in planner.fill_steps(fixed, empty, fills):
+        sit = None if players_in[seat] == EMPTY else players_in[seat]
+        found.append(hole(seat, replace(planner.swap(planner.current, start, sit), moves=moves)))
+        empty.remove(seat)
+    found += [hole(seat, None) for seat in empty]
+    rest = [p for p in ins if p not in fills]
     outs = sorted(held - best, key=lambda p: (roster.points(p), p))
     lineup = set(best)
     changes: list[Swap] = []
-    for start, sit in planner.pairs(held | set(fills.values()), outs, rest):
+    for start, sit in planner.pairs(fixed, outs, rest):
         swap = planner.swap(planner.current, start, sit)
         kept = (lineup - {start}) | {sit}
         if swap.points < MIN_POINTS and roster.fits(kept):
