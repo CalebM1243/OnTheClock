@@ -23,6 +23,7 @@ from ontheclock.main import create_app
 from ontheclock.trades.analysis import analyze_trade
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.points import PlayerPoints
+from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers import elimination, matchup
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
 from ontheclock.waivers.live import LiveKnowledge, LiveOutlook, LivePlayer, advise, with_byes
@@ -259,7 +260,7 @@ def test_a_read_restored_after_a_restart_knows_later_byes() -> None:
         (await waiver_api.restore_waivers(app, "me", copy, 0.0))()
 
     asyncio.run(restore())
-    kept = waiver_api.get_trade_store_of(app).get("me", "11111111")
+    kept = get_trade_store_of(app).get("me", "11111111")
     assert kept is not None
     assert all(p.bye_week == byes[p.team] for p in kept.players.values() if p.team)
 
