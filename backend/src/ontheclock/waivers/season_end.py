@@ -1,0 +1,41 @@
+"""The last week of a league's fantasy season, playoffs included: no week after it is
+worth anything to a roster. One rule for the waiver helper and the trade analyzer."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+LAST_NFL_WEEK = 18
+DEFAULT_REGULAR_WEEKS = 14
+DEFAULT_PLAYOFF_TEAMS = 6
+"""Where a league doesn't say: the regular season to week 14, then six teams over three
+one-week rounds (the common format)."""
+
+
+def playoff_weeks(playoff_teams: int, round_type: int = 0) -> int:
+    """Weeks the playoffs take. ``round_type`` is Sleeper's ``playoff_round_type``: 0
+    one week a round, 1 a two-week final, 2 two weeks every round (as the community
+    documents it); anything else counts as 0."""
+    if playoff_teams < 2:
+        return 0
+    rounds = (playoff_teams - 1).bit_length()  # log2, rounded up
+    if round_type == 2:
+        return 2 * rounds
+    return rounds + 1 if round_type == 1 else rounds
+
+
+def final_week(regular_weeks: int, weeks_of_playoffs: int) -> int:
+    """The final's last week, never past the NFL season."""
+    return min(LAST_NFL_WEEK, regular_weeks + weeks_of_playoffs)
+
+
+def sleeper_season(settings: Mapping[str, float], teams: int) -> tuple[int, int, int]:
+    """``(regular-season weeks, playoff teams, playoff weeks)`` from a Sleeper league's
+    (finite) settings and its number of rosters."""
+    playoff_teams = max(2, int(settings.get("playoff_teams", DEFAULT_PLAYOFF_TEAMS)))
+    start = int(settings.get("playoff_week_start", DEFAULT_REGULAR_WEEKS + 1))
+    regular = start - 1 if 2 <= start <= LAST_NFL_WEEK else DEFAULT_REGULAR_WEEKS
+    weeks = playoff_weeks(
+        min(playoff_teams, teams) or 2, int(settings.get("playoff_round_type", 0))
+    )
+    return regular, playoff_teams, weeks
