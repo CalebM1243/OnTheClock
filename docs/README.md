@@ -40,6 +40,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [SANITY.md](SANITY.md) | Simulated drafts that flag silly advice rosters (a CI job) |
 | [STRATEGIES.md](STRATEGIES.md) | Draft strategies tested on real drafts (the `/app/strategies/` page's data) |
 | [ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md) | The nightly live ESPN mock draft test |
+| [SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md) | The nightly Sleeper test: rehearsals on a stand-in Sleeper and a signed-out live check |
 | [REAL-LEAGUE-TEST.md](REAL-LEAGUE-TEST.md) | Checking every ESPN League page feature on a real league's data |
 
 ## Building pages
