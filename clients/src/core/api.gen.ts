@@ -530,6 +530,27 @@ export interface GameOut {
   readonly week: number;
 }
 
+/**
+ * A guillotine league: who is still in and what each can bid.
+ */
+export interface Guillotine {
+  readonly finalWeek: number;
+  readonly outWeek: number | null;
+  readonly over: boolean;
+  readonly teams: readonly GuillotineTeam[];
+  readonly teamsOut: number;
+  readonly usesFaab: boolean;
+  readonly weeksLeft: number;
+  readonly youAreOut: boolean;
+}
+
+export interface GuillotineTeam {
+  readonly budgetLeft: number | null;
+  readonly mine: boolean;
+  readonly name: string;
+  readonly waiverRank: number | null;
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;
@@ -1742,6 +1763,7 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly guillotine: Guillotine | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];

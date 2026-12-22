@@ -70,6 +70,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    guillotine: null,
     budgetLeft: 50,
     projectionsAt: null,
     starters: ["3"],
