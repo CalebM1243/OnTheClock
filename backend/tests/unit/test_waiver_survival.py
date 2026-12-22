@@ -112,7 +112,9 @@ def test_no_bid_exceeds_a_budget_and_no_money_means_no_upgrade_over_a_rich_rival
 
 def test_the_higher_bid_wins_and_ties_go_to_the_better_waiver_rank() -> None:
     state, knowledge = league(teams=2, week=17, free={"star": (Position.RB, 25.0)})
-    a = sv.Assumptions(rival_bids_chance=1.0, rival_low_share=1.0, rival_noise=0.0)
+    a = sv.Assumptions(
+        rival_bids_chance=1.0, rival_low_share=1.0, rival_high_share=1.0, rival_noise=0.0
+    )
     board = sv._board(state, knowledge)
     worlds = sv._draw(board, 2, 50, a, 17, 3)
     move = sv.Move("star", None, 100)
@@ -198,6 +200,8 @@ def test_bad_states_are_refused() -> None:
         sv.Settings(worlds=0)
     with pytest.raises(ValueError):  # noqa: PT011
         sv.Assumptions(rival_full_gain=0.0)
+    with pytest.raises(ValueError):  # noqa: PT011
+        sv.Assumptions(rival_low_share=0.9, rival_high_share=0.1)
     with pytest.raises(ValueError):  # noqa: PT011
         sv.Settings(time_limit=0.0)
 

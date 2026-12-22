@@ -64,9 +64,10 @@ class Assumptions:
 
     rival_bids_chance: float = 0.75
     """Chance a rival takes part in a given waiver run."""
-    rival_low_share: float = 0.2
-    """A rival wanting a player bids from this share of its money up to all of it,
-    scaled by how much the player helps."""
+    rival_low_share: float = 0.0
+    rival_high_share: float = 0.5
+    """A rival wanting a player bids between these shares of its money, scaled by how
+    much the player helps."""
     rival_full_gain: float = 3.0
     """Points a week a player must add for a rival to bid its full chosen share."""
     rival_noise: float = 0.15
@@ -85,9 +86,13 @@ class Assumptions:
     """Multiplier on :data:`SPREAD`."""
     final_week_rest: float = 0.15
     """Chance an NFL team rests its starters in NFL week 18."""
-    my_full_bid_gain: float = 6.0
-    """In later runs I outbid the richest rival for a player adding this many points a
-    week, and bid a part of half my money for one adding less."""
+    my_claims: int = 3
+    """Most claims I make in a later run."""
+    my_bid_share: float = 0.25
+    """... each bidding this share of my money (no more than would beat the richest
+    rival) for a player adding :attr:`my_share_gain` points a week, else $1. In the
+    last run all my money."""
+    my_share_gain: float = 2.0
     min_bid_gain: float = 0.7
     """Points over the horizon under which nobody claims a player."""
 
@@ -95,6 +100,8 @@ class Assumptions:
         chances = (
             self.rival_bids_chance,
             self.rival_low_share,
+            self.rival_high_share,
+            self.my_bid_share,
             self.free_pickup_me,
             self.free_pickup_rival,
             self.final_week_rest,
@@ -103,15 +110,17 @@ class Assumptions:
             raise ValueError("chances and shares must be between 0 and 1")
         if not 0 <= self.availability_memory < 1:
             raise ValueError("availability_memory must be at least 0 and under 1")
-        if min(self.rival_full_gain, self.my_full_bid_gain) <= 0 or self.rival_claims < 0:
-            raise ValueError("gains must be over 0 and rival_claims at least 0")
+        if self.rival_full_gain <= 0 or min(self.rival_claims, self.my_claims) < 0:
+            raise ValueError("rival_full_gain must be over 0 and claim counts at least 0")
+        if self.rival_low_share > self.rival_high_share:
+            raise ValueError("rival_low_share can't be over rival_high_share")
         if min(self.rival_noise, self.projection_error, self.spread_scale, self.min_bid_gain) < 0:
             raise ValueError("noise, error, spread and floor can't be negative")
 
 
 ALTERNATIVES: Mapping[str, Mapping[str, float]] = {
-    "rivals bid more": {"rival_bids_chance": 1.0, "rival_low_share": 0.5},
-    "rivals bid less": {"rival_bids_chance": 0.4, "rival_low_share": 0.0},
+    "rivals bid more": {"rival_bids_chance": 1.0, "rival_low_share": 0.3, "rival_high_share": 1.0},
+    "rivals bid less": {"rival_bids_chance": 0.4, "rival_high_share": 0.2},
     "rivals ignore free agents": {"free_pickup_rival": 0.2},
     "wider scores": {"spread_scale": 1.25},
 }
@@ -536,101 +545,110 @@ class _Season:
         k, teams = live.size, len(self.teams)
         rows = np.arange(k)
         mine = w == 0
-        rounds = max(a.rival_claims, len(moves) if mine else 1)
+        # Every team's claims are blind: each names all of them before any is settled.
+        slots = max(a.rival_claims, len(moves) if mine else a.my_claims)
+        if slots == 0:
+            return
         cands = self._best_free(w, free[live])
-        bars, keeps = self._view(w, roster[live].reshape(k * teams, self.cap))
+        flat = roster[live].reshape(k * teams, self.cap)
+        bars, keeps = self._view(w, flat)
         bars = bars.reshape(len(bars), k, teams, -1)
         keeps = keeps.reshape(k, teams, self.cap)
-        views = [(bars[:, :, t], keeps[:, t]) for t in range(teams)]
-        gains = [self._gains(w, views[t][0], cands) for t in range(teams)]
+        drops = np.argsort(keeps, axis=2, kind="stable")
+        """Each team's spots, the one it misses least first."""
         span = len(self.ahead[w])
         richest = np.zeros(k)
         for t in range(teams):
             if t != me:
                 richest = np.maximum(richest, np.where(alive[live, t], cash[live, t], 0.0))
-        wanted = [np.ones(cands.shape, dtype=bool) for _ in range(teams)]
-        for turn in range(rounds):
-            target = np.full((k, teams), b.nobody, dtype=np.intp)
-            drop = np.zeros((k, teams), dtype=np.intp)
-            bid = np.full((k, teams), -1.0)
-            for t in range(teams):
-                keep = views[t][1]
-                drop[:, t] = keep.argmin(axis=1)
-                if t == me and mine:
-                    if turn < len(moves):
-                        move = moves[turn]
-                        add = b.index[move.add]
-                        target[:, t] = add
-                        if move.drop is not None:
-                            drop[:, t] = (roster[live, t] == b.index[move.drop]).argmax(axis=1)
-                        bid[:, t] = move.bid
-                    continue
-                if turn >= (a.rival_claims if t != me else 1):
-                    continue
-                gain = np.where(wanted[t] & free[live[:, None], cands], gains[t], 0.0)
-                if t != me:
-                    gain = gain * worlds.taste[w][live[:, None], t, cands]
+        target = np.full((k, teams, slots), b.nobody, dtype=np.intp)
+        bid = np.full((k, teams, slots), -1.0)
+        forced = np.full(slots, -1, dtype=np.intp)
+        """My claims this run: the player each drops (-1: the least missed spot)."""
+        position = b.pos[cands]
+        for t in range(teams):
+            if t == me and mine:
+                for j, move in enumerate(moves):
+                    target[:, t, j] = b.index[move.add]
+                    bid[:, t, j] = move.bid
+                    if move.drop is not None:
+                        forced[j] = b.index[move.drop]
+                continue
+            count = a.my_claims if t == me else a.rival_claims
+            gain = self._gains(w, bars[:, :, t], cands)
+            gain = np.where(free[live[:, None], cands], gain, 0.0)
+            if t != me:
+                gain = gain * worlds.taste[w][live[:, None], t, cands]
+            money = cash[live, t]
+            joins = alive[live, t]
+            if t != me:
+                joins = joins & (worlds.joins[w][live, t] < a.rival_bids_chance)
+            for j in range(min(count, slots, cands.shape[1])):
                 best = gain.argmax(axis=1)
                 value = gain[rows, best]
-                wants = value >= max(a.min_bid_gain, 1e-9)
+                wants = joins & (value >= max(a.min_bid_gain, 1e-9))
                 weekly = value / span
-                money = cash[live, t]
                 if t == me:
-                    full = weekly >= a.my_full_bid_gain
-                    part = np.ceil(money * 0.5 * np.minimum(1.0, weekly / a.my_full_bid_gain))
-                    amount = np.where(full, np.minimum(money, richest + 1), part)
+                    share = np.minimum(np.ceil(money * a.my_bid_share), richest + 1)
+                    amount = np.minimum(money, np.where(weekly >= a.my_share_gain, share, 1.0))
+                    if w == self.expected.shape[0] - 1 and j == 0:
+                        amount = money
                 else:
-                    wants &= worlds.joins[w][live, t] < a.rival_bids_chance
                     low = a.rival_low_share
-                    fraction = low + (1 - low) * worlds.share[w][live, t, turn]
+                    spread = a.rival_high_share - low
+                    fraction = low + spread * worlds.share[w][live, t, j]
                     fraction *= np.minimum(1.0, weekly / a.rival_full_gain)
-                    if turn:
+                    if j:
                         fraction *= 0.5
                     elif w == self.expected.shape[0] - 1:
-                        fraction = np.maximum(fraction, 0.6)
+                        fraction = np.maximum(fraction, a.rival_high_share)
                     amount = np.floor(money * fraction)
-                wants &= alive[live, t]
-                target[:, t] = np.where(wants, cands[rows, best], b.nobody)
-                bid[:, t] = np.where(wants, amount, -1.0)
-                wanted[t][rows, best] = False
-            # Highest bid first, ties to the better waiver rank.
-            order = np.lexsort((np.broadcast_to(self.tiebreak, bid.shape), -bid), axis=1)
-            changed = np.zeros((k, teams), dtype=bool)
-            for place in range(teams):
-                t_of = order[:, place]
-                player = target[rows, t_of]
-                price = bid[rows, t_of]
-                squad = roster[live, t_of]
-                ok = (
-                    (player != b.nobody)
-                    & free[live, player]
-                    & (price >= 0)
-                    & (price <= cash[live, t_of])
-                    & alive[live, t_of]
-                    & ~(squad == player[:, None]).any(axis=1)
-                )
-                if not ok.any():
-                    continue
-                world, team = live[ok], t_of[ok]
-                spot = drop[rows[ok], team]
-                dropped = roster[world, team, spot]
-                roster[world, team, spot] = player[ok]
-                free[world, player[ok]] = False
-                free[world, dropped] = True
-                free[:, b.nobody] = False
-                cash[world, team] -= price[ok]
-                if mine and turn < len(moves):
-                    claimed[world[team == me], turn] = True
-                changed[rows[ok], team] = True
-            if turn == rounds - 1:
-                break
-            # Lineups that changed (each team claims once a turn, so once a turn is enough).
-            for t in np.flatnonzero(changed.any(axis=0)):
-                at = np.flatnonzero(changed[:, t])
-                bars, keep = self._view(w, roster[live[at], t])
-                views[t][0][:, at] = bars
-                views[t][1][at] = keep
-                gains[t][at] = self._gains(w, bars, cands[at])
+                target[:, t, j] = np.where(wants, cands[rows, best], b.nobody)
+                bid[:, t, j] = np.where(wants, amount, -1.0)
+                # A second player at the same position is worth much less.
+                gain = np.where(position == position[rows, best][:, None], 0.3 * gain, gain)
+                gain[rows, best] = 0.0
+        # Highest bid first, ties to the better waiver rank, then the claim listed first.
+        claims = teams * slots
+        offers = bid.reshape(k, claims)
+        rank = np.broadcast_to(np.repeat(self.tiebreak, slots), offers.shape)
+        listed = np.broadcast_to(np.tile(np.arange(slots), teams), offers.shape)
+        order = np.lexsort((listed, rank, -offers), axis=1)
+        used = np.zeros((k, teams), dtype=np.intp)
+        for place in range(claims):
+            claim = order[:, place]
+            t_of, turn = claim // slots, claim % slots
+            player = target[rows, t_of, turn]
+            price = bid[rows, t_of, turn]
+            squad = roster[live, t_of]
+            ok = (
+                (player != b.nobody)
+                & free[live, player]
+                & (price >= 0)
+                & (price <= cash[live, t_of])
+                & alive[live, t_of]
+                & (used[rows, t_of] < self.cap)
+                & ~(squad == player[:, None]).any(axis=1)
+            )
+            if not ok.any():
+                continue
+            at, team, turn = rows[ok], t_of[ok], turn[ok]
+            world = live[at]
+            spot = drops[at, team, used[at, team]]
+            if mine and moves:
+                named = np.where(team == me, forced[turn], -1)
+                held = roster[world, team] == named[:, None]
+                spot = np.where(held.any(axis=1), held.argmax(axis=1), spot)
+            dropped = roster[world, team, spot]
+            roster[world, team, spot] = player[ok]
+            free[world, player[ok]] = False
+            free[world, dropped] = True
+            free[:, b.nobody] = False
+            cash[world, team] -= price[ok]
+            used[at, team] += 1
+            if mine and moves:
+                got = team == me
+                claimed[world[got], turn[got]] = True
 
     def _pickups(
         self,
@@ -818,7 +836,9 @@ def plan(
             change, error = _interval(result.won, current.won)
             if best is None or change > best[0]:
                 best = (change, error, move, result)
-        if best is None or best[0] <= best[1] / 1.96 or best[0] <= 0:
+        # Any gain is taken: waiting for one over its error left good claims unmade and
+        # lost titles on the tune seasons (docs/WAIVERS.md). The error is shown.
+        if best is None or best[0] <= 0:
             break
         change, error, move, current = best
         moves.append(move)
