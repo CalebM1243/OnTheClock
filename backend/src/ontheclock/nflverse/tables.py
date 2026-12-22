@@ -6,9 +6,10 @@ CSV) with a header row. A table is either one file per season or one file for al
 seasons. Candidate names are tried in order, because nflverse renamed some files (player stats
 moved from the ``player_stats`` release to ``stats_player`` and stop at 2024 in the old one).
 
-Licences: nflverse states its data is openly licensed (mostly CC-BY 4.0), but terms are
-set per table, so check the table's page before publishing anything derived from it;
-docs/PROJECTIONS.md lists the status of each.
+Licences: the nflverse-data repository is under CC BY 4.0 (its LICENSE.md, read 2026-12-22),
+which covers a dated private copy for research; it was not checked upstream of nflverse
+(the trades file carries Pro Football Reference ids), so nothing derived from a table is
+republished without checking that table's page first (docs/PROJECTIONS.md, Licences).
 """
 
 from __future__ import annotations
@@ -114,6 +115,14 @@ TABLES: dict[str, Table] = {
             (("season", "round", "pick", "team", "gsis_id", "position"),),
             10000,
             "every draft pick (all seasons in one file)",
+        ),
+        Table(
+            "trades",
+            ("trades/trades.csv",),
+            None,
+            (("trade_id", "season", "trade_date", "gave", "received"),),
+            1000,
+            "every trade since 2002, one row per asset moved (all seasons in one file)",
         ),
         Table(
             "schedules",

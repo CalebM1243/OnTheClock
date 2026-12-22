@@ -51,8 +51,11 @@ paid source for the fit; the as-of status test is limited to the seasons with sn
 
 ### Licences
 
-nflverse describes its data as open (mostly CC-BY 4.0). Terms are set per table, so check
-a table's page before publishing anything derived from it (#222 covers the legal pass).
+The nflverse-data repository is under CC BY 4.0 (its `LICENSE.md`, read 2026-12-22): a
+dated private copy for research, never republished, is covered, with attribution to nflverse
+for anything derived and published. That check is of nflverse's own licence only; it did not
+look upstream of nflverse (the trades file carries Pro Football Reference ids), so check a
+table's own page before publishing anything derived from it (#222 covers the legal pass).
 
 ## The as-of dataset (`ontheclock/projection/asof.py`)
 
@@ -562,3 +565,73 @@ that agrees in sign. The news layer does not depend on this (it needs a way to p
 event, which can start from Sleeper's own projection). Scripts and raw
 results: `projection-research/stat-model/score421/` in the project files.
 
+
+## The news layer's evidence (`ontheclock news`)
+
+The news layer is only worth testing prospectively (the 2027 season) if nothing that
+explains a result could have been added afterwards. This is the part that collects the
+evidence and records when it was collected (#423); it scores nothing.
+
+```
+ontheclock news collect --out data/news        # read each free source, append to the log
+ontheclock news verify  --out data/news --expect SEQ:HASH --recent 10
+ontheclock news list                           # the sources and their terms
+ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
+```
+
+**The log** (`data/news/`, git-ignored): `evidence.jsonl` has one line per fetch: source,
+URL, the time the body arrived (UTC), the sha256 and size of the body, the file that holds
+it, and `prev`, the hash of the line before. A line's own `hash` covers all its other
+fields, so changing, removing or reordering any earlier line breaks every hash after it.
+Bodies are kept gzipped as received under `raw/<two hex>/<sha256>.gz`, named by content: a
+body identical to the source's last one is not stored again, and its line says
+`unchanged`, so the log still shows the source had not moved that day. `digests.jsonl` adds
+a checkpoint at every run: the head of the chain at that moment.
+
+**What `verify` can and cannot prove.** On its own it proves the store is consistent: every
+line is exactly what the store writes (an added key or a number turned into text is
+reported), the chain links, every body matches its hash, every checkpoint matches the log,
+and it says so when the last line was cut off by a crash or there are no checkpoints. It
+cannot prove the log was not rewritten from the start by someone who recomputes every hash.
+That needs a checkpoint copied out of the store, once copied: `collect` prints it as one
+line (`keep outside this folder: SEQ:HASH`) and `verify --expect SEQ:HASH` then fails if the
+log no longer holds that line. Where to keep it: a comment on issue #412 (GitHub stamps the
+time; a hash reveals nothing), at least weekly through the 2027 offseason and once just
+before the 2027 draft. Stamping it automatically (OpenTimestamps, no account) is a
+separate backlog item (#450). `--recent N` re-reads only the bodies of the last N lines
+(the chain and the checkpoints are always checked in full), so a year-old log does not need
+a long run every time.
+
+**The guards**, because the collector runs unattended on Caleb's PC: only `https`, only the
+hosts a source names (GitHub's release files redirect to one more GitHub host, listed; any
+other redirect is refused), at most 5 redirects, a size cap per source, one deadline for the
+body (a server dripping its response headers is held by httpx's per-read timeout only; the
+hosts are GitHub's, so that is accepted), one second between two fetches to a host, a source
+read at most once per 20 hours (depth charts once a week), a body that is empty, not text
+or missing the table's columns is refused (an error page is never evidence), one source
+failing does not stop the next, one run, checkpoint included, at a time (a lock), and a
+crash mid-append leaves a cut-off last line that is ignored and cut before the next line.
+
+**The sources** are all nflverse tables so far: trades, draft picks, depth charts, injury
+reports and rosters. Terms: see Licences above (nflverse's own CC BY 4.0, a private dated
+copy for research; Sleeper's payload is not copied out, it carries licensed news). A source
+is listed only after its terms were read, and `collect` refuses one without a check on record.
+Free text from team and league sites is added the same way once its terms are read.
+
+**Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
+MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a
+week is about 18 MB gzipped, about 1 GB a year; trades (0.3 MB), draft picks, rosters and injury
+reports together are a few MB a year. `collect` prints the store size. The cap for depth
+charts is 250 MB; the other sources' is 60 MB.
+
+**Coverage** (a dry run on a past offseason, no scoring): for 1 March to 20 August 2025,
+trades name 29 of 32 teams (215 rows; Cincinnati, Green Bay and Tampa Bay have none),
+depth charts 32 of 32 (the daily scrape starts in August), draft picks and rosters 32 of 32
+(undated for a window). Injury reports are in-season only (rows from week 1), so they are
+not counted for an offseason window. The structured sources say little about the offseason
+beyond trades, picks and depth charts, which is the case for adding free text sources before
+the 2027 offseason does its work.
+
+**Running it daily**: `deploy/news-task.ps1` registers a daily Windows task (10:30 by
+default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it would do,
+`-Action RunNow` runs once, `-Action Register` registers it, `-Action Unregister` removes it.
