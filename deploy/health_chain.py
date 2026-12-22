@@ -63,7 +63,7 @@ class Scheduled:
 
 DAILY = (
     Scheduled("espn-mock.yml", 9, 17),
-    Scheduled("captures-health.yml", 14, 23, months=frozenset({9, 10, 11, 12, 1})),
+    Scheduled("captures-health.yml", 14, 23, months=frozenset({4, 5, 6, 7, 9, 10, 11, 12, 1})),
     Scheduled("audit.yml", 13, 17, weekday=0),
     Scheduled("sleeper-mock.yml", 9, 47),
 )

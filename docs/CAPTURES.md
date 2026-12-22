@@ -96,9 +96,11 @@ server log and on the admin route) and `capturesHead` (the chain head). It is `l
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
-limit.
+limit. From April to July it is `late` when the coming season's projections have not
+been saved for 9 days (counted from 1 April), and `ok` otherwise.
 
-`.github/workflows/captures-health.yml` checks it every morning from September to
+`.github/workflows/captures-health.yml` checks it every morning from April to July and
+from September to
 January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 

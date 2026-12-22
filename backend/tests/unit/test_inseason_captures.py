@@ -493,12 +493,31 @@ def test_rows_on_a_dynasty_list_are_kept_only_in_spring() -> None:
         check_projections(raw, "2027", None)
 
 
-def test_the_spring_gap_is_not_late(tmp_path: Path) -> None:
+def test_the_spring_capture_is_what_health_owes_from_april_to_july(tmp_path: Path) -> None:
     store = CaptureStore(tmp_path)
-    run(Reader(season=dynasty_rows()), store, Clock(APRIL))
-    assert health(store, APRIL + timedelta(days=60)).status == "off"
-    old = [capture("state", "nfl", datetime(2027, 2, 15, tzinfo=UTC), "2026 off 0")]
-    assert judge([*old, *store.entries()], APRIL).status == "off"
+    assert health(store, APRIL).status == "off"  # nothing owed on the first day
+    assert judge([], APRIL + timedelta(days=8)).status == "off"
+    late = judge([], APRIL + timedelta(days=9))
+    assert late.status == "late"
+    assert "2027 season projections not saved" in late.note
+    run(Reader(season=dynasty_rows()), store, Clock(APRIL + timedelta(days=30)))
+    assert health(store, APRIL + timedelta(days=39)).status == "ok"
+    assert judge(store.entries(), APRIL + timedelta(days=39, hours=13)).status == "late"
+
+
+def test_another_seasons_or_kinds_capture_does_not_count_in_spring() -> None:
+    may = datetime(2027, 5, 10, tzinfo=UTC)
+    others = [
+        capture("season-projections", "2026", may - HOUR),
+        capture("state", "nfl", may - HOUR, "2027 off 0"),
+    ]
+    assert judge(others, may).status == "late"
+
+
+def test_a_player_only_on_the_superflex_list_is_kept() -> None:
+    rows = dynasty_rows()
+    rows[200]["stats"] = {"adp_dynasty_ppr": 999.0, "adp_dynasty_2qb": 12.0}
+    assert check_projections(rows, "2027", None, keep_listed=True).rows == 151
 
 
 def test_one_failure_does_not_stop_the_rest_and_is_retried_next_run(tmp_path: Path) -> None:
@@ -602,7 +621,7 @@ def test_no_calendar_read_in_season_is_late_and_out_of_season_is_off() -> None:
     assert (
         judge([], datetime(2027, 10, 1, tzinfo=UTC)).note == "Sleeper's NFL calendar not read ever"
     )
-    assert judge([], datetime(2027, 5, 1, tzinfo=UTC)).status == "off"
+    assert judge([], datetime(2027, 3, 1, tzinfo=UTC)).status == "off"
     old = [capture("state", "nfl", WEEK3, "2027 regular 3")]
     assert judge(old, WEEK3 + timedelta(hours=37)).status == "late"
     offseason = [capture("state", "nfl", datetime(2028, 3, 1, tzinfo=UTC), "2027 off 0")]
@@ -675,7 +694,7 @@ def test_the_loop_keeps_going_after_a_bug_and_stops_when_closed(tmp_path: Path) 
 
 def test_health_is_cached_and_survives_a_broken_manifest(tmp_path: Path) -> None:
     store = CaptureStore(tmp_path)
-    loop = CaptureLoop(Reader(), store, clock=Clock(datetime(2027, 5, 1, tzinfo=UTC)))
+    loop = CaptureLoop(Reader(), store, clock=Clock(datetime(2027, 3, 1, tzinfo=UTC)))
     assert loop.health().status == "off"
     store.manifest.write_text("junk\nmore junk\n")
     assert loop.health().status == "off"  # cached
