@@ -109,8 +109,8 @@ def sleeper_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
-        outlook=outlook,
         deadline_week=deadline if 1 <= deadline <= LAST_NFL_WEEK else None,
+        outlook=outlook,
     )
 
 

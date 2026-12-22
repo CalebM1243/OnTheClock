@@ -109,12 +109,23 @@ It is the one place where a client writes into draft state that other people fol
   "available" lists, odds and advice on other people's boards. It cannot change or remove
   a pick already on the board, read anything private, or touch ESPN feeds (those are
   owned by the account that started them).
-* **For how long.** Until the next check against Sleeper itself: at most 60 seconds
+* **For how long** (picks; the auction block is below). Until the next check against Sleeper itself: at most 60 seconds
   (`verify_seconds`). The check removes what Sleeper doesn't have, and then feeds for
   that draft are refused for 5 minutes (`distrust_seconds`), during which the server reads
   Sleeper itself. A liar can therefore have false picks on the board for about one minute
   in every six, and costs the draft the saving of the feed for the rest. Picks a feed
   adds that are true are indistinguishable from honest ones, and are right.
+* **The auction block and time.** Bids move between the extension's read and the
+  server's, so a different block alone is not a lie. It is one when Sleeper's
+  `last_action_at` says nothing happened since, or the fed draft claims a later action
+  than Sleeper knows of. A fed draft older than the last check is not shown.
+  **This does not bound a lie about the block.** A made-up block that claims a time the
+  server has not seen looks like an honest read one bid behind, so in a busy auction it
+  can be shown most of the time (measured: 112 of 119 steps, never distrusted) and is
+  caught only when nothing happens between the feed and the check. It covers only the
+  player up for bids (who, the high bid and whose it is); sales and picks are still
+  checked against Sleeper. Accepted while access is by invitation; to be closed before
+  sharing further.
 * **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.

@@ -275,6 +275,13 @@ regular-season weeks left, real results, 95% ranges resampling players and leagu
 | 2025 held-out leagues (opened once) | 1,422 | +2.2 [+0.9, +4.2] | -1.1 [-2.7, +0.1] | +2.2 [+0.5, +4.3] |
 | 2026, rosters from real drafts | 816 | +1.7 [+0.6, +2.8] | -1.0 [-2.0, +0.1] | +2.0 [+0.5, +3.7] |
 
+Sample: one random team in one decision week (before week 4, 6, 8 or 10) of a crawled
+redraft league of 8 to 14 teams, one league-week in four by a hash; the 2026 row uses
+rosters as real drafts left them. The comparison in the last column is a trade picked at
+random from those that look at least as real as the median completed one, with no value
+rule. The other team's loss of about a point a week is the fourth column; pooled over
+both rows it is -1.0 [-2.1, -0.3].
+
 With the form estimate fitted on the other season only you gain +2.0 and +1.5, and the
 2025 lead over a random trade touches zero (+1.9 [-0.1, +3.9]).
 
@@ -325,6 +332,13 @@ Run it:
 ontheclock backtest trade-ideas --seasons <sleeper seasons> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections>
 ```
+
+The command prints team-weeks, the planned and real points a week for both teams and
+95% ranges over leagues; `--out rows.jsonl` keeps each suggestion. It does not rerun the
+random-trade comparison or the 2026 row: those come from the research scripts (find.py),
+kept with the project's files, not in this repository. "Today's estimate" above was run
+on `main` at 22 December 2026; "as it was then" is the same command with
+`waivers/{knowledge,stats,form}.py` taken from commit f972a34.
 
 It reads the first 2,400 usable leagues and replays the tune part (`--part test` reads
 the 2025 held-out leagues, which are used up as a fresh test). The next fair check is

@@ -29,7 +29,11 @@ from pydantic import SecretStr
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.trades import lineup
+from ontheclock.trades.analysis import analyze_trade
 from ontheclock.trades.espn import espn_trade_league
+from ontheclock.trades.lineup import Lineups
+from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.espn import EspnWaiverSnapshot, live_player
 
 DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
@@ -217,6 +221,32 @@ def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
     assert all(not p["name"].lstrip("-").isdigit() for p in theirs["dropped"])
     # Names, never bare ESPN ids (D/ST ids are negative).
     assert not any(p["name"].lstrip("-").isdigit() for p in mine["gives"] + mine["gets"])
+
+
+def test_the_real_leagues_lineups_worked_out_at_once_match_one_by_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every team's roster, and what trades do to it (drops included), comes to the
+    same as seating one week and draw at a time, the way the analyzer did before."""
+    sent = EspnWaiverSnapshot.model_validate(_snapshot("waivers"))
+    league = espn_trade_league(sent, datetime.now(UTC))
+    at_once = Lineups(PlayerPoints(league))
+    assert at_once._matrix is not None  # this league takes the new path
+    for team in league.teams:
+        roster = sorted(team.active)
+        assert at_once.points(roster) == pytest.approx(at_once._total_one_by_one(roster), abs=1e-6)
+
+    a, b = league.teams[0], league.teams[1]
+    trades = [([x], [y]) for x in a.active[:3] for y in b.active[:3]]
+    trades.append((list(a.active[:2]), [b.active[0]]))
+    new = [analyze_trade(league, a.team_id, b.team_id, x, y) for x, y in trades]
+    monkeypatch.setattr(lineup, "_seat_matrix", lambda seats: None)
+    old = [analyze_trade(league, a.team_id, b.team_id, x, y) for x, y in trades]
+    for fast, slow in zip(new, old, strict=True):
+        for one, other in zip(fast.sides, slow.sides, strict=True):
+            assert one.dropped == other.dropped
+            assert one.lineup_before == pytest.approx(other.lineup_before, abs=1e-6)
+            assert one.lineup_after == pytest.approx(other.lineup_after, abs=1e-6)
 
 
 def test_the_real_league_gets_power_rankings(api: TestClient) -> None:

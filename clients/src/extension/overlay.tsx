@@ -50,6 +50,9 @@ export interface OverlayDeps {
   /** The draft to show, where the address alone doesn't say (ESPN: the feed the
    * extension started). Without it, the Sleeper draft in the page's address. */
   readonly draftId?: () => string | null;
+  /** Something to tell the person about where the board comes from (ESPN: a list
+   * still being read). Looked at with the address, once a second. */
+  readonly notice?: () => string | null;
   /** The person's team when nothing is remembered for the draft (ESPN: the team in
    * the draft room's address). */
   readonly defaultSlot?: (draftId: string) => number | null;
@@ -83,6 +86,7 @@ const HOST_CSS_FOLDED =
 export class Overlay {
   private readonly store = new DraftStore();
   private draftId: string | null = null;
+  private notice: string | null = null;
   private slot: number | null = null;
   private collapsed = false;
   private host: HTMLElement | null = null;
@@ -156,6 +160,11 @@ export class Overlay {
     if (this.dead) return;
     const draftId =
       this.deps.draftId !== undefined ? this.deps.draftId() : draftIdFromUrl(this.deps.href());
+    const notice = this.deps.notice?.() ?? null;
+    if (notice !== this.notice) {
+      this.notice = notice;
+      this.draw();
+    }
     if (draftId === this.draftId) {
       // Some pages rebuild their <body>; put the panel back if it was dropped.
       if (this.host !== null && !this.host.isConnected)
@@ -239,6 +248,7 @@ export class Overlay {
         <LivePanel
           store={this.store}
           slot={this.slot}
+          notice={this.notice}
           collapsed={this.collapsed}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
