@@ -495,6 +495,16 @@ export interface EspnPracticeLeague {
   readonly yourTeam: string | null;
 }
 
+/**
+ * Whether expert ranks are mixed into the projections behind an advice.
+ */
+export interface ExpertRanksUsed {
+  readonly reason: string | null;
+  readonly scraped: string | null;
+  readonly used: boolean;
+  readonly weight: number;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
@@ -1160,6 +1170,7 @@ export type Presence = (typeof Presence_VALUES)[number];
 export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly daysOld: number | null;
+  readonly expertRanks?: ExpertRanksUsed | null;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
