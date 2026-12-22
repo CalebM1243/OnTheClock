@@ -12,6 +12,7 @@ from ontheclock.cli import main
 from ontheclock.news import cli as news_cli
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.fetch import Fetcher
+from ontheclock.news.gdelt import Reader
 from ontheclock.nflverse.cache import Cache
 from ontheclock.nflverse.tables import BASE_URL
 
@@ -30,6 +31,17 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_timestamp_authorities(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never reach a real timestamp authority from a test."""
     monkeypatch.setattr(news_cli, "AUTHORITIES", {})
+
+
+@pytest.fixture(autouse=True)
+def no_news_feed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never reach the real news feed from a test."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(news_cli, "Reader", lambda: Reader(client=client))
 
 
 def fake_fetcher(files: dict[str, str]) -> Fetcher:
@@ -284,3 +296,17 @@ def test_check_events_fails_cleanly_on_a_bad_file(
     Path(path).write_text("[ ]")
     assert main(["news", "check-events", path, "--out", log]) == 1
     assert "too large" in capsys.readouterr().err
+
+
+def test_day_is_only_for_the_news_feed_and_must_be_over(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], clock: None
+) -> None:
+    out = str(tmp_path / "news")
+    args = ["news", "collect", "--out", out, "--day", "2027-02-27"]
+    assert main([*args, "--source", "nflverse.trades"]) == 1
+    assert "--day is only for gdelt.gal" in capsys.readouterr().err
+    # no roster in the log yet: said plainly, exit 1
+    assert main([*args, "--source", "gdelt.gal"]) == 1
+    assert "gdelt.gal: failed (no season roster" in capsys.readouterr().out
+    assert main(["news", "collect", "--out", out, "--day", "2027-03-01"]) == 1
+    assert "not over yet" in capsys.readouterr().out

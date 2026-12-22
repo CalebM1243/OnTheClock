@@ -645,11 +645,48 @@ or missing the table's columns is refused (an error page is never evidence), one
 failing does not stop the next, one run, checkpoint included, at a time (a lock), and a
 crash mid-append leaves a cut-off last line that is ignored and cut before the next line.
 
-**The sources** are all nflverse tables so far: trades, draft picks, depth charts, injury
+**The sources** are nflverse tables and one news feed. The tables: trades, draft picks, depth charts, injury
 reports and rosters. Terms: see Licences above (nflverse's own CC BY 4.0, a private dated
 copy for research; Sleeper's payload is not copied out, it carries licensed news). A source
 is listed only after its terms were read, and `collect` refuses one without a check on record.
-Free text from team and league sites is added the same way once its terms are read.
+Text from team and league sites would be added only once its terms are read (NFL.com's forbid
+building a collection from it).
+
+**The news feed** (`gdelt.gal`) is the [GDELT Project](https://www.gdeltproject.org/)'s
+Article List: the headline, one-sentence summary, URL and time of news articles worldwide, one
+gzipped file a minute on `storage.googleapis.com`. GDELT's
+[terms](https://www.gdeltproject.org/about.html) allow unlimited use and redistribution with a
+citation and a link (read 2026-12-22); anything published from it credits GDELT this way.
+
+```
+ontheclock news collect --source gdelt.gal                    # the recent days not yet logged
+ontheclock news collect --source gdelt.gal --day 2026-08-20   # one finished UTC day
+```
+
+- A day is logged as one line once it has been over for 6 hours. `collect` reads missing days
+  newest first, at most 7 a run, none older than 30 days, and starts no further day after 10
+  minutes (a day takes under a minute on a fast line).
+- An article is kept when its title or summary holds the full name (suffixes such as Jr.
+  dropped) of a QB, RB, WR or TE from the two newest season rosters in the log, so the run
+  needs `nflverse.rosters` first (the default run reads it first). Two seasons, so a veteran
+  not yet signed is not missed. A repeat (same title before the site's name and same first 60
+  characters of summary) is dropped, keeping the earliest. Raw files are not stored.
+- Old stories listed again are dropped: GDELT's `date` later than the file's minute, or more
+  than 72 hours before it, or a year before the file's as a folder in the URL path (`/2023/`).
+  The run prints the count for each. The date is kept as `published`, with `dated: false` when
+  it equals the file's minute, which means the real publication time is unknown (most local
+  radio items).
+- The body is JSON lines sorted by (file, url): `item` (from 1), `file` (the minute),
+  `stored_at` (the storage server's `Last-Modified`), `url`, `domain`, `title`, `desc`,
+  `players` (gsis ids), `published`, `dated`.
+- A minute with no file is normal. A day with a minute that still fails after 3 tries, fewer
+  than 100 files, more than 1 line in 10 unreadable or no matching article is not saved and
+  is retried by a later run. One host, no redirects, 8 requests at a time; caps of 20 MB a
+  file compressed, 200 MB unpacked, 500 MB and 15 minutes a day.
+- Measured on 2026-08-20: 195 files, 140 MB downloaded in about 30 s, 363 items after 64 old
+  stories were dropped, about 55 kB stored. Among the 301 skill players with ADP under 250 it
+  finds 95; without the old-story rules it finds the 101 the scoping run found.
+  It is not full coverage: deeper players can have no article at all.
 
 **Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
 MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a
@@ -786,8 +823,13 @@ No live advice uses any of this: only the `news` commands and tests call it.
 
 **Evidence and leaks.** `ontheclock news check-events events.json --out data/news --cutoff
 2027-08-20T00:00:00+00:00` checks an agent's file: the schema, that each cited line is in
-the log with that URL, and that each quote appears in the stored body (spacing and case
-ignored) and mentions the player's surname (or the team code for a team event). The code
+the log with that URL, and that each quote appears in the stored body (spacing, case and
+the shape of an apostrophe ignored) and mentions the player's surname (or the team code for a
+team event). A news feed line holds hundreds of players, so evidence for it also carries
+`item`, the article's number, and the quote and the player's full name (not only the surname,
+which many share; suffixes and punctuation ignored) are looked for in that article's title
+and summary only (a team event there needs the team's nickname, such as Chiefs, since
+headlines do not use codes). `item` on any other line is a problem. The code
 that feeds the advice (`usable`) applies the same check and also requires every cited line
 to have been *fetched* by the cutoff, read from the log, never from anything the agent
 says. This proves the text exists and is about the right name; it does not prove the text
