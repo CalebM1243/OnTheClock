@@ -3368,5 +3368,6 @@
  "regularWeeks": 14,
  "playoffTeams": 6,
  "matchupWeeks": 1,
- "opponentTeamId": 7
+ "opponentTeamId": 7,
+ "finalScoringPeriod": 17
 }

@@ -218,7 +218,10 @@ def _snap_shares(rows: Sequence[SleeperStatRow]) -> dict[str, float]:
 def _team(row: SleeperStatRow) -> str | None:
     if row.player is not None and row.player.position == "DEF":
         return normalize_team(row.player_id)
-    return normalize_team(row.player.team if row.player is not None else None)
+    # The row's own team is the game's; the player block's is today's, which would give
+    # every team a game in every past week (no byes).
+    current = row.player.team if row.player is not None else None
+    return normalize_team(row.team or current)
 
 
 def _note_players(

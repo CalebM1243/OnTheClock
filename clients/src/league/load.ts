@@ -143,7 +143,8 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
   );
 }
 
-export const SLEEPER_404 = "That league, or your team in it, wasn't found.";
+export const SLEEPER_404 =
+  "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";

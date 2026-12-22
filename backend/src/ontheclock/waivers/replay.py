@@ -15,6 +15,12 @@ A player is free at a week's waiver run when no rival held him at the end of the
 before (for week 1, after the draft) and the seat does not hold him. The seat starts
 from its real draft (so the test is about the season, not the draft) and never trades.
 
+With a second look, the strategy runs again after Wednesday's claims, on what is known
+before Sunday (:meth:`~ontheclock.waivers.knowledge.Knowledge.before_sunday`). It may
+add only players no team held at the end of the week before or of this week (the seat's
+real manager included), nobody claimed in this week's run, and whose team plays on
+Sunday or Monday, so no rival could have wanted them then. It bids nothing.
+
 Lineups: the seat starts the best lineup by expected points (what the strategy's
 :class:`~ontheclock.waivers.knowledge.Knowledge` allows), scored with the real week's
 points in the league's scoring.
@@ -23,13 +29,19 @@ points in the league's scoring.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from ontheclock.backtest.scoring import _assign
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.inseason.seasons import LeagueSeason, TeamWeek, TransactionType
+from ontheclock.inseason.seasons import (
+    LeagueSeason,
+    TeamWeek,
+    TransactionStatus,
+    TransactionType,
+)
 from ontheclock.waivers.knowledge import Knowledge, Outlook
+from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 
 NOT_ROSTER = frozenset({"IR", "TAXI"})
@@ -90,6 +102,8 @@ class SeatSeason:
     made_playoffs: bool
     spent: int = 0
     adds: int = 0
+    started: Mapping[str, float] = field(default_factory=dict)
+    """Points each starter scored for the seat over the season (sums to the total)."""
 
     @property
     def total(self) -> float:
@@ -256,14 +270,27 @@ class _Seat:
     adds: int = 0
 
 
-def replay(league: ReplayLeague, seat: int, strategy: Strategy, knowledge: Knowledge) -> SeatSeason:
-    """The seat's season with ``strategy`` running its waivers and lineups."""
+def replay(
+    league: ReplayLeague,
+    seat: int,
+    strategy: Strategy,
+    knowledge: Knowledge,
+    *,
+    second_look: bool = False,
+) -> SeatSeason:
+    """The seat's season with ``strategy`` running its waivers and lineups.
+    ``second_look`` needs ``reports`` news (its schedule says who plays late)."""
     if seat not in league.initial:
         raise ReplayError("the seat has no starting roster")
+    reports = knowledge.reports
+    if second_look and reports is None:
+        raise ReplayError("a second look needs the reports news mode")
+    late_look = knowledge.before_sunday()
     state = _Seat(set(league.initial[seat]), league.season.faab_budget)
     pool = frozenset(league.stats.positions)
     held: dict[int, frozenset[str]] = {}
     points: list[float] = []
+    started: dict[str, float] = {}
     for week in league.weeks:
         # Rivals' real rosters, and also whom the seat's real manager held going into
         # this run: no rival ever claimed those (the real manager had them), so leaving
@@ -277,11 +304,48 @@ def replay(league: ReplayLeague, seat: int, strategy: Strategy, knowledge: Knowl
         )  # fmt: skip
         for claim in strategy.claims(view):
             _settle(league, seat, week, claim, state, free)
-        lineup = expected_lineup(league.seats, sorted(state.roster), knowledge, week)
+        if second_look and reports is not None:
+            left = _left_over(league, reports, week, taken | state.roster)
+            again = replace(
+                view,
+                roster=frozenset(state.roster),
+                free=left,
+                budget=None if state.budget is None else state.budget - state.spent,
+                knowledge=late_look,
+            )
+            for claim in strategy.claims(again):
+                _settle(league, seat, week, replace(claim, bid=0), state, left)
+        lineup = expected_lineup(league.seats, sorted(state.roster), late_look, week)
         scored = league.stats.week_points(week)
-        points.append(sum(scored.get(p, 0.0) for p in lineup))
+        points.append(_score(lineup, scored, started))
         held[week] = frozenset(state.roster)
-    return _season(league, seat, strategy.name, points, held, state.spent, state.adds)
+    return _season(league, seat, strategy.name, points, held, state.spent, state.adds, started)
+
+
+def _score(lineup: Sequence[str], scored: Mapping[str, float], started: dict[str, float]) -> float:
+    """The lineup's points, added to each starter's in ``started``."""
+    for player in lineup:
+        if points := scored.get(player, 0.0):
+            started[player] = started.get(player, 0.0) + points
+    return sum(scored.get(p, 0.0) for p in lineup)
+
+
+def _left_over(
+    league: ReplayLeague,
+    reports: SeasonReports,
+    week: int,
+    taken: frozenset[str],
+) -> frozenset[str]:
+    """Who a second look in ``week`` may still add."""
+    held = set(taken)
+    for team in league.teams:
+        if (now := league.team_week(team, week)) is not None:
+            held |= set(now.players)
+    held |= set(league.claims_by_run.get(week, {}))
+    late = reports.late_teams[week - 1] if week <= len(reports.late_teams) else frozenset()
+    return frozenset(
+        p for p in league.stats.positions if p not in held and reports.team(p, week) in late
+    )
 
 
 def _settle(
@@ -313,12 +377,39 @@ def real_season(league: ReplayLeague, seat: int) -> SeatSeason:
     """What the real manager did, scored the same way as a replay (the real starters'
     points in the league's scoring from the same stats)."""
     points = []
+    started: dict[str, float] = {}
     for week in league.weeks:
         team = league.team_week(seat, week)
-        scored = league.stats.week_points(week)
         starters = team.starters if team is not None else ()
-        points.append(sum(scored.get(p, 0.0) for p in starters if p != EMPTY_SLOT))
-    return _season(league, seat, "real", points, {}, 0, 0)
+        filled = [p for p in starters if p != EMPTY_SLOT]
+        points.append(_score(filled, league.stats.week_points(week), started))
+    return _season(league, seat, "real", points, {}, 0, 0, started)
+
+
+ACTIVE_ADDS = 10
+ACTIVE_EMPTY = 3
+
+
+def is_active_manager(league: ReplayLeague, seat: int) -> bool:
+    """Whether the seat's real manager kept playing: at least :data:`ACTIVE_ADDS` adds
+    (claims and free agents) and at most :data:`ACTIVE_EMPTY` empty starting slots over
+    the weeks replayed."""
+    adds = sum(
+        1
+        for week in league.season.weeks
+        if week.week in league.weeks
+        for move in week.transactions
+        if move.status is TransactionStatus.COMPLETE
+        and move.type is not TransactionType.TRADE
+        and seat in move.adds.values()
+    )
+    empty = sum(
+        player == EMPTY_SLOT
+        for week in league.weeks
+        if (team := league.team_week(seat, week)) is not None
+        for player in team.starters
+    )
+    return adds >= ACTIVE_ADDS and empty <= ACTIVE_EMPTY
 
 
 # ------------------------------------------------------------------ standings
@@ -354,6 +445,7 @@ def _season(
     held: Mapping[int, frozenset[str]],
     spent: int,
     adds: int,
+    started: Mapping[str, float],
 ) -> SeatSeason:
     weekly: dict[int, list[float]] = {}
     for i, week in enumerate(league.weeks):
@@ -379,6 +471,7 @@ def _season(
         made_playoffs=seat in order[:playoff_teams],
         spent=spent,
         adds=adds,
+        started=started,
     )
 
 

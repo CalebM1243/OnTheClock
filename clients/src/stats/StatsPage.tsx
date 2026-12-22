@@ -97,6 +97,10 @@ function Hero(props: {
         95% interval {signed(main.withOdds.low)} to {signed(main.withOdds.high)} · {main.drafts}{" "}
         real Sleeper drafts, {main.seats.toLocaleString("en-US")} seats
       </p>
+      <p class="ots-sub">
+        In any season, with its own breakouts and busts: {signed(main.withOddsAnySeason.low)} to{" "}
+        {signed(main.withOddsAnySeason.high)}
+      </p>
       <div class="ots-tiles">
         <Tile value={pct(main.betterSeat)} label="of seats did better with the advice" />
         <Tile
@@ -160,7 +164,7 @@ function EdgeSection({ edge }: { readonly edge: Edge }): JSX.Element {
         id="ots-edge"
         kicker="Points per season over the real manager"
         headline={edgeHeadline(edge)}
-        sub="Dot is the estimate, line is the 95% interval. Hover or touch a row for its numbers."
+        sub="Dot is the estimate, line is the 95% interval for these drafts. Hover or touch a row for its numbers."
       />
       <Legend names={["With pick odds", "Without odds"]} />
       <Sized>

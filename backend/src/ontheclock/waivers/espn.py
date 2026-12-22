@@ -24,6 +24,12 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_te
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.season_end import (
+    DEFAULT_PLAYOFF_TEAMS,
+    DEFAULT_REGULAR_WEEKS,
+    final_week,
+    playoff_weeks,
+)
 
 MAX_TEAMS = 32
 MAX_ROSTER = 60
@@ -107,6 +113,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     the schedule couldn't be read."""
     matchup_weeks: Annotated[int, Field(ge=1, le=18)] | None = None
     """NFL weeks this matchup lasts (some playoffs take two)."""
+    final_scoring_period: Annotated[int, Field(ge=1, le=25)] | None = None
+    """The league's last scoring period, playoffs included (ESPN's
+    ``status.finalScoringPeriod``); ``None`` from older extensions."""
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""
@@ -129,6 +138,18 @@ def _starts(slot_id: int) -> bool:
     """Whether ESPN's lineup slot is a starting seat (not bench, IR or unknown)."""
     slot = LINEUP_SLOTS.get(slot_id)
     return slot is not None and slot is not Slot.BENCH
+
+
+def season_shape(snapshot: EspnWaiverSnapshot) -> tuple[int, int, int]:
+    """``(regular-season weeks, playoff teams, playoff weeks)``. The weeks run to ESPN's
+    final scoring period when the extension sends it (two-week rounds counted), else
+    one week a playoff round."""
+    regular = snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS
+    teams = snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS
+    final = snapshot.final_scoring_period
+    if final is not None and final >= regular:
+        return regular, teams, final - regular
+    return regular, teams, playoff_weeks(min(teams, len(snapshot.teams)) or 2)
 
 
 def roster_positions(counts: Mapping[int, int]) -> list[str]:
@@ -183,6 +204,7 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
     budget = (
         None if snapshot.faab_budget is None else max(0, snapshot.faab_budget - snapshot.faab_spent)
     )
+    regular, _, playoffs = season_shape(snapshot)
     return advise(
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
@@ -192,4 +214,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         budget_left=budget,
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
+        season_end=final_week(regular, playoffs),
     )

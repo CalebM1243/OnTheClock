@@ -19,7 +19,7 @@ can't see byes or which weeks a player missed, and it undervalues depth.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -173,7 +173,7 @@ class WireWeeks:
     team may pick up the same player (there is no waiver order), and a free agent is
     used only for an empty slot, never in place of a rostered player who played."""
 
-    by_week: tuple[Mapping[Position, Sequence[str]], ...]
+    by_week: tuple[Mapping[Position, Iterable[str]], ...]
     taken: frozenset[str] = frozenset()
 
     @classmethod

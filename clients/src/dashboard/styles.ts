@@ -22,10 +22,23 @@ html, body { height: 100%; }
 .otd-google { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: var(--ot-text); color: var(--ot-bg); font-weight: 700; text-decoration: none; }
 .otd-key summary { cursor: pointer; color: var(--ot-muted); font-size: 14px; min-height: 32px; }
 .otd-key label { margin-top: 10px; }
+@media (pointer: coarse) { .otd-key summary { min-height: var(--ot-control); line-height: var(--ot-control); } }
 .otd-who { color: var(--ot-text) !important; }
 .otd-privacy { margin: 8px 0 0; display: flex; flex-direction: column; border-top: 1px solid var(--ot-line); }
 .otd-privacy a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 0 4px; border-bottom: 1px solid var(--ot-line); color: var(--ot-text-2); font-size: 15px; font-weight: 500; text-decoration: none; }
 .otd-privacy a::after { content: "›" / ""; color: var(--ot-faint); font-size: 20px; line-height: 1; }
 .otd-privacy a:hover { color: var(--ot-text); background: var(--ot-raised); }
 .otd-setup .otd-link { height: auto; padding: 0; background: none; color: var(--ot-link); font-weight: 600; text-decoration: underline; border-radius: 0; min-height: 24px; }
+/* A phone on its side: header, clock, tabs and footer would leave the advice a strip
+   a few lines high, or none, so the whole page scrolls instead. The panel's styles
+   come after these, hence the #app in front. Only the dashboard's own panel: the
+   practice page's sits deeper in its own box, and keeps scrolling inside it. */
+@media (pointer: coarse) and (max-height: 500px) {
+  #app { height: auto; min-height: 100dvh; padding: 0; }
+  #app > .otc { height: auto; min-height: 100dvh; overflow: visible; }
+  #app > .otc .otc-head { padding-top: 6px; padding-bottom: 6px; }
+  #app > .otc .otc-clock { padding-top: 7px; padding-bottom: 7px; }
+  #app > .otc .otc-tabs { padding-top: 8px; }
+  #app > .otc .otc-body { flex: 1 0 auto; overflow: visible; }
+}
 `;

@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.transactions import draft as draft_module
 from ontheclock.transactions.draft import (
+    MAX_PICKS,
     DraftPick,
     _curve,
     _letter,
@@ -379,3 +381,32 @@ def test_picks_without_a_team_are_left_out() -> None:
         ),
     )
     assert picks_of(record) == [DraftPick(2, 1, 3, "b", None, True)]
+
+
+def test_a_huge_pick_number_is_left_out_and_the_rest_graded_as_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The curve is drawn at every slot up to the last pick: a pick numbered 1e9 once
+    drew a billion slots. The size asked for is checked first, so a regression fails
+    here at once instead of hanging."""
+    real_curve = draft_module._curve
+
+    def bounded(
+        points: list[tuple[int, float]], width: int, last: int
+    ) -> tuple[tuple[int, float], ...]:
+        assert last <= MAX_PICKS, f"the curve would be drawn at {last} slots"
+        return real_curve(points, width, last)
+
+    plain = grade_draft(_data(), _picks(), NAMES)
+    monkeypatch.setattr(draft_module, "_curve", bounded)
+    odd = [DraftPick(1_000_000_000, 3, 1, "cold"), DraftPick(0, 1, 1, "cold")]
+    assert grade_draft(_data(), [*_picks(), *odd], NAMES) == plain
+    assert grade_draft(_data(), odd, NAMES) is None
+
+
+def test_pick_600_is_graded_and_pick_601_is_not() -> None:
+    picks = [*_picks(), DraftPick(600, 300, 1, "cold"), DraftPick(601, 301, 2, "cold")]
+    card = grade_draft(_data(), picks, NAMES)
+    assert card is not None
+    assert [g.pick_no for g in card.picks] == [1, 2, 3, 4, 600]
+    assert card.curve[-1][0] == 600

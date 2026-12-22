@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -280,7 +281,15 @@ def _league_get_routes(api: TestClient) -> list[str]:
     """Every GET route under an ESPN league, from the app's own OpenAPI document."""
     app: Any = api.app
     paths: dict[str, dict[str, Any]] = app.openapi()["paths"]
-    return sorted(p for p, ops in paths.items() if p.startswith(LEAGUE_ROUTES) and "get" in ops)
+    return sorted(
+        p
+        for p, ops in paths.items()
+        if p.startswith(LEAGUE_ROUTES)
+        and "get" in ops
+        # Not a League page view: the extension's "is this league shared?", which needs
+        # an account and import keys (test_league_imports.py).
+        and not p.endswith("/share")
+    )
 
 
 def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) -> None:
@@ -558,3 +567,27 @@ def test_the_real_league_gets_lineup_advice(api: TestClient) -> None:
     assert body["opponent"] == f"Team {sent['opponentTeamId']}"
     assert 0 <= body["oddsSet"] <= body["oddsBest"] + 0.01 <= 1.01
     assert any(seat["player"] for seat in body["best"])
+
+
+def test_the_real_leagues_shared_draft_is_saved(tmp_path: Path) -> None:
+    """What "Share past drafts" sends for the real league: its one finished season."""
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        accounts_db=tmp_path / "accounts.sqlite3",
+        admin_token=SecretStr("admin-token-for-the-share-test"),
+        profile_exclusions_file=tmp_path / "exclusions",
+        profile_salt_file=tmp_path / "salt",
+    )
+    sent = _snapshot("share")
+    with TestClient(create_app(settings)) as client:
+        made = client.post(
+            "/api/v1/admin/accounts",
+            json={"name": "caleb"},
+            headers={"Authorization": "Bearer admin-token-for-the-share-test"},
+        )
+        caller = {"Authorization": f"Bearer {made.json()['key']}"}
+        path = f"/api/v1/espn/leagues/{LEAGUE}/share"
+        answer = client.post(path, json=sent, headers=caller)
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"shared": True, "seasons": [str(sent["season"])], "notes": []}

@@ -3,11 +3,11 @@
 ## Why
 
 Sleeper rewrites a season's "season projections" while the season is played. The 2024
-and 2026 payloads, read in December, carry in-season knowledge (a backtest that starts
-from them won 69% of leagues, which is the leak, not skill). Only the 2025 payload was
-read before kickoff. So today there are just two seasons (2023 and 2025) whose
-projections are known to be clean, and that is the bottleneck for every projection and
-advice experiment (see the projection research report).
+payload, read in December 2026, carries in-season knowledge (advice from it won 69% of
+leagues, which is the leak, not skill; see [BACKTEST.md](BACKTEST.md)). Only the 2025
+and 2026 payloads pass the check, and even some of their points hold news from up to
+early September. Two usable seasons are the bottleneck for every projection and advice
+experiment (see the projection research report).
 
 The only way to score a projection, or the ADP in the same payload, as it stood on
 draft day is to keep a dated copy from before the season. This job keeps one a day
