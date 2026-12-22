@@ -545,7 +545,7 @@ development window, it is -133 [-358, +108] and the 50% blend -11 [-464, +479].
 
 The advice backtest decides, as it did for the consensus-rank blend. With every counting stat
 of a blended player scaled to the blended points, the tune part of the paired backtest (2025:
-50 drafts, 2026: 45 drafts, weeks 1-13, a quarter of the tune set) gives blend minus live
+50 drafts, 2026: 45 drafts, weeks 1-13; 25% and 22% of the tune set) gives blend minus live
 advice on the wire measure of -6 [-35, +24] in 2025 and -2 [-35, +34] in 2026; projected
 lineups +13 and -32, best ball +27 and -21. Nothing is clear and the signs flip. At this
 power (about +-30 points a team) the backtest is inconclusive, not a proof of no effect: it
