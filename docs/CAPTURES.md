@@ -33,8 +33,12 @@ whatever is due:
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
 
 In preseason (`pre`) only week 1's projections are taken; after the regular season
-(`post`, `off`) only the calendar is read. Outside 1 August to 15 February nothing is
-fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
+(`post`, `off`) only the calendar is read.
+
+From 1 April to 31 July, when most dynasty drafts are held, only the coming season's
+projections are read, at most once a week, whatever Sleeper's calendar says. That copy
+also keeps players who have a place on a dynasty list but no projected points yet.
+Outside that and 1 August to 15 February nothing is fetched at all. Calls wait their turn behind live drafts (the server's slowest Sleeper
 queue), and a run waits while a draft is under way (at most 4 hours), so captures never
 slow a draft down.
 
@@ -92,9 +96,11 @@ server log and on the admin route) and `capturesHead` (the chain head). It is `l
 calendar hasn't been read for 36 hours, this week's projections are more than 30 hours
 old, player status more than 50 hours old, or any regular-season week since captures
 began has no projections at all ("missed week 5"). It is `full` at 95% of the size
-limit.
+limit. From April to July it is `late` when the coming season's projections have not
+been saved for 9 days (counted from 1 April), and `ok` otherwise.
 
-`.github/workflows/captures-health.yml` checks it every morning from September to
+`.github/workflows/captures-health.yml` checks it every morning from April to July and
+from September to
 January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 
@@ -136,3 +142,31 @@ with its own chain.
 On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 -Action
 Register` after the model promote task has made the token) does this every day into
 `data\server-captures`; output goes to `task.log` there.
+
+## Are past weekly projections safe to backtest on?
+
+Once a week's games are over (a day after the last), compare the captures taken before
+kickoff with what Sleeper answers for that week now:
+
+```
+ontheclock sleeper leak-check --captures data/server-captures --season 2026 --week 15
+```
+
+A player's "before" is the newest capture from before 13:00 UTC on their game day (the
+earlier of the day captured and the day Sleeper names now); a player missing from it had
+no projection. `--week` repeats. The verdict is:
+
+* `time-safe`: at least 99% of the players who played have the same projected stats
+  (draft positions aside), and those who did not play were not rewritten;
+* `time-safe for players who played only`: the players who did not play moved clearly
+  more than projections ordinarily do (by 5 points of share, at least 5 players), so a
+  past week fetched now may tell who sat. A backtest must then leave out, or handle,
+  players it has no pre-game capture for;
+* `not time-safe`: under 99%;
+* `cannot tell`: under 100 players who played.
+
+It covers projected stats only: each row's injury status is the one at the time of
+reading, so a backtest must not use it. Unchanged two days after the games does not show
+that a season read a year later is unchanged: run it on the same week again some weeks
+later before trusting old weeks. The PC job queue runs it as `sleeper leak-check`, with
+paths inside `data`.

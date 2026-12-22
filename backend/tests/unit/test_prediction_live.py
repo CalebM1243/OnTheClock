@@ -29,6 +29,7 @@ from ontheclock.prediction.live import (
     PredictionUnavailableError,
     adp_for,
     check_predictable,
+    live_max_rounds,
     load_predictor,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
@@ -642,22 +643,26 @@ def test_a_kind_of_draft_the_models_never_saw_is_refused_not_guessed_at(
         check(engine.context)
 
 
-def test_a_board_deeper_than_the_models_were_fitted_on_is_refused() -> None:
-    deep = context_for(rounds=23)
-    reason = r"drafts of more than 22 rounds are not predicted yet \(this one has 23\)"
+def test_a_board_deeper_than_the_predictions_were_measured_on_is_refused() -> None:
+    deep = context_for(rounds=31)
+    reason = r"drafts of more than 30 rounds are not predicted yet \(this one has 31\)"
     with pytest.raises(PredictionUnavailableError, match=reason):
         check(deep)
     with pytest.raises(PredictionUnavailableError, match=reason):
         predictor().predict(DraftEngine(deep), "m1")
-    check(context_for(rounds=22))
-    # Models fitted with another limit, or none, answer for what they were fitted on.
+    check(context_for(rounds=30))
+    # Another limit, or none, is taken as given.
     check(deep, max_rounds=None)
-    check(deep, max_rounds=30)
     with pytest.raises(PredictionUnavailableError, match="more than 5 rounds"):
         check(context_for(), max_rounds=5)
     unlimited = predictor(max_rounds=None)
     assert unlimited.max_rounds is None
-    assert unlimited.rebuild(DraftEngine(deep)).spec.rounds == 23
+    assert unlimited.rebuild(DraftEngine(deep)).spec.rounds == 31
+
+
+@pytest.mark.parametrize(("trained", "live"), [(22, 30), (5, 30), (30, 30), (40, 40), (None, None)])
+def test_the_live_limit_is_never_under_thirty_rounds(trained: int | None, live: int | None) -> None:
+    assert live_max_rounds(trained) == live
 
 
 @pytest.mark.parametrize(
@@ -815,18 +820,20 @@ def test_load_predictor_reads_what_training_wrote(tmp_path: Path) -> None:
     save_model(AdpNoiseModel(), tmp_path / "baseline.json")
     assert isinstance(load_predictor(tmp_path, context, model="baseline").model, AdpNoiseModel)
 
-    # The deepest board the models were fitted on comes from the training report.
-    deep = context_for(rounds=23)
-    assert live.max_rounds == 22  # the report doesn't say: the default
-    with pytest.raises(PredictionUnavailableError, match="more than 22 rounds"):
-        load_predictor(tmp_path, deep)
-    trained_on(tmp_path, max_rounds=30)
-    assert load_predictor(tmp_path, deep, runs=100).max_rounds == 30
+    # Deeper boards than the training report's are predicted, up to the live limit.
+    assert live.max_rounds == 30  # the report doesn't say: trained on the default, 22
+    trained_on(tmp_path, max_rounds=22)
+    for rounds in (23, 30):
+        board = context_for(rounds=rounds)
+        deep = load_predictor(tmp_path, board, runs=100)
+        report = deep.predict(engine_with(board, ["p000"]), "m1", rng=rng())
+        assert (deep.max_rounds, report.next_pick_no) == (30, 8)
+    with pytest.raises(PredictionUnavailableError, match="more than 30 rounds"):
+        load_predictor(tmp_path, context_for(rounds=31))
+    trained_on(tmp_path, max_rounds=40)
+    assert load_predictor(tmp_path, context_for(rounds=31), runs=100).max_rounds == 40
     trained_on(tmp_path, max_rounds=None)
-    assert load_predictor(tmp_path, deep, runs=100).max_rounds is None
-    trained_on(tmp_path, max_rounds=4)
-    with pytest.raises(PredictionUnavailableError, match="more than 4 rounds"):
-        load_predictor(tmp_path, context)
+    assert load_predictor(tmp_path, context_for(rounds=31), runs=100).max_rounds is None
 
     # So do the league sizes. A folder that doesn't say was fitted on 8 to 16 teams.
     assert live.team_range == (4, 16)
