@@ -73,7 +73,7 @@ if (Test-Path -LiteralPath (Join-Path $env:HS_DIR "tasks/$Name")) { "yes" }
 '@
 }
 $taskStandIns = @{
-    "setup-pc.ps1" = @("OnTheClock job runner", "OnTheClock model promote", "OnTheClock captures copy", "OnTheClock Sleeper snapshot")
+    "job-runner-task.ps1" = @("OnTheClock job runner")
     "model-promote-task.ps1" = @("OnTheClock model promote")
     "captures-task.ps1" = @("OnTheClock captures copy")
     "snapshot-task.ps1" = @("OnTheClock Sleeper snapshot")
@@ -97,7 +97,8 @@ function New-World([string]$Name) {
     }
     $dep = Join-Path $w.Source "deploy"
     New-Item -ItemType Directory -Force -Path $dep | Out-Null
-    Copy-Item -LiteralPath (Join-Path $deploy "home-setup.ps1") -Destination $dep
+    # The real home-setup.ps1 and setup-pc.ps1; the task scripts they call are stand-ins.
+    Copy-Item -LiteralPath (Join-Path $deploy "home-setup.ps1"), (Join-Path $deploy "setup-pc.ps1") -Destination $dep
     Copy-Item -Recurse -LiteralPath (Join-Path $deploy "pc-jobs") -Destination $dep
     foreach ($file in $taskStandIns.Keys) {
         $names = ($taskStandIns[$file] | ForEach-Object { "'$_'" }) -join ", "
@@ -167,7 +168,7 @@ try {
     Check ($r.Code -eq 0) "a first run succeeds (exit $($r.Code))"
     Check ((Invoke-Git $w.Repo @("rev-parse", "HEAD")) -eq (Invoke-Git $w.Source @("rev-parse", "HEAD"))) "the clone is brought to the latest main"
     Check ($calls -match "uv sync --frozen") "the backend is updated"
-    Check ($calls -match "setup-pc.ps1 Register" -and $calls -match "news-task.ps1 Register") "every task is registered"
+    Check ($calls -match "job-runner-task.ps1 Register" -and $calls -match "snapshot-task.ps1 Register" -and $calls -match "news-task.ps1 Register") "every task is registered"
     Check (Test-Path -LiteralPath (Join-Path $w.Repo "clients/dist/extension/manifest.json")) "the extension is built"
     Check (((Get-Queue $w) -join ",") -eq ($jobNames -join ",")) "the jobs are queued, oldest first in name order"
     Check (-not (Test-Path -LiteralPath (Join-Path $w.Repo "data/promote"))) "no model is asked onto the server"
@@ -201,7 +202,7 @@ try {
     $r = Invoke-Setup $w
     $env:HS_BUSY = $null
     $calls = Get-Calls $w
-    Check ($r.Code -eq 0 -and $calls -notmatch "setup-pc.ps1" -and $calls -match "snapshot-task.ps1 Register") "a busy job runner is left as it is, the other tasks registered"
+    Check ($r.Code -eq 0 -and $calls -notmatch "job-runner-task.ps1" -and $calls -match "snapshot-task.ps1 Register") "a busy job runner is left as it is, the other tasks registered"
 
     # A newer copy of the script takes over.
     Add-Commit $w "deploy/home-setup.ps1" "# a newer version"
@@ -229,11 +230,11 @@ try {
 
     # One failing step: the rest still run, and the exit code says so.
     $w = New-World "fails"
-    $env:HS_FAIL = "setup-pc.ps1"
+    $env:HS_FAIL = "job-runner-task.ps1"
     $r = Invoke-Setup $w
     $env:HS_FAIL = $null
     Check ($r.Code -eq 1) "a failed step gives exit 1"
-    Check ($r.Out -match "FAILED\s+PC tasks: setup-pc.ps1 failed \(exit code 7\)") "it names the step"
+    Check ($r.Out -match "FAILED\s+PC tasks: setup-pc.ps1 failed \(exit code 1\)") "it names the step"
     Check ((Get-Calls $w) -match "news-task.ps1 Register" -and @(Get-Queue $w).Count -eq $jobNames.Count) "later steps still run"
     Check ($r.Out -match "FAILED\s+Scheduled tasks exist: missing: OnTheClock job runner") "the check finds the missing tasks"
 

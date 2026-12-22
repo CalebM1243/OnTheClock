@@ -23,14 +23,14 @@ git checkout main; git pull --ff-only; powershell -ExecutionPolicy Bypass -File 
 #>
 [CmdletBinding()]
 param(
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
+    [string]$RepoRoot = "",
     [ValidateSet("Ask", "Set", "Skip")]
     [string]$RailwayKeys = "Ask",
     [string]$Service = "OnTheClock",
     # Set by the script itself after an update brought a newer version of it.
     [switch]$SkipPull,
     # The rest is for the tests, which run this against stand-ins.
-    [string]$ScriptDir = $PSScriptRoot,
+    [string]$ScriptDir = "",
     [string]$Git = "",
     [string]$Ontheclock = "",
     [string]$VenvPython = "",
@@ -44,6 +44,11 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+# Set here, not as parameter defaults: Windows PowerShell 5.1 started with -File leaves
+# $PSScriptRoot empty while it works out the defaults.
+if (-not $ScriptDir) { $ScriptDir = $PSScriptRoot }
+if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path }
 
 $RepoRoot = $RepoRoot.TrimEnd("\", "/")
 $onWindows = $PSVersionTable.PSEdition -ne "Core" -or $IsWindows
