@@ -9310,6 +9310,11 @@
        }
       ]
      },
+     "hasDefenders": {
+      "default": false,
+      "title": "Hasdefenders",
+      "type": "boolean"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9467,6 +9472,17 @@
       "title": "Kind",
       "type": "string"
      },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
+     },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
@@ -9513,6 +9529,11 @@
         "type": "null"
        }
       ]
+     },
+     "noRoom": {
+      "default": false,
+      "title": "Noroom",
+      "type": "boolean"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
@@ -9566,6 +9587,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "toIr": {
       "anyOf": [
@@ -9749,6 +9781,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"

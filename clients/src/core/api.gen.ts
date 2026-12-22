@@ -1765,6 +1765,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
+  readonly hasDefenders: boolean;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
@@ -1787,6 +1788,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly kind: "injury" | "rising";
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
@@ -1798,6 +1800,7 @@ export interface WaiverAlert {
  */
 export interface WaiverIrReturn {
   readonly drop: WaiverPlayer | null;
+  readonly noRoom: boolean;
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
 }
@@ -1807,6 +1810,7 @@ export interface WaiverMove {
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
 }
 
@@ -1841,6 +1845,7 @@ export interface WaiverTrend {
   readonly adds: number;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
