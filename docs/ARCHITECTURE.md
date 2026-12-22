@@ -643,6 +643,20 @@ drafts too. `--no-switching` skips all of it. The report's "autopick check" line
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
 
+**One room, one style** (`room.py`; fitted in training, used by a model that adopted it).
+Managers in one draft room draft alike, mostly because the styles follow the league's
+format. A model may carry `room_share`: a team's starting point moves that far from its
+own start (the population's shares, or its history prior) to the mean of the other teams'
+current beliefs, and the team's own pick evidence is applied on top. Each of the others
+counts with its real belief, its history included. Beliefs are stored unshared and shared
+on read by one function, used by the live report and the evaluation alike. A model may
+also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
+defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
+are fitted on the set-aside drafts and each is adopted only if a two-fold cross-fit gains
+with its whole 95% interval below zero; `--no-room-share` skips the step. A model with
+switching rates is left unshared, and so is a room with computer seats (measured on
+league drafts only). The training report's "room sharing" line says what was done.
+
 **The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
 what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
 `PUT .../drafts/{id}/presence?slot=N` (Sleeper) and `PUT .../feeds/{id}/presence?slot=N`
