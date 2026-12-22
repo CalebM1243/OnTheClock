@@ -1183,18 +1183,26 @@ export function Pill(props: {
   readonly view: PanelView;
   readonly onExpand: () => void;
 }): JSX.Element {
-  const clock = props.view.clock;
+  const { clock, connection, boardBehind } = props.view;
   const ready = props.view.report?.status === "ready";
+  // Folded, this is all the person sees: a turn read off a board that has stopped
+  // updating must not pass for the live one.
+  const trouble =
+    ready || clock?.mode === "complete"
+      ? null
+      : connection.tone === "problem"
+        ? connection.label
+        : boardBehind
+          ? "Board may be behind"
+          : null;
   const text = ready
     ? "Draft report ready"
-    : clock === null
-      ? props.view.connection.label
-      : clock.headline;
+    : (trouble ?? (clock === null ? connection.label : clock.headline));
   return (
     <button
       type="button"
       class="otc-pill"
-      data-mode={clock?.mode ?? ""}
+      data-mode={trouble === null ? (clock?.mode ?? "") : ""}
       onClick={props.onExpand}
       aria-label={`OnTheClock: ${text}. Open panel`}
     >

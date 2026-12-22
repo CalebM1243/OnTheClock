@@ -123,6 +123,14 @@ class WaiverService:
     def client(self) -> SleeperClient:
         return self._client
 
+    async def week_rows(
+        self, season: str, week: int, *, max_age: float
+    ) -> tuple[list[SleeperStatRow], datetime]:
+        """Week ``week``'s projection rows and when they were read, from the kept copy
+        while younger than ``max_age`` seconds."""
+        kept = await self._rows(season, week, max_age=max_age)
+        return kept.rows, kept.read_at
+
     async def league_players(
         self, league: Mapping[str, Any], season: str, week: int, rosters: object = ()
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
@@ -156,6 +164,10 @@ class WaiverService:
             if p not in players and pl.position is not None
         }
         return players, this_week.read_at, outlook, unseated
+
+    async def season_rows(self, season: str) -> list[SleeperStatRow]:
+        """The season projections (the copy kept for advice)."""
+        return (await self._rows(season, 0)).rows
 
     async def advice(
         self,
