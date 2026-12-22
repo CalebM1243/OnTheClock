@@ -31,7 +31,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
-from ontheclock.api.turns import turns_of
+from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
@@ -732,9 +732,12 @@ async def _refreshed(
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
     byes = await lines.byes(snapshot.season)
-    advice = await turns_of(app).run(
-        caller, league_advice, snapshot, kept.read_at, games, now, statuses, byes
-    )
+    try:
+        advice = await turns_of(app).run(
+            caller, league_advice, snapshot, kept.read_at, games, now, statuses, byes
+        )
+    except TooManyWaiting:
+        return kept  # as when Sleeper is slow
     started, _ = kickoffs(snapshot, games, now)
     advice = replace(advice, injuries_at=news_at)
     new = store.update(caller, kept, advice, statuses, started)

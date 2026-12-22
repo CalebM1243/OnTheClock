@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Callable
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,7 +14,9 @@ from fastapi import HTTPException
 
 from ontheclock.api import waivers as waivers_api
 from ontheclock.api.turns import Turns, turns_of
+from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from tests.unit.test_espn_injury_news import KICKER, SNAPSHOT, League, league  # noqa: F401
 from tests.unit.test_espn_numbers import BEFORE, snapshot
 
 WAIT = 10.0
@@ -55,6 +58,51 @@ async def test_one_account_runs_one_at_a_time_and_leaves_room_for_others() -> No
     work.go.set()
     assert await asyncio.gather(*mine, other, third) == ["a0", "a1", "a2", "a3", "b0", "c0"]
     assert work.most <= 2
+
+
+async def test_the_server_runs_two_at_a_time() -> None:
+    turns, work = Turns(), Work()
+    asks = [asyncio.create_task(turns.run(name, work, name)) for name in "abcd"]
+    await until(lambda: len(work.started) == 2)
+    await asyncio.sleep(0.05)
+    assert len(work.started) == 2
+    work.go.set()
+    await asyncio.gather(*asks)
+
+
+def test_uploads_take_turns_and_a_kept_league_is_still_shown(
+    league: League,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Through the real routes: one upload runs, five wait, the seventh is refused."""
+    before = league.post()
+    go, started = threading.Event(), []
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        started.append(args)
+        assert go.wait(WAIT)
+        return league_advice(*args, **kwargs)
+
+    monkeypatch.setattr(waivers_api, "league_advice", slow)
+
+    def upload(number: int) -> int:
+        url = f"/api/v1/espn/leagues/{number}/waivers"
+        return league.client.post(url, json=SNAPSHOT).status_code
+
+    with ThreadPoolExecutor(8) as pool:
+        asks = [pool.submit(upload, n) for n in range(1, 8)]
+        try:
+            # The refused one is the only one that can end while the work is held.
+            first, _ = wait(asks, timeout=WAIT, return_when=FIRST_COMPLETED)
+            assert [ask.result() for ask in first] == [429]
+            league.sleeper.says(KICKER, "Out")  # news that would work the league out again
+            shown = pool.submit(league.get).result(timeout=WAIT / 2)
+            assert shown["starters"] == before["starters"]
+            assert len(started) == 1
+        finally:
+            go.set()
+        assert sorted(ask.result(timeout=WAIT) for ask in asks) == [200] * 6 + [429]
+    assert str(KICKER) not in league.get()["starters"]  # worked out on a later ask
 
 
 async def test_an_account_with_too_many_waiting_is_told_to_come_back() -> None:

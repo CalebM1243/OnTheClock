@@ -23,6 +23,17 @@ MAX_AT_ONCE = 2
 MAX_PER_ACCOUNT = 6
 
 
+class TooManyWaiting(HTTPException):
+    """The account has :data:`MAX_PER_ACCOUNT` calculations running or waiting."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=429,
+            detail="Your other leagues are still being worked out. Try again in a minute.",
+            headers={"Retry-After": "30"},
+        )
+
+
 class Turns:
     def __init__(self, at_once: int = MAX_AT_ONCE, per_account: int = MAX_PER_ACCOUNT) -> None:
         self._slots = asyncio.Semaphore(at_once)
@@ -34,14 +45,11 @@ class Turns:
     async def run[**P, T](
         self, caller: str, work: Callable[P, T], *args: P.args, **kwargs: P.kwargs
     ) -> T:
-        """``work`` on a thread when it is ``caller``'s turn; 429 when the caller has too
-        many already. A request given up on keeps its turn until its thread is done."""
+        """``work`` on a thread when it is ``caller``'s turn; :class:`TooManyWaiting`
+        (a 429) when the caller has too many already. A request given up on
+        keeps its turn until its thread is done."""
         if self._held[caller] >= self._per_account:
-            raise HTTPException(
-                status_code=429,
-                detail="Your other leagues are still being worked out. Try again in a minute.",
-                headers={"Retry-After": "30"},
-            )
+            raise TooManyWaiting
         self._held[caller] += 1
 
         async def turn() -> T:

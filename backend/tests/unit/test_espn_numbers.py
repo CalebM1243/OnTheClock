@@ -152,6 +152,9 @@ def test_larger_replacements_stop_at_the_limit_too(tmp_path: Path) -> None:
     small = sum(kept.size for kept in store.files())
     store.max_account_bytes = small + 1
     assert [store.keep(1, str(n), large, BEFORE, LINES) for n in range(10)] == [True] + [False] * 9
+    # In a full account a file can still give way to one of its own size.
+    store.max_account_bytes = sum(kept.size for kept in store.files())
+    assert store.keep(1, "0", large, BEFORE, LINES)
     store.max_account_bytes, store.max_bytes = 10**9, small + 1
     assert not store.keep(1, "5", large, BEFORE, LINES)
 
