@@ -17,12 +17,14 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.form import (
     CHANCE_FIRST,
     FORM_WEIGHTS,
+    GAP_KEPT,
     NO_PROJECTION_SHARE,
     OPPORTUNITY_RECEPTIONS,
     OPPORTUNITY_STANDARD,
     OTHER_WEIGHTS,
     chance_to_play,
     opportunity_points,
+    pull_to_level,
     weights,
 )
 from ontheclock.waivers.knowledge import ACTIVE_PLAYED_LAST, Estimate, Knowledge, News
@@ -465,3 +467,46 @@ def test_a_quiet_game_without_a_projection_is_not_raised_to_the_prior() -> None:
     stats = make_stats()
     quiet = replace(stats, points=tuple({**week, "star": 0.2} for week in stats.points))
     assert Knowledge(quiet).per_game("star", 3) == pytest.approx(0.2)
+
+
+# ------------------------------------------------------------- kickers, defenses
+
+
+def _defenses(projected: dict[str, float]) -> SeasonStats:
+    return replace(
+        make_stats(),
+        points=({}, {}, {}, {}),
+        positions={p: Position.DEF for p in projected},
+        preseason=projected,
+    )
+
+
+def test_a_defense_far_above_the_average_keeps_a_quarter_of_the_gap() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0, "c": 5.0})
+    level = 7.0
+    k = Knowledge(stats)
+    assert k.per_game("a", 1) == pytest.approx(level + GAP_KEPT[Position.DEF] * 3.0)
+    assert k.per_game("c", 1) == pytest.approx(level - GAP_KEPT[Position.DEF] * 2.0)
+
+
+def test_the_pull_keeps_order_and_leaves_zero_alone() -> None:
+    values = [0.0, 0.1, 1.0, 3.4, 3.5, 3.6, 7.0, 12.0]
+    pulled = [pull_to_level(v, 7.0, 0.25) for v in values]
+    assert pulled[0] == 0.0
+    assert pulled == sorted(pulled)
+    assert len(set(pulled)) == len(pulled)
+    assert pull_to_level(3.5 - 1e-9, 7.0, 0.25) == pytest.approx(pull_to_level(3.5, 7.0, 0.25))
+    assert pull_to_level(2.0, 0.0, 0.25) == pytest.approx(0.25 * 2.0)
+
+
+def test_a_defense_on_a_bye_still_scores_nothing() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0})
+    bye = replace(stats, teams_playing=(frozenset(), *stats.teams_playing[1:]))
+    assert Knowledge(bye).expected("a", 1) == 0.0
+
+
+def test_other_positions_are_not_pulled() -> None:
+    assert Position.RB not in GAP_KEPT
+    assert Knowledge(make_stats()).per_game("r1", 1) == pytest.approx(
+        13.0 * FORM_WEIGHTS[Position.RB].prior_scale
+    )

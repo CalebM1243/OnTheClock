@@ -426,7 +426,8 @@ resampling players.
   preseason projection per game is scaled up (projections spread a season over more
   games than are played). Weights per position (`FORM_WEIGHTS`): QB 2 games for the
   projection / 0.8 per week of age / 25% real points / x1.1; RB 1.5 / 0.8 / 25% / x1.2;
-  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate. A player without a
+  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate, pulled toward their
+  position's level ("Kickers and defenses" below). A player without a
   projection gets a low prior ("Players without a projection" below).
 * *Tried and dropped*: the opponent's points allowed to the position so far (every
   weight tried raised the error in both seasons: early-season defence numbers are
@@ -546,7 +547,7 @@ low prior that counts for the position's `prior_games`: a share of the mean of t
 position's 24 best preseason projections (`NO_PROJECTION_SHARE`: QB 0.4, RB, WR and TE
 0.15), so it follows the league's scoring (in PPR about 7 points for a quarterback and 2
 for the others). The prior only takes away: a quiet game is not raised to it. With no
-game either he is still worth 0. K and DEF are unchanged, and so is every player with a
+game either he is still worth 0. The prior doesn't touch K and DEF, or any player with a
 projection (checked: 73,008 estimates on 2020-2025, none differ).
 
 Squared error of the points per game over the next four weeks, PPR, 2020-2025, among
@@ -580,6 +581,36 @@ Waiver replay on the 2025 tune part (194 leagues, 388 seats, injury reports and 
 look), points a week, new minus old: +0.10 [0.02, 0.19] at a floor of 10 and +0.21
 [0.08, 0.39] at a floor of 6 (ranges resample leagues only). The held-out part was not
 opened.
+
+### Kickers and defenses
+
+Their estimates spread about four times wider than what follows: of the gap between two of
+them, about a fifth (K) or a quarter (DEF) showed up in the next four weeks (issue #605).
+So only that share of the distance from the position's level that week (the mean of the
+24 best estimates) is kept (`GAP_KEPT`). Estimates under half the level are scaled in
+proportion, so 0 stays 0 and no two players change order.
+
+Slope of the next four weeks' points per game on the estimate, top 24 by estimate (1 is
+right), PPR:
+
+| | 2020-2024 before | after | 2025 before | after | Squared error 2020-2024 |
+|---|---|---|---|---|---|
+| K | 0.21 | 1.04 | 0.58 | 2.91 | 7.98 to 7.49 |
+| DEF | 0.26 | 1.04 | -0.05 | -0.21 | 12.48 to 11.59 |
+
+The shares were fitted on 2020-2024. With each season left out of its own fit the slope
+is 0.82 for DEF but only 0.46 for K, whose season slopes run from 0.1 to 0.5.
+
+Suggested moves in made-up leagues, 2020-2025, points over four weeks:
+
+| Added | Moves before | Promised | Brought | Moves after | Promised | Brought |
+|---|---|---|---|---|---|---|
+| K | 4,091 | 6.0 | 4.4 | 3,617 | 6.1 | 5.7 |
+| DEF | 4,151 | 5.7 | 2.5 | 3,714 | 5.6 | 5.4 |
+
+Waiver replay on the 2025 tune part (388 seats), points a week, new minus old: -0.45
+[-0.66, -0.26] at a floor of 10 and +0.16 [-0.06, 0.37] at a floor of 6. At 10 it mostly
+removes moves, so it belongs with a lower floor.
 
 ## Streaming a defense
 
