@@ -985,9 +985,9 @@ def test_the_default_floor_is_the_tuned_one() -> None:
     ("left", "floor"),
     [
         (0, 10.0),  # no week to play: nothing may clear it at a gain of 0
-        (1, 10 * 1 / 3.187125),
-        (2, 10 * 1.85 / 3.187125),
-        (3, 10 * 2.5725 / 3.187125),
+        (1, 10 * 1 / 3.186625),
+        (2, 10 * 1.85 / 3.186625),
+        (3, 10 * 2.5725 / 3.186625),
         (4, 10.0),
         (9, 10.0),
     ],

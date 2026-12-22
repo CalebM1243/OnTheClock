@@ -241,6 +241,49 @@ were tried.
 
 The replay numbers elsewhere on this page were made with the old choice.
 
+**The floor near the season's end (22 December 2026, issue #506).** A move's gain sums
+only the weeks left, but the floor stayed at 10 points, so in a league's final week one
+week had to bring all 10 and the helper went quiet in the fantasy playoffs. The floor is
+now 10 points over the full four weeks and the same per week counted when fewer are left:
+8.1 with three weeks left, 5.8 with two, 3.1 with one (`Helper.floor`).
+
+Measured with injury reports and the second look on leagues carried through their last
+playoff week: 960 made-up 12-team leagues (160 on each of 2020-2024 and 2026, eleven rivals
+running the helper, one tested seat) and 240 real 2025 tune leagues (480 seats). The rule,
+written beforehand: up in at least 5 of the 6 made-up seasons, with a range above 0 when
+leagues and players are resampled. Points a week, shrinking floor less fixed floor of 10:
+
+| | Difference | Leagues and players | Seasons up |
+|---|---|---|---|
+| Made-up leagues, last three weeks | **+0.95** | [+0.18, +1.85] | 6 of 6 |
+| Made-up leagues, whole season | +0.18 | [+0.03, +0.35] | 6 of 6 |
+| Real 2025 tune leagues, whole season | +0.12 | [-0.38, +0.88] | |
+
+The made-up leagues pass. The real season agrees in direction but can't prove it alone; its
+last three weeks were +0.17, +1.73 and -0.17. Most of the made-up gain is running backs and
+receivers in the final week. About 0.45 more moves a season.
+
+**The floor's level stays at 10 for now.** Eight levels were tried, each fixed and shrinking
+(16 variants). Shrinking floors less the fixed 10, points a week over the whole season:
+
+| Floor | Made-up, mean of 6 seasons | Leagues and players | Seasons up | Real 2025 tune | Moves a season (made-up) |
+|---|---|---|---|---|---|
+| 2 | +1.13 | [-1.13, +3.51] | 5 | +1.06 | 13.9 |
+| 4 | +1.25 | [-0.49, +3.22] | 6 | +1.07 | 9.7 |
+| 5 | +1.36 | [-0.27, +3.07] | 6 | +1.20 | 8.5 |
+| 6 | +1.34 | [-0.01, +2.70] | 6 | +0.93 | 7.4 |
+| 7 | +1.17 | [-0.05, +2.39] | 6 | +0.82 | 6.1 |
+| 8 | +0.80 | [-0.11, +1.78] | 6 | +0.71 | 4.6 |
+| 10 | +0.18 | [+0.03, +0.35] | 6 | +0.12 | 3.1 |
+| 12 | -0.18 | [-0.90, +0.58] | 2 | -0.56 | 2.3 |
+
+The rule picks 6 (the level nearest 10 within 0.05 of the best), and it misses the range test
+by 0.01, so it is not proven. A lower floor doesn't help in weeks 1 to 4 (-0.30 at 6) and
+gains about 2 points a week from week 5 to 14. The 2025 held-out part was not opened.
+Limits: the made-up leagues' rivals follow one rule, 2026 has only 13 weeks of stats (its
+"last weeks" are not real playoff weeks), and Sleeper may have revised its old preseason
+projections. Scripts, the plan and outputs: `/mnt/project-files/swarm-1222/waiver-floor/`.
+
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
 leagues in the first crawl) lists the weeks before with empty starters and no players;

@@ -46,8 +46,8 @@ WEEK = WeekLines(
 )
 
 
-def _defense(team: str) -> dict[str, Any]:
-    return {**_row(team, "DEF", 7), "player": {"position": "DEF", "team": team}}
+def _defense(team: str, points: float = 7) -> dict[str, Any]:
+    return {**_row(team, "DEF", points), "player": {"position": "DEF", "team": team}}
 
 
 def _with_defenses(sleeper: FakeSleeperAPI, mine: list[str]) -> None:
@@ -136,10 +136,11 @@ def test_an_espn_league_gets_it_when_sent_and_when_shown() -> None:
 def test_a_sleeper_defense_on_bye_is_still_known(league: FakeSleeperAPI) -> None:  # noqa: F811
     _with_defenses(league, ["NYG"])
     # NYG has no row this week (its bye); only the season projections list it.
-    # No free running back, so no move of the helper's drops the defense first.
+    # No free running back, and free defenses projected for little, so no move of the
+    # helper's drops the defense first (his floor is lower in the last weeks).
     others = [r for r in PROJECTED if r["player_id"] != "fa"]
-    this_week = [*others, _defense("KC"), _defense("BUF")]
-    season = [*this_week, _defense("NYG")]
+    this_week = [*others, _defense("KC", 2), _defense("BUF", 2)]
+    season = [*this_week, _defense("NYG", 2)]
 
     def answer(request: httpx.Request) -> httpx.Response:
         weekly = request.url.path.endswith("/15") or request.url.path.endswith("/16")

@@ -185,13 +185,14 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
     base = advise(
         week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
         players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
+        season_end=18,
     ).trending[0]  # fmt: skip
     assert base.gain > 0
     for floor, worth in ((base.gain, True), (base.gain + 0.01, False)):
         trend = advise(
             week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
             players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
-            helper=with_(HELPER, min_gain=floor),
+            helper=with_(HELPER, min_gain=floor), season_end=18,  # a full horizon
         ).trending[0]  # fmt: skip
         assert trend.worth_claim is worth
 
