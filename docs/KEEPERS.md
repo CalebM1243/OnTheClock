@@ -78,7 +78,8 @@ season points (lineups set by projections, empty slots from free agents).
 
 The scale was chosen on 38 of the drafts (508 kept players; 0.60 to 0.63 whichever season
 was left out; a base, a weight on the player's own value and a weight on the round did
-not help). The other 42 drafts (2025 and 2026; 402 teams, 781 kept players) were then
+not help; script `lin.py kd-24t.jsonl kd-25t.jsonl kd-26t.jsonl`, row "marg - b raw", in
+the project files under "swarm-1222/keepers"). The other 42 drafts (2025 and 2026; 402 teams, 781 kept players) were then
 used once:
 
 | On the 42 drafts | Before (0.763 × + 23.59) | Now (0.62 ×) |
@@ -91,15 +92,28 @@ used once:
 | Real points gained by following it, those teams | −20.7 [−31.2, −10.4] | +18.2 [+0.8, +35.1] |
 
 Over all 402 teams the new scale's choice beats the old one's by 20.0 real points a season
-[+11.8, +28.8] (95%, resampling drafts), in both seasons (2025 +32.2, 2026 +12.9).
+[+11.8, +28.8] (95%, resampling drafts), in both seasons (2025 +32.2, 2026 +12.9). Most
+of that is no longer throwing back players who help: against simply keeping everyone the
+managers kept, the new scale gains 5.5 [+0.3, +11.6] (2025 +7.2 [-4.6, +20.3], 2026
++4.5 [+0.1, +9.5]).
+
+**Choosing from last year's roster.** In 31 of the 2025 and 2026 drafts, both parts, the
+same league's draft a year earlier is in the data and its cost rule (last year's round
+less 0 to 3) can be read off the real keepers. The calculator chose from the players each
+manager had drafted then, up to the most any team in that league kept. Over 330 teams,
+against what the managers really kept: the new scale +27.1 real points [+12.2, +40.9],
+the old one +5.6 [-10.0, +20.7]. This is an upper bound: some players it chose may have
+been dropped, traded away or barred by a league rule the data doesn't show.
 
 Why the old line was wrong: it priced a pick at the best player left on the board, taken
 alone. A finished team gets less from one more pick than that, because the picks after it
 fill much of the hole it would leave.
 
-Limits: two seasons of real points, and players kept in many leagues are the same
-players, so the intervals are somewhat narrow. The managers had already chosen these
-players, so most of the test is about whom to throw back. The auction side of the
+Limits: a player thrown back returns to the board until a pick drawn from the
+calculator's own odds, not from what a room really did. The drafts that chose the scale
+and those that confirmed it are different drafts of the same seasons. There are only two
+seasons of real points, and players kept in many leagues are the same players, so the
+intervals are somewhat narrow. The auction side of the
 calculator is not tested (three auctions with keepers in the data).
 
 ## Reading a Sleeper league
