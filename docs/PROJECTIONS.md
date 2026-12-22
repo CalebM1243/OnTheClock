@@ -729,3 +729,33 @@ report status at week 1 against games then played; depth chart and rookie draft 
 against usage) and prices the classes that history supports; the others stay unpriced and
 the 2027 test measures them. The design leaves teammate effects (`departure`, `qb_change`)
 for a later piece: they need the whole team's stat lines, not one player's.
+
+## Sealing the forecasts (`ontheclock news seal`)
+
+The prospective test (#426) is fair only if every arm's forecasts are fixed before the
+season. A seal has two times, both with a zone: the **cutoff**, the last moment of
+information the arms may use, and the **deadline**, by which the seal must exist (before
+the first kickoff).
+
+```
+ontheclock news seal --out data/news --cutoff 2027-08-27T23:59:00+00:00 \
+    --deadline 2027-09-09T00:00:00+00:00 --require sleeper sleeper-news \
+    --arm sleeper=a.json --arm sleeper-news=b.json --support effects=map.json
+ontheclock news seal --verify --out data/news --require sleeper sleeper-news --expect SEQ:HASH
+```
+
+`seal` copies each arm and support file (effect map, prompt, player list, model id) into
+`data/news/seals/`, adds a manifest of names, sizes and sha256 digests to the evidence log
+and has its head time-stamped. It prints a block of digests to commit; no forecast rows are
+printed or logged. It refuses to seal before the cutoff or after the deadline, to seal the
+same cutoff twice, or to seal with a required arm missing or an unnamed one present.
+
+`--verify` exits 0 when everything holds, 1 on a problem (a changed, missing or added file,
+a broken log) and 2 when the files are intact but **not proven**: no signature-checked
+timestamp on this line or a later one is dated by the deadline. If no authority answers,
+the seal is kept, and `news collect` before the deadline stamps it. One seal per cutoff is
+enforced per evidence folder; the committed block is what shows which folder's seal counts.
+
+CI rehearses all of this on made-up values with a throwaway timestamp authority
+(`tests/unit/news/test_seal.py`). The real scoring measure comes with the protocol
+document, which is not written yet.
