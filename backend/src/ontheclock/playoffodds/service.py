@@ -182,9 +182,11 @@ class OddsService:
         if not _SEASON.fullmatch(season):
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         settings = obj(league.get("settings"))
-        start = int(settings.get("start_week") or 1)
-        playoff_start = int(settings.get("playoff_week_start") or 0)
-        if playoff_start <= start:
+        start = _week(settings.get("start_week")) or 1
+        playoff_start = _week(settings.get("playoff_week_start")) or 0
+        # Weeks are read one call each from ``start``: a start outside the NFL season
+        # (or a setting that is not a number) would read thousands of empty weeks.
+        if not 1 <= start <= MAX_WEEK or playoff_start <= start:
             raise OddsNotReadyError("the league's settings do not say when its playoffs start")
         state = obj(await self._client.get_raw_nfl_state())
         week = state.get("week")
@@ -203,7 +205,12 @@ class OddsService:
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (matchups, [])
         try:
-            league_season = to_league_season(league, rosters, weeks, hasher=lambda x: x)
+            # The season is built from the weeks as read above, so text ("3") means the
+            # same to the matchup reads and to the odds.
+            parsed = {**settings, "start_week": start, "playoff_week_start": playoff_start}
+            league_season = to_league_season(
+                {**league, "settings": parsed}, rosters, weeks, hasher=lambda x: x
+            )
         except ValueError as exc:
             raise OddsNotReadyError(str(exc)) from exc
         divisions = _divisions(league, rosters)
@@ -216,6 +223,17 @@ class OddsService:
             now=datetime.now(UTC),
         )
         return _Kept(report, _owners(rosters), self._monotonic())
+
+
+def _week(value: Any) -> int | None:
+    """A week setting as Sleeper sends it (a whole number, perhaps as text), else ``None``."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.strip().isdecimal() and len(value.strip()) <= 3:
+        return int(value.strip())
+    return value if isinstance(value, int) else None
 
 
 def _owners(rosters: list[Any]) -> dict[str, int]:

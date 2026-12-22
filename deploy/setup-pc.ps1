@@ -11,7 +11,9 @@ Runs, in this order, each with the same -Action and -RepoRoot:
   2. deploy\model-promote-task.ps1 uploads newly trained models to the server when a
                                   thread asks (Register also makes the models token, keeps
                                   it encrypted for you, and sets it on Railway once);
-  3. deploy\snapshot-task.ps1     takes the daily Sleeper snapshot.
+  3. deploy\captures-task.ps1     copies the server's in-season captures here daily
+                                  (with the token the model promote task keeps);
+  4. deploy\snapshot-task.ps1     takes the daily Sleeper snapshot.
 
 The job runner goes first because the model promote task uses the runner's copy of
 the code. Register stops at the first task that fails, says which, and leaves the
@@ -21,7 +23,7 @@ task. Show (the default) changes nothing. Each script can still be run on its ow
 .EXAMPLE
 .\deploy\setup-pc.ps1                     # show what would be set up (changes nothing)
 .\deploy\setup-pc.ps1 -Action Register    # set everything up (run once, from the clone Railway is linked in)
-.\deploy\setup-pc.ps1 -Action Unregister  # remove all three tasks
+.\deploy\setup-pc.ps1 -Action Unregister  # remove all four tasks
 #>
 [CmdletBinding()]
 param(
@@ -37,6 +39,7 @@ Set-StrictMode -Version Latest
 $tasks = @(
     @{ Name = "job runner"; File = "job-runner-task.ps1" },
     @{ Name = "model promote"; File = "model-promote-task.ps1" },
+    @{ Name = "captures copy"; File = "captures-task.ps1" },
     @{ Name = "Sleeper snapshot"; File = "snapshot-task.ps1" }
 )
 

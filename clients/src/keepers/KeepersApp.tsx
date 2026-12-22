@@ -545,7 +545,7 @@ function notes(plan: KeeperPlanOut, snake: boolean): string {
     plan.research ? " with our research applied" : ""
   }${plan.standsInFor !== null ? ` (the ${plan.season} season stands in: next season is not projected yet)` : ""}.`;
   return snake
-    ? `Surplus is in season points: what he adds to your lineup, less what that pick is worth. A pick's worth is the best player you could expect to still be there, from how far players really go from their ADP and what keeper-league picks really returned (fitted on 7,900 past Sleeper drafts). Without a draft spot, the middle of the round is used. ${base}`
+    ? `Surplus is in season points: what he adds to your lineup, less what that pick is worth. A pick's worth is the best player you could expect to still be there, from how far players really go from their ADP (fitted on 7,900 past Sleeper drafts), counted for what such a pick really adds to a finished team (measured by replaying real keeper drafts). Without a draft spot, the middle of the round is used. ${base}`
     : `Surplus is in dollars: what a room would pay for him, less his keeper price. ${base}`;
 }
 

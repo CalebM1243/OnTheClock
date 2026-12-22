@@ -21,8 +21,8 @@ otherwise bring.
   `domain/draft_order.pick_no_for`) is worth what such a pick really returns: every
   player's chance of lasting to that pick is a normal curve round his place on the
   league format's ADP list, the expected best player still there is taken the way the
-  pick advice takes it, and that is put on the scale keeper-league picks really
-  returned (both fitted, below). The candidate is on that board too, so a player who
+  pick advice takes it, and that is scaled to what such a pick really adds to a finished
+  team (both measured, below). The candidate is on that board too, so a player who
   would last to his cost round anyway has no surplus.
 * **Auction.** Surplus in dollars: what a room would pay for him (`money_shares` by
   his ADP place, the league lineup's `PRICE_DECAY`, all teams' money above $1 a spot)
@@ -46,13 +46,13 @@ Fitted with `ontheclock keepers fit` on the crawled Sleeper drafts (2024-25 fitt
    on 2,169,233 held-out pick × player examples 0.411, against 0.501 for the first
    guess, sd 2 + 0.12 *p*, which was far too narrow). Calibrated within about 0.04 in
    every band, keeper leagues included (0.430 on 111 of their drafts).
-2. **A pick's worth** (`WORTH_SCALE`, `WORTH_BASE`): the expected best still there is
-   put on the scale of the best player keeper-league boards really had left at that
-   pick: 0.763 × expected best + 23.59 (least squares on the 2024-25 keeper drafts).
-   On 888 held-out 2026 keeper picks: mean error +4.1 (raw −5.9), root mean square
-   41.0 (raw 42.9). Raw, it overstates rounds 1-2 and understates rounds 6 on: keeper
-   boards leave more value late than independent odds say.
-3. **Does surplus predict what keeping gained?** On 3,124 players really kept
+2. **A pick's worth** (`WORTH_SCALE`, `WORTH_BASE`): 0.62 × the expected best still
+   there. Measured by replaying real keeper drafts with a player kept and with him
+   thrown back and the pick used (next section). `keepers fit` still prints the line
+   from the expected best to the best player really left (0.763 × + 23.59); that is a
+   check on the odds, not the pick's worth.
+3. **Does surplus predict what keeping gained?** (Measured with the pick's worth used
+   until December 2026, 0.763 × + 23.59.) On 3,124 players really kept
    (2024-26), predicted surplus against realized (his real season points less the
    real points of the best-projected player left at his pick): correlation 0.499
    (rank 0.479), against 0.228 (rank 0.327) for the plain "pick less ADP place" rule.
@@ -63,10 +63,58 @@ Fitted with `ontheclock keepers fit` on the crawled Sleeper drafts (2024-25 fitt
    rough, so the levels are not compared.
 
 **Other teams' keepers** are not taken off the board (the page doesn't know them).
-Measured instead: real keeper-league boards leave *more* value at a pick than the
-independent odds say (point 2), and the worth line, fitted on keeper drafts where
-other teams' keepers were gone, already absorbs it. Taking each draft's known keepers
-off the board, or shifting places and picks by them, did not improve the fit.
+Taking each draft's known keepers off the board, or shifting places and picks by them,
+did not improve the fit of who lasts.
+
+## Keep or throw back, replayed
+
+What the calculator is for, tested directly (December 2026). In 80 real Sleeper keeper
+drafts (2024 to 2026; none of the sealed ones), each team's kept players were thrown back
+one at a time, all together, and as the calculator said. A player thrown back leaves the
+board at a pick drawn from the fitted odds, so the team can draft him again if he lasts.
+The rest of the draft is drafted by the pick advice (without odds), against the other
+teams' real picks. The finished teams are compared by projected strength and by real
+season points (lineups set by projections, empty slots from free agents).
+
+The scale was chosen on 38 of the drafts (508 kept players; 0.60 to 0.63 whichever season
+was left out; a base, a weight on the player's own value and a weight on the round did
+not help; script `lin.py kd-24t.jsonl kd-25t.jsonl kd-26t.jsonl`, row "marg - b raw", in
+the project files under "swarm-1222/keepers"). The other 42 drafts (2025 and 2026; 402 teams, 781 kept players) were then
+used once:
+
+| On the 42 drafts | Before (0.763 × + 23.59) | Now (0.62 ×) |
+|---|---|---|
+| Predicted gain less the finished teams' projected difference | −31.2 | +0.4 |
+| Root mean square of the same | 42.1 | 29.8 |
+| Kept players it says to throw back | 54% | 19% |
+| Real points those players had added | +11.7 | −18.1 |
+| Teams it tells to keep fewer than they did | 280 | 122 |
+| Real points gained by following it, those teams | −20.7 [−31.2, −10.4] | +18.2 [+0.8, +35.1] |
+
+Over all 402 teams the new scale's choice beats the old one's by 20.0 real points a season
+[+11.8, +28.8] (95%, resampling drafts), in both seasons (2025 +32.2, 2026 +12.9). Most
+of that is no longer throwing back players who help: against simply keeping everyone the
+managers kept, the new scale gains 5.5 [+0.3, +11.6] (2025 +7.2 [-4.6, +20.3], 2026
++4.5 [+0.1, +9.5]).
+
+**Choosing from last year's roster.** In 31 of the 2025 and 2026 drafts, both parts, the
+same league's draft a year earlier is in the data and its cost rule (last year's round
+less 0 to 3) can be read off the real keepers. The calculator chose from the players each
+manager had drafted then, up to the most any team in that league kept. Over 330 teams,
+against what the managers really kept: the new scale +27.1 real points [+12.2, +40.9],
+the old one +5.6 [-10.0, +20.7]. This is an upper bound: some players it chose may have
+been dropped, traded away or barred by a league rule the data doesn't show.
+
+Why the old line was wrong: it priced a pick at the best player left on the board, taken
+alone. A finished team gets less from one more pick than that, because the picks after it
+fill much of the hole it would leave.
+
+Limits: a player thrown back returns to the board until a pick drawn from the
+calculator's own odds, not from what a room really did. The drafts that chose the scale
+and those that confirmed it are different drafts of the same seasons. There are only two
+seasons of real points, and players kept in many leagues are the same players, so the
+intervals are somewhat narrow. The auction side of the
+calculator is not tested (three auctions with keepers in the data).
 
 ## Reading a Sleeper league
 

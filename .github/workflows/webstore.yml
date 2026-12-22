@@ -29,7 +29,8 @@ permissions:
 
 concurrency:
   group: webstore-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer push replaces a pull request's run; main and uploads are never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   package:

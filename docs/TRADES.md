@@ -46,7 +46,8 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 regular season (the playoff weeks when it is over), each player's expected points that
 week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
 injury status, next week's schedule, then the season projection per game with a
-recovering chance to play). Added up over the players a side gets, minus those it gives.
+recovering chance to play; on ESPN, per game is ESPN's average over the games still to
+play, docs/WAIVERS.md "ESPN leagues"). Added up over the players a side gets, minus those it gives.
 
 **Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
 roster can field (flex and superflex slots included), from the same numbers, with two
@@ -139,26 +140,87 @@ What was tried on that small check (tune, then test once):
 * **Injuries.** Missed-game draws (in the saved lineup code) took test from +0.15 / 52% to
   the numbers above; still short of the plain sum.
 
-**How sure to be (confidence bands).** Under the two sides' numbers the page says how
-often real trades this lopsided went the favoured side's way, by the gap between the two
-values (`analysis.CONFIDENCE`, rates fitted on the tune part, checked on test; the
-backtest command prints the same check):
+**How sure to be.** Under the two sides' numbers the page says how often real trades like
+this one went the favoured side's way (`analysis.confidence`): `1 / (1 + e^-z)`, where
+`z = 0.1466 x gap / (weeks left x sqrt(players in the trade))`, at most 95%. The same gap
+says less with more weeks left and with more players, because a player's level is
+misjudged by about as much every week. The one number, 0.1466, was fitted on the tune
+part and fixed before the test part was opened once (22 Dec 2026):
 
-| Gap between the sides | Tune (sets the shown rate) | Test (held out) |
+| Confidence shown | Tune: came true | Test (held out): came true |
 |---|---|---|
-| under 10 | 50% (1,284) | 52% (1,916) |
-| 10 to 25 | 56% (1,747) | 56% (2,568) |
-| 25 to 50 | 61% (2,129) | 61% (3,109) |
-| 50 to 100 | 65% (2,296) | 67% (3,297) |
-| 100 or more | 75% (1,658) | 76% (2,513) |
+| 50 to 55% | 50% (2,409) | 52% (3,545) |
+| 55 to 60% | 59% (2,145) | 58% (3,054) |
+| 60 to 65% | 62% (1,661) | 64% (2,310) |
+| 65 to 70% | 67% (1,152) | 70% (1,661) |
+| 70 to 75% | 71% (693) | 73% (1,089) |
+| 75 to 80% | 80% (418) | 76% (745) |
+| 80 to 90% | 84% (427) | 83% (700) |
+| 90 to 95% | 95% (202) | 93% (295) |
 
-The held-out rates are within 2.5 points of the shown ones, so the shown confidence is
-itself measured. A range on the points number was not used: the real gap's spread
-around the forecast is about +/-115 points (10th to 90th percentile), too wide to help.
+These rates hold for gaps made with the form estimate. While the live page still uses the
+preseason projection for later weeks (until PR #467), rates shown from 65% up are 3 to 6
+points too sure: held out, 70 to 75% shown came true 66% of the time, 80 to 90% shown 81%
+and 90 to 95% shown 90%.
+
+The table counts 13,399 clear test trades, the first table 13,403: the research script
+behind it seats lineups with a simpler rule, which moves 12 trades across the 5-point line
+for a clear winner.
+
+It replaced five fixed bands by gap alone (50, 56, 61, 65, 75%), which were right on
+average but too sure early in the season and not sure enough late: with 5 weeks or fewer
+left, held-out trades in the "65%" band came true 79% of the time. Held-out log loss
+0.6439 -> 0.6340, difference -0.0099 [-0.0231, -0.0016] (Brier 0.2262 -> 0.2222). It
+changes how sure the page says it is, not which side it favours. A range on the points
+number was not used: the real gap's spread around the forecast is about +/-115 points
+(10th to 90th percentile), too wide to help.
 
 **Verdict: the blend names the real winner more often than either part alone, so it is
 the page's number** (63% on held-out trades). All three are weak forecasts: real results
 depend on injuries and on the managers' later moves.
+
+## Where the misses come from, and how high it could go (22 Dec 2026)
+
+Scripts and per-trade rows: `swarm-1222/trades/` in the project files.
+
+**What each missing fact is worth.** All 9,107 clear tune trades, each row
+replacing part of the forecast with hindsight:
+
+| Forecast knows | Names the real winner |
+|---|---|
+| nothing extra (the page's blend, form estimate) | 62% |
+| who really plays each week | 71% |
+| each player's true level, simulated, but not injuries or weekly luck | 72% |
+| each player's real average per game | 84% |
+| both | 91% |
+
+So about 72% is the ceiling for a forecast that knew every player's true level for the
+rest of the season, future role changes included. Removing 10 to 30% of the error in
+levels, which would already be a much better projection, gives 63 to 65%.
+
+**One season is fewer trades than it looks.** The same few hundred players decide all
+23,984 trades. Resampling players as well as leagues, the test rate is 63.2%
+[60.0, 66.8], and the gains above bootstrapped by league alone are less certain than
+their ranges say: blend over sum on test is +1.6 [-0.5, +3.5], over the lineup +1.2
+[-0.3, +2.6]. The blend stays, being ahead in both parts, but a change worth a point or
+two can't be proven on this season.
+
+**Tried on tune, none clearly better than the blend** (about 30 variants, same resampling;
+none opened on test unless noted):
+
+* Other weights for the points sum (0 to 2), weights per position, the number of players
+  or the best player as extra terms: -1.4 to +0.6, every range spans 0.
+* How often the crowd starts and rosters the player in other leagues, past weeks only:
+  +0.1. It says nothing about points per game that the form estimate doesn't.
+* What players fetch in other leagues' earlier trades: +0.3 [-1.0, +1.6]. The price does
+  know about long injuries, but not about points per game.
+* Injured-reserve status from the week before in the chance to play (fitted on
+  2021-2024): a better chance to play in 2025 (log loss 0.532 -> 0.522), but only +0.2
+  on tune and +0.1 [-0.5, +0.8] on test.
+* The preseason projection for later weeks, as the live page still did when this was measured,
+  instead of the form estimate: -0.6 [-4.0, +2.8] on tune, -1.4 [-5.0, +1.7] on test,
+  and a lower correlation with the real result in both (0.32 against 0.37; 0.25 against
+  0.30).
 
 Run it:
 

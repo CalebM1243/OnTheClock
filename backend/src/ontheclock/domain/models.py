@@ -433,10 +433,24 @@ class DraftContext(DomainModel):
 
     @property
     def has_pick_order(self) -> bool:
-        """True once slot order is known and the draft type has one (not auction)."""
-        return self.settings.draft_type is not DraftType.AUCTION and bool(self.slot_to_manager_id)
+        """True once slot order is known and the draft type has one (not auction).
+
+        Every board column must have a team: a platform can name only some of them
+        (Sleeper sends ``null`` for a column whose roster is gone), and a pick in a
+        column nobody owns has no owner to put on the clock."""
+        return self.settings.draft_type is not DraftType.AUCTION and self._order_complete
+
+    @property
+    def _order_complete(self) -> bool:
+        # The validator keeps every key in 1..teams, so a full map has one per column.
+        return len(self.slot_to_manager_id) == self.settings.teams
 
     def _require_order(self) -> None:
+        self._require_some_order()
+        if not self._order_complete:
+            raise ValueError("draft order is missing a team for some board columns")
+
+    def _require_some_order(self) -> None:
         if self.settings.draft_type is DraftType.AUCTION:
             raise ValueError("auction drafts have no pick order")
         if not self.slot_to_manager_id:
@@ -455,10 +469,15 @@ class DraftContext(DomainModel):
         )
 
     def owner_of_pick(self, pick_no: int) -> str:
-        """``Manager.platform_id`` that owns this overall pick, after traded picks."""
-        self._require_order()
+        """``Manager.platform_id`` that owns this overall pick, after traded picks.
+
+        Answers for a column that has a team even while others have none (see
+        :attr:`has_pick_order`); raises :class:`ValueError` for a column without one."""
+        self._require_some_order()
         pos = self.position_of(pick_no)
-        original = self.slot_to_manager_id[pos.slot]
+        original = self.slot_to_manager_id.get(pos.slot)
+        if original is None:
+            raise ValueError("draft order is missing a team for this pick's column")
         return self._trade_index.get((pos.round, original), original)
 
     def picks_owned_by(self, manager_id: str) -> list[int]:
