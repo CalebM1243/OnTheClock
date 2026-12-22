@@ -23,6 +23,9 @@ ontheclock news leak-check --score DIR --key FILE
 ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry-run]
     a second model judges a sample of the runs' events against the text they quote, and
     looks for events missed in items nothing was taken from
+ontheclock news score-2026 --events FILE ... --projections FILE --ranks FILE --playerids FILE
+                           (--check | --results DIR --events-sha256 HASH ...)
+    the 2026 test's one scoring run (docs/NEWS_TEST_2026.md)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -42,7 +45,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import arms, audit_run, seal_cli
+from ontheclock.news import arms, audit_run, score2026, seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.audit import SEED
@@ -225,6 +228,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
     _add_leak_and_audit(commands)
     _add_arms(commands)
+    score2026.add_parser(commands, DEFAULT_EVIDENCE)
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
@@ -259,6 +263,8 @@ def run(args: argparse.Namespace) -> int:
         return _audit(args)
     if args.command == "extract":
         return _extract(args)
+    if args.command == "score-2026":
+        return score2026.run(args, _now)
     if args.command == "leak-check":
         return _leak_check(args)
     if args.command == "arms":
