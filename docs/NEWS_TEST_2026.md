@@ -77,6 +77,16 @@ shown to a model being checked.
 - Where general knowledge points to the right answer, a clean model scores a little over 10. That can
   stop the test wrongly but can't hide a leak.
 
+**Command** (#477):
+
+```
+ontheclock news leak-check --questions docs/news-test-2026/questions.json --out data/leak-check/sonnet --model claude-sonnet-5-5
+ontheclock news leak-check --score data/leak-check/sonnet --key docs/news-test-2026/key.json
+```
+
+Run the same ask again after a usage limit or a failed call: it asks only what has no answer.
+The comparison run takes `--model claude-opus-5-6` and another folder.
+
 **How it is asked.** One question per call, 60 calls, a fresh conversation each time, through the
 same `claude -p` route as the extraction (#424): no tools, no web, no files, no project
 instructions. The prompt is the `prompt` field of the questions file with the question and its
@@ -222,4 +232,10 @@ News data: [GDELT Project](https://www.gdeltproject.org/).
 
 ## Amendments
 
-None.
+2026-12-22, before the leak check was run and with no 2026 results file opened: details the
+command (#477) had to settle. No question, wording, threshold or scoring rule changed.
+
+- The call replaces Claude Code's system prompt with one line, "You answer one question.".
+- A call that returns no reply (a timeout or an error) isn't an invalid reply. The question stays
+  unanswered and the next run asks it. Counting it as wrong would push towards a pass.
+- A reply wrapped in a code fence is read; extra fields in the JSON are ignored.
