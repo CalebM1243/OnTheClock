@@ -61,7 +61,8 @@ RULES: dict[str, tuple[str, str | None]] = {
     # backend/tests out) and its smoke test.
     "docker": (
         _under("deploy", ".railway", "backend/tests"),
-        re.escape("deploy/smoke-test.sh"),
+        # The Dockerfile copies the bundle into the image.
+        _under("deploy/bundle") + "|" + re.escape("deploy/smoke-test.sh"),
     ),
 }
 

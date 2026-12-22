@@ -39,6 +39,8 @@ class Rules(unittest.TestCase):
             },
             "deploy/ci-deploy.sh": {"clients", "backend-tests"},
             "deploy/smoke-test.sh": {"clients", "backend-tests", "docker"},
+            "deploy/bundle/MANIFEST": {"clients", "backend-tests", "docker"},
+            "deploy/bundle/models/model.npz": {"clients", "backend-tests", "docker"},
             ".railway/railway.ts": {"clients"},
             ".dockerignore": {"clients", "backend-tests", "docker"},
             # Unknown, and every workflow: run everything.
@@ -51,6 +53,24 @@ class Rules(unittest.TestCase):
                 # The browser tests read what the clients tests read.
                 jobs = jobs - {"browser"} | ({"browser"} if "clients" in jobs else set())
                 self.assertEqual(jobs_for(name), jobs)
+
+    def test_everything_the_dockerfile_copies_builds_the_image(self) -> None:
+        dockerfile = (REPO / "backend" / "Dockerfile").read_text(encoding="utf-8")
+        copied = []
+        for line in re.sub(r"\\\n", " ", dockerfile).splitlines():
+            words = line.split()
+            if not words or words[0] not in ("COPY", "ADD"):
+                continue
+            if any(word.startswith("--from=") for word in words):
+                continue  # from an earlier stage, not from the repository
+            copied += [word for word in words[1:-1] if not word.startswith("--")]
+        self.assertIn("deploy/bundle/", copied)
+        for source in copied:
+            name = source.rstrip("/")
+            if (REPO / name).is_dir() or source.endswith("/"):
+                name += "/models/model.npz"
+            with self.subTest(source):
+                self.assertTrue(affected.affected("docker", [name]))
 
     def test_any_one_file_is_enough_and_no_files_runs(self) -> None:
         self.assertEqual(jobs_for("clients/a.ts", "backend/a.py"), set(affected.RULES))
