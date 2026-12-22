@@ -218,6 +218,18 @@ little; with every rival going up to 50% or 10% over its price instead (tune par
 luck-free gain stayed positive in all cases but one (2025, 50%, by ADP: -4). Sixteen
 variants of the plan were tried on the tune part.
 
+The code that ships (commit 31088b16) was replayed against the old price-of-a-point bids
+on the tune part, the same part the settings were chosen on, so this checks that the
+build matches the research and is not fresh evidence of a gain:
+
+| Season | Seats | Real points (auctions resampled) | Real points (players resampled) | Money left of $200, old to new |
+| --- | ---: | --- | --- | --- |
+| 2025 rebuild (tune part) | 316 | +39.8 [+22, +59] | [-46, +166] | $2.3 to $0.9 |
+| 2026 rebuild (tune part) | 242 | +10.5 [-6, +27] | [-61, +87] | $1.5 to $0.8 |
+
+The research code on the same seats gave +43.2 and -3.4. **Here too real points alone do
+not separate the gain from season luck.**
+
 ## Sealed final test
 
 Opened: never. See [BACKTEST.md](BACKTEST.md#tune-test-and-sealed-drafts) for when it
