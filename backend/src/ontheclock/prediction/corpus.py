@@ -34,9 +34,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 
-CORPUS_VERSION = 3
+CORPUS_VERSION = 4
 """Version written into every new draft. 2 added ``scoring_table``, 3
-``platform_player_type``. Reading a draft of
+``platform_player_type``, 4 each pick's
+``status``, ``injury_status``, ``news_updated`` and ``status_late``. Reading a draft of
 a newer version than this code knows fails with :class:`CorpusTooNewError` instead of
 skipping it: a corpus written by newer code needs newer code to read it."""
 
@@ -67,6 +68,16 @@ class CorpusPick(CorpusModel):
     """Auction price, if any."""
     picked_by_known: bool = True
     """False when the platform recorded no account for the selection (some autopicks)."""
+    status: str | None = None
+    """The player's roster status as the platform stored it with the pick (``Active``,
+    ``Inactive``...). ``None`` if it didn't say and for corpora before version 4."""
+    injury_status: str | None = None
+    """His injury tag at the pick (``PUP``, ``Questionable``...); ``None`` for none."""
+    news_updated: int | None = None
+    """When his news last changed, as of the pick (Unix epoch milliseconds)."""
+    status_late: bool = False
+    """True when the news stamp was later than the draft, so the three fields above
+    were not the draft-day ones and were dropped."""
 
 
 def scoring_bucket(ppr: float, superflex: bool) -> str:
