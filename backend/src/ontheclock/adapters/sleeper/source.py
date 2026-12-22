@@ -39,6 +39,12 @@ asked at once. When the feed goes quiet the source is back to the polling above.
 So a fed draft costs about 3 calls a minute (:attr:`PollingConfig.fed_calls_per_minute`);
 the budget only has to carry the drafts nobody is feeding.
 
+**A feed is only for the one who sends it.** Nobody can check a made-up block or pick
+against Sleeper without reading it, so fed data is used only while the draft has a single
+viewer (:meth:`SleeperDraftSource.watched_by`), the one feeding it. Once a second person
+watches or feeds, the server reads Sleeper itself, as for a draft nobody feeds, for as
+long as the source lasts; no one's feed can then show anything on another's board.
+
 Polling alone is at most about 54 calls a minute per live draft, snake or auction, far below
 Sleeper's 1,000/min/IP limit.
 
@@ -227,6 +233,11 @@ class SleeperDraftSource:
         # What the extension handed over last, and when Sleeper itself last had a say
         # on the picks.
         self._fed: _Fed | None = None
+        self._viewers: set[str] = set()
+        """Who has watched or fed this draft, up to the second: past that it makes no
+        difference (see :attr:`_shared`)."""
+        self._reread = False
+        """The next tick reads everything from Sleeper (see :meth:`watched_by`)."""
         self._distrust_until = -math.inf
         self._draft_read_at = -math.inf
         """When Sleeper itself last answered about the draft (see :meth:`_fed_draft`)."""
@@ -247,13 +258,34 @@ class SleeperDraftSource:
 
     @property
     def polling(self) -> bool:
-        """True unless a feed from the extension is fresh: only then does this draft
+        """True unless a feed from the extension is in use: only then does this draft
         cost the server regular platform calls."""
-        return not self._fed_fresh()
+        return not self._fed_in_use()
+
+    @property
+    def _shared(self) -> bool:
+        return len(self._viewers) > 1
+
+    def watched_by(self, viewer: str) -> None:
+        """``viewer`` (one key per person) is about to watch or feed this draft; say so
+        before anything of theirs is taken or shown to them. When the second arrives,
+        what was fed stops being used, and :attr:`synced` is false until the board and
+        the block have been read from Sleeper again, so the newcomer never sees what
+        the first one fed."""
+        if viewer in self._viewers or self._shared:
+            return
+        self._viewers.add(viewer)
+        if self._shared:
+            self._reread = True
+            self._synced.clear()
+            self._wake.set()
 
     def _fed_fresh(self) -> bool:
         fed = self._fed
         return fed is not None and self._monotonic() - fed.at < self._config.fed_fresh_seconds
+
+    def _fed_in_use(self) -> bool:
+        return not self._shared and self._fed_fresh()
 
     def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
         """Take the picks (and the draft) a client read from Sleeper. Anything that
@@ -289,7 +321,7 @@ class SleeperDraftSource:
         past the time Sleeper is asked to check them, and only if they agree with every
         pick already on the board (a feed can add picks, never change or take away)."""
         fed = self._fed
-        if fed is None or not self._fed_fresh():
+        if fed is None or not self._fed_in_use():
             return None
         if self._monotonic() - self._verified_at >= self._config.verify_seconds:
             return None
@@ -327,7 +359,7 @@ class SleeperDraftSource:
         """The fed draft, if it is as new as a read of the draft would be (an auction's
         block changes by the second, so the extension feeds its draft that often)."""
         fed = self._fed
-        if fed is None or fed.draft is None or not self._fed_fresh():
+        if fed is None or fed.draft is None or not self._fed_in_use():
             return None
         now = self._monotonic()
         # As new as a read would be, and Sleeper itself has had its say lately.
@@ -337,7 +369,7 @@ class SleeperDraftSource:
         return fed.draft if fresh and checked and current else None
 
     def _draft_interval(self) -> float:
-        if not self._fed_fresh():
+        if not self._fed_in_use():
             return self._config.draft_seconds
         if self._is_auction:
             return self._config.verify_seconds  # its block is fed: check it as often
@@ -502,7 +534,9 @@ class SleeperDraftSource:
             for event in events:
                 yield event
             # The consumer asked for the next event, so it has handled all of these.
-            self._synced.set()
+            # (Not synced if a second viewer arrived while this tick was reading.)
+            if done or not self._reread:
+                self._synced.set()
             if done:
                 return
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
@@ -584,7 +618,7 @@ class SleeperDraftSource:
         if self._live_context.status is DraftStatus.DRAFTING:
             return self._config.picks_seconds
         # Waiting for the draft to start: a fed draft is looked at half as often.
-        return self._config.idle_seconds * (2 if self._fed_fresh() else 1)
+        return self._config.idle_seconds * (2 if self._fed_in_use() else 1)
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
@@ -600,8 +634,11 @@ class SleeperDraftSource:
         In an auction the draft is read every time, for who is up for bids, and the
         picks only when :meth:`_picks_due` says so."""
         status = self._live_context.status
-        refreshed = status is not DraftStatus.DRAFTING or (
-            self._monotonic() >= self._next_draft_check
+        reread = self._reread  # set during this tick, it stays set for the next one
+        refreshed = (
+            reread
+            or status is not DraftStatus.DRAFTING
+            or self._monotonic() >= self._next_draft_check
         )
         draft: SleeperDraft | None = None
         if refreshed:
@@ -621,7 +658,10 @@ class SleeperDraftSource:
             changed = await self._poll_picks()
             if draft is not None and self._is_auction:
                 self._picks_read(draft, changed)
-        return status is DraftStatus.COMPLETE
+        if reread:
+            self._reread = False
+        # An empty answer not yet believed is not the final board: look again.
+        return status is DraftStatus.COMPLETE and self._empty_polls in (0, EMPTY_POLLS_TO_BELIEVE)
 
     def _note_block(self, draft: SleeperDraft) -> None:
         news = map_block(draft)
@@ -675,8 +715,10 @@ class SleeperDraftSource:
         return any(isinstance(e, PickMade | PicksInvalidated) for e in self._pending[held:])
 
     async def _picks_now(self) -> list[SleeperPick]:
-        """The picks to work from: the fed ones while they can be trusted, else Sleeper's."""
-        fed = self._fed_picks()
+        """The picks to work from: the fed ones while they can be trusted, else Sleeper's.
+        Once the draft is complete the picks are the last word, so they are Sleeper's."""
+        over = self._live_context.status is DraftStatus.COMPLETE
+        fed = None if over else self._fed_picks()
         if fed is not None:
             return fed
         raw = await self._client.get_draft_picks(self._draft_id, fresh=True)

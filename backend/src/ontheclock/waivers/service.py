@@ -23,11 +23,17 @@ from typing import Any
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.waivers.elimination_sleeper import (
+    SleeperElimination,
+    elimination_state,
+    guillotine_view,
+    is_guillotine,
+)
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
@@ -72,6 +78,9 @@ STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
 MAX_WEEK = 18
+USERS_TTL_SECONDS = 24 * 3600.0
+"""Team names (for the guillotine card) don't change within a week, so a day is fine."""
+USERS_KEPT = 200
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
@@ -104,6 +113,7 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
+        self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
@@ -186,8 +196,21 @@ class WaiverService:
         unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
-        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        budget_left = _budget_left(settings, obj(team.get("settings")))
         regular, _, playoffs = sleeper_season(settings, len(rosters))
+        last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
+        chop: SleeperElimination | None = None
+        if is_guillotine(league):
+            log_guillotine_shape(league, rosters)
+            chop = elimination_state(league, rosters, week=week)
+        if chop is not None:
+            # No playoffs: moves count weeks to the last one the league scores, and a
+            # chopped team's players are free even where Sleeper still lists them.
+            last_week = season_end = chop.final_week
+            rostered = frozenset(p for t in chop.alive for p in t.players)
+            mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
+            budget_left = None if mine is None else mine.budget_left
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -195,23 +218,73 @@ class WaiverService:
             roster=_active(team),
             rostered=rostered,
             players=players,
-            budget_left=_budget_left(settings, obj(team.get("settings"))),
+            budget_left=budget_left,
             budget_total=_budget_total(settings),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
-            last_week=last_regular_week(settings),
+            last_week=last_week,
             season=int(season),
             unlisted=unlisted,
             knowledge=outlook,
-            season_end=final_week(regular, playoffs),
+            season_end=season_end,
             position_limits=position_limits(settings),
             returning=returning,
             stash=stash,
             open_ir=open_ir,
         )
+        if chop is not None:
+            advice = await self._chopped(advice, chop, league_id, league, rosters, team)
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
         )
+
+    async def _chopped(
+        self,
+        advice: LiveAdvice,
+        chop: SleeperElimination,
+        league_id: str,
+        league: Mapping[str, Any],
+        rosters: Sequence[Any],
+        team: Mapping[str, Any],
+    ) -> LiveAdvice:
+        """The guillotine card's facts, and no advice to a team that is out or once
+        the season is decided."""
+        users = await self._league_users(league_id)
+        my_team = team.get("roster_id")
+        view = guillotine_view(
+            chop, league, rosters, users, my_team if isinstance(my_team, int) else 0
+        )
+        advice = replace(advice, guillotine=view)
+        if not view.over and my_team not in chop.gone:
+            return advice
+        return replace(
+            advice,
+            starters=(),
+            roster=(),
+            moves=(),
+            alerts=(),
+            ir_returns=(),
+            trending=(),
+            trending_at=None,
+            budget_left=None,
+            stream_pool=None,
+        )
+
+    async def _league_users(self, league_id: str) -> object:
+        """The league's members, kept a day; ``None`` (not kept) when unreadable: only
+        the team names come from it, never worth failing the page for."""
+        kept = self._users.get(league_id)
+        if kept is not None and self._monotonic() - kept[1] < USERS_TTL_SECONDS:
+            return kept[0]
+        try:
+            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+        except AdapterError:
+            return None
+        self._users[league_id] = (users, self._monotonic())
+        self._users.move_to_end(league_id)
+        while len(self._users) > USERS_KEPT:
+            self._users.popitem(last=False)
+        return users
 
     async def _outlook(
         self,
