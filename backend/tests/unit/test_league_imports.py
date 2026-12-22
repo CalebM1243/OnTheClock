@@ -238,12 +238,28 @@ def new_account(api: TestClient, name: str = "caleb") -> dict[str, str]:
     return {"Authorization": f"Bearer {made.json()['key']}"}
 
 
-def start_with_history(api: TestClient, headers: dict[str, str], **body: Any) -> None:
+def share(api: TestClient, headers: dict[str, str], **body: Any) -> Any:
+    """Press "Share past drafts" on the league's ESPN page."""
+    sent: dict[str, Any] = {
+        "season": 2026,
+        "seasons": [espn_past_season("2026"), espn_past_season("2025")],
+        **body,
+    }
+    return api.post(f"/api/v1/espn/leagues/{LEAGUE}/share", json=sent, headers=headers)
+
+
+def feed_with_history(api: TestClient, headers: dict[str, str], **body: Any) -> None:
     sent = start_body(owner_keys=True)
     sent["history"] = [espn_past_season("2026"), espn_past_season("2025")]
     sent.update(body)
     started = api.post(FEEDS, json=sent, headers=headers)
     assert started.status_code == 201, started.text
+
+
+def start_with_history(api: TestClient, headers: dict[str, str], **body: Any) -> None:
+    """A league shared (when this server takes shares), then drafted in."""
+    share(api, headers)
+    feed_with_history(api, headers, **body)
 
 
 def test_an_accounts_feed_keeps_its_leagues_past_drafts(
@@ -634,3 +650,71 @@ def test_drafts_kept_by_a_feed_started_while_its_account_is_deleted_are_dropped(
         imports = api.app.state.imports  # type: ignore[attr-defined]
         assert len(imports) == 0
         assert api.app.state.espn_feeds.of_client("account:1") == []  # type: ignore[attr-defined]
+
+
+SHARE = f"/api/v1/espn/leagues/{LEAGUE}/share"
+
+
+def test_nothing_is_kept_until_the_league_is_shared(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        feed_with_history(api, caleb)  # the draft room reads the past seasons anyway
+        assert api.get(IMPORTS, headers=caleb).json() == []
+        assert api.get(SHARE, headers=caleb).json() == {"shared": False, "seasons": [], "notes": []}
+
+
+def test_sharing_saves_and_later_reads_refresh(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        shared = share(api, caleb, seasons=[espn_past_season("2025")])
+        assert shared.status_code == 200, shared.text
+        assert shared.json() == {"shared": True, "seasons": ["2025"], "notes": []}
+        assert LEAGUE not in api.get(ADMIN_IMPORTS, headers=admin_headers()).text
+        feed_with_history(api, caleb)
+        assert api.get(SHARE, headers=caleb).json()["seasons"] == ["2026", "2025"]
+        # Stopped: gone, and a later read brings nothing back.
+        assert api.delete(SHARE, headers=caleb).status_code == 204
+        feed_with_history(api, caleb)
+        assert api.get(IMPORTS, headers=caleb).json() == []
+
+
+def test_sharing_is_per_account(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with imports_api(tmp_path) as api:
+        caleb, friend = new_account(api), new_account(api, "friend")
+        assert share(api, caleb).status_code == 200
+        feed_with_history(api, friend)
+        assert api.get(IMPORTS, headers=friend).json() == []
+        assert api.delete(SHARE, headers=friend).status_code == 204
+        assert api.get(SHARE, headers=caleb).json()["shared"] is True
+
+
+def test_a_share_with_no_finished_draft_saves_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    unfinished = espn_past_season("2026")
+    unfinished["league"]["draftDetail"]["drafted"] = False
+    with imports_api(tmp_path) as api:
+        caleb = new_account(api)
+        answer = share(api, caleb, seasons=[unfinished]).json()
+        assert (answer["shared"], answer["seasons"]) == (False, [])
+        assert answer["notes"] == ["2026: its draft was not finished"]
+
+
+def test_sharing_says_why_it_cannot_save(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    with imports_api(tmp_path, api_token="shared-token-for-tests") as api:
+        nobody = share(api, {"Authorization": "Bearer shared-token-for-tests"})
+        assert nobody.status_code == 409
+        assert "account" in nobody.json()["detail"]
+        assert share(api, {}).status_code == 401
+    with imports_api(tmp_path / "bare", profile_exclusions_file=None) as api:
+        refused = share(api, new_account(api))
+        assert refused.status_code == 503
+        assert "not to be profiled" in refused.json()["detail"]
+    with production_api(tmp_path / "prod") as api:
+        refused = share(api, new_account(api))
+        assert refused.status_code == 503
+        assert "ONTHECLOCK_DATA_KEY" in refused.json()["detail"]

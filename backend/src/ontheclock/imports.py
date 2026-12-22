@@ -7,6 +7,11 @@ they can join the data set the models learn from, which otherwise has only publi
 Sleeper drafts. Caleb asked for that (December 2026): our users play with the same
 people year after year, and their private leagues are the drafts we can't crawl.
 
+**Only what a person chose to share is kept.** A league is first stored by the "Share
+past drafts" button on its ESPN page (``POST /api/v1/espn/leagues/{id}/share``), after
+the person reads what it does. The automatic reads (draft room, scouting report) only
+refresh a league the account already shares.
+
 What is kept, and what is not:
 
 * **No account ids, names or league ids.** A draft is stored in the corpus format with
@@ -343,6 +348,18 @@ class ImportStore:
             return db.execute("DELETE FROM imports WHERE league = ?", (league,)).rowcount
 
     # ------------------------------------------------------------------ reading
+
+    def seasons(self, account: str, league: str) -> tuple[str, ...]:
+        """The seasons kept for one of ``account``'s leagues, newest first. Empty means
+        the account does not share that league."""
+        self._require_readable()
+        self.expire()
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT season FROM imports WHERE account = ? AND league = ? ORDER BY season DESC",
+                (account, league),
+            ).fetchall()
+        return tuple(row[0] for row in rows)
 
     def leagues(self, account: str) -> list[ImportedLeague]:
         self._require_readable()

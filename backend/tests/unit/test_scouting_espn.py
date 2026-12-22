@@ -195,7 +195,13 @@ def test_an_accounts_drafts_are_kept_and_its_report_is_its_own(
         caleb, friend = new_account(client), new_account(client, "friend")
         sent = client.post(PATH, json=snapshot("2026", "2025"), headers=caleb)
         assert sent.status_code == 200, sent.text
-        # The drafts are kept for the account like the draft room's (no league id shown).
+        assert client.get(IMPORTS, headers=caleb).json() == []  # not shared: nothing kept
+        shared = {"season": 2026, "seasons": snapshot("2025")["seasons"]}
+        share_path = PATH.removesuffix("scouting") + "share"
+        assert client.post(share_path, json=shared, headers=caleb).status_code == 200
+        sent = client.post(PATH, json=snapshot("2026", "2025"), headers=caleb)
+        assert sent.status_code == 200, sent.text
+        # Shared: the report's read refreshes it (no league id shown).
         (league,) = client.get(IMPORTS, headers=caleb).json()
         assert (league["platform"], league["seasons"]) == ("espn", ["2026", "2025"])
         kept = client.get("/api/v1/account", headers=caleb).json()["kept"]

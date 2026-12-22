@@ -1,11 +1,11 @@
 """An account's imported league drafts: ``/api/v1/imports``.
 
-When the extension starts following an ESPN draft it sends the league's earlier seasons
-(``StartFeed.history``). Besides being used at once for the managers' starting styles,
-they are kept for the account that sent them, without names or ids
-(:mod:`ontheclock.imports`), so they can join the shared data set. Here the account
-lists what it imported and deletes a league; the operator's export and deletion are in
-:mod:`ontheclock.api.admin`.
+A person shares a league's past drafts with the button on its ESPN page
+(:mod:`ontheclock.api.share`); they are kept for that account, without names or ids
+(:mod:`ontheclock.imports`), so they can join the shared data set. After that, the
+drafts the extension reads for the draft room and the scouting report refresh it. Here
+the account lists what it shared and deletes a league; the operator's export and
+deletion are in :mod:`ontheclock.api.admin`.
 
 Keeping them never fails a draft: if the store can't be written, the draft is followed
 all the same and the server logs why.
@@ -92,8 +92,9 @@ async def delete_import(league: LeaguePath, imports: AccountImports) -> Response
 async def keep_history(
     request: Request, platform: str, league_id: str, drafts: Sequence[CorpusDraft]
 ) -> int:
-    """Keep the past drafts a feed brought for the caller's account. Returns how many
-    were kept; never raises (the draft must start either way)."""
+    """Refresh a shared league with the past drafts a read brought. Nothing is kept
+    for a league the caller's account hasn't shared (:func:`save_drafts` is the share).
+    Returns how many were kept; never raises (the draft must start either way)."""
     store: ImportStore | None = getattr(request.app.state, "imports", None)
     caller = getattr(request.state, "caller", None)
     settings: Settings = request.app.state.settings
@@ -108,17 +109,32 @@ async def keep_history(
     ):
         return 0
     account = str(caller.account.id)
-    exclusions_file = settings.profile_exclusions_file
 
     def keep() -> int:
-        exclusions = ExclusionList.load(exclusions_file, salt_file=settings.profile_salt_file)
-        excluded = exclusions.excluded(
-            key for draft in drafts for key in draft.team_managers.values()
-        )
-        return store.add(account, platform, league_id, drafts, excluded=excluded)
+        if not store.seasons(account, store.league_of(platform, league_id)):
+            return 0
+        return save_drafts(store, settings, account, platform, league_id, drafts)
 
     try:
         return await asyncio.to_thread(keep)
     except Exception as exc:  # logged; the draft goes on
         log.warning("past drafts were not kept (%s)", type(exc).__name__)
         return 0
+
+
+def save_drafts(
+    store: ImportStore,
+    settings: Settings,
+    account: str,
+    platform: str,
+    league_id: str,
+    drafts: Sequence[CorpusDraft],
+) -> int:
+    """Store ``drafts`` for ``account``, the excluded managers as unknown. Blocking."""
+    if settings.profile_exclusions_file is None:  # checked by every caller
+        raise ValueError("no exclusion list")
+    exclusions = ExclusionList.load(
+        settings.profile_exclusions_file, salt_file=settings.profile_salt_file
+    )
+    excluded = exclusions.excluded(key for draft in drafts for key in draft.team_managers.values())
+    return store.add(account, platform, league_id, drafts, excluded=excluded)

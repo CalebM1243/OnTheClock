@@ -1,0 +1,225 @@
+/**
+ * The "Share past drafts" button on ESPN league pages and its consent box. Text only
+ * (`textContent`), in a shadow root so ESPN's styles and ours don't mix. Nothing is read
+ * or sent until the button is pressed, and nothing is shared without pressing "Share"
+ * under the text that says what that does.
+ */
+import { webDigest, type Digest } from "../core/espn";
+import { leaguePageFromUrl, type LeaguePage } from "../core/espn-waivers";
+import { accountId } from "./espn-league";
+import type { ReadJson } from "./espn-scouting";
+import { readShare, SHARE_MESSAGE, type ShareAnswer, type ShareRequest } from "./espn-share";
+
+export const PANEL_ID = "ontheclock-espn-share";
+
+export const CONSENT_TITLE = "Share this league's past drafts with OnTheClock?";
+export const CONSENT_LINES: readonly string[] = [
+  "Sent: each finished draft of this league (this season's and up to three earlier ones): " +
+    "every pick, the draft order, the league's settings and scoring, and a scrambled code " +
+    "for each manager.",
+  "Not sent: your ESPN password or cookies, ESPN account ids, or any person's, team's or " +
+    "league's name.",
+  "The OnTheClock server keeps the drafts for your account, encrypted, with the league and " +
+    "managers replaced by codes. Whoever runs the server may use them to improve the pick " +
+    "predictions.",
+  "Delete them any time here or on your account page. Drafts already copied into a training " +
+    "set are removed if you ask whoever runs the server.",
+  "These drafts include your leaguemates' picks, so only share if your league is fine with it.",
+];
+
+const CSS = `
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px;
+    border: 1px solid #2a323d; background: #161b22; color: #e6edf3; }
+  button.go { background: #238636; border-color: #238636; }
+  button:disabled { cursor: default; opacity: 0.6; }
+  .box { width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
+    margin-bottom: 8px; padding: 14px; border-radius: 12px; background: #161b22;
+    color: #e6edf3; border: 1px solid #2a323d; }
+  h2 { margin: 0 0 8px; font-size: 15px; }
+  p { margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .root { display: flex; flex-direction: column; align-items: flex-end; }
+`;
+
+export interface SharePanelDeps {
+  readonly document: Document;
+  readonly href: () => string;
+  readonly cookies: () => string;
+  readonly read: ReadJson;
+  readonly send: (request: ShareRequest) => Promise<ShareAnswer>;
+  readonly setInterval: (callback: () => void, ms: number) => unknown;
+  readonly digest?: Digest;
+  readonly today?: () => Date;
+}
+
+type Attributes = { readonly className?: string; readonly onClick?: () => void };
+
+export class SharePanel {
+  private host: HTMLElement | null = null;
+  private root: HTMLElement | null = null;
+  private leagueId: string | null = null;
+  /** Counts what the box shows, so a late answer can't replace a newer view. */
+  private view = 0;
+
+  constructor(private readonly deps: SharePanelDeps) {}
+
+  start(): void {
+    this.check();
+    this.deps.setInterval(() => this.check(), 2_000);
+  }
+
+  private page(): LeaguePage | null {
+    return leaguePageFromUrl(this.deps.href(), this.deps.today?.());
+  }
+
+  /** Show the button on a league page, and start over when the league changes. */
+  check(): void {
+    const page = this.page();
+    if (page === null) {
+      this.host?.remove();
+      this.host = this.root = null;
+      this.leagueId = null;
+      return;
+    }
+    if (this.host !== null && this.leagueId === page.leagueId) return;
+    this.leagueId = page.leagueId;
+    this.mount();
+    this.closed();
+  }
+
+  private mount(): void {
+    if (this.host !== null) return;
+    const doc = this.deps.document;
+    const host = doc.createElement("div");
+    host.id = PANEL_ID;
+    host.style.cssText =
+      "all: initial; position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; " +
+      "font: 13px/1.4 system-ui, sans-serif;";
+    const shadow = host.attachShadow({ mode: "open" });
+    const style = doc.createElement("style");
+    style.textContent = CSS;
+    const root = doc.createElement("div");
+    root.className = "root";
+    shadow.append(style, root);
+    doc.documentElement.append(host);
+    this.host = host;
+    this.root = root;
+  }
+
+  private element(tag: string, text: string, attributes: Attributes = {}): HTMLElement {
+    const made = this.deps.document.createElement(tag);
+    made.textContent = text;
+    if (attributes.className !== undefined) made.className = attributes.className;
+    if (attributes.onClick !== undefined) made.addEventListener("click", attributes.onClick);
+    return made;
+  }
+
+  private button(text: string, onClick: () => void, className = ""): HTMLElement {
+    const made = this.element("button", text, { className, onClick });
+    made.setAttribute("type", "button");
+    return made;
+  }
+
+  private closed(): void {
+    this.view += 1;
+    this.root?.replaceChildren(this.button("Share past drafts", () => void this.open()));
+  }
+
+  private box(title: string, lines: readonly string[], buttons: readonly HTMLElement[]): number {
+    const box = this.element("div", "", { className: "box" });
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", title);
+    box.append(this.element("h2", title), ...lines.map((line) => this.element("p", line)));
+    const row = this.element("div", "", { className: "row" });
+    row.append(...buttons);
+    box.append(row);
+    this.root?.replaceChildren(box);
+    this.view += 1;
+    return this.view;
+  }
+
+  private close(): HTMLElement {
+    return this.button("Close", () => this.closed());
+  }
+
+  private async ask(request: ShareRequest): Promise<ShareAnswer> {
+    try {
+      return await this.deps.send(request);
+    } catch {
+      return { ok: false, problem: "The extension didn't answer: reload this page." };
+    }
+  }
+
+  private request(action: "status" | "delete"): ShareRequest {
+    return { kind: SHARE_MESSAGE, action, leagueId: this.leagueId ?? "" };
+  }
+
+  /** The button was pressed: say what the league shares now, or ask for consent. */
+  private async open(): Promise<void> {
+    const view = this.box("Past drafts", ["Checking…"], [this.close()]);
+    const answer = await this.ask(this.request("status"));
+    if (view !== this.view) return;
+    if (!answer.ok) this.box("Can't share yet", [answer.problem], [this.close()]);
+    else if (answer.shared) this.shared(answer.seasons, []);
+    else {
+      this.box(CONSENT_TITLE, CONSENT_LINES, [
+        this.button("Share", () => void this.share(), "go"),
+        this.button("Cancel", () => this.closed()),
+      ]);
+    }
+  }
+
+  private async share(): Promise<void> {
+    const page = this.page();
+    if (page === null || page.leagueId !== this.leagueId) return;
+    const view = this.box("Sharing…", ["Reading this league's drafts from ESPN."], []);
+    let made: Awaited<ReturnType<typeof readShare>>;
+    try {
+      made = await readShare(
+        page,
+        accountId(this.deps.cookies()),
+        this.deps.read,
+        this.deps.digest ?? webDigest,
+      );
+    } catch {
+      made = { problem: "Nothing was shared: couldn't read the league from ESPN." };
+    }
+    // The person moved to another league while it was read: send nothing.
+    if (view !== this.view) return;
+    if ("problem" in made) {
+      this.box("Not shared", [made.problem], [this.close()]);
+      return;
+    }
+    const answer = await this.ask({
+      kind: SHARE_MESSAGE,
+      action: "share",
+      leagueId: page.leagueId,
+      snapshot: made.snapshot,
+    });
+    if (view !== this.view) return;
+    if (!answer.ok) this.box("Not shared", [answer.problem], [this.close()]);
+    else if (answer.shared) this.shared(answer.seasons, answer.notes);
+    else {
+      const why = answer.notes.length > 0 ? answer.notes : ["No draft could be read."];
+      this.box("Nothing was saved", why, [this.close()]);
+    }
+  }
+
+  private shared(seasons: readonly string[], notes: readonly string[]): void {
+    const count = `${seasons.length} season${seasons.length === 1 ? "" : "s"}`;
+    this.box(
+      "This league is shared",
+      [`Saved ${count}: ${seasons.join(", ")}.`, ...notes.map((note) => `Left out ${note}.`)],
+      [this.button("Delete them", () => void this.remove()), this.close()],
+    );
+  }
+
+  private async remove(): Promise<void> {
+    const view = this.box("Deleting…", [], []);
+    const answer = await this.ask(this.request("delete"));
+    if (view !== this.view) return;
+    if (answer.ok) {
+      this.box("Deleted", ["The server no longer keeps this league's drafts."], [this.close()]);
+    } else this.box("Not deleted", [answer.problem], [this.close()]);
+  }
+}

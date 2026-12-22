@@ -251,7 +251,15 @@ def _league_get_routes(api: TestClient) -> list[str]:
     """Every GET route under an ESPN league, from the app's own OpenAPI document."""
     app: Any = api.app
     paths: dict[str, dict[str, Any]] = app.openapi()["paths"]
-    return sorted(p for p, ops in paths.items() if p.startswith(LEAGUE_ROUTES) and "get" in ops)
+    return sorted(
+        p
+        for p, ops in paths.items()
+        if p.startswith(LEAGUE_ROUTES)
+        and "get" in ops
+        # Not a League page view: the extension's "is this league shared?", which needs
+        # an account and import keys (test_league_imports.py).
+        and not p.endswith("/share")
+    )
 
 
 def test_every_espn_league_page_route_works_on_the_real_league(api: TestClient) -> None:

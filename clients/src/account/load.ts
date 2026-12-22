@@ -3,11 +3,12 @@
  * (`GET /api/v1/account`) and deleting it (`DELETE /api/v1/account`). No browser
  * globals here: the page passes its own `fetch`.
  */
-import type { AccountDataOut, DeletedOut } from "../core/api.gen";
+import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 
 export const ACCOUNT_PATH = "/api/v1/account";
+export const IMPORTS_PATH = "/api/v1/imports";
 export const LOAD_TIMEOUT_MS = 15_000;
 
 export type AccountFetch = (
@@ -40,6 +41,7 @@ async function call<R>(
   init: { method: "GET" | "DELETE"; body?: string },
   read: (status: number, body: unknown, sentKey: boolean) => R | Failure,
   timeoutMs: number,
+  path: string = ACCOUNT_PATH,
 ): Promise<R | Failure> {
   // The key goes only to a server the dashboard would send it to; a signed-in
   // browser's cookie goes along on its own (same origin only).
@@ -50,7 +52,7 @@ async function call<R>(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const answer = await fetchFn(`${baseUrl}${ACCOUNT_PATH}`, {
+    const answer = await fetchFn(`${baseUrl}${path}`, {
       ...init,
       headers,
       signal: controller.signal,
@@ -180,4 +182,65 @@ export function dayText(iso: string): string {
   if (Number.isNaN(day.getTime())) return "unknown";
   const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
   return `${months[day.getUTCMonth()]} ${day.getUTCDate()}, ${day.getUTCFullYear()}`;
+}
+
+export type LoadedImports =
+  { readonly kind: "ok"; readonly leagues: readonly ImportedLeagueOut[] } | Failure;
+export type ImportDeleted = { readonly kind: "deleted" } | Failure;
+
+function looksLikeImport(body: unknown): body is ImportedLeagueOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    typeof value.league === "string" &&
+    /^[0-9a-f]{16}$/.test(value.league) &&
+    typeof value.platform === "string" &&
+    typeof value.addedAt === "string" &&
+    Array.isArray(value.seasons) &&
+    value.seasons.every((s) => typeof s === "string")
+  );
+}
+
+/** The leagues whose past drafts this account shared. Never throws. */
+export function loadImports(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<LoadedImports> {
+  return call<LoadedImports>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "GET" },
+    (status, body, sentKey) => {
+      if (status !== 200) return failure(status, body, sentKey);
+      return Array.isArray(body) && body.every(looksLikeImport)
+        ? { kind: "ok", leagues: body }
+        : { kind: "problem", message: "The server's answer didn't make sense." };
+    },
+    timeoutMs,
+    IMPORTS_PATH,
+  );
+}
+
+/** Delete one shared league. `league` is the server's code for it. Never throws. */
+export function deleteImport(
+  fetchFn: AccountFetch,
+  baseUrl: string,
+  token: string,
+  league: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<ImportDeleted> {
+  return call<ImportDeleted>(
+    fetchFn,
+    baseUrl,
+    token,
+    { method: "DELETE" },
+    (status, body, sentKey) =>
+      // 404: already gone, which is what was asked for.
+      status === 204 || status === 404 ? { kind: "deleted" } : failure(status, body, sentKey),
+    timeoutMs,
+    `${IMPORTS_PATH}/${league}`,
+  );
 }
