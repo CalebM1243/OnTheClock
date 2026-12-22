@@ -7,9 +7,13 @@ A team's **strength** is the season points its roster stands for:
   ``points - risk_aversion x spread + upside_appetite x upside``.
 * **Open slots.** A starting slot nobody on the roster is good enough for stays open and
   counts the position's replacement level, the player the team can expect to get for it
-  later, as long as the team has picks left to spend on it. An open slot there is no
-  pick left for counts the waiver level (or the best player the team has for it, if
-  that is more): it will be filled with a pickup, not a draft pick.
+  later, as long as the team has picks left to spend on it. With pick predictions the
+  live advice never lets that level be above what the position is expected to offer at
+  the team's following pick (:mod:`ontheclock.recommend.live`): when nobody in the
+  league has the slot open the level is the best player left, whom the team does not
+  have yet. An open slot there is no pick left for counts the waiver level (or the best
+  player the team has for it, if that is more): it will be filled with a pickup, not a
+  draft pick.
 * The lineup is the one that makes starters plus open slots worth most. It is found
   exactly, for any mix of flex slots. While the team has a pick for every open slot,
   players and "keep this slot open" stand-ins are seated best first, each as long as
