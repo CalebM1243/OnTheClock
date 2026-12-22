@@ -274,9 +274,11 @@ def _news_day(
     except (GdeltError, EvidenceError, SnapshotError, OSError) as exc:
         return Result(key, "failed", str(exc))
     players = {p for a in read.articles for p in a.players}
+    stale = ", ".join(f"{n} {reason}" for reason, n in read.stale.items())
     detail = (
         f"{len(read.articles)} items naming {len(players)} players, from {read.files} files "
         f"of {read.bytes / 1_000_000:.0f} MB, {read.bad_lines} bad lines; "
+        f"old stories dropped: {stale}; "
         f"{len(body) / 1000:.0f} kB, {len(gzip.compress(body)) / 1000:.0f} kB stored, "
         f"seq {record.seq}"
     )

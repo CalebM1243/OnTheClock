@@ -671,16 +671,22 @@ ontheclock news collect --source gdelt.gal --day 2026-08-20   # one finished UTC
   needs `nflverse.rosters` first (the default run reads it first). Two seasons, so a veteran
   not yet signed is not missed. A repeat (same title before the site's name and same first 60
   characters of summary) is dropped, keeping the earliest. Raw files are not stored.
+- Old stories listed again are dropped: GDELT's `date` later than the file's minute, or more
+  than 72 hours before it, or a year before the file's as a folder in the URL path (`/2023/`).
+  The run prints the count for each. The date is kept as `published`, with `dated: false` when
+  it equals the file's minute, which means the real publication time is unknown (most local
+  radio items).
 - The body is JSON lines sorted by (file, url): `item` (from 1), `file` (the minute),
   `stored_at` (the storage server's `Last-Modified`), `url`, `domain`, `title`, `desc`,
-  `players` (gsis ids).
+  `players` (gsis ids), `published`, `dated`.
 - A minute with no file is normal. A day with a minute that still fails after 3 tries, fewer
   than 100 files, more than 1 line in 10 unreadable or no matching article is not saved and
   is retried by a later run. One host, no redirects, 8 requests at a time; caps of 20 MB a
   file compressed, 200 MB unpacked, 500 MB and 15 minutes a day.
-- Measured on 2026-08-20: 195 files, 140 MB downloaded in about 30 s, 425 items, about 60 kB
-  stored. The names found among the 301 skill players with ADP under 250 include all 101 the
-  scoping run found. It is not full coverage: deeper players can have no article at all.
+- Measured on 2026-08-20: 195 files, 140 MB downloaded in about 30 s, 363 items after 64 old
+  stories were dropped, about 55 kB stored. Among the 301 skill players with ADP under 250 it
+  finds 95; without the old-story rules it finds the 101 the scoping run found.
+  It is not full coverage: deeper players can have no article at all.
 
 **Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
 MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a

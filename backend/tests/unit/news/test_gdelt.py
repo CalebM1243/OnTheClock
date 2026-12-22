@@ -31,11 +31,13 @@ from ontheclock.news.gdelt import (
     parse_day,
     read_file,
     roster_names,
+    staleness,
 )
 from ontheclock.news.sources import GDELT
 
 DAY = date(2026, 8, 20)
 NOW = datetime(2026, 8, 21, 12, 0, tzinfo=UTC)
+STAMP = "20260820120000"
 STORED = "Thu, 20 Aug 2026 00:03:08 GMT"
 ROSTER = (
     b"season,position,full_name,gsis_id\n"
@@ -137,7 +139,7 @@ def test_a_file_keeps_matches_and_counts_lines_it_cannot_read() -> None:
         article(3, "Weather"),
         article(4, "Alan Pass \ud800 odd"),
     )
-    got = read_file(data, "f", "t", NAMES)
+    got = read_file(data, STAMP, "t", NAMES)
     assert (got.lines, got.bad_lines) == (7, 3)
     assert [(a.title, a.desc, a.players) for a in got.articles] == [
         ("Alan Pass hurt", "", ("00-1",)),
@@ -150,21 +152,21 @@ def test_a_file_keeps_matches_and_counts_lines_it_cannot_read() -> None:
 @pytest.mark.parametrize("data", [FILLER[:-10], b"<html>no</html>", FILLER[:12] + b"\xff" * 30])
 def test_a_cut_off_or_broken_gzip_is_refused(data: bytes) -> None:
     with pytest.raises(GdeltError, match="not a whole gzip file"):
-        read_file(data, "f", "t", NAMES)
+        read_file(data, STAMP, "t", NAMES)
 
 
 def test_a_bomb_or_an_endless_line_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gdelt, "MAX_UNPACKED_BYTES", 1000)
     with pytest.raises(GdeltError, match="unpacks past 1000"):
-        read_file(gzip.compress(b"{}\n" * 1000), "f", "t", NAMES)
+        read_file(gzip.compress(b"{}\n" * 1000), STAMP, "t", NAMES)
     monkeypatch.setattr(gdelt, "MAX_LINE_BYTES", 100)
     with pytest.raises(GdeltError, match="a line is over 100"):
-        read_file(gzip.compress(b"x" * 101), "f", "t", NAMES)
+        read_file(gzip.compress(b"x" * 101), STAMP, "t", NAMES)
 
 
 def test_syndicated_repeats_keep_the_earliest() -> None:
     def made(file: str, title: str, desc: str) -> Article:
-        return Article(file, "t", f"https://{file}.example", "d", title, desc, ("00-1",))
+        return Article(file, "t", f"https://{file}.example", "d", title, desc, ("00-1",), "p", True)
 
     lead = "x" * 60
     kept = dedupe(
@@ -176,6 +178,67 @@ def test_syndicated_repeats_keep_the_earliest() -> None:
         ]
     )
     assert [a.file for a in kept] == ["1", "2", "4"]
+
+
+# ---------------------------------------------------------------- old stories
+
+MINUTE = datetime(2026, 8, 20, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("published", "path", "reason"),
+    [
+        (MINUTE, "/a", None),
+        (MINUTE + timedelta(milliseconds=1), "/a", "later than its file"),
+        (MINUTE - timedelta(hours=72), "/a", None),
+        (MINUTE - timedelta(hours=72, seconds=1), "/a", "over 72 hours old"),
+        (MINUTE, "/2026/08/story", None),
+        (MINUTE, "/news/2025/story", "an earlier year in the URL"),
+        (MINUTE, "/2025-preview/story", None),  # not a year on its own
+        (MINUTE, "/story/1999", None),  # a number at the end is an id
+        (MINUTE, "/story?y=/2023/", None),
+    ],
+)
+def test_each_rule_for_an_old_story(published: datetime, path: str, reason: str | None) -> None:
+    assert staleness(published, f"https://news.example{path}", MINUTE) == reason
+
+
+def test_old_stories_are_dropped_and_counted_and_the_rest_are_dated() -> None:
+    def made(n: int, date: str | None, url: str | None = None) -> dict[str, Any]:
+        out = article(n, f"Alan Pass {n}", url=url)
+        out["date"] = date
+        return out
+
+    data = packed(
+        made(1, "2026-08-20T12:00:00.000Z"),
+        made(2, "2026-08-20T11:59:59.000Z"),
+        made(3, "2026-08-20T12:00:01.000Z"),
+        made(4, "2026-08-01T00:00:00.000Z"),
+        made(5, "2026-08-20T11:00:00.000Z", "https://x.example/2023/a"),
+        made(6, None),
+        made(7, "soon"),
+        made(8, "2026-08-20T11:00:00"),  # no time zone
+        made(9, "2026-08-20T11:00:00Z", "https://[bad"),
+    )
+    got = read_file(data, STAMP, "t", NAMES)
+    assert [(a.title, a.published, a.dated) for a in got.articles] == [
+        ("Alan Pass 1", "2026-08-20T12:00:00+00:00", False),
+        ("Alan Pass 2", "2026-08-20T11:59:59+00:00", True),
+    ]
+    assert got.stale == ["later than its file", "over 72 hours old", "an earlier year in the URL"]
+    assert got.bad_lines == 4
+
+
+def test_a_day_counts_its_old_stories_and_an_old_copy_does_not_hide_a_new_one() -> None:
+    old = article(1, "Alan Pass hurt", url="https://x.example/2023/a")
+    server = Server({10: packed(old), 200: packed(article(2, "Alan Pass hurt"))})
+    day = reader(server).read_day(DAY, NAMES)
+    assert [a.url for a in day.articles] == ["https://news.example/2"]
+    assert day.stale == {
+        "later than its file": 0,
+        "over 72 hours old": 0,
+        "an earlier year in the URL": 1,
+    }
 
 
 # ---------------------------------------------------------------- one day
@@ -279,7 +342,7 @@ def test_a_body_that_is_not_a_day_is_refused(body: bytes) -> None:
 
 
 def test_a_body_round_trips_a_line_separator_in_text() -> None:
-    made = Article("f", "t", "u", "d", "Alan\u2028Pass", "", ("00-1",))
+    made = Article("f", "t", "u", "d", "Alan\u2028Pass", "", ("00-1",), "p", False)
     (item,) = parse_day(build_body([made]))
     assert (item.item, item.title, item.players) == (1, "Alan\u2028Pass", ("00-1",))
 
@@ -320,6 +383,7 @@ def test_a_named_day_is_logged_once_and_checkpointed(tmp_path: Path) -> None:
     assert (result.key, result.status) == ("gdelt.gal 2026-08-20", "saved")
     assert "1 items naming 1 players, from 100 files" in result.detail
     assert "kB stored, seq 2" in result.detail
+    assert "old stories dropped: 0 later than its file, 0 over 72 hours old" in result.detail
     record = store.records()[-1]
     assert (record.source, record.url) == ("gdelt.gal", day_url(DAY))
     assert record.url.endswith("/gdeltv3/gal/20260820")
@@ -397,6 +461,7 @@ def test_a_run_reads_several_days_and_stops_starting_them_after_a_while(
         return real(*args)
 
     monkeypatch.setattr(collect_module, "_news_day", timed)
+    monkeypatch.setattr(gdelt, "staleness", lambda *a: None)  # one article serves every day
     server = Server(NEWS)
     client = reader(server)
     client.clock = lambda: clock[0]
@@ -411,8 +476,20 @@ def test_a_run_reads_several_days_and_stops_starting_them_after_a_while(
 
 TWO = build_body(
     [
-        Article("1", "t", "u", "d", "Alan Pass hurts knee", "He is out for weeks.", ("00-1",)),
-        Article("2", "t", "v", "d", "Bo Catch\u2019s big camp", "Chiefs name a starter", ("00-2",)),
+        Article(
+            "1", "t", "u", "d", "Alan Pass hurts knee", "He is out for weeks.", ("00-1",), "p", True
+        ),
+        Article(
+            "2",
+            "t",
+            "v",
+            "d",
+            "Bo Catch\u2019s big camp",
+            "Chiefs name a starter",
+            ("00-2",),
+            "p",
+            True,
+        ),
     ]
 )
 

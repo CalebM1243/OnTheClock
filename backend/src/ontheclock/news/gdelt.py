@@ -2,7 +2,8 @@
 
 GDELT writes one gzipped JSON-lines file a minute (``date``, ``url``, ``domain``,
 ``title``, ``desc``, ``lang``) to a public bucket. A day is all its minutes; an article is
-kept when its title or summary holds the full name of an NFL QB, RB, WR or TE. Syndicated
+kept when its title or summary holds the full name of an NFL QB, RB, WR or TE and it is not
+an old story listed again (:func:`staleness`). Syndicated
 repeats are dropped and the raw files are never stored: what goes into the evidence log is
 the day's *body* (:func:`build_body`), JSON lines sorted by (file, url), so the same files
 and roster always give the same bytes. :func:`parse_day` reads one back.
@@ -24,12 +25,14 @@ import re
 import threading
 import time
 import zlib
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -49,6 +52,10 @@ MAX_URL = 2_000
 MAX_DOMAIN = 253
 MAX_TITLE = 500
 MAX_DESC = 2_000
+MAX_DATE = 40
+MAX_AGE = timedelta(hours=72)
+STALE = ("later than its file", "over 72 hours old", "an earlier year in the URL")
+"""Why :func:`staleness` drops an article."""
 TIMEOUT = httpx.Timeout(connect=15.0, read=60.0, write=30.0, pool=60.0)
 USER_AGENT = "ontheclock-evidence/1 (research, polite, each day read once)"
 
@@ -58,6 +65,7 @@ SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 _POSSESSIVE = re.compile(r"['\u2019]s\b")
 _JOINERS = re.compile(r"['\u2018\u2019`.]")
 _WORD = re.compile(r"\w+")
+_PATH_YEAR = re.compile(r"/((?:19|20)\d\d)(?=/)")
 
 
 class GdeltError(Exception):
@@ -124,6 +132,30 @@ def roster_names(*bodies: bytes) -> Names:
     return Names(players)
 
 
+# ---------------------------------------------------------------- old stories
+
+
+def staleness(published: datetime, url: str, minute: datetime) -> str | None:
+    """Why an article in the file of ``minute`` is not current news (one of ``STALE``), or
+    None. GDELT lists stories it crawls again as if they were new: ``stored_at`` shows an
+    item is not too new, never that it is current."""
+    if published > minute:
+        return STALE[0]  # GDELT found no publication time and these are mostly reposts
+    if minute - published > MAX_AGE:
+        return STALE[1]
+    if any(int(year) < minute.year for year in _PATH_YEAR.findall(urlsplit(url).path)):
+        return STALE[2]
+    return None
+
+
+def _when(text: str) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return when.astimezone(UTC) if when.tzinfo else None
+
+
 # ---------------------------------------------------------------- one day
 
 
@@ -136,6 +168,10 @@ class Article:
     title: str
     desc: str
     players: tuple[str, ...]
+    published: str
+    """GDELT's ``date``."""
+    dated: bool
+    """False when GDELT's date is the file's own minute: the real time is unknown."""
 
 
 @dataclass(frozen=True)
@@ -147,6 +183,8 @@ class Day:
     bytes: int
     articles: list[Article]
     """The kept articles, repeats dropped, sorted by (file, url)."""
+    stale: dict[str, int]
+    """Matching articles dropped as old stories, by reason (every one of ``STALE``)."""
 
 
 @dataclass(frozen=True)
@@ -155,6 +193,7 @@ class _Minute:
     lines: int
     bad_lines: int
     articles: list[Article]
+    stale: list[str]
 
 
 def _text(raw: Mapping[str, Any], name: str, limit: int) -> str:
@@ -170,6 +209,8 @@ def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
     read whole (cut off, not gzip, or unpacking past the caps)."""
     lines = bad = unpacked = 0
     found: list[Article] = []
+    stale: list[str] = []
+    minute = datetime.strptime(file, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
     try:
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as handle:
             while line := handle.readline(MAX_LINE_BYTES + 1):
@@ -195,12 +236,34 @@ def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
                     continue
                 desc = _text(raw, "desc", MAX_DESC)
                 players = names.find(title, desc)
-                if players:
-                    domain = _text(raw, "domain", MAX_DOMAIN)
-                    found.append(Article(file, stored_at, url, domain, title, desc, tuple(players)))
+                if not players:
+                    continue
+                published = _when(_text(raw, "date", MAX_DATE))
+                try:
+                    reason = published and staleness(published, url, minute)
+                except ValueError:  # not a URL
+                    published = None
+                if published is None:
+                    bad += 1
+                elif reason:
+                    stale.append(reason)
+                else:
+                    found.append(
+                        Article(
+                            file,
+                            stored_at,
+                            url,
+                            _text(raw, "domain", MAX_DOMAIN),
+                            title,
+                            desc,
+                            tuple(players),
+                            published.isoformat(),
+                            published != minute,
+                        )
+                    )
     except (OSError, EOFError, zlib.error) as exc:
         raise GdeltError(f"{file}: not a whole gzip file ({exc})") from None
-    return _Minute(len(data), lines, bad, found)
+    return _Minute(len(data), lines, bad, found, stale)
 
 
 def _dedupe_key(article: Article) -> tuple[str, str]:
@@ -285,7 +348,9 @@ class _DayRun:
         if bad > lines * MAX_BAD_SHARE:
             raise GdeltError(f"{bad} of {lines} lines cannot be read: has the format changed?")
         articles = dedupe([a for m in minutes for a in m.articles])
-        return Day(day, len(minutes), lines, bad, self._bytes, articles)
+        dropped = Counter(reason for m in minutes for reason in m.stale)
+        stale = {reason: dropped[reason] for reason in STALE}
+        return Day(day, len(minutes), lines, bad, self._bytes, articles, stale)
 
     def _minute(self, stamp: str) -> _Minute | None:
         """One minute's matches, None when it has no file."""
@@ -354,6 +419,8 @@ class Item:
     title: str
     desc: str
     players: tuple[str, ...]
+    published: str
+    dated: bool
 
 
 def build_body(articles: Sequence[Article]) -> bytes:
