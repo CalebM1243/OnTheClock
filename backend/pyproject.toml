@@ -83,7 +83,9 @@ warn_required_dynamic_aliases = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-addopts = "-ra --strict-markers"
+# --no-loadscope-reorder: hand test files to the workers in collection order, slowest
+# first (tests/heavy_first.py).
+addopts = "-ra --strict-markers --no-loadscope-reorder"
 # Any single test running longer than this fails instead of hanging the suite.
 timeout = 30
 filterwarnings = [
