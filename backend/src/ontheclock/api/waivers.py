@@ -345,7 +345,8 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         position=None if p.position is None else p.position.value,
         team=p.team,
         injury=p.injury,
-        projected=round(p.this_week, 1),
+        # Ruled out: nothing this week, as the Lineup tab counts him.
+        projected=0.0 if p.chance == 0.0 else round(p.this_week, 1),
         per_game=round(p.per_game, 1),
         updated_at=p.updated_at,
     )
