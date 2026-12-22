@@ -17,7 +17,7 @@
  *   most `maxRestarts` times;
  * - the lines kept per page are capped at `MAX_LINES`.
  */
-import { MAX_LINE_CHARS } from "../core/espn";
+import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -27,6 +27,9 @@ export const MAX_LINES = 20_000;
 export const BATCH = 500;
 export const HEARTBEAT_MS = 30_000;
 export const FLUSH_DELAY_MS = 400;
+/** The least time between two batches that new lines start: the server takes two a
+ * second from a feed (after a burst), so a bidding war must not send faster. */
+export const MIN_BATCH_GAP_MS = 500;
 const MAX_START_CHARS = 2_000_000;
 const REFUSED_TOKEN =
   "The server did not accept your sign-in or access key. Open the settings to sign in again.";
@@ -148,6 +151,10 @@ interface Capture {
   troubleSince: number | null;
   restarts: number;
   timer: unknown;
+  /** When `timer` is due (`timers.now()`). */
+  due: number;
+  /** When the last batch of lines was sent, or null. */
+  postedAt: number | null;
   /** Counts starts, so an answer for an older start is dropped. */
   generation: number;
   stopped: boolean;
@@ -234,6 +241,8 @@ export class EspnRelay {
       troubleSince: null,
       restarts: 0,
       timer: null,
+      due: 0,
+      postedAt: null,
       generation: 0,
       stopped: false,
     });
@@ -290,7 +299,7 @@ export class EspnRelay {
           capture.lines.splice(0, drop);
           capture.sent = Math.max(0, capture.sent - drop);
         }
-        this.schedule(port, capture, FLUSH_DELAY_MS);
+        this.linesArrived(port, capture, message.lines.some(isUrgent));
         return;
     }
   }
@@ -427,6 +436,7 @@ export class EspnRelay {
       return;
     }
     const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
+    capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
       `/api/v1/espn/feeds/${feed.feedId}/frames`,
@@ -523,9 +533,21 @@ export class EspnRelay {
     }, wait);
   }
 
+  /** Send newly arrived lines soon: a pick or a bid at once, the rest after a short
+   * wait for company. A send already due sooner is left alone: put off by each new
+   * line, a room that talked without a pause would never be sent. */
+  private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
+    const now = this.deps.timers.now();
+    const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
+    const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap);
+    if (capture.timer !== null && capture.due <= now + ms) return;
+    this.schedule(port, capture, ms);
+  }
+
   private schedule(port: CapturePort, capture: Capture, ms: number): void {
     if (capture.feed === null || capture.busy || capture.stopped) return;
     this.clearTimer(capture);
+    capture.due = this.deps.timers.now() + ms;
     capture.timer = this.deps.timers.set(() => {
       capture.timer = null;
       void this.flush(port, capture);

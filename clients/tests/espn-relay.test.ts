@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BATCH,
   FLUSH_DELAY_MS,
+  MIN_BATCH_GAP_MS,
   HEARTBEAT_MS,
   MAX_LINES,
   EspnRelay,
@@ -243,6 +244,44 @@ describe("EspnRelay", () => {
     expect(rig.call.body.lines).toEqual([]);
   });
 
+  it("sends a pick at once, but never faster than the server takes batches", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(1_000);
+    let before = rig.calls.length;
+    rig.lines(port, ["SELECTED 1 2 3"]);
+    await rig.tick(0);
+    expect(rig.calls).toHaveLength(before + 1);
+    rig.call.answer(200, {});
+    await settle();
+    before = rig.calls.length;
+    rig.lines(port, ["SELECTED 2 3 4"]); // right after the last batch
+    await rig.tick(MIN_BATCH_GAP_MS - 1);
+    expect(rig.calls).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.call.body.lines).toEqual(["SELECTED 2 3 4"]);
+  });
+
+  it("is not put off for ever by a room that keeps talking", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    await rig.tick(0);
+    rig.call.answer(200, {});
+    await settle();
+    await rig.tick(1_000);
+    const before = rig.calls.length;
+    for (let i = 0; i < 4; i += 1) {
+      rig.lines(port, [`CLOCK ${i} 1 1`]);
+      await rig.tick(FLUSH_DELAY_MS / 2);
+    }
+    expect(rig.calls.length).toBeGreaterThan(before);
+  });
+
   it("keeps at most MAX_LINES lines", async () => {
     const rig = new Rig();
     const port = await rig.page();
@@ -266,7 +305,7 @@ describe("EspnRelay", () => {
     rig.call.answer(200, {});
     await settle();
     rig.lines(port, ["SELECTED 2 3 4"]);
-    await rig.tick(FLUSH_DELAY_MS);
+    await rig.tick(MIN_BATCH_GAP_MS);
     rig.call.answer(404, { detail: "gone" });
     await settle();
     expect(rig.call.url).toMatch(/\/feeds$/);
