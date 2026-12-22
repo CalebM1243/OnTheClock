@@ -940,8 +940,8 @@ both. Their copies are merged by time, and a copy taken after the cutoff is neve
 
 A forecast file is a JSON list of Sleeper projection rows sorted by player id, holding only
 players with projected points (all a server capture keeps). Another arm (expert ranks,
-#634, or a stat model) is one more entry: a name and a function from the shared inputs to
-its rows.
+#634, or a stat model) is one more entry: a name and a function from the shared inputs, and
+the arms listed before it, to its rows.
 
 Beside them it writes `effects.json` (the effect map used, the packaged one unless
 `--effects`), `events.json` (the usable events), and `report.json`: the copy each arm starts

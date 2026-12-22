@@ -6,7 +6,8 @@ from the PC's snapshots, the server's captures or both (:mod:`ontheclock.news.re
 The arms are the entries of :data:`ARMS`: ``sleeper`` is that copy, ``sleeper-news`` is the
 same after :func:`ontheclock.news.effects.adjust` with the events that pass
 :func:`ontheclock.news.events.usable`. Another arm is one more entry: a name, which is
-also its file name, and a function from :class:`Inputs` to :class:`Built`.
+also its file name, and a function from :class:`Inputs` and the arms built before it to
+:class:`Built`.
 
 A forecast file is a JSON list of Sleeper projection rows, sorted by player id, holding
 only players with projected points. Nothing written depends on the clock or on where the
@@ -123,14 +124,15 @@ class Built:
 @dataclass(frozen=True)
 class Arm:
     name: str
-    build: Callable[[Inputs], Built]
+    build: Callable[[Inputs, Mapping[str, Built]], Built]
+    """Gets the shared inputs and the arms listed before it, to build on their rows."""
 
 
-def _sleeper(inputs: Inputs) -> Built:
+def _sleeper(inputs: Inputs, earlier: Mapping[str, Built]) -> Built:
     return Built(inputs.rows)
 
 
-def _sleeper_news(inputs: Inputs) -> Built:
+def _sleeper_news(inputs: Inputs, earlier: Mapping[str, Built]) -> Built:
     rows = dict(inputs.rows)
     outcomes: list[Outcome] = []
     by_player: dict[str, list[Event]] = {}
@@ -349,7 +351,9 @@ def build(request: Request, arms: Sequence[Arm] = ARMS) -> Done:
         parse_effects(effects_text),
         request.minimum,
     )
-    built = {arm.name: arm.build(inputs) for arm in arms}
+    built: dict[str, Built] = {}
+    for arm in arms:
+        built[arm.name] = arm.build(inputs, built)
     outcomes = sorted(
         [*refused, *(o for b in built.values() for o in b.outcomes)], key=lambda o: o.event_id
     )

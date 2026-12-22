@@ -348,18 +348,19 @@ def test_an_effect_map_given_is_the_one_used_and_sealed(setup: Setup) -> None:
 
 def test_another_arm_is_one_more_entry(setup: Setup) -> None:
     usual(setup)
-    double = arms.Arm("double", lambda inputs: arms.Built({"1": {"player_id": "1"}}))
+    # it builds on the news arm's finished line
+    copy = arms.Arm("copy", lambda inputs, earlier: arms.Built(earlier["sleeper-news"].rows))
     request = arms.Request(
         "2027",
         CUTOFF,
-        (setup.events(),),
+        (setup.events(SUSPENDED),),
         setup.evidence,
         setup.out,
         captures=setup.captures,
     )
-    done = arms.build(request, (*arms.ARMS, double))
-    assert (setup.out / "double.json").is_file()
-    assert "--require sleeper sleeper-news double " in done.lines[-1]
+    done = arms.build(request, (*arms.ARMS, copy))
+    assert (setup.out / "copy.json").read_bytes() == (setup.out / "sleeper-news.json").read_bytes()
+    assert "--require sleeper sleeper-news copy " in done.lines[-1]
 
 
 def test_paths_with_spaces_are_quoted_for_the_shell(monkeypatch: pytest.MonkeyPatch) -> None:
