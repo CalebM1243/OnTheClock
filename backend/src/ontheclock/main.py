@@ -89,7 +89,7 @@ from ontheclock.sessions.advice import (
     current_date,
     current_draft_season,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -244,6 +244,7 @@ def create_app(
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
+                await app.state.espn_matcher.close()
                 espn_feeds.close()
                 await espn_hub.close()
                 await sleeper_players.close()
@@ -1165,6 +1166,7 @@ def _start_espn(
     )
     app.state.espn_feeds = espn_feeds
     advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_matcher = FeedMatcher(sleeper_players, espn_feeds, rematched=predictions.reread)
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players

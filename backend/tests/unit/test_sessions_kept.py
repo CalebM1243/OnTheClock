@@ -23,7 +23,7 @@ from ontheclock.sessions.advice import (
     ProjectionStore,
     ProjectionsUnavailableError,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.sessions.kept import KeptCopies
 from tests.espn_helpers import sleeper_players_payload
 from tests.unit.test_sessions_advice import (
@@ -38,6 +38,7 @@ from tests.unit.test_sessions_advice import (
 
 DECEMBER = date(2027, 12, 1)  # 2027 is being played, 2028 is next
 NOW = datetime.now(UTC)
+SMALL = PlayerListLimits(min_players=0)  # the made-up list is a few players
 
 
 def keep(folder: Path, season: str = "2027", days_ago: int = 0) -> KeptCopies:
@@ -284,7 +285,7 @@ async def test_the_player_list_is_saved_and_used_at_once_after_a_restart(tmp_pat
     async def good() -> Any:
         return sleeper_players_payload()
 
-    first = SleeperPlayerList(good, kept=KeptCopies(tmp_path))
+    first = SleeperPlayerList(good, SMALL, kept=KeptCopies(tmp_path))
     read = await first.index()
     assert read is not None
     await first.close()
@@ -295,7 +296,7 @@ async def test_the_player_list_is_saved_and_used_at_once_after_a_restart(tmp_pat
         await asyncio.wait_for(release.wait(), 10)
         return {}  # far fewer players than the copy: a failed read
 
-    second = SleeperPlayerList(hanging, kept=KeptCopies(tmp_path))
+    second = SleeperPlayerList(hanging, SMALL, kept=KeptCopies(tmp_path))
     second.load_kept()
     async with asyncio.timeout(1):
         saved = await second.index()
@@ -320,7 +321,7 @@ async def test_the_server_loads_the_copies_at_start(tmp_path: Path) -> None:
     async def good() -> Any:
         return sleeper_players_payload()
 
-    listed = SleeperPlayerList(good, kept=KeptCopies(tmp_path))
+    listed = SleeperPlayerList(good, SMALL, kept=KeptCopies(tmp_path))
     await listed.index()
     await listed.close()
     (tmp_path / "left.part").write_bytes(b"half")

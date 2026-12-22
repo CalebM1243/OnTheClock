@@ -33,6 +33,7 @@ from ontheclock.sessions.predictions import (
     PredictionSupersededError,
 )
 from tests.conftest import FakeSleeperAPI
+from tests.espn_helpers import whole_list
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
     add_adp_season,
@@ -466,15 +467,17 @@ def test_the_espn_route_sets_the_word_and_the_channel_sends_the_new_report(
 ) -> None:
     models = write_sleeper_models(tmp_path / "models")
     add_adp_season(models, "2027/ppr")
-    fake_sleeper.responses["/players/nfl"] = {
-        str(5000 + i): {
-            "full_name": f"Player {5000 + i}",
-            "position": "WR",
-            "team": "DET",
-            "espn_id": 7000 + i,
+    fake_sleeper.responses["/players/nfl"] = whole_list(
+        {
+            str(5000 + i): {
+                "full_name": f"Player {5000 + i}",
+                "position": "WR",
+                "team": "DET",
+                "espn_id": 7000 + i,
+            }
+            for i in range(300)
         }
-        for i in range(300)
-    }
+    )
     with espn_api(models_dir=models, prediction_runs=200) as api:
         started = start(api)
         feed_id, key, context = started["feedId"], started["writeKey"], started["context"]

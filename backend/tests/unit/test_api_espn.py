@@ -16,7 +16,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FakeSleeperAPI
-from tests.espn_helpers import espn_league, espn_players, sleeper_players_payload
+from tests.espn_helpers import espn_league, espn_players, sleeper_players_payload, whole_list
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 
 FEEDS = "/api/v1/espn/feeds"
@@ -266,7 +266,7 @@ def test_predictions_for_an_espn_draft_use_the_matched_sleeper_ids(
         }
         for i in range(300)
     }
-    fake_sleeper.responses["/players/nfl"] = payload
+    fake_sleeper.responses["/players/nfl"] = whole_list(payload)
     with espn_api(models_dir=models_dir, prediction_runs=200) as api:
         started = start(api)
         feed_id, key, context = started["feedId"], started["writeKey"], started["context"]
