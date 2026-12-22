@@ -45,7 +45,7 @@ const DEVICES = [
     ["360px", SMALL_PHONE],
 ];
 const TABS = [
-    ["waivers", "Waivers", "Show waiver moves"],
+    ["waivers", "Waivers", "Change league"],
     ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
@@ -179,7 +179,9 @@ function screens() {
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
+                        // A remembered league is one line; the form opens on request.
                         await page.getByRole("button", { name: shown }).click();
+                        await page.getByRole("button", { name: "Show waiver moves" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
