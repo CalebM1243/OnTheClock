@@ -185,3 +185,14 @@ def test_the_deadline_and_the_host_gap_are_inclusive_at_their_edge() -> None:
     clock2.now += 2.0  # exactly the gap since the first: no wait
     f.fetch("https://a.example/2", hosts=HOSTS, max_bytes=100)
     assert clock2.slept == []
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_every_kind_of_redirect_is_followed(status: int) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "a.example":
+            return httpx.Response(status, headers={"location": "https://cdn.example/real"})
+        return ok(request)
+
+    f, _ = fetcher(handler)
+    assert f.fetch("https://a.example/x", hosts=HOSTS, max_bytes=100).final_url.endswith("/real")

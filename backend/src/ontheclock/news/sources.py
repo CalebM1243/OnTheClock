@@ -44,6 +44,9 @@ class Source:
     """A column holding the day a row happened, when the table has one."""
     season_column: str | None = None
     """A column holding the season, for a table that holds every season in one file."""
+    in_season_only: bool = False
+    """The table only has rows from the regular season (week 1 on): it says nothing about
+    an offseason window, and the coverage count says so instead of counting."""
 
     def evidence_id(self, season: int | None) -> str:
         return self.id if season is None else f"{self.id}.{season}"
@@ -64,7 +67,9 @@ def _nflverse(
     *,
     date_column: str | None = None,
     season_column: str | None = None,
+    in_season_only: bool = False,
     max_bytes: int = 60_000_000,
+    min_gap_days: int = 1,
 ) -> Source:
     return Source(
         id=f"nflverse.{name}",
@@ -74,10 +79,11 @@ def _nflverse(
         terms=NFLVERSE_TERMS,
         terms_checked=NFLVERSE_CHECKED,
         max_bytes=max_bytes,
-        min_gap=timedelta(hours=20),
+        min_gap=timedelta(days=min_gap_days) - timedelta(hours=4),
         team_columns=team_columns,
         date_column=date_column,
         season_column=season_column,
+        in_season_only=in_season_only,
     )
 
 
@@ -88,8 +94,18 @@ SOURCES: dict[str, Source] = {
             "trades", "trades, one row per asset", ("gave", "received"), date_column="trade_date"
         ),
         _nflverse("draft_picks", "draft picks", ("team",), season_column="season"),
-        _nflverse("depth_charts", "depth charts", ("club_code", "team"), date_column="dt"),
-        _nflverse("injuries", "weekly injury reports", ("team",), date_column="date_modified"),
+        # The current season's file is 90 MB (December 2026) and grows by a scrape a day,
+        # about 20 MB gzipped a copy: a weekly copy dates every row to within a week
+        # (each carries its own ``dt``). 250 MB leaves room for a longer season.
+        _nflverse(
+            "depth_charts",
+            "depth charts",
+            ("club_code", "team"),
+            date_column="dt",
+            max_bytes=250_000_000,
+            min_gap_days=7,
+        ),
+        _nflverse("injuries", "weekly injury reports", ("team",), in_season_only=True),
         _nflverse("rosters", "season rosters", ("team",)),
     )
 }

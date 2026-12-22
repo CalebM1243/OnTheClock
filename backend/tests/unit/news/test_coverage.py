@@ -57,3 +57,16 @@ def test_an_undated_table_ignores_the_window() -> None:
     rows = [row(season="2025", team="KC")]
     got = coverage(ROSTERS, rows, date(1990, 1, 1), date(1990, 1, 2))
     assert got.items == 1
+
+
+def test_a_date_with_a_time_after_it_still_counts() -> None:
+    rows = [row(trade_date="2025-03-01T10:30:00Z", gave="KC", received="DEN")]
+    got = coverage(TRADES, rows, date(2025, 3, 1), date(2025, 3, 1))
+    assert got.items == 1
+    cut = coverage(
+        TRADES,
+        [row(trade_date="2025-03-0", gave="KC", received="DEN")],
+        date(2025, 3, 1),
+        date(2025, 3, 31),
+    )
+    assert cut.items == 0  # too short to be a date: skipped

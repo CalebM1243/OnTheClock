@@ -13,6 +13,7 @@ ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -36,6 +37,13 @@ def _iso(text: str) -> date:
         raise argparse.ArgumentTypeError(f"{text!r} is not a date like 2025-08-20") from None
 
 
+def _checkpoint(text: str) -> tuple[int, str]:
+    seq, _, digest = text.partition(":")
+    if not seq.isdecimal() or not int(seq) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise argparse.ArgumentTypeError(f"{text!r} is not SEQ:HASH (as printed by collect)")
+    return int(seq), digest
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     news = platforms.add_parser("news", help="the news layer's evidence log")
     commands = news.add_subparsers(dest="command", required=True)
@@ -49,6 +57,15 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     verify = commands.add_parser("verify", help="re-hash the log and its files")
     verify.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
+    verify.add_argument(
+        "--expect",
+        type=_checkpoint,
+        metavar="SEQ:HASH",
+        help="a checkpoint copied out earlier: the log must still hold that line",
+    )
+    verify.add_argument(
+        "--recent", type=int, metavar="N", help="re-read the bodies of the last N lines only"
+    )
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
     cover.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
@@ -81,30 +98,37 @@ def _list() -> int:
 
 
 def _verify(args: argparse.Namespace) -> int:
-    problems = EvidenceStore(args.out).verify()
-    for problem in problems:
+    report = EvidenceStore(args.out).verify(expect=args.expect, recent=args.recent)
+    for problem in report.problems:
         print(problem)
-    print("ok" if not problems else f"{len(problems)} problem(s)")
-    return 1 if problems else 0
+    for note in report.notes:
+        print(f"note: {note}")
+    print("ok" if not report.problems else f"{len(report.problems)} problem(s)")
+    return 1 if report.problems else 0
+
+
+def _size_of(root: Path) -> int:
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
 
 
 def _collect(args: argparse.Namespace) -> int:
-    now = _now()
-    seasons = args.seasons or [now.year - 1, now.year]
+    year = _now().year
+    seasons = args.seasons or [year - 1, year]
     try:
         sources = pick(args.sources)
         store = EvidenceStore(args.out)
-        results = collect(store, Fetcher(), sources, seasons, now)
-        digest = store.checkpoint(now.date())
+        run = collect(store, Fetcher(), sources, seasons, _now)
+        size = _size_of(args.out)
     except (ValueError, EvidenceError, SnapshotError, OSError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
-    for result in results:
+    for result in run.results:
         print(result.line())
-    print(
-        f"checkpoint {digest.day}: through seq {digest.through_seq}, head {digest.head_hash[:16]}"
-    )
-    return 1 if any(r.status == "failed" for r in results) else 0
+    digest = run.digest
+    print(f"store size: {size / 1_000_000:.1f} MB")
+    print(f"checkpoint {digest.day}: through seq {digest.through_seq}, head {digest.head_hash}")
+    print(f"keep outside this folder: {digest.through_seq}:{digest.head_hash}")
+    return 1 if any(r.status == "failed" for r in run.results) else 0
 
 
 def _coverage(args: argparse.Namespace) -> int:
@@ -114,6 +138,9 @@ def _coverage(args: argparse.Namespace) -> int:
     cache = Cache(args.data)
     print(f"teams mentioned between {args.start} and {args.end} (season {args.season})")
     for source in SOURCES.values():
+        if source.in_season_only:
+            print(f"{source.id}: in-season only (rows start at week 1): not counted")
+            continue
         season = args.season if source.table.per_season else None
         try:
             found = coverage(

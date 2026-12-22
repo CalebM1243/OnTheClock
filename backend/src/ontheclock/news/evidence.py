@@ -175,6 +175,12 @@ class Digest:
         return digest
 
 
+@dataclass(frozen=True)
+class Report:
+    problems: list[str]
+    notes: list[str]
+
+
 class EvidenceStore:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -204,27 +210,39 @@ class EvidenceStore:
             if line.strip():
                 yield line, number == len(lines) and not text.endswith("\n")
 
-    def records(self) -> list[Record]:
-        out: list[Record] = []
+    def _parsed_records(self) -> tuple[list[tuple[Record, str]], bool]:
+        """Each record with the line it came from, and whether a cut-off last line was
+        ignored."""
+        out: list[tuple[Record, str]] = []
+        cut_off = False
         for line, cut in self._lines(self.log):
             try:
-                out.append(Record.from_json(line))
+                out.append((Record.from_json(line), line))
             except EvidenceError:
                 if cut:
+                    cut_off = True
                     continue  # an append a crash cut off
                 raise
-        return out
+        return out, cut_off
 
-    def digests(self) -> list[Digest]:
-        out: list[Digest] = []
+    def records(self) -> list[Record]:
+        return [record for record, _ in self._parsed_records()[0]]
+
+    def _parsed_digests(self) -> tuple[list[tuple[Digest, str]], bool]:
+        out: list[tuple[Digest, str]] = []
+        cut_off = False
         for line, cut in self._lines(self.digests_file):
             try:
-                out.append(Digest.from_json(line))
+                out.append((Digest.from_json(line), line))
             except EvidenceError:
                 if cut:
+                    cut_off = True
                     continue
                 raise
-        return out
+        return out, cut_off
+
+    def digests(self) -> list[Digest]:
+        return [digest for digest, _ in self._parsed_digests()[0]]
 
     def last(self, source: str) -> Record | None:
         mine = [r for r in self.records() if r.source == source]
@@ -328,36 +346,78 @@ class EvidenceStore:
 
     # ------------------------------------------------------------------ checking
 
-    def verify(self) -> list[str]:
-        """Every problem found: a broken chain, a changed or missing body, a checkpoint
-        that no longer matches the log. An empty list means the store is intact."""
+    def verify(self, *, expect: tuple[int, str] | None = None, recent: int | None = None) -> Report:
+        """Every problem found: a broken chain, a line that is not exactly what the store
+        writes, a changed or missing body, a checkpoint that no longer matches the log.
+        ``expect`` is a checkpoint copied out earlier, ``(seq, hash)``: the log must still
+        hold that line. ``recent`` re-reads only the bodies of the last N lines (the chain
+        and the checkpoints are always checked in full). Notes are things worth knowing
+        that are not damage."""
         problems: list[str] = []
+        notes: list[str] = []
         try:
-            records = self.records()
-            digests = self.digests()
+            parsed, log_cut = self._parsed_records()
+            digest_lines, digests_cut = self._parsed_digests()
         except (EvidenceError, SnapshotError, OSError) as exc:
-            return [str(exc)]
+            return Report([str(exc)], [])
+        records = [r for r, _ in parsed]
         prev = GENESIS
-        for number, record in enumerate(records, start=1):
-            if record.seq != number:
-                problems.append(f"line {number}: seq is {record.seq}")
-            if record.prev != prev:
-                problems.append(f"seq {record.seq}: prev does not match the line before")
-            if record.hash != _hash(record.fields()):
-                problems.append(f"seq {record.seq}: hash does not match its fields")
+        for number, (record, line) in enumerate(parsed, start=1):
+            problems += self._check_record(record, line, number, prev)
             prev = record.hash
-            try:
-                self.load(record)
-            except EvidenceError as exc:
-                problems.append(f"seq {record.seq}: {exc}")
+            if recent is None or number > len(parsed) - recent:
+                try:
+                    self.load(record)
+                except EvidenceError as exc:
+                    problems.append(f"seq {record.seq}: {exc}")
+        problems += self._check_digests(records, digest_lines)
+        if expect is not None:
+            seq, digest = expect
+            if not 1 <= seq <= len(records) or records[seq - 1].hash != digest:
+                problems.append(f"the log does not hold the checkpoint {seq}:{digest}")
+        if log_cut:
+            notes.append(f"the last line of {LOG} is cut off and was ignored (a crash mid-write?)")
+        if digests_cut:
+            notes.append(f"the last line of {DIGESTS} is cut off and was ignored")
+        if records and not digest_lines:
+            notes.append("no checkpoints: nothing here proves the log was not rewritten")
+        if recent is not None and len(parsed) > recent:
+            notes.append(f"bodies checked for the last {recent} of {len(parsed)} lines only")
+        return Report(problems, notes)
+
+    @staticmethod
+    def _check_record(record: Record, line: str, number: int, prev: str) -> list[str]:
+        problems: list[str] = []
+        if record.seq != number:
+            problems.append(f"line {number}: seq is {record.seq}")
+        if record.prev != prev:
+            problems.append(f"seq {record.seq}: prev does not match the line before")
+        if record.hash != _hash(record.fields()):
+            problems.append(f"seq {record.seq}: hash does not match its fields")
+        if line != record.to_json():
+            problems.append(f"seq {record.seq}: the line is not exactly what the store writes")
+        return problems
+
+    @staticmethod
+    def _check_digests(records: list[Record], digests: list[tuple[Digest, str]]) -> list[str]:
+        problems: list[str] = []
         prev_digest = GENESIS
-        for digest in digests:
+        for digest, line in digests:
             if digest.prev != prev_digest:
                 problems.append(f"digest {digest.day}: prev does not match the digest before")
             if digest.hash != _hash(digest.fields()):
                 problems.append(f"digest {digest.day}: hash does not match its fields")
-            expected = records[digest.through_seq - 1].hash if digest.through_seq else GENESIS
-            if digest.through_seq > len(records) or digest.head_hash != expected:
-                problems.append(f"digest {digest.day}: the log no longer matches it")
+            if line != digest.to_json():
+                problems.append(
+                    f"digest {digest.day}: the line is not exactly what the store writes"
+                )
+            if not 0 <= digest.through_seq <= len(records):
+                problems.append(
+                    f"digest {digest.day}: the log is shorter than it (seq {digest.through_seq})"
+                )
+            else:
+                expected = records[digest.through_seq - 1].hash if digest.through_seq else GENESIS
+                if digest.head_hash != expected:
+                    problems.append(f"digest {digest.day}: the log no longer matches it")
             prev_digest = digest.hash
         return problems

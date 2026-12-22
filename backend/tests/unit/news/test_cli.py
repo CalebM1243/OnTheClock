@@ -53,11 +53,19 @@ def test_collect_logs_checkpoints_and_verifies(
     assert "nflverse.trades: saved" in text
     assert "nflverse.rosters.2026: saved" in text
     assert "checkpoint 2027-03-01: through seq 3" in text
+    assert "store size: " in text
     store = EvidenceStore(Path(out))
     assert len(store.records()) == 3
     assert len(store.digests()) == 1
+    head = store.records()[-1].hash
+    # the line to keep outside the folder is printed whole, ready to paste
+    assert f"keep outside this folder: 3:{head}" in text
     assert main(["news", "verify", "--out", out]) == 0
     assert capsys.readouterr().out.strip() == "ok"
+    assert main(["news", "verify", "--out", out, "--expect", f"3:{head}", "--recent", "1"]) == 0
+    assert "bodies checked for the last 1 of 3 lines only" in capsys.readouterr().out
+    assert main(["news", "verify", "--out", out, "--expect", f"3:{'0' * 64}"]) == 1
+    assert "does not hold the checkpoint" in capsys.readouterr().out
 
 
 def test_a_failed_source_makes_the_run_exit_1_but_the_rest_is_kept(
@@ -100,6 +108,21 @@ def test_verify_reports_damage_and_exits_1(
     assert "1 problem(s)" in out
 
 
+@pytest.mark.parametrize("bad", ["3", "3:abc", "x:" + "0" * 64, "0:" + "0" * 64, "3:" + "G" * 64])
+def test_a_checkpoint_to_expect_must_look_like_what_collect_prints(bad: str) -> None:
+    with pytest.raises(SystemExit):
+        main(["news", "verify", "--expect", bad])
+
+
+def test_a_naive_clock_is_refused_at_the_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(news_cli, "_now", lambda: datetime(2027, 3, 1))  # noqa: DTZ001
+    monkeypatch.setattr(news_cli, "Fetcher", lambda: fake_fetcher({}))
+    assert main(["news", "collect", "--out", str(tmp_path), "--sources", "nflverse.trades"]) == 1
+    assert "time zone" in capsys.readouterr().err
+
+
 def test_list_names_every_source_and_its_terms(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["news", "list"]) == 0
     out = capsys.readouterr().out
@@ -125,7 +148,8 @@ def test_coverage_counts_teams_in_a_past_window(
     assert "nflverse.trades: 2/32 teams, 1 items" in out
     assert "nflverse.draft_picks: 1/32 teams, 1 items" in out
     assert "nflverse.rosters: 1/32 teams, 1 items" in out
-    assert "nflverse.injuries: not in the cache" in out  # named, not fatal
+    assert "nflverse.injuries: in-season only" in out
+    assert "nflverse.depth_charts: not in the cache" in out  # named, not fatal
     assert main([*args, "--from", "2027-04-01", "--to", "2027-03-31"]) == 1
     assert "--to is before --from" in capsys.readouterr().err
     with pytest.raises(SystemExit):

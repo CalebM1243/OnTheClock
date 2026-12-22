@@ -6,8 +6,10 @@ A collector runs unattended on a schedule, so a fetch can never hang, run away o
   GitHub release files redirect to a second GitHub host, which the source lists);
 * at most ``MAX_REDIRECTS`` redirects;
 * the body is streamed and the fetch stops as soon as it passes ``max_bytes``;
-* one deadline for the whole fetch (httpx's timeouts are per socket operation, so a server
-  dribbling a chunk a minute would otherwise hold a run for hours);
+* one deadline for the body (httpx's timeouts are per socket operation, so a server
+  dribbling a chunk a minute would otherwise hold a run for hours). It is checked between
+  chunks: a server dripping its response *headers* a byte a minute is held by httpx's own
+  per-read timeout only. The hosts are GitHub's, so that risk is accepted;
 * ``min_interval`` seconds between two fetches from one host.
 """
 
