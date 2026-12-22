@@ -365,14 +365,11 @@ async function signOutThen(
   }
 }
 
-/** What is remembered once `from` is followed under the id `to`: the same team. */
-function movedTo(was: Remembered, from: string, to: string): Remembered {
-  const team = was.slots[from];
-  return {
-    ...was,
-    draftId: to,
-    slots: team === undefined ? was.slots : { ...was.slots, [to]: team },
-  };
+/** What is remembered once the draft is followed under the id `to`, as the team in
+ * column `slot` there (null: not known, so the panel asks). */
+function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
+  const { [to]: _old, ...others } = was.slots;
+  return { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } };
 }
 
 /** What is remembered once a listed ESPN draft is tapped: the team chosen for it
@@ -395,7 +392,7 @@ function useChannel(
     readonly slot: number | null;
     readonly token: string;
     /** The ESPN draft room was reloaded: this id took over the one followed. */
-    readonly onMoved: (to: string) => void;
+    readonly onMoved: (to: string, slot: number | null) => void;
   },
 ): void {
   const { draftId, slot, token } = following;
@@ -414,7 +411,7 @@ function useChannel(
         hello: helloFor(token, slot),
         onStatus: (status) => store.dispatch({ kind: "status", status }),
         onMessage: (message) => {
-          if (message.type === "moved") moved.current(message.draftId);
+          if (message.type === "moved") moved.current(message.draftId, message.slot);
           else store.dispatch({ kind: "message", message, heardAt: Date.now() });
         },
       },
@@ -461,7 +458,7 @@ export function App(props: AppProps): JSX.Element {
     draftId: following ? draftId : null,
     slot,
     token: remembered.token,
-    onMoved: (to) => draftId !== null && update(movedTo(remembered, draftId, to)),
+    onMoved: (to, column) => update(movedTo(remembered, to, column)),
   });
 
   if (!following || draftId === null) {

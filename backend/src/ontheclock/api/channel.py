@@ -29,9 +29,11 @@ sends:
   flag found so far in this draft (a player, the kind of news, a short summary and the
   pages it rests on), whenever a new one comes in. It moves no value; the panel shows
   it on the player;
-* ``{"type": "moved", "draftId": "..."}``: this draft is now followed under another id
-  (an ESPN draft room was reloaded). Sent right before the channel closes with 4404; the
-  client connects to the new id;
+* ``{"type": "moved", "draftId": "...", "slot": 3}``: this draft is now followed under
+  another id (an ESPN draft room was reloaded). ``slot`` is the column, in the new draft,
+  of the team this connection follows (the draft order may have changed); if it named
+  none, of the person's own team; ``null`` when that isn't known. Sent right before the
+  channel closes with 4404; the client connects to the new id;
 * ``{"type": "beat"}``: nothing new, the connection is alive. Sent whenever the
   connection has had nothing for ``beat_seconds``. A dead network says nothing to a
   browser (no close arrives, the socket looks open for minutes), so the client counts
@@ -229,6 +231,16 @@ class ReportUnavailableMessage(DomainModel):
 class MovedMessage(DomainModel):
     type: Literal["moved"] = "moved"
     draft_id: str
+    slot: int | None
+
+
+class MovedTo(Protocol):
+    """The id that took over a draft, and the column there of a team (``manager_id``;
+    ``None``: the caller's own). ``None`` if nothing did, or the caller may not know."""
+
+    def __call__(
+        self, caller: Caller, draft_id: str, manager_id: str | None
+    ) -> tuple[str, int | None] | None: ...
 
 
 class BlockMessage(AuctionBlockNow):
@@ -326,7 +338,7 @@ class LiveChannels:
         drafts: DraftAllowance | None = None,
         still_valid: Callable[[Caller], bool] | None = None,
         may_read: Callable[[Caller, str], bool] | None = None,
-        moved_to: Callable[[Caller, str], str | None] | None = None,
+        moved_to: MovedTo | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none
@@ -493,12 +505,16 @@ class LiveChannels:
                 return
         await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
-    async def tell_moved(self, socket: Socket, caller: Caller, draft_id: str) -> bool:
-        """If another draft took over ``draft_id``, say which and close. True if so."""
-        newer = None if self._moved_to is None else self._moved_to(caller, draft_id)
+    async def tell_moved(
+        self, socket: Socket, caller: Caller, draft_id: str, manager_id: str | None = None
+    ) -> bool:
+        """If another draft took over ``draft_id``, say which (and where ``manager_id``'s
+        team sits in it) and close. True if so."""
+        newer = None if self._moved_to is None else self._moved_to(caller, draft_id, manager_id)
         if newer is None:
             return False
-        await self.send(socket, MovedMessage(draft_id=newer).model_dump_json())
+        new_id, slot = newer
+        await self.send(socket, MovedMessage(draft_id=new_id, slot=slot).model_dump_json())
         await self.close_socket(socket, NOT_FOUND, "this draft moved to a new feed")
         return True
 
@@ -638,7 +654,9 @@ class _Connection:
             while True:
                 if await self._out_of_time(deadline):
                     return
-                if await channels.tell_moved(self.socket, self.caller, self.draft_id):
+                if await channels.tell_moved(
+                    self.socket, self.caller, self.draft_id, self.manager_id
+                ):
                     return
                 # Subscribe, then look. Looking sends things, and a send can wait on a
                 # slow client: a change made meanwhile must still wake the wait below.
@@ -1077,7 +1095,7 @@ def channels_for(
     reports: ReportService | None = None,
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
-    moved_to: Callable[[Caller, str], str | None] | None = None,
+    moved_to: MovedTo | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(

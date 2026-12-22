@@ -587,7 +587,8 @@ def test_a_reload_sends_the_other_device_to_the_new_feed(
             assert response.status_code == 201, response.text
             new = response.json()
             moved = until(phone.receive_json, lambda m: m["type"] == "moved")
-            assert moved == {"type": "moved", "draftId": new["feedId"]}
+            column = 1  # the same order: the same team stays where it was
+            assert moved == {"type": "moved", "draftId": new["feedId"], "slot": column}
             assert time.monotonic() - reloaded < 5
             with pytest.raises(WebSocketDisconnect) as closed:
                 phone.receive_json()
@@ -596,7 +597,12 @@ def test_a_reload_sends_the_other_device_to_the_new_feed(
         newest = api.post(FEEDS, json=body, headers=mine).json()
         with api.websocket_connect(f"{FEEDS}/{old['feedId']}/channel") as phone:
             phone.send_json(hello)
-            assert phone.receive_json() == {"type": "moved", "draftId": newest["feedId"]}
+            # Asleep, only the old id to go by, and no team id from the extension.
+            assert phone.receive_json() == {
+                "type": "moved",
+                "draftId": newest["feedId"],
+                "slot": None,
+            }
         # Another account asking about an old id learns nothing about the new one.
         other = {"token": theirs["Authorization"].removeprefix("Bearer "), "slot": 1}
         with api.websocket_connect(f"{FEEDS}/{old['feedId']}/channel") as stranger:
@@ -625,3 +631,30 @@ def test_the_memory_of_replaced_feeds_is_bounded(monkeypatch: pytest.MonkeyPatch
     assert feeds.moved_to(made[0].feed_id) is None  # forgotten
     assert feeds.moved_to(made[-1].feed_id) is None
     feeds.close()
+
+
+def test_a_reload_after_the_order_changed_keeps_the_team(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    path = tmp_path / "accounts.sqlite3"
+    (mine,) = account_headers(path, "ann")
+    token = mine["Authorization"].removeprefix("Bearer ")
+    own, watched = PICK_ORDER[2], PICK_ORDER[0]
+    turned = list(reversed(PICK_ORDER))
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json={**start_body(), "teamId": own}, headers=mine).json()
+        url = f"{FEEDS}/{old['feedId']}/channel"
+        with api.websocket_connect(url) as phone:
+            phone.send_json({"token": token, "slot": 1})  # following another's team
+            assert phone.receive_json()["type"] == "live"
+            body = {**start_body(pick_order=turned), "teamId": own}
+            new = api.post(FEEDS, json=body, headers=mine).json()
+            moved = until(phone.receive_json, lambda m: m["type"] == "moved")
+            assert moved["slot"] == turned.index(watched) + 1
+        with api.websocket_connect(url) as phone:
+            phone.send_json({"token": token, "slot": 3})
+            assert phone.receive_json() == {
+                "type": "moved",
+                "draftId": new["feedId"],
+                "slot": turned.index(own) + 1,
+            }

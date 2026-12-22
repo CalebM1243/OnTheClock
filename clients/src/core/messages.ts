@@ -89,6 +89,9 @@ export interface BeatMessage {
 export interface MovedMessage {
   readonly type: "moved";
   readonly draftId: string;
+  /** The column of the followed team there (the draft order may have changed); null
+   * when the server doesn't know it. */
+  readonly slot: number | null;
 }
 
 export type ChannelMessage =
@@ -545,6 +548,20 @@ function checkLive(problems: string[], value: Json): void {
   checkSnapshot(problems, value.snapshot);
 }
 
+function checkMoved(problems: string[], value: Json): void {
+  need(
+    problems,
+    typeof value.draftId === "string" && /^espn-[0-9a-f]{32}$/.test(value.draftId),
+    "moved.draftId is not an ESPN feed id",
+  );
+  const { slot } = value;
+  need(
+    problems,
+    slot === null || (isCount(slot) && slot >= 1 && slot <= 64),
+    "moved.slot is not a column",
+  );
+}
+
 /** Check a message's body by its type. False for a type this client doesn't know. */
 function checkBody(problems: string[], type: string, value: Json): boolean {
   switch (type) {
@@ -572,11 +589,7 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       checkNews(problems, value);
       return true;
     case "moved":
-      need(
-        problems,
-        typeof value.draftId === "string" && /^espn-[0-9a-f]{32}$/.test(value.draftId),
-        "moved.draftId is not an ESPN feed id",
-      );
+      checkMoved(problems, value);
       return true;
     case "beat":
       return true;

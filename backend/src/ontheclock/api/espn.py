@@ -9,12 +9,12 @@ ESPN draft through the extension in the user's draft room (see
    and the draft's context.
 2. ``POST /api/v1/espn/feeds/{feedId}/frames`` with the write key and the draft room's
    lines as they arrive (at least every 30 seconds; an empty batch is a heartbeat).
+3. ``GET .../live`` and ``WS .../channel`` work like Sleeper's: the board, and with a
+   team's slot its predictions and advice, from one shared session per feed.
+
 Another of the account's devices (a phone) finds the draft with
 ``GET /api/v1/espn/feeds/mine``; when the draft room is reloaded, the old feed's channel
 says which new one took over.
-
-3. ``GET .../live`` and ``WS .../channel`` work like Sleeper's: the board, and with a
-   team's slot its predictions and advice, from one shared session per feed.
 
 Request bodies are read with a size limit before they are parsed (the web server sets
 none), and every route needs the API token and counts against the client's limit.

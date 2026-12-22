@@ -95,20 +95,27 @@ describe("the phone's list of ESPN drafts", () => {
     expect(read.mock.calls.length).toBe(asked);
   });
 
-  it("moves to the new feed, as the same team, when the server says so", async () => {
-    const { clients, store } = show(answering(() => ({ feeds: [FEED] })));
-    await pass(1000);
-    fireEvent.click(screen.getByRole("button", { name: /Work League/ }));
-    await pass(0);
-    const moved = parseMessage(JSON.stringify({ type: "moved", draftId: SECOND }));
-    if (!moved.ok || moved.message.type === "beat") throw new Error("moved was not read");
-    const message = moved.message;
-    await act(() => clients[0]!.onMessage(message));
-    await pass(0);
-    expect(clients.map((c) => c.draftId)).toEqual([FIRST, SECOND]);
-    expect(clients[1]!.hello).toMatchObject({ slot: 3 });
-    expect(loadRemembered(store)).toMatchObject({ draftId: SECOND, slots: { [SECOND]: 3 } });
-  });
+  it.each([
+    [8, { slot: 8 }],
+    [null, {}],
+  ] as [number | null, { slot?: number }][])(
+    "moves to the new feed, to column %s as the server says",
+    async (slot, asked) => {
+      const { clients, store } = show(answering(() => ({ feeds: [FEED] })));
+      await pass(1000);
+      fireEvent.click(screen.getByRole("button", { name: /Work League/ }));
+      await pass(0);
+      const moved = parseMessage(JSON.stringify({ type: "moved", draftId: SECOND, slot }));
+      if (!moved.ok || moved.message.type === "beat") throw new Error("moved was not read");
+      const message = moved.message;
+      await act(() => clients[0]!.onMessage(message));
+      await pass(0);
+      expect(clients.map((c) => c.draftId)).toEqual([FIRST, SECOND]);
+      expect(clients[1]!.hello.slot).toBe(asked.slot);
+      expect(loadRemembered(store).draftId).toBe(SECOND);
+      expect(loadRemembered(store).slots[SECOND]).toBe(asked.slot);
+    },
+  );
 
   it("says what to do when there is none, and looks again while the page is seen", async () => {
     let feeds: unknown[] = [];
@@ -177,6 +184,8 @@ describe("the phone's list of ESPN drafts", () => {
     for (const bad of [null, {}, { feeds: [{ ...FEED, feedId: "x" }] }, { feeds: [null] }]) {
       expect(readDrafts(bad)).toBeNull();
     }
-    expect(parseMessage(JSON.stringify({ type: "moved", draftId: "123" })).ok).toBe(false);
+    expect(parseMessage(JSON.stringify({ type: "moved", draftId: "123", slot: null })).ok).toBe(
+      false,
+    );
   });
 });

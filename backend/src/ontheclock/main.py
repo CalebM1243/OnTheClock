@@ -1119,11 +1119,15 @@ def espn_parts(
         feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
         return feed is None or may_read_owned(feed.owner, caller)
 
-    def moved_to(caller: Caller, feed_id: str) -> str | None:
-        newer = feeds.moved_to(feed_id)
+    def moved_to(
+        caller: Caller, draft_id: str, manager_id: str | None
+    ) -> tuple[str, int | None] | None:
+        newer = feeds.moved_to(draft_id)
         if newer is None or not may_read_owned(newer.owner, caller):
             return None
-        return newer.feed_id
+        team = manager_id if manager_id is not None else str(newer.team_id)
+        columns = newer.source.context.slot_to_manager_id
+        return newer.feed_id, next((s for s, m in columns.items() if m == team), None)
 
     channels = channels_for(
         hub,
