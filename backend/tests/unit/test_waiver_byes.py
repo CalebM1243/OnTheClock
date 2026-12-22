@@ -420,3 +420,11 @@ def test_a_sleeper_league_read_for_trades_knows_later_byes(league: FakeSleeperAP
 
 def _points(body: dict[str, object]) -> dict[str, float]:
     return {p["playerId"]: p["rosPoints"] for team in body["teams"] for p in team["players"]}  # type: ignore[attr-defined]
+
+
+def test_the_guillotine_late_bids_get_the_byes(monkeypatch: pytest.MonkeyPatch) -> None:
+    given = _spy(monkeypatch, elimination, "late_bids")
+    byes = _byes()
+    snapshot = _snapshot().model_copy(update={"league_type": elimination.KNOCKOUT_TYPE})
+    elimination.league_advice(snapshot, AT, byes=byes)
+    assert given == [byes]
