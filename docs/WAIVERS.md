@@ -635,8 +635,8 @@ Suggested moves in made-up leagues, 2020-2025, points over four weeks:
 
 | Added | Moves before | Promised | Brought | Moves after | Promised | Brought |
 |---|---|---|---|---|---|---|
-| K | 4,091 | 6.0 | 4.4 | 3,617 | 6.1 | 5.7 |
-| DEF | 4,151 | 5.7 | 2.5 | 3,714 | 5.6 | 5.4 |
+| K | 4,027 | 6.0 | 4.3 | 3,487 | 6.0 | 5.6 |
+| DEF | 4,233 | 5.7 | 2.6 | 3,742 | 5.6 | 5.5 |
 
 Waiver replay on the 2025 tune part (388 seats), points a week, new minus old: -0.45
 [-0.66, -0.26] at a floor of 10 and +0.16 [-0.06, 0.37] at a floor of 6. At 10 it mostly

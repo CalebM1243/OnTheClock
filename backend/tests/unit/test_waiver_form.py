@@ -17,6 +17,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.form import (
     CHANCE_FIRST,
     FORM_WEIGHTS,
+    GAP_FULL_FROM,
     GAP_KEPT,
     NO_PROJECTION_SHARE,
     OPPORTUNITY_RECEPTIONS,
@@ -514,3 +515,29 @@ def test_other_positions_are_not_pulled() -> None:
     assert Knowledge(make_stats()).per_game("r1", 1) == pytest.approx(
         13.0 * FORM_WEIGHTS[Position.RB].prior_scale
     )
+
+
+def test_the_pull_is_the_fitted_one() -> None:
+    assert GAP_KEPT == {Position.K: 0.2, Position.DEF: 0.25}
+    assert GAP_FULL_FROM == 0.5
+
+
+def test_the_level_is_that_of_the_two_dozen_best_estimates() -> None:
+    k = Knowledge(_defenses({f"d{i}": float(i) for i in range(30)}))
+    level = 17.5  # the mean of 6 to 29; all thirty would give 14.5
+    assert k.per_game("d29", 1) == pytest.approx(level + 0.25 * (29 - level))
+    assert k.per_game("d10", 1) == pytest.approx(level + 0.25 * (10 - level))
+    # Under half the level (8.75) it is scaled: 8.75 goes to 15.3125, so 7 goes to 12.25.
+    assert k.per_game("d7", 1) == pytest.approx(12.25)
+
+
+def test_each_week_has_its_own_level() -> None:
+    stats = replace(
+        _defenses({"a": 10.0, "b": 6.0, "c": 5.0}),
+        points=({"a": 2.0, "b": 20.0, "c": 20.0}, {"b": 20.0, "c": 20.0}, {}, {}),
+    )
+    asked = Knowledge(stats)
+    first = asked.per_game("a", 1)
+    later = asked.per_game("a", 3)
+    assert later == pytest.approx(Knowledge(stats).per_game("a", 3))
+    assert later != pytest.approx(first)
