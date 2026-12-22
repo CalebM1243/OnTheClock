@@ -3,6 +3,7 @@ matchups and the projections the waiver service keeps. Read-only."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
@@ -109,7 +110,33 @@ def sleeper_week(
         projections_at=projections_at,
         out=out,
         knockout=knockout,
+        season=_season(league),
+        scored=_scored(entries, own, None if opponent is None else opponent.team_id),
     )
+
+
+def _season(league: Mapping[str, Any]) -> int:
+    text = str(league.get("season") or "")
+    return int(text) if text.isdecimal() else 0
+
+
+def _scored(
+    entries: Mapping[int, Mapping[str, Any]], own: Mapping[str, Any] | None, other: str | None
+) -> dict[str, float] | None:
+    """What every player has scored; ``None`` when my matchup, or theirs, doesn't say."""
+    needed = [own, None if other is None else entries.get(int(other))]
+    if any(
+        e is None or not isinstance(e.get("players_points"), dict)
+        for e in (needed if other is not None else needed[:1])
+    ):
+        return None
+    return {
+        str(player): float(points)
+        for e in entries.values()
+        if isinstance(listed := e.get("players_points"), dict)
+        for player, points in listed.items()
+        if isinstance(points, int | float) and math.isfinite(points)
+    }
 
 
 def _partner(own: Mapping[str, Any] | None, entries: Mapping[int, Mapping[str, Any]]) -> int | None:

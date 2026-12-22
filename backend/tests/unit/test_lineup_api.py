@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,6 +23,7 @@ from ontheclock.lineups.espn import (
     NO_OPPONENT,
     espn_week,
 )
+from ontheclock.lineups.league import Live
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.conftest import FakeSleeperAPI
@@ -254,3 +256,13 @@ def test_an_espn_ir_player_who_is_projected_to_play_is_named() -> None:
     mine["reserve"] = [healthy]
     name = next(p["fullName"] for p in raw["players"] if p["id"] == healthy)
     assert any(f"{name} is in an IR slot" in n for n in advise(_week(raw)).notes)
+
+
+def test_an_ir_player_whose_game_has_started_is_not_named() -> None:
+    """Moving him off IR can no longer get him into this week's lineup."""
+    raw = _espn()
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    healthy = mine["starters"][0]
+    mine["reserve"] = [healthy]
+    week = replace(_week(raw), live=Live(frozenset({str(healthy)})))
+    assert not any("IR slot" in n for n in advise(week).notes)
