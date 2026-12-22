@@ -584,6 +584,26 @@ export function tradeLeague() {
         })),
     };
 }
+export function tradeIdeas(extremes = false) {
+    const [mine, ...others] = tradeLeague().teams;
+    const gives = [mine.players[1], ...(extremes ? [mine.players[2]] : [])];
+    return {
+        week: 10,
+        weeksCounted: 7,
+        hidden: false,
+        unavailable: null,
+        projectionsAt: "2026-12-15T12:00:00Z",
+        ideas: others.slice(0, 3).map((team, i) => ({
+            teamId: team.teamId,
+            label: team.label,
+            gives,
+            gets: [team.players[i]],
+            drops: extremes ? [team.players[i + 1]] : [],
+            yourWeekly: extremes ? 123.4 : 3.2 - i,
+            theirWeekly: -1.4,
+        })),
+    };
+}
 export function tradeAnalysis(extremes = false) {
     const league = tradeLeague();
     const [a, b] = league.teams;
@@ -678,6 +698,17 @@ export function lineupAdvice(extremes = false, guillotine = false) {
         })),
         projectionsAt: "2026-12-15T12:00:00Z",
     };
+    // Games under way: the score so far, and a starter who is locked.
+    if (extremes) {
+        advice.live = {
+            points: 61.4,
+            opponentPoints: 85.4,
+            left: 3,
+            opponentLeft: 2,
+            rough: true,
+        };
+        advice.best[0].player = { ...advice.best[0].player, locked: true, scored: 24.3 };
+    }
     if (!guillotine) return advice;
     const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
     return {

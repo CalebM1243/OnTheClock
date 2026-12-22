@@ -5,6 +5,7 @@
 import type { LineupOut } from "../core/api.gen";
 import {
   ESPN_404,
+  ESPN_REOPEN,
   failure,
   LOAD_TIMEOUT_MS,
   request,
@@ -38,7 +39,9 @@ export function loadLineup(
     token,
     path,
     async (answer, sent) => {
-      if (answer.status === 409) return { kind: "problem", message: LINEUP_409 };
+      if (answer.status === 409) {
+        return { kind: "problem", message: platform === "espn" ? ESPN_REOPEN : LINEUP_409 };
+      }
       if (answer.status !== 200) {
         return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);
       }

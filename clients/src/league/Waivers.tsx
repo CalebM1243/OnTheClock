@@ -214,8 +214,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         </label>
       )}
       <p class="otl-note">
-        ESPN data is as fresh as the last time this league was open on ESPN with the extension
-        {ageText(league.readAt, now()) === "" ? "" : ` (${ageText(league.readAt, now())})`}.
+        {espnSourceLine(
+          loaded?.kind === "ok" ? loaded.advice.injuriesAt : null,
+          league.readAt,
+          now(),
+        )}
       </p>
       <Body
         loaded={loaded}
@@ -225,6 +228,32 @@ export function EspnPanel(props: PanelProps): JSX.Element {
         seen={{ storage, key: `espn:${league.leagueId}` }}
       />
     </>
+  );
+}
+
+/** Where an ESPN league's answer comes from, and how old each part is. */
+export function espnSourceLine(
+  injuriesAt: string | null | undefined,
+  readAt: string,
+  now: number,
+): string {
+  const news = ageText(injuriesAt ?? null, now);
+  const read = new Date(readAt);
+  if (news === "" || Number.isNaN(read.getTime())) {
+    const age = ageText(readAt, now);
+    return (
+      "ESPN data is as fresh as the last time this league was open on ESPN with the extension" +
+      `${age === "" ? "" : ` (${age})`}.`
+    );
+  }
+  const when = read.toLocaleString("en-US", {
+    weekday: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return (
+    `Injury news from Sleeper, ${news.replace(" old", " ago")}. ` +
+    `Rosters and projections from ESPN, ${when}.`
   );
 }
 
@@ -354,17 +383,28 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
-      <p class="otl-note">
-        Moves come from projected points over the next few weeks. They are still being tested
-        against real managers' waiver moves, and this page never makes a claim for you. Check the
-        news before you claim: a role can change overnight.
-      </p>
+      <MovesNote moves={advice.moves} />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.
         </p>
       )}
     </section>
+  );
+}
+
+/** Where the moves come from: the usual helper, or the late guillotine bid rule. */
+function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Element {
+  // Missing from an answer saved or served before the field existed.
+  const late = props.moves.some((move) => typeof move.weeksLeft === "number");
+  return (
+    <p class="otl-note">
+      {late
+        ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
+        : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}{" "}
+      This page never makes a claim for you. Check the news before you claim: a role can change
+      overnight.
+    </p>
   );
 }
 
@@ -565,6 +605,12 @@ function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
   return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
 }
 
+/** A late guillotine bid's points cover every week left; other moves say no span. */
+function overWeeks(weeks: number | null | undefined): string {
+  if (typeof weeks !== "number") return "";
+  return weeks === 1 ? " this week" : ` over ${weeks} weeks`;
+}
+
 function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
   const { move } = props;
   return (
@@ -572,7 +618,9 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       <strong>
         Add <PlayerName player={move.add} />
       </strong>
-      <span class="otl-gain">+{move.gain.toFixed(1)} pts</span>
+      <span class="otl-gain">
+        +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
+      </span>
       <span class="otl-why">
         {move.drop !== null
           ? `Drop ${playerLabel(move.drop)}`
@@ -609,6 +657,11 @@ function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
+      {player.statusChanged && (
+        <span class="otl-hurt">
+          {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}
+        </span>
+      )}
     </>
   );
 }

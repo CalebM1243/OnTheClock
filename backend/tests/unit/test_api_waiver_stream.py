@@ -35,6 +35,9 @@ class Lines:
     def now(self) -> datetime:
         return SUNDAY - timedelta(days=2)
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def week(self, season: int, week: int) -> WeekLines | None:
         self.asked.append((season, week))
         return self.answer

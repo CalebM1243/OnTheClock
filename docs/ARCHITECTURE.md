@@ -289,7 +289,8 @@ ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, posit
 NFL team, and team defenses by team. Both need Sleeper's list: without it only defenses
 match. Unmatched players stay as `espn:<id>` (shown, never predicted), and pick advice
 also drops every projected player with an unmatched pick's name and position
-(`recommend/taken.py`). While an open feed has no list, the server reads it again after
+(`recommend/taken.py`). One on the
+advised team counts at his own projection when exactly one player fits that name. While an open feed has no list, the server reads it again after
 15 s, 30 s, then every 60 s, and matches the board again when it arrives. A list of fewer
 than 2,000 players counts as a failed read. The panel warns while more than one drafted
 player in ten is unmatched. A pick that is only a number (not in ESPN's list either) can't be

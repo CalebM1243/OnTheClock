@@ -210,6 +210,9 @@ class Rested:
     async def week(self, season: int, week: int) -> None:
         return None
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def settled_clubs(self, season: int) -> frozenset[str]:
         assert season == 2026
         return frozenset(CLUBS)

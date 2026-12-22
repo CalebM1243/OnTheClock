@@ -39,6 +39,7 @@ function player(id: string, name: string, extra: Partial<WaiverPlayer> = {}): Wa
     injury: null,
     perGame: 10,
     updatedAt: null,
+    statusChanged: false,
     projected: 11.5,
     ...extra,
   };
@@ -58,6 +59,7 @@ const OUT_ALERT: WaiverAlert = {
     drop: player("2", "Ben Bench"),
     gain: 12.3,
     bid: 8,
+    weeksLeft: null,
     toIr: null,
     fromNextWeek: false,
     overLimit: null,
@@ -88,6 +90,7 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     moves: [],
     streams: [],
     linesAt: null,
+    injuriesAt: null,
     hasDefenders: false,
     trendingAt: null,
     newsWindow: null,

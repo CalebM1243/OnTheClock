@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from ontheclock.domain.enums import RosterSlot
@@ -36,6 +36,22 @@ class Knockout:
 
 
 @dataclass(frozen=True)
+class Live:
+    """What the games played so far say (``lineups/live.py``)."""
+
+    started: frozenset[str]
+    """Players whose game has kicked off, or whom the platform has locked."""
+    share: Mapping[str, float] = field(default_factory=dict)
+    """Share of the game still to play, for those whose scores count."""
+    points: Mapping[str, float] = field(default_factory=dict)
+    """What they have scored."""
+    scores: bool = False
+    """Whether real scores are counted."""
+    note: str | None = None
+    """Why they aren't."""
+
+
+@dataclass(frozen=True)
 class LineupWeek:
     week: int
     seats: tuple[RosterSlot, ...]
@@ -49,4 +65,12 @@ class LineupWeek:
     """The person's team has been knocked out, so there is no lineup to set."""
     knockout: Knockout | None = None
     """A guillotine league with my team still in: who else is."""
-    season: int | None = None
+    season: int = 0
+    scored: Mapping[str, float] | None = None
+    """What each player has scored this week; ``None`` when the platform didn't say."""
+    scored_at: datetime | None = None
+    """When ``scored`` was read; ``None``: just now."""
+    locked: frozenset[str] = frozenset()
+    """Players the platform itself says can't be moved."""
+    live: Live | None = None
+    """Filled in once the schedule has been looked at."""

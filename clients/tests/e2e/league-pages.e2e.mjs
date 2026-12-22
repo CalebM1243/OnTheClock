@@ -29,6 +29,7 @@ import {
     practicePlayers,
     practiceState,
     tradeAnalysis,
+    tradeIdeas,
     tradeLeague,
     transactionsCard,
     waiverAdvice,
@@ -82,6 +83,7 @@ async function answerAll(page, extremes, guillotine = false) {
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
             if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));
+            if (path.endsWith("/trade-ideas")) return json(route, tradeIdeas(extremes));
             if (path.endsWith("/draft-report")) return json(route, draftReport(extremes));
             if (path.endsWith("/transactions")) return json(route, transactionsCard(extremes));
             return json(route, waiverAdvice());
@@ -178,6 +180,10 @@ function screens() {
                             await team.locator(".otl-trade-players input").first().check();
                         await page.getByRole("button", { name: "Analyze trade" }).click();
                         await page.getByRole("heading", { name: shown }).waitFor();
+                        // A suggested trade fills both sides of the analyzer.
+                        await page.locator(".otl-ideas button").first().click();
+                        await page.getByRole("button", { name: "Analyze trade" }).click();
+                        await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
                         // A remembered league is one line; the form opens on request.
                         await page.getByRole("button", { name: shown }).click();
@@ -190,6 +196,20 @@ function screens() {
                     }
                 },
             });
+    for (const [state, status, body, text] of [
+        ["empty", 200, { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
+        ["too-slow", 503, { detail: "slow" }, "couldn't look for trades"],
+    ])
+        list.push({
+            name: `league-trade-ideas-${state}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) => json(route, body, status));
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page.getByText(text).waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-lineup-guillotine${extremes ? "-extremes" : ""}`,

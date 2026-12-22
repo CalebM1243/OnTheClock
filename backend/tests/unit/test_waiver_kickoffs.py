@@ -116,6 +116,9 @@ def _sleeper(api: TestClient, games: WeekLines | None, now: datetime) -> dict[st
         def now(self) -> datetime:
             return now
 
+        async def byes(self, season: int) -> None:
+            return None
+
         async def week(self, season: int, week: int) -> WeekLines | None:
             return games
 
@@ -194,6 +197,9 @@ def test_the_kept_espn_answer_is_worked_out_again_after_kickoff() -> None:
     class Lines:
         def now(self) -> datetime:
             return clock[0]
+
+        async def byes(self, season: int) -> None:
+            return None
 
         async def week(self, season: int, week: int) -> WeekLines | None:
             return _all_started()

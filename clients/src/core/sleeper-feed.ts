@@ -167,7 +167,10 @@ export class SleeperFeeder {
       const now = this.deps.now();
       let draft: unknown = undefined;
       const every = this.auction ? AUCTION_EVERY_MS : DRAFT_EVERY_MS;
-      if (now - this.lastDraftAt >= every - 100) {
+      // An auction's sale: the server looks for it when the draft says one happened,
+      // so the draft goes with these picks, not at its own next turn.
+      const sold = this.auction && this.lastCount >= 0 && picks.length > this.lastCount;
+      if (sold || now - this.lastDraftAt >= every - 100) {
         const read = await this.readSleeper(`/draft/${this.draftId}`);
         if (isRecord(read)) {
           draft = read;

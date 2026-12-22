@@ -22,13 +22,14 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import Lines, _caller_key, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
-from ontheclock.lineups.odds import likely_range
+from ontheclock.lineups.live import live_week
+from ontheclock.lineups.odds import Spread, player_spread, spread_range
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
@@ -55,6 +56,10 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores less than this."""
     high: float
     """1 in 10 weeks he scores more than this."""
+    locked: bool = Field(default=False, exclude_if=lambda v: not v)
+    """His game has started, so he can't be moved."""
+    scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    """What he has scored; ``projected`` and the range then are for his final score."""
 
 
 class LineupMoveOut(DomainModel):
@@ -111,6 +116,18 @@ class LineupSurviveOut(DomainModel):
     """Every living team, highest risk first."""
 
 
+class LineupLiveOut(DomainModel):
+    """Where the week stands once games have started."""
+
+    points: float
+    opponent_points: float | None
+    left: int
+    """Players of the lineup below with some of their game left."""
+    opponent_left: int | None
+    rough: bool
+    """A game is in progress, so the odds are rough."""
+
+
 class LineupOut(DomainModel):
     week: int
     team: str
@@ -135,6 +152,8 @@ class LineupOut(DomainModel):
     projections_at: datetime | None
     survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Guillotine leagues with my team still in; left out of every other answer."""
+    live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
+    """Once games have started and their scores are counted."""
 
 
 def lineup_out(week: LineupWeek) -> LineupOut:
@@ -150,7 +169,15 @@ def lineup_out(week: LineupWeek) -> LineupOut:
                 injury=None, projected=0.0, low=0.0, high=0.0,
             )  # fmt: skip
         points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
-        low, high = likely_range(known.position, points)
+        spread = player_spread(known.position, points)
+        live, scored = week.live, None
+        if live is not None and (share := live.share.get(player_id)) is not None:
+            scored = live.points.get(player_id, 0.0)
+            spread = Spread(spread.mean * share, spread.variance * share)
+            points = spread.mean
+        low, high = spread_range(known.position, spread)
+        if scored is not None:
+            points, low, high = points + scored, low + scored, high + scored
         return LineupPlayerOut(
             player_id=player_id,
             name=known.name,
@@ -160,6 +187,8 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             projected=round(points, 1),
             low=round(low, 1),
             high=round(high, 1),
+            locked=live is not None and player_id in live.started,
+            scored=None if scored is None else round(scored, 2),
         )
 
     def odds(value: float | None) -> float | None:
@@ -197,7 +226,18 @@ def lineup_out(week: LineupWeek) -> LineupOut:
                 for r in found.teams
             ],
         )
+    board = None
+    if advice.scoreboard is not None:
+        at = advice.scoreboard
+        board = LineupLiveOut(
+            points=round(at.points, 2),
+            opponent_points=(None if at.opponent_points is None else round(at.opponent_points, 2)),
+            left=at.left,
+            opponent_left=at.opponent_left,
+            rough=at.rough,
+        )
     return LineupOut(
+        live=board,
         survive=survive,
         week=week.week,
         team=week.mine.label,
@@ -240,7 +280,7 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
 
 async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
     """In week 18, a note for each of my players' clubs whose seed is settled."""
-    if week.week != LAST_WEEK or week.season is None or week.out:
+    if week.week != LAST_WEEK or week.out:
         return out
     clubs = await lines.settled_clubs(week.season)
     if clubs is None:
@@ -249,7 +289,10 @@ async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupO
     return out.model_copy(update={"notes": [*out.notes, *settled_notes(clubs, teams)]})
 
 
-async def _answer(app: FastAPI, week: LineupWeek, lines: GameLines) -> LineupOut:
+async def _answer(request: Request, week: LineupWeek) -> LineupOut:
+    app = request.app
+    lines = get_game_lines(request)
+    week = live_week(week, await lines.week(week.season, week.week), lines.now())
     async with _slot(app):
         try:
             out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
@@ -272,7 +315,6 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
-    lines: Lines,
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(service.week(league_id, user), ADVICE_SECONDS)
@@ -284,7 +326,7 @@ async def sleeper_lineup(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except (PlatformUnavailableError, TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
-    return await _answer(request.app, week, lines)
+    return await _answer(request, week)
 
 
 @router.get(
@@ -292,8 +334,9 @@ async def sleeper_lineup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
-async def espn_lineup(request: Request, league_id: EspnId, lines: Lines) -> LineupOut:
+async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+    await current_league(request, league_id)  # today's injury news, or 409
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
-    return await _answer(request.app, week, lines)
+    return await _answer(request, week)

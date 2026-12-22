@@ -107,7 +107,7 @@ class TestCorpusDraft:
     def test_new_drafts_carry_the_current_version_and_old_ones_still_read(
         self, tmp_path: Path
     ) -> None:
-        assert make_draft("a").version == CORPUS_VERSION == 3
+        assert make_draft("a").version == CORPUS_VERSION == 4
         old = json.loads(make_draft("old").model_dump_json())
         old["version"] = 1
         del old["scoring_table"]

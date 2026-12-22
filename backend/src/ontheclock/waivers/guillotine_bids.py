@@ -1,0 +1,154 @@
+"""Waiver bids late in a guillotine league: the rule that won the most made-up leagues.
+
+Add the free player who lifts the best lineup most over the weeks left, bid a quarter of
+the money left if he adds two or more points a week (else $1), and repeat up to three
+times. In the test (docs/WAIVERS.md, "Guillotine leagues") it took more titles than
+today's helper, no claims, and a season-simulating engine.
+
+Tested from six teams down only, so nothing is said before that (:data:`MOST_TEAMS`).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from ontheclock.domain.enums import Position
+from ontheclock.waivers.espn import (
+    NFL_WEEKS,
+    EspnWaiverSnapshot,
+    SleeperStatus,
+    espn_players,
+    roster_positions,
+)
+from ontheclock.waivers.live import AfterKickoff, LiveKnowledge, LiveMove
+from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+
+if TYPE_CHECKING:
+    from ontheclock.waivers.elimination import EliminationState
+
+MOST_TEAMS = 6
+"""Most teams still in for these bids: earlier in the season they are not tested."""
+MOST_CLAIMS = 3
+BID_SHARE = 0.25
+WORTH_A_SHARE = 2.0
+"""Points a week a player must add to be bid a share of the money rather than $1."""
+TRIED_PER_POSITION = 4
+DROPS_TRIED = 5
+
+
+def _lineup_total(view: SeatView, roster: Sequence[str], week: int) -> float:
+    worth = {p: view.knowledge.outlook(p, week, view.week) for p in roster}
+    return sum(worth[p] for p in best_lineup(view.seats, roster, view.positions, worth))
+
+
+def rest_of_season(view: SeatView, player: str) -> float:
+    """His expected points over the weeks left."""
+    return sum(view.knowledge.outlook(player, w, view.week) for w in view.remaining)
+
+
+def drop_for(view: SeatView, roster: Sequence[str]) -> str | None:
+    """Nobody with a spot free; else the player the lineups over the weeks left miss least."""
+    if len(roster) < view.roster_cap:
+        return None
+    weeks = view.remaining[:4]
+    total = {p: rest_of_season(view, p) for p in roster}
+    lowest = sorted(roster, key=lambda p: (total[p], p))[:DROPS_TRIED]
+
+    def cost(player: str) -> tuple[float, float, str]:
+        others = [p for p in roster if p != player]
+        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+
+    return min(lowest, key=cost)
+
+
+def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
+    """Free players by points a week they add to the best lineup over the weeks left."""
+    top = sorted(view.free, key=lambda p: (-rest_of_season(view, p), p))
+    seen: dict[Position, int] = {}
+    pool = []
+    for player in top:
+        position = view.positions[player]
+        if seen.get(position, 0) < TRIED_PER_POSITION and rest_of_season(view, player) > 0:
+            seen[position] = seen.get(position, 0) + 1
+            pool.append(player)
+    roster = sorted(view.roster)
+    base = sum(_lineup_total(view, roster, w) for w in view.remaining)
+    out = []
+    for player in pool:
+        lift = sum(_lineup_total(view, [*roster, player], w) for w in view.remaining) - base
+        if lift > 0:
+            out.append((lift / len(view.remaining), player))
+    return sorted(out, key=lambda x: (-x[0], x[1]))[:count]
+
+
+def simple_claims(view: SeatView) -> list[Claim]:
+    """The claims, most wanted first; each one's drop assumes those before it won.
+    ``gain`` is points a week."""
+    money, out = view.budget or 0, []
+    roster = list(view.roster)
+    for _ in range(MOST_CLAIMS):
+        found = best_adds(replace(view, roster=frozenset(roster)), 1)
+        if not found or money <= 0:
+            break
+        lift, add = found[0]
+        bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
+        drop = drop_for(view, roster)
+        out.append(Claim(add, drop, bid, lift))
+        money -= bid
+        roster = [p for p in roster if p != drop] + [add]
+        view = replace(view, free=view.free - {add})
+    return out
+
+
+def late_bids(
+    snapshot: EspnWaiverSnapshot,
+    state: EliminationState,
+    started: frozenset[str] = frozenset(),
+    statuses: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+) -> tuple[LiveMove, ...] | None:
+    """This run's claims for the person's team in an ESPN Knockout league.
+
+    ``None`` when the rule has nothing to say, so the usual moves stand: more than
+    :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
+    FAAB money known for it. A player in ``started`` scores nothing more this week;
+    ``statuses``: injury news newer than the ESPN read.
+    """
+    mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
+    if (
+        mine is None
+        or mine.budget_left is None
+        or not 2 <= len(state.alive) <= MOST_TEAMS
+        or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
+    ):
+        return None
+    players = espn_players(snapshot, statuses, byes)
+    positions = {i: p.position for i, p in players.items() if p.position is not None}
+    names = roster_positions(snapshot.lineup_slot_counts)
+    held = {str(p) for t in state.alive for p in t.players}
+    knowledge = LiveKnowledge(state.week, players)
+    view = SeatView(
+        week=state.week,
+        remaining=tuple(range(state.week, state.final_week + 1)),
+        roster=frozenset(str(p) for p in mine.players if p not in set(mine.reserve)),
+        free=frozenset(positions) - held,
+        budget=mine.budget_left,
+        roster_cap=sum(1 for n in names if n not in NOT_ROSTER),
+        seats=lineup_seats(names),
+        positions=positions,
+        knowledge=AfterKickoff(knowledge, state.week, started) if started else knowledge,
+    )
+    weeks = len(view.remaining)
+    return tuple(
+        LiveMove(
+            add=players[c.add],
+            drop=players.get(c.drop) if c.drop else None,
+            gain=c.gain * weeks,
+            bid=c.bid,
+            weeks_left=weeks,
+            from_next_week=c.add in started,
+        )
+        for c in simple_claims(view)
+    )

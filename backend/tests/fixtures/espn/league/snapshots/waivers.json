@@ -3723,5 +3723,6 @@
    "slotId": 23,
    "locked": false
   }
- ]
+ ],
+ "actuals": true
 }
