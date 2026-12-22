@@ -424,6 +424,33 @@ WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
   2020-2024, players averaging 8+ PPR points back after missing 3 or more games
   (153 returns) then played 75% to 85% of their next five weeks; counting the misses
   gave them 33% to 54%, and this rule gives 70% to 82%.
+- **This week's role counts later too** (issues #600 and #608). For a quarterback,
+  running back, receiver or tight end with no injury tag and a projection above 0 this
+  week, later weeks' points per game are
+  `(1 - k) x form + k x this week's projection`, with k QB .48, RB .36, WR .38,
+  TE .41 (`waivers/form.py`, frozen). A backup who takes over is valued sooner: his old
+  games say nothing about the new role. Tagged players (Sleeper's number is already
+  marked down), byes, kickers, defenses and players the season knows nothing about stay
+  on form. Squared error of points a game over the next four weeks, 2020-2024, weights
+  fitted on the other seasons:
+
+  | | Change against games only | Seasons better |
+  |---|---|---|
+  | All 19,897 player-weeks | **-0.66 [-0.83, -0.50]** (17.10 to 16.43) | 5 of 5 |
+  | Free agents | -0.60 [-0.77, -0.44] | |
+  | Projection up 3+ points since last week | -1.83 [-2.77, -0.94] | |
+  | Projection 3+ above his games | -3.46 [-5.16, -1.86] | |
+  | Same projections dealt among similar players (control) | -0.01 to +0.01 | |
+
+  With the weights frozen, ESPN's own weekly projections in a saved 2026 league gave
+  -0.93 [-1.84, -0.17].
+
+  **Limits.** The fit used weekly expert ranks turned into points in place of a weekly
+  projection. Those ranks were published Thursday or Friday, and claims run Wednesday
+  (last week's ranks gave -0.37). Sleeper's own projections are untested: captures start
+  in 2026 week 15, so 2027 is the first season that can test them. **No gain in points
+  is proven**: in 300 made-up leagues the waiver replay moved +0.44 points a week
+  [-0.73, +1.75] at the floor of 10, and a control with dealt projections got +0.18.
 - **Weeks played** are read from
   `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
   latest are final (read once more if the copy held was read before that); the latest is
