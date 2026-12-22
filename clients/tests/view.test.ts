@@ -244,7 +244,7 @@ describe("buildView: what can be missing or wrong", () => {
     // The season could not be read at all, and old numbers say how old.
     early.projections = { ...early.projections, unread: true, daysOld: 1 };
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes.slice(1, 3)).toEqual([
-      "Could not read this year's projections. Using last year's for now.",
+      "Could not read the 2027 projections. Using 2026's for now.",
       "These projections were read 1 day ago.",
     ]);
     early.projections = { ...early.projections, unread: false, daysOld: 3 };

@@ -919,6 +919,11 @@
      "teams": {
       "title": "Teams",
       "type": "integer"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [
@@ -3421,6 +3426,11 @@
      "unit": {
       "title": "Unit",
       "type": "string"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [

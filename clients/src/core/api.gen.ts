@@ -155,6 +155,7 @@ export interface BoardOut {
   readonly standsInFor: string | null;
   readonly superflex: boolean;
   readonly teams: number;
+  readonly unread: boolean;
 }
 
 export interface BoardPlayer {
@@ -635,6 +636,7 @@ export interface KeeperPlanOut {
   readonly source: string | null;
   readonly standsInFor: string | null;
   readonly unit: string;
+  readonly unread: boolean;
 }
 
 export interface KeeperRequest {

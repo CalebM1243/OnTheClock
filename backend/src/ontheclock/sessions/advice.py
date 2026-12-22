@@ -169,7 +169,10 @@ class AdviceLimits:
     """Advice kept, one per draft and team, the least recently asked for dropped first."""
     projections_ttl_seconds: float = 6 * 3600.0
     projections_retry_seconds: float = 60.0
-    max_seasons: int = 2
+    max_seasons: int = 3
+    """Three can be in play: from March to August the season before (standing in), this
+    one and the next. With fewer, a request for one pushes another out, and its good
+    copy with it."""
     max_boards: int = 16
     """League scorings of a payload kept at once."""
 

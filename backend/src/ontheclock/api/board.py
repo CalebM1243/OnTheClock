@@ -74,6 +74,8 @@ class BoardOut(DomainModel):
     season: str | None
     stands_in_for: str | None
     """The asked season, when its projections are not out and this season's stand in."""
+    unread: bool = False
+    """With ``stands_in_for``: the asked season could not be read."""
     source: str | None
     teams: int
     ppr: float
@@ -191,6 +193,7 @@ async def board(
         return BoardOut(
             season=made.season,
             stands_in_for=made.stands_in_for,
+            unread=made.unread,
             source=made.source,
             teams=teams,
             ppr=PPR[scoring],

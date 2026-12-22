@@ -338,3 +338,63 @@ async def test_the_server_loads_the_copies_at_start(tmp_path: Path) -> None:
         assert payload.saved_copy
         assert app.state.sleeper_players.index_now() is not None
     assert not (tmp_path / "left.part").exists()
+
+
+async def test_the_next_season_does_not_push_this_ones_good_copy_out() -> None:
+    sleeper = Flaky()
+    clock = Clock()
+    store = ProjectionStore(sleeper.fetch, clock=clock)
+    for season in ("2026", "2027", "2028"):
+        await store.payload(season)
+    sleeper.down = {"2027"}
+    clock.now += 7 * 3600
+    assert (await store.payload("2027")).season == "2027"
+    await store.close()
+
+
+async def test_in_spring_last_years_copy_alone_is_taken_up(tmp_path: Path) -> None:
+    keep(tmp_path, "2026")
+    store = ProjectionStore(down().fetch, kept=KeptCopies(tmp_path))
+    store.load_kept(date(2027, 5, 1))
+    assert (await store.payload("2026")).saved_copy
+    await store.close()
+
+
+@pytest.mark.parametrize(("players", "taken"), [(20, True), (19, False)])
+async def test_half_the_players_is_still_a_good_read(players: int, taken: bool) -> None:
+    sleeper = Sleeper()
+    clock = Clock()
+    store = ProjectionStore(sleeper.fetch, clock=clock)
+    await store.payload("2027")
+    sleeper.rows = made_up_rows(players)
+    clock.now += 7 * 3600
+    assert len((await store.payload("2027")).rows) == (players if taken else len(made_up_rows()))
+    await store.close()
+
+
+@pytest.mark.parametrize(("players", "saved"), [(10, True), (9, False)])
+async def test_a_season_counts_as_projected_from_ten_players(
+    tmp_path: Path, players: int, saved: bool
+) -> None:
+    sleeper = Sleeper()
+    sleeper.rows = made_up_rows(players)
+    clock = Clock()
+    store = ProjectionStore(sleeper.fetch, kept=KeptCopies(tmp_path), clock=clock)
+    await store.payload("2027")
+    await settle(store)
+    assert bool(KeptCopies(tmp_path).seasons()) is saved
+    sleeper.rows = made_up_rows(1)
+    clock.now += 7 * 3600
+    # Only a projected copy is something a small answer is measured against.
+    assert len((await store.payload("2027")).rows) == (players if saved else 1)
+    await store.close()
+
+
+async def test_a_copy_exactly_a_day_old_says_so(tmp_path: Path) -> None:
+    keep(tmp_path, days_ago=1)
+    store = ProjectionStore(down().fetch, kept=KeptCopies(tmp_path))
+    store.load_kept(DECEMBER)
+    service = service_on(store, DECEMBER)
+    served = await service.advice(Followed(platform=Platform.SLEEPER).session, "m1")
+    assert served.projections.days_old == 1
+    await service.close()
