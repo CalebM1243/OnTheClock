@@ -80,10 +80,10 @@ function Found(props: {
         ))}
       </ol>
       <p class="otl-note">
-        Planned numbers are points a week by the analyzer's own value, not a promise: in tests on
-        past seasons, the first idea gained its user about 2 points a week (roughly half of what was
-        planned), cost the other team about 1, and about 1 time in 4 cost the user more than 2. The
-        second and third ideas were not tested.
+        Planned numbers are points a week by the analyzer's own value, not a promise. In tests on
+        past seasons the first idea gained its user about 1.5 points a week (under half of what was
+        planned) and cost the other team about 1, and about 1 time in 4 it cost the user more than
+        2. The second and third ideas were not tested.
       </p>
     </>
   );

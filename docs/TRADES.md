@@ -283,12 +283,13 @@ With the form estimate fitted on the other season only you gain +2.0 and +1.5, a
 | Estimate | Team-weeks | You gain | Other team |
 |---|---|---|---|
 | As measured (research data) | 947 | +2.06 | -1.25 |
-| This command, the estimate as it was then | OLDROW |
+| This command, the estimate as it was then | 852 | +1.98 [+1.49, +2.52] | -1.18 [-1.67, -0.72] |
 | This command, today's estimate | 852 | +1.49 [+1.01, +2.02] | -0.73 [-1.16, -0.36] |
 
 On the research's own inputs the build picked the same trade in 99.9% of 924 team-weeks
-(research: +2.06 / -1.26). The in-season estimate has been refitted since (byes, chance
-to play), and on it the gain is smaller. Nothing was tuned to close the gap.
+(research: +2.06 / -1.26), and the command is within 0.3 of those on the estimate of the
+time. The estimate has been refitted since (byes), and on today's the gain is about half a
+point smaller: **expect about +1.5, not +2**. Nothing was tuned to close the gap.
 
 **Limits**
 
@@ -300,7 +301,7 @@ to play), and on it the gain is smaller. Nothing was tuned to close the gap.
   lopsided too (the worse-off side planned at -2.2, median). A version that spares the
   other team was not shown to beat noise.
 * About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
-  about half of the planned number.
+  about half of the planned number (under half on today's estimate).
 * Only the first idea was measured; the second and third were not.
 * ESPN leagues were not measured, and their live player values are not the measured ones,
   so there are no ideas for ESPN.
