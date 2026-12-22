@@ -46,6 +46,24 @@ class EliminationState:
         return self.final_week - self.week + 1
 
 
+@dataclass(frozen=True)
+class GuillotineView:
+    """What the Waivers tab shows of a guillotine league."""
+
+    state: EliminationState
+    my_team: int
+    names: Mapping[int, str]
+    """Team id -> the name ESPN shows (never a manager's); ``Team N`` without one."""
+
+
+def guillotine_view(snapshot: EspnWaiverSnapshot) -> GuillotineView | None:
+    state = elimination_state(snapshot)
+    if state is None:
+        return None
+    names = {t.id: (t.name or "").strip() or f"Team {t.id}" for t in snapshot.teams}
+    return GuillotineView(state=state, my_team=snapshot.team_id, names=names)
+
+
 def is_guillotine(snapshot: EspnWaiverSnapshot) -> bool:
     """A Knockout league. ESPN's league type 6 is enough on its own, whatever the
     scoring type says. Without a type, an all-play league is taken for one; with

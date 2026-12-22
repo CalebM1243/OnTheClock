@@ -13,6 +13,7 @@ import type {
   WaiverStream,
   WaiverTrend,
 } from "../core/api.gen";
+import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
   ESPN_CHOICE_KEY,
@@ -308,6 +309,7 @@ export function AdviceView(props: {
   const starters = new Set(advice.starters);
   return (
     <>
+      {advice.guillotine && <GuillotineSection league={advice.guillotine} />}
       <AlertsSection
         key={props.seen?.key}
         advice={advice}

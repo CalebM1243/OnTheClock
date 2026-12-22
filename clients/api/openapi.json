@@ -2871,6 +2871,87 @@
     "title": "GameOut",
     "type": "object"
    },
+   "Guillotine": {
+    "additionalProperties": false,
+    "description": "A guillotine league: who is still in and what each can bid.",
+    "properties": {
+     "finalWeek": {
+      "title": "Finalweek",
+      "type": "integer"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/GuillotineTeam"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "teamsOut": {
+      "title": "Teamsout",
+      "type": "integer"
+     },
+     "weeksLeft": {
+      "title": "Weeksleft",
+      "type": "integer"
+     },
+     "youAreOut": {
+      "title": "Youareout",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "weeksLeft",
+     "finalWeek",
+     "teams",
+     "teamsOut",
+     "youAreOut"
+    ],
+    "title": "Guillotine",
+    "type": "object"
+   },
+   "GuillotineTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "waiverRank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waiverrank"
+     }
+    },
+    "required": [
+     "name",
+     "mine",
+     "budgetLeft",
+     "waiverRank"
+    ],
+    "title": "GuillotineTeam",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -8762,6 +8843,16 @@
        }
       ],
       "title": "Budgetleft"
+     },
+     "guillotine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Guillotine"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "linesAt": {
       "anyOf": [

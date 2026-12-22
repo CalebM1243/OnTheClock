@@ -160,3 +160,48 @@ def test_the_kept_league_says_it_is_a_guillotine() -> None:
             assert sent.status_code == 200, sent.text
         kept = {k["leagueId"]: k["guillotine"] for k in api.get("/api/v1/espn/leagues").json()}
     assert kept == {"1": True, "2": False}
+
+
+def _posted(**change: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The answer to a sent snapshot, and the one kept for the League page."""
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    player = {"id": 800, "fullName": "A Runner", "defaultPositionId": 2, "projected": 10.0}
+    body = _snapshot(players=[player], **change).model_dump(mode="json", by_alias=True)
+    with TestClient(app) as api:
+        sent = api.post("/api/v1/espn/leagues/1/waivers", json=body)
+        assert sent.status_code == 200, sent.text
+        kept = api.get("/api/v1/espn/leagues/1/waivers")
+    return sent.json(), kept.json()
+
+
+def test_the_waivers_answer_lists_who_is_left() -> None:
+    teams = [_team(i) for i in range(1, 13)]
+    teams[2]["name"] = "Made-up Three"
+    sent, kept = _posted(teams=teams)
+    assert sent == kept
+    guillotine = sent["guillotine"]
+    assert (guillotine["weeksLeft"], guillotine["finalWeek"]) == (3, 18)
+    assert (guillotine["teamsOut"], guillotine["youAreOut"]) == (8, False)
+    assert [
+        (t["name"], t["mine"], t["budgetLeft"], t["waiverRank"]) for t in guillotine["teams"]
+    ] == [
+        ("Team 8", True, 180, 4),
+        ("Team 5", False, 145, 3),
+        ("Team 7", False, 34, 2),
+        ("Made-up Three", False, 0, 1),
+    ]
+    assert sent["budgetLeft"] == 180
+
+
+def test_an_unknown_budget_stays_unknown() -> None:
+    teams = [_team(8, faabSpent=None), _team(3)]
+    sent, _ = _posted(teams=teams, faabSpent=0)
+    assert sent["budgetLeft"] is None
+    assert [t["budgetLeft"] for t in sent["guillotine"]["teams"]] == [0, None]
+
+
+def test_other_leagues_have_no_guillotine_and_an_out_team_is_told() -> None:
+    other, _ = _posted(scoringType="H2H_POINTS", leagueType=3)
+    assert other["guillotine"] is None
+    out, _ = _posted(teams=[_team(8, eliminatedInWeek=12), _team(3)])
+    assert out["guillotine"]["youAreOut"] is True
