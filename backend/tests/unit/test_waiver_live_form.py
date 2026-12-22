@@ -198,6 +198,16 @@ def test_only_weeks_before_the_decided_week_are_read() -> None:
         live_form(week=0, weekly=WEEKS, season=SEASON, players=players, scoring=SCORING)
 
 
+def test_a_player_seen_only_in_week_one_uses_his_games() -> None:
+    weekly = [_rows([("new", "RB", "KC", 20.0)], 1), *WEEKS[1:]]
+    form = live_form(
+        week=4, weekly=weekly, season=SEASON, players={"new": _player("new", 1.0)},
+        scoring=SCORING,
+    )  # fmt: skip
+    assert form.per_game("new", 4) == pytest.approx(form.knowledge.per_game("new", 4))
+    assert form.per_game("new", 4) != 1.0
+
+
 def test_expected_is_kept_per_player() -> None:
     form = _form({"rb": _player("rb", 9.0)})
     first = form.expected("rb", 4)
@@ -241,9 +251,14 @@ def test_past_weeks_are_read_once_and_the_latest_again_after_six_hours() -> None
         await store.played("2026", 5)
         assert client.calls == [("2026", 4, True)]  # only the latest, past Sleeper's cache
         client.calls.clear()
-        # A new week: week 4 is final now and kept; week 5 is read.
+        # A new week: week 4 is final now, but the copy held was read before that, so it
+        # is read once more, past Sleeper's cache; week 5 is read.
         await store.played("2026", 6)
-        assert client.calls == [("2026", 5, True)]
+        assert sorted(client.calls) == [("2026", 4, True), ("2026", 5, True)]
+        client.calls.clear()
+        now[0] += 10 * LATEST_TTL_SECONDS
+        await store.played("2026", 6)
+        assert client.calls == [("2026", 5, True)]  # week 4 is kept for good
 
     asyncio.run(run())
 

@@ -204,6 +204,9 @@ class SleeperStatRow(SleeperModel):
     player_id: SleeperId = Field(min_length=1, max_length=40)
     stats: Annotated[dict[str, float], BeforeValidator(_amounts)] = Field(default_factory=dict)
     player: SleeperStatPlayer | None = None
+    team: LooseText = None
+    """The row's own team: in weekly stats the one he had that week, while
+    ``player.team`` is his team when the payload was read."""
     company: LooseText = None
     """Who supplied the numbers to Sleeper."""
     category: LooseText = None

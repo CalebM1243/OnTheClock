@@ -14,6 +14,7 @@ import asyncio
 import logging
 import re
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -37,9 +38,10 @@ from ontheclock.waivers.live import (
     live_players,
     trending_adds,
 )
-from ontheclock.waivers.live_form import WeeklyStatsStore, live_form
+from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
+from ontheclock.waivers.stats import SeasonStats
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 """Next week's and the season's projections: half an hour (no news hangs on them)."""
@@ -62,6 +64,9 @@ WEEKLY_READ_SECONDS = 8.0
 read before the time ran out are kept, so a slow first read finishes over later asks."""
 WEEKLY_RETRY_SECONDS = 60.0
 """After a failed weekly read, how long answers go without trying again."""
+STATS_KEPT = 4
+"""Built season stats kept, one per week and scoring table (building one takes most of a
+second late in a season, on a thread that shares the interpreter with live drafts)."""
 MAX_WEEK = 18
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
@@ -97,6 +102,7 @@ class WaiverService:
         self._trending_failed: float | None = None
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
+        self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
 
     @property
     def client(self) -> SleeperClient:
@@ -198,23 +204,39 @@ class WaiverService:
         if failed is not None and self._monotonic() - failed < WEEKLY_RETRY_SECONDS:
             return plain
         try:
-            weekly = await asyncio.wait_for(self._weekly.played(season, week), WEEKLY_READ_SECONDS)
-            form = await asyncio.to_thread(
-                live_form,
-                week=week,
-                weekly=weekly,
-                season=season_rows.rows,
-                players=players,
-                scoring=scoring,
-                this_week=this_week.rows,
-                sleeper_weight=1.0,
-            )
+            await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
+            stats = await self._season_stats(self._weekly, season, week, season_rows, scoring)
+            form = form_outlook(week, stats, players, this_week.rows, sleeper_weight=1.0)
         except Exception:  # an extra input: it must never fail the page
             _log.warning("weekly stats unavailable, using season projections", exc_info=True)
             self._weekly_failed = self._monotonic()
             return plain
         self._weekly_failed = None
         return form
+
+    async def _season_stats(
+        self,
+        weekly: WeeklyStatsStore,
+        season: str,
+        week: int,
+        season_rows: _Kept,
+        scoring: ScoringSettings,
+    ) -> SeasonStats:
+        """:func:`~ontheclock.waivers.live_form.form_stats`, kept until a week or the
+        season projections are read again."""
+        source = (weekly.generation, season_rows.at)
+        key = (season, week, scoring.model_dump_json(), *source)
+        if (stats := self._stats.get(key)) is not None:
+            self._stats.move_to_end(key)
+            return stats
+        for old in [k for k in self._stats if k[-2:] != source]:
+            del self._stats[old]
+        rows = weekly.rows(week)  # on the loop: the store may change under a thread
+        stats = await asyncio.to_thread(form_stats, week, rows, season_rows.rows, scoring)
+        self._stats[key] = stats
+        while len(self._stats) > STATS_KEPT:
+            self._stats.popitem(last=False)
+        return stats
 
     async def _rows(
         self,

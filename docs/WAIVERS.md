@@ -310,10 +310,17 @@ WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
   had a squared error of 20.12 from the preseason number alone (built from preseason
   expert ranks) and 16.95 from form (difference -3.17 [-3.84, -2.51], better in 5 of 5
   seasons).
+- **Just back.** A player with no injury tag whom Sleeper projects to score this week is
+  not held to the games he just missed (his share of games played still counts). On
+  2020-2024, players averaging 8+ PPR points back after missing 3 or more games
+  (153 returns) then played 75% to 85% of their next five weeks; counting the misses
+  gave them 36% to 59%.
 - **Weeks played** are read from
   `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
-  latest are final and read once; the latest is read again every 6 hours, past
-  Sleeper's edge cache, for stat corrections. Only weeks before the one being decided
+  latest are final (read once more if the copy held was read before that); the latest is
+  read again every 6 hours, past Sleeper's edge cache, for stat corrections. Each row's
+  own team is used (the one the player had that week), so byes aren't counted as missed
+  games. Only weeks before the one being decided
   are read.
 - **Fallback.** If a week can't be read, is empty, or the whole read takes over 8
   seconds, the page uses the season projection for later weeks, logs it, and tries

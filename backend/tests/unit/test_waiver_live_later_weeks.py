@@ -31,7 +31,7 @@ from ontheclock.waivers.live import (
     LivePlayer,
     advise,
 )
-from ontheclock.waivers.live_form import LiveForm, live_form
+from ontheclock.waivers.live_form import LATEST_TTL_SECONDS, LiveForm, live_form
 from ontheclock.waivers.service import WEEKLY_RETRY_SECONDS, WaiverService
 from tests.conftest import FakeSleeperAPI
 
@@ -149,11 +149,12 @@ def _per_game(points: float | None, carries: float = 0.0) -> float:
 @pytest.mark.parametrize(
     ("pid", "points", "streak", "share"),
     [("hot", 24.0, 0, 1.0), ("cold", 2.0, 0, 1.0), ("none", None, 3, 0.0)],
+    # "none" is not projected this week below, so his missed games count.
 )
 def test_later_weeks_come_from_this_seasons_games(
     pid: str, points: float | None, streak: int, share: float
 ) -> None:
-    form = _form({pid: _player(pid)})
+    form = _form({pid: _player(pid, this_week=0.0 if pid == "none" else 9.0)})
     by_hand = _per_game(points, CARRIES.get(pid, 0.0))
     assert form.per_game(pid, 4) == pytest.approx(by_hand, abs=1e-6)
     grow = 0.6931471805986  # log(1 + 1 week ahead)
@@ -180,7 +181,7 @@ def test_the_first_weeks(week: int) -> None:
 
 
 def test_a_healed_player_is_not_held_to_the_games_he_missed() -> None:
-    players = {"none": _player("none")}
+    players = {"none": _player("none", this_week=0.0)}
     form = _form(players)
     hurt = form.outlook("none", 6, 4)
     healed = form.healthy(players, "none")
@@ -188,6 +189,63 @@ def test_a_healed_player_is_not_held_to_the_games_he_missed() -> None:
     assert healed._cache == {}
     assert healed._cache is not form._cache
     assert form.outlook("none", 6, 4) == hurt
+
+
+def _returning(this_week: float, injury: str | None = None) -> float:
+    """Two weeks ahead for "back": played week 1 (share 1/3), missed weeks 2 and 3."""
+    weekly = [_rows([("back", 16.0), ("hot", 9.0)], 1), *WEEKS[1:]]
+    form = live_form(
+        week=4, weekly=weekly, season=[*SEASON, *_rows([("back", 170.0)], None)],
+        scoring=SCORING, sleeper_weight=1.0,
+        players={"back": _player("back", this_week, injury=injury)},
+    )  # fmt: skip
+    streak, share = form.knowledge.history("back", 4)
+    assert streak == 2
+    assert share == pytest.approx(1 / 3)
+    return form.outlook("back", 6, 4) / form.per_game("back", 4)
+
+
+def test_a_player_back_this_week_is_not_held_to_the_games_he_missed() -> None:
+    grow = 1.0986122886681  # log(1 + 2 weeks ahead)
+    back = 1.509 - 0.378 * grow + (0.964 - 0.464) / 3
+    missing = -1.404 + 0.8 * grow + 0.964 / 3
+    assert _returning(12.0) == pytest.approx(1 / (1 + 2.718281828459045**-back), abs=1e-6)
+    # Untagged but not projected this week, or tagged: today's rule.
+    for chance in (_returning(0.0), _returning(12.0, "Questionable")):
+        assert chance == pytest.approx(1 / (1 + 2.718281828459045**-missing), abs=1e-6)
+
+
+def test_byes_are_counted_by_the_team_he_had_that_week() -> None:
+    """A player traded since shows his new team in ``player``; that team was on a bye
+    in week 2, which must not become a week with a game."""
+
+    class Traded(_Client):
+        async def get_week_stats(self, season: str, week: int, *, fresh: bool = False) -> Any:
+            stayed = {"player_id": "hot", "week": week, "stats": {"pts_std": 9.0},
+                      "team": "KC", "player": {"position": "RB", "team": "KC"}}  # fmt: skip
+            moved = {"player_id": "moved", "week": week, "stats": {"pts_std": 5.0},
+                     "team": "KC", "player": {"position": "RB", "team": "BUF"}}  # fmt: skip
+            return STAT_ROWS.validate_python([stayed, moved])
+
+    outlook = _ask(WaiverService(Traded()))  # type: ignore[arg-type]
+    assert isinstance(outlook, LiveForm)
+    assert outlook.knowledge.stats.teams_playing == (frozenset({"KC"}),) * 3
+
+
+def test_a_week_read_again_or_new_projections_rebuild_the_kept_stats() -> None:
+    client, now = _Client(), [0.0]
+    service = WaiverService(client, monotonic=lambda: now[0])  # type: ignore[arg-type]
+
+    def stats() -> object:
+        outlook = _ask(service)
+        assert isinstance(outlook, LiveForm)
+        return outlook.knowledge.stats
+
+    first = stats()
+    assert stats() is first
+    now[0] = LATEST_TTL_SECONDS  # the latest week and the projections are read again
+    assert stats() is not first
+    assert len(service._stats) == 1
 
 
 # ------------------------------------------------------------ alerts and trades

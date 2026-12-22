@@ -15,6 +15,9 @@ How the pieces combine:
 
 * **Points per game**: the form estimate over the weeks already played, starting from
   the season projection (the draft-day view).
+* **Back this week**: a player with no tag whom Sleeper projects to score this week is
+  not held to the games he just missed in later weeks (his share of games played still
+  counts). Without this a starter activated this week is valued as still missing.
 * **Chance to play**: a player Sleeper tags out, IR, PUP, suspended or not active
   comes back in later weeks as such players really did
   (:data:`~ontheclock.waivers.live.RETURN_CHANCES`); doubtful and questionable take
@@ -33,13 +36,15 @@ from __future__ import annotations
 
 import asyncio
 import time
+from array import array
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
+from typing import NamedTuple
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.sleeper.projections import SleeperStatPlayer, SleeperStatRow
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers.form import chance_to_play
@@ -136,7 +141,10 @@ class LiveForm:
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:
-            chance = chance_to_play(*self._history(player_id, now), week - now)
+            streak, share = self._history(player_id, now)
+            if streak and not player.status and player.this_week > 0:
+                streak = 0  # back: Sleeper expects him to play this week
+            chance = chance_to_play(streak, share, week - now)
         return chance * self._per_game(player_id, later=True)
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveForm:
@@ -178,10 +186,31 @@ def live_form(
     note); ``players``: this week's projections
     (:func:`~ontheclock.waivers.live.live_players`); ``this_week``: the rows
     ``players`` came from, which say which teams play this week."""
+    stats = form_stats(week, weekly, season, scoring)
+    return form_outlook(week, stats, players, this_week, sleeper_weight)
+
+
+def form_stats(
+    week: int,
+    weekly: Sequence[Sequence[SleeperStatRow]],
+    season: Sequence[SleeperStatRow],
+    scoring: ScoringSettings,
+) -> SeasonStats:
+    """What :func:`live_form` reads of the season when deciding ``week``. It depends on
+    the league only through ``scoring``, so it can be kept between asks."""
     if not 1 <= week <= MAX_WEEK:
         raise ValueError(f"not a regular-season week: {week!r}")
-    played = list(weekly)[: week - 1]
-    stats = SeasonStats.build(played, season, scoring)
+    return SeasonStats.build(list(weekly)[: week - 1], season, scoring)
+
+
+def form_outlook(
+    week: int,
+    stats: SeasonStats,
+    players: Mapping[str, LivePlayer],
+    this_week: Sequence[SleeperStatRow] = (),
+    sleeper_weight: float = 0.0,
+) -> LiveForm:
+    """:func:`live_form` from stats already built (:func:`form_stats`)."""
     knowledge = Knowledge(stats, News.RESULTS, estimate=Estimate.FORM)
     playing = _teams_playing(this_week) if this_week else None
     return LiveForm(week, knowledge, players, sleeper_weight, playing or None)
@@ -199,17 +228,70 @@ def _teams_playing(rows: Sequence[SleeperStatRow]) -> frozenset[str]:
     return frozenset(teams)
 
 
+class _Row(NamedTuple):
+    """One player's week, with only what :meth:`SeasonStats.build` reads. A parsed
+    payload is several times as big, and a season of them is too much to keep."""
+
+    player_id: str
+    position: str | None
+    team: str | None
+    has_player: bool
+    keys: tuple[str, ...]
+    """Stat names, shared between rows that have the same ones."""
+    values: array[float]
+
+
+def _pack(
+    rows: Sequence[SleeperStatRow], names: dict[tuple[str, ...], tuple[str, ...]]
+) -> tuple[_Row, ...]:
+    packed = []
+    for row in rows:
+        keys = tuple(row.stats)
+        player = row.player
+        packed.append(
+            _Row(
+                row.player_id,
+                None if player is None else player.position,
+                # The row's own team is the one he had that week; the player's is his
+                # team now, which would give a team on a bye a game.
+                row.team or (None if player is None else player.team),
+                player is not None,
+                names.setdefault(keys, keys),
+                array("d", row.stats.values()),
+            )
+        )
+    return tuple(packed)
+
+
+def _unpack(rows: Sequence[_Row], week: int) -> list[SleeperStatRow]:
+    return [
+        SleeperStatRow.model_construct(
+            player_id=r.player_id,
+            stats=dict(zip(r.keys, r.values, strict=True)),
+            player=SleeperStatPlayer.model_construct(position=r.position, team=r.team)
+            if r.has_player
+            else None,
+            team=r.team,
+            week=week,
+        )
+        for r in rows
+    ]
+
+
 @dataclass
 class _Week:
-    rows: list[SleeperStatRow]
+    rows: tuple[_Row, ...]
     at: float
+    final: bool
+    """Read after its stat corrections were settled."""
 
 
 class WeeklyStatsStore:
-    """This season's real weekly stats, read from Sleeper once per week played and kept
-    (about 17 reads a season). Weeks before the latest :data:`CORRECTION_WEEKS` are
-    final and kept for good; the latest are read again after :data:`LATEST_TTL_SECONDS`.
-    Only one season is kept: asking for another drops the old one."""
+    """This season's real weekly stats, read from Sleeper and kept in a compact form.
+    The latest :data:`CORRECTION_WEEKS` are read again after :data:`LATEST_TTL_SECONDS`.
+    Earlier weeks are final: read once (once more if the copy held was read before the
+    week was final) and kept for good. Only one season is kept: asking for another drops
+    the old one."""
 
     def __init__(
         self, client: SleeperClient, *, monotonic: Callable[[], float] = time.monotonic
@@ -219,31 +301,47 @@ class WeeklyStatsStore:
         self._season: str | None = None
         self._weeks: dict[int, _Week] = {}
         self._locks: dict[int, asyncio.Lock] = {}
+        self._names: dict[tuple[str, ...], tuple[str, ...]] = {}
+        self.generation = 0
+        """Grows whenever a week is read, so a caller knows when to rebuild from it."""
         self._reads = asyncio.Semaphore(MAX_CONCURRENT_READS)
 
-    async def played(self, season: str, week: int) -> list[list[SleeperStatRow]]:
-        """Weeks 1 to ``week - 1`` of ``season`` (``week``: the week being decided).
-        A failed or empty read raises; nothing partial is returned."""
+    async def read(self, season: str, week: int) -> None:
+        """Makes sure weeks 1 to ``week - 1`` of ``season`` are held (``week``: the week
+        being decided). A failed or empty read raises."""
         if not 1 <= week <= MAX_WEEK + 1:
             raise ValueError(f"not a regular-season week: {week!r}")
         if season != self._season:
-            self._season, self._weeks, self._locks = season, {}, {}
+            self._season, self._weeks, self._locks, self._names = season, {}, {}, {}
         latest = week - 1
-        weeks = await asyncio.gather(
+        await asyncio.gather(
             *(self._week(season, w, final=w <= latest - CORRECTION_WEEKS) for w in range(1, week))
         )
-        return list(weeks)
 
-    async def _week(self, season: str, week: int, *, final: bool) -> list[SleeperStatRow]:
+    async def played(self, season: str, week: int) -> list[list[SleeperStatRow]]:
+        """:meth:`read`, then the rows of weeks 1 to ``week - 1``; nothing partial."""
+        await self.read(season, week)
+        return self.rows(week)
+
+    def rows(self, week: int) -> list[list[SleeperStatRow]]:
+        """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
+        return [_unpack(self._weeks[w].rows, w) for w in range(1, week)]
+
+    async def _week(self, season: str, week: int, *, final: bool) -> None:
         lock = self._locks.setdefault(week, asyncio.Lock())
         async with lock:
             kept = self._weeks.get(week)
-            if kept is not None and (final or self._monotonic() - kept.at < LATEST_TTL_SECONDS):
-                return kept.rows
+            if kept is not None and (
+                kept.final or (not final and self._monotonic() - kept.at < LATEST_TTL_SECONDS)
+            ):
+                return
+            # Past Sleeper's cache unless final and never read: an edge copy may be old.
             async with self._reads:
-                rows = await self._client.get_week_stats(season, week, fresh=not final)
+                rows = await self._client.get_week_stats(
+                    season, week, fresh=not final or kept is not None
+                )
             if not rows:  # a played week always has stats: never keep an empty one
                 raise UnexpectedPayloadError(f"no stats for week {week}")
             if self._season == season:
-                self._weeks[week] = _Week(rows, self._monotonic())
-            return rows
+                self._weeks[week] = _Week(_pack(rows, self._names), self._monotonic(), final)
+                self.generation += 1
