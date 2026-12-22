@@ -57,6 +57,7 @@ from ontheclock.practice.league import (
 from ontheclock.practice.market import DEFAULT_SHIFT, shifted_universe
 from ontheclock.practice.source import PracticeSource
 from ontheclock.prediction.live import LivePredictor, LiveState
+from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS, Universe, universe_size_for
@@ -722,7 +723,12 @@ class PracticeDrafts:
             notes.append(note)
         else:
             notes.append("Every computer seat starts from the average drafter.")
-        priors = {k: v for k, v in priors.items() if k != me.platform_id}
+        # The person's own seat is not a computer seat. A ``Starts`` stays one, so that
+        # the room plays from the beliefs the live report would show.
+        if isinstance(priors, Starts):
+            priors = priors.without(me.platform_id)
+        else:
+            priors = {k: v for k, v in priors.items() if k != me.platform_id}
         return PracticeDraft(
             draft_id=context.draft_id,
             context=context,
