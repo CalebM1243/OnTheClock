@@ -378,6 +378,22 @@ def _latest(rows: Sequence[Roster]) -> dict[str, Roster]:
     return out
 
 
+def _move_to_sleeper_teams(
+    inputs: Inputs, now: int, out: dict[str, Roster], teams: Mapping[str, str]
+) -> None:
+    sleeper = {s: g for g, s in inputs.sleeper_ids.items()}
+    for sleeper_id, team in teams.items():
+        known = sleeper.get(sleeper_id)
+        if known is None:
+            continue
+        old = out.get(known)
+        if old is not None:
+            status = "ACT" if old.status in GONE else old.status
+            out[known] = replace(old, team=team, status=status)
+        elif (position := inputs.positions.get(known, "")) in model.POSITIONS:
+            out[known] = Roster(now, known, team, position, "ACT", sleeper_id=sleeper_id)
+
+
 def _week_rows(
     inputs: Inputs,
     week: int,
@@ -404,17 +420,7 @@ def _week_rows(
                     if listed is None or listed.team != g.team:
                         out[player] = Roster(week, player, g.team, g.position, "ACT")
     elif not any(r.week == now for r in inputs.rosters):
-        sleeper = {s: g for g, s in inputs.sleeper_ids.items()}
-        for sleeper_id, team in teams.items():
-            known = sleeper.get(sleeper_id)
-            if known is None:
-                continue
-            old = out.get(known)
-            if old is not None:
-                status = "ACT" if old.status in GONE else old.status
-                out[known] = replace(old, team=team, status=status)
-            elif (position := inputs.positions.get(known, "")) in model.POSITIONS:
-                out[known] = Roster(now, known, team, position, "ACT", sleeper_id=sleeper_id)
+        _move_to_sleeper_teams(inputs, now, out, teams)
     if week == now:
         # where he has been playing beats the listed position, as in the research
         for player, row in out.items():
@@ -440,6 +446,162 @@ def _report(injury: Injury | None, status: str, tag: str = "") -> dict[str, floa
     }
 
 
+_SHARES = ("v_tsh", "v_csh", "b_tsh", "b_csh")
+
+
+class _Week:
+    """What is known about week ``week``: who is where, and who the report or Sleeper
+    says is hurt."""
+
+    def __init__(
+        self,
+        inputs: Inputs,
+        week: int,
+        history: Mapping[str, Sequence[_Game]],
+        tags: Mapping[str, str],
+        teams: Mapping[str, str],
+    ) -> None:
+        self.inputs, self.week, self.history = inputs, week, history
+        self.tags, self.teams = tags, teams
+        self.facts = _latest(inputs.rosters)
+        self.base = _week_rows(inputs, week, week, history, teams)
+        self._held = {(i.week, i.player): i for i in inputs.injuries}
+        # teams report on different days: one without a final status yet goes by the tags
+        self._reported = {
+            self.base[i.player].team
+            for i in inputs.injuries
+            if i.week == week and i.report and i.player in self.base
+        }
+
+    def sleeper_id(self, player: str) -> str:
+        row = self.facts.get(player)
+        return (row.sleeper_id if row else "") or self.inputs.sleeper_ids.get(player, "")
+
+    def tag(self, player: str) -> str:
+        return self.tags.get(self.sleeper_id(player), "")
+
+    def injury(self, week: int, player: str) -> Injury | None:
+        held = self._held.get((week, player))
+        row = self.base.get(player)
+        if week != self.week or (row is not None and row.team in self._reported):
+            return held
+        tag = self.tag(player)
+        return Injury(week, player, tag, held.practice if held else "") if tag else held
+
+    def report(self, player: str, status: str) -> dict[str, float]:
+        return _report(self.injury(self.week, player), status, self.tag(player))
+
+    def healthy_quarterbacks(self) -> dict[str, dict[int, dict[str, float]]]:
+        """team -> week -> quarterback who is not out -> draft number."""
+        out: dict[str, dict[int, dict[str, float]]] = defaultdict(dict)
+        for w in range(1, self.week + 1):
+            now = w == self.week
+            rows = (
+                self.base
+                if now
+                else _week_rows(self.inputs, w, self.week, self.history, self.teams)
+            )
+            for player, row in rows.items():
+                tag = self.tag(player) if now else ""
+                if row.position != "QB" or _report(self.injury(w, player), row.status, tag)["out"]:
+                    continue
+                known = self.facts.get(player)
+                number = known.draft_number if known else None
+                out[row.team].setdefault(w, {})[player] = number or 260.0
+        return out
+
+
+def _players(
+    state: _Week, by_team: Mapping[str, Sequence[Game]], playing: Mapping[str, Game]
+) -> dict[str, dict[str, float | None]]:
+    """Each playing player's own history and injury report."""
+    year = state.inputs.season.year
+    out: dict[str, dict[str, float | None]] = {}
+    for player, row in state.base.items():
+        if row.team not in playing or row.position not in model.POSITIONS:
+            continue
+        team_weeks = [g.week for g in by_team[row.team]]
+        f = _player(state.history.get(player, ()), year, state.week, row.team, team_weeks)
+        f.update(state.report(player, row.status))
+        out[player] = f
+    return out
+
+
+def _own_shares(f: Mapping[str, float | None]) -> dict[str, float]:
+    """The share of targets and carries this player frees by being out, or takes back."""
+    share = f.get("f4")
+    recent = 1.0 if share is None else share
+    mine = dict.fromkeys(_SHARES, 0.0)
+    for key in ("tsh", "csh"):
+        level = f.get("e_" + key)
+        if level is None:
+            level = (f.get("ly_" + key) or 0.0) * 0.7
+        if f["out"]:
+            mine["v_" + key] = level * recent
+        elif f["n"]:
+            mine["b_" + key] = level * (1 - recent)
+    return mine
+
+
+def _add_teammates(
+    features: Mapping[str, dict[str, float | None]], rows: Mapping[str, Roster]
+) -> None:
+    """Teammates out now who played lately, and teammates back now who missed games."""
+    own = {p: _own_shares(f) for p, f in features.items() if f["n"] or f["ln"]}
+    team: dict[str, dict[str, float]] = defaultdict(lambda: dict.fromkeys(_SHARES, 0.0))
+    position: dict[tuple[str, str], dict[str, float]] = defaultdict(
+        lambda: dict.fromkeys(_SHARES, 0.0)
+    )
+    for player, mine in own.items():
+        row = rows[player]
+        for key in _SHARES:
+            team[row.team][key] += mine[key]
+            position[row.team, row.position][key] += mine[key]
+    for player, f in features.items():
+        row = rows[player]
+        for key in _SHARES:
+            his = own.get(player, {}).get(key, 0.0)
+            f[key] = team[row.team][key] - his
+            f["p" + key] = position[row.team, row.position][key] - his
+
+
+def _volume(games: Sequence[Game], week: int) -> tuple[float | None, float]:
+    """The team's implied points so far: recent games weighted up, and the plain average."""
+    implied = [
+        g.total / 2 + g.spread / 2
+        for g in sorted(games, key=lambda g: g.week)
+        if g.week < week and g.total is not None and g.spread is not None
+    ]
+    if not implied:
+        return None, 22.5
+    ages = [float(i) for i in reversed(range(len(implied)))]
+    return _weighted(implied, ages, 0.8), statistics.fmean(implied)
+
+
+def _game_facts(game: Game, volume: tuple[float | None, float]) -> dict[str, float | None]:
+    timp, average = volume
+    implied, spread = average, 0.0
+    if game.spread is not None and game.total is not None:
+        implied, spread = (game.total + game.spread) / 2, game.spread
+    return {
+        "imp": implied,
+        "timp": timp,
+        "spread": spread,
+        "home": float(game.home),
+        "wind": 0.0 if game.dome else game.wind,
+        "temp": 70.0 if game.dome else game.temp,
+    }
+
+
+def _person_facts(row: Roster | None, day: date, year: int) -> dict[str, float | None]:
+    born = row.birth_date if row else None
+    entry = row.entry_year if row else None
+    return {
+        "age": (day - born).days / 365.25 if born else None,
+        "exp": year - entry if entry else None,
+    }
+
+
 def forecast(
     inputs: Inputs,
     week: int,
@@ -456,145 +618,42 @@ def forecast(
     """
     check_fresh(inputs, week)
     inputs = _as_of(inputs, week, game_weather=game_weather)
-    tags, teams = tags or {}, teams or {}
     year = inputs.season.year
     history, defence = _history(inputs, [*inputs.earlier, inputs.season])
-
-    facts = _latest(inputs.rosters)
+    state = _Week(inputs, week, history, tags or {}, teams or {})
     by_team: dict[str, list[Game]] = defaultdict(list)
     for g in inputs.games:
         by_team[g.team].append(g)
     playing = {g.team: g for g in inputs.games if g.week == week}
 
-    injuries: dict[tuple[int, str], Injury] = {(i.week, i.player): i for i in inputs.injuries}
+    healthy = state.healthy_quarterbacks()
+    features = _players(state, by_team, playing)
+    _add_teammates(features, state.base)
 
-    def sleeper_id(player: str) -> str:
-        row = facts.get(player)
-        return (row.sleeper_id if row else "") or inputs.sleeper_ids.get(player, "")
-
-    def tag_of(player: str) -> str:
-        return tags.get(sleeper_id(player), "")
-
-    base = _week_rows(inputs, week, week, history, teams)
-    # teams report on different days: a team without a final status yet goes by the tags
-    reported = {
-        base[i.player].team
-        for i in inputs.injuries
-        if i.week == week and i.report and i.player in base
-    }
-
-    def injury(w: int, player: str) -> Injury | None:
-        held = injuries.get((w, player))
-        if w != week or (player in base and base[player].team in reported):
-            return held
-        tag = tag_of(player)
-        return Injury(w, player, tag, held.practice if held else "") if tag else held
-
-    healthy: dict[str, dict[int, dict[str, float]]] = defaultdict(dict)
-    for w in range(1, week + 1):
-        rows = base if w == week else _week_rows(inputs, w, week, history, teams)
-        for player, row in rows.items():
-            tag = tag_of(player) if w == week else ""
-            if row.position != "QB" or _report(injury(w, player), row.status, tag)["out"]:
-                continue
-            known = facts.get(player)
-            number = known.draft_number if known else None
-            healthy[row.team].setdefault(w, {})[player] = number or 260.0
-
-    features: dict[str, dict[str, float | None]] = {}
-    for player, row in base.items():
-        game = playing.get(row.team)
-        if game is None or row.position not in model.POSITIONS:
-            continue
-        team_weeks = [g.week for g in by_team[row.team]]
-        f = _player(history.get(player, ()), year, week, row.team, team_weeks)
-        f.update(_report(injury(week, player), row.status, tag_of(player)))
-        features[player] = f
-
-    # teammates out now who played lately, and teammates back now who missed games lately
-    keys = ("v_tsh", "v_csh", "b_tsh", "b_csh")
-    own: dict[str, dict[str, float]] = {}
-    team_sums: dict[str, dict[str, float]] = defaultdict(lambda: dict.fromkeys(keys, 0.0))
-    position_sums: dict[tuple[str, str], dict[str, float]] = defaultdict(
-        lambda: dict.fromkeys(keys, 0.0)
-    )
-    for player, f in features.items():
-        if not (f["n"] or f["ln"]):
-            continue
-        row = base[player]
-        share = f.get("f4")
-        recent = 1.0 if share is None else share
-        mine = dict.fromkeys(keys, 0.0)
-        for key in ("tsh", "csh"):
-            level = f.get("e_" + key)
-            if level is None:
-                level = (f.get("ly_" + key) or 0.0) * 0.7
-            if f["out"]:
-                mine["v_" + key] = level * recent
-            elif f["n"]:
-                mine["b_" + key] = level * (1 - recent)
-        own[player] = mine
-        for k in keys:
-            team_sums[row.team][k] += mine[k]
-            position_sums[row.team, row.position][k] += mine[k]
-
-    volume: dict[str, tuple[float | None, float]] = {}
-    for team in playing:
-        implied = [
-            g.total / 2 + g.spread / 2
-            for g in sorted(by_team[team], key=lambda g: g.week)
-            if g.week < week and g.total is not None and g.spread is not None
-        ]
-        if not implied:
-            volume[team] = (None, 22.5)
-            continue
-        ages = [float(i) for i in reversed(range(len(implied)))]
-        volume[team] = (_weighted(implied, ages, 0.8), statistics.fmean(implied))
-
-    out: dict[str, PlayerForecast] = {}
+    volume = {team: _volume(by_team[team], week) for team in playing}
     quarterbacks: dict[str, tuple[str | None, float, float]] = {}
+    out: dict[str, PlayerForecast] = {}
     for player, f in features.items():
-        sid = sleeper_id(player)
+        sid = state.sleeper_id(player)
         if not sid:
             continue
-        row, game = base[player], playing[base[player].team]
-        team = row.team
-        if team not in quarterbacks:
-            quarterbacks[team] = _quarterbacks(
-                by_team[team], week, healthy[team], history, inputs.ranks, year
+        row = state.base[player]
+        game = playing[row.team]
+        if row.team not in quarterbacks:
+            quarterbacks[row.team] = _quarterbacks(
+                by_team[row.team], week, healthy[row.team], history, inputs.ranks, year
             )
-        starter, quality, usual = quarterbacks[team]
-        for k in keys:
-            mine_k = own.get(player, {}).get(k, 0.0)
-            f[k] = team_sums[team][k] - mine_k
-            f["p" + k] = position_sums[team, row.position][k] - mine_k
-        timp, average = volume[team]
-        implied_now, spread = average, 0.0
-        if game.spread is not None and game.total is not None:
-            implied_now, spread = (game.total + game.spread) / 2, game.spread
-        known = facts.get(player)
-        born: date | None = known.birth_date if known else None
-        entry = known.entry_year if known else None
+        starter, quality, usual = quarterbacks[row.team]
+        f.update(_game_facts(game, volume[row.team]))
+        f.update(_person_facts(state.facts.get(player), game.day, year))
         f.update(
-            rk=inputs.ranks.get(player),
-            imp=implied_now,
-            timp=timp,
-            spread=spread,
-            home=float(game.home),
-            wind=0.0 if game.dome else game.wind,
-            temp=70.0 if game.dome else game.temp,
-            qbq=quality,
-            qbh=usual,
-            isqb1=float(player == starter),
-            age=(game.day - born).days / 365.25 if born else None,
-            exp=year - entry if entry else None,
+            rk=inputs.ranks.get(player), qbq=quality, qbh=usual, isqb1=float(player == starter)
         )
-        against = _against(defence.get((game.opponent, row.position), ()), year, week)
-        f["dpa"], f["dxa"] = against
+        f["dpa"], f["dxa"] = _against(defence.get((game.opponent, row.position), ()), year, week)
         out[sid] = PlayerForecast(
             player,
             row.position,
             model.predict(row.position, f),
-            model.chance_to_play(f, full=bool(f["full"]), tag=tag_of(player)),
+            model.chance_to_play(f, full=bool(f["full"]), tag=state.tag(player)),
         )
     return Forecast(year, week, out)
