@@ -105,6 +105,8 @@ a player up, who bid): one we can't read means a change."""
 
 FEED_ID_PREFIX = "espn-"
 FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
+MAX_KEPT_LISTS = 16
+"""Player lists kept for a restarted feed that couldn't read its own."""
 MAX_QUEUED_EVENTS = 20_000
 """Far more than one draft makes (every pick twice over). A source whose consumer stopped
 reading can't make the server hold more."""
@@ -556,6 +558,8 @@ class EspnFeeds:
         self._now = now
         self._token = token
         self._feeds: dict[str, EspnFeed] = {}
+        self._lists: dict[tuple[str, str, str], tuple[EspnPlayer, ...]] = {}
+        """The last player list each client sent for a league and season."""
 
     def __len__(self) -> int:
         self._prune()
@@ -584,6 +588,19 @@ class EspnFeeds:
         if feed is None:
             raise NotFoundError("no such ESPN draft feed (it may have ended)")
         return feed.source
+
+    def _player_list(
+        self, key: tuple[str, str, str], sent: Sequence[EspnPlayer]
+    ) -> Sequence[EspnPlayer]:
+        """``sent``, kept for later; or, with none, what the same client sent for the
+        same league before (a reload whose read of ESPN's list failed)."""
+        if not sent:
+            return self._lists.get(key, ())
+        self._lists.pop(key, None)
+        self._lists[key] = tuple(sent)
+        while len(self._lists) > MAX_KEPT_LISTS:
+            del self._lists[next(iter(self._lists))]
+        return sent
 
     def create(
         self,
@@ -625,6 +642,7 @@ class EspnFeeds:
         context, unmapped = build_context(
             league, draft_id=feed_id, league_id=league_id, season=season
         )
+        players = self._player_list((client, league_id, season), players)
         resolver = PlayerResolver(index, catalog_from(players))
         past, past_notes = past_drafts(history, index, league_id=league_id, current_season=season)
         source = EspnDraftSource(

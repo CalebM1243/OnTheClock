@@ -164,9 +164,14 @@ def test_with_no_players_from_the_extension_ids_still_match(
     with draft(fake_sleeper, tmp_path / "models", players=[]) as (_api, replay):
         pick_no = my_turns()[3]
         board = replay.push(["STATE 1", *to_my_turn(replay, pick_no)])
-        # Sleeper has few of these players' ESPN ids: the rest keep ESPN keys, which is
-        # what the panel warns about (more than one in ten).
+        # Sleeper has few of these players' ESPN ids: the rest are only numbers, so
+        # there are no suggestions, with the reason in their place.
         assert 0.1 * (pick_no - 1) < unmatched(board) < pick_no - 1
+        for _ in range(50):  # the channel's answers, bounded
+            refused = replay.socket.receive_json()
+            if refused["type"] == "adviceUnavailable":
+                break
+        assert refused["detail"] == advice_module.UNIDENTIFIED
 
 
 def test_rematching_a_whole_board_keeps_every_pick_and_is_quick() -> None:
@@ -346,3 +351,20 @@ def test_the_player_up_for_auction_is_matched_again_too() -> None:
     assert tracker.block.player_key == "sleeper:9221"
     assert tracker.block.platform_id == "9221"
     assert [type(e).__name__ for e in events] == ["AuctionBlockChanged"]
+
+
+def test_a_feed_restarted_without_espns_list_uses_the_one_sent_before() -> None:
+    feeds = EspnFeeds()
+    league = EspnLeague.model_validate(espn_league())
+    players = [EspnPlayer.model_validate(p) for p in espn_players()]
+
+    def start(client: str, sent: list[EspnPlayer]) -> str:
+        feed = feeds.create(
+            league, league_id="1", season="2026", players=sent, index=None, client=client
+        )
+        return feed.players.resolve(4429795).name
+
+    assert start("me", players) == "Jahmyr Gibbs"
+    assert start("me", []) == "Jahmyr Gibbs"
+    assert start("someone else", []) == "ESPN player 4429795"  # never another's list
+    feeds.close()

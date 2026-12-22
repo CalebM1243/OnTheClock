@@ -70,6 +70,16 @@ def catalog_from(players: Iterable[EspnPlayer]) -> dict[int, CatalogPlayer]:
     return out
 
 
+def _no_name(espn_id: int | str) -> str:
+    return f"ESPN player {espn_id}"
+
+
+def is_unnamed(player: PlayerRef) -> bool:
+    """Neither matched to Sleeper nor in ESPN's list: nothing but a number, so nobody
+    can tell which player he is."""
+    return player.player_key.startswith("espn:") and player.name == _no_name(player.platform_id)
+
+
 class SleeperIndex:
     """Sleeper's player list, indexed for matching ESPN players."""
 
@@ -242,7 +252,7 @@ class PlayerResolver:
         return PlayerRef(
             platform_id=str(espn_id),
             player_key=f"espn:{espn_id}",
-            name=(listed.name if listed and listed.name else f"ESPN player {espn_id}"),
+            name=(listed.name if listed and listed.name else _no_name(espn_id)),
             position=listed.position if listed else None,
             nfl_team=listed.team if listed else None,
         )
