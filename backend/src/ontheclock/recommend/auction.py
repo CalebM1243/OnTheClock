@@ -68,7 +68,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
 from ontheclock.recommend.auction_plan import plan_bids
-from ontheclock.recommend.taken import gone_keys
+from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings
 from ontheclock.valuation.findings import Finding
@@ -581,9 +581,10 @@ def advise_auction(
     levels = _board_levels(engine, available, snapshot.teams)
     mine: list[Asset] = []
     unknown: list[str] = []
+    by_name = found_by_name(engine, snapshot.teams, everyone)
     for entry in me.entries:
         player = entry.player
-        known = everyone.get(player.player_key)
+        known = everyone.get(player.player_key) or by_name.get(player.player_key)
         if known is not None:
             mine.append(_asset(player.player_key, known, fallback=player.position))
         else:

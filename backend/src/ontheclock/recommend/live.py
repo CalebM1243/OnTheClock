@@ -38,7 +38,7 @@ from ontheclock.recommend.picks import (
     advise,
     expected_best,
 )
-from ontheclock.recommend.taken import gone_keys
+from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
@@ -271,6 +271,41 @@ def _auction_advice(
     )
 
 
+def _my_players(
+    me: TeamState,
+    everyone: Mapping[str, Adjusted],
+    by_name: Mapping[str, Adjusted],
+    levels: ReplacementLevels,
+) -> tuple[list[Asset], list[str]]:
+    """The advised team's players as the model counts them, and the names of those with
+    no projection (counted at replacement level). ``by_name``: the projections of the
+    ones drafted under another key (:func:`found_by_name`)."""
+    mine: list[Asset] = []
+    unknown: list[str] = []
+    held: set[str] = set()
+    for entry in me.entries:
+        player = entry.player
+        if player.player_key in held:
+            # The source listed one player twice for this team (the engine notes it as
+            # an anomaly). He is one player on the roster: count him once.
+            continue
+        held.add(player.player_key)
+        known = everyone.get(player.player_key) or by_name.get(player.player_key)
+        if known is not None:
+            mine.append(_asset(player.player_key, known, fallback=player.position))
+        else:
+            unknown.append(player.name or player.player_key)
+            mine.append(
+                Asset(
+                    player_id=player.player_key,
+                    name=player.name,
+                    position=player.position,
+                    points=levels.of(player.position),
+                )
+            )
+    return mine, unknown
+
+
 def advise_draft(
     engine: DraftEngine,
     manager_id: str,
@@ -340,29 +375,8 @@ def advise_draft(
         levels = _within_reach(levels, available.values(), odds, paired)
     model = TeamModel(context.roster, levels, team)
 
-    mine: list[Asset] = []
-    unknown: list[str] = []
-    held: set[str] = set()
-    for entry in me.entries:
-        player = entry.player
-        if player.player_key in held:
-            # The source listed one player twice for this team (the engine notes it as
-            # an anomaly). He is one player on the roster: count him once.
-            continue
-        held.add(player.player_key)
-        known = everyone.get(player.player_key)
-        if known is not None:
-            mine.append(_asset(player.player_key, known, fallback=player.position))
-        else:
-            unknown.append(player.name or player.player_key)
-            mine.append(
-                Asset(
-                    player_id=player.player_key,
-                    name=player.name,
-                    position=player.position,
-                    points=levels.of(player.position),
-                )
-            )
+    by_name = found_by_name(engine, snapshot.teams, everyone)
+    mine, unknown = _my_players(me, everyone, by_name, levels)
     room = _room(snapshot.teams, me, context.roster.position_limits, report)
 
     candidates: list[Candidate] = []
