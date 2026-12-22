@@ -84,9 +84,9 @@ CHANCE_SHARE = 0.236
 """Log-odds per unit of the share of his team's games he played."""
 CHANCE_SHARE_PLAYING = 1.241
 """... plus this for a player who played his team's last game."""
-CHANCE_FIRST = (2.129, -0.32)
+CHANCE_FIRST = (2.31, -0.61)
 """No team game seen yet (week 1): log-odds then its change per log(1 + weeks ahead)
-(0.89 for week 1 falling to 0.81 by week 6, on 2020-2024)."""
+(0.91 for week 1 falling to 0.77 by week 6, on 2020-2024)."""
 
 
 def weights(position: Position | None) -> FormWeights:

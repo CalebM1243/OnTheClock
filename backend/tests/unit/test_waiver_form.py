@@ -197,6 +197,16 @@ def test_a_row_without_its_own_team_falls_back_to_the_players() -> None:
     assert stats.teams_playing == (frozenset({"KC"}),)
 
 
+def test_a_man_with_no_team_today_keeps_the_team_he_played_for() -> None:
+    weeks = [STAT_ROWS.validate_python([_game("1", "KC", None), _game("2", None, None)])]
+    stats = SeasonStats.build(weeks, [], league_scoring(1.0))
+    assert stats.teams_playing == (frozenset({"KC"}),)
+    assert stats.team_before("1", 2) == "KC"
+    # a row with no team anywhere gives him none, and his points still count
+    assert stats.team_before("2", 2) is None
+    assert "2" in stats.week_points(1)
+
+
 # ------------------------------------------------------------- knowledge
 
 
