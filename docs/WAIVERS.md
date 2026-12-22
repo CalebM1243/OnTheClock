@@ -858,7 +858,8 @@ what the server made of it.
   play. For an ESPN-listed Questionable or Doubtful player with a number this week, the
   average for later weeks is the rest-of-season total over the games his team has left,
   as ESPN's own average divides by one too few. Doubtful counts as not playing, on both
-  platforms. Injured reserve stays 0 until the status changes.
+  platforms, and the pages show 0.0, as for one ruled out. Injured reserve stays 0 until
+  the status changes.
 
   ESPN's number next to the player's own healthy number (his other weeks), 2026:
 
