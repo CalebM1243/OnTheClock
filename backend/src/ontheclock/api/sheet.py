@@ -10,7 +10,6 @@
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
@@ -22,6 +21,9 @@ from ontheclock.sessions.advice import (
     AdviceBusyError,
     AdviceNotSetUpError,
     ProjectionsUnavailableError,
+)
+from ontheclock.sessions.advice import (
+    draft_season as draft_season,  # re-exported: the season a cheat sheet is for
 )
 from ontheclock.sessions.hub import DraftSession, SessionNotReadyError
 from ontheclock.sessions.predictions import PredictionBusyError
@@ -38,12 +40,6 @@ router = APIRouter(
     tags=["sheet"],
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
-
-
-def draft_season(today: date) -> str:
-    """The season a draft held around ``today`` is for: drafts run in late summer, so
-    from October on the next one is next year's."""
-    return str(today.year + 1 if today.month >= 10 else today.year)
 
 
 def get_sheet_sessions_of(app: FastAPI) -> SheetSessions:

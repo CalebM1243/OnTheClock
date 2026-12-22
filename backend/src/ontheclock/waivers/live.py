@@ -24,6 +24,12 @@ from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
+from ontheclock.waivers.season_end import (
+    DEFAULT_PLAYOFF_TEAMS,
+    DEFAULT_REGULAR_WEEKS,
+    final_week,
+    playoff_weeks,
+)
 from ontheclock.waivers.stats import GAMES_PER_SEASON
 
 if TYPE_CHECKING:
@@ -44,6 +50,7 @@ MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
 shown with what each would be worth to this roster."""
+DEFAULT_FINAL_WEEK = final_week(DEFAULT_REGULAR_WEEKS, playoff_weeks(DEFAULT_PLAYOFF_TEAMS))
 MAX_SEATS = 40
 """Most starting seats a lineup may have: the lineup search grows with it, and real
 leagues have well under 20."""
@@ -217,19 +224,22 @@ def advise(
     trending: Trending | None = None,
     helper: Helper = HELPER,
     last_week: int | None = None,
+    season_end: int = DEFAULT_FINAL_WEEK,
     budget_total: int | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
-    week (``None``: the platforms' default, 14). ``budget_total``: the league's full
-    FAAB budget, which sets the size of bids (``None``: $100)."""
+    week (``None``: the platforms' default, 14). ``season_end``: the last week of the
+    fantasy season, playoffs included; no move is valued on a week after it.
+    ``budget_total``: the league's full FAAB budget, which sets the size of bids
+    (``None``: $100)."""
     seats = lineup_seats(roster_positions)
     knowledge = LiveKnowledge(week, players)
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(
         week=week,
-        remaining=tuple(range(week, week + helper.horizon)),
+        remaining=tuple(range(week, min(week + helper.horizon, season_end + 1))),
         roster=frozenset(roster),
         free=frozenset(players) - rostered,
         budget=budget_left,

@@ -417,7 +417,8 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
       return {
         tone: "problem",
         label: "Not found",
-        detail: "The server can't find this draft, or the team you chose is not in it.",
+        detail:
+          "The server can't find this draft, or the team you chose is not in it. Check the draft's link (sleeper.com/draft/nfl/…).",
         canRetry: true,
         needsSettings: false,
       };

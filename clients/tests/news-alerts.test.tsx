@@ -179,6 +179,8 @@ describe("the alerts card", () => {
     expect(screen.getByText("-24.6 pts over 6 weeks")).toBeTruthy();
     expect(screen.getByText(/Best fix: claim Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
+    // The card serves both platforms, so its footnote must not name only one.
+    expect(screen.getByText(/your league's site \(Sleeper or ESPN\)/)).toBeTruthy();
     // What was shown is the next visit's baseline.
     expect(loadSeen(storage, "espn:1")).toEqual({ "1": "Out", "7": "rising" });
   });

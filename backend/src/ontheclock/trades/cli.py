@@ -28,7 +28,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--projections", type=Path, required=True, help="preseason season projections payload"
     )
     trades.add_argument("--part", choices=("tune", "test"))
-    trades.add_argument("--news", choices=[n.value for n in News], default=News.RESULTS.value)
+    modes = [News.RESULTS.value, News.INACTIVES.value]  # no injury reports for trades
+    trades.add_argument("--news", choices=modes, default=News.RESULTS.value)
 
 
 def run(args: argparse.Namespace) -> int:
