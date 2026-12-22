@@ -215,7 +215,8 @@ def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
     notes = "; ".join(f"{f.key} n={f.n} {f.mean:.2f} [{f.low:.2f},{f.high:.2f}]" for f in priced)
     fitted_on = (
         f"nflverse week-1 status {first}-{last}, {MIN_PPG:g}+ PPR/game the season before; "
-        f"games share vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}"
+        f"games share vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
+        f"Uses {last} outcomes: do not score these on {last} as unseen."
     )
     text = (
         json.dumps(

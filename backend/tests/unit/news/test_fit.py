@@ -208,6 +208,7 @@ def test_only_priced_classes_reach_the_map() -> None:
     assert mapped.effects["injury:out_long"].games_share == 0.667
     assert "injury:out_long n=20 0.50 [0.50,0.50]" in mapped.fitted_on
     assert "2016-2025" in mapped.fitted_on
+    assert "do not score these on 2025 as unseen" in mapped.fitted_on
     empty = parse_effects(effect_map_text(fit(people(3, 0.8, "ACT", None, "a")), 2016, 2025))
     assert empty.effects == {}
     assert "none priced" in empty.fitted_on

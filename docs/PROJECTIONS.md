@@ -721,6 +721,11 @@ was written back from what happened later.
 | `injury:out_short` | inactive (`INA`, recorded from 2020) | 56 | 0.60 | 0.49 to 0.70 | 0.659 |
 | `injury:out_long` | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 20 | 0.41 | 0.25 to 0.58 | 0.610 |
 
+**2025 outcomes are in this fit**, so these effects must not be scored on 2025 as if it were
+unseen. Anything that needs 2025 held out refits with `--last-season 2024`; that fit gives
+`out_short` n=50, 0.58 [0.46, 0.69], priced 0.648, and leaves `out_long` unpriced (n=14,
+under the floor of 15).
+
 These are week-1 statuses standing in for "out for 1-7 games" and "out for 8+ games": the
 news is read before the draft and the status after it, so the match is approximate, and only
 the 2027 test says how good it is.
