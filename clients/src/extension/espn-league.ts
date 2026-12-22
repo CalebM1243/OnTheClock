@@ -23,6 +23,7 @@ import {
   historySnapshot,
   parseTransactions,
   parseGames,
+  parsePairings,
   rosterUrl,
   scheduleUrl,
   teamWeeks,
@@ -218,8 +219,8 @@ export class LeagueReader {
   /** The season so far (rosters, points, moves) for the transaction report card:
    * read-only, one request per week for rosters and one for moves. ESPN is read
    * again at most every {@link HISTORY_REFRESH_MS} (and again soon after a failure);
-   * in between the last history is sent again, as the server keeps cards in memory
-   * only and forgets them at every deploy. */
+   * in between the last history is sent again, as the server keeps cards for a week
+   * at most (and not at all over a restart without a data key). */
   private async readHistory(page: LeaguePage, league: unknown, period: number): Promise<string> {
     const last = this.history;
     const fresh =
@@ -247,6 +248,9 @@ export class LeagueReader {
     const feed = await this.json(activityUrl(page), { "X-Fantasy-Filter": ACTIVITY_FILTER });
     // The draft is a bonus: without it the report card still works.
     const drafted = draftOf(await this.json(draftUrl(page), {}), league);
+    // The schedule is extra: a failed read only leaves the what-if standings out, and
+    // makes the playoff odds draw the opponents of the weeks left at random.
+    const schedule = await this.json(scheduleUrl(page), {});
     const made = historySnapshot(
       page.season,
       league,
@@ -254,9 +258,9 @@ export class LeagueReader {
       transactions,
       known,
       feed === null ? [] : parseActivity(feed),
-      // The schedule is extra: a failed read only leaves the what-if standings out.
-      parseGames(await this.json(scheduleUrl(page), {})),
+      parseGames(schedule),
       drafted,
+      parsePairings(schedule),
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
@@ -268,8 +272,8 @@ export class LeagueReader {
   }
 
   /** The league's finished drafts for the scouting report: read from ESPN at most every
-   * {@link HISTORY_REFRESH_MS} (they change once a season), sent again in between as
-   * the server keeps reports in memory only. */
+   * {@link HISTORY_REFRESH_MS} (they change once a season), sent again in between, as
+   * the server may forget reports over a restart. */
   private async readPastDrafts(page: LeaguePage): Promise<string> {
     const last = this.scouted;
     const fresh =
@@ -307,7 +311,7 @@ export class LeagueReader {
 
   /** This season's and the earlier seasons' games for the Rivalries tab: one request
    * per season, at most every {@link HISTORY_REFRESH_MS}; in between the last games
-   * are sent again (the server keeps them in memory only). */
+   * are sent again (the server may forget them over a restart). */
   private async readRivalries(page: LeaguePage, league: unknown, team: number): Promise<string> {
     const last = this.rivalries;
     if (

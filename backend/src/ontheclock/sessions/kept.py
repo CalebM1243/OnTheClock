@@ -1,0 +1,166 @@
+"""Copies of Sleeper's season projections and player list on the server's volume.
+
+Both are held in memory, so without a copy a restart while Sleeper is down leaves an
+ESPN draft without advice. After each good read they are written here; at start they are
+loaded as *old*: used at once, while a fresh read is made in the background.
+
+It is public Sleeper data only: no accounts, leagues or keys. Nothing here can fail the
+server or a request: a file that can't be written or read is logged and left alone.
+Every method blocks, so call it off the event loop (or before serving).
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import logging
+import os
+import re
+import tempfile
+from collections.abc import Iterable
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from pydantic import TypeAdapter
+
+from ontheclock.adapters.espn.players import SleeperIndex, SleeperPlayer
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.domain.enums import Position
+
+log = logging.getLogger(__name__)
+
+SEASONS_KEPT = 2
+_PROJECTIONS = re.compile(r"projections-(\d{4})\.json\.gz")
+_PLAYERS = "players.json.gz"
+_ROWS = TypeAdapter(list[SleeperStatRow])
+
+
+class KeptCopies:
+    def __init__(self, folder: Path | None) -> None:
+        """``folder=None``: nothing is saved and there is nothing to load."""
+        self.folder = folder
+
+    def save_projections(
+        self, season: str, rows: Iterable[SleeperStatRow], fetched_at: datetime
+    ) -> None:
+        """Save one season's rows, and drop all but the newest seasons."""
+        if self.folder is None:
+            return
+        dumped = _ROWS.dump_python(list(rows), mode="json", exclude_defaults=True)
+        self._write(f"projections-{season}.json.gz", fetched_at, dumped)
+        for old in self.seasons()[:-SEASONS_KEPT]:
+            try:
+                (self.folder / f"projections-{old}.json.gz").unlink(missing_ok=True)
+            except OSError as exc:
+                log.warning("an old projections copy stays (%s)", type(exc).__name__)
+
+    def seasons(self) -> list[str]:
+        """The seasons there is a projections file of, oldest first."""
+        if self.folder is None:
+            return []
+        try:
+            names = os.listdir(self.folder)
+        except OSError:
+            return []
+        return sorted(m.group(1) for name in names if (m := _PROJECTIONS.fullmatch(name)))
+
+    def load_projections(self, season: str) -> tuple[tuple[SleeperStatRow, ...], datetime] | None:
+        """The season's saved rows and when they were read from Sleeper."""
+        name = f"projections-{season}.json.gz"
+        read = self._read(name)
+        if read is None:
+            return None
+        try:
+            return tuple(_ROWS.validate_python(read[1])), read[0]
+        except Exception as exc:
+            _ignored(name, exc)
+            return None
+
+    def save_players(self, index: SleeperIndex, fetched_at: datetime) -> None:
+        if self.folder is None:
+            return
+        players = [
+            [
+                p.player_id,
+                p.name,
+                p.position.value if p.position is not None else None,
+                p.team,
+                p.espn_id,
+                p.birth_date.isoformat() if p.birth_date is not None else None,
+            ]
+            for p in index.players.values()
+        ]
+        self._write(_PLAYERS, fetched_at, players)
+
+    def load_players(self) -> SleeperIndex | None:
+        read = self._read(_PLAYERS)
+        if read is None:
+            return None
+        try:
+            return SleeperIndex(
+                SleeperPlayer(
+                    player_id=str(player_id),
+                    name=str(name),
+                    position=Position(position) if position is not None else None,
+                    team=team,
+                    espn_id=espn_id,
+                    birth_date=date.fromisoformat(born) if born is not None else None,
+                )
+                for player_id, name, position, team, espn_id, born in read[1]
+            )
+        except Exception as exc:
+            _ignored(_PLAYERS, exc)
+            return None
+
+    def clear_unfinished(self) -> None:
+        """Remove what a write that never finished (a crash) left behind."""
+        if self.folder is None:
+            return
+        try:
+            for part in self.folder.glob("*.part"):
+                part.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("unfinished copies stay (%s)", type(exc).__name__)
+
+    def _write(self, name: str, fetched_at: datetime, data: object) -> None:
+        """Written to a temporary name and then renamed, so a reader never sees half."""
+        if self.folder is None:
+            return
+        part: str | None = None
+        try:
+            body = json.dumps(
+                {"fetchedAt": fetched_at.isoformat(), "data": data}, separators=(",", ":")
+            ).encode()
+            self.folder.mkdir(parents=True, exist_ok=True)
+            handle, part = tempfile.mkstemp(dir=self.folder, suffix=".part")
+            with os.fdopen(handle, "wb") as out:
+                out.write(gzip.compress(body, compresslevel=6))
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(part, self.folder / name)
+            part = None
+        except Exception as exc:  # a full disk, say: the server goes on without the copy
+            log.warning("could not keep %s (%s)", name, type(exc).__name__)
+        finally:
+            if part is not None:
+                Path(part).unlink(missing_ok=True)
+
+    def _read(self, name: str) -> tuple[datetime, Any] | None:
+        if self.folder is None:
+            return None
+        try:
+            saved = json.loads(gzip.decompress((self.folder / name).read_bytes()))
+            fetched_at = datetime.fromisoformat(saved["fetchedAt"])
+            if fetched_at.tzinfo is None:
+                raise ValueError("no time zone")
+            return fetched_at, saved["data"]
+        except FileNotFoundError:
+            return None
+        except Exception as exc:
+            _ignored(name, exc)
+            return None
+
+
+def _ignored(name: str, exc: Exception) -> None:
+    log.warning("the kept copy %s is damaged and ignored (%s)", name, type(exc).__name__)

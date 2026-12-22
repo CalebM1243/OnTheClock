@@ -74,7 +74,10 @@ KNOWN_FAKES: dict[str, tuple[str, ...]] = {
         "backend/tests/unit/test_scouting_espn.py",
     ),
     "11111111-0000-4000-8000-ABCDEFABCDEF": ("clients/tests/espn-waivers.test.ts",),
-    "1A2B3C4D-1111-2222-3333-444455556666": ("clients/tests/espn-live-checks.test.ts",),
+    "1A2B3C4D-1111-2222-3333-444455556666": (
+        "clients/tests/espn-live-checks.test.ts",
+        "backend/tests/unit/test_log_privacy.py",
+    ),
     "00000000-0000-4000-8000-000000000001": ("clients/scripts/espn-league-capture.mjs",),
 }
 SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff", ".woff2", ".zip", ".lock")

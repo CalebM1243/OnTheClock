@@ -18,6 +18,10 @@ html, body { height: 100%; }
 .otd-setup small { font-weight: 400; color: var(--ot-muted); }
 .otd-setup input { height: 48px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; }
 .otd-setup button { height: 50px; border-radius: 12px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.otd-espn { display: flex; flex-direction: column; gap: 8px; }
+.otd-espn h2 { margin: 0; font-size: 15px; color: var(--ot-text); }
+.otd-setup .otd-espn button { height: auto; min-height: 50px; padding: 10px 14px; overflow-wrap: anywhere; }
+.otd-espn button small { display: block; color: inherit; }
 .otd-problem { color: var(--ot-bad); font-size: 14px; }
 .otd-google { display: flex; align-items: center; justify-content: center; height: 50px; border-radius: 12px; background: var(--ot-text); color: var(--ot-bg); font-weight: 700; text-decoration: none; }
 .otd-key summary { cursor: pointer; color: var(--ot-muted); font-size: 14px; min-height: 32px; }

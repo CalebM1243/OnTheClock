@@ -13,6 +13,7 @@ import {
   seasonShape,
   finalPeriod,
   teamNames,
+  tradeDeadline,
   waiverSnapshot,
 } from "../src/core/espn-waivers";
 import {
@@ -564,6 +565,20 @@ describe("the worker's side", () => {
     expect(
       await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, refused),
     ).toContain("422");
+  });
+
+  it("reads the trade deadline, and none from a missing or odd value", () => {
+    const at = 1_796_230_800_000;
+    expect(tradeDeadline({ tradeSettings: { deadlineDate: at } })).toBe(at);
+    for (const tradeSettings of [
+      undefined,
+      {},
+      { deadlineDate: 0 },
+      { deadlineDate: "x" },
+      { deadlineDate: 1e18 },
+    ]) {
+      expect(tradeDeadline({ tradeSettings })).toBeNull();
+    }
   });
 
   it("reads records and the season's shape, and skips odd values", () => {

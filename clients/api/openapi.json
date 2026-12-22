@@ -919,6 +919,11 @@
      "teams": {
       "title": "Teams",
       "type": "integer"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [
@@ -3426,6 +3431,11 @@
      "unit": {
       "title": "Unit",
       "type": "string"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [
@@ -4363,6 +4373,77 @@
      "leagueRank"
     ],
     "title": "MarketView",
+    "type": "object"
+   },
+   "MyFeed": {
+    "additionalProperties": false,
+    "description": "One open ESPN draft of the caller's, for another of their devices.",
+    "properties": {
+     "feedId": {
+      "title": "Feedid",
+      "type": "string"
+     },
+     "leagueName": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Leaguename"
+     },
+     "picks": {
+      "title": "Picks",
+      "type": "integer"
+     },
+     "season": {
+      "title": "Season",
+      "type": "string"
+     },
+     "slot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Slot"
+     },
+     "teams": {
+      "title": "Teams",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "feedId",
+     "leagueName",
+     "season",
+     "teams",
+     "slot",
+     "picks"
+    ],
+    "title": "MyFeed",
+    "type": "object"
+   },
+   "MyFeeds": {
+    "additionalProperties": false,
+    "properties": {
+     "feeds": {
+      "items": {
+       "$ref": "#/components/schemas/MyFeed"
+      },
+      "title": "Feeds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "feeds"
+    ],
+    "title": "MyFeeds",
     "type": "object"
    },
    "NoteIn": {
@@ -5513,9 +5594,32 @@
       ],
       "title": "Asof"
      },
+     "daysOld": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Daysold"
+     },
      "players": {
       "title": "Players",
       "type": "integer"
+     },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
      },
      "rulesNotApplied": {
       "additionalProperties": {
@@ -5563,6 +5667,11 @@
        }
       ],
       "title": "Standsinfor"
+     },
+     "unread": {
+      "default": false,
+      "title": "Unread",
+      "type": "boolean"
      }
     },
     "required": [
@@ -7220,6 +7329,13 @@
        }
       ]
      },
+     "injuries": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Injuries",
+      "type": "object"
+     },
      "noOddsBecause": {
       "anyOf": [
        {
@@ -8118,6 +8234,29 @@
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
+     "deadlineAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineat"
+     },
+     "deadlineWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineweek"
+     },
      "maxPlayers": {
       "default": 10,
       "title": "Maxplayers",
@@ -8650,6 +8789,25 @@
       ],
       "title": "Budgetleft"
      },
+     "irReturns": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverIrReturn"
+      },
+      "title": "Irreturns",
+      "type": "array"
+     },
+     "linesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Linesat"
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/WaiverMove"
@@ -8705,6 +8863,13 @@
       "title": "Starters",
       "type": "array"
      },
+     "streams": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverStream"
+      },
+      "title": "Streams",
+      "type": "array"
+     },
      "trending": {
       "items": {
        "$ref": "#/components/schemas/WaiverTrend"
@@ -8738,7 +8903,8 @@
      "projectionsAt",
      "trending",
      "trendingAt",
-     "alerts"
+     "alerts",
+     "irReturns"
     ],
     "title": "WaiverAdvice",
     "type": "object"
@@ -8813,6 +8979,42 @@
     "title": "WaiverAlert",
     "type": "object"
    },
+   "WaiverIrReturn": {
+    "additionalProperties": false,
+    "description": "A player in an IR slot who may no longer be there.",
+    "properties": {
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "player",
+     "drop",
+     "toIr"
+    ],
+    "title": "WaiverIrReturn",
+    "type": "object"
+   },
    "WaiverMove": {
     "additionalProperties": false,
     "properties": {
@@ -8843,13 +9045,24 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
      "add",
      "drop",
      "gain",
-     "bid"
+     "bid",
+     "toIr"
     ],
     "title": "WaiverMove",
     "type": "object"
@@ -8931,6 +9144,69 @@
     "title": "WaiverPlayer",
     "type": "object"
    },
+   "WaiverStream": {
+    "additionalProperties": false,
+    "description": "A defense worth swapping in for this week only, by the betting line.",
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "addPoints": {
+      "title": "Addpoints",
+      "type": "number"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "currentPoints": {
+      "title": "Currentpoints",
+      "type": "number"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "needsDrop": {
+      "title": "Needsdrop",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "add",
+     "addPoints",
+     "current",
+     "currentPoints",
+     "drop",
+     "needsDrop",
+     "bid"
+    ],
+    "title": "WaiverStream",
+    "type": "object"
+   },
    "WaiverTrend": {
     "additionalProperties": false,
     "description": "A player being added fast across Sleeper who is free in this league.",
@@ -8956,6 +9232,16 @@
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "worthClaim": {
       "title": "Worthclaim",
       "type": "boolean"
@@ -8966,7 +9252,8 @@
      "adds",
      "gain",
      "drop",
-     "worthClaim"
+     "worthClaim",
+     "toIr"
     ],
     "title": "WaiverTrend",
     "type": "object"
@@ -9594,6 +9881,28 @@
      }
     },
     "summary": "Start Feed",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
+  "/api/v1/espn/feeds/mine": {
+   "get": {
+    "description": "The ESPN drafts this account's extension is following now. Read from memory:\nit costs no call to ESPN or Sleeper.",
+    "operationId": "my_feeds_api_v1_espn_feeds_mine_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MyFeeds"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "My Feeds",
     "tags": [
      "espn"
     ]

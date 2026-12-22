@@ -13,6 +13,7 @@ import type {
 } from "./api.gen";
 import { ordinal, percent, slotName } from "./format";
 import type { DraftState } from "./state";
+import { unappliedNote } from "./unapplied";
 
 export type GradeTone = "a" | "b" | "c" | "d";
 
@@ -239,10 +240,15 @@ function notes(served: ServedReport): string[] {
   if (season !== null) out.push(season);
   const standsIn = served.projections.standsInFor;
   if (standsIn !== null && standsIn !== undefined) {
+    const used = `${served.projections.season ?? "last season"}'s`;
     out.push(
-      `There are no ${standsIn} projections yet, so this uses ${served.projections.season ?? "last season"}'s.`,
+      served.projections.unread
+        ? `The ${standsIn} projections could not be read, so this uses ${used} for now.`
+        : `There are no ${standsIn} projections yet, so this uses ${used}.`,
     );
   }
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) out.push(unapplied);
   return out;
 }
 

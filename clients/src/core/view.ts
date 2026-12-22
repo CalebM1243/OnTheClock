@@ -36,9 +36,11 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, type DraftState } from "./state";
+import { unappliedNote } from "./unapplied";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -93,6 +95,8 @@ export interface NewsView {
 }
 
 export interface OptionRow {
+  /** His injury status, if it gets a tag (see `injury.ts`). */
+  readonly injury: InjuryView | null;
   readonly rank: number;
   readonly playerId: string;
   readonly name: string;
@@ -112,6 +116,8 @@ export interface OptionRow {
 }
 
 export interface BestPick {
+  /** His injury status, if it gets a tag (see `injury.ts`). */
+  readonly injury: InjuryView | null;
   readonly playerId: string;
   readonly name: string;
   readonly position: Position | null;
@@ -136,6 +142,7 @@ export interface DynastyBanner {
 
 /** One player in an auction: in dollars. */
 export interface AuctionRow {
+  readonly injury: InjuryView | null;
   readonly playerId: string;
   readonly name: string;
   readonly position: Position | null;
@@ -184,6 +191,7 @@ export type BlockVerdict = "bid" | "lead" | "letGo";
 
 /** The player up for bids in an auction, and what he is worth to the person. */
 export interface OnBlockView {
+  readonly injury: InjuryView | null;
   readonly playerId: string;
   /** Null when he isn't on the value sheet: the page shows his name. */
   readonly name: string | null;
@@ -222,6 +230,8 @@ export interface AdviceView {
 }
 
 export interface OddsRow {
+  /** His injury status, if it gets a tag (see `injury.ts`). */
+  readonly injury: InjuryView | null;
   readonly playerId: string;
   readonly name: string;
   readonly position: Position | null;
@@ -418,7 +428,7 @@ function stoppedView(reason: StopReason, detail: string): ConnectionView {
         tone: "problem",
         label: "Not found",
         detail:
-          "The server can't find this draft, or the team you chose is not in it. Check the draft's link (sleeper.com/draft/nfl/…).",
+          "The server can't find this draft, or the team you chose is not in it. Sleeper: check the draft's link (sleeper.com/draft/nfl/…). ESPN: open Settings and tap the draft again.",
         canRetry: true,
         needsSettings: false,
       };
@@ -893,10 +903,23 @@ function sourceNotes(served: ServedAdvice): string[] {
   const notes: string[] = [];
   const standsInFor = served.projections.standsInFor;
   if (standsInFor !== null && standsInFor !== undefined) {
-    // A draft held before its season is projected (a mock draft months ahead).
-    const used = served.projections.season ?? "last season's";
-    notes.push(`Using ${used} projections: ${standsInFor} projections are not out yet.`);
+    const used = served.projections.season;
+    if (served.projections.unread) {
+      const whose = used === null ? "last season's" : `${used}'s`;
+      notes.push(`Could not read the ${standsInFor} projections. Using ${whose} for now.`);
+    } else {
+      // A draft held before its season is projected (a mock draft months ahead).
+      notes.push(
+        `Using ${used ?? "last season's"} projections: ${standsInFor} projections are not out yet.`,
+      );
+    }
   }
+  const days = served.projections.daysOld;
+  if (days !== null && days !== undefined) {
+    notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
+  }
+  const unapplied = unappliedNote(served.projections.rulesNotApplied);
+  if (unapplied !== null) notes.push(unapplied);
   const research = researchNote(served);
   if (research !== null) notes.push(research);
   const unknown = served.advice.rosterWithoutProjection.length;
@@ -929,6 +952,7 @@ function optionTeam(option: Option, nflTeams: ReadonlyMap<string, string>): stri
 function auctionRow(
   option: AuctionOption,
   nflTeams: ReadonlyMap<string, string>,
+  injury: InjuryLookup,
   dynasty: DynastyView | null | undefined = null,
 ): AuctionRow {
   return {
@@ -936,6 +960,7 @@ function auctionRow(
     name: option.name,
     position: option.position,
     nflTeam: option.nflTeam ?? nflTeams.get(option.playerId) ?? null,
+    injury: injury(option.playerId),
     worth: option.worth,
     price: option.price,
     bidUpTo: option.bidUpTo,
@@ -1082,6 +1107,7 @@ function onBlockView(
   managerId: string,
   nflTeams: ReadonlyMap<string, string>,
   sleeperNow: number,
+  injury: InjuryLookup,
 ): OnBlockView | null {
   const block = liveBlock(news, snapshot, sleeperNow);
   if (block === null) return null;
@@ -1094,6 +1120,7 @@ function onBlockView(
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,
+    injury: injury(block.playerId),
     ...blockPlayer(option, nflTeams),
     bidLine: bidLine(block, snapshot, mySlot),
     secondsLeft: left === null ? null : Math.max(0, left),
@@ -1140,6 +1167,9 @@ function auctionView(
   const spots = sheet.spotsLeft === 1 ? "1 spot" : `${sheet.spotsLeft} spots`;
   const fresh = served.advice.engineVersion === snapshot.version;
   const taken = takenPlayers(snapshot);
+  const injury = injuryLookup(served);
+  const row = (option: AuctionOption): AuctionRow =>
+    auctionRow(option, nflTeams, injury, served.dynasty);
   const rows = withoutTaken(sheet.options, fresh, taken);
   // Emptied only by the picks since: the new sheet is on its way.
   if (rows.length === 0) return noAdvice("pending", CATCHING_UP, notes);
@@ -1155,14 +1185,8 @@ function auctionView(
       maxBid: sheet.maxBid,
       othersMaxBid: sheet.othersMaxBid,
       heat: heatLine(sheet.roomHeat),
-      rows: rows.map((option) => auctionRow(option, nflTeams, served.dynasty)),
-      ...nominations(
-        withoutTaken(sheet.nominate, fresh, taken).map((option) =>
-          auctionRow(option, nflTeams, served.dynasty),
-        ),
-        rows,
-        (option) => auctionRow(option, nflTeams, served.dynasty),
-      ),
+      rows: rows.map(row),
+      ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
       onBlock: onBlockView(
         moment.block,
         sheet,
@@ -1170,6 +1194,7 @@ function auctionView(
         served.advice.managerId,
         nflTeams,
         moment.sleeperNow,
+        injury,
       ),
     },
   };
@@ -1202,6 +1227,31 @@ function rebased(options: readonly Option[]): readonly Option[] {
   }));
 }
 
+/** The best option, as the card at the top shows it. */
+function bestPick(
+  first: Option,
+  served: ServedAdvice,
+  injury: InjuryLookup,
+  news: NewsFlag | undefined,
+  nflTeams: ReadonlyMap<string, string>,
+  said: { readonly openSlots: readonly string[]; readonly reasons: readonly string[] },
+): BestPick {
+  return {
+    playerId: first.playerId,
+    injury: injury(first.playerId),
+    name: first.name,
+    position: first.position,
+    nflTeam: optionTeam(first, nflTeams),
+    projectedPoints: first.points,
+    teamValue: first.teamValue,
+    role: roleOf(first, said.openSlots),
+    reasons: said.reasons,
+    findings: findingViews(first),
+    news: newsView(news),
+    dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
+  };
+}
+
 /** The options after the best one, as table rows (ranked from 2). */
 function otherRows(
   options: readonly Option[],
@@ -1210,9 +1260,11 @@ function otherRows(
   openSlots: Parameters<typeof roleOf>[1],
   dynasty: Parameters<typeof dynastyLineFor>[0],
   news: DraftState["news"],
+  injury: InjuryLookup,
 ): OptionRow[] {
   return options.map((option, index) => ({
     rank: index + 2,
+    injury: injury(option.playerId),
     playerId: option.playerId,
     name: option.name,
     position: option.position,
@@ -1264,6 +1316,7 @@ function adviceView(
   }
   const chance = (option: Option): number | null =>
     onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
+  const injury = injuryLookup(served);
   return {
     status: "ready",
     reason: null,
@@ -1273,14 +1326,8 @@ function adviceView(
       : mine === null
         ? "Plan for your next pick"
         : `Plan for ${mine}`,
-    best: {
-      playerId: first.playerId,
-      name: first.name,
-      position: first.position,
-      nflTeam: optionTeam(first, nflTeams),
-      projectedPoints: first.points,
-      teamValue: first.teamValue,
-      role: roleOf(first, draft.advice.openSlots),
+    best: bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
+      openSlots: draft.advice.openSlots,
       reasons: reasonsFor(
         first,
         options[1],
@@ -1289,10 +1336,7 @@ function adviceView(
         mine,
         draft.advice.openSlots,
       ),
-      findings: findingViews(first),
-      news: newsView(state.news[first.playerId]),
-      dynastyLine: dynastyLineFor(served.dynasty, first.playerId),
-    },
+    }),
     others: otherRows(
       options.slice(1),
       chance,
@@ -1300,6 +1344,7 @@ function adviceView(
       draft.advice.openSlots,
       served.dynasty,
       state.news,
+      injury,
     ),
     oddsLabel: oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
@@ -1343,6 +1388,8 @@ function oddsView(
   }
   const fresh = report.engineVersion === snapshot.version;
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
+  // The statuses come with the advice: the report only has the odds.
+  const injury = injuryLookup(state.advice);
   return {
     status: "ready",
     reason: null,
@@ -1353,6 +1400,7 @@ function oddsView(
       report.followingPickNo === null ? null : pickLabel(report.followingPickNo, teams),
     rows: players.map((player) => ({
       playerId: player.playerId,
+      injury: injury(player.playerId),
       name: player.name,
       position: player.position,
       nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
@@ -1590,7 +1638,20 @@ function boardNotices(live: LiveMessage): string[] {
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
+  if (mostlyUnmatched(snapshot)) {
+    notices.push(
+      "Some drafted players could not be matched. Check that a suggestion is still available.",
+    );
+  }
   return notices;
+}
+
+/** More than one in ten drafted players on an ESPN board has no match (`espn:<id>`), so
+ * the advice may not know he is gone. */
+function mostlyUnmatched(snapshot: DraftSnapshot): boolean {
+  if (snapshot.context.platform !== "espn") return false;
+  const unmatched = snapshot.picks.filter((pick) => pick.player.playerKey.startsWith("espn:"));
+  return unmatched.length * 10 > snapshot.picks.length;
 }
 
 /** The person's pick after the next one, from the report or else the advice, when

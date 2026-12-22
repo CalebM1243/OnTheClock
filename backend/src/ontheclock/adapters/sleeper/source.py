@@ -230,6 +230,9 @@ class SleeperDraftSource:
         self._distrust_until = -math.inf
         self._draft_read_at = -math.inf
         """When Sleeper itself last answered about the draft (see :meth:`_fed_draft`)."""
+        self._checked_moment = 0
+        """Sleeper's time of the latest action at the last check of the fed block; a
+        fed draft from before it is not used (see :func:`_moment`)."""
         self._verified_at = -math.inf
 
     @property
@@ -303,14 +306,21 @@ class SleeperDraftSource:
         self._fed = None
         self._distrust_until = self._monotonic() + self._config.distrust_seconds
 
-    def _check_fed_block(self, real: SleeperDraft) -> None:
-        """A read of the draft that disagrees with a fresh fed one about the block."""
-        fed = self._fed
-        if fed is None or fed.draft is None or not self._fed_fresh():
+    def _check_fed_block(self, real: SleeperDraft, fed: _Fed | None, read_at: float) -> None:
+        """A read of the draft, begun at ``read_at`` when ``fed`` was the latest feed,
+        that contradicts what was fed about the block. ``fed`` was read from Sleeper
+        before ``real``, so a different block is only news if Sleeper says something
+        has happened since. It is a lie if Sleeper says nothing has, or if the fed
+        draft tells of an action later than any Sleeper knows of."""
+        self._checked_moment = _moment(real)
+        if fed is None or fed.draft is None:
             return
-        if self._monotonic() - fed.draft_at < 2 * self._config.picks_seconds and (
-            map_block(fed.draft).block != map_block(real).block
-        ):
+        if read_at - fed.draft_at >= 2 * self._config.picks_seconds:
+            return
+        claimed = _moment(fed.draft)
+        if claimed < self._checked_moment:
+            return  # older than Sleeper's answer: _fed_draft won't use it again
+        if claimed > self._checked_moment or map_block(fed.draft).block != map_block(real).block:
             self._distrust("the fed auction block is not what Sleeper says")
 
     def _fed_draft(self) -> SleeperDraft | None:
@@ -323,7 +333,8 @@ class SleeperDraftSource:
         # As new as a read would be, and Sleeper itself has had its say lately.
         fresh = now - fed.draft_at < 2 * self._config.picks_seconds
         checked = now - self._draft_read_at <= self._config.verify_seconds
-        return fed.draft if fresh and checked else None
+        current = _moment(fed.draft) >= self._checked_moment
+        return fed.draft if fresh and checked and current else None
 
     def _draft_interval(self) -> float:
         if not self._fed_fresh():
@@ -453,6 +464,7 @@ class SleeperDraftSource:
         self._polled = False
         self._synced.clear()
         self._block, self._picks_mark, self._picks_tries = None, None, 0
+        self._checked_moment = 0
         self._next_draft_check = self._monotonic() + self._draft_interval()
         yield ContextLoaded(context=context)
 
@@ -593,9 +605,11 @@ class SleeperDraftSource:
         )
         draft: SleeperDraft | None = None
         if refreshed:
+            fed, read_at = self._fed, self._monotonic()
             draft = await self._refresh_context()
             status = self._live_context.status
-            self._check_fed_block(draft)
+            if self._is_auction:
+                self._check_fed_block(draft, fed, read_at)
         elif self._is_auction:
             draft = self._fed_draft() or await self._read_draft()
         if draft is not None and self._is_auction:
@@ -760,6 +774,13 @@ class SleeperDraftSource:
         ):
             # Board is full: check for "complete" on the next tick, not in up to 30 s.
             self._next_draft_check = self._monotonic()
+
+
+def _moment(draft: SleeperDraft) -> int:
+    """Sleeper's time (epoch milliseconds) of the latest thing a read of the draft
+    tells of: a nomination, bid or sale in an auction. 0 when it says none."""
+    action = None if draft.metadata is None else draft.metadata.last_action_at
+    return max(action or 0, draft.last_picked or 0)
 
 
 def _pick_no(pick: SleeperPick) -> int:

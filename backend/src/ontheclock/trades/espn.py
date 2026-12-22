@@ -9,7 +9,7 @@ older extension that sends none); never a manager's name. The person's own is ma
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.espn import (
@@ -50,4 +50,9 @@ def espn_trade_league(snapshot: EspnWaiverSnapshot, read_at: datetime) -> TradeL
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=read_at,
+        deadline_at=(
+            datetime.fromtimestamp(snapshot.trade_deadline / 1000, UTC)
+            if snapshot.trade_deadline
+            else None
+        ),
     )

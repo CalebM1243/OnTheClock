@@ -3275,5 +3275,6 @@
  "finalScoringPeriod": 17,
  "firstScoringPeriod": 1,
  "scoringType": "H2H_POINTS",
- "leagueType": 3
+ "leagueType": 3,
+ "tradeDeadline": 1796230800000
 }

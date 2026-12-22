@@ -53,6 +53,7 @@ from ontheclock.prediction.features import (
     logsumexp,
     utilities,
 )
+from ontheclock.prediction.room import FormatStart
 from ontheclock.prediction.stacks import Stacks, stack_utility
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.switching import ACCOUNT, NO_ACCOUNT, Switching
@@ -147,8 +148,15 @@ class LogitMixture:
     """Fitted share of seats no account holds that are on autopick for the whole draft
     (the platform fills an empty team, a mock's CPU seats). Such a seat starts from
     this instead of the autopick share of all seats. ``None``: seats start alike."""
+    room_share: float | None = None
+    """How far a team's starting point moves to the mean of the other teams' beliefs
+    (see :mod:`ontheclock.prediction.room`). ``None`` or 0: off."""
+    format_start: FormatStart | None = None
+    """Where a team without a history starts, by the league's format."""
 
     def __post_init__(self) -> None:
+        if self.room_share is not None and not 0.0 <= self.room_share < 1.0:
+            raise ValueError("the room share must be at least 0 and below 1")
         if not self.components:
             raise ValueError("need at least one component")
         if self.switching is not None and self.autopick is None:
@@ -162,6 +170,8 @@ class LogitMixture:
         self.log_prior = np.asarray(self.log_prior, dtype=np.float64)
         if self.log_prior.shape != (expected,):
             raise ValueError(f"log_prior must have {expected} entries")
+        if self.format_start is not None and self.format_start.weights.shape[1] != expected:
+            raise ValueError(f"the format start needs {expected} columns")
         if not np.all(np.isfinite(self.log_prior)):
             raise ValueError("log_prior must be finite")
         self.log_prior = self.log_prior - logsumexp(self.log_prior)
@@ -231,13 +241,20 @@ class LogitMixture:
 
     # ---------------------------------------------------------------- beliefs
 
-    def start(self, log_prior: Array | None = None, *, empty_seat: bool = False) -> Array:
+    def start(
+        self,
+        log_prior: Array | None = None,
+        *,
+        empty_seat: bool = False,
+        format_features: Array | None = None,
+    ) -> Array:
         """The belief about a manager before his first pick. ``log_prior``: his own
         starting log-probabilities over the components (from past drafts); the
         population shares if not given, or for a seat no account holds
-        (``empty_seat``) the shares of such seats (:meth:`shares_for`)."""
+        (``empty_seat``) the shares of such seats (:meth:`shares_for`).
+        ``format_features``: the league's format, for a model with a format start."""
         prior = (
-            self.shares_for(empty_seat=empty_seat)
+            self.shares_for(empty_seat=empty_seat, format_features=format_features)
             if log_prior is None
             else np.asarray(log_prior, dtype=np.float64)
         )
@@ -246,14 +263,17 @@ class LogitMixture:
         prior = prior - logsumexp(prior)
         return prior if self.switching is None else switching_start(prior, self.switching)
 
-    def shares_for(self, *, empty_seat: bool) -> Array:
+    def shares_for(self, *, empty_seat: bool, format_features: Array | None = None) -> Array:
         """Log-shares of the components for a seat: everybody's, or for a seat no
         account holds (when that share was fitted) autopick at the fitted share and
         the styles in their usual proportions in what is left."""
+        base = self.log_prior
+        if self.format_start is not None and format_features is not None:
+            base = self.format_start.log_shares(base, format_features)
         share = self.empty_seat_autopick
         if not empty_seat or share is None:
-            return self.log_prior
-        styles = self.log_prior[:-1] - logsumexp(self.log_prior[:-1])
+            return base
+        styles = base[:-1] - logsumexp(base[:-1])
         return np.concatenate([styles + np.log1p(-share), [np.log(share)]])
 
     def weights(self, belief: Array) -> Array:
@@ -327,6 +347,8 @@ class LogitMixture:
             "switching": None if self.switching is None else self.switching.to_dict(),
             "empty_seat_autopick": self.empty_seat_autopick,
             "stacks": None if self.stacks is None else self.stacks.to_dict(),
+            "room_share": self.room_share,
+            "format_start": None if self.format_start is None else self.format_start.to_dict(),
             "availability_calibration": (
                 None
                 if self.availability_calibration is None
@@ -356,6 +378,10 @@ class LogitMixture:
                 None if (share := data.get("empty_seat_autopick")) is None else float(share)
             ),
             stacks=None if (stacks := data.get("stacks")) is None else Stacks.from_dict(stacks),
+            room_share=None if (room := data.get("room_share")) is None else float(room),
+            format_start=(
+                None if (fmt := data.get("format_start")) is None else FormatStart.from_dict(fmt)
+            ),
         )
 
 

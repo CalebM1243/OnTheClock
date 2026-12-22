@@ -56,7 +56,8 @@ class AdpSnapshotLoop:
         today = self._today()
         inputs = await self._advice.season_inputs(self._advice.upcoming_season())
         season = inputs.payload.season
-        if history.has_day(season, today):
+        # A copy saved before a restart is not today's list.
+        if inputs.payload.saved_copy or history.has_day(season, today):
             return False
         kept = await asyncio.to_thread(history.record, season, inputs.payload.rows, today)
         if kept:

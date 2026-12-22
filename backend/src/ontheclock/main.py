@@ -51,6 +51,7 @@ from ontheclock.api import (
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.restore import restore_read
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -68,6 +69,8 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
+from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
+from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
 from ontheclock.powerrank.store import PowerStore
@@ -85,9 +88,10 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     advice_cores,
+    current_date,
     current_draft_season,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -95,6 +99,7 @@ from ontheclock.sessions.history import (
     PlatformHistory,
     SleeperHistory,
 )
+from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import checks_from_settings
 from ontheclock.sessions.predictions import (
     ModelStore,
@@ -131,9 +136,13 @@ def create_app(
     # client use it); it logs the same line per request.
     for noisy in ("httpx", "httpcore", "httpx2", "httpcore2"):
         logging.getLogger(noisy).setLevel(max(logging.WARNING, logging.getLogger().level))
+    # No league, draft or account id or email in any line the server writes (the notice
+    # promises no log of the drafts people follow): see ontheclock.log_privacy.
+    redact_server_logs()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        redact_server_logs()  # again: handlers set up since create_app are covered too
         with (
             # Errors logged anywhere count toward the server's health alert.
             counting_errors(_started_monitor(app)),
@@ -148,6 +157,7 @@ def create_app(
             ) as accounts,
             _import_store(settings) as imported,
             _board_stores(app, settings),
+            _league_copies(app, settings),
         ):
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
@@ -237,6 +247,7 @@ def create_app(
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
+                await app.state.espn_matcher.close()
                 espn_feeds.close()
                 await espn_hub.close()
                 await sleeper_players.close()
@@ -332,6 +343,46 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.adp_history = None
         notes.close()
+
+
+@contextlib.contextmanager
+def _league_copies(app: FastAPI, settings: Settings) -> Iterator[None]:
+    """The last ESPN league reads, sealed beside the accounts file, so a restart doesn't
+    empty the League page (:mod:`ontheclock.league_copies`)."""
+    beside = settings.accounts_db
+    path = None if beside is None else beside.with_name(COPIES_FILE)
+    with opened_copies(path, _data_key(settings)) as store:
+        app.state.league_restorer = None if store is None else Restorer(store, restore_read)
+        try:
+            yield
+        finally:
+            app.state.league_restorer = None
+
+
+def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def copies() -> Restorer | None:
+        restorer: Restorer | None = getattr(app.state, "league_restorer", None)
+        settings: Settings = app.state.settings
+        beside = settings.accounts_db
+        # As for imports: a file that can't even be opened may hold the account's reads.
+        if restorer is None and beside is not None and beside.with_name(COPIES_FILE).exists():
+            raise RuntimeError("the ESPN league reads file can't be opened")
+        return restorer
+
+    def copies_count(account_id: int) -> int:
+        restorer = copies()
+        return 0 if restorer is None else restorer.store.count(account_id)
+
+    def copies_forget(account_id: int) -> int:
+        restorer = copies()
+        return 0 if restorer is None else restorer.forget(account_id)
+
+    holders.register(
+        "espn-league-copies",
+        "Your last ESPN league page reads, encrypted (kept up to two weeks)",
+        count=copies_count,
+        forget=copies_forget,
+    )
 
 
 def _add_trade_data(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -536,6 +587,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _add_rewind_holder(app, holders)
+    _add_league_copies_holder(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -906,7 +958,13 @@ def _projection_store(settings: Settings, client: SleeperClient) -> ProjectionSt
     (``client`` uses the background share)."""
     if settings.advice_projections != "sleeper":
         return None
-    return ProjectionStore(client.get_season_projections, _advice_limits(settings))
+    store = ProjectionStore(
+        client.get_season_projections,
+        _advice_limits(settings),
+        kept=KeptCopies(settings.kept_dir),
+    )
+    store.load_kept(current_date())
+    return store
 
 
 def _prediction_service(
@@ -1004,6 +1062,11 @@ def _advice_service(
     """Pick advice from Sleeper's projections (when held) and the research folder's
     checked findings (when there is one). It holds Sleeper's player list (read at most
     once a day): dynasty advice reads ages from it, and ESPN players are matched on it."""
+    players = SleeperPlayerList(
+        client.get_raw_players if settings.espn_player_list else None,
+        kept=KeptCopies(settings.kept_dir),
+    )
+    players.load_kept()
     return AdviceService(
         projections,
         predictions,
@@ -1014,7 +1077,7 @@ def _advice_service(
         )
         if settings.research_dir is not None
         else None,
-        players=SleeperPlayerList(client.get_raw_players if settings.espn_player_list else None),
+        players=players,
         timed=timed,
         news=checks_from_settings(settings),
     )
@@ -1098,6 +1161,9 @@ def espn_parts(
         # as one of its account's drafts, unless a channel of that account holds it.
         if isinstance(feed.owner, Caller):
             drafts.forget(feed.owner, feed.feed_id)
+            # Still held by a viewer's channel (a phone about to be sent on to the
+            # feed that replaced this one): it no longer counts either.
+            drafts.end(feed.owner, feed.feed_id)
 
     feeds = EspnFeeds(limits, on_end=given_back)
     hub = DraftHub(
@@ -1112,8 +1178,19 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        feed = feeds.get(feed_id)
+        # A replaced feed's session can outlive it for a moment: it stays its owner's.
+        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
         return feed is None or may_read_owned(feed.owner, caller)
+
+    def moved_to(
+        caller: Caller, draft_id: str, manager_id: str | None
+    ) -> tuple[str, int | None] | None:
+        newer = feeds.moved_to(draft_id)
+        if newer is None or not may_read_owned(newer.owner, caller):
+            return None
+        team = manager_id if manager_id is not None else str(newer.team_id)
+        columns = newer.source.context.slot_to_manager_id
+        return newer.feed_id, next((s for s, m in columns.items() if m == team), None)
 
     channels = channels_for(
         hub,
@@ -1124,6 +1201,7 @@ def espn_parts(
         reports=reports,
         drafts=drafts,
         may_read=may_read,
+        moved_to=moved_to,
     )
     return feeds, hub, channels, advice.players
 
@@ -1147,6 +1225,7 @@ def _start_espn(
     )
     app.state.espn_feeds = espn_feeds
     advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_matcher = FeedMatcher(sleeper_players, espn_feeds, rematched=predictions.reread)
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players

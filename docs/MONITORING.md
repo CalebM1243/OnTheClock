@@ -140,6 +140,17 @@ How it is kept safe:
   or the weekly dependency audit once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
   equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
+- **Quiet months.** GitHub switches a public repository's scheduled workflows off after
+  60 days with no repository activity. On the first run of each UTC day the chain's last
+  step (`health_chain.py keep-on`) enables every workflow that has a `schedule:`, and
+  says in the run's summary if one had been switched off for inactivity. A workflow a
+  person disabled by hand stays off. Its failures are warnings only.
+  **Not verified:** GitHub does not document that enabling a workflow which is already
+  on restarts its 60-day count, nor that the chain's own self-started runs keep going
+  once the schedule is off. So on **1 August 2027** check by hand (also a step in issue
+  #244): in the Actions tab no scheduled workflow says it is disabled, and each has a
+  run in the last two days (the weekly audit: eight days; captures health runs only
+  September to January).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 

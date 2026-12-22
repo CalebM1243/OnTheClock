@@ -566,6 +566,21 @@ describe("Overlay", () => {
     expect(r.port.said).toEqual([{ kind: "watch", draftId: FEED, slot: 4 }]);
   });
 
+  it("shows what it is told to say, until that changes (ESPN)", async () => {
+    const FEED = `espn-${"0a".repeat(16)}`;
+    let notice: string | null = "Still reading ESPN's ranking.";
+    extraDeps = { draftId: () => FEED, defaultSlot: () => 4, notice: () => notice };
+    const r = rig();
+    await r.start();
+    r.overlay.sync();
+    await settle();
+    expect(r.overlay.panel?.textContent).toContain(notice);
+    notice = null;
+    r.overlay.sync();
+    await settle();
+    expect(r.overlay.panel?.textContent).not.toContain("Still reading");
+  });
+
   it("prefers the remembered team over the given one", async () => {
     const FEED = `espn-${"0a".repeat(16)}`;
     extraDeps = { draftId: () => FEED, defaultSlot: () => 4 };
@@ -812,5 +827,120 @@ describe("Overlay docked beside the page (ESPN)", () => {
     window.dispatchEvent(new Event("resize"));
     expect(pageStyle()).toBeNull();
     expect(r.host?.style.cssText).toContain("max-width");
+  });
+});
+
+describe("Overlay: the person's own team (ESPN)", () => {
+  const FEED = `espn-${"0a".repeat(16)}`;
+
+  /** A live message whose board puts team "31" in `column` (null: no order yet). */
+  function board(column: number | null): ToPage {
+    const live = demoMessages(demo()).find((m) => m.type === "live")!;
+    const managers = live.snapshot.context.managers.map((m, index) =>
+      index === 0 ? { ...m, platformId: "31", draftSlot: column } : { ...m, draftSlot: null },
+    );
+    const context = { ...live.snapshot.context, managers };
+    return { kind: "message", message: { ...live, snapshot: { ...live.snapshot, context } } };
+  }
+
+  const watched = (r: Rig): (number | null)[] =>
+    r.port.said.flatMap((m) => (m.kind === "watch" ? [m.slot] : []));
+
+  function espn(slot: number | null): Partial<OverlayDeps> {
+    return { draftId: () => FEED, defaultSlot: () => slot, ownTeam: () => "31" };
+  }
+
+  it("finds the team once the draft order is known", async () => {
+    const r = rig(espn(null));
+    await r.start();
+    r.port.send(board(null));
+    expect(watched(r)).toEqual([null]);
+    r.port.send(board(8));
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([null, 8]);
+    expect(r.storage.data.slots ?? {}).toEqual({}); // followed, not chosen
+  });
+
+  it("follows the team to another column", async () => {
+    const r = rig(espn(4));
+    await r.start();
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([4, 8]);
+  });
+
+  it("leaves a team the person chose earlier", async () => {
+    const r = rig(espn(null));
+    r.storage.data.slots = { [FEED]: 9 };
+    await r.start();
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([9]);
+  });
+
+  it("leaves a team the person has just chosen", async () => {
+    const r = rig(espn(null));
+    await r.start();
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    r.port.send(board(null));
+    const picker = await waitFor(() => {
+      const buttons = r.overlay.panel!.querySelectorAll<HTMLButtonElement>(".otc-picker button");
+      expect(buttons.length).toBeGreaterThan(2);
+      return buttons;
+    });
+    fireEvent.click(picker[2]!);
+    r.port.send(board(8));
+    await settle();
+    expect(watched(r)).toEqual([null, 3]);
+    expect(r.storage.data.slots).toEqual({ [FEED]: 3 });
+  });
+
+  const pick = async (r: Rig, column: number): Promise<void> => {
+    const picker = await waitFor(() => {
+      const buttons = r.overlay.panel!.querySelectorAll<HTMLButtonElement>(".otc-picker button");
+      expect(buttons.length).toBeGreaterThan(2);
+      return buttons;
+    });
+    fireEvent.click(picker[column - 1]!);
+    await settle();
+  };
+
+  it("keeps following when the team the person picks is their own", async () => {
+    const r = rig(espn(null));
+    await r.start();
+    r.port.send({ kind: "status", status: { phase: "open" } });
+    r.port.send(board(null));
+    await pick(r, 3);
+    r.port.send(board(3)); // the first board to place it: it was their own
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([null, 3, 8]);
+  });
+
+  it("follows a remembered team that turns out to be the person's own", async () => {
+    const r = rig(espn(null));
+    r.storage.data.slots = { [FEED]: 4 };
+    await r.start();
+    r.port.send(board(4));
+    r.port.send(board(8));
+    expect(watched(r)).toEqual([4, 8]);
+  });
+
+  it("keeps a known column when a board has no order", async () => {
+    const r = rig(espn(4));
+    await r.start();
+    r.port.send(board(null));
+    expect(watched(r)).toEqual([4]);
+  });
+
+  it("drops the old team's advice when it moves to another column", async () => {
+    const r = rig(espn(4));
+    await r.start();
+    r.feed({ slot: 4 });
+    const best = (): Element | null => r.overlay.panel!.querySelector(".otc-best-name");
+    await waitFor(() => expect(best()).not.toBeNull());
+    r.port.send(board(8));
+    await waitFor(() => expect(best()).toBeNull());
+    // Back to the first column: what was held for it is gone, not shown again.
+    r.port.send(board(4));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(best()).toBeNull();
   });
 });

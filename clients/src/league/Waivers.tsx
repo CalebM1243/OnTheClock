@@ -6,7 +6,13 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { WaiverAdvice, WaiverMove, WaiverPlayer, WaiverTrend } from "../core/api.gen";
+import type {
+  WaiverAdvice,
+  WaiverMove,
+  WaiverPlayer,
+  WaiverStream,
+  WaiverTrend,
+} from "../core/api.gen";
 import {
   ageText,
   ESPN_CHOICE_KEY,
@@ -319,6 +325,7 @@ export function AdviceView(props: {
           </button>
         </p>
         {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+        <IrNotices returns={advice.irReturns} />
         {advice.moves.length === 0 ? (
           <p>No add beats your roster by enough to be worth a claim this week.</p>
         ) : (
@@ -334,6 +341,7 @@ export function AdviceView(props: {
           news before you claim: a role can change overnight.
         </p>
       </section>
+      <StreamSection advice={advice} now={props.now} />
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
@@ -364,6 +372,57 @@ export function AdviceView(props: {
   );
 }
 
+/** This week's defense swaps from the betting line, apart from the moves above. Shown
+ * whenever the lines were read, so "no swap" reads differently from "no lines". */
+function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
+  const { advice } = props;
+  // A server from before the stream sends neither field.
+  if (!advice.linesAt) return null;
+  const streams = advice.streams;
+  const age = ageText(advice.linesAt, props.now);
+  return (
+    <section class="ots-card" aria-labelledby="otl-stream-title">
+      <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
+      {streams.length === 0 ? (
+        <p>No defense swap to make this week beyond any move above.</p>
+      ) : (
+        <ul class="otl-moves">
+          {streams.map((stream) => (
+            <StreamItem key={stream.add.playerId} stream={stream} />
+          ))}
+        </ul>
+      )}
+      <p class="otl-note">
+        For this week only, from the betting line, in default scoring (not your league's). Betting
+        lines from <a href="https://github.com/nflverse/nflverse-data">nflverse</a> (CC BY 4.0)
+        {age === "" ? "" : `, read ${age.replace(" old", " ago")}`}.
+      </p>
+    </section>
+  );
+}
+
+function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
+  const { stream } = props;
+  const against =
+    stream.current === null
+      ? "your DEF spot is empty"
+      : `${playerLabel(stream.current)}: ${stream.currentPoints.toFixed(1)}`;
+  return (
+    <li class="otl-move">
+      <strong>
+        Add <PlayerName player={stream.add} />
+      </strong>
+      <span class="otl-gain">{stream.addPoints.toFixed(1)} pts</span>
+      <span class="otl-why">
+        Against {against}
+        {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
+        {stream.needsDrop && " · your roster is full, so drop someone to make room"}
+        {stream.bid !== null && ` · bid $${stream.bid}`}
+      </span>
+    </li>
+  );
+}
+
 function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: number }) {
   const { advice } = props;
   if (advice.trendingAt === null) return null;
@@ -389,7 +448,12 @@ function TrendingSection(props: { readonly advice: WaiverAdvice; readonly now: n
 }
 
 export function trendWorth(trend: WaiverTrend): string {
-  const drop = trend.drop === null ? "" : `, dropping ${playerLabel(trend.drop)}`;
+  const drop =
+    trend.drop !== null
+      ? `, dropping ${playerLabel(trend.drop)}`
+      : trend.toIr
+        ? `, moving ${playerLabel(trend.toIr)} to IR`
+        : "";
   if (trend.gain <= 0) return "Wouldn't improve your lineup";
   const points = `+${trend.gain.toFixed(1)} pts for you${drop}`;
   return trend.worthClaim ? points : `${points}: not worth a claim yet`;
@@ -409,6 +473,38 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
   );
 }
 
+/** The players to take out of IR, before any move. */
+function IrNotices(props: {
+  /** Missing from an answer saved or served before the field existed. */
+  readonly returns: WaiverAdvice["irReturns"] | undefined;
+}): JSX.Element {
+  return (
+    <>
+      {(props.returns ?? []).map((back) => (
+        <p key={back.player.playerId} class="otl-window">
+          {back.drop?.playerId === back.player.playerId ? (
+            <>
+              <strong>Drop {playerLabel(back.player)}</strong>. He may not stay in IR, your roster
+              has no room for him, and you can't add anyone while he's there.
+            </>
+          ) : (
+            <>
+              <strong>Move {playerLabel(back.player)} out of IR</strong>. He may not stay there, and
+              you can't add anyone until he's out.{irRoom(back)}
+            </>
+          )}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/** How room is made for a player coming out of IR ("" when there is an open spot). */
+function irRoom(back: NonNullable<WaiverAdvice["irReturns"]>[number]): string {
+  if (back.toIr !== null) return ` Move ${playerLabel(back.toIr)} to IR to make room.`;
+  return back.drop === null ? "" : ` Drop ${playerLabel(back.drop)} to make room.`;
+}
+
 function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
   const { move } = props;
   return (
@@ -418,7 +514,11 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       </strong>
       <span class="otl-gain">+{move.gain.toFixed(1)} pts</span>
       <span class="otl-why">
-        {move.drop === null ? "Into an open spot" : `Drop ${playerLabel(move.drop)}`}
+        {move.drop !== null
+          ? `Drop ${playerLabel(move.drop)}`
+          : move.toIr
+            ? `Move ${playerLabel(move.toIr)} to IR`
+            : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
       </span>
       <NewsAge player={move.add} now={props.now} />
