@@ -82,6 +82,17 @@ def test_edge_rows_match_the_scoreboard(board: Scoreboard) -> None:
             _pct(row.better_seat),
             f"{_pct1(row.first_place_advice)} vs {_pct1(row.first_place_manager)}",
         ]
+        ranges = _row_starting(f"{row.season}, any season")
+        assert ranges[1:] == [
+            _interval(row.with_odds_any_season),
+            _interval(row.without_odds_any_season),
+        ]
+        for narrow, wide in (
+            (row.with_odds, row.with_odds_any_season),
+            (row.without_odds, row.without_odds_any_season),
+        ):
+            assert wide.value == narrow.value
+            assert wide.low <= narrow.low <= narrow.high <= wide.high
         assert row.with_odds.low <= row.with_odds.value <= row.with_odds.high
         assert row.without_odds.low <= row.without_odds.value <= row.without_odds.high
 

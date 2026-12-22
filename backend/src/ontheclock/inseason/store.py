@@ -316,6 +316,11 @@ class CaptureStore:
         self._append(capture)
         return capture
 
+    def append_copied(self, capture: Capture) -> None:
+        """Adds a line copied from another store. The caller (``inseason/pull.py``) has
+        checked that it continues this one's chain and that its file is in place."""
+        self._append(capture)
+
     def _make_room_check(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
         if self.stored_bytes() >= self.max_bytes:

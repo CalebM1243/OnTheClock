@@ -32,15 +32,17 @@ from ontheclock.prediction.state import DraftSpec, limits_array, limits_kept
 from ontheclock.prediction.universe import G, Universe, group_of, universe_size_for
 
 MAX_ROUNDS = 22
-"""Boards deeper than this are left out by default, and not predicted live.
+"""Boards deeper than this are left out of ADP, training and past-draft reading by
+default. Live prediction goes deeper (``live.LIVE_MAX_ROUNDS``).
 
 Measured on the first real corpus with ``predict formats`` (week against week): boards
 of 17 to 22 rounds draft like ordinary ones (1 to 4 picks apart over the top 100
 players), but superflex boards of 23 rounds or more do not, in any of three seasons (5
 to 12 picks apart, 4 to 6 times what chance gives; starting quarterbacks go 20 to 30
 picks later). They are leagues of their own kind: typically 26 rounds, 10 teams, no
-kicker or defense, 15 bench spots and a tight-end premium, the shape of a dynasty
-startup whatever the league is filed as. They were 59% of the superflex drafts, so
+kicker or defense, 15 bench spots and a tight-end premium. Most look like best-ball
+leagues rather than dynasty startups (issue #395): their player order is nearer redraft
+ADP than dynasty ADP. They were 59% of the superflex drafts, so
 pooled they would have set the superflex ADP for everyone. One-QB boards that deep are
 few (3% of the corpus) and are left out with them, to keep the rule one number."""
 

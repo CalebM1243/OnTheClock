@@ -17,6 +17,7 @@ notifications.
 | **Slow advice** | in the last hour, at least 5 pieces of advice were timed and more than one in ten had people waiting over 8 s for it: from a new board on the live channel to the first advice on that board (waiting for the odds, a full queue and picks coming faster than the advice all count) | same |
 | **Deploy** | an automatic deploy failed, was rolled back, or did not run because a check failed on main | `deploy.yml`, after each deploy |
 | **ESPN mock** | the nightly live ESPN mock draft failed two drafting runs in a row: ESPN changed its draft page, or our board, panel or advice fell behind it ([ESPN_MOCK_TEST.md](ESPN_MOCK_TEST.md)) | `espn-mock.yml`, nightly |
+| **Sleeper mock** | the nightly live Sleeper check failed two runs in a row: Sleeper changed its API or draft page addresses, stopped letting the extension read it, or our board fell out of step with Sleeper's ([SLEEPER_MOCK_TEST.md](SLEEPER_MOCK_TEST.md)) | `sleeper-mock.yml`, nightly |
 
 The in-season captures have their own daily check (`captures-health.yml`,
 [CAPTURES.md](CAPTURES.md)).
@@ -66,8 +67,9 @@ details to everyone, token or not. To turn it off, delete the Railway variable.
 ## How the alert reaches you
 
 `deploy/server_alert.py` keeps **one open issue per kind**: `server-alert` for the
-server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft
-(which opens only after a second failure in a row).
+server, `deploy-alert` for deploys, `espn-mock-alert` for the nightly ESPN mock draft and
+`sleeper-mock-alert` for the nightly Sleeper check (both open only after a second failure
+in a row).
 
 - **Trouble starts:** an issue opens, saying what is wrong and linking here. GitHub
   emails it.
@@ -138,6 +140,17 @@ How it is kept safe:
   or the weekly dependency audit once if its time passed 45 minutes ago with no run
   since (`health_chain.py overdue`; their times are in `DAILY`, which a test keeps
   equal to each workflow's `cron:` line). The 45 minutes is a balance: on a day cron is more than an hour late, one extra run of that workflow can happen.
+- **Quiet months.** GitHub switches a public repository's scheduled workflows off after
+  60 days with no repository activity. On the first run of each UTC day the chain's last
+  step (`health_chain.py keep-on`) enables every workflow that has a `schedule:`, and
+  says in the run's summary if one had been switched off for inactivity. A workflow a
+  person disabled by hand stays off. Its failures are warnings only.
+  **Not verified:** GitHub does not document that enabling a workflow which is already
+  on restarts its 60-day count, nor that the chain's own self-started runs keep going
+  once the schedule is off. So on **1 August 2027** check by hand (also a step in issue
+  #244): in the Actions tab no scheduled workflow says it is disabled, and each has a
+  run in the last two days (the weekly audit: eight days; captures health runs only
+  September to January).
 - To stop the checks, disable the "server health" workflow in the Actions tab (or
   remove the wait timer: the chain then stops after its current run).
 

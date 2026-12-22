@@ -10,10 +10,14 @@ import io
 import re
 import sys
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
+from email.message import Message
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -143,6 +147,154 @@ def started(workflow_event: str, created: datetime, branch: str = "main") -> dic
     return {"event": workflow_event, "created_at": iso(created), "head_branch": branch}
 
 
+class Workflows(sa.GitHub):
+    """A fake GitHub for keep-on: workflow states, runs, and what to refuse."""
+
+    def __init__(
+        self,
+        states: dict[str, str] | None = None,
+        *,
+        earlier_runs: list[dict[str, Any]] | None = None,
+        fail: dict[str, Exception] | None = None,
+    ) -> None:
+        super().__init__("owner/repo", "token")
+        self.states = {name: "active" for name in hc.scheduled_workflows()}
+        self.states |= states or {}
+        self.runs = [OWN, *(earlier_runs or [])]
+        self.fail = fail or {}
+        self.enabled: list[str] = []
+        self.asked: list[str] = []
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.asked.append(path)
+        for part, error in self.fail.items():
+            if part in path:
+                raise error
+        if method == "PUT":
+            assert path.endswith("/enable"), path
+            self.enabled.append(path.split("/")[3])
+            return None
+        assert method == "GET", (method, path)
+        if path.startswith("/actions/runs/"):
+            return OWN
+        if path.startswith("/actions/workflows?"):
+            return {
+                "workflows": [
+                    {"path": f".github/workflows/{name}", "state": state}
+                    for name, state in self.states.items()
+                ]
+            }
+        return {"workflow_runs": self.runs}
+
+
+def refused(code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("url", code, "refused", Message(), None)
+
+
+class KeepOn(unittest.TestCase):
+    ENV = {"GITHUB_RUN_ID": "10"}
+
+    def daily(self, github: Workflows, env: dict[str, str] | None = None) -> str:
+        with redirect_stdout(io.StringIO()) as printed:
+            result = hc.keep_on_daily(github, self.ENV | (env or {}))
+        return printed.getvalue() + result
+
+    def test_reads_the_schedules_from_the_workflow_files(self) -> None:
+        with TemporaryDirectory() as folder:
+            Path(folder, "a.yml").write_text('on:\n  schedule:\n    - cron: "1 2 * * *"\n')
+            Path(folder, "b.yml").write_text("on:\n  push:\n  # schedule: none\n")
+            self.assertEqual(hc.scheduled_workflows(Path(folder)), ["a.yml"])
+
+    def test_every_workflow_with_a_cron_line_is_covered(self) -> None:
+        with_cron = {
+            path.name
+            for path in (REPO / ".github" / "workflows").glob("*.y*ml")
+            if re.search(r"^\s*- cron:", path.read_text(), re.MULTILINE)
+        }
+        self.assertEqual(set(hc.scheduled_workflows()), with_cron)
+        self.assertIn(hc.WORKFLOW, with_cron)
+
+    def test_all_on(self) -> None:
+        github = Workflows()
+        self.assertIn("schedules are on", self.daily(github))
+        self.assertEqual(github.enabled, hc.scheduled_workflows())
+
+    def test_off_for_inactivity_is_enabled_and_reported_in_the_summary(self) -> None:
+        github = Workflows({"espn-mock.yml": "disabled_inactivity"})
+        with TemporaryDirectory() as folder:
+            summary = Path(folder, "summary")
+            self.assertIn(
+                "espn-mock.yml", self.daily(github, {"GITHUB_STEP_SUMMARY": str(summary)})
+            )
+            self.assertIn("espn-mock.yml", summary.read_text())
+        self.assertIn("espn-mock.yml", github.enabled)
+
+    def test_off_by_hand_is_left_alone(self) -> None:
+        github = Workflows({"audit.yml": "disabled_manually"})
+        self.daily(github)
+        self.assertNotIn("audit.yml", github.enabled)
+        self.assertIn(hc.WORKFLOW, github.enabled)
+
+    def test_one_refusal_does_not_stop_the_others(self) -> None:
+        github = Workflows(fail={"audit.yml/enable": refused(403)})
+        self.assertIn("::warning::could not enable audit.yml", self.daily(github))
+        self.assertEqual(len(github.enabled), len(hc.scheduled_workflows()) - 1)
+
+    def test_a_timeout_or_refusal_only_warns(self) -> None:
+        for error in (TimeoutError("timed out"), refused(500), urllib.error.URLError("down")):
+            for part in ("/actions/runs/", "/actions/workflows?", "/enable"):
+                with self.subTest(part=part, error=error):
+                    self.assertIn("::warning::", self.daily(Workflows(fail={part: error})))
+
+    def test_a_refused_revival_is_not_reported_as_switched_on(self) -> None:
+        github = Workflows(
+            {"audit.yml": "disabled_inactivity"}, fail={"audit.yml/enable": refused(403)}
+        )
+        revived, problems = hc.keep_on(github, hc.scheduled_workflows())
+        self.assertEqual(revived, [])
+        self.assertEqual(len(problems), 1)
+
+    def test_a_workflow_github_does_not_list_is_a_problem(self) -> None:
+        revived, problems = hc.keep_on(Workflows(), ["gone.yml"])
+        self.assertEqual((revived, problems), ([], ["GitHub does not list gone.yml"]))
+
+    def test_the_command_succeeds_when_github_fails(self) -> None:
+        github = Workflows(fail={"/actions/": refused(500)})
+        env = self.ENV | {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "token"}
+        with patch.object(hc, "GitHub", return_value=github), redirect_stdout(io.StringIO()):
+            self.assertEqual(hc.main(["keep-on"], env), 0)
+
+    def test_later_runs_of_the_day_do_not_count(self) -> None:
+        github = Workflows(earlier_runs=[run(11, NOW - timedelta(minutes=1))])
+        self.daily(github)
+        self.assertTrue(github.enabled)
+
+    def test_late_in_the_day_one_page_of_runs_is_enough(self) -> None:
+        # The page is the newest 30, about 6.5 hours: it need not reach back to midnight.
+        own = NOW.replace(hour=23)
+        page = [run(100 - n, own - timedelta(minutes=13 * n)) for n in range(1, 30)]
+        github = Workflows(earlier_runs=page)
+        github.runs = page
+        with patch.dict(OWN, created_at=iso(own)):
+            self.assertFalse(hc.first_of_day(github, "10"))
+
+    def test_asks_only_for_runs_on_main(self) -> None:
+        github = Workflows()
+        self.daily(github)
+        self.assertTrue(any("/runs?branch=main&" in path for path in github.asked))
+
+    def test_only_the_first_run_of_the_day(self) -> None:
+        earlier = run(9, NOW - timedelta(minutes=30), status="completed")
+        github = Workflows(earlier_runs=[earlier])
+        self.assertIn("earlier today", self.daily(github))
+        self.assertEqual(github.enabled, [])
+        yesterday = run(8, NOW - timedelta(hours=3), status="completed")
+        pull = run(7, NOW - timedelta(minutes=30), event="pull_request")
+        github = Workflows(earlier_runs=[yesterday, pull])
+        self.daily(github)
+        self.assertTrue(github.enabled)
+
+
 class Overdue(unittest.TestCase):
     def test_the_table_matches_each_workflows_cron_line(self) -> None:
         for job in hc.DAILY:
@@ -204,6 +356,7 @@ class Overdue(unittest.TestCase):
                 started("schedule", datetime(2026, 12, 16, 14, 30, tzinfo=UTC))
             ],
             "audit.yml": [started("schedule", datetime(2026, 12, 14, 13, 20, tzinfo=UTC))],
+            "sleeper-mock.yml": [started("schedule", datetime(2026, 12, 16, 9, 50, tzinfo=UTC))],
         }
         calls: list[tuple[str, str]] = []
 
