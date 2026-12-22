@@ -102,6 +102,9 @@ function Idea(props: {
         Offer <strong>{names(idea.gives)}</strong> to {idea.label} for{" "}
         <strong>{names(idea.gets)}</strong>
       </p>
+      {idea.drops.length > 0 && (
+        <p class="otl-why">You'd have to drop {names(idea.drops)} to fit your roster.</p>
+      )}
       <p class="otl-trade-meta">
         Planned: {signed(idea.yourWeekly)} points a week for you, {signed(idea.theirWeekly)} for
         them

@@ -334,7 +334,7 @@ range is above 0, a rule written before the run):
 * Later waiver moves are not in the payoff: rosters stay as at the trade.
 
 **Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team}`: `ideas` (each
-`teamId`, `label`, `gives`, `gets`, `yourWeekly`, `theirWeekly`), `hidden`, and
+`teamId`, `label`, `gives`, `gets`, `drops` (who you'd have to drop), `yourWeekly`, `theirWeekly`), `hidden`, and
 `unavailable` (why there can be none). Worked out off the event loop, one at a time per
 account, given up after 30 seconds (503), and kept until the week, a roster or a rostered
 player's injury tag changes.

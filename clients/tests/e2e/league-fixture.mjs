@@ -597,6 +597,7 @@ export function tradeIdeas(extremes = false) {
             label: team.label,
             gives,
             gets: [team.players[i]],
+            drops: extremes ? [team.players[i + 1]] : [],
             yourWeekly: extremes ? 123.4 : 3.2 - i,
             theirWeekly: -1.4,
         })),

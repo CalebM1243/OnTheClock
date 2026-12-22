@@ -1681,6 +1681,7 @@ export const TradeFormat_VALUES = ["1qb", "sf"] as const;
 export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
 export interface TradeIdeaOut {
+  readonly drops: readonly TradePlayerOut[];
   readonly gets: readonly TradePlayerOut[];
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;

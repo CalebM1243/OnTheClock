@@ -299,6 +299,8 @@ class TradeIdeaOut(DomainModel):
     label: str
     gives: list[TradePlayerOut]
     gets: list[TradePlayerOut]
+    drops: list[TradePlayerOut]
+    """Players the person would have to drop to fit the roster after the trade."""
     your_weekly: float
     """Planned change for the person's team, points a week, by the analyzer's value."""
     their_weekly: float
@@ -329,6 +331,7 @@ def ideas_out(league: TradeLeague, ideas: list[Idea]) -> TradeIdeasOut:
                 label=i.label,
                 gives=[_player(points, p) for p in i.gives],
                 gets=[_player(points, p) for p in i.gets],
+                drops=[_player(points, p) for p in i.sides[0].dropped],
                 your_weekly=round(i.mine_per_week, 1),
                 their_weekly=round(i.theirs_per_week, 1),
             )

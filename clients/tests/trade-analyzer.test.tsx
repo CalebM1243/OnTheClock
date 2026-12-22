@@ -391,6 +391,7 @@ const IDEAS: TradeIdeasOut = {
       label: "Rams",
       gives: [p("w1", "Wide One", "WR", 80)],
       gets: [p("r2", "Other Back", "RB", 90)],
+      drops: [],
       yourWeekly: 2.5,
       theirWeekly: -1.2,
     },
@@ -442,6 +443,17 @@ describe("trades worth offering", () => {
       .map((box) => box.closest("label")?.textContent);
     expect(checked).toHaveLength(2);
     expect(checked.join()).toMatch(/Wide One.*Other Back/);
+  });
+
+  it("names who would have to be dropped, only when someone would", async () => {
+    const [idea] = IDEAS.ideas;
+    const drops = [p("w1", "Spare Guy", "WR", 5)];
+    show(server({ ...IDEAS, ideas: [{ ...idea!, drops }] }).fetch);
+    await screen.findByText("You'd have to drop Spare Guy to fit your roster.");
+    cleanup();
+    show(server(IDEAS).fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(document.body.textContent).not.toContain("have to drop");
   });
 
   it("says when nothing is worth offering, or why there can be no ideas", async () => {

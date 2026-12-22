@@ -8839,6 +8839,13 @@
    "TradeIdeaOut": {
     "additionalProperties": false,
     "properties": {
+     "drops": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Drops",
+      "type": "array"
+     },
      "gets": {
       "items": {
        "$ref": "#/components/schemas/TradePlayerOut"
@@ -8875,6 +8882,7 @@
      "label",
      "gives",
      "gets",
+     "drops",
      "yourWeekly",
      "theirWeekly"
     ],

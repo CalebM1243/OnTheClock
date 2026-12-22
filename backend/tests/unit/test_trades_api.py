@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gc
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -377,7 +378,8 @@ def test_trade_ideas_are_worked_out_once_until_something_changes(
     league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[str] = []
-    sides = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+    mine, theirs = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+    sides = (replace(mine, dropped=("w1",)), theirs)
 
     def found(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
         asked.append(team)
@@ -392,6 +394,7 @@ def test_trade_ideas_are_worked_out_once_until_something_changes(
         assert asked == ["1"]
         [idea] = first["ideas"]
         assert (idea["teamId"], idea["label"]) == ("2", "Them")
+        assert [p["playerId"] for p in idea["drops"]] == ["w1"]
         assert idea["yourWeekly"] == round(sides[0].value / 7, 1)
         assert idea["theirWeekly"] == round(sides[1].value / 7, 1)
         league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")

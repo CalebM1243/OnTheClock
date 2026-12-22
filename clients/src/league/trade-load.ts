@@ -164,7 +164,8 @@ export function looksLikeIdeas(body: unknown): body is TradeIdeasOut {
         typeof i === "object" &&
         i !== null &&
         Array.isArray((i as Record<string, unknown>).gives) &&
-        Array.isArray((i as Record<string, unknown>).gets),
+        Array.isArray((i as Record<string, unknown>).gets) &&
+        Array.isArray((i as Record<string, unknown>).drops),
     )
   );
 }
