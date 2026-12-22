@@ -6,22 +6,26 @@ ESPN rewrites every week and keeps no old copy of. The extension already sends i
 every League page read; the server keeps the latest one before each week's first
 kickoff::
 
-    <root>/<account>/<season>/w05.json.gz
+    <root>/<account>/<season>/<league tag>/w05.json.gz
 
 A file holds the season, the week, when it was read, that week's first kickoff, the
-league's ``scoringType`` and per player: ESPN id, position, injury status, this week's
-projection, season total left and average per game. **No team, roster, owner, league
-name or league id**, and no player names. The account number is the folder, so deleting
-the account deletes its copies.
+league's ``scoringType`` and scoring rules, and per player: ESPN id, position, injury
+status, this week's projection, season total left and average per game. **No team,
+roster, owner, league name or league id**, and no player names. The account number is
+the folder, so deleting the account deletes its copies.
+
+The league tag keeps an account's leagues apart: a hash of the league id with a random
+secret kept in ``<root>/.salt`` (never listed or served). Whoever holds the whole volume
+could confirm a guessed league id with it.
 
 * A later read of the same week replaces the file, unless the week has started.
 * When the schedule can't be read, the first copy of the week is kept and not replaced,
   with ``firstKickoff`` null: whoever measures it checks ``takenAt`` against the
   schedule then.
-* A read never gets past ``max_bytes`` in all, or writes with less than
-  ``min_free_bytes`` left on the disk.
+* No new file once the account holds ``max_account_bytes`` or the store ``max_bytes``,
+  and nothing with less than ``min_free_bytes`` left on the disk.
+* ``keeping=False`` (captures switched off) writes nothing; listing and deleting work.
 
-One copy per account and week: someone with two ESPN leagues keeps the one read last.
 The hash chain the Sleeper captures use doesn't fit here (files are replaced and
 deleted); the list gives each file's SHA-256 instead.
 """
@@ -29,8 +33,10 @@ deleted); the list gives each file's SHA-256 instead.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import re
+import secrets
 import shutil
 import threading
 from dataclasses import dataclass
@@ -46,10 +52,16 @@ from ontheclock.waivers.matchup import WeekLines
 log = logging.getLogger(__name__)
 
 FOLDER = "espn-numbers"
-"""Beside the Sleeper captures' folder, not in it (their size limit is their own)."""
+"""Beside the accounts file, so the copies can be deleted with their account whether or
+not new ones are being written."""
+MAX_ACCOUNT_BYTES = 3_000_000
+"""One account's share (several seasons of several leagues), so made-up leagues or
+seasons can't fill the store for everyone."""
+SALT = ".salt"
+TAG_LENGTH = 16
 MAX_BYTES = 20_000_000
-"""A copy is about 10 KB, so a season of one account is under 0.2 MB."""
-_FILE = re.compile(r"\d{1,19}/\d{4}/w\d{2}\.json\.gz")
+"""A copy is about 10 KB, so a season of one league is under 0.2 MB."""
+_FILE = re.compile(r"\d{1,19}/\d{4}/[0-9a-f]{16}/w\d{2}\.json\.gz")
 
 
 @dataclass(frozen=True)
@@ -86,6 +98,16 @@ def copy_of(
         "takenAt": read_at.isoformat(),
         "firstKickoff": None if first_kickoff is None else first_kickoff.isoformat(),
         "scoringType": snapshot.scoring_type,
+        "scoringItems": None
+        if snapshot.scoring_items is None
+        else [
+            {
+                "statId": item.stat_id,
+                "points": item.points,
+                "pointsOverrides": item.points_overrides,
+            }
+            for item in snapshot.scoring_items
+        ],
         "players": players,
     }
 
@@ -95,11 +117,25 @@ def _position(position_id: int) -> str | None:
     return None if position is None else position.value
 
 
+def _bytes_under(folder: Path) -> int:
+    return sum(path.stat().st_size for path in folder.rglob("*.gz"))
+
+
 class EspnNumbers:
     """The files. Safe to call from any thread."""
 
-    def __init__(self, root: Path, *, max_bytes: int = MAX_BYTES, min_free_bytes: int = 0) -> None:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        max_bytes: int = MAX_BYTES,
+        max_account_bytes: int = MAX_ACCOUNT_BYTES,
+        min_free_bytes: int = 0,
+        keeping: bool = True,
+    ) -> None:
         self.root = root
+        self.max_account_bytes = max_account_bytes
+        self.keeping = keeping
         self.max_bytes = max_bytes
         self.min_free_bytes = min_free_bytes
         self._lock = threading.Lock()
@@ -107,6 +143,7 @@ class EspnNumbers:
     def keep(
         self,
         account: int,
+        league_id: str,
         snapshot: EspnWaiverSnapshot,
         read_at: datetime,
         lines: WeekLines | None,
@@ -114,7 +151,7 @@ class EspnNumbers:
         """Keep this week's copy if it should be; whether it was written. ``lines``:
         the week's games. Never raises: a copy is never worth failing a request for."""
         try:
-            return self._keep(account, snapshot, read_at, lines)
+            return self._keep(account, league_id, snapshot, read_at, lines)
         except Exception as exc:  # a boundary: full disk, unwritable volume, anything
             log.warning("espn weekly numbers: not saved (%s)", type(exc).__name__)
             return False
@@ -122,11 +159,12 @@ class EspnNumbers:
     def _keep(
         self,
         account: int,
+        league_id: str,
         snapshot: EspnWaiverSnapshot,
         read_at: datetime,
         lines: WeekLines | None,
     ) -> bool:
-        if snapshot.period > NFL_WEEKS:
+        if not self.keeping or snapshot.period > NFL_WEEKS:
             return False
         kickoffs = [] if lines is None else [game.kickoff for game in lines.games.values()]
         first = min(kickoffs, default=None)
@@ -136,15 +174,18 @@ class EspnNumbers:
         if payload is None:
             return False
         with self._lock:
-            target = self.root / str(account) / str(snapshot.season)
+            self.root.mkdir(parents=True, exist_ok=True)
+            target = self.root / str(account) / str(snapshot.season) / self._tag(league_id)
             target /= f"w{snapshot.period:02d}.json.gz"
             old = target.stat().st_size if target.exists() else None
             if first is None and old is not None:
                 return False
-            self.root.mkdir(parents=True, exist_ok=True)
             # A replacement frees the old file, so only a new one can pass the limit.
-            if old is None and self._stored_bytes() >= self.max_bytes:
-                log.warning("espn weekly numbers: not saved (the store is full)")
+            if old is None and (
+                _bytes_under(self.root) >= self.max_bytes
+                or _bytes_under(self.root / str(account)) >= self.max_account_bytes
+            ):
+                log.warning("espn weekly numbers: not saved (the store or the account is full)")
                 return False
             if shutil.disk_usage(self.root).free < self.min_free_bytes:
                 log.warning("espn weekly numbers: not saved (the disk is nearly full)")
@@ -152,8 +193,16 @@ class EspnNumbers:
             write_gzip_atomic(target, payload)
         return True
 
-    def _stored_bytes(self) -> int:
-        return sum(path.stat().st_size for path in self.root.rglob("*.gz"))
+    def _tag(self, league_id: str) -> str:
+        """Names a league's folder without its id. Called under the lock."""
+        path = self.root / SALT
+        salt = path.read_bytes() if path.exists() else b""
+        if len(salt) != 32:
+            salt = secrets.token_bytes(32)
+            temporary = path.with_name(SALT + ".part")
+            temporary.write_bytes(salt)
+            temporary.replace(path)
+        return hmac.new(salt, league_id.encode(), hashlib.sha256).hexdigest()[:TAG_LENGTH]
 
     def files(self) -> list[Kept]:
         with self._lock:

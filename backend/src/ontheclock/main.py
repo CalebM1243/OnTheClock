@@ -410,16 +410,19 @@ def _add_league_copies_holder(app: FastAPI, holders: AccountDataHolders) -> None
 
 
 def _add_espn_numbers(app: FastAPI, holders: AccountDataHolders) -> None:
-    """The weekly copies of ESPN's numbers, on disk beside the in-season captures and
-    kept only when those are (:mod:`ontheclock.waivers.espn_numbers`)."""
+    """The weekly copies of ESPN's numbers, beside the accounts file
+    (:mod:`ontheclock.waivers.espn_numbers`). The store is there whenever accounts are,
+    so deleting an account always finds its copies; new ones are written only while
+    the in-season captures are on."""
     settings: Settings = app.state.settings
-    beside = settings.captures_dir
+    beside = settings.accounts_db
     app.state.espn_numbers = (
         None
         if beside is None
         else EspnNumbers(
             beside.with_name(ESPN_NUMBERS_FOLDER),
             min_free_bytes=settings.captures_min_free_mb * 1_000_000,
+            keeping=settings.captures_dir is not None,
         )
     )
 
@@ -923,6 +926,9 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_captures.router)
+    if settings.accounts_db is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
         app.include_router(admin_espn_numbers.router)
     # Set once the server has started.
     app.state.captures = None

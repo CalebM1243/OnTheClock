@@ -7,6 +7,7 @@ import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from ontheclock.accounts import AccountStore
+from ontheclock.api import waivers as waivers_api
 from ontheclock.api.waivers import get_game_lines
 from ontheclock.config import Settings
 from ontheclock.main import create_app
@@ -42,6 +44,7 @@ def snapshot(average: float = 11.5, **changes: Any) -> dict[str, Any]:
         "teamId": 7,
         "lineupSlotCounts": {"0": 1, "20": 3},
         "scoringType": "H2H_POINTS",
+        "scoringItems": [{"statId": 53, "points": 1.0, "pointsOverrides": {"6": 1.5}}],
         "teams": [
             {"id": 7, "name": "Secret Team Name", "players": [424242]},
             {"id": 8, "name": "Other Secret Name", "players": []},
@@ -71,44 +74,46 @@ def read(path: Path) -> dict[str, Any]:
     return kept
 
 
-def week_file(root: Path, account: int = 1) -> Path:
-    return root / str(account) / "2027" / "w05.json.gz"
+def week_file(root: Path) -> Path:
+    (found,) = root.glob("1/2027/*/w05.json.gz")
+    return found
 
 
 def test_the_later_read_of_a_week_wins_until_its_first_kickoff(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path)
-    assert store.keep(1, parsed(average=1.0), BEFORE, LINES)
-    assert store.keep(1, parsed(average=2.0), BEFORE + timedelta(hours=1), LINES)
-    assert not store.keep(1, parsed(average=3.0), KICKOFF, LINES)
-    assert [kept.file for kept in store.files()] == ["1/2027/w05.json.gz"]
+    assert store.keep(1, LEAGUE, parsed(average=1.0), BEFORE, LINES)
+    assert store.keep(1, LEAGUE, parsed(average=2.0), BEFORE + timedelta(hours=1), LINES)
+    assert not store.keep(1, LEAGUE, parsed(average=3.0), KICKOFF, LINES)
+    assert len(store.files()) == 1
     assert read(week_file(tmp_path))["players"][0]["seasonPerGame"] == 2.0
 
 
 def test_a_read_after_kickoff_starts_no_copy(tmp_path: Path) -> None:
-    assert not EspnNumbers(tmp_path).keep(1, parsed(), KICKOFF + timedelta(days=1), LINES)
-    assert not week_file(tmp_path).exists()
+    assert not EspnNumbers(tmp_path).keep(1, LEAGUE, parsed(), KICKOFF + timedelta(days=1), LINES)
+    assert list(tmp_path.rglob("*.gz")) == []
 
 
 def test_without_a_schedule_the_first_copy_stays_and_says_so(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path)
-    assert store.keep(1, parsed(average=1.0), BEFORE, None)
-    assert not store.keep(1, parsed(average=2.0), BEFORE, None)
+    assert store.keep(1, LEAGUE, parsed(average=1.0), BEFORE, None)
+    assert not store.keep(1, LEAGUE, parsed(average=2.0), BEFORE, None)
     kept = read(week_file(tmp_path))
     assert kept["firstKickoff"] is None
     assert kept["players"][0]["seasonPerGame"] == 1.0
     # Once the schedule is back, a read before kickoff replaces it.
-    assert store.keep(1, parsed(average=3.0), BEFORE, LINES)
+    assert store.keep(1, LEAGUE, parsed(average=3.0), BEFORE, LINES)
     assert read(week_file(tmp_path))["firstKickoff"] == KICKOFF.isoformat()
 
 
 def test_nothing_about_the_league_or_its_teams_is_kept(tmp_path: Path) -> None:
-    assert EspnNumbers(tmp_path).keep(1, parsed(), BEFORE, LINES)
+    assert EspnNumbers(tmp_path).keep(1, LEAGUE, parsed(), BEFORE, LINES)
     assert read(week_file(tmp_path)) == {
         "season": 2027,
         "week": 5,
         "takenAt": BEFORE.isoformat(),
         "firstKickoff": KICKOFF.isoformat(),
         "scoringType": "H2H_POINTS",
+        "scoringItems": [{"statId": 53, "points": 1.0, "pointsOverrides": {"6": 1.5}}],
         "players": [
             {
                 "id": 424242,
@@ -124,36 +129,47 @@ def test_nothing_about_the_league_or_its_teams_is_kept(tmp_path: Path) -> None:
 
 def test_nothing_is_kept_past_the_nfl_season_or_without_numbers(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path)
-    assert not store.keep(1, parsed(period=19), BEFORE, None)
+    assert not store.keep(1, LEAGUE, parsed(period=19), BEFORE, None)
     bare = [{"id": 424242, "fullName": "x", "defaultPositionId": 2}]
-    assert not store.keep(1, parsed(players=bare), BEFORE, LINES)
+    assert not store.keep(1, LEAGUE, parsed(players=bare), BEFORE, LINES)
     assert store.files() == []
 
 
 def test_the_limit_stops_new_files_but_not_replacements(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path, max_bytes=1)
-    assert store.keep(1, parsed(average=1.0), BEFORE, LINES)
-    assert not store.keep(2, parsed(), BEFORE, LINES)
-    assert store.keep(1, parsed(average=2.0), BEFORE, LINES)
+    assert store.keep(1, LEAGUE, parsed(average=1.0), BEFORE, LINES)
+    assert not store.keep(2, LEAGUE, parsed(), BEFORE, LINES)
+    assert store.keep(1, LEAGUE, parsed(average=2.0), BEFORE, LINES)
     assert store.count(2) == 0
+
+
+def test_one_account_cannot_fill_the_store(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path, max_account_bytes=1)
+    assert store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
+    assert not store.keep(1, LEAGUE, parsed(season=2099), BEFORE, None)
+    assert store.keep(2, LEAGUE, parsed(), BEFORE, LINES)
+
+
+def test_the_last_week_of_the_season_is_kept(tmp_path: Path) -> None:
+    assert EspnNumbers(tmp_path).keep(1, LEAGUE, parsed(period=18), BEFORE, LINES)
 
 
 def test_a_full_disk_or_a_write_error_is_only_logged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert not EspnNumbers(tmp_path, min_free_bytes=10**18).keep(1, parsed(), BEFORE, LINES)
+    assert not EspnNumbers(tmp_path, min_free_bytes=10**18).keep(1, LEAGUE, parsed(), BEFORE, LINES)
 
     def fail(*_: object) -> None:
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(espn_numbers, "write_gzip_atomic", fail)
-    assert not EspnNumbers(tmp_path).keep(1, parsed(), BEFORE, LINES)
+    assert not EspnNumbers(tmp_path).keep(1, LEAGUE, parsed(), BEFORE, LINES)
 
 
 def test_forgetting_an_account_leaves_the_others(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path)
-    store.keep(1, parsed(), BEFORE, LINES)
-    store.keep(12, parsed(), BEFORE, LINES)
+    store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
+    store.keep(12, LEAGUE, parsed(), BEFORE, LINES)
     assert store.forget(1) == 1
     assert store.forget(1) == 0
     assert store.count(12) == 1
@@ -162,11 +178,35 @@ def test_forgetting_an_account_leaves_the_others(tmp_path: Path) -> None:
 
 def test_only_the_layouts_own_files_are_served(tmp_path: Path) -> None:
     store = EspnNumbers(tmp_path / "numbers")
-    store.keep(1, parsed(), BEFORE, LINES)
+    store.keep(1, LEAGUE, parsed(), BEFORE, LINES)
     (tmp_path / "secret.json.gz").write_bytes(b"x")
-    assert store.path_of("1/2027/w05.json.gz") is not None
-    for bad in ("../secret.json.gz", "1/2027/w06.json.gz", str(tmp_path / "secret.json.gz")):
+    (kept,) = store.files()
+    assert store.path_of(kept.file) is not None
+    missing = kept.file.replace("w05", "w06")
+    outside = str(tmp_path / "secret.json.gz")
+    for bad in ("../secret.json.gz", ".salt", missing, outside):
         assert store.path_of(bad) is None
+
+
+def test_each_league_keeps_its_own_copy_without_its_id(tmp_path: Path) -> None:
+    store = EspnNumbers(tmp_path)
+    assert store.keep(1, LEAGUE, parsed(average=1.0), BEFORE, LINES)
+    assert store.keep(1, "222", parsed(average=2.0), BEFORE, LINES)
+    # The same league later, after a restart: the same file.
+    assert EspnNumbers(tmp_path).keep(1, LEAGUE, parsed(average=3.0), BEFORE, LINES)
+    files = [kept.file for kept in store.files()]
+    assert len(files) == 2
+    assert not any(LEAGUE in name for name in files)
+    averages = {read(tmp_path / name)["players"][0]["seasonPerGame"] for name in files}
+    assert averages == {2.0, 3.0}
+
+
+def test_an_older_extension_sends_no_scoring_rules(tmp_path: Path) -> None:
+    body = snapshot()
+    del body["scoringItems"]
+    old = EspnWaiverSnapshot.model_validate(body)
+    assert EspnNumbers(tmp_path).keep(1, LEAGUE, old, BEFORE, LINES)
+    assert read(week_file(tmp_path))["scoringItems"] is None
 
 
 # ------------------------------------------------------------------- through the app
@@ -229,7 +269,7 @@ def test_a_league_read_is_kept_listed_downloaded_and_deleted_with_the_account(
         listed = api.get(ADMIN, headers=admin).json()
         assert listed["total"] == 1
         file = listed["files"][0]["file"]
-        assert (tmp_path / "data" / "espn-numbers" / file).is_file()
+        assert (tmp_path / "espn-numbers" / file).is_file()
         got = api.get(f"{ADMIN}/file", params={"path": file}, headers=admin)
         assert got.status_code == 200
         assert hashlib.sha256(got.content).hexdigest() == listed["files"][0]["sha256"]
@@ -261,4 +301,65 @@ def test_the_shared_token_keeps_nothing(app: FastAPI) -> None:
     """There is no account to delete the copy with."""
     with TestClient(app) as api:
         assert api.post(URL, json=snapshot(), headers=bearer("s3cret-token")).status_code == 200
+        assert api.get(ADMIN, headers=bearer("a" * 44)).json()["total"] == 0
+
+
+def test_the_account_page_counts_the_copies(app: FastAPI, tmp_path: Path) -> None:
+    with TestClient(app) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(URL, json=snapshot(), headers=bearer(key)).status_code == 200
+        kept = api.get("/api/v1/account", headers=bearer(key)).json()["kept"]
+        label = app.state.account_data.label("espn-season-numbers")
+        assert {"what": label, "count": 1} in kept
+
+
+def test_with_captures_off_nothing_new_is_kept_and_deleting_still_deletes(tmp_path: Path) -> None:
+    on = create_app(settings(tmp_path))
+    on.dependency_overrides[get_game_lines] = Schedule
+    with TestClient(on) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(URL, json=snapshot(), headers=bearer(key)).status_code == 200
+    off = create_app(settings(tmp_path).model_copy(update={"captures_dir": None}))
+    off.dependency_overrides[get_game_lines] = Schedule
+    with TestClient(off) as api:
+        admin = bearer("a" * 44)
+        assert api.post(URL, json=snapshot(period=6), headers=bearer(key)).status_code == 200
+        assert api.get(ADMIN, headers=admin).json()["total"] == 1
+        deleted = api.request(
+            "DELETE", "/api/v1/account", json={"confirm": "jake"}, headers=bearer(key)
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert api.get(ADMIN, headers=admin).json()["total"] == 0
+
+
+def test_the_disk_floor_comes_from_the_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    free = SimpleNamespace(free=200_000_000)
+    monkeypatch.setattr("shutil.disk_usage", lambda _: free)
+    server = create_app(settings(tmp_path).model_copy(update={"captures_min_free_mb": 300}))
+    server.dependency_overrides[get_game_lines] = Schedule
+    with TestClient(server) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(URL, json=snapshot(), headers=bearer(key)).status_code == 200
+        assert api.get(ADMIN, headers=bearer("a" * 44)).json()["total"] == 0
+
+
+def test_a_copy_written_while_the_account_is_deleted_does_not_stay(
+    app: FastAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The read was let in before DELETE: the copy it writes afterwards is dropped by
+    ``forget_if_deleted``, which must come after the write."""
+    real = waivers_api.league_advice  # type: ignore[attr-defined]
+
+    def delete_then_advise(*args: Any) -> Any:
+        account = app.state.accounts.accounts()[0]
+        app.state.accounts.delete(account.name)
+        app.state.account_data.forget(account.id)  # the delete's last drop
+        return real(*args)
+
+    monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
+    with TestClient(app) as api:
+        key = new_account(tmp_path / "accounts.db")
+        assert api.post(URL, json=snapshot(), headers=bearer(key)).status_code == 200
         assert api.get(ADMIN, headers=bearer("a" * 44)).json()["total"] == 0

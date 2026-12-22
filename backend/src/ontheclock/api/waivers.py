@@ -477,13 +477,17 @@ async def espn_waivers_from_snapshot(
     advice = await asyncio.to_thread(league_advice, snapshot, read_at)
     _keep_waivers(request.app, _caller_key(request), league_id, snapshot, advice, read_at)
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
-    await _keep_numbers(request, snapshot, read_at, lines)
+    await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
     return await _streamed(advice, lines, guillotine_view(snapshot))
 
 
 async def _keep_numbers(
-    request: Request, snapshot: EspnWaiverSnapshot, read_at: datetime, lines: GameLines
+    request: Request,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    lines: GameLines,
 ) -> None:
     """The week's copy of ESPN's numbers (:mod:`ontheclock.waivers.espn_numbers`), for
     accounts only: it is deleted with the account. Before ``forget_if_deleted``."""
@@ -492,7 +496,7 @@ async def _keep_numbers(
     if store is None or account is None:
         return
     week = await lines.week(snapshot.season, snapshot.period)
-    await asyncio.to_thread(store.keep, account.id, snapshot, read_at, week)
+    await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
 def _keep_waivers(
