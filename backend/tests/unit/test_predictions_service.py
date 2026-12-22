@@ -1311,7 +1311,9 @@ async def test_a_draft_is_rebuilt_once_and_then_carried_forward(
         return rebuild(self, engine, *args)  # type: ignore[arg-type]
 
     monkeypatch.setattr(LivePredictor, "rebuild", counting)
-    workshop, first, second = Workshop(), Followed(), Followed("d2")
+    # Ids of their own: a simulation an earlier test left on its thread (a closed service
+    # does not wait for one) may rebuild that test's draft while this one counts.
+    workshop, first, second = Workshop(), Followed("own-1"), Followed("own-2")
     service = PredictionService(workshop.predictor_for, QUICK)
     try:
         for _ in range(3):
@@ -1320,6 +1322,7 @@ async def test_a_draft_is_rebuilt_once_and_then_carried_forward(
             report = await service.availability(first.session, "m4")
             assert report.engine_version == first.engine.version
             await service.availability(second.session, "m4")
-        assert rebuilt == ["d1", "d2"]  # each draft has its own
+        mine = [draft_id for draft_id in rebuilt if draft_id.startswith("own-")]
+        assert mine == ["own-1", "own-2"]  # each draft has its own
     finally:
         await service.close()
