@@ -8,12 +8,14 @@ names. Read-only.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.knowledge import Outlook
@@ -50,10 +52,28 @@ class TradeService:
         players, read_at, outlook, unseated = await self._waivers.league_players(
             league, season, week, rosters, lines=self._lines
         )
-        return sleeper_league(
+        read = sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,
             projections_at=read_at, user_id=user_id, outlook=outlook, unseated=unseated,
         )  # fmt: skip
+        scoring = finite_numbers(league.get("scoring_settings"))
+        superflex = sum(s in (RosterSlot.QB, RosterSlot.SUPER_FLEX) for s in read.seats) > 1
+        rows = await self._waivers.season_rows(season)
+        return replace(read, adp=adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex))
+
+
+def adp_of(rows: Sequence[SleeperStatRow], *, ppr: float, superflex: bool) -> dict[str, float]:
+    """Each player's average draft position in the season projections, for the kind of
+    draft closest to the league's."""
+    if superflex:
+        column = "adp_2qb"
+    elif ppr >= 0.75:
+        column = "adp_ppr"
+    elif ppr >= 0.25:
+        column = "adp_half_ppr"
+    else:
+        column = "adp_std"
+    return {r.player_id: r.stats[column] for r in rows if column in r.stats}
 
 
 def sleeper_league(
@@ -83,6 +103,7 @@ def sleeper_league(
     # A week number; 0 or 99 (or nothing) is a league without a deadline.
     deadline = int(settings.get("trade_deadline", 0))
     return TradeLeague(
+        redraft=settings.get("type", 0) == 0 and not settings.get("best_ball"),
         week=week,
         regular_weeks=regular,
         playoff_teams=playoff_teams,
