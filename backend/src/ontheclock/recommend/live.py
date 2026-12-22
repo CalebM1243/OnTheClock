@@ -12,7 +12,7 @@ season points per player, in this league's scoring, keyed by our player key such
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -198,7 +198,7 @@ def _within_reach(
     return replace(levels, points=points, waiver=waiver)
 
 
-def _room(
+def room_left(
     teams: Iterable[TeamState],
     me: TeamState,
     limits: Mapping[Position, int],
@@ -317,8 +317,12 @@ def advise_draft(
     team: TeamSettings | None = None,
     settings: AdviceSettings | None = None,
     adp: Mapping[str, float] | None = None,
+    also: Collection[str] = (),
 ) -> DraftAdvice:
     """Advice for ``manager_id`` at their next pick.
+
+    ``also``: players to list even if they are too far down to be shown (the
+    whole-draft planner's options); they come after the others.
 
     Raises ``KeyError`` for a manager who is not in the draft and
     :class:`AdviceUnavailableError` for a draft with no pick order. An auction is
@@ -377,7 +381,7 @@ def advise_draft(
 
     by_name = found_by_name(engine, snapshot.teams, everyone)
     mine, unknown = _my_players(me, everyone, by_name, levels)
-    room = _room(snapshot.teams, me, context.roster.position_limits, report)
+    room = room_left(snapshot.teams, me, context.roster.position_limits, report)
 
     candidates: list[Candidate] = []
     for key, one in available.items():
@@ -405,6 +409,7 @@ def advise_draft(
         later_pick=len(my_picks) >= 2,
         room=room,
         settings=settings,
+        also=also,
     )
     advice = advice.model_copy(
         update={

@@ -280,6 +280,15 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_planner(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server started by a test would compile the whole-draft planner and send a
+    second advice for a pick on the clock. Tests of the planner give their own setting;
+    the replay and chaos jobs run with it on, as the real server does."""
+    if not any(request.node.get_closest_marker(name) for name in ("replay", "chaos")):
+        monkeypatch.setenv("ONTHECLOCK_PLANNER_SECONDS", "0")
+
+
+@pytest.fixture(autouse=True)
 def private_files_stay_in_the_test(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:

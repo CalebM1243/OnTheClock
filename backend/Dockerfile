@@ -46,7 +46,15 @@ ENV PATH="/app/.venv/bin:$PATH" \
     ONTHECLOCK_ENVIRONMENT=production \
     ONTHECLOCK_DASHBOARD_DIR=/app/dashboard \
     FORWARDED_ALLOW_IPS="*" \
-    ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP
+    ONTHECLOCK_CLIENT_IP_HEADER=X-Real-IP \
+    NUMBA_CACHE_DIR=/app/numba-cache \
+    NUMBA_CPU_NAME=generic
+# The whole-draft planner is compiled here, so that no draft waits for the compiler
+# (about 5 s). "generic": code for any x86-64 or arm64 processor, since the machine that
+# builds need not be the one that runs. The server's user owns the folder because numba
+# only reads a cache it could also write to.
+RUN python -c "from ontheclock.recommend import planner; planner.warm()" \
+    && chown -R app:app /app/numba-cache
 WORKDIR /home/app
 EXPOSE 8000
 

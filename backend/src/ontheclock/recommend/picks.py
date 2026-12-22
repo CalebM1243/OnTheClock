@@ -44,8 +44,9 @@ value alone; the advice says so.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import Field
 
@@ -262,6 +263,9 @@ class Advice(DomainModel):
     """Best first."""
     looked_ahead: bool
     """True if the options were compared over this pick and the following one."""
+    ordered_by: Literal["advice", "planner"] = "advice"
+    """What put the options in this order: the advice's own score, or the whole-draft
+    planner (:mod:`ontheclock.recommend.planner`), whose options then come first."""
     why_not_ahead: str | None = None
     """When ``looked_ahead`` is false: why."""
     ruled_out: dict[Position, int] = Field(default_factory=dict)
@@ -682,6 +686,17 @@ def _looked_ahead(
     }
 
 
+def _shown(
+    scored: list[tuple[float, int]],
+    show: int,
+    allowed: Sequence[Candidate],
+    also: Collection[str],
+) -> tuple[list[tuple[float, int]], list[tuple[float, int]]]:
+    """The first ``show`` of ``scored``, and the ones below them asked for by ``also``."""
+    extra = [pair for pair in scored[show:] if allowed[pair[1]].asset.player_id in also]
+    return scored[:show], extra
+
+
 def advise(
     model: TeamModel,
     mine: Sequence[Asset],
@@ -692,6 +707,7 @@ def advise(
     later_pick: bool = True,
     room: Mapping[Position, int] | None = None,
     settings: AdviceSettings | None = None,
+    also: Collection[str] = (),
 ) -> Advice:
     """Rank ``candidates`` for a team that has ``mine`` and will end with ``spots``
     players.
@@ -699,7 +715,8 @@ def advise(
     ``later_pick``: whether the team picks again after this pick. ``room``: for
     positions with a limit, how many more the team may take (a position not listed has
     no limit). ``on_the_clock``: whether the pick is being made now; if not, the
-    candidates' ``p_here`` say who is likely to be there when it comes.
+    candidates' ``p_here`` say who is likely to be there when it comes. ``also``:
+    players listed even when they rank below ``settings.show``, after the others.
     """
     settings = settings or AdviceSettings()
     if len(candidates) > MAX_CANDIDATES:
@@ -767,8 +784,8 @@ def advise(
     scored.sort(
         key=lambda pair: (pair[1] not in next_best, -pair[0], -team_value[pair[1]], pair[1])
     )
-    scored = scored[: settings.show]
-    after_taking = {n: model.lineup([*mine, allowed[n].asset], spots) for _, n in scored}
+    scored, extra = _shown(scored, settings.show, allowed, also)
+    after_taking = {n: model.lineup([*mine, allowed[n].asset], spots) for _, n in scored + extra}
 
     # With no more picks than open starting slots, a pick that is not a starter leaves
     # a slot to the waiver wire.
@@ -808,7 +825,7 @@ def advise(
 
     options: list[Option] = []
     better_all_gone = 1.0
-    for score, n in scored:
+    for score, n in scored + extra:
         candidate = allowed[n]
         asset = candidate.asset
         after = after_taking[n]

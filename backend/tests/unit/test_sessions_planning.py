@@ -1,0 +1,404 @@
+"""The whole-draft planner beside the advice: today's advice first and unchanged, the
+planner's order once it is in, and today's again whenever there is no plan."""
+
+from __future__ import annotations
+
+import asyncio
+import builtins
+import logging
+import sys
+import time
+from collections.abc import AsyncIterator, Callable
+from typing import Any
+
+import pytest
+
+from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
+from ontheclock.prediction.live import LivePredictor, RebuildMemo
+from ontheclock.sessions import planning as planning_module
+from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore, ServedAdvice
+from ontheclock.sessions.planning import MAX_WAITING, Plan, PlanRequest, not_planned, reordered
+from ontheclock.sessions.predictions import PlanningBasis
+from tests.factories import make_context
+from tests.prediction_helpers import best_or_worst, make_table
+from tests.unit.test_sessions_advice import (
+    Clock,
+    Followed,
+    Odds,
+    Sleeper,
+    draft_season,
+    report_for,
+)
+
+pytestmark = pytest.mark.timeout(120)  # the first plan of a run may compile
+
+
+class Watched(Followed):
+    """A followed draft that counts the times its watchers were woken."""
+
+    def __init__(self, **context: Any) -> None:
+        super().__init__(**context)
+        self.woken = 0
+
+    def notify(self) -> None:
+        self.woken += 1
+
+
+class PlannerOdds(Odds):
+    """The stand-in prediction service, with what the planner simulates the room from."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.generation = 0
+        self.memo = RebuildMemo()
+
+    def planning_basis(self, session: object) -> PlanningBasis:
+        return PlanningBasis(
+            lambda context: LivePredictor(best_or_worst(), make_table(), runs=100, team_range=None),
+            {},
+            {},
+            None,
+            self.memo,
+            self.generation,
+        )
+
+
+class Room:
+    def __init__(self, seconds: float = 30.0, workers: int = 1, **context: Any) -> None:
+        limits = AdviceLimits(workers=workers, timeout_seconds=60.0)
+        self.odds = PlannerOdds()
+        self.followed = Watched(**context)
+        store = ProjectionStore(Sleeper().fetch, limits, clock=Clock())
+        self.service = AdviceService(
+            store, self.odds.service, limits, today=draft_season, planner_seconds=seconds
+        )
+        self.on_the_clock("m1")
+
+    def on_the_clock(self, manager: str) -> None:
+        self.odds.report = report_for(self.followed, manager, 0.5)
+
+    async def advice(self, manager: str = "m1") -> ServedAdvice:
+        return await self.service.advice(self.followed.session, manager)
+
+    async def planned(self) -> None:
+        """Wait until no plan is waiting or running."""
+        async with asyncio.timeout(60):
+            await asyncio.sleep(0)
+            if waiting := list(self.service.planning._waiting):
+                await asyncio.wait(waiting)
+            await asyncio.sleep(0)
+
+
+@pytest.fixture
+async def room() -> AsyncIterator[Room]:
+    one = Room()
+    yield one
+    await one.service.close()
+
+
+def options(served: ServedAdvice) -> list[str]:
+    return [option.player_id for option in served.advice.advice.options]
+
+
+def without_order(served: ServedAdvice) -> dict[str, Any]:
+    """Everything the planner may not change."""
+    data = served.model_dump(by_alias=False, exclude={"projections": {"read_at"}})
+    advice = data["advice"]["advice"]
+    del advice["ordered_by"]
+    for option in advice["options"]:
+        del option["score"], option["behind_best"]
+    advice["options"] = sorted(advice["options"], key=lambda o: o["player_id"])
+    return data
+
+
+async def test_todays_advice_comes_first_then_the_planners_order(
+    room: Room, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=planning_module.__name__)
+    first = await room.advice()
+    assert first.advice.advice.ordered_by == "advice"
+    await room.planned()
+    assert room.followed.woken == 1  # whoever watches is told to ask again
+    second = await room.advice()
+    ranked = second.advice.advice
+    assert ranked.ordered_by == "planner"
+    assert without_order(second) == without_order(first)
+    scores = [option.score for option in ranked.options]
+    assert scores == sorted(scores, reverse=True)
+    assert ranked.options[0].behind_best == 0
+    assert ranked.options[0].score == first.advice.advice.options[0].score
+    for option in ranked.options:
+        if option.behind_best is not None:
+            assert option.behind_best == pytest.approx(scores[0] - option.score)
+    assert await room.advice() is second  # nothing new to send
+    assert room.service.planning.plans == 1
+    assert "plan for draft d1, version 0" in caplog.text
+
+
+async def test_a_team_that_is_not_on_the_clock_gets_no_plan(room: Room) -> None:
+    room.on_the_clock("m2")
+    served = await room.advice("m2")
+    assert not served.advice.on_the_clock
+    assert room.service.planning.plans == 0
+
+
+async def test_odds_that_are_refreshed_keep_the_boards_plan(room: Room) -> None:
+    await room.advice()
+    await room.planned()
+    room.on_the_clock("m1")  # a new report for the same board
+    again = await room.advice()
+    assert again.advice.advice.ordered_by == "planner"
+    assert room.service.planning.plans == 1
+
+
+async def test_a_word_about_a_manager_plans_the_board_again(room: Room) -> None:
+    await room.advice()
+    await room.planned()
+    room.odds.generation += 1
+    again = await room.advice()
+    assert again.advice.advice.ordered_by == "advice"
+    assert room.service.planning.plans == 2
+
+
+async def test_advice_from_worker_processes_is_reordered_the_same() -> None:
+    one, many = Room(), Room(workers=2)
+    try:
+        got: list[ServedAdvice] = []
+        for each in (one, many):
+            await each.advice()
+            await each.planned()
+            got.append(await each.advice())
+        assert got[0].advice.advice.ordered_by == "planner"
+        assert got[0].advice == got[1].advice
+    finally:
+        await one.service.close()
+        await many.service.close()
+
+
+# ------------------------------------------------------------------ no plan, no change
+
+
+def stand_in(
+    monkeypatch: pytest.MonkeyPatch, work: Callable[[PlanRequest, Callable[[], bool]], Plan]
+) -> None:
+    monkeypatch.setattr(planning_module, "make_plan", work)
+
+
+async def today_again(room: Room, first: ServedAdvice) -> None:
+    again = await room.advice()
+    assert again is first
+    assert again.advice.advice.ordered_by == "advice"
+
+
+async def test_a_planner_that_is_too_slow_ends_itself_and_todays_advice_stands(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def slow(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        ends = time.monotonic() + 20
+        while not stop():
+            assert time.monotonic() < ends
+            time.sleep(0.005)
+        return Plan(order=(("sleeper:5", 0.0),), extras={})  # finishes, but late
+
+    stand_in(monkeypatch, slow)
+    room = Room(seconds=0.1)
+    try:
+        first = await room.advice()
+        await room.planned()
+        await today_again(room, first)
+        assert room.followed.woken == 0
+        assert room.service.planning.plans == 1  # not tried again for this board
+        assert "over the time limit" in caplog.text
+    finally:
+        await room.service.close()
+
+
+async def test_a_planner_that_raises_leaves_todays_advice(
+    room: Room, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def broken(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        raise RuntimeError("boom")
+
+    stand_in(monkeypatch, broken)
+    first = await room.advice()
+    await room.planned()
+    await today_again(room, first)
+    assert "it failed (RuntimeError)" in caplog.text
+
+
+async def test_a_plan_for_a_board_that_has_moved_on_is_dropped(
+    room: Room, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=planning_module.__name__)
+
+    def waits(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        ends = time.monotonic() + 20
+        while not stop():
+            assert time.monotonic() < ends
+            time.sleep(0.005)
+        return Plan(order=(("sleeper:5", 0.0),), extras={})
+
+    stand_in(monkeypatch, waits)
+    await room.advice()
+    room.followed.pick()
+    await room.planned()
+    room.on_the_clock("m1")
+    after = await room.advice()
+    assert after.advice.engine_version == 1
+    assert after.advice.advice.ordered_by == "advice"
+    assert room.followed.woken == 0
+    assert "the board moved on" in caplog.text
+
+
+async def test_only_so_many_plans_wait(
+    room: Room, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger=planning_module.__name__)
+    stand_in(monkeypatch, lambda request, stop: Plan((), {}))
+    served = await room.advice()
+    planning = room.service.planning
+    planning._states.clear()
+    planning._waiting.update(asyncio.get_running_loop().create_future() for _ in range(MAX_WAITING))
+    before = planning.plans
+    report = room.odds.report
+    assert report is not None
+    planning.apply(
+        room.followed.session,
+        "m1",
+        served,
+        stamp=0,
+        basis=lambda: room.odds.planning_basis(None),
+        request=lambda basis, odds: pytest.fail("asked for"),
+        report=report,
+    )
+    assert planning.plans == before
+    assert "too many plans waiting" in caplog.text
+    planning._waiting.clear()
+
+
+async def same_as_without_a_planner(room: Room) -> None:
+    plain = Room(seconds=0)
+    plain.followed = room.followed
+    plain.odds.report, plain.odds.error = room.odds.report, room.odds.error
+    try:
+        first = await room.advice()
+        await room.planned()
+        again = await room.advice()
+        expected = await plain.advice()
+        for got in (first, again):
+            assert got.model_dump(exclude={"projections"}) == expected.model_dump(
+                exclude={"projections"}
+            )
+        assert room.service.planning.plans == 0
+    finally:
+        await plain.service.close()
+
+
+@pytest.mark.parametrize(
+    "context",
+    [
+        {"draft_type": DraftType.LINEAR},
+        {"league_kind": LeagueKind.KEEPER},
+        {"league_kind": LeagueKind.DYNASTY},
+        {"league_kind": LeagueKind.GUILLOTINE},
+        {"best_ball": True},
+    ],
+    ids=["linear", "keeper", "dynasty", "guillotine", "best ball"],
+)
+async def test_a_draft_that_was_not_tested_gets_todays_advice(context: dict[str, Any]) -> None:
+    room = Room(**context)
+    try:
+        await same_as_without_a_planner(room)
+    finally:
+        await room.service.close()
+
+
+async def test_a_draft_with_no_odds_gets_todays_advice(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=planning_module.__name__)
+    room = Room()
+    room.odds.report = None
+    try:
+        await same_as_without_a_planner(room)
+        assert "no pick odds" in caplog.text
+    finally:
+        await room.service.close()
+
+
+def test_only_snake_redrafts_are_planned() -> None:
+    assert not_planned(make_context()) is None
+    assert not_planned(make_context(draft_type=DraftType.AUCTION)) == "an auction"
+    assert not_planned(make_context(reversal_round=3)) is None
+    assert not_planned(make_context(lineup=[RosterSlot.QB], rounds=1)) is None
+    assert not_planned(make_context(best_ball=True)) == "a best ball draft"
+
+
+async def test_without_numba_todays_advice_is_served(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    real = builtins.__import__
+
+    def no_numba(name: str, *args: Any, **kwargs: Any) -> Any:
+        if name == "numba":
+            raise ImportError("no numba here")
+        return real(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "ontheclock.recommend.planner", raising=False)
+    monkeypatch.delattr("ontheclock.recommend.planner", raising=False)
+    monkeypatch.setattr(builtins, "__import__", no_numba)
+    room = Room()
+    try:
+        assert room.service.planning.ready is not None
+        room.service.planning.ready.result(10)
+        await same_as_without_a_planner(room)
+        assert "no whole-draft plans" in caplog.text
+    finally:
+        await room.service.close()
+
+
+async def test_a_planner_that_is_off_starts_no_thread() -> None:
+    room = Room(seconds=0)
+    try:
+        await room.advice()
+        assert room.service.planning.ready is None
+        assert room.service.planning.plans == 0
+    finally:
+        await room.service.close()
+
+
+@pytest.mark.parametrize("seconds", [-1.0, float("nan")])
+def test_the_time_limit_is_checked(seconds: float) -> None:
+    with pytest.raises(ValueError, match="planner"):
+        planning_module.Planning(seconds)
+
+
+# ------------------------------------------------------------------------ the order
+
+
+async def test_the_planners_options_lead_and_the_rest_keep_todays_order(room: Room) -> None:
+    served = await room.advice()
+    today = options(served)
+    plan = Plan(order=((today[3], 0.0), (today[1], 2.5), ("sleeper:999", 3.0)), extras={})
+    got = reordered(served, plan)
+    assert options(got) == [today[3], today[1], today[0], today[2], *today[4:]]
+    scores = [option.score for option in got.advice.advice.options]
+    assert scores == sorted(scores, reverse=True)
+    behind = [option.behind_best for option in got.advice.advice.options]
+    assert behind[:3] == [0.0, 2.5, None]
+    assert reordered(served, Plan((("sleeper:999", 0.0),), {})) is served
+
+
+async def test_an_option_beyond_those_shown_is_listed_when_asked_for(room: Room) -> None:
+    from ontheclock.recommend.live import advise_draft
+    from ontheclock.recommend.picks import AdviceSettings
+
+    board = room.service._projections
+    assert board is not None
+    _store, payload, _ = await room.service.inputs(room.followed.session)
+    baselines = board.board(payload, room.followed.context.scoring).baselines
+    engine = room.followed.engine
+    few = AdviceSettings(show=3)
+    plain = advise_draft(engine, "m1", baselines, settings=few).advice.options
+    more = advise_draft(engine, "m1", baselines, settings=few, also={"sleeper:30"}).advice.options
+    assert [o.player_id for o in more] == [*(o.player_id for o in plain), "sleeper:30"]

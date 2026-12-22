@@ -346,6 +346,20 @@ class _Draft:
     """The draft so far as the model last read it (dropped with the draft)."""
 
 
+@dataclass(frozen=True)
+class PlanningBasis:
+    """What the whole-draft planner simulates a draft's room from: what the draft's
+    predictions are made from."""
+
+    predictor_for: PredictorFactory
+    priors: Mapping[str, Array]
+    presence: Mapping[str, Presence]
+    room_list: Mapping[str, float] | None
+    memo: RebuildMemo
+    generation: int
+    """Goes up when any of the three above changes."""
+
+
 class PredictionService:
     """Availability reports for followed drafts (see the module docstring)."""
 
@@ -643,6 +657,20 @@ class PredictionService:
     def pending(self) -> int:
         """Simulations running or waiting for a worker."""
         return len(self._jobs)
+
+    def planning_basis(self, session: DraftSession) -> PlanningBasis | None:
+        """For the whole-draft planner; ``None`` if this draft has no predictions."""
+        draft = self._drafts.get(session.draft_id)
+        if self._predictor_for is None or draft is None or draft.session is not session:
+            return None
+        return PlanningBasis(
+            self._predictor_for,
+            draft.priors,
+            self.presence(session),
+            draft.room_list,
+            draft.memo,
+            draft.generation,
+        )
 
     def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
         """The last report worked out for ``manager_id`` in this session's draft, as

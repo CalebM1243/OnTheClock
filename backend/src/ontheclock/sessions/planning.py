@@ -1,0 +1,411 @@
+"""Running the whole-draft planner (:mod:`ontheclock.recommend.planner`) beside the advice.
+
+Today's advice is served as always. When it is for the pick **on the clock** in a snake
+redraft, a plan is started for that exact board. Once it is in, the draft is notified,
+and the advice asked for then is today's with the options in the planner's order
+(``ordered_by``). Nothing ever waits for it, and whatever goes wrong with it, today's
+advice stands:
+
+* one thread works out all plans, one at a time, at a lower priority than the rest of
+  the server; at most one plan per draft and team, and at most :data:`MAX_WAITING` at
+  once;
+* a plan has ``seconds`` from the moment it is asked for. A late one ends by itself at
+  its next check (between the room's picks and between options), and so does one whose
+  board has moved on;
+* why there is no plan is logged: late, an error, numba missing, no pick odds, or a
+  draft the planner was not tested on (auction, keeper, dynasty, best ball, linear).
+
+The compiler library (numba) is only imported on the planner's thread, so a server with
+the planner off (``seconds`` 0) pays neither its memory nor its start-up time.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+import os
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from ontheclock.domain.enums import DraftType, LeagueKind, Position
+from ontheclock.domain.models import DraftContext
+from ontheclock.engine import DraftEngine
+from ontheclock.prediction.live import AvailabilityReport
+from ontheclock.prediction.simulate import SimulationStopped
+from ontheclock.recommend.live import advise_draft, room_left
+from ontheclock.recommend.picks import AdviceSettings, Option
+from ontheclock.recommend.taken import found_by_name, gone_keys
+from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.value import Baseline, adjust
+
+if TYPE_CHECKING:
+    from ontheclock.sessions.advice import ServedAdvice
+    from ontheclock.sessions.hub import DraftSession
+    from ontheclock.sessions.predictions import PlanningBasis
+
+log = logging.getLogger(__name__)
+
+MAX_WAITING = 4
+"""Plans running or waiting for the planner's thread; past that a pick gets none."""
+MAX_KEPT = 200
+NICENESS = 5
+"""How much lower the planner's thread is scheduled than the server's others."""
+
+
+def not_planned(context: DraftContext) -> str | None:
+    """Why this kind of draft gets no plan, or ``None``: only snake redrafts were
+    tested."""
+    if context.settings.draft_type is DraftType.AUCTION:
+        return "an auction"
+    if context.settings.draft_type is not DraftType.SNAKE:
+        return f"a {context.settings.draft_type.value} draft"
+    if context.dynasty_kind is not None or context.league_kind is not LeagueKind.REDRAFT:
+        return f"a {context.league_kind.value} draft"
+    if context.best_ball:
+        return "a best ball draft"
+    return None
+
+
+@dataclass(frozen=True)
+class Plan:
+    """The planner's order for one board."""
+
+    order: tuple[tuple[str, float], ...]
+    """(player key, season points behind the pick), the pick first."""
+    extras: dict[str, Option]
+    """Options of the planner's that today's advice doesn't list."""
+
+
+def reordered(served: ServedAdvice, plan: Plan) -> ServedAdvice:
+    """``served`` with the planner's options first, by its score, and the rest in
+    today's order. ``score`` and ``behind_best`` agree with the order shown (on today's
+    scale: the pick keeps today's best score); every other field stays."""
+    advice = served.advice.advice
+    by_id = {**plan.extras, **{option.player_id: option for option in advice.options}}
+    planned = [(by_id[key], behind) for key, behind in plan.order if key in by_id]
+    if not planned or not advice.options:
+        return served
+    anchor = advice.options[0].score
+    options = [
+        option.model_copy(update={"score": anchor - behind, "behind_best": behind})
+        for option, behind in planned
+    ]
+    first = {option.player_id for option in options}
+    lowest = options[-1].score
+    for option in advice.options:
+        if option.player_id in first:
+            continue
+        lowest = min(lowest, option.score)
+        options.append(option.model_copy(update={"score": lowest, "behind_best": None}))
+    ranked = advice.model_copy(update={"options": tuple(options), "ordered_by": "planner"})
+    return served.model_copy(update={"advice": served.advice.model_copy(update={"advice": ranked})})
+
+
+@dataclass(frozen=True)
+class PlanRequest:
+    """What one plan is worked out from. The engine is a copy, the planner's alone."""
+
+    engine: DraftEngine
+    manager_id: str
+    baselines: Callable[[], Sequence[Baseline]]
+    """The players' baselines in the league's scoring (worked out on the planner's
+    thread)."""
+    findings: tuple[Finding, ...]
+    report: AvailabilityReport
+    settings: AdviceSettings | None
+    basis: PlanningBasis
+    served: ServedAdvice
+
+
+def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+    """On the planner's thread. Raises :class:`~ontheclock.recommend.planner.PlanStopped`
+    or :class:`SimulationStopped` once ``stop`` says so."""
+    from ontheclock.recommend import planner  # numba: only where a plan is made
+
+    engine, manager_id = request.engine, request.manager_id
+    context = engine.context
+    if stop():
+        raise planner.PlanStopped
+    baselines = request.baselines()
+    everyone, _ = adjust(baselines, request.findings, None)
+    taken_keys = gone_keys(engine, everyone)
+    snapshot = engine.snapshot()
+    me = next(team for team in snapshot.teams if team.manager_id == manager_id)
+    by_name = found_by_name(engine, snapshot.teams, everyone)
+    replacement = request.served.advice.replacement
+    mine: dict[str, tuple[Position | None, float]] = {}
+    for entry in me.entries:
+        player = entry.player
+        known = everyone.get(player.player_key) or by_name.get(player.player_key)
+        if known is not None:
+            position, points = known.baseline.position or player.position, known.points
+        else:
+            position = player.position
+            points = 0.0 if position is None else replacement.get(position, 0.0)
+        mine[player.player_key] = (position, points)
+    inputs = planner.make_inputs(
+        roster=context.roster,
+        available=[
+            (key, one.baseline.position, one.points)
+            for key, one in everyone.items()
+            if key not in taken_keys
+        ],
+        mine=list(mine.values()),
+        picks=[p.pick_no for p in engine.remaining_picks() if p.manager_id == manager_id],
+        room=room_left(snapshot.teams, me, context.roster.position_limits, request.report),
+        waiver=request.served.advice.waiver,
+    )
+    basis = request.basis
+    predictor = basis.predictor_for(context)
+    digest = hashlib.sha256(
+        f"plan:{context.draft_id}:{manager_id}:{engine.version}".encode()
+    ).digest()
+    rng = np.random.default_rng(int.from_bytes(digest[:8], "big"))
+    player_ids, taken = predictor.room_to_the_end(
+        engine,
+        manager_id,
+        runs=planner.RUNS,
+        rng=rng,
+        priors=basis.priors,
+        presence=basis.presence,
+        room_list=basis.room_list,
+        memo=basis.memo,
+        stop=stop,
+    )
+    ranking = planner.rank(
+        inputs, planner.taken_on_board(inputs, player_ids, taken), rng, stop=stop
+    )
+    order: list[tuple[str, float]] = []
+    for n in np.argsort(-ranking.scores, kind="stable"):
+        score = float(ranking.scores[n])
+        if score <= -1e8:
+            continue
+        behind = 0.0 if not order else max(0.0, ranking.best_played - score)
+        order.append((inputs.board_ids[int(ranking.options[n])], behind))
+    listed = {option.player_id for option in request.served.advice.advice.options}
+    missing = {key for key, _ in order} - listed
+    extras: dict[str, Option] = {}
+    if missing:
+        again = advise_draft(
+            engine,
+            manager_id,
+            baselines,
+            request.findings,
+            request.report,
+            settings=request.settings,
+            also=missing,
+        )
+        extras = {o.player_id: o for o in again.advice.options if o.player_id in missing}
+    return Plan(tuple(order), extras)
+
+
+@dataclass(eq=False)
+class _State:
+    """The plan of one draft and team for one board."""
+
+    session: DraftSession
+    key: tuple[object, ...]
+    version: int
+    stop: threading.Event = field(default_factory=threading.Event)
+    plan: Plan | None = None
+    applied: tuple[ServedAdvice, ServedAdvice] | None = None
+    """(today's advice, the same reordered), so that it is made once."""
+
+
+def _low_priority() -> None:
+    with contextlib.suppress(AttributeError, OSError):  # not on every system
+        # On Linux a thread id is a process id here: only this thread is lowered.
+        os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), NICENESS)
+
+
+class Planning:
+    """The planner for every draft (see the module docstring). Used from the event loop."""
+
+    def __init__(self, seconds: float, *, clock: Callable[[], float] = time.monotonic) -> None:
+        """``seconds``: how long a plan may take; 0 turns the planner off."""
+        if not seconds >= 0:  # (also refuses NaN)
+            raise ValueError("planner seconds must not be negative")
+        self.seconds = seconds
+        self._clock = clock
+        self._states: OrderedDict[tuple[str, str], _State] = OrderedDict()
+        self._waiting: set[asyncio.Future[Plan]] = set()
+        self._closed = False
+        self._broken: str | None = None
+        """Why no plan can be made on this server (numba missing)."""
+        self._pool: ThreadPoolExecutor | None = None
+        if seconds > 0:
+            self._pool = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="planner", initializer=_low_priority
+            )
+            self.ready: Future[None] | None = self._pool.submit(self._warm)
+        else:
+            self.ready = None
+        self.plans = 0
+        """How many were started (for tests and logs)."""
+
+    def _warm(self) -> None:
+        """Load the compiled planner before any draft needs it."""
+        started = time.monotonic()
+        try:
+            from ontheclock.recommend import planner
+
+            cached = planner.warm()
+        except Exception as exc:  # ImportError, or the compiler's own
+            self._broken = f"the planner can't run here ({type(exc).__name__}: {exc})"
+            log.warning("no whole-draft plans: %s", self._broken)
+            return
+        log.info(
+            "whole-draft planner ready in %.2f s (%s)",
+            time.monotonic() - started,
+            "compiled code from the cache" if cached else "compiled now",
+        )
+
+    @property
+    def pending(self) -> int:
+        return len(self._waiting)
+
+    def _forget(self, key: tuple[str, str]) -> None:
+        state = self._states.pop(key, None)
+        if state is not None:
+            state.stop.set()
+
+    def apply(
+        self,
+        session: DraftSession,
+        manager_id: str,
+        served: ServedAdvice,
+        *,
+        stamp: object,
+        basis: Callable[[], PlanningBasis | None],
+        request: Callable[[PlanningBasis, AvailabilityReport], PlanRequest],
+        report: AvailabilityReport | None,
+    ) -> ServedAdvice:
+        """``served`` (today's advice for the board as it is) in the planner's order if
+        the plan for this board is in; else ``served`` itself, with a plan started for
+        it if it is for the pick on the clock. Never waits and never raises."""
+        if self._pool is None or self._closed:
+            return served
+        key = (session.draft_id, manager_id)
+        try:
+            return self._applied(
+                key, session, served, stamp=stamp, basis=basis, request=request, report=report
+            )
+        except Exception:
+            log.exception("no plan for draft %s", session.draft_id)
+            return served
+
+    def _applied(
+        self,
+        key: tuple[str, str],
+        session: DraftSession,
+        served: ServedAdvice,
+        *,
+        stamp: object,
+        basis: Callable[[], PlanningBasis | None],
+        request: Callable[[PlanningBasis, AvailabilityReport], PlanRequest],
+        report: AvailabilityReport | None,
+    ) -> ServedAdvice:
+        advice = served.advice
+        version = session.engine.version
+        if not advice.on_the_clock or advice.engine_version != version:
+            held = self._states.get(key)
+            if held is not None and held.version != version:
+                self._forget(key)
+            return served
+        why = self._broken or not_planned(session.engine.context)
+        known = None
+        if why is None:
+            known = basis() if report is not None else None
+            if known is None or report is None or not advice.advice.options:
+                why = "no pick odds"
+        board = (id(session), version, stamp, None if known is None else known.generation, why)
+        state = self._states.get(key)
+        if state is None or state.session is not session or state.key != board:
+            self._forget(key)
+            state = _State(session, board, version)
+            self._states[key] = state
+            while len(self._states) > MAX_KEPT:
+                self._states.popitem(last=False)[1].stop.set()
+            if why is None and len(self._waiting) >= MAX_WAITING:
+                why = "too many plans waiting"
+            if why is not None:
+                log.info("no plan for draft %s, version %d: %s", key[0], version, why)
+                return served
+            assert known is not None  # noqa: S101 - why is None
+            assert report is not None  # noqa: S101
+            self._start(state, request(known, report))
+            return served
+        self._states.move_to_end(key)
+        if state.plan is None:
+            return served
+        if state.applied is None or state.applied[0] is not served:
+            state.applied = (served, reordered(served, state.plan))
+        return state.applied[1]
+
+    def _start(self, state: _State, request: PlanRequest) -> None:
+        assert self._pool is not None  # noqa: S101 - apply() checked
+        asked = self._clock()
+        deadline = asked + self.seconds
+        engine = state.session.engine
+
+        def stop() -> bool:
+            return (
+                state.stop.is_set() or self._clock() > deadline or engine.version != state.version
+            )
+
+        self.plans += 1
+        work = asyncio.wrap_future(self._pool.submit(make_plan, request, stop))
+        self._waiting.add(work)
+        work.add_done_callback(lambda done: self._finished(state, done, asked))
+
+    def _finished(self, state: _State, done: asyncio.Future[Plan], asked: float) -> None:
+        self._waiting.discard(done)
+        draft_id = state.session.draft_id
+        if done.cancelled():
+            return
+        error = done.exception()
+        took = self._clock() - asked
+        if state.stop.is_set() or state.session.engine.version != state.version:
+            log.info("plan for draft %s dropped: the board moved on", draft_id)
+            return
+        stopped = error is not None and (
+            isinstance(error, (SimulationStopped, CancelledError))
+            or type(error).__name__ == "PlanStopped"
+        )
+        if stopped or (error is None and took > self.seconds):
+            log.warning(
+                "no plan for draft %s, version %d: over the time limit (%.2f s)",
+                draft_id,
+                state.version,
+                took,
+            )
+            return
+        if error is not None:
+            log.warning(
+                "no plan for draft %s, version %d: it failed (%s)",
+                draft_id,
+                state.version,
+                type(error).__name__,
+                exc_info=error,
+            )
+            return
+        state.plan = done.result()
+        log.info("plan for draft %s, version %d: %.2f s", draft_id, state.version, took)
+        state.session.notify()  # whoever is watching asks again and gets it
+
+    async def close(self) -> None:
+        self._closed = True
+        for state in self._states.values():
+            state.stop.set()
+        self._states.clear()
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)

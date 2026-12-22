@@ -125,6 +125,15 @@
       "title": "Options",
       "type": "array"
      },
+     "orderedBy": {
+      "default": "advice",
+      "enum": [
+       "advice",
+       "planner"
+      ],
+      "title": "Orderedby",
+      "type": "string"
+     },
      "ruledOut": {
       "additionalProperties": {
        "type": "integer"
@@ -1460,6 +1469,11 @@
     "additionalProperties": false,
     "description": "Everything about a draft that isn't a pick.",
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean"
+     },
      "draftId": {
       "title": "Draftid",
       "type": "string"
