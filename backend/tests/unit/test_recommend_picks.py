@@ -26,7 +26,6 @@ from ontheclock.recommend.picks import (
     AdviceSettings,
     Candidate,
     _cases,
-    _expected_best,
     _hold_to_the_better,
     _picks_ahead,
     _Strengths,
@@ -34,6 +33,7 @@ from ontheclock.recommend.picks import (
     _urgency,
     _with_ties_settled,
     advise,
+    expected_best,
 )
 from ontheclock.recommend.team import Asset, Role, TeamModel
 from ontheclock.valuation.replacement import ReplacementLevels
@@ -67,16 +67,16 @@ def by_id(advice: Advice) -> dict[str, float]:
 
 
 def test_the_expected_best_of_what_may_be_left() -> None:
-    assert _expected_best([]) == (0.0, None)
-    assert _expected_best([(10.0, 1.0), (8.0, 1.0)]) == (10.0, 0)
+    assert expected_best([]) == (0.0, None)
+    assert expected_best([(10.0, 1.0), (8.0, 1.0)]) == (10.0, 0)
     # The second counts only when the first is gone.
-    expected, likeliest = _expected_best([(8.0, 0.5), (10.0, 0.5)])
+    expected, likeliest = expected_best([(8.0, 0.5), (10.0, 0.5)])
     assert (expected, likeliest) == (10 * 0.5 + 8 * 0.5 * 0.5, 1)
     # Nothing is taken that adds nothing, and nothing after a sure thing matters.
-    assert _expected_best([(10.0, 0.5), (-3.0, 1.0)]) == (5.0, 0)
-    assert _expected_best([(10.0, 1.0), (9.0, 1.0), (8.0, 0.3)]) == (10.0, 0)
+    assert expected_best([(10.0, 0.5), (-3.0, 1.0)]) == (5.0, 0)
+    assert expected_best([(10.0, 1.0), (9.0, 1.0), (8.0, 0.3)]) == (10.0, 0)
     # The one that carries most of the expectation need not be the best one.
-    expected, likeliest = _expected_best([(10.0, 0.1), (8.0, 1.0)])
+    expected, likeliest = expected_best([(10.0, 0.1), (8.0, 1.0)])
     assert expected == pytest.approx(1.0 + 8 * 0.9)
     assert likeliest == 1
 
@@ -384,7 +384,7 @@ def test_who_is_taken_is_the_best_there_or_the_most_urgent() -> None:
     assert expected == pytest.approx(9.0)
     assert likeliest == 0
     assert chosen == [1.0, 0.5, 0.0]
-    assert _expected_best(pairs) == (expected, likeliest)
+    assert expected_best(pairs) == (expected, likeliest)
     # By urgency the order is as given: the 6 first, and he is always there.
     expected, likeliest, chosen = _taken(pairs, [0.0, 1.0, 2.0])
     assert expected == pytest.approx(6.0)
