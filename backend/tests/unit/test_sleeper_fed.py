@@ -876,7 +876,7 @@ async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
     assert due[0] <= 40 + 60  # the check after that is a minute on, not 120 s
 
 
-@pytest.mark.parametrize("lagging", [0, 5])
+@pytest.mark.parametrize("lagging", [0, 2, 5])
 async def test_a_fed_sale_needs_none_of_the_hint_allowance(
     auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
     sleeper_client: SleeperClient,
@@ -973,3 +973,23 @@ async def test_an_auction_with_no_new_sale_reads_no_picks(
     await collect(source)
 
     assert reads[0] == reads[1]  # between two refreshes, only the draft is read
+
+
+async def test_a_sale_once_on_the_board_is_not_read_for_again(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    reads: list[int] = []
+
+    def sell(fake: FakeSleeperAPI) -> None:
+        fake.responses[AUCTION_DRAFT] = draft | {"last_picked": 5_000}
+        fake.responses[AUCTION_PICKS] = picks[:5]
+
+    driver.at(31.0, sell)
+    driver.at(40.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(58.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(70.0, finish(picks))
+    await collect(source)
+
+    assert reads[0] == reads[1]
