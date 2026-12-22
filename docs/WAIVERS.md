@@ -677,6 +677,8 @@ what the server made of it.
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
   the league's regular-season length, playoff teams and final scoring period. No account
   ids, no manager names, no league name.
+* **Scoring rules**: the snapshot carries `scoringItems` (ESPN's stat ids and points), used
+  only by the weekly copy of ESPN's numbers (docs/CAPTURES.md).
 * **Guillotine (ESPN "Knockout") leagues**: the snapshot also carries `scoringType`,
   `leagueType` (ESPN's `createdAsLeagueType`), `firstScoringPeriod`, and for every team
   `faabSpent`, `waiverRank` and `eliminatedInWeek` (0 while still in; from ESPN's
