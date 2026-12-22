@@ -642,7 +642,8 @@ def uneven(row: Mapping[str, Any]) -> bool:
     parts = row.get("starters_points")
     if not isinstance(parts, list) or not isinstance(row.get("points"), int | float):
         return False
-    return abs(sum(p for p in parts if isinstance(p, int | float)) - row["points"]) > 0.05
+    total = sum(float(p) for p in parts if isinstance(p, int | float))
+    return abs(total - float(row["points"])) > 0.05
 
 
 def _number(value: float) -> str:
