@@ -149,6 +149,8 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             )  # fmt: skip
         points = 0.0 if known.chance == 0.0 else max(known.this_week, 0.0)
         low, high = likely_range(known.position, points)
+        if known.plays < 0.9:  # more than 1 week in 10 he doesn't play
+            low = 0.0
         return LineupPlayerOut(
             player_id=player_id,
             name=known.name,

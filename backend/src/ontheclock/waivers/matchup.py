@@ -141,6 +141,14 @@ def started_players(
     return frozenset(pid for pid, team in teams.items() if lines.started(team, now))
 
 
+def parse_byes(rows: Iterable[Mapping[str, str]], season: int) -> dict[str, int]:
+    """Each team's bye week, from the weeks the schedule file has all of."""
+    all_rows = [r for r in rows if r.get("season") == str(season)]
+    weeks = {w: parse_week(all_rows, season, w) for w in range(1, 19)}
+    teams = {team for games in weeks.values() for team in games}
+    return {team: week for week, games in weeks.items() if games for team in teams - games.keys()}
+
+
 # ---------------------------------------------------------------------- picking
 
 
@@ -289,6 +297,13 @@ class GameLines:
             return None
         games = await asyncio.to_thread(parse_week, kept.rows, season, week)
         return WeekLines(games, kept.read_at) if games else None
+
+    async def byes(self, season: int) -> dict[str, int]:
+        """Each team's bye week; empty when the schedule can't be had."""
+        kept = await self._read()
+        if kept is None:
+            return {}
+        return await asyncio.to_thread(parse_byes, kept.rows, season)
 
     async def _read(self) -> _Kept | None:
         async with self._lock:

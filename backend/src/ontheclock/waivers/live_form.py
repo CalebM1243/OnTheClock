@@ -149,11 +149,11 @@ class LiveForm:
         if player is None or player.chance == 0.0:
             return 0.0
         if self.sleeper_weight == 1.0:
-            return player.this_week
+            return player.counted
         if not self._has_game(player):
             return 0.0
         form = self._chance_now(player) * self._per_game(player_id)
-        return (1.0 - self.sleeper_weight) * form + self.sleeper_weight * player.this_week
+        return (1.0 - self.sleeper_weight) * form + self.sleeper_weight * player.counted
 
     def play_chance(self, player_id: str) -> float:
         """Chance he plays this week: 0 without a game or when ruled out."""

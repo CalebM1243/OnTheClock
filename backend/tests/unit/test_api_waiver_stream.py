@@ -39,6 +39,9 @@ class Lines:
         self.asked.append((season, week))
         return self.answer
 
+    async def byes(self, season: int) -> dict[str, int]:
+        return {}
+
 
 WEEK = WeekLines(
     {"KC": Game(-10, 44, True, SUNDAY), "BUF": Game(10, 44, True, SUNDAY)},

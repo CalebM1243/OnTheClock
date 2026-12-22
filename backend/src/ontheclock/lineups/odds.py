@@ -53,6 +53,17 @@ def player_spread(position: Position | None, points: float) -> Spread:
     return Spread(mean, max(MIN_VARIANCE, a + b * mean))
 
 
+def doubtful_spread(position: Position | None, points: float, plays: float) -> Spread:
+    """A player who plays with chance ``plays`` and is worth ``points`` on average, not
+    playing counted as 0."""
+    if not 0.0 < plays < 1.0:
+        return player_spread(position, points)
+    active = player_spread(position, _mean(points) / plays)
+    return Spread(
+        plays * active.mean, plays * active.variance + plays * (1.0 - plays) * active.mean**2
+    )
+
+
 def total(spreads: Iterable[Spread]) -> Spread:
     items = list(spreads)
     return Spread(math.fsum(s.mean for s in items), math.fsum(s.variance for s in items))

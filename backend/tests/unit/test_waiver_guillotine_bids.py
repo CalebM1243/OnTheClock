@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from ontheclock.waivers.elimination import elimination_state, league_advice
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, Today, espn_advice
 from ontheclock.waivers.guillotine_bids import late_bids
 from ontheclock.waivers.matchup import WeekLines
 
@@ -209,10 +209,10 @@ def _bids(
 ) -> list[tuple[str, int | None]]:
     state = elimination_state(snapshot)
     assert state is not None
-    moves = late_bids(snapshot, state, statuses=statuses)
+    moves = late_bids(snapshot, state, today=Today(statuses=statuses or {}))
     assert moves is not None
     read = datetime(2026, 12, 22, tzinfo=UTC)
-    assert league_advice(snapshot, read, statuses=statuses).moves == moves
+    assert league_advice(snapshot, read, today=Today(statuses=statuses or {})).moves == moves
     return [(m.add.player_id, m.bid) for m in moves]
 
 

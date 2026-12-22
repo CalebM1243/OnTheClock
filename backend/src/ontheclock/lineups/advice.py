@@ -16,7 +16,7 @@ from scipy.optimize import linear_sum_assignment
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
-from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
+from ontheclock.lineups.odds import Spread, doubtful_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
@@ -112,10 +112,16 @@ class _Roster:
         player = self.week.players.get(player_id)
         if player is None or player.chance == 0.0:
             return 0.0
-        return max(player.this_week, 0.0)
+        return max(player.counted, 0.0)
 
     def spread(self, lineup: Collection[str]) -> Spread:
-        players = (player_spread(self.positions.get(p), self.points(p)) for p in lineup)
+        known = self.week.players
+        players = (
+            doubtful_spread(
+                self.positions.get(p), self.points(p), known[p].plays if p in known else 1.0
+            )
+            for p in lineup
+        )
         if self.week.knockout is not None:
             players = (capped(s) for s in players)
         return total(players)

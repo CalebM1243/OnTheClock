@@ -10,15 +10,16 @@ Tested from six teams down only, so nothing is said before that (:data:`MOST_TEA
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.espn import (
     NFL_WEEKS,
     EspnWaiverSnapshot,
-    SleeperStatus,
+    Today,
     espn_players,
     roster_positions,
 )
@@ -106,14 +107,15 @@ def late_bids(
     snapshot: EspnWaiverSnapshot,
     state: EliminationState,
     started: frozenset[str] = frozenset(),
-    statuses: Mapping[int, SleeperStatus] | None = None,
+    today: Today | None = None,
+    read_at: datetime | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
     ``None`` when the rule has nothing to say, so the usual moves stand: more than
     :data:`MOST_TEAMS` teams still in, the season decided, the person's team out, or no
     FAAB money known for it. A player in ``started`` scores nothing more this week;
-    ``statuses``: injury news newer than the ESPN read.
+    ``today``: injury news newer than the ESPN read and the schedule.
     """
     mine = next((t for t in state.alive if t.team_id == snapshot.team_id), None)
     if (
@@ -123,7 +125,7 @@ def late_bids(
         or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
     ):
         return None
-    players = espn_players(snapshot, statuses)
+    players = espn_players(snapshot, read_at, today)
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}

@@ -266,6 +266,9 @@ class Lines:
     async def week(self, season: int, week: int) -> WeekLines | None:
         return self.games
 
+    async def byes(self, season: int) -> dict[str, int]:
+        return {}
+
 
 def _app(lines: Lines) -> TestClient:
     app = create_app(Settings(environment="test", api_requests_per_minute=100_000))

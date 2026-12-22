@@ -4,7 +4,6 @@ analyzer's copy."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime
 
 from fastapi import FastAPI
@@ -15,7 +14,7 @@ from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
-    SleeperStatus,
+    Today,
     espn_players,
     roster_positions,
 )
@@ -55,12 +54,12 @@ def keep_espn_week(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     age: float = 0.0,
-    statuses: Mapping[int, SleeperStatus] | None = None,
+    today: Today | None = None,
 ) -> None:
     """Keep the league for the Lineup tab; a snapshot no lineup can be read from is left
     out rather than failing the waivers."""
     try:
-        week = espn_week(snapshot, read_at, statuses)
+        week = espn_week(snapshot, read_at, today)
     except ValueError:
         return
     get_lineup_store_of(app).put(caller, league_id, week, age=age)
@@ -69,10 +68,10 @@ def keep_espn_week(
 def espn_week(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
-    statuses: Mapping[int, SleeperStatus] | None = None,
+    today: Today | None = None,
 ) -> LineupWeek:
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    players = espn_players(snapshot, statuses)
+    players = espn_players(snapshot, read_at, today)
 
     def team(t: EspnSnapshotTeam) -> LineupTeam:
         away = set(t.reserve)

@@ -119,6 +119,9 @@ def _sleeper(api: TestClient, games: WeekLines | None, now: datetime) -> dict[st
         async def week(self, season: int, week: int) -> WeekLines | None:
             return games
 
+        async def byes(self, season: int) -> dict[str, int]:
+            return {}
+
     api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
     response = api.get(ROUTE, params={"user": "me_user"})
     assert response.status_code == 200, response.text
@@ -197,6 +200,9 @@ def test_the_kept_espn_answer_is_worked_out_again_after_kickoff() -> None:
 
         async def week(self, season: int, week: int) -> WeekLines | None:
             return _all_started()
+
+        async def byes(self, season: int) -> dict[str, int]:
+            return {}
 
     with _api() as api:
         api.app.state.game_lines = Lines()  # type: ignore[attr-defined]

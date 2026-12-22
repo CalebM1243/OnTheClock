@@ -28,6 +28,7 @@ from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnWaiverSnapshot,
     SleeperStatus,
+    Today,
     live_player,
 )
 from ontheclock.waivers.espn_news import (
@@ -313,9 +314,9 @@ def test_no_sure_match_keeps_espns_status() -> None:
     ("espn", "projected", "now", "points", "changed"),
     [
         ("ACTIVE", 10.0, "Out", 0.0, True),
-        ("ACTIVE", 10.0, "Doubtful", 2.5, True),
-        ("QUESTIONABLE", 9.0, "Doubtful", 3.0, True),
-        ("QUESTIONABLE", 9.0, None, 9.0, True),  # never raised above ESPN's number
+        ("ACTIVE", 10.0, "Doubtful", 10.0, True),
+        ("QUESTIONABLE", 9.0, "Doubtful", 9.0, True),
+        ("QUESTIONABLE", 9.0, None, 9.0, True),
         ("OUT", 0.0, "Questionable", 0.0, True),
         ("OUT", 0.0, None, 8.0, True),
         ("OUT", 4.0, None, 4.0, True),
@@ -335,7 +336,7 @@ def test_only_the_chance_to_play_changes(
         projected=projected,
         season_per_game=8.0,
     )
-    after = live_player(player, WEEK, SleeperStatus(now, projected=True))
+    after = live_player(player, WEEK, Today(statuses={1: SleeperStatus(now, projected=True)}))
     assert after.this_week == pytest.approx(points)
     assert after.status_changed is changed
 
@@ -344,7 +345,12 @@ def test_a_cleared_player_sleeper_does_not_project_stays_at_zero() -> None:
     player = EspnSnapshotPlayer(
         id=1, full_name="A B", default_position_id=3, injury_status="OUT", season_per_game=8.0
     )
-    assert live_player(player, WEEK, SleeperStatus(None, projected=False)).this_week == 0.0
+    assert (
+        live_player(
+            player, WEEK, Today(statuses={1: SleeperStatus(None, projected=False)})
+        ).this_week
+        == 0.0
+    )
 
 
 async def _newer(sleeper: Sleeper, status: str, after: timedelta, **player: Any) -> dict[int, Any]:
@@ -491,6 +497,9 @@ def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
             teams = filter(None, map(nfl_team, PRO_TEAMS))
             games = {team: Game(None, None, True, at) for team in teams}
             return WeekLines(games, datetime.now(UTC))
+
+        async def byes(self, season: int) -> dict[str, int]:
+            return {}
 
     lines = Lines()
     league.client.app.state.game_lines = lines  # type: ignore[attr-defined]
