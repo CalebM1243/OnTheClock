@@ -624,3 +624,38 @@ def test_a_folder_without_a_report_was_trained_on_cumulative_tables(tmp_path: Pa
 
 def test_the_report_records_the_adp_decay_the_run_used(result: PipelineResult) -> None:
     assert result.info["adp_week_decay"] == 1.0
+
+
+def test_room_sharing_is_fitted_on_the_set_aside_drafts_and_reported(
+    corrected: PipelineResult,
+) -> None:
+    room = corrected.info["room_share"]
+    assert set(room) >= {"adopted"}
+    archetypes = corrected.models["archetypes"]
+    assert isinstance(archetypes, LogitMixture)
+    assert (archetypes.room_share is not None) == room["adopted"]
+    assert "room sharing: " in corrected.report()
+
+
+def test_no_room_sharing_without_set_aside_drafts_or_when_turned_off() -> None:
+    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+    assert without.info["room_share"] is None
+    assert "room sharing" not in without.report()
+    off = run_pipeline(lambda: small_drafts(), _config(room_share=False))
+    assert off.info["room_share"] is None
+
+
+def test_room_report_lines() -> None:
+    tried = {"cross_fit_change_per_pick": -0.01, "cross_fit_interval": [-0.02, -0.005]}
+    room = tried | {
+        "adopted": True,
+        "share": 0.9,
+        "grid": {"0.9": -0.01},
+        "drafts": 4,
+        "format_start": tried | {"adopted": False},
+    }
+    lines = pipeline_module._room_lines(room)
+    assert "room sharing: ADOPTED" in lines
+    assert "on top of sharing: not adopted" in lines
+    with_rates = pipeline_module._room_lines({"adopted": False, "reason": "switching"})
+    assert "not adopted, switching" in with_rates

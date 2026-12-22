@@ -90,7 +90,7 @@ from ontheclock.sessions.advice import (
     advice_cores,
     current_draft_season,
 )
-from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
     EspnHistory,
@@ -245,6 +245,7 @@ def create_app(
                 await _close_practice(practice)
                 await _close_advice(app, advice, reports)
                 await predictions.close()
+                await app.state.espn_matcher.close()
                 espn_feeds.close()
                 await espn_hub.close()
                 await sleeper_players.close()
@@ -1147,6 +1148,9 @@ def espn_parts(
         # as one of its account's drafts, unless a channel of that account holds it.
         if isinstance(feed.owner, Caller):
             drafts.forget(feed.owner, feed.feed_id)
+            # Still held by a viewer's channel (a phone about to be sent on to the
+            # feed that replaced this one): it no longer counts either.
+            drafts.end(feed.owner, feed.feed_id)
 
     feeds = EspnFeeds(limits, on_end=given_back)
     hub = DraftHub(
@@ -1161,8 +1165,19 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        feed = feeds.get(feed_id)
+        # A replaced feed's session can outlive it for a moment: it stays its owner's.
+        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
         return feed is None or may_read_owned(feed.owner, caller)
+
+    def moved_to(
+        caller: Caller, draft_id: str, manager_id: str | None
+    ) -> tuple[str, int | None] | None:
+        newer = feeds.moved_to(draft_id)
+        if newer is None or not may_read_owned(newer.owner, caller):
+            return None
+        team = manager_id if manager_id is not None else str(newer.team_id)
+        columns = newer.source.context.slot_to_manager_id
+        return newer.feed_id, next((s for s, m in columns.items() if m == team), None)
 
     channels = channels_for(
         hub,
@@ -1173,6 +1188,7 @@ def espn_parts(
         reports=reports,
         drafts=drafts,
         may_read=may_read,
+        moved_to=moved_to,
     )
     return feeds, hub, channels, advice.players
 
@@ -1196,6 +1212,7 @@ def _start_espn(
     )
     app.state.espn_feeds = espn_feeds
     advice.espn_places = _espn_places(espn_feeds)
+    app.state.espn_matcher = FeedMatcher(sleeper_players, espn_feeds, rematched=predictions.reread)
     app.state.espn_hub = espn_hub
     app.state.espn_channels = espn_channels
     app.state.sleeper_players = sleeper_players

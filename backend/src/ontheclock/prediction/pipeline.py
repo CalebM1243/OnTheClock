@@ -68,6 +68,7 @@ from ontheclock.prediction.evaluate import (
     format_report,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
+from ontheclock.prediction.room import SHARE_GRID, fit_room
 from ontheclock.prediction.seats import (
     fit_empty_seat_share,
     unit_log_likelihood,
@@ -142,6 +143,11 @@ class PipelineConfig:
     """Fit same-team stack offsets for the styles on the set-aside drafts, and use them
     if a cross-fit on those drafts shows a gain (see
     :mod:`ontheclock.prediction.stacks`; needs ``calibration_drafts``)."""
+    room_share: bool = True
+    """Fit how far a team's start moves to the other teams' beliefs, and a start by
+    league format, on the set-aside drafts; each is used if a cross-fit on those drafts
+    shows a gain (see :mod:`ontheclock.prediction.room`; needs
+    ``calibration_drafts``)."""
     baseline_picks: int = 600
     baseline_sim_drafts: int = 20
     """Training drafts used to fit the baseline's simulation spread."""
@@ -206,6 +212,9 @@ class PipelineResult:
                 f" [{low:+.4f}, {high:+.4f}] on {stacks.get('drafts')} set-aside drafts, "
                 f"offsets {stacks.get('fitted')}"
             )
+        room = self.info.get("room_share")
+        if isinstance(room, Mapping):
+            table += _room_lines(room)
         sealed = self.info.get("sealed_drafts_left_out")
         if not isinstance(sealed, Mapping):
             return table
@@ -504,6 +513,9 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
     # Before the availability correction, which must see the odds as they will run.
     stacks_info = _fit_stacks_step(config, archetypes, fixed, calibration_prep)
 
+    # 3d. Beliefs shared across the room, also before the correction.
+    room_info = _fit_room_step(config, archetypes, calibration_prep)
+
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
     if fixed is not None:
@@ -599,6 +611,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "empty_seats": seats_info,
         "switching": switching_info,
         "stacks": stacks_info,
+        "room_share": room_info,
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info, corrections)
@@ -621,6 +634,46 @@ def _fit_stacks_step(
     if fixed is not None:
         fixed.stacks = fit.stacks
     return info
+
+
+def _fit_room_step(
+    config: PipelineConfig, archetypes: LogitMixture, calibration_prep: list[Prepared]
+) -> dict[str, Any] | None:
+    """Fit room sharing (and the format start) on the set-aside drafts and give them to
+    the archetype model (``None``: not asked for, or no drafts set aside)."""
+    if not (config.room_share and calibration_prep):
+        return None
+    if archetypes.switching is not None:
+        return {"adopted": False, "reason": "not used with switching rates"}
+    fit = fit_room(archetypes, calibration_prep, seed=config.seed)
+    info = fit.to_dict()
+    log.info("room sharing: %s", info)
+    archetypes.room_share = fit.room_share
+    archetypes.format_start = fit.format_start
+    return info
+
+
+def _room_lines(room: Mapping[str, Any]) -> str:
+    """The report's lines about room sharing."""
+    if "reason" in room:
+        return f"\nroom sharing: not adopted, {room['reason']}"
+
+    def tested(row: Mapping[str, Any]) -> str:
+        low, high = row["cross_fit_interval"]
+        return (
+            f"{'ADOPTED' if row['adopted'] else 'not adopted'}, cross-fit log-loss change "
+            f"per pick {row['cross_fit_change_per_pick']:+.4f} [{low:+.4f}, {high:+.4f}]"
+        )
+
+    grid = ", ".join(f"{share}: {change:+.4f}" for share, change in room["grid"].items())
+    lines = (
+        f"\nroom sharing: {tested(room)}, share {room['share']:g}"
+        f"{' (the top of the grid)' if room['share'] == SHARE_GRID[-1] else ''} "
+        f"on {room['drafts']} set-aside drafts (grid {grid})"
+    )
+    if (start := room["format_start"]) is not None:
+        lines += f"\nstart by league format, on top of sharing: {tested(start)}"
+    return lines
 
 
 def _autopick_extras(

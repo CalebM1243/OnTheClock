@@ -43,6 +43,8 @@ draft the same way, for one seat (docs/REWIND.md).
    played. Without it, a replay punishes a team that drafts no backup kicker or
    defence, though a real league covers those byes from the wire. Compare the
    scorings before trusting a difference that only one of them shows.
+   `--lineups replay` is a second score whose lineups follow the season
+   ([below](#the-season-replay-score)).
 5. **Compare.** Strategies are compared seat by seat (same draft, same seat, same
    opponents), with two 95% ranges on the mean difference (below), the share of
    seats where one beat the other, and the mean change in league place. Results are
@@ -84,7 +86,7 @@ draft the same way, for one seat (docs/REWIND.md).
   applied by player id to every draft, scoring and strategy, and depends only on the
   seed and its number. It assumes that players
   projected about the same could have had each other's season. It needs weekly stats
-  and `--lineups projected` or `wire` (best ball has no projections to go by).
+  and lineups other than `best` (best ball has no projections to go by).
   100 worlds cost about a second a draft of two seats on one core: about 17% more on a
   run with pick odds, and nearly double on a run without them, which is otherwise fast.
 
@@ -96,6 +98,47 @@ luck out.
 
 The tune, test and sealed parts hold different drafts of the **same season**, so they
 share its luck: holding a part out does not guard against it.
+
+### The season replay score
+
+`wire` sets every lineup from preseason projections all season, so a bench player who
+breaks out never starts over a healthy starter, and late picks are paid too much.
+`--lineups replay` updates each week:
+
+* A player's expected points before a week are
+  `(k x preseason projection per game + points so far) / (k + games so far)`, from
+  **earlier weeks only**, with `k` = 10 for a QB, 4 RB, 6 WR, 8 TE and 8 for others. The
+  projection per game is the season projection over 17.
+* The best lineup by those estimates starts, among the players who played that week.
+* Two readings are averaged. In one (weight 0.55) a free agent fills only a slot nobody
+  on the roster can; in the other (0.45) he also replaces a weaker starter. Free agents
+  are the players who were not taken in the real draft and are not on the roster scored,
+  including ones nobody projected once they have scored. On equal estimates the rostered
+  player starts.
+
+`wire` stays the default and the headline. **Report both, and explain a change that gains
+on only one.**
+
+Checked on 14,770 real 2025 teams (1,321 tune-part leagues, weeks 1-14), each score seeing
+only the drafted rosters and compared, within each league, with the points those teams
+really scored:
+
+| Score | Correlation with real points | What a credited point was really worth, rounds 1-8 / 9+ |
+| --- | --- | --- |
+| `wire` | 0.642 | 0.85 / 0.55 |
+| `replay` | 0.657 | 0.92 / 0.73 |
+
+Over 500 random splits of the leagues the gain in correlation was +0.0144
+[+0.011, +0.018].
+
+Limits: it was checked on **2025 only** (real league seasons exist for no other), about 35
+settings were compared on those same leagues, and it still overpays late picks a little
+(real managers drop many of them). Who plays each week is treated as known, as in `wire`.
+The table comes from the research script; this code matches it within 0.1 points a season
+on 97.5% of 640 real 2025 rosters and 96% of 432 from 2026, and on all of them once the
+script's way of seating players is used. The rest come from that: equal estimates (mostly
+week 1) seated in another order, and two flex slots that only partly overlap (WR/RB beside
+WR/TE), which the script does not always fill in the best way and this code does.
 
 ### Strategies
 
