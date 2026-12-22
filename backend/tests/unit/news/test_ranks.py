@@ -109,6 +109,14 @@ def test_no_ranking_in_the_window_writes_nothing(
     assert not (tmp_path / "ranks.json").exists()
 
 
+def test_the_ranking_of_the_cutoffs_utc_day_is_taken(tmp_path: Path) -> None:
+    source = parquet(tmp_path / "r.parquet", rows("2027-08-20"), rows("2027-08-28"))
+    args = ["news", "ranks", "--cutoff", "2027-08-27T20:00:00-05:00"]
+    args += ["--out", str(tmp_path / "ranks.json"), "--source", str(source)]
+    assert main([*args, "--ids", str(ids_csv(tmp_path / "ids.csv"))]) == 0
+    assert written(tmp_path)["scrapeDate"] == "2027-08-28"
+
+
 def test_the_same_inputs_give_the_same_bytes(tmp_path: Path) -> None:
     source = parquet(tmp_path / "r.parquet", rows("2027-08-27"))
     ids = ids_csv(tmp_path / "ids.csv")

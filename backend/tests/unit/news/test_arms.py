@@ -540,7 +540,9 @@ def five_backs() -> list[dict[str, Any]]:
     return rows + [line(str(i), "DEF", float(i)) for i in range(100, 220)]
 
 
-def test_the_ranks_arms_on_a_hand_worked_position(setup: Setup) -> None:
+def test_the_ranks_arms_on_a_hand_worked_position(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
     setup.log()
     capture(setup.captures, BEFORE, five_backs())
     capture(setup.captures, NEWEST, five_backs())
@@ -565,6 +567,9 @@ def test_the_ranks_arms_on_a_hand_worked_position(setup: Setup) -> None:
     assert one["rec"] == pytest.approx(17.5)  # the whole line, by one factor
     assert (one["gp"], one["adp_ppr"]) == (18.0, 12.0)
     assert (setup.out / "ranks.json").read_bytes() == ranked.read_bytes()
+    printed = capsys.readouterr().out.strip().splitlines()[-1]
+    assert "--support ranks=" in printed
+    assert str(setup.out / "ranks.json") in printed
     report = json.loads((setup.out / "report.json").read_bytes())
     assert (report["ranks"]["playersMixed"], report["skippedArms"]) == (5, [])
 
@@ -579,6 +584,30 @@ def test_without_ranks_their_arms_are_skipped_and_said_so(
     assert not (setup.out / "sleeper-ranks.json").exists()
     assert "--support ranks=" not in text.splitlines()[-1]
     assert "--arm sleeper-ranks=" not in text.splitlines()[-1]
+
+
+def test_equal_ranks_go_to_the_higher_projection_then_the_lower_id() -> None:
+    rows = {
+        player: {"player_id": player, "player": {"position": "RB"}, "stats": {"pts_ppr": points}}
+        for player, points in {"10": 100.0, "9": 100.0, "8": 140.0, "7": 60.0}.items()
+    }
+    # "8" by projection, then "9" before "10" by id: each gets the next number down
+    numbers = arms.rank_numbers(rows, {"10": 1.0, "9": 1.0, "8": 1.0, "7": 0.5})
+    assert numbers == {"7": 140.0, "8": 100.0, "9": 100.0, "10": 60.0}
+
+
+def test_the_cutoffs_day_is_its_utc_day() -> None:
+    # 20:00 five hours behind UTC on 27 August is 28 August
+    late = datetime.fromisoformat("2027-08-27T20:00:00-05:00")
+    body = {
+        "scrapeDate": "2027-08-28",
+        "source": "x",
+        "sha256": "y",
+        "players": [{"playerId": "1", "position": "RB", "ecr": 1}],
+    }
+    assert parse_ranks(json.dumps(body), late).scraped.day == 28
+    with pytest.raises(RanksError, match="more than 14 days old"):
+        parse_ranks(json.dumps(body | {"scrapeDate": "2027-08-13"}), late)
 
 
 @pytest.mark.parametrize(
