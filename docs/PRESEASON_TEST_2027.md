@@ -386,6 +386,13 @@ versions, the measures or the pass rules changes.
   The plain mix stays.
 - **If the ranks mix is on in live advice by then (#670):**
   - The test still starts from Sleeper's raw copies, and the draft replay runs with the switch off.
+  - The live mix never raises a player Sleeper lists as unavailable. `sleeper-ranks` has no such cap, so
+    the test judges a slightly different mix, on the injured players above all. The capped one can be
+    worked out later from the sealed files, as a side result.
   - "Stays off" under "Decisions for 2028" is about the whole version. The switch of #670 is turned
-    off if `sleeper-ranks` alone makes the error bigger than Sleeper's in 2027, or if the pooled look
-    of 2028 doesn't show a gain.
+    off in two cases. First, if `sleeper-ranks` alone makes the error bigger than Sleeper's in 2027.
+    Second, if a version with ranks is sealed again in 2028 and that look, pooled or 2028 alone as
+    laid down there, doesn't show a gain. Without such a look only the first case counts.
+  - One season judges the ranks alone poorly. In 4,000 made-up seasons a case, the first rule turns
+    them off 34% of the time if they help half as much as on ESPN, 4% if as much, and 69% if they
+    are worth nothing. A wrong "off" costs little, so the rule stays.
