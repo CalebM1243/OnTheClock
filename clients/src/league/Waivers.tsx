@@ -383,7 +383,7 @@ function StreamSection(props: { readonly advice: WaiverAdvice; readonly now: num
     <section class="ots-card" aria-labelledby="otl-stream-title">
       <h2 id="otl-stream-title">Defense to stream in week {advice.week}</h2>
       {streams.length === 0 ? (
-        <p>No free defense is at least a point better this week.</p>
+        <p>No defense swap to make this week beyond any move above.</p>
       ) : (
         <ul class="otl-moves">
           {streams.map((stream) => (
@@ -415,6 +415,7 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
       <span class="otl-why">
         Against {against}
         {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
+        {stream.needsDrop && " · your roster is full, so drop someone to make room"}
         {stream.bid !== null && ` · bid $${stream.bid}`}
       </span>
     </li>

@@ -312,8 +312,10 @@ table: `16.268 - 0.361 x (total/2 - spread/2) + 0.080 x spread - 0.304 x home`, 
 
 **Rules.** Per starting DEF spot, the best free one against the roster's, shown only
 when at least 1 point better. The drop is the current one (a spare first). FAAB leagues
-bid $0. A defense on bye scores 0 and is never offered; so is one on another roster or
-whose game has started. No line, or no fresh copy of the lines, means no suggestion.
+bid $0. With an empty spot and a full roster the page says someone must be dropped. A
+swap whose add or drop is already in one of the helper's moves is left out. A defense on
+bye scores 0 and is never offered; so is one on another roster or whose game has
+started. No line, or no fresh copy of the lines, means no suggestion.
 
 **The lines** are the current week's rows of nflverse's `schedules/games.csv` (CC BY
 4.0; `spread_line` is positive when the home team is favoured), read by the server, kept
@@ -321,20 +323,26 @@ whose game has started. No line, or no fresh copy of the lines, means no suggest
 when nflverse hasn't republished the file for 3 days. They are posted for the coming
 week only. The page shows the source and when they were read.
 
-**Replay of this code** (`--strategies helper,stream --games games.csv`; 2025 tune part,
-980 leagues, 1,957 seats, `results` news, 95% interval over leagues), stream on less
-stream off, lineup points a week:
+**What the gain rests on** is the 13 seasons below, not the 2025 replay. Every league in
+one season shares the same 32 defenses, so one season can't prove a gain this size.
 
-| streamed | points a week | extra adds a season |
+**Replay** (`--strategies helper,stream --games games.csv`; 2025 tune part, `results`
+news), stream on less stream off, lineup points a week:
+
+| defense, 2025 | points a week | 95% interval |
 |---|---|---|
-| defense (shipped) | **+0.63 [+0.48, +0.84]** | 3.1 |
-| kicker | -0.43 [-0.51, -0.35] | 2.0 |
-| both | +0.21 [+0.05, +0.43] | 5.1 |
+| all 1,957 seats, resampling leagues only | +0.63 | [+0.48, +0.84], far too narrow |
+| 982 seats in leagues that start a defense, leagues and team-weeks | +1.24 | [-0.66, +3.31] |
 
-So kickers are not streamed. The kicker weights (in issue 474) ignore how good the
-kicker is, and dropping a drafted one for a matchup lost points. The script that ran the
-three arms is in the project files (`replay_stream.py`, run while the stream
-still took kickers too).
+Of the +1.24, +0.70 comes from weeks when the old defense had a bye and +0.54 from the
+rest. That was measured while the backtest's helper could not see byes (PR 488 fixes
+it), so the bye share is likely too high. About 3 extra adds a season.
+
+**Kickers are not streamed: it is not shown to help.** In the same replay the kicker
+swap was -0.43 a week [-0.51, -0.35] (leagues only, so also too narrow), while the 13
+seasons said +11 a season [+4, +19]. Its weights (in issue 474) ignore how good the
+kicker is. The scripts are in the project files (`replay_stream.py` for the kicker
+arm, `replay_stream_def_weeks.py` for the defense table).
 
 **Expect a small gain.** Issue 474 measured, on 213 real drafted leagues, +12 points a
 season [+8, +16] for rosters drafted by our own advice from streaming kicker and defense

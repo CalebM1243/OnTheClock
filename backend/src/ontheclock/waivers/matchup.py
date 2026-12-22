@@ -4,7 +4,7 @@ A one-week swap of a defense is worth a few points, far under the helper's claim
 (10 points over four weeks), so the helper never suggests one. This picks it apart from
 the helper's moves (docs/WAIVERS.md, "Streaming a defense"): each starting DEF spot is
 compared, this week only, with the best free one. Kickers are left alone: the same
-swap lost points in the backtest.
+swap has not been shown to help them.
 
 The weights are frozen: fitted once on past seasons' closing lines, in Sleeper's default
 scoring, and not rescaled for a league's own scoring table. The lines are the current

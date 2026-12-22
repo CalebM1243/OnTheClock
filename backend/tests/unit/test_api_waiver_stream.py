@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.api.waivers import _streamed
+from ontheclock.domain.enums import Position
+from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
@@ -125,3 +131,64 @@ def test_an_espn_league_gets_it_when_sent_and_when_shown() -> None:
         [stream] = body["streams"]  # the better free kicker is left alone
         assert (stream["add"]["playerId"], stream["drop"]["playerId"]) == ("-16002", "-16012")
         assert stream["bid"] is None
+
+
+def test_a_sleeper_defense_on_bye_is_still_known(league: FakeSleeperAPI) -> None:  # noqa: F811
+    _with_defenses(league, ["NYG"])
+    # NYG has no row this week (its bye); only the season projections list it.
+    # No free running back, so no move of the helper's drops the defense first.
+    others = [r for r in PROJECTED if r["player_id"] != "fa"]
+    this_week = [*others, _defense("KC"), _defense("BUF")]
+    season = [*this_week, _defense("NYG")]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        weekly = request.url.path.endswith("/15") or request.url.path.endswith("/16")
+        return httpx.Response(200, json=this_week if weekly else season)
+
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(side_effect=answer)
+    with _api() as api:
+        [stream] = _get(api, Lines(WEEK))["streams"]
+    assert (stream["current"]["playerId"], stream["currentPoints"]) == ("NYG", 0.0)
+    assert stream["drop"]["playerId"] == "NYG"
+
+
+def _player(pid: str) -> LivePlayer:
+    return LivePlayer(pid, pid, Position.DEF, pid, None, 7.0, 7.0)
+
+
+def _advice(*moves: LiveMove, season: int | None = 2026, full: bool = True) -> LiveAdvice:
+    pool = StreamPool(1, full, (_player("KC"),), (_player("BUF"),))
+    return LiveAdvice(15, (), (), moves, None, None, season=season, stream_pool=pool)
+
+
+def _answer(advice: LiveAdvice) -> Any:
+    return asyncio.run(_streamed(advice, Lines(WEEK)))  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        LiveMove(_player("BUF"), None, 12.0, None),
+        LiveMove(_player("MIA"), _player("KC"), 12.0, None),
+    ],
+    ids=["same-add", "same-drop"],
+)
+def test_a_swap_that_clashes_with_a_move_is_left_out(move: LiveMove) -> None:
+    assert _answer(_advice()).streams != []
+    assert _answer(_advice(move)).streams == []
+
+
+def test_without_a_season_nothing_is_streamed() -> None:
+    out = _answer(_advice(season=None))
+    assert out.streams == []
+    assert out.lines_at is None
+
+
+@pytest.mark.parametrize("full", [True, False])
+def test_an_empty_spot_says_whether_someone_must_go(full: bool) -> None:
+    advice = _advice(full=full)
+    pool = StreamPool(1, full, (), (_player("BUF"),))
+    [stream] = _answer(replace(advice, stream_pool=pool)).streams
+    assert stream.drop is None
+    assert stream.needs_drop is full

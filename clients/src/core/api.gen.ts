@@ -1702,6 +1702,7 @@ export interface WaiverStream {
   readonly current: WaiverPlayer | null;
   readonly currentPoints: number;
   readonly drop: WaiverPlayer | null;
+  readonly needsDrop: boolean;
 }
 
 /**

@@ -190,6 +190,8 @@ class StreamPool:
     lineup's DEF spots, the team's defenses and the free ones."""
 
     spots: int
+    full: bool
+    """Whether the roster has no open spot (an add then needs a drop)."""
     mine: tuple[LivePlayer, ...]
     free: tuple[LivePlayer, ...]
 
@@ -293,6 +295,7 @@ def _stream_pool(
     mine = (players.get(p) or unlisted.get(p) for p in sorted(roster))
     return StreamPool(
         sum(1 for s in roster_positions if s == Position.DEF.value),
+        len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
         tuple(p for p in mine if p is not None and p.position is Position.DEF),
         tuple(players[p] for p in sorted(free) if players[p].position is Position.DEF),
     )

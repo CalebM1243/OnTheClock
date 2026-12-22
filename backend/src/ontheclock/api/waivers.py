@@ -109,6 +109,8 @@ class WaiverStream(DomainModel):
     """The starter it is compared with; ``None`` when the spot is empty."""
     current_points: float
     drop: WaiverPlayer | None
+    needs_drop: bool
+    """The roster is full and no defense is there to drop: someone else must go."""
     bid: int | None
     """0 in FAAB leagues; ``None`` in a waiver-order league."""
 
@@ -195,6 +197,9 @@ async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
         [Candidate(p.player_id, p.team) for p in pool.free],
         lines.now(),
     )
+    # A swap that shares a player with one of the helper's moves can't be made as well.
+    moving = {m.add.player_id for m in advice.moves}
+    moving |= {m.drop.player_id for m in advice.moves if m.drop is not None}
     streams = [
         WaiverStream(
             add=_player(players[s.add]),
@@ -202,9 +207,11 @@ async def _streamed(advice: LiveAdvice, lines: GameLines) -> WaiverAdvice:
             current=None if s.current is None else _player(players[s.current]),
             current_points=round(s.current_points, 1),
             drop=None if s.drop is None else _player(players[s.drop]),
+            needs_drop=s.drop is None and pool.full,
             bid=None if advice.budget_left is None else 0,
         )
         for s in found
+        if s.add not in moving and s.drop not in moving
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 

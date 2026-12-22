@@ -46,6 +46,53 @@ def test_the_streams_swap_is_a_free_claim() -> None:
     assert list(StreamingHelper({}, Fixed()).claims(view)) == []
 
 
+class Claims(Helper):
+    def __init__(self, *claims: Claim) -> None:
+        super().__init__()
+        object.__setattr__(self, "made", claims)
+
+    def claims(self, view: SeatView) -> Sequence[Claim]:
+        made: Sequence[Claim] = self.__dict__["made"]
+        return made
+
+
+def _view(roster: set[str], free: set[str]) -> tuple[SeatView, dict[str, Game]]:
+    teams = ("KC", "BUF", "ARI")
+    stats = SeasonStats(
+        points=({}, {}),
+        positions={t: Position.DEF for t in teams} | {"rb": Position.RB},
+        teams_playing=(frozenset(teams),) * 2,
+        teams_seen={t: ((0, t),) for t in teams},
+        preseason={},
+    )
+    games = {
+        "KC": Game(-10, 44, True, KICKOFF),
+        "BUF": Game(10, 44, True, KICKOFF),
+        "ARI": Game(0, 44, True, KICKOFF),
+    }
+    view = SeatView(
+        week=2, remaining=(2, 3), roster=frozenset(roster), free=frozenset(free), budget=100,
+        roster_cap=5, seats=(RosterSlot.DEF,), positions=stats.positions,
+        knowledge=Knowledge(stats),
+    )  # fmt: skip
+    return view, games
+
+
+def test_the_stream_sees_the_roster_after_the_helpers_claims() -> None:
+    view, games = _view({"KC"}, {"rb", "ARI"})
+    made = Claim("rb", "KC", 0, 20.0)
+    [first, swap] = StreamingHelper({2: games}, Claims(made)).claims(view)
+    assert first == made
+    assert (swap.add, swap.drop) == ("ARI", None)  # KC is already gone
+
+
+def test_a_defense_the_helper_dropped_again_is_not_streamed_back() -> None:
+    view, games = _view(set(), {"BUF", "ARI", "rb"})
+    made = (Claim("BUF", None, 0, 20.0), Claim("rb", "BUF", 0, 20.0))
+    [*_, swap] = StreamingHelper({2: games}, Claims(*made)).claims(view)
+    assert swap.add == "ARI"
+
+
 def test_the_schedule_file_by_week() -> None:
     assert season_lines([{"season": "2024", "week": "1"}], 2025) == {}
 

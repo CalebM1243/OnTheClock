@@ -28,6 +28,7 @@ const SWAP: WaiverStream = {
   current: player("CHI", "Chicago", "DEF"),
   currentPoints: 6.2,
   drop: player("CHI", "Chicago", "DEF"),
+  needsDrop: false,
   bid: 0,
 };
 
@@ -72,11 +73,17 @@ describe("the defense stream block", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain("Against your DEF spot is empty");
     expect(text).not.toContain("bid $");
+    expect(text).not.toContain("drop someone");
+  });
+
+  it("says someone must be dropped when the roster is full", () => {
+    view({ streams: [{ ...SWAP, current: null, drop: null, needsDrop: true }] });
+    expect(document.body.textContent).toContain("drop someone to make room");
   });
 
   it("says when nothing is a point better", () => {
     view({});
-    expect(screen.getByText(/at least a point better this week/)).toBeTruthy();
+    expect(screen.getByText(/No defense swap to make this week/)).toBeTruthy();
   });
 
   it("is left out without lines, also for a server that sends none", () => {

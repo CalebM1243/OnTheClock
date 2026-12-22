@@ -179,6 +179,41 @@ def test_two_spots_take_the_two_best_and_the_weakest_goes_first() -> None:
     assert [(s.current, s.add) for s in swaps] == [("ARI", "KC"), ("DEN", "BUF")]
 
 
+def test_the_fewest_games_a_week_has() -> None:
+    assert len(parse_week(_week_rows()[: matchup.MIN_GAMES], 2026, 16)) == 26
+
+
+def test_a_swap_worth_exactly_the_edge_is_made(monkeypatch: pytest.MonkeyPatch) -> None:
+    edge = defense_points(-9, 44, True) - defense_points(-10, 44, True)
+    monkeypatch.setattr(matchup, "MIN_EDGE", edge)
+    [swap] = _pick([_def("ARI")], [_def("DEN")])
+    assert swap.add == "DEN"
+
+
+def test_a_spare_whose_game_has_started_is_not_dropped() -> None:
+    later = SUNDAY + timedelta(days=1)
+    lines = WeekLines(
+        {
+            "BUF": Game(0, 44, True, later),
+            "ARI": Game(-10, 44, True, SUNDAY),
+            "KC": Game(10, 44, True, later),
+        },
+        NOW,
+    )
+    [swap] = _pick([_def("BUF"), _def("ARI")], [_def("KC")], now=SUNDAY, lines=lines)
+    assert (swap.current, swap.drop) == ("BUF", "BUF")
+
+
+def test_a_defense_without_a_line_is_not_the_starter() -> None:
+    [swap] = _pick([_def("NYG"), _def("ARI")], [_def("KC")])
+    assert (swap.current, swap.drop) == ("ARI", "NYG")
+
+
+def test_a_game_has_started_at_kickoff() -> None:
+    assert LINES.started("KC", SUNDAY)
+    assert not LINES.started("KC", SUNDAY - timedelta(seconds=1))
+
+
 # -------------------------------------------------------------------------- source
 
 _HEADER = "season,week,gameday,gametime,away_team,home_team,spread_line,total_line\n"
