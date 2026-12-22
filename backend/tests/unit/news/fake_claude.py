@@ -41,10 +41,13 @@ if step.get("die"):
 init = {{"type": "system", "subtype": "init", "tools": [], "mcp_servers": [],
         "apiKeySource": "none", "model": argv[argv.index("--model") + 1]}}
 init.update(step.get("init", {{}}))
+for name in step.get("unsaid", []):
+    init.pop(name)
 print("not json")
-print(json.dumps(init))
-if "limit" in step:
-    print(json.dumps({{"type": "rate_limit_event", "rate_limit_info": step["limit"]}}))
+if not step.get("no_init"):
+    print(json.dumps(init))
+for info in step.get("limits", [step["limit"]] if "limit" in step else []):
+    print(json.dumps({{"type": "rate_limit_event", "rate_limit_info": info}}))
 result = {{"type": "result", "subtype": "success", "is_error": False,
           "result": step.get("say", "[]"),
           "usage": {{"input_tokens": 100, "cache_read_input_tokens": 20, "output_tokens": 7}}}}

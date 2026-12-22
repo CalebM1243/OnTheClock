@@ -684,7 +684,9 @@ billed. Anthropic's help page says so (support.claude.com article 15036540, read
 **Never billed.** The child process has every `ANTHROPIC_*`, `CLAUDE*` and `AWS_*`
 variable removed except the three that only locate the plan's sign-in. The run refuses to
 start unless `claude auth status` reports a subscription sign-in, and stops if a call
-reports an API key, a tool, or that the plan's paid extra usage is being drawn.
+reports an API key, a tool, or paid extra usage (drawn or available), or does not say.
+**Turn extra usage off in the account before a run:** the CLI reports it only after a
+call, so the guard cannot stop the first one.
 
 **One agent per team**, plus `NONE` for players without one. Each gets the items about its
 team's players, their Sleeper ids and the closed event list; an item about two teams goes

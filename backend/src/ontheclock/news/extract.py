@@ -13,9 +13,11 @@ it never waits.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -26,12 +28,11 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from ontheclock.adapters.sleeper.snapshots import exclusive_lock
+from ontheclock.adapters.sleeper.snapshots import SnapshotError, exclusive_lock
 from ontheclock.news import agent
 from ontheclock.news.batches import (
     Batch,
     Item,
-    Ref,
     make_batches,
     read_items,
     read_roster,
@@ -48,11 +49,12 @@ from ontheclock.news.events import (
     check_evidence,
     parse_events,
 )
-from ontheclock.news.evidence import EvidenceStore
+from ontheclock.news.evidence import EvidenceError, EvidenceStore
 
 PROMPT_VERSION = "extract_v1"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 RUNS = "runs"
+LOCK_NAME = ".extract.lock"
 RUN_SOURCE = "news.run"
 RUN_URL = "https://github.com/CalebM1243/OnTheClock#news-run-"
 CHARS_PER_TOKEN = 4
@@ -128,14 +130,14 @@ def run_id(request: Request) -> str:
     return f"{request.cutoff.astimezone(UTC):%Y%m%dT%H%M}-{_sha(json.dumps(fields))[:8]}"
 
 
-def _already_read(out: Path, this: str) -> frozenset[tuple[str, Ref]]:
-    """(team, item) of every finished batch of the other runs: what "new since the last
+def _already_read(out: Path, this: str) -> frozenset[tuple[str, str]]:
+    """(team, article) of every finished batch of the other runs: what "new since the last
     pass" leaves out."""
-    seen: set[tuple[str, Ref]] = set()
+    seen: set[tuple[str, str]] = set()
     for path in (out / RUNS).glob("*/agents/*.json"):
         record = _read(path)
         if path.parent.parent.name != this and record and record.get("status") == "done":
-            seen.update((record["team"], (seq, item)) for seq, item in record["refs"])
+            seen.update((record["team"], key) for key in record["articles"])
     return frozenset(seen)
 
 
@@ -169,12 +171,15 @@ def make_plan(request: Request) -> Plan:
     saved = _read(folder / "plan.json")
     roster_line = roster_record(records, saved["roster_seq"] if saved else None)
     roster = read_roster(store, roster_line)
-    items, bad = read_items(store, records)
+    seqs = None
+    if saved:
+        seqs = frozenset(ref[0] for entry in saved["batches"] for ref in entry["refs"])
+    items, bad = read_items(store, records, seqs)
     limit = request.limits.call_chars - request.limits.retry_chars - len(prompt_text())
     if saved:
         wanted = {tuple(ref) for entry in saved["batches"] for ref in entry["refs"]}
         items = [i for i in items if i.ref in wanted]
-        read = frozenset((team, (seq, item)) for team, seq, item in saved["skipped"])
+        read = frozenset((team, key) for team, key in saved["skipped"])
     else:
         items = _selected(request, items)
         read = _already_read(request.out, name) if request.since is None else frozenset()
@@ -206,7 +211,7 @@ def make_plan(request: Request) -> Plan:
         "prompt_version": PROMPT_VERSION,
         "prompt_sha256": _sha(prompt_text()),
         "roster_seq": roster_line.seq,
-        "skipped": sorted([team, seq, item] for team, (seq, item) in read),
+        "skipped": sorted([team, key] for team, key in read),
         "batches": [{"name": b.name, "team": b.team, "refs": b.refs} for b in batches],
     }
     return Plan(name, folder, batches, notes, plan)
@@ -235,7 +240,7 @@ def _mismatch(event: Event, batch: Batch) -> str:
         holding = [t for t in texts if quote in t]
         if not holding:
             return f"the quote is not in any item given with seq {evidence.seq}"
-        if word and not any(word in t for t in holding):
+        if word and not any(re.search(rf"\b{re.escape(word)}\b", t) for t in holding):
             return "the quoted item never mentions who the event is about"
     return ""
 
@@ -318,6 +323,9 @@ class Run:
             if self.stop is not None:
                 return None
             self.calls += 1
+            # a lock an hour old is taken for dead; a run may last longer, so show life
+            with contextlib.suppress(OSError):
+                os.utime(self.request.out / RUNS / LOCK_NAME)
         return min(limits.call_seconds, remaining)
 
     def _call(self, prompt: str) -> agent.Reply | None:
@@ -340,7 +348,8 @@ class Run:
         Nothing is recorded for a batch the run stopped before finishing."""
         prompt = first = render(batch)
         attempts: list[dict[str, Any]] = []
-        best: tuple[list[Event], list[str]] | None = None
+        accepted: dict[str, Event] = {}
+        rejected: list[str] | None = None  # None: no answer could be read
         for _ in range(self.request.limits.batch_calls):
             reply = self._call(prompt)
             if reply is None or reply.status in (agent.Status.USAGE_LIMIT, agent.Status.REFUSED):
@@ -362,59 +371,78 @@ class Run:
                 }
             )
             if not isinstance(verdict, str):
-                best = verdict
+                # a later answer may leave out what an earlier one got right: keep both
+                accepted.update({e.id: e for e in verdict[0]})
+                rejected = reasons
                 if not reasons:
                     break
             if reply.status is agent.Status.OK:
                 prompt = _retry_prompt(first, reply.text, reasons, self.request.limits.retry_chars)
-        self._record(batch, attempts, best)
+        self._record(batch, attempts, list(accepted.values()), rejected)
 
     def _record(
         self,
         batch: Batch,
         attempts: list[dict[str, Any]],
-        best: tuple[list[Event], list[str]] | None,
+        accepted: list[Event],
+        rejected: list[str] | None,
     ) -> None:
-        accepted, rejected = best if best is not None else ([], attempts[-1]["problems"])
         _write(
             self.plan.folder / "agents" / f"{batch.name}.json",
             {
                 "batch": batch.name,
                 "team": batch.team,
-                "status": "failed" if best is None else "done",
+                "status": "failed" if rejected is None else "done",
                 "prompt_version": PROMPT_VERSION,
                 "prompt_sha256": _sha(self.system),
                 "model": self.request.model,
                 "refs": batch.refs,
+                "articles": [item.key for item in batch.items],
                 "attempts": attempts,
                 "accepted": [e.to_dict() for e in accepted],
-                "rejected": rejected,
+                "rejected": attempts[-1]["problems"] if rejected is None else rejected,
             },
         )
 
 
-def _status(folder: Path, name: str) -> str:
-    record = _read(folder / "agents" / f"{name}.json")
+def _record_of(folder: Path, batch: Batch) -> dict[str, Any] | None:
+    """The batch's record, if it is about the same items (a name alone proves nothing)."""
+    record = _read(folder / "agents" / f"{batch.name}.json")
+    if not record or record.get("refs") != [list(ref) for ref in batch.refs]:
+        return None
+    return dict(record)
+
+
+def _status(folder: Path, batch: Batch) -> str:
+    record = _record_of(folder, batch)
     return str(record.get("status")) if record else "left"
 
 
-def _finish(plan: Plan, out: Path, ran: bool) -> None:
-    """Write ``events.json`` and ``manifest.json``; log the manifest when something ran."""
-    records = {b.name: plan.folder / "agents" / f"{b.name}.json" for b in plan.batches}
-    events = [e for p in records.values() if (r := _read(p)) for e in r["accepted"]]
-    _write(plan.folder / "events.json", events)
+def _finish(plan: Plan, out: Path) -> str:
+    """Write ``events.json`` and ``manifest.json``, and log the manifest unless the log
+    already holds it. '' or why it could not be logged."""
+    done = {b.name: r for b in plan.batches if (r := _record_of(plan.folder, b))}
+    _write(plan.folder / "events.json", [e for r in done.values() for e in r["accepted"]])
     manifest = {
         **{k: plan.saved[k] for k in ("run", "cutoff", "since", "model", "prompt_sha256")},
-        "batches": {n: _sha(p.read_bytes()) for n, p in records.items() if p.exists()},
-        "left": [n for n, p in records.items() if not p.exists()],
+        "batches": {n: _sha((plan.folder / "agents" / f"{n}.json").read_bytes()) for n in done},
+        "left": [b.name for b in plan.batches if b.name not in done],
         "events_sha256": _sha((plan.folder / "events.json").read_bytes()),
     }
     _write(plan.folder / "manifest.json", manifest)
-    if ran:
-        store = EvidenceStore(out)
+    if not done:
+        return ""
+    body = (plan.folder / "manifest.json").read_bytes()
+    url = RUN_URL + plan.run_id
+    store = EvidenceStore(out)
+    try:
         with store.locked():
-            body = (plan.folder / "manifest.json").read_bytes()
-            store.append(RUN_SOURCE, RUN_URL + plan.run_id, body, datetime.now(UTC))
+            logged = [r for r in store.records() if r.source == RUN_SOURCE and r.url == url]
+            if not logged or logged[-1].sha256 != _sha(body):
+                store.append(RUN_SOURCE, url, body, datetime.now(UTC))
+    except (SnapshotError, EvidenceError) as error:
+        return f"the result is NOT in the evidence log yet ({error}): run the same command again"
+    return ""
 
 
 def _chosen(plan: Plan, teams: frozenset[str] | None) -> list[Batch]:
@@ -425,7 +453,7 @@ def dry_run(request: Request) -> Outcome:
     """What a run would send, calling nothing and writing nothing."""
     plan = make_plan(request)
     system = len(prompt_text())
-    todo = [b for b in _chosen(plan, request.teams) if _status(plan.folder, b.name) != "done"]
+    todo = [b for b in _chosen(plan, request.teams) if _status(plan.folder, b) != "done"]
     lines = [f"run {plan.run_id}", *plan.notes]
     total = 0
     for batch in todo:
@@ -441,10 +469,10 @@ def dry_run(request: Request) -> Outcome:
     return Outcome(0, lines)
 
 
-def _summary(run: Run, chosen: Sequence[Batch]) -> Outcome:
+def _summary(run: Run, chosen: Sequence[Batch], unlogged: str) -> Outcome:
     plan = run.plan
-    states = {b.name: _status(plan.folder, b.name) for b in chosen}
-    records = [r for n in states if (r := _read(plan.folder / "agents" / f"{n}.json"))]
+    states = {b.name: _status(plan.folder, b) for b in chosen}
+    records = [r for b in chosen if (r := _record_of(plan.folder, b))]
     tokens_in = sum(a["input_tokens"] for r in records for a in r["attempts"])
     tokens_out = sum(a["output_tokens"] for r in records for a in r["attempts"])
     seconds = sum(a["seconds"] for r in records for a in r["attempts"])
@@ -467,24 +495,39 @@ def _summary(run: Run, chosen: Sequence[Batch]) -> Outcome:
         lines.append(f"stopped: {why}")
     if left:
         lines.append(f"left: {', '.join(left)}")
+    if unlogged:
+        code = code or 1
+        lines.append(unlogged)
     return Outcome(code, lines)
 
 
 def extract(request: Request, clock: Callable[[], float] = time.monotonic) -> Outcome:
     """Run (or resume) one extraction. :class:`agent.AgentError` when it must not start."""
     program = agent.find_program(request.program)
-    with exclusive_lock(request.out / RUNS, ".extract.lock", what="news extraction"):
+    with exclusive_lock(request.out / RUNS, LOCK_NAME, what="news extraction"):
         plan = make_plan(request)
         chosen = _chosen(plan, request.teams)
-        todo = [b for b in chosen if _status(plan.folder, b.name) != "done"]
+        todo = [b for b in chosen if _status(plan.folder, b) != "done"]
         if todo:
             agent.check_sign_in(program)
         _write(plan.folder / "plan.json", plan.saved)
         run = Run(request, plan, program, clock)
         run.system_file.write_text(run.system, encoding="utf-8")
         try:
-            with ThreadPoolExecutor(max_workers=request.limits.parallel) as pool:
-                list(pool.map(run.batch, todo))
+            _work(run, todo)
         finally:
-            _finish(plan, request.out, run.calls > 0)
-        return _summary(run, chosen)
+            unlogged = _finish(plan, request.out)
+        return _summary(run, chosen, unlogged)
+
+
+def _work(run: Run, todo: Sequence[Batch]) -> None:
+    """The first batch alone, so that a run which must not call (:class:`agent.Status`)
+    makes one call to find out and not two; then the rest, side by side."""
+    with ThreadPoolExecutor(max_workers=run.request.limits.parallel) as pool:
+        try:
+            for part in (todo[:1], todo[1:]):
+                list(pool.map(run.batch, part))
+        except BaseException:
+            run._halt(1, "interrupted")
+            agent.stop_all()
+            raise

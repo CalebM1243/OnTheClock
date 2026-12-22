@@ -42,6 +42,13 @@ class Item:
     """gsis ids."""
     published: str = ""
     """When the site says it was published; '' when that is not known."""
+    article: str = ""
+    """The article's own address."""
+
+    @property
+    def key(self) -> str:
+        """The same article in every copy of its day."""
+        return self.article or f"{self.seq}:{self.item}"
 
     @property
     def ref(self) -> Ref:
@@ -101,16 +108,23 @@ def _item(raw: object, record: Record) -> Item | None:
         desc[:MAX_DESC],
         ids,
         published[:40],
+        str(raw.get("url") or ""),
     )
 
 
-def read_items(store: EvidenceStore, records: Iterable[Record]) -> tuple[list[Item], int]:
-    """Every item of the news lines (the newest line of each day), and how many lines of
-    a body could not be read."""
-    days = {r.url: r for r in records if r.source == NEWS_SOURCE}
+def read_items(
+    store: EvidenceStore, records: Iterable[Record], seqs: frozenset[int] | None = None
+) -> tuple[list[Item], int]:
+    """Every item of the news lines, and how many lines of a body could not be read. The
+    lines are the newest of each day, or exactly ``seqs`` (a saved run's)."""
+    news = [r for r in records if r.source == NEWS_SOURCE]
+    if seqs is None:
+        lines = list({r.url: r for r in news}.values())
+    else:
+        lines = [r for r in news if r.seq in seqs]
     items: list[Item] = []
     bad = 0
-    for record in sorted(days.values(), key=lambda r: r.seq):
+    for record in sorted(lines, key=lambda r: r.seq):
         for line in store.load(record).decode("utf-8", errors="replace").split("\n"):
             if not line.strip():
                 continue
@@ -243,7 +257,7 @@ def make_batches(
     items: Iterable[Item],
     roster: Mapping[str, Player | None],
     limit: int,
-    read: frozenset[tuple[str, Ref]] = frozenset(),
+    read: frozenset[tuple[str, str]] = frozenset(),
 ) -> tuple[list[Batch], int]:
     """Batches of at most ``limit`` characters (one item alone may exceed it, which the
     item's own length caps keep small), leaving out what ``read`` says a team's agent has
@@ -255,7 +269,7 @@ def make_batches(
         known = [p for gsis in item.players if (p := roster.get(gsis)) is not None]
         unnamed += not known
         for player in known:
-            if (player.team, item.ref) not in read:
+            if (player.team, item.key) not in read:
                 players[player.id] = player
                 teams.setdefault(player.team, {}).setdefault(player.id, []).append(item)
     batches: list[Batch] = []

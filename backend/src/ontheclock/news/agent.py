@@ -22,6 +22,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ KEEP = frozenset({"CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_G
 _DROP = ("ANTHROPIC_", "CLAUDE", "AWS_")
 SUBSCRIPTION_AUTH = frozenset({"claude.ai", "oauth_token"})
 AUTH_TIMEOUT = 60.0
+KILL_WAIT = 30.0
 MAX_OUTPUT = 5_000_000
 _LIMIT_TEXT = re.compile(r"(usage|session|weekly|5-hour) limit|hit your[\w\s-]*limit", re.I)
 
@@ -60,6 +62,27 @@ class Reply:
     seconds: float = 0.0
     limit: dict[str, Any] = field(default_factory=dict)
     """The CLI's last report of the plan's limits, as it came."""
+
+
+_LIVE: set[subprocess.Popen[str]] = set()
+_LIVE_LOCK = threading.Lock()
+
+
+def stop_all() -> None:
+    """Kill every call under way (the run was interrupted)."""
+    with _LIVE_LOCK:
+        for process in list(_LIVE):
+            _stop_tree(process)
+
+
+def _let_go(process: subprocess.Popen[str]) -> None:
+    """Reap the killed child and close its pipes."""
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=KILL_WAIT)
+    for pipe in (process.stdin, process.stdout, process.stderr):
+        if pipe is not None:
+            with contextlib.suppress(OSError):
+                pipe.close()
 
 
 def child_env(environ: Mapping[str, str]) -> dict[str, str]:
@@ -110,15 +133,23 @@ def _run(argv: list[str], stdin: str, cwd: str, timeout: float) -> tuple[int, st
         errors="replace",
         start_new_session=sys.platform != "win32",
     )
+    with _LIVE_LOCK:
+        _LIVE.add(process)
     try:
         out, err = process.communicate(stdin, timeout=timeout)
     except subprocess.TimeoutExpired:
         _stop_tree(process)
-        process.communicate(timeout=30)
+        # something outside the tree may still hold the pipes: do not wait on it for ever
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.communicate(timeout=KILL_WAIT)
+        _let_go(process)
         return None
     except BaseException:
         _stop_tree(process)
         raise
+    finally:
+        with _LIVE_LOCK:
+            _LIVE.discard(process)
     return process.returncode, out[:MAX_OUTPUT], err[:MAX_OUTPUT]
 
 
@@ -163,25 +194,35 @@ def _count(usage: object, *names: str) -> int:
     return sum(v for name in names if isinstance(v := usage.get(name), int))
 
 
-def _unsafe(init: dict[str, Any], limit: dict[str, Any]) -> str:
-    """Why the whole run must stop, judged on what the CLI said about itself."""
-    if init.get("apiKeySource", "none") != "none":
-        return f"the CLI used an API key ({init.get('apiKeySource')})"
-    if init.get("tools") or init.get("mcp_servers"):
-        return "the agent was given tools"
-    if limit.get("isUsingOverage"):
+def _unsafe(init: dict[str, Any] | None, limits: list[dict[str, Any]], answered: bool) -> str:
+    """Why the whole run must stop, judged on what the CLI said about itself. What it does
+    not say counts against it: a renamed field must not switch a guard off."""
+    if init is None:
+        return "the CLI did not say how it was set up" if answered else ""
+    if init.get("apiKeySource") != "none":
+        return f"the CLI used or did not rule out an API key ({init.get('apiKeySource')})"
+    if init.get("tools") != [] or init.get("mcp_servers") != []:
+        return "the agent was given tools, or the CLI did not say it had none"
+    if any(i.get("isUsingOverage") for i in limits):
         return "the plan's paid extra usage is being drawn"
+    if any(i.get("overageStatus") in ("allowed", "allowed_warning") for i in limits):
+        return "paid extra usage is available on the account: turn it off first"
     return ""
 
 
 def read_reply(code: int, out: str, err: str) -> Reply:
     """What a ``--output-format stream-json`` run said."""
     events = _events_of(out)
-    init = next((e for e in events if e.get("subtype") == "init"), {})
-    limits = [e.get("rate_limit_info") for e in events if e.get("type") == "rate_limit_event"]
-    limit = next((i for i in reversed(limits) if isinstance(i, dict)), {})
+    init = next((e for e in events if e.get("subtype") == "init"), None)
+    limits = [
+        info
+        for e in events
+        if e.get("type") == "rate_limit_event"
+        and isinstance(info := e.get("rate_limit_info"), dict)
+    ]
+    limit = limits[-1] if limits else {}
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
-    unsafe = _unsafe(init, limit)
+    unsafe = _unsafe(init, limits, result is not None)
     if unsafe:
         return Reply(Status.REFUSED, detail=unsafe, limit=limit)
     if result is None:
@@ -191,7 +232,7 @@ def read_reply(code: int, out: str, err: str) -> Reply:
     reply = Reply(
         Status.OK,
         text=text if isinstance(text, str) else "",
-        model=str(init.get("model", "")),
+        model=str((init or {}).get("model", "")),
         input_tokens=_count(
             usage, "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"
         ),

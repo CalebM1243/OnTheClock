@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -20,6 +22,7 @@ from tests.unit.news.fake_claude import (
     DAY_URL,
     GOOD_DEN,
     GOOD_KC,
+    ITEMS,
     JORDAN,
     Fake,
     build_store,
@@ -144,6 +147,12 @@ def test_any_other_sign_in_refuses_to_start(out: Path, fake: Fake, status: dict[
         {"init": {"tools": ["Bash"]}},
         {"init": {"mcp_servers": [{"name": "x"}]}},
         {"limit": {"status": "allowed", "isUsingOverage": True}},
+        {"limits": [{"isUsingOverage": True}, {"status": "allowed"}]},
+        {"limit": {"status": "allowed", "overageStatus": "allowed"}},
+        {"no_init": True},
+        {"unsaid": ["apiKeySource"]},
+        {"unsaid": ["tools"]},
+        {"unsaid": ["mcp_servers"]},
         {"result": {"is_error": True, "api_error_status": 401}, "exit": 1},
     ],
 )
@@ -552,3 +561,128 @@ def test_a_roster_newer_than_the_cutoff_groups_but_is_not_shown(out: Path, fake:
         assert '"team"' not in call["prompt"].split("</data>")[0]
     # the team now comes from the news, so it is the evidence check that judges it
     assert "about the team given" not in " ".join(record(out, "KC-1")["rejected"])
+
+
+def test_the_default_two_at_a_time_still_makes_one_call_before_stopping(
+    out: Path, fake: Fake
+) -> None:
+    fake.set(default={"limit": {"overageStatus": "allowed_warning"}})
+    outcome = extract.extract(request(out, fake, limits=Limits()))
+    assert outcome.code == 1
+    assert len(fake.calls()) == 1
+
+
+@pytest.mark.parametrize(
+    "second", [say(), say(injury("101", "Jordan Example", "not there at all"))]
+)
+def test_a_retry_cannot_lose_an_event_already_accepted(
+    out: Path, fake: Fake, second: dict[str, Any]
+) -> None:
+    bad = injury("101", "Jordan Example", "words that are not in any item")
+    fake.set(teams={"KC": [say(GOOD_KC, bad), second]})
+    extract.extract(request(out, fake, teams=frozenset({"KC"})))
+    assert events(out) == ["101"]
+    assert record(out, "KC-1")["status"] == "done"
+
+
+def test_a_busy_log_is_reported_and_the_next_run_stamps_the_result_once(
+    out: Path, fake: Fake
+) -> None:
+    store = EvidenceStore(out)
+    with store.locked():
+        outcome = extract.extract(request(out, fake))
+    assert outcome.code == 1
+    assert any("NOT in the evidence log" in line for line in outcome.lines)
+    for _ in range(2):
+        assert extract.extract(request(out, fake)).code == 0
+    logged = [r for r in store.records() if r.source == "news.run"]
+    assert len(logged) == 1
+    assert store.load(logged[0]) == (folder(out) / "manifest.json").read_bytes()
+    assert len(fake.calls()) == 2
+
+
+def test_a_long_run_keeps_its_lock_fresh(
+    out: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = out / "runs" / ".extract.lock"
+    ages: list[float] = []
+    real = agent.call
+
+    def watching(
+        program: str, model: str, system: Path, prompt: str, timeout: float
+    ) -> agent.Reply:
+        ages.append(time.time() - lock.stat().st_mtime)
+        os.utime(lock, (0, 0))  # as if hours had gone by during this call
+        return real(program, model, system, prompt, timeout)
+
+    monkeypatch.setattr(agent, "call", watching)
+    extract.extract(request(out, fake))
+    assert len(ages) == 2
+    assert max(ages) < 60
+
+
+def test_an_interrupt_kills_the_calls_under_way_and_makes_no_more(
+    out: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake.set(default={"sleep": 30})
+    real = ThreadPoolExecutor.map
+
+    def interrupted(self: Any, work: Any, part: Any) -> Any:
+        list_of = real(self, work, part)
+        deadline = time.monotonic() + 10
+        while not fake.calls() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        raise KeyboardInterrupt(list_of)
+
+    monkeypatch.setattr(ThreadPoolExecutor, "map", interrupted)
+    began = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        extract.extract(request(out, fake))
+    assert time.monotonic() - began < 20
+    assert len(fake.calls()) == 1
+    assert not list((folder(out) / "agents").glob("*.json"))
+
+
+def test_a_day_logged_again_neither_breaks_a_resume_nor_is_read_twice(
+    out: Path, fake: Fake
+) -> None:
+    fake.set(teams={"KC": [{"say": "no"}]})
+    extract.extract(request(out, fake))
+    body = "".join(json.dumps(i) + "\n" for i in [*ITEMS, news(3, "Sam Sample sat", "00-2")])
+    EvidenceStore(out).append("gdelt.gal", DAY_URL, body.encode(), datetime.now(UTC))
+    fake.set()
+    assert extract.extract(request(out, fake)).code == 0
+    later = extract.dry_run(request(out, fake, cutoff=CUTOFF + timedelta(days=1)))
+    assert [line.split(", ")[0] for line in later.lines if "items," in line] == ["KC-1: 1 items"]
+
+
+def test_a_record_about_other_items_does_not_count(out: Path, fake: Fake) -> None:
+    extract.extract(request(out, fake))
+    path = folder(out) / "agents" / "KC-1.json"
+    changed = record(out, "KC-1") | {"refs": [[2, 99]]}
+    path.write_text(json.dumps(changed))
+    extract.extract(request(out, fake))
+    assert len(fake.calls("KC")) == 2
+    assert record(out, "KC-1")["refs"] == [[2, 1]]
+
+
+def test_a_surname_inside_another_word_is_not_a_mention(tmp_path: Path, fake: Fake) -> None:
+    out = tmp_path / "news"
+    build_store(out, [news(1, "An examples list of hip injuries", "00-1", desc="")])
+    fake.set(teams={"KC": [say(injury("101", "Jordan Example", "examples list of hip"))]})
+    extract.extract(request(out, fake))
+    assert events(out) == []
+
+
+def test_a_kill_that_leaves_the_pipes_held_still_returns(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(agent, "KILL_WAIT", 0.2)
+    monkeypatch.setattr(agent, "_stop_tree", lambda process: process.kill())
+    script = tmp_path / "slow"
+    script.write_text("#!/bin/sh\nsleep 3 &\nwait\n")
+    script.chmod(0o755)
+    began = time.monotonic()
+    reply = agent.call(str(script), "claude-x-1", script, "", 0.2)
+    assert reply.status is agent.Status.TIMEOUT
+    assert time.monotonic() - began < 2.5
