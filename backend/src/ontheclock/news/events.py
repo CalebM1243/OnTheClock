@@ -3,7 +3,8 @@
 Agents read the evidence log (:mod:`ontheclock.news.evidence`) and say *what happened*,
 never how much it matters: a closed list of event classes, each with a closed list of
 details, a confidence, and at least one piece of evidence that points into the log (the
-log line's number, its URL and a quote). What an event is worth is decided elsewhere
+log line's number, its URL and a quote, and for a line of the news feed the number of the
+article quoted). What an event is worth is decided elsewhere
 (:mod:`ontheclock.news.effects`), from history, and with a bound.
 
 Everything here is strict, because agent output is untrusted: an unknown class, detail,
@@ -26,6 +27,8 @@ from typing import Any
 
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.news.evidence import EvidenceError, EvidenceStore, Record
+from ontheclock.news.gdelt import GdeltError, Item, parse_day
+from ontheclock.news.sources import GDELT
 
 MAX_EVENTS = 20_000
 MAX_EVIDENCE = 5
@@ -90,6 +93,7 @@ CLASSES: dict[EventClass, tuple[Scope, tuple[str, ...] | None]] = {
 }
 _FIELDS = {"class", "player_id", "player_name", "team", "detail", "games", "confidence", "evidence"}
 _EVIDENCE_FIELDS = {"seq", "url", "quote"}
+_ITEM = "item"  # which article of a news feed line; such lines need it, others refuse it
 
 
 class EventError(ValueError):
@@ -101,6 +105,11 @@ class Evidence:
     seq: int
     url: str
     quote: str
+    item: int | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out = {"seq": self.seq, "url": self.url, "quote": self.quote}
+        return out if self.item is None else out | {_ITEM: self.item}
 
 
 @dataclass(frozen=True)
@@ -133,7 +142,10 @@ class Event:
             "team": self.team,
             "detail": self.detail,
             "games": self.games,
-            "evidence": [[e.seq, e.quote] for e in self.evidence],
+            "evidence": [
+                [e.seq, e.quote] if e.item is None else [e.seq, e.quote, e.item]
+                for e in self.evidence
+            ],
         }
         text = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
@@ -142,7 +154,7 @@ class Event:
         out: dict[str, Any] = {
             "class": self.event_class.value,
             "confidence": self.confidence.value,
-            "evidence": [{"seq": e.seq, "url": e.url, "quote": e.quote} for e in self.evidence],
+            "evidence": [e.to_dict() for e in self.evidence],
         }
         for name, value in (
             ("player_id", self.player_id),
@@ -171,8 +183,11 @@ def _text(raw: Mapping[str, Any], name: str, limit: int, *, required: bool = Fal
 
 
 def _evidence(raw: object) -> Evidence:
-    if not isinstance(raw, dict) or set(raw) != _EVIDENCE_FIELDS:
-        raise EventError("evidence must have exactly seq, url and quote")
+    if not isinstance(raw, dict) or set(raw) - {_ITEM} != _EVIDENCE_FIELDS:
+        raise EventError("evidence must have exactly seq, url and quote (and item)")
+    item = raw.get(_ITEM)
+    if _ITEM in raw and (type(item) is not int or item < 1):
+        raise EventError("evidence item must be a whole number from 1")
     seq = raw["seq"]
     if type(seq) is not int or seq < 1:
         raise EventError("evidence seq must be a whole number from 1")
@@ -182,7 +197,7 @@ def _evidence(raw: object) -> Evidence:
     quote = _text(raw, "quote", MAX_QUOTE, required=True) or ""
     if len(quote) < MIN_QUOTE:
         raise EventError(f"the quote must be at least {MIN_QUOTE} characters")
-    return Evidence(seq, url, quote)
+    return Evidence(seq, url, quote, item)
 
 
 def _detail(event_class: EventClass, raw: Mapping[str, Any]) -> str | None:
@@ -292,7 +307,8 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
 
 def _flat(text: str) -> str:
-    return _SPACE.sub(" ", text).strip().casefold()
+    """Case, spacing and the shape of an apostrophe are not what a quote is about."""
+    return _SPACE.sub(" ", text.replace("\u2019", "'")).strip().casefold()
 
 
 class EvidenceIndex:
@@ -303,6 +319,17 @@ class EvidenceIndex:
         self._store = store
         self.records: dict[int, Record] = {r.seq: r for r in store.records()}
         self._bodies: dict[int, str] = {}
+        self._items: dict[int, dict[int, Item]] = {}
+
+    def items(self, seq: int) -> dict[int, Item]:
+        """The articles of a news feed line, by number (none if the body cannot be read)."""
+        if seq not in self._items:
+            try:
+                found = parse_day(self._store.load(self.records[seq]))
+            except (EvidenceError, GdeltError):
+                found = []
+            self._items[seq] = {i.item: i for i in found}
+        return self._items[seq]
 
     def body(self, seq: int) -> str:
         if seq not in self._bodies:
@@ -322,6 +349,44 @@ def _about(event: Event) -> str | None:
     return _surname(event.player_name)
 
 
+# What headlines call a team. They almost never use its code, and as words some codes
+# (NO, WAS) would match any text, so news feed text is matched on the nickname.
+NICKNAMES = {
+    "ARI": "cardinals",
+    "ATL": "falcons",
+    "BAL": "ravens",
+    "BUF": "bills",
+    "CAR": "panthers",
+    "CHI": "bears",
+    "CIN": "bengals",
+    "CLE": "browns",
+    "DAL": "cowboys",
+    "DEN": "broncos",
+    "DET": "lions",
+    "GB": "packers",
+    "HOU": "texans",
+    "IND": "colts",
+    "JAX": "jaguars",
+    "KC": "chiefs",
+    "LAC": "chargers",
+    "LAR": "rams",
+    "LV": "raiders",
+    "MIA": "dolphins",
+    "MIN": "vikings",
+    "NE": "patriots",
+    "NO": "saints",
+    "NYG": "giants",
+    "NYJ": "jets",
+    "PHI": "eagles",
+    "PIT": "steelers",
+    "SEA": "seahawks",
+    "SF": "49ers",
+    "TB": "buccaneers",
+    "TEN": "titans",
+    "WAS": "commanders",
+}
+
+
 def _surname(name: str | None) -> str | None:
     parts = [p.strip(".,") for p in (name or "").casefold().split()]
     names = [p for p in parts if p and p not in _SUFFIXES]
@@ -330,24 +395,48 @@ def _surname(name: str | None) -> str | None:
 
 def check_evidence(event: Event, index: EvidenceIndex) -> list[str]:
     """What is wrong with the evidence an event cites: a line that is not in the log, a
-    URL that is not the line's, a quote that the stored body does not contain, or a body
-    that never mentions the player (surname) or team the event is about. This proves the
-    text exists and is about the right name; it does not prove the text says what the
-    event claims (that is the audit, #425)."""
+    URL that is not the line's, a quote that the stored text does not contain, or text
+    that never mentions the player (surname) or team the event is about. The text is the
+    stored body, except on a news feed line, where a day's body names hundreds of players:
+    there it is the title or summary of the article ``item`` alone. This proves the text
+    exists and is about the right name; it does not prove the text says what the event
+    claims (that is the audit, #425)."""
     problems: list[str] = []
-    word = _about(event)
-    pattern = re.compile(rf"\b{re.escape(word)}\b") if word else None
-    for item in event.evidence:
-        record = index.records.get(item.seq)
-        if record is None:
-            problems.append(f"seq {item.seq}: no such line in the log")
-        elif record.url != item.url:
-            problems.append(f"seq {item.seq}: the url is not the line's ({record.url})")
-        elif _flat(item.quote) not in index.body(item.seq):
-            problems.append(f"seq {item.seq}: the quote is not in the stored body")
-        elif pattern is not None and not pattern.search(index.body(item.seq)):
-            problems.append(f"seq {item.seq}: the stored body never mentions {word!r}")
+    for cited in event.evidence:
+        problem = _check_cited(event, cited, index)
+        if problem:
+            problems.append(f"seq {cited.seq}: {problem}")
     return problems
+
+
+def _check_cited(event: Event, cited: Evidence, index: EvidenceIndex) -> str | None:
+    record = index.records.get(cited.seq)
+    if record is None:
+        return "no such line in the log"
+    if record.url != cited.url:
+        return f"the url is not the line's ({record.url})"
+    word = _about(event)
+    words = [word] if word else []
+    if record.source == GDELT.id:
+        if cited.item is None:
+            return "evidence on a news feed line needs the item it quotes"
+        article = index.items(cited.seq).get(cited.item)
+        if article is None:
+            return f"the line has no item {cited.item}"
+        texts = [_flat(article.title), _flat(article.desc)]
+        where = f"item {cited.item}"
+        if event.scope is Scope.TEAM:
+            words = [NICKNAMES[event.team or ""]]
+    elif cited.item is not None:
+        return "only evidence on a news feed line has an item"
+    else:
+        texts = [index.body(cited.seq)]
+        where = "the stored body"
+    if not any(_flat(cited.quote) in text for text in texts):
+        return f"the quote is not in {where}"
+    if words and not any(re.search(rf"\b{re.escape(w)}\b", t) for w in words for t in texts):
+        return f"{where} never mentions {words[0]!r}"
+    return None
 
 
 def known_by(event: Event, index: EvidenceIndex) -> datetime | None:

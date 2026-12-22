@@ -2,7 +2,9 @@
 
 ontheclock news collect --out data/news [--sources ID ...] [--seasons 2026 2027]
     read each free source once (at most once a day), append what it said to the log
-    and add the day's checkpoint
+    and add the day's checkpoint; the news feed (gdelt.gal) is read by finished UTC day
+ontheclock news collect --source gdelt.gal --day 2026-08-20 --out data/news
+    read one day of the news feed
 ontheclock news verify --out data/news       re-hash the whole log and every file
 ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00:00:00+00:00]
     check an agent's events: the schema, the cited lines, the quotes, and that the
@@ -23,12 +25,13 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.news.anchor import AUTHORITIES
-from ontheclock.news.collect import collect
+from ontheclock.news.collect import NewsDays, collect
 from ontheclock.news.coverage import coverage
 from ontheclock.news.events import EventError, EvidenceIndex, check_evidence, known_by, parse_events
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher
-from ontheclock.news.sources import SOURCES, pick
+from ontheclock.news.gdelt import Reader
+from ontheclock.news.sources import GDELT, SOURCES, Feed, Source, pick
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT, parse_seasons
 
@@ -73,7 +76,16 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     commands = news.add_subparsers(dest="command", required=True)
     collect_cmd = commands.add_parser("collect", help="read the free sources into the log")
     collect_cmd.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
-    collect_cmd.add_argument("--sources", nargs="+", choices=sorted(SOURCES), metavar="ID")
+    collect_cmd.add_argument(
+        "--sources",
+        "--source",
+        nargs="+",
+        choices=sorted([*SOURCES, GDELT.id]),
+        metavar="ID",
+    )
+    collect_cmd.add_argument(
+        "--day", type=_iso, help=f"a finished UTC day to read from {GDELT.id}, and nothing else"
+    )
     collect_cmd.add_argument(
         "--seasons",
         type=parse_seasons,
@@ -129,7 +141,8 @@ def run(args: argparse.Namespace) -> int:
 
 
 def _list() -> int:
-    for source in SOURCES.values():
+    listed: list[Source | Feed] = [*SOURCES.values(), GDELT]
+    for source in listed:
         checked = source.terms_checked.isoformat() if source.terms_checked else "NOT CHECKED"
         print(f"{source.id}: {source.title}; terms checked {checked}")
         print(f"    {source.terms}")
@@ -182,11 +195,25 @@ def _size_of(root: Path) -> int:
 def _collect(args: argparse.Namespace) -> int:
     year = _now().year
     seasons = args.seasons or [year - 1, year]
+    chosen: list[str] = args.sources or [*sorted(SOURCES), GDELT.id]
+    if args.day is not None:
+        if args.sources not in (None, [GDELT.id]):
+            print(f"failed: --day is only for {GDELT.id}", file=sys.stderr)
+            return 1
+        chosen = [GDELT.id]
+    news = NewsDays(Reader(), args.day) if GDELT.id in chosen else None
+    tables = [name for name in chosen if name != GDELT.id]
     try:
-        sources = pick(args.sources)
+        sources = pick(tables) if tables else []
         store = EvidenceStore(args.out)
         run = collect(
-            store, Fetcher(), sources, seasons, _now, () if args.no_anchor else AUTHORITIES
+            store,
+            Fetcher(),
+            sources,
+            seasons,
+            _now,
+            () if args.no_anchor else AUTHORITIES,
+            news=news,
         )
         size = _size_of(args.out)
     except (ValueError, EvidenceError, SnapshotError, OSError) as error:

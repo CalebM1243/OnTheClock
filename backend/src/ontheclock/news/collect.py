@@ -4,16 +4,21 @@ Guards, because it runs unattended (see also :mod:`ontheclock.news.fetch`): a so
 less than ``min_gap`` ago is not fetched again; a body that is empty, not text, or lacks
 the table's required columns is refused and nothing is logged (an error page must not
 become evidence); one source failing does not stop the next; one run at a time.
+
+The news feed (:data:`~ontheclock.news.sources.GDELT`) is read by the UTC day, after the
+tables, because matching its articles needs the season roster in the log: finished days not
+yet logged, newest first, at most ``MAX_DAYS`` a run and none older than ``LOOKBACK``.
 """
 
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
 import io
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 import httpx
@@ -29,7 +34,8 @@ from ontheclock.news.anchor import (
 )
 from ontheclock.news.evidence import ROOTS, Digest, EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher, FetchError, NotPublishedError
-from ontheclock.news.sources import Source
+from ontheclock.news.gdelt import GdeltError, Names, Reader, build_body, day_url, roster_names
+from ontheclock.news.sources import GDELT, Source
 from ontheclock.news.trust import check_signature, fetch_root, pinned_roots
 
 Status = Literal["saved", "unchanged", "too soon", "not published", "failed"]
@@ -46,6 +52,25 @@ class Result:
 
 
 HEAD_BYTES = 65_536
+ROSTERS = "nflverse.rosters."
+ROSTER_SEASONS = 2
+"""Names come from this many of the newest season rosters: a veteran not signed yet is not on
+this season's, and a new season's file starts out incomplete."""
+MAX_DAYS = 7
+LOOKBACK = 30
+SETTLE = timedelta(hours=6)
+"""A day is read this long after it ends, so that its last files are there."""
+NO_NEW_DAY_AFTER_S = 600.0
+"""A run starts no further day after this long (the scheduled task is stopped at 30
+minutes, and one day may take 15)."""
+
+
+@dataclass(frozen=True)
+class NewsDays:
+    """Read the news feed: one ``day``, or (None) the recent days not yet in the log."""
+
+    reader: Reader
+    day: date | None = None
 
 
 def check_body(source: Source, body: bytes) -> None:
@@ -80,6 +105,7 @@ def collect(
     clock: Callable[[], datetime],
     authorities: Sequence[Authority] = (),
     http: httpx.Client | None = None,
+    news: NewsDays | None = None,
 ) -> Run:
     """Read each source (``clock`` is read after each answer arrives, so a line is
     stamped with when the body was in hand, not when the run began) and add the day's
@@ -97,6 +123,8 @@ def collect(
             work.append((source, None))
     with store.locked():
         results = [_one(store, fetcher, source, season, clock) for source, season in work]
+        if news is not None:
+            results += _news(store, news, clock)
         digest = store.checkpoint(_aware(clock()).date())
         anchors = _stamp(store, fetcher, digest, authorities, http)
     return Run(results, digest, anchors)
@@ -187,3 +215,69 @@ def _one(
         return Result(key, "not published")
     except (FetchError, EvidenceError, SnapshotError, OSError) as exc:
         return Result(key, "failed", str(exc))
+
+
+def _roster(store: EvidenceStore) -> Names:
+    """The names to look for, from the newest season rosters in the log."""
+    latest = {r.source: r for r in store.records() if r.source.startswith(ROSTERS)}
+    newest = sorted(latest, reverse=True)[:ROSTER_SEASONS]
+    names = roster_names(*[store.load(latest[source]) for source in newest])
+    if not len(names):
+        raise EvidenceError("no season roster in the log: collect nflverse.rosters first")
+    return names
+
+
+def news_days(store: EvidenceStore, now: datetime, day: date | None) -> list[date]:
+    """The days to read now. A named day must be over; otherwise the finished days of the
+    last ``LOOKBACK`` that the log lacks, newest first, at most ``MAX_DAYS``."""
+    newest = (_aware(now) - SETTLE).date() - timedelta(days=1)
+    if day is not None:
+        if day > newest:
+            raise EvidenceError(f"{day} is not over yet (the newest finished day is {newest})")
+        return [day]
+    logged = {r.url for r in store.records() if r.source == GDELT.id}
+    recent = (newest - timedelta(days=n) for n in range(LOOKBACK))
+    return [d for d in recent if day_url(d) not in logged][:MAX_DAYS]
+
+
+def _news(store: EvidenceStore, news: NewsDays, clock: Callable[[], datetime]) -> list[Result]:
+    try:
+        days = news_days(store, clock(), news.day)
+        if not days:
+            return []
+        names = _roster(store)
+    except (EvidenceError, SnapshotError, OSError) as exc:
+        return [Result(GDELT.id, "failed", str(exc))]
+    results: list[Result] = []
+    started = news.reader.clock()
+    for day in days:
+        if news.reader.clock() - started > NO_NEW_DAY_AFTER_S:
+            break  # the next run reads the rest
+        results.append(_news_day(store, news.reader, day, names, clock))
+    return results
+
+
+def _news_day(
+    store: EvidenceStore,
+    reader: Reader,
+    day: date,
+    names: Names,
+    clock: Callable[[], datetime],
+) -> Result:
+    key = f"{GDELT.id} {day}"
+    try:
+        read = reader.read_day(day, names)
+        if not read.articles:
+            raise GdeltError("no article names a player on the roster")
+        body = build_body(read.articles)
+        record = store.append(GDELT.id, day_url(day), body, _aware(clock()))
+    except (GdeltError, EvidenceError, SnapshotError, OSError) as exc:
+        return Result(key, "failed", str(exc))
+    players = {p for a in read.articles for p in a.players}
+    detail = (
+        f"{len(read.articles)} items naming {len(players)} players, from {read.files} files "
+        f"of {read.bytes / 1_000_000:.0f} MB, {read.bad_lines} bad lines; "
+        f"{len(body) / 1000:.0f} kB, {len(gzip.compress(body)) / 1000:.0f} kB stored, "
+        f"seq {record.seq}"
+    )
+    return Result(key, record.status, detail)
