@@ -1,0 +1,19 @@
+{
+ "id": "k2-train-big-decay07-fitlatest",
+ "command": "predict train",
+ "args": {
+  "corpus": "sleeper-big",
+  "out": "models-big-decay07-fitlatest",
+  "archetypes": "24",
+  "em-rounds": 60,
+  "max-train-drafts": 3000,
+  "calibration-drafts": 600,
+  "max-eval-drafts": 1000,
+  "workers": 4,
+  "max-train-examples": 100000,
+  "fit-latest-season": true,
+  "adp-week-decay": 0.7
+ },
+ "timeout_hours": 6.0,
+ "note": "Issue 399/362: ADP weekly decay 0.7 with the i2 settings. Needs a runner at or after PR 398 (c1f89ab). Compare with i2 (decay 1.0) on the same held-out picks (176,659 expected) and with the live 3.0019 model. Small-corpus result: decay 0.5 beat 0.7 beat 0.85 beat 1.0 on both 2025 and 2026."
+}
