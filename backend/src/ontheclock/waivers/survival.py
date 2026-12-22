@@ -698,11 +698,13 @@ class _Season:
 class Settings:
     """How hard to look (not guesses about the league)."""
 
-    worlds: int = 3000
-    screen_worlds: int = 600
-    candidates: int = 6
+    worlds: int = 1000
+    screen_worlds: int = 200
+    """These four are what the test in docs/WAIVERS.md ran: change them and its result
+    no longer describes what is shipped."""
+    candidates: int = 4
     """Free players tried as the next claim."""
-    finalists: int = 4
+    finalists: int = 3
     """(player, bid) pairs played in all the worlds after the screen."""
     max_claims: int = 3
     check_assumptions: bool = True

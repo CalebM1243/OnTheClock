@@ -54,11 +54,7 @@ STYLES = ("low", "helper", "big", "steady")
 ARMS = ("none", "today", "simple", "engine")
 CHECKS = ("shuffled", "random", "cheat")
 TEST_SETTINGS = sv.Settings(
-    worlds=1000,
-    screen_worlds=200,
-    candidates=4,
-    finalists=3,
-    check_assumptions=False,
+    check_assumptions=False,  # reporting only: neither changes the claims
     money_points=False,
     time_limit=60.0,  # never binds: a result must not depend on the machine
 )
