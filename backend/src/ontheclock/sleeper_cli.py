@@ -73,6 +73,7 @@ from ontheclock.prediction.live import (
     load_predictor,
 )
 from ontheclock.prediction.models import PickModel
+from ontheclock.prediction.pipeline import trained_max_rounds
 from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_points
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.privacy import ExclusionList
@@ -425,7 +426,7 @@ def _predict(args: argparse.Namespace) -> None:
         predictor = load_predictor(args.models, context, model=args.model, runs=args.runs)
         manager_id = _find_manager(context, args.slot, args.manager)
         # Past drafts are judged by the rules the models were fitted with.
-        trained_on = DatasetConfig(max_rounds=predictor.max_rounds)
+        trained_on = DatasetConfig(max_rounds=trained_max_rounds(args.models))
         priors, history = _history_for(context, args, predictor.model, manager_id, trained_on)
         report = predictor.predict(
             engine,

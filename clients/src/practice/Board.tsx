@@ -1,5 +1,5 @@
 /** The practice page's board: who is on the clock, the players left, the picks made. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { AuctionBox, MostField } from "./Auction";
@@ -158,6 +158,8 @@ function usePick(
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [most, setMost] = useState("");
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [api]);
   const send = async (call: () => Promise<Answer<PracticeState>>): Promise<void> => {
     setBusy(true);
     setProblem(null);
@@ -189,6 +191,8 @@ export function Board(props: {
   readonly draft: PracticeState;
   readonly onChange: (draft: PracticeState) => void;
   readonly onNew: () => void;
+  /** Shown under the messages once the server has refused a request. */
+  readonly keyForm?: ComponentChildren;
 }): JSX.Element {
   const { api, draft } = props;
   const [query, setQuery] = useState("");
@@ -219,6 +223,7 @@ export function Board(props: {
           {problem ?? listProblem}
         </div>
       )}
+      {props.keyForm}
       {draft.complete ? null : (
         <>
           {auction?.phase === "nominate" ? (

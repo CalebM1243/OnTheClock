@@ -18,10 +18,12 @@ from ontheclock.domain.enums import LeagueKind, Platform, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftPick, PlayerRef
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.features import Weights, group_feature_index
 from ontheclock.prediction.live import LivePredictor
-from ontheclock.prediction.models import LogitMixture, autopick_init
+from ontheclock.prediction.models import LogitMixture, autopick_init, save_model
 from ontheclock.recommend.live import LIVE_ADVICE
+from ontheclock.sanity import cli as sanity_cli
 from ontheclock.sanity.checks import Limits, Verdict, judge
 from ontheclock.sanity.leagues import League, full_grid, quick_grid
 from ontheclock.sanity.run import SanityConfig, _grid_odd, _league_report, render, run_sanity
@@ -756,8 +758,6 @@ def test_the_command_runs_a_league_and_writes_the_report(
 @pytest.mark.timeout(120)
 def test_the_command_reads_a_payload_and_trained_models(tmp_path: Path) -> None:
     from ontheclock.prediction.adp import AdpTable
-    from ontheclock.prediction.dataset import AdpBook
-    from ontheclock.prediction.models import save_model
 
     payload = tmp_path / "projections.json"
     payload.write_text(json.dumps(synthetic_payload(season="2026")))
@@ -775,6 +775,30 @@ def test_the_command_reads_a_payload_and_trained_models(tmp_path: Path) -> None:
         ]
     )  # fmt: skip
     assert code in (0, 1)
+
+
+def test_the_command_simulates_with_the_live_round_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder trained on up to 22 rounds is checked as the server would serve it."""
+    save_model(autopick_model(), tmp_path / "archetypes.json")
+    (tmp_path / "adp.json").write_text(json.dumps(AdpBook(tables={}).to_dict()))
+    (tmp_path / "report.json").write_text(
+        json.dumps({"info": {"max_rounds": 22, "min_teams": 8, "max_teams": 16}})
+    )
+    given: list[object] = []
+
+    class StopHere(Exception):  # noqa: N818
+        pass
+
+    def stop(*_args: object, **kwargs: object) -> None:
+        given.append(kwargs["prediction_limits"])
+        raise StopHere
+
+    monkeypatch.setattr(sanity_cli, "run_sanity", stop)
+    with pytest.raises(StopHere):
+        main(["sanity", "run", "--synthetic", "--models", str(tmp_path)])
+    assert given == [(30, (8, 16))]
 
 
 def test_the_command_says_when_no_league_matches(tmp_path: Path) -> None:

@@ -201,6 +201,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "time-budget-min": _float(1, 14 * 60),
             "seed": SEED,
             "schedules": _int(0, 10_000),
+            "season-worlds": _int(0, 500),
             "part": _choice("tune", "test"),
             "auction": _choice("max", "next"),
             "auction-margin": _float(0, 10),
