@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -15,6 +17,7 @@ from scipy.special import logsumexp
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import Manager, RosterRequirements, ScoringSettings
 from ontheclock.prediction import history_check, history_recovery
+from ontheclock.prediction import room as room_module
 from ontheclock.prediction.corpus import CorpusDraft, CorpusPick
 from ontheclock.prediction.cpu_seats import model_for_room
 from ontheclock.prediction.evaluate import EvalConfig, evaluate
@@ -26,7 +29,9 @@ from ontheclock.prediction.room import (
     FORMAT_NAMES,
     NF,
     SHARE_GRID,
+    CrossFit,
     FormatStart,
+    RoomFit,
     corpus_features,
     fit_room,
     live_features,
@@ -405,3 +410,133 @@ def test_the_others_in_the_room_count_with_their_own_histories() -> None:
     np.testing.assert_allclose(leaguemate.log_posteriors[me], plain.log_posteriors[me])
     assert leaguemate.beliefs()[me][0] > plain.beliefs()[me][0]
     np.testing.assert_allclose(leaguemate.starts[them], _belief(0.9, 0.05, 0.05))
+
+
+# ------------------------------------------------------------------- adoption rule
+
+
+@pytest.mark.parametrize(
+    ("change", "interval", "gain"),
+    [
+        (-0.01, (-0.02, -0.005), True),
+        (-0.01, (-0.02, 0.001), False),
+        (0.01, (-0.02, -0.005), False),
+    ],
+)
+def test_a_gain_needs_a_lower_loss_and_an_interval_below_zero(
+    change: float, interval: tuple[float, float], gain: bool
+) -> None:
+    assert CrossFit(change, interval).gain is gain
+
+
+def _fit_losses(monkeypatch: pytest.MonkeyPatch, table: list[dict[float, float]]) -> RoomFit:
+    """``fit_room`` on made-up rooms whose summed loss at each share is given (shares
+    left out lose nothing)."""
+    rooms = [
+        room_module._Room((False,) * _TEAMS, np.zeros(NF), ((i, np.zeros(1)),) * 10)
+        for i in range(len(table))
+    ]
+    monkeypatch.setattr(room_module, "_collect", lambda model, prepared: rooms)
+    monkeypatch.setattr(
+        room_module,
+        "_loss",
+        lambda model, room, share: table[room.picks[0][0]].get(share, 0.0),
+    )
+    monkeypatch.setattr(room_module, "_fit_format", lambda model, rooms: _format())
+    return fit_room(_styles(), [])
+
+
+def test_a_gain_that_one_draft_could_explain_is_not_adopted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = [{0.5: 0.1} for _ in range(20)]
+    table[0] = table[1] = {0.5: -5.0}
+    fit = _fit_losses(monkeypatch, table)
+    assert fit.share_test.change < 0 < fit.share_test.interval[1]
+    assert fit.room_share is None
+
+
+def test_each_half_is_scored_with_the_share_chosen_on_the_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Each half likes its own share and dislikes the other's; over all drafts 0.5 is
+    # best, and scoring it in sample would look like a gain.
+    even, odd = {0.25: -1.0, 0.9: 1.0, 0.5: -0.1}, {0.25: 1.0, 0.9: -1.0, 0.5: -0.1}
+    fit = _fit_losses(monkeypatch, [even, odd] * 10)
+    assert fit.fitted_share == 0.5
+    assert fit.share_test.change > 0
+    assert fit.room_share is None
+
+
+# ----------------------------------------------------------------- format details
+
+
+def _context_features(**changes: object) -> Array:
+    """The features of a live draft that differs from a plain one by ``changes``."""
+    given: dict[str, object] = {
+        "ppr": 0.5,
+        "tep": 0.0,
+        "week": 30,
+        "kicker": True,
+        "defense": True,
+        "teams": 12,
+        "rounds": 16,
+    } | changes
+    lineup = [RosterSlot.QB, RosterSlot.RB, RosterSlot.WR, *[RosterSlot.BENCH] * 6]
+    lineup += [RosterSlot.K] if given["kicker"] else [RosterSlot.RB]
+    lineup += [RosterSlot.DEF] if given["defense"] else [RosterSlot.WR]
+    teams, rounds = cast(int, given["teams"]), cast(int, given["rounds"])
+    context = make_context(teams=teams, rounds=rounds).model_copy(
+        update={
+            "roster": RosterRequirements.from_slot_list(lineup),
+            "scoring": ScoringSettings(
+                points_per_reception=cast(float, given["ppr"]),
+                te_reception_bonus=cast(float, given["tep"]),
+            ),
+            "start_time": datetime.fromisocalendar(2026, cast(int, given["week"]), 3),
+        }
+    )
+    return live_features(context)
+
+
+@pytest.mark.parametrize(
+    ("changes", "name", "value"),
+    [
+        ({"week": 38}, "in_season", 1.0),
+        ({"week": 9}, "in_season", 1.0),
+        ({"week": 10}, "in_season", 0.0),
+        ({"week": 37}, "in_season", 0.0),
+        ({"ppr": 0.75}, "full_ppr", 1.0),
+        ({"ppr": 0.74}, "full_ppr", 0.0),
+        ({"kicker": False}, "kicker", 0.0),
+        ({"defense": False}, "defense", 0.0),
+        ({"tep": 0.5}, "te_premium", 1.0),
+        ({"teams": 6}, "teams", -0.5),
+        ({"rounds": 8}, "rounds", -0.5),
+    ],
+)
+def test_each_format_feature_reads_its_own_setting(
+    changes: dict[str, object], name: str, value: float
+) -> None:
+    base, moved = _context_features(), _context_features(**changes)
+    at = FORMAT_NAMES.index(name)
+    assert moved[at] == value
+    np.testing.assert_array_equal(np.delete(moved, at), np.delete(base, at))
+
+
+@pytest.mark.parametrize("penalty", [0.05, 1.0])
+def test_the_format_fit_minimises_the_penalised_loss(
+    monkeypatch: pytest.MonkeyPatch, penalty: float
+) -> None:
+    monkeypatch.setattr(room_module, "FORMAT_L2", penalty)
+    model = _styles()
+    rooms = room_module._collect(model, _drafts(lambda rng, d: [d // 2 % 2] * _TEAMS, 12))
+    weights = room_module._fit_format(model, rooms).weights
+    x = np.stack([r.features for r in rooms])
+    y = np.stack([room_module._room_mean(model, r) for r in rooms])
+    z = x @ weights + model.log_prior
+    predicted = np.exp(z - logsumexp(z, axis=1, keepdims=True))
+    gradient = x.T @ (predicted - y) / len(x)
+    gradient[1:] += 2 * penalty * weights[1:]
+    np.testing.assert_allclose(gradient, 0.0, atol=1e-4)
+    assert np.abs(weights[1:]).max() > 0

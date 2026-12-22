@@ -338,11 +338,11 @@ def fit_room(
     )
     best = int(np.argmin(losses.sum(axis=0)))
     fold = np.arange(n) % 2
-    changes = np.zeros(n)
+    # The share each draft is scored with out of sample: chosen on the other half.
+    held = np.zeros(n, dtype=np.int64)
     for half in (0, 1):
-        choose, score = fold != half, fold == half
-        chosen = int(np.argmin(losses[choose].sum(axis=0)))
-        changes[score] = losses[score, chosen] - losses[score, 0]
+        held[fold == half] = int(np.argmin(losses[fold != half].sum(axis=0)))
+    changes = losses[np.arange(n), held] - losses[:, 0]
     test = _cross_fit(changes, picks, seed, resamples) if n >= 2 else CrossFit(0.0, (0.0, 0.0))
     share = SHARE_GRID[best]
     if not (test.gain and share > 0):
@@ -353,7 +353,8 @@ def fit_room(
         start = _fit_format(base, [r for r, f in zip(rooms, fold, strict=True) if f != half])
         candidate = replace(base, format_start=start)
         for i in np.flatnonzero(fold == half):
-            formatted[i] = _loss(candidate, rooms[i], share) - losses[i, best]
+            column = held[i]
+            formatted[i] = _loss(candidate, rooms[i], SHARE_GRID[column]) - losses[i, column]
     format_test = _cross_fit(formatted, picks, seed + 1, resamples)
     adopted = _fit_format(base, rooms) if format_test.gain else None
     return RoomFit(share, adopted, share, grid, test, format_test, n)

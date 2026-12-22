@@ -68,7 +68,7 @@ from ontheclock.prediction.evaluate import (
     format_report,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel, save_model
-from ontheclock.prediction.room import fit_room
+from ontheclock.prediction.room import SHARE_GRID, fit_room
 from ontheclock.prediction.seats import (
     fit_empty_seat_share,
     unit_log_likelihood,
@@ -667,7 +667,8 @@ def _room_lines(room: Mapping[str, Any]) -> str:
 
     grid = ", ".join(f"{share}: {change:+.4f}" for share, change in room["grid"].items())
     lines = (
-        f"\nroom sharing: {tested(room)}, share {room['share']:g} "
+        f"\nroom sharing: {tested(room)}, share {room['share']:g}"
+        f"{' (the top of the grid)' if room['share'] == SHARE_GRID[-1] else ''} "
         f"on {room['drafts']} set-aside drafts (grid {grid})"
     )
     if (start := room["format_start"]) is not None:

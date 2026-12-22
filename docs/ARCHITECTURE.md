@@ -652,7 +652,10 @@ Managers in one draft room draft alike, mostly because the styles follow the lea
 format. A model may carry `room_share`: a team's starting point moves that far from its
 own start (the population's shares, or its history prior) to the mean of the other teams'
 current beliefs, and the team's own pick evidence is applied on top. Each of the others
-counts with its real belief, its history included. Beliefs are stored unshared and shared
+counts with its real belief, its history included. At a high share a team's own history
+moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
+sharing, 0.0096 without it), but sharing with histories still scored those managers
+better than any lower share or their history alone. Beliefs are stored unshared and shared
 on read by one function, used by the live report and the evaluation alike. A model may
 also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
 defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
