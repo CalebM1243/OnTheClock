@@ -58,7 +58,7 @@ Per account (account-data holders):
 | `espn-trades` | the league as the trade analyzer reads it: rosters, records, team names | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-rivalries` | each pair of teams' head-to-head record, team names | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
 | `espn-scouting` | the scouting report: each team's drafting habits, team names (never the drafts) | extension on an ESPN league page | 7 days, 10 leagues | "If you draft…" |
-| `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet | "If you draft…" (added here) |
+| `espn-live-drafts` | an ESPN draft room: league settings, team names, owner keys (hashed in the browser), ESPN's player list, the picks | extension in the draft room | while followed: 12 h at most, 30 min after the tab goes quiet. The league's number and ESPN's player list are remembered after that, for a reload, until a restart or the account is deleted | "If you draft…" (added here) |
 | `practice-espn-leagues` | an ESPN league's settings and team names for practice drafts | extension on a league page | 14 days, 10 leagues | "If you draft…" (added here) |
 | `practice-drafts` | practice drafts being held (board, the league's names) | dashboard | while held | "If you draft…" (added here) |
 | `draft-rewinds` | the result of rewinding a past Sleeper draft | dashboard | until a restart or the season's files change; 64 results or fewer in all | "If you use it" |
