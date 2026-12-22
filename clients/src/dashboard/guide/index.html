@@ -209,6 +209,14 @@
                 it turns amber and says <strong>You're on the clock</strong>. Below it are three
                 tabs. A fourth, Report, appears when the draft is over.
             </p>
+            <p>
+                A tag beside a name (<strong>IR</strong>, <strong>PUP</strong>,
+                <strong>Out</strong>, <strong>Doubtful</strong>, <strong>Suspended</strong> or
+                <strong>Questionable</strong>) is the player's injury status. Tap it, or point at
+                it, to see what it has meant. The tag is for your information: it does not itself
+                change any number or the order of the advice. If your league has scoring rules the
+                projected points leave out, the panel names them.
+            </p>
             <h3>Advice</h3>
             <figure class="panel">
                 <img
@@ -322,6 +330,7 @@
                 box: tap your league. If you reload the draft room, the phone follows by itself. The
                 computer must stay open in the draft room: the phone gets the picks through it.
             </p>
+            <p>If the phone stops getting picks, reload the page and tap your league again.</p>
             <p><a href="/app/">Open OnTheClock on the web</a></p>
             <figure class="panel">
                 <img
@@ -389,10 +398,27 @@
                     the advice, with a verdict.
                 </li>
                 <li>
+                    <a href="/app/rewind/">Draft rewind</a> (Sleeper): replay one of your past
+                    drafts with the advice in your seat, and compare the two teams on how the season
+                    really went. Everyone else keeps their real picks.
+                </li>
+                <li>
                     <a href="/app/stats/">Stats</a>: how well the advice and the pick guesses did on
                     real past drafts.
                 </li>
             </ul>
+
+            <h3 id="share">Sharing an ESPN league's past drafts</h3>
+            <p>
+                Sharing lets the pick guesses start from how your ESPN leaguemates drafted before.
+                Open your league on ESPN in Chrome with the extension signed in, press
+                <strong>Share past drafts</strong> at the bottom right, read what is sent, and press
+                <strong>Share</strong>. It saves the finished drafts of this season and up to three
+                earlier ones, without anyone's name. It needs your own account, not a shared access
+                key. The drafts include your leaguemates' picks, so only share if your league is
+                fine with it. To remove them, press the same button and
+                <strong>Delete them</strong>, or use <a href="/app/account/">your account page</a>.
+            </p>
 
             <h2 id="league">7. The League page, during the season</h2>
             <p>
@@ -408,9 +434,11 @@
             <ul>
                 <li>
                     <strong>Waivers</strong>: who to add and drop this week, from projected points
-                    over the next few weeks, and the players Sleeper managers are adding fastest.
-                    News alerts at the top list your injured and questionable players and what each
-                    costs you this week. It never makes a claim for you.
+                    over the next few weeks, and the players Sleeper managers are adding fastest. A
+                    separate list suggests a defense to stream for this week only, from the betting
+                    line. Kickers are left alone. News alerts at the top list your injured and
+                    questionable players and what each costs you this week. It never makes a claim
+                    for you.
                 </li>
                 <li>
                     <strong>Trades and pickups</strong>: every trade and pickup, graded by replaying
@@ -463,9 +491,18 @@
                     <strong>Trade analyzer</strong>: pick the players each team would give and see
                     what the trade is worth to each team, in projected points over the rest of the
                     regular season: the change in its best lineup plus a quarter of the points of
-                    the players it gets minus those it gives. Nothing is sent to your league.
+                    the players it gets minus those it gives. Nothing is sent to your league. Near
+                    your league's trade deadline, the tab says when trades close.
                 </li>
             </ul>
+
+            <h3 id="guillotine">Guillotine leagues</h3>
+            <p>
+                OnTheClock recognizes an ESPN guillotine (Knockout) league. What if, Luck,
+                Rivalries, Playoff odds, Power rankings and Trade analyzer need head-to-head games,
+                so they say they don't apply. The waiver moves do not yet allow for teams being
+                eliminated, so don't rely on their bids in this format.
+            </p>
 
             <h2 id="trust">8. Which numbers are tested</h2>
             <p>
@@ -489,7 +526,8 @@
                 </li>
                 <li>
                     <strong>Still being tested:</strong> the Waivers tab's add and drop moves. Check
-                    the news before you claim.
+                    the news before you claim. The defense stream did well on past seasons, but the
+                    gain is small and it uses default scoring, not your league's.
                 </li>
                 <li>
                     <strong>Hindsight, not forecasts:</strong> Trades and pickups, What if, Luck,
