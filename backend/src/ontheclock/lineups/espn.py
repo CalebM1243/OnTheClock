@@ -4,6 +4,7 @@ analyzer's copy."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from fastapi import FastAPI
@@ -14,7 +15,8 @@ from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
-    live_player,
+    SleeperStatus,
+    espn_players,
     roster_positions,
 )
 from ontheclock.waivers.replay import lineup_seats
@@ -53,19 +55,24 @@ def keep_espn_week(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     age: float = 0.0,
+    statuses: Mapping[int, SleeperStatus] | None = None,
 ) -> None:
     """Keep the league for the Lineup tab; a snapshot no lineup can be read from is left
     out rather than failing the waivers."""
     try:
-        week = espn_week(snapshot, read_at)
+        week = espn_week(snapshot, read_at, statuses)
     except ValueError:
         return
     get_lineup_store_of(app).put(caller, league_id, week, age=age)
 
 
-def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
+def espn_week(
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    statuses: Mapping[int, SleeperStatus] | None = None,
+) -> LineupWeek:
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
+    players = espn_players(snapshot, statuses)
 
     def team(t: EspnSnapshotTeam) -> LineupTeam:
         away = set(t.reserve)

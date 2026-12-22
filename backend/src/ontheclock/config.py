@@ -262,6 +262,9 @@ class Settings(BaseSettings):
     """Practice drafts held at once (server memory only; they cost no platform calls)."""
     practice_per_client: int = Field(default=2, ge=1, le=20)
     """Practice drafts one account may have; a new one past this replaces its oldest."""
+    espn_injury_news: bool = True
+    """Give kept ESPN leagues today's injury news from Sleeper (docs/WAIVERS.md, "Injury
+    news"). Off: ESPN's statuses as they were at the last read."""
     espn_player_list: bool = True
     """Read Sleeper's player list (once a day) to match ESPN players by Sleeper's record
     of their ESPN ids, and for players' birth dates in dynasty drafts. Off: ESPN players

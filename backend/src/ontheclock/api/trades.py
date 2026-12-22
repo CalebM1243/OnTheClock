@@ -32,7 +32,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
@@ -42,6 +42,7 @@ from ontheclock.trades.analysis import (
     TradeError,
     TradeResult,
     analyze_trade,
+    shown,
 )
 from ontheclock.trades.finder import Idea, find_trades, hidden, unavailable
 from ontheclock.trades.league import TradeLeague
@@ -111,12 +112,16 @@ class TradeSideOut(DomainModel):
     """Players this side must drop to fit its roster after the trade."""
     points_given: float
     points_got: float
+    """Raw expected points, like each player's ``rosPoints``."""
     points_delta: float
-    """The players' expected points added up: gets minus gives."""
+    """The players' expected points added up, gets minus gives, scaled to what past
+    trades delivered (``SHOWN_SCALE``), as are ``lineupDelta``, ``value``, the
+    confidence's ``gap`` and an idea's weekly changes."""
     lineup_before: float
     lineup_after: float
+    """Raw best-lineup points, before and after: their difference is not scaled."""
     lineup_delta: float
-    """Change in best-lineup points over the weeks counted."""
+    """Change in best-lineup points over the weeks counted, scaled."""
     value: float
     """The side's number: ``lineupDelta`` + ``sumWeight`` x ``pointsDelta``."""
 
@@ -192,11 +197,11 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             dropped=[_player(points, p) for p in s.dropped],
             points_given=round(s.points_given, 1),
             points_got=round(s.points_got, 1),
-            points_delta=round(s.points_delta, 1),
+            points_delta=round(shown(s.points_delta), 1),
             lineup_before=round(s.lineup_before, 1),
             lineup_after=round(s.lineup_after, 1),
-            lineup_delta=round(s.lineup_delta, 1),
-            value=round(s.value, 1),
+            lineup_delta=round(shown(s.lineup_delta), 1),
+            value=round(shown(s.value), 1),
         )
 
     return TradeAnalysisOut(
@@ -205,7 +210,7 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
         sides=[side(s) for s in result.sides],
         confidence=ConfidenceOut(
             favoured=result.favoured.team_id,
-            gap=round(result.gap, 1),
+            gap=round(shown(result.gap), 1),
             rate=result.confidence,
         ),
         projections_at=league.projections_at,
@@ -246,7 +251,7 @@ def get_trades(request: Request) -> TradeService:
     service: TradeService | None = getattr(request.app.state, "trades", None)
     if service is None:
         waivers: WaiverService = get_waivers(request)
-        service = TradeService(waivers)
+        service = TradeService(waivers, get_game_lines(request))
         request.app.state.trades = service
     return service
 
@@ -332,8 +337,8 @@ def ideas_out(league: TradeLeague, ideas: list[Idea]) -> TradeIdeasOut:
                 gives=[_player(points, p) for p in i.gives],
                 gets=[_player(points, p) for p in i.gets],
                 drops=[_player(points, p) for p in i.sides[0].dropped],
-                your_weekly=round(i.mine_per_week, 1),
-                their_weekly=round(i.theirs_per_week, 1),
+                your_weekly=round(shown(i.mine_per_week), 1),
+                their_weekly=round(shown(i.theirs_per_week), 1),
             )
             for i in ideas
         ],
@@ -416,7 +421,10 @@ EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with the extension."
 
 
-def _kept(request: Request, league_id: str) -> TradeLeague:
+async def _kept(request: Request, league_id: str) -> TradeLeague:
+    # Today's injury news. A league read in an earlier week is still shown: rosters and
+    # values over the weeks left are not last week's moves.
+    await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
@@ -429,7 +437,7 @@ def _kept(request: Request, league_id: str) -> TradeLeague:
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, _kept(request, league_id))
+    return await asyncio.to_thread(league_out, await _kept(request, league_id))
 
 
 @router.post(
@@ -440,4 +448,4 @@ async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueO
 async def espn_trade_analysis(
     request: Request, league_id: EspnId, body: TradeRequest
 ) -> TradeAnalysisOut:
-    return await _analyze(request.app, _kept(request, league_id), body)
+    return await _analyze(request.app, await _kept(request, league_id), body)

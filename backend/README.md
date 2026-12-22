@@ -75,6 +75,11 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
     --out data/sleeper --max-drafts 20000 --max-hours 3
 ```
 
+* `--from-day 08-20 --to-day 09-09` keeps only drafts started between those days of
+  their season (UTC), to collect preseason drafts of past years without spending calls on
+  the rest. Each pick keeps the player's injury status as it stood when he was taken, and
+  `uv run ontheclock sleeper statuses --corpus <dir> --out <dir>` writes it as one table
+  per season, with the share of the first 150 players that have one.
 * It stays at 600 requests a minute by default (`--per-minute`, at most 900; Sleeper asks
   for under 1,000). About 190 drafts a minute.
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
@@ -976,6 +981,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ESPN_FEEDS_PER_CLIENT` | `4` | ESPN feeds one account (or address, with the shared token) may hold; a fifth replaces its oldest. Each feed is also one of the account's live drafts |
 | `ONTHECLOCK_ESPN_GIVE_UP_SECONDS` | `1800` | An ESPN feed that hears nothing for this long is ended |
 | `ONTHECLOCK_ESPN_PLAYER_LIST` | `true` | Read Sleeper's player list (about 5 MB, at most once a day) to match ESPN players to Sleeper's and for dynasty players' ages (off: no ages in dynasty advice) |
+| `ONTHECLOCK_ESPN_INJURY_NEWS` | `true` | On ESPN leagues, use Sleeper's injury news where it is newer than the last ESPN read (docs/WAIVERS.md) |
 | `ONTHECLOCK_LIVE_NEWS` | `false` | Live news checks between picks. **Costs money when on**: a cheap model searches the web for news on the players likely to be advised at a user's next pick, on the account of the `ANTHROPIC_API_KEY` variable. Stays off without `ONTHECLOCK_LIVE_NEWS_DIR` or a key. See `docs/ARCHITECTURE.md` ("Live news checks") and `docs/SECURITY.md` |
 | `ONTHECLOCK_LIVE_NEWS_DIR` | none | Where the checks keep their spend (`spend.json`, so a restart doesn't reset the caps) and findings (`findings.jsonl`) |
 | `ONTHECLOCK_LIVE_NEWS_DRAFT_CAP` | `0.25` | Dollars one draft's checks may cost |
