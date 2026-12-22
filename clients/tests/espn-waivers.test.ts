@@ -172,6 +172,11 @@ describe("ESPN league pages", () => {
     });
   });
 
+  it("finds a team the person co-owns", () => {
+    const other = "{11111111-2222-3333-4444-555555555555}";
+    expect(ownTeam({ teams: [{ id: 7, owners: [other, ME] }] }, ME)).toBe(7);
+  });
+
   it("finds the person's own team by the account id, in the page", () => {
     expect(ownTeam(LEAGUE, ME)).toBe(3);
     expect(ownTeam(LEAGUE, OTHER)).toBe(5);
