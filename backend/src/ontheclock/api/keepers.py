@@ -346,7 +346,12 @@ async def read_sleeper_league(
     ``roundsEarlier``; last season's price in an auction). Nothing is kept."""
     try:
         read = await read_league(client, league_id, user, rounds_earlier)
-    except (NotFoundError, NotYourLeagueError) as exc:
+    except NotFoundError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="That Sleeper league or username wasn't found. Check the link and the name.",
+        ) from exc
+    except NotYourLeagueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UnexpectedPayloadError as exc:
         raise HTTPException(status_code=502, detail=f"Unexpected data from Sleeper: {exc}") from exc

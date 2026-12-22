@@ -111,7 +111,7 @@ function TokenField(props: {
 }): JSX.Element {
   return (
     <label>
-      Access token
+      Access key
       <input
         name="token"
         type="password"
@@ -182,10 +182,10 @@ function Setup(props: {
           return;
         }
         if (token.trim().length > 512) {
-          setProblem("That token is too long to be right.");
+          setProblem("That key is too long to be right.");
           return;
         }
-        // Signed in: the session cookie goes with every request, no token needed.
+        // Signed in: the session cookie goes with every request, no key needed.
         props.onGo(draftId, signedIn ? "" : token.trim());
       }}
     >
@@ -269,7 +269,7 @@ function openChannel(
   // https (or to this computer). A page opened over plain http on a network says
   // so and connects nowhere.
   if (!checkServerUrl(options.baseUrl).ok) {
-    return stopped("This page must be opened over https:// to keep the token private.");
+    return stopped("This page must be opened over https:// to keep your key private.");
   }
   try {
     return (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);

@@ -286,7 +286,8 @@ function SignIn(props: {
       </label>
       {props.wrongKey && (
         <p class="otd-problem" role="alert">
-          That key didn't work.
+          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
+          who invited you for a new one.
         </p>
       )}
       <button type="submit">Show my account</button>

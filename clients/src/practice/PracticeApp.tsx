@@ -12,11 +12,12 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
-import { loadRemembered, type TextStore } from "../dashboard/remembered";
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
 import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
 import { Board } from "./Board";
+import { KeyForm } from "./KeyForm";
 import { SetupForm } from "./Setup";
 
 export interface PracticeAppProps {
@@ -79,11 +80,26 @@ function Advice(props: {
 }
 
 export function PracticeApp(props: PracticeAppProps): JSX.Element {
-  const token = useMemo(() => loadRemembered(props.storage).token, [props.storage]);
+  const [token, setToken] = useState(() => loadRemembered(props.storage).token);
+  // Set once the server turns a request away, so this page can take a key itself.
+  const [refused, setRefused] = useState(false);
   const api: Client = useMemo(
-    () => ({ fetch: props.fetch, baseUrl: props.serverUrl, token }),
+    () => ({
+      fetch: async (url, init) => {
+        const answer = await props.fetch(url, init);
+        if (answer.status === 401 || answer.status === 403) setRefused(true);
+        return answer;
+      },
+      baseUrl: props.serverUrl,
+      token,
+    }),
     [props.fetch, props.serverUrl, token],
   );
+  const useKey = (key: string): void => {
+    saveRemembered(props.storage, { ...loadRemembered(props.storage), token: key });
+    setToken(key);
+    setRefused(false);
+  };
   const [draft, setDraft] = useState<PracticeState | null>(null);
   const [resuming, setResuming] = useState(() => rememberedDraft(props.storage) !== null);
   useEffect(() => {
@@ -94,7 +110,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       else remember(props.storage, null);
       setResuming(false);
     });
-  }, [api, props.storage]);
+  }, []);
   const show = (next: PracticeState | null): void => {
     remember(props.storage, next?.draftId ?? null);
     setDraft(next);
@@ -108,6 +124,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
           Practice draft
         </h1>
         <SetupForm api={api} onStarted={show} />
+        {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
       </div>
     );
   }
