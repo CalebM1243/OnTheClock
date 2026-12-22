@@ -15,6 +15,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
 from pydantic import Field
+from pydantic.config import JsonDict
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -125,6 +126,26 @@ class WhatIfCellOut(DomainModel):
     """Points added for each extra trade switched off (same order as ``extra_trades``)."""
 
 
+OMITTED_WHEN_OFF: JsonDict = {"x-omitted": True}
+"""Marks a field left out of the answer for a league without the setting it describes, so
+that such a league's answer does not change (``gen-api.mjs`` types it as optional)."""
+
+
+class WhatIfByeOut(DomainModel):
+    week: int
+    team: int
+    score: float
+
+
+class WhatIfMedianOut(DomainModel):
+    """The league also plays the weekly median: in each of ``weeks``, every team gets a
+    second result against the median of all teams' scores that week (the games'
+    and the ``byes``')."""
+
+    weeks: list[int]
+    byes: list[WhatIfByeOut]
+
+
 class WhatIfOut(DomainModel):
     """Everything the page needs to replay the head-to-head season with any set of the
     league's trades switched off, without asking again (docs/TRANSACTIONS.md)."""
@@ -135,6 +156,9 @@ class WhatIfOut(DomainModel):
     cells: list[WhatIfCellOut]
     regular_weeks: int
     playoff_teams: int | None
+    median: WhatIfMedianOut | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
 
     @classmethod
     def of(cls, w: WhatIf) -> WhatIfOut:
@@ -163,6 +187,14 @@ class WhatIfOut(DomainModel):
             ],
             regular_weeks=w.regular_weeks,
             playoff_teams=w.playoff_teams,
+            median=None
+            if w.median is None
+            else WhatIfMedianOut(
+                weeks=list(w.median.weeks),
+                byes=[
+                    WhatIfByeOut(week=b.week, team=b.team, score=b.score) for b in w.median.byes
+                ],
+            ),
         )  # fmt: skip
 
 
@@ -189,11 +221,16 @@ class LuckOut(DomainModel):
 
     weeks: list[int]
     teams: list[LuckTeamOut]
+    median_game: bool = Field(
+        default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """The records and expected wins include a game against each week's median."""
 
     @classmethod
     def of(cls, table: LuckTable) -> LuckOut:
         return cls(
             weeks=list(table.weeks),
+            median_game=table.median_game,
             teams=[
                 LuckTeamOut(
                     team=t.team, wins=t.wins, losses=t.losses, ties=t.ties,
