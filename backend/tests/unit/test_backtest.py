@@ -920,6 +920,10 @@ def test_a_weekly_run_plays_head_to_head_seasons() -> None:
     text = backtest_cli.format_report(report)
     assert "Head to head:" in text
     assert "head to head: weekly wins" in text
+    head_to_head = [line for line in text.splitlines() if "head to head:" in line]
+    # a group with one draft has no range; every range there is says what it covers
+    assert any("[these drafts " in line for line in head_to_head)
+    assert all(line.count("[") == line.count("[these drafts ") for line in head_to_head)
     assert "head to head" not in backtest_cli.format_report(off).lower()
 
 

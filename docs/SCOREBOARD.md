@@ -45,15 +45,16 @@ any season, below the notes, is far wider.
 * **In any season.** Every draft of a season shares the same player results. Allowing
   for which players happened to break out (seasons dealt among the 6 players nearest in
   projection, [BACKTEST.md](BACKTEST.md#two-ranges-these-drafts-any-season)), the 95%
-  ranges are those below. **Measured on the tune part** on 2026-12-22 and laid around
+  ranges are those below. They come from the backtest's own scorer over 1,000 worlds, on
+  the **tune part's** rosters scaled to 1,500 seats (2026-12-22), and are laid around
   the test-part values above; the test part was not rerun.
 
 | Range in any season | Advice with pick odds | Without odds |
 | --- | --- | --- |
-| 2025, any season | +89 [-16, +194] | +66 [-46, +178] |
-| 2026, any season | +53 [-11, +117] | +62 [-12, +136] |
+| 2025, any season | +89 [-12, +190] | +66 [-47, +179] |
+| 2026, any season | +53 [-17, +123] | +62 [-23, +147] |
 
-  Taken together the two seasons still show an edge with odds, about +77 [+12, +142]
+  Taken together the two seasons still show an edge with odds, about +78 [+10, +146]
   per 17 weeks (rough: normal errors, the seasons taken as independent). What the odds add (+24,
   then -10) can't be told from luck.
 * Only 2025 and 2026 projections are preseason-clean; earlier seasons' payloads know

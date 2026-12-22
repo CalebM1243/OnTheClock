@@ -23,13 +23,13 @@
         },
         "withOddsAnySeason": {
           "value": 89,
-          "low": -16,
-          "high": 194
+          "low": -12,
+          "high": 190
         },
         "withoutOddsAnySeason": {
           "value": 66,
-          "low": -46,
-          "high": 178
+          "low": -47,
+          "high": 179
         },
         "betterSeat": 0.67,
         "firstPlaceAdvice": 0.15,
@@ -53,13 +53,13 @@
         },
         "withOddsAnySeason": {
           "value": 53,
-          "low": -11,
-          "high": 117
+          "low": -17,
+          "high": 123
         },
         "withoutOddsAnySeason": {
           "value": 62,
-          "low": -12,
-          "high": 136
+          "low": -23,
+          "high": 147
         },
         "betterSeat": 0.62,
         "firstPlaceAdvice": 0.127,
@@ -70,7 +70,7 @@
       "1,500 drafts per season, chosen by draft id before any result, from a crawl of 99,430 Sleeper drafts. Drafts used to tune the advice, and a sealed set kept for final tests, are left out.",
       "2026 is still being played: 13 of 17 weeks, about +69 over a full season at the same rate. No 2026 draft was ever used to tune the advice.",
       "Odds are the pick model's guesses of who the other managers take, from a model that never saw the season tested. They helped in 2025 and cost about 10 points in 2026; the advice without them is the steady part.",
-      "In any season the range is far wider, because every draft of a season shares the same player results: with pick odds -16 to +194 in 2025 and -11 to +117 in 2026 (measured on the tune part, not the test part). Both seasons together still show an edge, about +77 (+12 to +142) per 17 weeks; what the pick odds add can't be told from luck.",
+      "In any season the range is far wider, because every draft of a season shares the same player results: with pick odds -12 to +190 in 2025 and -17 to +123 in 2026 (the backtest's own scorer on the tune part's rosters, not the test part). Both seasons together still show an edge, about +78 (+10 to +146) per 17 weeks; what the pick odds add can't be told from luck.",
       "Only 2025 and 2026 preseason projections are free of in-season knowledge, so earlier seasons are not tested."
     ]
   },

@@ -241,6 +241,7 @@ def test_season_totals_give_no_season_range() -> None:
 
 
 def test_the_number_of_worlds_is_bounded() -> None:
+    assert BacktestConfig(season_worlds=500).season_worlds == 500
     for bad in (-1, 501):
         with pytest.raises(ValueError, match="season_worlds"):
             BacktestConfig(season_worlds=bad)

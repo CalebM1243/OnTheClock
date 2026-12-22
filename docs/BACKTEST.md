@@ -88,6 +88,12 @@ draft the same way, for one seat (docs/REWIND.md).
   100 worlds cost about a second a draft of two seats on one core: about 17% more on a
   run with pick odds, and nearly double on a run without them, which is otherwise fast.
 
+With the default 100 worlds, `season_luck` is itself only good to about 7% (one
+standard error), so another seed moves the any-season range by that much. Use 500 for a
+number that will be published. The head-to-head numbers (weekly wins, playoffs, title)
+have only the these-drafts range: they have no any-season range, so they leave season
+luck out.
+
 The tune, test and sealed parts hold different drafts of the **same season**, so they
 share its luck: holding a part out does not guard against it.
 

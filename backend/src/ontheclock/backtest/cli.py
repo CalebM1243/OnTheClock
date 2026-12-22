@@ -218,10 +218,11 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
 
 
 def _share_gain(gain: Gain) -> str:
-    """A gain in shares as percentage points, with its interval when there is one."""
+    """A gain in shares as percentage points, with its interval when there is one (over
+    these drafts: head-to-head numbers have no any-season range)."""
     text = f"{gain.value * 100:+.1f} pts"
     if gain.low is not None and gain.high is not None:
-        text += f" [{gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
+        text += f" [these drafts {gain.low * 100:+.1f}, {gain.high * 100:+.1f}]"
     return text
 
 
