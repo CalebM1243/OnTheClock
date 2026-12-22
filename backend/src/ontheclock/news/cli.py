@@ -310,6 +310,13 @@ def _leak_check(args: argparse.Namespace) -> int:
         else:
             outcome = score(args.score, args.key)
     except (LeakCheckError, AgentError, SnapshotError, OSError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in outcome.lines:
+        print(line)
+    return outcome.code
+
+
 def _audit(args: argparse.Namespace) -> int:
     request = audit_run.Request(
         args.out,
