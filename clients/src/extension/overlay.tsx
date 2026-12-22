@@ -93,8 +93,13 @@ export class Overlay {
   private draftId: string | null = null;
   private notice: string | null = null;
   private slot: number | null = null;
-  /** The person picked the team (now or before): the board no longer moves it. */
+  /** The person picked another team (now or before): the board no longer moves it. */
   private chosen = false;
+  /** A choice made while the person's own column wasn't known: the first board that
+   * knows it says whether that was their own team. */
+  private unsettled = false;
+  /** The column of the person's own team on the latest board that placed it. */
+  private ownColumn: number | null = null;
   private collapsed = false;
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
@@ -203,6 +208,8 @@ export class Overlay {
     if (this.dead || this.generation !== generation) return;
     this.slot = slot;
     this.chosen = chosen;
+    this.unsettled = chosen;
+    this.ownColumn = null;
     this.collapsed = collapsed;
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
@@ -305,7 +312,9 @@ export class Overlay {
 
   private chooseSlot(slot: number): void {
     if (this.draftId === null) return;
-    this.chosen = true;
+    // Their own team is not a choice to hold on to: its column can still move.
+    this.chosen = slot !== this.ownColumn;
+    this.unsettled = this.ownColumn === null;
     if (slot === this.slot) return;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
     this.follow(this.draftId, slot);
@@ -313,12 +322,16 @@ export class Overlay {
 
   /** The live board says which column the person's own team is in. */
   private followOwnTeam(message: ChannelMessage): void {
-    if (this.chosen || this.draftId === null || message.type !== "live") return;
+    if (this.draftId === null || message.type !== "live") return;
     const team = this.deps.ownTeam?.() ?? null;
     if (team === null) return;
     const mine = message.snapshot.context.managers.find((m) => m.platformId === team);
     const slot = mine?.draftSlot ?? null;
-    if (slot !== null && slot !== this.slot) this.follow(this.draftId, slot);
+    if (slot === null) return;
+    this.ownColumn = slot;
+    if (this.unsettled) this.chosen = slot !== this.slot;
+    this.unsettled = false;
+    if (!this.chosen && slot !== this.slot) this.follow(this.draftId, slot);
   }
 
   private follow(draftId: string, slot: number): void {
