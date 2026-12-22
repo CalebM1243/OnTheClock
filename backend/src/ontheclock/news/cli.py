@@ -14,7 +14,7 @@ ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--si
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
 ontheclock news arms --season 2027 --cutoff TIME --events FILE [FILE ...] --out DIR
-                     [--snapshots DIR] [--captures DIR] [--evidence data/news]
+                     [--snapshots DIR] [--captures DIR] [--evidence data/news] [--ranks FILE]
     write the 2027 test's forecast files and print the ``news seal`` command for them
 ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news leak-check --questions FILE --out DIR --model ID
@@ -161,6 +161,7 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     command.add_argument("--snapshots", type=Path, help="the folder of `sleeper snapshot`")
     command.add_argument("--captures", type=Path, help="the folder of `admin captures pull`")
     command.add_argument("--effects", type=Path, help="an effect map (default: the packaged one)")
+    command.add_argument("--ranks", type=Path, help="dated expert ranks: adds the two ranks arms")
     command.add_argument(
         "--minimum", choices=[c.value for c in Confidence], default=Confidence.MEDIUM.value
     )
@@ -392,6 +393,7 @@ def _arms(args: argparse.Namespace) -> int:
         args.effects,
         Confidence(args.minimum),
         args.deadline,
+        args.ranks,
     )
     try:
         done = arms.build(request)
