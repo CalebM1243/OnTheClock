@@ -17,6 +17,9 @@ Fair by construction: every estimate for week ``w`` reads results from weeks bef
   (:mod:`ontheclock.waivers.reports`). Wednesday claims read them through last week;
   :meth:`Knowledge.before_sunday` (the second look and the lineup) reads this week's too,
   never the game-day inactive list.
+
+With Sleeper's weekly projections (:attr:`Knowledge.this_week`), the week being played
+reads them instead (:mod:`ontheclock.waivers.week_projections`); later weeks don't change.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers import reports as rp
 from ontheclock.waivers.form import NO_PROJECTION_SHARE, chance_to_play, weights
 from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.week_projections import ThisWeek
 
 
 class Outlook(Protocol):
@@ -119,8 +123,10 @@ class Knowledge:
     the backtest shows a gain."""
     reports: rp.SeasonReports | None = field(default=None, repr=False, compare=False)
     """The season's injury reports and rosters (``reports`` news only)."""
+    this_week: ThisWeek | None = field(default=None, repr=False, compare=False)
+    """Sleeper's projection for the week being played; ``None``: our own estimate."""
     kickoff: bool = False
-    """``reports`` news: this week's report is out (see :meth:`before_sunday`)."""
+    """This week's news is out (see :meth:`before_sunday`)."""
     _cache: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _trends: dict[tuple[str, int], float] = field(default_factory=dict, repr=False, compare=False)
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
@@ -146,8 +152,8 @@ class Knowledge:
 
     def before_sunday(self) -> Knowledge:
         """What is known after this week's injury report, before most games: the same
-        knowledge except in ``reports`` news."""
-        if self.news is not News.REPORTS:
+        knowledge except in ``reports`` news and with weekly projections."""
+        if self.news is not News.REPORTS and self.this_week is None:
             return self
         return replace(self, kickoff=True)
 
@@ -326,7 +332,23 @@ class Knowledge:
         return chance * self.per_game(player_id, now, later=True)
 
     def expected(self, player_id: str, week: int) -> float:
-        """Expected points in ``week``."""
+        """Expected points in ``week``, the week being played."""
+        if self.this_week is None:
+            return self._own_expected(player_id, week)
+        number = self.this_week.number(player_id, week)
+        if (
+            number != 0.0
+            or self.kickoff
+            or not self.stats.has_game(player_id, week)
+            or self.this_week.is_out(player_id, week)
+        ):
+            return number
+        # Before the injury report a 0 may be Sunday's inactive list: not known yet.
+        if own := self._own_expected(player_id, week):
+            self.this_week.replaced.add((player_id, week))
+        return own
+
+    def _own_expected(self, player_id: str, week: int) -> float:
         chance = self.plays(player_id, week)
         if chance == 0.0:
             return 0.0
