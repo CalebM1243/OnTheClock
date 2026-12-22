@@ -251,8 +251,8 @@ describe("trade analyzer page", () => {
       />,
     );
     await screen.findByText("Trade analyzer");
-    // The analyzer counts every week left, not only the regular season.
-    expect(screen.getByText(/fantasy playoffs\s+included/)).toBeTruthy();
+    // What PlayerPoints.window() counts: the playoffs only once the regular season is over.
+    expect(screen.getByText(/the playoffs,\s+once it\s+is over/)).toBeTruthy();
     const button = screen.getByRole("button", { name: "Analyze trade" });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(/Star Back/));

@@ -1,6 +1,7 @@
 /**
  * The trade analyzer: pick players from two teams and see, for each side, one number:
- * the change in its best starting lineup over the weeks left (playoffs included) plus a
+ * the change in its best starting lineup over the rest of the regular season (the playoffs,
+ * once it is over) plus a
  * quarter of the players' projected points in minus out (the blend measured best on
  * real trades, docs/TRADES.md), with both parts. Playoff odds stay off (not measured).
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
@@ -146,8 +147,8 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
         <h2 id="otl-trade-title">Trade analyzer</h2>
         <p>
           Pick the players each team would give. You'll see, for each team, how many projected
-          points the trade is worth to it over the weeks left in the season, fantasy playoffs
-          included. It's an estimate from this week's projections, and nothing is sent to your
+          points the trade is worth to it over the rest of the regular season (the playoffs, once it
+          is over). It's an estimate from this week's projections, and nothing is sent to your
           league.
         </p>
         <div class="otl-trade-cols">
