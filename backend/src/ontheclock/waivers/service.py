@@ -44,6 +44,7 @@ from ontheclock.waivers.live import (
     advise,
     live_players,
     trending_adds,
+    with_byes,
     with_unlisted,
 )
 from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
@@ -90,6 +91,10 @@ class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
 
 
+async def _byes(lines: GameLines | None, season: str) -> Mapping[str, int] | None:
+    return None if lines is None or not season.isdecimal() else await lines.byes(int(season))
+
+
 @dataclass(frozen=True)
 class _Kept:
     rows: list[SleeperStatRow]
@@ -124,7 +129,13 @@ class WaiverService:
         return self._client
 
     async def league_players(
-        self, league: Mapping[str, Any], season: str, week: int, rosters: object = ()
+        self,
+        league: Mapping[str, Any],
+        season: str,
+        week: int,
+        rosters: object = (),
+        *,
+        lines: GameLines | None = None,
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
@@ -148,7 +159,8 @@ class WaiverService:
             for p in _players(r)
         ]
         unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
-        players = with_unlisted(players, unlisted, rostered)
+        byes = await _byes(lines, season)
+        players = with_byes(with_unlisted(players, unlisted, rostered), byes)
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         unseated = {
             p: pl.position
@@ -199,14 +211,21 @@ class WaiverService:
         table = league_scoring(
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
-        players = live_players(
-            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
+        byes = await _byes(lines, season)
+        players = with_byes(
+            live_players(
+                this_week.rows,
+                None if next_week is None else next_week.rows,
+                season_rows.rows,
+                table,
+            ),
+            byes,
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
         # Filled in before the outlook is built, which reads ``players`` too.
-        unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
+        unlisted = with_byes(live_players(season_rows.rows, None, season_rows.rows, table), byes)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         budget_left = _budget_left(settings, obj(team.get("settings")))

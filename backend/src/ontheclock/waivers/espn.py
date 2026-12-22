@@ -23,7 +23,7 @@ from pydantic import Field, model_validator
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
-from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise, with_byes
 from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
@@ -278,10 +278,14 @@ def espn_advice(
     read_at: datetime,
     games: WeekLines | None = None,
     now: datetime | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
-    extension read ESPN (the age of everything shown)."""
-    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
+    extension read ESPN (the age of everything shown). ``games``, ``byes``: from the
+    schedule, when it could be read."""
+    players = with_byes(
+        {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}, byes
+    )
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
     rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
     budget = (

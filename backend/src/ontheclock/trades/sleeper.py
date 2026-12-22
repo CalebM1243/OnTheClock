@@ -18,6 +18,7 @@ from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
@@ -29,8 +30,9 @@ LABEL_LENGTH = 40
 class TradeService:
     """Reads a league for the analyzer, on top of the waiver service's projections."""
 
-    def __init__(self, waivers: WaiverService) -> None:
+    def __init__(self, waivers: WaiverService, lines: GameLines | None = None) -> None:
         self._waivers = waivers
+        self._lines = lines
 
     async def league(self, league_id: str, username: str | None) -> TradeLeague:
         client = self._waivers.client
@@ -46,7 +48,7 @@ class TradeService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = None if username is None else (await client.get_user(username)).user_id
         players, read_at, outlook, unseated = await self._waivers.league_players(
-            league, season, week, rosters
+            league, season, week, rosters, lines=self._lines
         )
         return sleeper_league(
             league=league, rosters=rosters, users=users, week=week, players=players,

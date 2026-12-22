@@ -11,6 +11,7 @@ never submits a claim, and every answer says how old its data is.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -355,12 +356,16 @@ def _player(p: LivePlayer) -> WaiverPlayer:
     )
 
 
-def get_game_lines(request: Request) -> GameLines:
-    lines: GameLines | None = getattr(request.app.state, "game_lines", None)
+def _game_lines(app: FastAPI) -> GameLines:
+    lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
         lines = GameLines()
-        request.app.state.game_lines = lines
+        app.state.game_lines = lines
     return lines
+
+
+def get_game_lines(request: Request) -> GameLines:
+    return _game_lines(request.app)
 
 
 Lines = Annotated[GameLines, Depends(get_game_lines)]
@@ -503,11 +508,19 @@ async def espn_waivers_from_snapshot(
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     games = await lines.week(snapshot.season, snapshot.period)
+    byes = await lines.byes(snapshot.season)
     now = lines.now()
-    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now)
+    advice = await asyncio.to_thread(league_advice, snapshot, read_at, games, now, byes)
     started, _ = kickoffs(snapshot, games, now)
     _keep_waivers(
-        request.app, _caller_key(request), league_id, snapshot, advice, read_at, started=started
+        request.app,
+        _caller_key(request),
+        league_id,
+        snapshot,
+        advice,
+        read_at,
+        started=started,
+        byes=byes,
     )
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
@@ -541,6 +554,7 @@ def _keep_waivers(
     read_at: datetime,
     age: float = 0.0,
     started: frozenset[str] = frozenset(),
+    byes: Mapping[str, int] | None = None,
 ) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
@@ -560,14 +574,17 @@ def _keep_waivers(
         snapshot=snapshot,
         started=started,
     )
-    _keep_for_trades(app, caller, league_id, snapshot, read_at, age)
+    _keep_for_trades(app, caller, league_id, snapshot, read_at, age, byes)
     keep_espn_week(app, caller, league_id, snapshot, read_at, age)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
-    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at)
-    return lambda: _keep_waivers(app, caller, copy.league_id, snapshot, advice, copy.read_at, age)
+    byes = await _game_lines(app).byes(snapshot.season)
+    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at, byes=byes)
+    return lambda: _keep_waivers(
+        app, caller, copy.league_id, snapshot, advice, copy.read_at, age, byes=byes
+    )
 
 
 def _keep_for_trades(
@@ -577,11 +594,12 @@ def _keep_for_trades(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     age: float = 0.0,
+    byes: Mapping[str, int] | None = None,
 ) -> None:
     """Keep the league for the trade analyzer too (in memory, like the advice); a
     snapshot it can't seat a lineup from is left out rather than failing the waivers."""
     try:
-        league = espn_trade_league(snapshot, read_at)
+        league = espn_trade_league(snapshot, read_at, byes)
     except ValueError:
         return
     get_trade_store_of(app).put(caller, league_id, league, age=age)
@@ -620,6 +638,9 @@ async def espn_waivers_kept(
         now = lines.now()
         started, _ = kickoffs(kept.snapshot, games, now)
         if games is not None and started != kept.started:
-            advice = await asyncio.to_thread(league_advice, kept.snapshot, kept.read_at, games, now)
+            byes = await lines.byes(kept.season)
+            advice = await asyncio.to_thread(
+                league_advice, kept.snapshot, kept.read_at, games, now, byes
+            )
             store.refreshed(_caller_key(request), kept, advice, started)
     return await _streamed(advice, lines, kept.guillotine)
