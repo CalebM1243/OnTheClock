@@ -70,6 +70,7 @@ from ontheclock.prediction.live import (
     RebuildMemo,
     adp_for,
     check_predictable,
+    live_max_rounds,
     load_book,
 )
 from ontheclock.prediction.models import PickModel, load_model
@@ -246,7 +247,8 @@ class ModelStore:
         return self._load()
 
     def predictor_for(self, context: DraftContext) -> LivePredictor:
-        model, book, max_rounds = self._load()
+        model, book, trained = self._load()
+        max_rounds = live_max_rounds(trained)
         team_range = self._team_range
         check_predictable(context, max_rounds=max_rounds, team_range=team_range)
         return LivePredictor(

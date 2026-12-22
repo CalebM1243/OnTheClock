@@ -754,7 +754,7 @@ def test_the_list_falls_back_to_the_other_season(
     sizes: dict[str, int],
     season: str | None,
 ) -> None:
-    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+    monkeypatch.setattr(dynasty_api, "current_draft_season", lambda: "2027")
     fake_sleeper.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/projections/").mock(
         side_effect=_by_season(sizes)
     )
@@ -770,7 +770,7 @@ def test_the_list_falls_back_to_the_other_season(
 def test_an_unreadable_season_falls_back_too(
     fake_sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(dynasty_api, "current_seasons", lambda: ("2026", "2027"))
+    monkeypatch.setattr(dynasty_api, "current_draft_season", lambda: "2027")
 
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/2027"):

@@ -106,7 +106,10 @@ async function get<T>(
       continue;
     }
     if (answer.status === 404) {
-      return { kind: "problem", message: "The server doesn't know that draft." };
+      return {
+        kind: "problem",
+        message: "The server doesn't know that draft. Check the link or number.",
+      };
     }
     return {
       kind: "problem",

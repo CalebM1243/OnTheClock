@@ -3235,5 +3235,6 @@
   }
  ],
  "regularWeeks": 14,
- "playoffTeams": 6
+ "playoffTeams": 6,
+ "finalScoringPeriod": 17
 }

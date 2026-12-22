@@ -249,7 +249,7 @@ describe("StatsApp", () => {
     store.setItem(KEY, JSON.stringify({ token: "wrong", draftId: null, slots: {} }));
     const { calls, fetch } = server();
     render(<StatsApp serverUrl="https://x.test" storage={store} fetch={fetch} />);
-    expect(await screen.findByText("That key didn't work.")).toBeTruthy();
+    expect(await screen.findByText(/That key didn't work/)).toBeTruthy();
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
     expect(calls.length).toBe(1);
   });

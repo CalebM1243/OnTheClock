@@ -23,6 +23,9 @@ import {
   SCOUTING_SENT,
   type SnapshotMessage,
 } from "../src/extension/espn-league";
+import { webDigest } from "../src/core/espn";
+import { readShare } from "../src/extension/espn-share";
+import type { ReadJson } from "../src/extension/espn-scouting";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, "..", "..", "backend", "tests", "fixtures", "espn", "league");
@@ -49,6 +52,11 @@ const BASE =
   "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/" +
   `${bundle.season}/segments/0/leagues/${bundle.leagueId}`;
 
+/** A free agents filter without how many it asks for. */
+function anyLimit(filter: string | null): string | null {
+  return filter?.replace(/("filterStatus".*?"limit":)\d+/, "$1N") ?? null;
+}
+
 /** Run the reader on the captured league; what it sent and any URL the capture lacks. */
 async function readLeague(): Promise<{
   sent: SnapshotMessage[];
@@ -66,7 +74,10 @@ async function readLeague(): Promise<{
     fetch: (url, init) => {
       const filter = init.headers["X-Fantasy-Filter"] ?? null;
       const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
-      const hit = bundle.requests.find((r) => r.path === path && r.filter === filter);
+      // The capture was made asking for 100 free agents: it answers a longer ask too.
+      const hit = bundle.requests.find(
+        (r) => r.path === path && anyLimit(r.filter) === anyLimit(filter),
+      );
       if (hit === undefined) missing.push(`${path}${filter === null ? "" : " (with a filter)"}`);
       return Promise.resolve({
         ok: hit !== undefined && hit.status === 200,
@@ -97,6 +108,14 @@ async function readLeague(): Promise<{
   return { sent, practice, missing };
 }
 
+/** The captured ESPN answers, as the reads `readShare` makes. */
+const capturedRead: ReadJson = (url, headers) => {
+  const filter = headers["X-Fantasy-Filter"] ?? null;
+  const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
+  const hit = bundle.requests.find((r) => r.path === path && r.filter === filter);
+  return Promise.resolve(hit?.status === 200 ? structuredClone(hit.body) : null);
+};
+
 function golden(name: string, value: unknown): void {
   const file = join(DIR, "snapshots", `${name}.json`);
   const text = `${JSON.stringify(value, null, 1)}\n`;
@@ -124,6 +143,21 @@ describe("the extension on a real ESPN league", () => {
     expect(snapshot.league.teams).toHaveLength(12);
     expect(JSON.stringify(snapshot)).not.toContain(bundle.ownerSwid.replace(/[{}]/g, ""));
     expect(JSON.stringify(snapshot)).not.toMatch(/"owners"|"members"|"primaryOwner"/);
+  });
+
+  it("shares the finished draft with no names or account ids", async () => {
+    const made = await readShare(
+      { leagueId: bundle.leagueId, season: bundle.season },
+      bundle.ownerSwid,
+      capturedRead,
+      webDigest,
+    );
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.seasons.map((s) => s.season)).toEqual([String(bundle.season)]);
+    const text = JSON.stringify(made.snapshot);
+    expect(text).not.toMatch(/[0-9A-F]{8}-[0-9A-F]{4}-/i);
+    expect(text).not.toMatch(/Team \d/);
+    golden("share", made.snapshot);
   });
 
   it("reads only views the capture has, and sends both the waivers read and the history", async () => {
@@ -200,7 +234,7 @@ describe("the extension on a real ESPN league", () => {
     expect(waivers.teamId).toBeGreaterThan(0);
     expect(waivers.teams).toHaveLength(12);
     const rostered = waivers.teams.reduce((n, t) => n + t.players.length, 0);
-    // Rostered players plus ESPN's free agents (up to 100).
+    // Rostered players plus ESPN's free agents (the capture has 100).
     expect(waivers.players.length).toBeGreaterThan(rostered + 50);
     golden("waivers", waivers);
   });
