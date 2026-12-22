@@ -55,7 +55,7 @@ For a team-week touched by trades the server sends a table of effects for every 
 
 Leagues that also play the weekly median (Sleeper `league_average_match`; ESPN is treated as off) get that second result too, from the *changed* scores of all teams that week, so taking back a trade can move the median and flip a third team's result (the same rule as the playoff odds). Only weeks in which every team has a score count. The answer then carries `median` (the weeks, and the scores of teams without a game).
 
-Schedule sources: Sleeper from the matchups already read (teams sharing a `matchup_id`, `playoff_week_start`, `playoff_teams`); ESPN from one extra extension read, `?view=mStandings` (`schedule[]` with each side's `totalPoints`; the same view the capture script reads), plus `scheduleSettings.matchupPeriodCount` and `playoffTeamCount` from the settings already read, sent as `games`, `regularWeeks` and `playoffTeams` on the history. An older extension sends none of these and the section is left out.
+Schedule sources: Sleeper from the matchups already read (teams sharing a `matchup_id`, `playoff_week_start`, `playoff_teams`); ESPN from one extra extension read, `?view=mStandings` (`schedule[]` with each side's `totalPoints`; the same view the capture script reads), plus `scheduleSettings.matchupPeriodCount` and `playoffTeamCount` from the settings already read, sent as `games`, `regularWeeks` and `playoffTeams` on the history. The same read gives `pairings` (unfinished regular weeks, no scores), used only by the playoff odds (docs/PLAYOFF_ODDS.md). An older extension sends none of these and the section is left out.
 
 ## Draft vs reality
 

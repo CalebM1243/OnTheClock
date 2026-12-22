@@ -18,7 +18,8 @@
 import { blockFromFrame, SLEEPER_BLOCK, type BlockMessage } from "../core/auction-block";
 import { draftIdFromUrl, mentionsPick, SLEEPER_PICK_SEEN } from "../core/sleeper";
 
-/** Hints closer together than this are one hint: a pick can arrive in a few messages. */
+/** Hints closer together than this are made one, sent when the gap is over: a pick can
+ * arrive in a few messages. */
 export const HINT_GAP_MS = 250;
 
 interface TapWindow {
@@ -28,11 +29,23 @@ interface TapWindow {
   __ontheclockSleeperTap?: boolean;
 }
 
-export function installSleeperTap(win: TapWindow, now: () => number = () => Date.now()): boolean {
+export function installSleeperTap(
+  win: TapWindow,
+  now: () => number = () => Date.now(),
+  later: (callback: () => void, ms: number) => unknown = (callback, ms) => setTimeout(callback, ms),
+): boolean {
   if (win.__ontheclockSleeperTap === true) return false;
   win.__ontheclockSleeperTap = true;
   let lastAt = -Infinity;
   let lastDraft: string | null = null;
+  /** A hint held back by the gap is waiting to be sent. */
+  let held = false;
+
+  const tell = (draftId: string): void => {
+    lastAt = now();
+    lastDraft = draftId;
+    win.postMessage({ kind: SLEEPER_PICK_SEEN, draftId }, win.location.origin);
+  };
 
   const heard = (data: unknown): void => {
     const draftId = draftIdFromUrl(win.location.href);
@@ -43,11 +56,22 @@ export function installSleeperTap(win: TapWindow, now: () => number = () => Date
       win.postMessage(message, win.location.origin);
     }
     if (!mentionsPick(data, draftId)) return;
-    const at = now();
-    if (draftId === lastDraft && at - lastAt < HINT_GAP_MS) return;
-    lastAt = at;
-    lastDraft = draftId;
-    win.postMessage({ kind: SLEEPER_PICK_SEEN, draftId }, win.location.origin);
+    const wait = draftId === lastDraft ? lastAt + HINT_GAP_MS - now() : 0;
+    if (wait <= 0) {
+      tell(draftId);
+    } else if (!held) {
+      // Not dropped: it may be the next pick (autopicks come back to back), and the
+      // picks are otherwise not read again until the 10 s heartbeat.
+      held = true;
+      later(() => {
+        held = false;
+        try {
+          tell(draftId);
+        } catch {
+          // The page is going away.
+        }
+      }, wait);
+    }
   };
 
   const Original = win.WebSocket;

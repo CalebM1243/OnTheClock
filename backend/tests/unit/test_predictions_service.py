@@ -826,7 +826,7 @@ def test_the_models_folder_is_read_once_and_shared(tmp_path: Path) -> None:
     (tmp_path / "archetypes.json").unlink()  # not read again
     second = store.predictor_for(context)
     assert first.model is second.model
-    assert (first.runs, first.max_rounds, first.adp.key) == (300, 22, "2027")
+    assert (first.runs, first.max_rounds, first.adp.key) == (300, 30, "2027")
 
 
 def test_a_missing_or_broken_models_folder_is_a_reason_not_a_crash(
@@ -892,25 +892,19 @@ def test_a_models_file_of_the_wrong_shape_is_unreadable_not_a_crash(
     assert caplog.text.count("the models folder could not be read") == 1
 
 
-def test_the_store_answers_for_the_boards_its_models_were_fitted_on(tmp_path: Path) -> None:
-    write_models(tmp_path, max_rounds=5)
+@pytest.mark.parametrize(("trained", "deepest"), [(22, 30), (5, 30), (40, 40)])
+def test_the_store_predicts_boards_up_to_the_live_limit(
+    tmp_path: Path, trained: int, deepest: int
+) -> None:
+    write_models(tmp_path, max_rounds=trained)
     store = ModelStore(tmp_path)
-    with pytest.raises(PredictionUnavailableError, match="more than 5 rounds"):
-        store.predictor_for(make_context(teams=4, rounds=6, lineup=LINEUP_LIST))
-    assert store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST)).max_rounds == 5
-    with pytest.raises(PredictionUnavailableError, match="no ADP for the 2030 season"):
-        store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST, season="2030"))
-    # League sizes too: this folder says 4 to 16 teams.
-    assert store.predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST)).team_range == (
-        4,
-        16,
-    )
-    with pytest.raises(PredictionUnavailableError, match=r"with 18 teams .* fitted on 4 to 16"):
-        store.predictor_for(make_context(teams=18, rounds=2, lineup=LINEUP_LIST))
-    # A folder that doesn't say was fitted on 8 to 16.
-    (tmp_path / "report.json").unlink()
-    with pytest.raises(PredictionUnavailableError, match=r"with 4 teams .* fitted on 8 to 16"):
-        ModelStore(tmp_path).predictor_for(make_context(teams=4, rounds=5, lineup=LINEUP_LIST))
+    for rounds in (23, deepest):
+        board = make_context(teams=4, rounds=rounds, lineup=LINEUP_LIST)
+        assert store.predictor_for(board).max_rounds == deepest
+    with pytest.raises(PredictionUnavailableError, match=f"more than {deepest} rounds"):
+        store.predictor_for(make_context(teams=4, rounds=deepest + 1, lineup=LINEUP_LIST))
+    # ADP, history and profiles still go by what the models were trained on.
+    assert store.loaded()[2] == trained
 
 
 async def test_the_service_and_the_store_together(tmp_path: Path) -> None:
@@ -923,9 +917,9 @@ async def test_the_service_and_the_store_together(tmp_path: Path) -> None:
         report = await service.availability(draft.session, "m4")
         assert (report.model_name, report.adp_key, report.runs) == ("follower8.0", "2027", 200)
         deep = Followed("deep")
-        deep.engine = DraftEngine(make_context(teams=4, rounds=23, lineup=LINEUP_LIST))
+        deep.engine = DraftEngine(make_context(teams=4, rounds=31, lineup=LINEUP_LIST))
         for _ in range(2):  # the second time from memory
-            with pytest.raises(PredictionUnavailableError, match="more than 22 rounds"):
+            with pytest.raises(PredictionUnavailableError, match="more than 30 rounds"):
                 await service.availability(deep.session, "m1")
         assert service.simulations == 2
     finally:
@@ -1304,3 +1298,28 @@ async def test_a_report_that_lands_after_shutdown_starts_no_read() -> None:
         await waiting
     await settle()
     assert past.calls == 0
+
+
+async def test_a_draft_is_rebuilt_once_and_then_carried_forward(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rebuild = LivePredictor.rebuild
+    rebuilt: list[str] = []
+
+    def counting(self: LivePredictor, engine: DraftEngine, *args: object) -> object:
+        rebuilt.append(engine.context.draft_id)
+        return rebuild(self, engine, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(LivePredictor, "rebuild", counting)
+    workshop, first, second = Workshop(), Followed(), Followed("d2")
+    service = PredictionService(workshop.predictor_for, QUICK)
+    try:
+        for _ in range(3):
+            first.pick()
+            second.pick()
+            report = await service.availability(first.session, "m4")
+            assert report.engine_version == first.engine.version
+            await service.availability(second.session, "m4")
+        assert rebuilt == ["d1", "d2"]  # each draft has its own
+    finally:
+        await service.close()
