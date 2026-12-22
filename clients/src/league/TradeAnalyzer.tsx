@@ -350,7 +350,8 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
         projected points of the players it gets minus those it gives. The lineup counts players
         missing games as often as their projections say and fills open spots from the waiver wire.
         Byes after next week are not in the numbers, and playoff odds are not shown. The points
-        shown are 71% of that sum: on past trades, about that share of the lineup gap really came.
+        shown are 71% of that sum: on past trades that matches what the lineup gap really brought.
+        The total still runs high: about three quarters of it came true.
       </p>
       <p class="otl-note">
         How far to trust it: on 13,403 real 2025 Sleeper trades it was not tuned on, judged by what

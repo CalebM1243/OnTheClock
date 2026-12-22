@@ -215,13 +215,17 @@ are still in the route's answer; the page no longer shows them.
 Share of the shown lineup gap that came true, on 8,701 redraft trades of the 2025 tune part
 with the current estimate (ranges resample leagues):
 
-| Part of the season | Trades | Raw | As shown now |
-|---|---|---|---|
-| all | 8,701 | 0.71 [0.66, 0.75] | 1.00 |
-| weeks 1-2 | 1,814 | 0.67 [0.53, 0.80] | 0.94 |
-| weeks 3-4 | 1,986 | 0.68 [0.59, 0.79] | 0.96 |
-| weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 |
-| week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.04 |
+| Part of the season | Trades | Raw | Lineup part as shown | Total as shown |
+|---|---|---|---|---|
+| all | 8,701 | 0.71 [0.66, 0.75] | 0.99 | 0.74 |
+| weeks 1-2 | 1,814 | 0.67 [0.53, 0.80] | 0.95 | 0.65 |
+| weeks 3-4 | 1,986 | 0.68 [0.59, 0.79] | 0.96 | 0.70 |
+| weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 | 0.72 |
+| week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.05 | 0.86 |
+
+**The total still runs high.** It adds a quarter of the players' points, which stand for no
+real points, so only about three quarters of the shown total came true (last column). Both
+parts are scaled alike, as the issue asked, and the page's note says this.
 
 With the estimate as it was before its byes refit the same trades gave 0.65 [0.51, 0.77] (ranges over players), the
 figure in issue #601; with it the late-season share would have been 1.14. The constant is
