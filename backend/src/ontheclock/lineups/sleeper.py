@@ -76,7 +76,9 @@ def sleeper_week(
     own = entries.get(int(mine.team_id))
     other = _partner(own, entries)
     opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
+    season = str(league.get("season") or "")
     return LineupWeek(
+        season=int(season) if len(season) == 4 and season.isdecimal() else None,
         week=week,
         seats=read.seats,
         players=players,

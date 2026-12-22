@@ -823,5 +823,5 @@ no line to go by. It replaced a guess of 15%, so the bid engine's test numbers a
 run with 15%.
 
 In the guillotine bid engine the chances are `Elimination.rest` (`espn_survival(rest=...)`,
-from `GameLines.rest_odds`). In week 18 the Waivers tab also says which clubs, of the
-players shown, have a settled seed.
+from `GameLines.rest_odds`). In week 18 the Waivers and Lineup tabs also say which clubs,
+of the players shown, have a settled seed.

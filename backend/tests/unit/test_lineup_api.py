@@ -19,6 +19,7 @@ from ontheclock.lineups.espn import (
 )
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.resting import CLUBS, RestOdds, State
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_trades_api import LEAGUE, ME, ROUTE, league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
@@ -196,3 +197,25 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
     assert (week.opponent, week.no_odds, week.out) == (None, KNOCKED_OUT, True)
     advice = advise(week)
     assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())
+
+
+class Rested:
+    """Every club's seed is settled."""
+
+    async def rest_odds(self, season: int) -> RestOdds:
+        assert season == 2026
+        states = {club: {s: float(s is State.SETTLED) for s in State} for club in CLUBS}
+        return RestOdds(season, {}, states)
+
+
+@pytest.mark.parametrize(("week", "said"), [(18, True), (17, False)])
+def test_week_18_says_whose_seed_is_settled(week: int, said: bool) -> None:
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        api.app.state.game_lines = Rested()  # type: ignore[attr-defined]
+        snapshot = _espn(period=week, season=2026)
+        for player in snapshot["players"]:
+            player["proTeamId"] = 12  # Kansas City
+        api.post(f"{route}/waivers", content=json.dumps(snapshot))
+        body = api.get(f"{route}/lineup").json()
+    assert any("Chiefs' seed is settled" in n for n in body["notes"]) is said

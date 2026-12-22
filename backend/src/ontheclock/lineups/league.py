@@ -49,3 +49,4 @@ class LineupWeek:
     """The person's team has been knocked out, so there is no lineup to set."""
     knockout: Knockout | None = None
     """A guillotine league with my team still in: who else is."""
+    season: int | None = None

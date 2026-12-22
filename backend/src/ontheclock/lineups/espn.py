@@ -116,6 +116,7 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
     elif other is None:
         no_odds = NO_OPPONENT
     return LineupWeek(
+        season=snapshot.season,
         week=snapshot.period,
         seats=seats,
         players=players,

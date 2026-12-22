@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import _caller_key, get_waivers
+from ontheclock.api.waivers import Lines, _caller_key, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
@@ -30,6 +30,8 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.odds import likely_range
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError
 
 router = APIRouter(
@@ -236,12 +238,24 @@ def _slot(app: FastAPI) -> asyncio.Semaphore:
     return slot
 
 
-async def _answer(app: FastAPI, week: LineupWeek) -> LineupOut:
+async def _rested(out: LineupOut, week: LineupWeek, lines: GameLines) -> LineupOut:
+    """In week 18, a note for each of my players' clubs whose seed is settled."""
+    if week.week != LAST_WEEK or week.season is None or week.out:
+        return out
+    odds = await lines.rest_odds(week.season)
+    if odds is None:
+        return out
+    teams = {known.team for p in week.mine.active if (known := week.players.get(p))}
+    return out.model_copy(update={"notes": [*out.notes, *settled_notes(odds, teams)]})
+
+
+async def _answer(app: FastAPI, week: LineupWeek, lines: GameLines) -> LineupOut:
     async with _slot(app):
         try:
-            return await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
+            out = await asyncio.wait_for(asyncio.to_thread(lineup_out, week), ADVICE_SECONDS)
         except TimeoutError as exc:
             raise HTTPException(status_code=503, detail="The advice took too long") from exc
+    return await _rested(out, week, lines)
 
 
 def get_lineups(request: Request) -> LineupService:
@@ -258,6 +272,7 @@ async def sleeper_lineup(
     league_id: SleeperId,
     user: SleeperUser,
     service: Annotated[LineupService, Depends(get_lineups)],
+    lines: Lines,
 ) -> LineupOut:
     try:
         week = await asyncio.wait_for(service.week(league_id, user), ADVICE_SECONDS)
@@ -269,7 +284,7 @@ async def sleeper_lineup(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except (PlatformUnavailableError, TimeoutError) as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
-    return await _answer(request.app, week)
+    return await _answer(request.app, week, lines)
 
 
 @router.get(
@@ -277,8 +292,8 @@ async def sleeper_lineup(
     response_model=LineupOut,
     dependencies=[restored(Kind.WAIVERS)],
 )
-async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
+async def espn_lineup(request: Request, league_id: EspnId, lines: Lines) -> LineupOut:
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
-    return await _answer(request.app, week)
+    return await _answer(request.app, week, lines)
