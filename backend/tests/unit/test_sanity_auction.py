@@ -26,9 +26,8 @@ ORDER = ["m1", "m2", "m3", "m4"]
 
 @pytest.fixture(autouse=True)
 def two_price_draws(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These tests run whole auctions, a sheet before every sale: two price draws for each
-    bid instead of eight, and half the money steps, keep them inside the test timeout. The draws have their own
-    tests, and the sanity job in CI runs auctions with all of them."""
+    """These tests run whole auctions, a sheet before every sale: fewer price draws and
+    money steps keep them inside the test timeout (the sanity job in CI uses them all)."""
     monkeypatch.setattr(auction_plan, "DRAWS", 2)
     monkeypatch.setattr(auction_plan, "GRID", 60)
 

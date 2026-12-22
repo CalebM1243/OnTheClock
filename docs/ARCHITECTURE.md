@@ -2098,9 +2098,15 @@ bid, and up to five players to nominate.
     seeded from the player and the spots left, so a board always gets the same bids.
   * The best 45 unsold players of each position are planned (anyone past them is worth
     no bid), the money is counted in at most 120 steps, and a first sheet for a 12- or
-    14-team superflex $200 room takes about 0.6 s on one core.
+    14-team superflex $200 room takes about 0.6 s on one core. Past 3 s of planning the
+    price draws finished so far are averaged.
+  * The server runs the plan in a process of its own (`recommend/plan_process.py`,
+    started at the first auction sheet, about 85 MB). The plan is many small array
+    operations, each giving up the interpreter lock: in threads, two sheets at once ran
+    past the time limit, and one beside a busy thread took 38 s.
 * *Where the plan does not reach* (a flex that takes only some of RB, WR and TE, a
-  defensive-player slot, more than 30 spots to fill, or a plan past 3 s), worth is the
+  defensive-player slot, more than 30 spots to fill, or not one pair of draws in 3 s),
+  worth is the
   player's gain to the team's strength (the same `TeamModel` as the snake advice) at
   the team's price of a point: what the room's prices pay, per point above replacement,
   for the players its open starting slots will take, scaled to this team's spare money

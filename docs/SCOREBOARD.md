@@ -188,8 +188,8 @@ at d9b2711 (two seats an auction, headroom per price band, wire lineups):
 
 | Season | Seats | Real points (auctions resampled) | Real points (players resampled) | Luck-free score, by projection rank | by ADP rank |
 | --- | ---: | --- | --- | --- | --- |
-| 2025, test part, weeks 1-17 | 436 | +25.8 [+6, +44] | [-64, +144] | +37.8 ± 4.3 | +16.0 ± 4.6 |
-| 2026, test part, weeks 1-13 | 448 | +8.9 [-6, +25] | [-69, +86] | +55.1 ± 4.8 | +32.1 ± 5.0 |
+| 2025 research run (weeks 1-17) | 436 | +25.8 [+6, +44] | [-64, +144] | +37.8 ± 4.3 | +16.0 ± 4.6 |
+| 2026 research run (weeks 1-13) | 448 | +8.9 [-6, +25] | [-69, +86] | +55.1 ± 4.8 | +32.1 ± 5.0 |
 
 **Real points alone do not separate the gain from season luck.** Resampling the players
 rather than the auctions puts zero well inside both ranges, and one tight end (Trey

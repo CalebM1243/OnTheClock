@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import itertools
+import threading
+import time
 from collections.abc import Sequence
 
 import numpy as np
@@ -16,11 +18,13 @@ from ontheclock.recommend import auction as auction_module
 from ontheclock.recommend import auction_plan
 from ontheclock.recommend.auction import AuctionAdvice, advise_auction
 from ontheclock.recommend.auction_plan import Shape, lineup_shape, plan_bids
-from ontheclock.recommend.team import Asset, TeamModel
+from ontheclock.recommend.plan_process import PlanProcess, planning_in_a_process
+from ontheclock.recommend.team import Asset, TeamModel, chance_needed
+from ontheclock.sanity.auction import sale_event
 from ontheclock.sanity.leagues import League
 from ontheclock.sanity.simulate import Board
 from ontheclock.sanity.synthetic import synthetic_rows
-from ontheclock.valuation.replacement import ReplacementLevels
+from ontheclock.valuation.replacement import ReplacementLevels, expected_over
 
 QB, RB, WR, TE, K, DEF = (
     Position.QB,
@@ -144,6 +148,8 @@ LINEUPS = [
 
 @pytest.mark.parametrize("seed", range(40))
 def test_the_tables_find_the_same_best_roster_as_trying_every_one(seed: int) -> None:
+    """The folding and the splits only: both sides read the same worths and costs from the
+    plan, so an error in those is for ``test_recommend_auction_golden`` to find."""
     rng = np.random.default_rng(seed)
     lineup = LINEUPS[seed % len(LINEUPS)]
     spots = 3
@@ -301,3 +307,176 @@ def test_a_plan_out_of_time_falls_back_to_the_price_of_a_point(
     monkeypatch.setattr(auction_module, "plan_bids", lambda *args, **kwargs: None)
     assert out_of_time == league_sheet(league)
     assert out_of_time != planned
+
+
+# ------------------------------------------------------------------- what goes in
+
+
+def test_a_backup_counts_by_depth_and_by_his_chance_to_break_out() -> None:
+    levels = ReplacementLevels(
+        points={RB: 150.0},
+        starters={},
+        waiver={RB: 110.0},
+        spread={RB: 0.4},
+        wire_access={RB: 0.25},
+    )
+    model = TeamModel(roster(RB=2, BENCH=4), levels)
+    worth = auction_plan._backups(model, levels, RB, [200.0], 4)[0]
+    scarce = 0.75
+    over = 200.0 - 110.0
+    breakout = model.settings.breakout_capture * scarce * expected_over(200.0, 80.0, 1.1 * 150.0)
+    for depth, share in enumerate((1.0, 1.0, 0.5, 0.25)):
+        needed = chance_needed(model.expected_out(RB), depth)
+        assert worth[depth] == pytest.approx(needed * over * scarce + share * breakout, rel=1e-5)
+    # Kickers and defenses are never worth a bench place.
+    assert not auction_plan._backups(model, levels, K, [200.0], 4).any()
+
+
+def test_the_advice_hands_the_plan_the_room_and_the_teams_money(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given: list[tuple[dict[str, float], dict[str, object]]] = []
+
+    def spy(*args: object, **kwargs: object) -> None:
+        given.append((args[4], kwargs))  # type: ignore[arg-type]
+
+    monkeypatch.setattr(auction_module, "plan_bids", spy)
+    monkeypatch.setattr(auction_module, "room_heat", lambda *a, **k: 1.0)
+    board = Board.from_rows(synthetic_rows())
+    league = League(12, "1qb", "ppr", bench=6, auction=True)
+    engine = DraftEngine(league.context("in"), player_pool=board.players.values())
+    adp = {player_key(e.player_id): e.adp for e in board.adp_table(league).entries}
+    baselines = board.baselines(league)
+    engine.apply(sale_event(league.context("in"), 1, "m1", board.players["rb1"], 60))
+    advise_auction(engine, "m1", baselines, adp=adp)
+    monkeypatch.setattr(auction_module, "room_heat", lambda *a, **k: 1.5)
+    advise_auction(engine, "m1", baselines, adp=adp)
+    (usual, told), (hot, _) = given
+    me = next(t for t in engine.snapshot().teams if t.manager_id == "m1")
+    assert (told["spots"], told["money"]) == (me.roster_spots_left, 140 - me.roster_spots_left)
+    assert told["budget_room"] == 12 * 200  # the whole budgets, spent money included
+    dear = max(usual, key=usual.__getitem__)
+    assert hot[dear] - 1 == pytest.approx(1.5 * (usual[dear] - 1))
+
+
+# ------------------------------------------------------------------- beside other threads
+
+
+def timed_sheets(count: int, league: League) -> float:
+    started = time.monotonic()
+    threads = [threading.Thread(target=league_sheet, args=(league,)) for _ in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return time.monotonic() - started
+
+
+def test_sheets_at_once_and_beside_a_busy_thread_are_all_planned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In a process of its own, as the server runs it: in threads of one process two sheets
+    at once ran past the time limit, and one beside a busy thread took 38 s."""
+    league = League(12, "sf", "half", bench=7, auction=True)
+    planned: list[bool] = []
+    real = auction_plan.plan_bids
+
+    def spy(*args: object, **kwargs: object) -> dict[str, float] | None:
+        result = real(*args, **kwargs)  # type: ignore[arg-type]
+        planned.append(result is not None)
+        return result
+
+    monkeypatch.setattr(auction_module, "plan_bids", spy)
+    stop = threading.Event()
+
+    def busy() -> None:
+        while not stop.is_set():
+            sum(range(200))
+
+    with planning_in_a_process():
+        timed_sheets(1, league)  # starts the process
+        assert timed_sheets(2, league) < 15
+        spinner = threading.Thread(target=busy)
+        spinner.start()
+        try:
+            assert timed_sheets(1, league) < 15
+        finally:
+            stop.set()
+            spinner.join()
+    assert planned == [True] * 4
+    assert auction_plan.set_runner(auction_plan.average_bids) is auction_plan.average_bids
+
+
+def test_time_running_out_after_a_pair_of_draws_averages_what_is_done(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    available = [asset("a", 260.0), asset("b", 200.0), asset("w", 220.0, WR)]
+    prices = {"a": 20.0, "b": 10.0, "w": 15.0}
+    monkeypatch.setattr(auction_plan, "DRAWS", 2)
+    one_pair = bids(available, prices)
+    monkeypatch.setattr(auction_plan, "DRAWS", 8)
+    real = auction_plan._draw
+    calls: list[int] = []
+
+    def slow_after_one_pair(*args: object) -> object:
+        calls.append(1)
+        if len(calls) > 2:
+            raise auction_plan._OutOfTimeError
+        return real(*args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(auction_plan, "_draw", slow_after_one_pair)
+    assert bids(available, prices) == one_pair
+
+
+def test_the_time_limit_is_read_inside_a_draw(monkeypatch: pytest.MonkeyPatch) -> None:
+    folds: list[float] = []
+    real = auction_plan._check
+
+    def spy(deadline: float) -> None:
+        folds.append(deadline)
+        real(deadline)
+
+    monkeypatch.setattr(auction_plan, "_check", spy)
+    monkeypatch.setattr(auction_plan, "DRAWS", 2)
+    bids([asset("a", 260.0)], {"a": 3.0})
+    assert len(folds) > 2 * 12  # every position, twice, and every fold, in each draw
+
+
+def test_a_lost_plan_process_falls_back_and_the_next_sheet_gets_a_new_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league = League(12, "1qb", "ppr", bench=6, auction=True)
+    with planning_in_a_process() as process:
+        first = league_sheet(league)
+        pool = process._pool
+        assert pool is not None
+        for worker in list(pool._processes.values()):
+            worker.kill()
+            worker.join()
+        lost = league_sheet(league)
+        assert lost != first  # the price of a point
+        assert league_sheet(league) == first
+
+
+def test_a_plan_that_never_answers_is_given_up() -> None:
+    available = [asset("a", 260.0)]
+    process = PlanProcess(wait_s=0.0)
+    before = auction_plan.set_runner(process)
+    try:
+        assert (
+            plan_bids(
+                TeamModel(SIMPLE, LEVELS),
+                LEVELS,
+                [],
+                available,
+                {"a": 3.0},
+                roster=SIMPLE,
+                spots=4,
+                money=10,
+                budget_room=200,
+            )
+            is None
+        )
+    finally:
+        auction_plan.set_runner(before)
+        process.close()

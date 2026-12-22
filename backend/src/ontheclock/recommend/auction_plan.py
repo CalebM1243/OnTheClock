@@ -23,8 +23,14 @@ the likely ones as much as real rooms spread (:data:`PRICE_SPREAD`), seeded from
 player and the spots left, so the same board always gives the same bids.
 
 The plan covers the usual positions, a RB/WR/TE flex and a superflex. For any other
-lineup, a roster too deep to plan, or a plan that runs out of time, :func:`plan_bids`
-returns ``None`` and the advice falls back to its price of a point.
+lineup, a roster too deep to plan, or a plan with no pair of price draws done in
+:data:`TIME_LIMIT`, :func:`plan_bids` returns ``None`` and the advice falls back to its
+price of a point.
+
+**Where it runs.** The plan is many small array operations, each of which gives up the
+interpreter lock, so beside other busy threads it can take many times as long. A server
+therefore runs it in a process of its own (:mod:`ontheclock.recommend.plan_process`);
+everything else runs it here (:func:`set_runner`).
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from __future__ import annotations
 import math
 import time
 import zlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -84,7 +90,8 @@ CANDIDATES = 45
 MAX_SPOTS = 30
 """A roster with more spots than this left to fill is not planned."""
 TIME_LIMIT = 3.0
-"""Seconds after which planning is given up (a sheet takes well under one second)."""
+"""Seconds of planning after which the price draws done so far are used (a sheet takes
+well under one second)."""
 BAR = 1.1
 """A bench player's breakout is counted over this much of the replacement level."""
 
@@ -335,9 +342,19 @@ def _by_use(plan: _Plan, pos: _Position, table: Table) -> Table:
     return used
 
 
-def _fold(rooms: Table, used: Table) -> Table:
+class _OutOfTimeError(Exception):
+    pass
+
+
+def _check(deadline: float) -> None:
+    if time.monotonic() > deadline:
+        raise _OutOfTimeError
+
+
+def _fold(rooms: Table, used: Table, deadline: float = math.inf) -> Table:
     """``rooms`` (``[spots, places, money]``, what the positions folded so far make) with
     one more position's ``used`` folded in: every split of spots, places and money."""
+    _check(deadline)
     spots, places, size = rooms.shape
     out = np.full_like(rooms, _NONE)
     for extra in range(min(used.shape[0], places)):
@@ -354,10 +371,10 @@ def _fold(rooms: Table, used: Table) -> Table:
     return out
 
 
-def _quarterbacks(plan: _Plan, rooms: Table, used: Table) -> list[Table]:
+def _quarterbacks(plan: _Plan, rooms: Table, used: Table, deadline: float) -> list[Table]:
     """``rooms`` with the quarterbacks folded in, kept apart by how many of them start
     in the superflex."""
-    return [_fold(rooms, used[extra : extra + 1]) for extra in range(used.shape[0])]
+    return [_fold(rooms, used[extra : extra + 1], deadline) for extra in range(used.shape[0])]
 
 
 def _close(plan: _Plan, by_quarterback: Sequence[Table], own: int) -> Table:
@@ -371,20 +388,26 @@ def _close(plan: _Plan, by_quarterback: Sequence[Table], own: int) -> Table:
     return np.maximum.accumulate(best, axis=0)
 
 
-def _others(plan: _Plan, used: Sequence[Table]) -> dict[int, list[Table]]:
+def _others(
+    plan: _Plan, used: Sequence[Table], deadline: float = math.inf
+) -> dict[int, list[Table]]:
     """For each position, the best of all the others: ``[own places][spots, money]``."""
     empty = np.full((plan.spots + 1, plan.extra + 1, plan.money + 1), _NONE, np.float32)
     empty[0, 0] = 0.0
+
+    def fold(rooms: Table, more: Table) -> Table:
+        return _fold(rooms, more, deadline)
+
     backs, receivers, ends = used[0], used[1], used[2]
-    kickers = _fold(_fold(empty, used[3]), used[4])
-    with_backs = _fold(kickers, backs)
-    with_receivers = _fold(with_backs, receivers)
+    kickers = fold(fold(empty, used[3]), used[4])
+    with_backs = fold(kickers, backs)
+    with_receivers = fold(with_backs, receivers)
     closed = {
-        0: _quarterbacks(plan, _fold(_fold(kickers, receivers), ends), used[_QB]),
-        1: _quarterbacks(plan, _fold(with_backs, ends), used[_QB]),
-        2: _quarterbacks(plan, with_receivers, used[_QB]),
+        0: _quarterbacks(plan, fold(fold(kickers, receivers), ends), used[_QB], deadline),
+        1: _quarterbacks(plan, fold(with_backs, ends), used[_QB], deadline),
+        2: _quarterbacks(plan, with_receivers, used[_QB], deadline),
     }
-    skill = _fold(with_receivers, ends)
+    skill = fold(with_receivers, ends)
     out = {
         index: [_close(plan, rooms, own) for own in range(used[index].shape[0])]
         for index, rooms in closed.items()
@@ -400,8 +423,8 @@ def _others(plan: _Plan, used: Sequence[Table]) -> dict[int, list[Table]]:
         if not all(plan.positions[index].held) and any(plan.positions[index].ids):
             rooms = empty
             for other in position_others:
-                rooms = _fold(rooms, used[other])
-            out[index] = [_close(plan, _quarterbacks(plan, rooms, used[_QB]), 0)]
+                rooms = fold(rooms, used[other])
+            out[index] = [_close(plan, _quarterbacks(plan, rooms, used[_QB], deadline), 0)]
     return out
 
 
@@ -475,18 +498,79 @@ def _costs(plan: _Plan, pos: _Position, factor: NDArray[np.float64]) -> list[int
     return [0 if held else int(c) for c, held in zip(cost, pos.held, strict=True)]
 
 
-def _draw(plan: _Plan, factors: Sequence[NDArray[np.float64]]) -> list[NDArray[np.float64]]:
+def _draw(
+    plan: _Plan, factors: Sequence[NDArray[np.float64]], deadline: float = math.inf
+) -> list[NDArray[np.float64]]:
     """The bids of every candidate, by position, at one set of prices."""
     costs = [_costs(plan, pos, f) for pos, f in zip(plan.positions, factors, strict=True)]
-    tables = [_forward(plan, pos, c) for pos, c in zip(plan.positions, costs, strict=True)]
+    tables = []
+    for pos, cost in zip(plan.positions, costs, strict=True):
+        _check(deadline)
+        tables.append(_forward(plan, pos, cost))
     used = [_by_use(plan, pos, t[-1]) for pos, t in zip(plan.positions, tables, strict=True)]
-    others = _others(plan, used)
-    return [
-        _position_bids(plan, pos, costs[i], tables[i], others[i])
-        if i in others
-        else np.zeros(len(pos.ids))
-        for i, pos in enumerate(plan.positions)
-    ]
+    others = _others(plan, used, deadline)
+    bids = []
+    for i, pos in enumerate(plan.positions):
+        _check(deadline)
+        bids.append(
+            _position_bids(plan, pos, costs[i], tables[i], others[i])
+            if i in others
+            else np.zeros(len(pos.ids))
+        )
+    return bids
+
+
+@dataclass
+class Job:
+    """One sheet's planning, ready to be run here or sent to another process."""
+
+    plan: _Plan
+    base: list[NDArray[np.float64]]
+    """What each player's likely price is multiplied by, per position."""
+    spread: list[NDArray[np.float64]]
+    noise: list[NDArray[np.float64]]
+    """``[player, pair]``: the standard normal draws."""
+    time_limit: float
+
+
+def average_bids(job: Job) -> list[NDArray[np.float64]] | None:
+    """Every candidate's bid, by position, averaged over the pairs of price draws done
+    within ``job.time_limit`` seconds; ``None`` if not one was."""
+    deadline = time.monotonic() + job.time_limit
+    total = [np.zeros(len(pos.ids)) for pos in job.plan.positions]
+    pairs = job.noise[0].shape[1]
+    done = 0
+    try:
+        while done < pairs:
+            both = [
+                _draw(
+                    job.plan,
+                    [
+                        b * np.exp(sign * s * z[:, done] - s * s / 2)
+                        for b, s, z in zip(job.base, job.spread, job.noise, strict=True)
+                    ],
+                    deadline,
+                )
+                for sign in (1.0, -1.0)
+            ]
+            for bids in both:
+                for sum_, more in zip(total, bids, strict=True):
+                    sum_ += more
+            done += 1
+    except _OutOfTimeError:
+        pass
+    return [sum_ / (2 * done) for sum_ in total] if done else None
+
+
+Runner = Callable[[Job], list[NDArray[np.float64]] | None]
+_runner: Runner = average_bids
+
+
+def set_runner(runner: Runner) -> Runner:
+    """Run every sheet's planning with ``runner`` from now on; returns the one before."""
+    global _runner
+    before, _runner = _runner, runner
+    return before
 
 
 def plan_bids(
@@ -508,11 +592,11 @@ def plan_bids(
     ``budget_room``: every team's whole budget added up, which sets the price bands.
 
     ``None`` when the plan does not cover the league (see :func:`lineup_shape`), with
-    more than :data:`MAX_SPOTS` to fill, or past :data:`TIME_LIMIT` seconds."""
+    more than :data:`MAX_SPOTS` to fill, or with no pair of price draws done within
+    :data:`TIME_LIMIT` seconds."""
     shape = lineup_shape(roster)
     if shape is None or not 0 < spots <= MAX_SPOTS or money < 0 or budget_room <= 0:
         return None
-    started = time.monotonic()
     plan = _Plan(shape, model, levels, mine, available, prices, spots, money)
     scale = REFERENCE_MONEY / budget_room
     spread, noise, base = [], [], []
@@ -530,20 +614,12 @@ def plan_bids(
                 ]
             ).reshape(len(pos.ids), DRAWS // 2)
         )
-    total = [np.zeros(len(pos.ids)) for pos in plan.positions]
-    for pair in range(DRAWS // 2):
-        for sign in (1.0, -1.0):
-            if time.monotonic() - started > TIME_LIMIT:
-                return None
-            factors = [
-                b * np.exp(sign * s * z[:, pair] - s * s / 2)
-                for b, s, z in zip(base, spread, noise, strict=True)
-            ]
-            for sum_, bids in zip(total, _draw(plan, factors), strict=True):
-                sum_ += bids
+    bids = _runner(Job(plan, base, spread, noise, TIME_LIMIT))
+    if bids is None:
+        return None
     return {
-        key: float(bid) / DRAWS
-        for pos, bids in zip(plan.positions, total, strict=True)
-        for key, bid, held in zip(pos.ids, bids, pos.held, strict=True)
+        key: float(bid)
+        for pos, by_position in zip(plan.positions, bids, strict=True)
+        for key, bid, held in zip(pos.ids, by_position, pos.held, strict=True)
         if not held and math.isfinite(bid)
     }
