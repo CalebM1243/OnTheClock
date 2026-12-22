@@ -256,9 +256,14 @@ def test_a_projection_equal_to_form_moves_nothing() -> None:
     assert form.per_game("p", 4) == pytest.approx(base)
 
 
-def test_every_share_is_a_share() -> None:
-    assert set(THIS_WEEK_SHARE) == {Position.QB, Position.RB, Position.WR, Position.TE}
-    assert all(0.0 < k < 1.0 for k in THIS_WEEK_SHARE.values())
+def test_the_shares_are_frozen() -> None:
+    """Fitted once by research #600; a change needs a new measurement."""
+    assert dict(THIS_WEEK_SHARE) == {
+        Position.QB: 0.48,
+        Position.RB: 0.36,
+        Position.WR: 0.38,
+        Position.TE: 0.41,
+    }
 
 
 @pytest.mark.parametrize(

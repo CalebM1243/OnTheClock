@@ -448,7 +448,9 @@ WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
   **Limits.** The fit used weekly expert ranks turned into points in place of a weekly
   projection. Those ranks were published Thursday or Friday, and claims run Wednesday
   (last week's ranks gave -0.37). Sleeper's own projections are untested: captures start
-  in 2026 week 15, so 2027 is the first season that can test them. **No gain in points
+  in 2026 week 15, so 2027 is the first season that can test them. Only decisions in
+  weeks 2 to 13 were measured: week 1 (where form is the preseason projection alone)
+  and weeks after 13 are mixed the same way but untested. **No gain in points
   is proven**: in 300 made-up leagues the waiver replay moved +0.44 points a week
   [-0.73, +1.75] at the floor of 10, and a control with dealt projections got +0.18.
 - **Weeks played** are read from
