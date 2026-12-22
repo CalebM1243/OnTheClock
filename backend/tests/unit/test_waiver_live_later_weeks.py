@@ -156,6 +156,8 @@ def test_later_weeks_come_from_this_seasons_games(
 ) -> None:
     form = _form({pid: _player(pid, this_week=0.0 if pid == "none" else 9.0)})
     by_hand = _per_game(points, CARRIES.get(pid, 0.0))
+    if pid != "none":  # this week's projection (9) counts for .36 of an RB's later weeks
+        by_hand = 0.64 * by_hand + 0.36 * 9.0
     assert form.per_game(pid, 4) == pytest.approx(by_hand, abs=1e-6)
     grow = 0.6931471805986  # log(1 + 1 week ahead)
     logit = {0: 1.117 - 0.551 * grow + 0.236 + 1.241, 3: -1.362 + 0.788 * grow}[streak]
@@ -177,7 +179,7 @@ def test_the_first_weeks(week: int) -> None:
     assert form.knowledge.stats.weeks == week - 1
     assert form.outlook("hot", week + 3, week) > 0.0
     if week == 1:
-        assert form.per_game("hot", 1) == pytest.approx(12.0)
+        assert form.per_game("hot", 1) == pytest.approx(0.64 * 12.0 + 0.36 * 9.0)
 
 
 def test_a_healed_player_is_not_held_to_the_games_he_missed() -> None:
@@ -409,9 +411,13 @@ def stats_reads(fake_sleeper: FakeSleeperAPI) -> list[int]:
         "/state/nfl": {"season": "2026", "season_type": "regular", "week": 4},
         "/user/me_user": {"user_id": ME, "username": "me_user"},
     })  # fmt: skip
-    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+    season_rows = [{**p, "stats": {"pts_std": 17 * p["stats"]["pts_std"]}} for p in PROJECTED]
+    for base, payload in (
+        (DEFAULT_WEEKLY_PROJECTIONS_URL, PROJECTED),
+        (DEFAULT_PROJECTIONS_URL, season_rows),
+    ):
         fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
-            side_effect=lambda request: httpx.Response(200, json=PROJECTED)
+            return_value=httpx.Response(200, json=payload)
         )
     reads: list[int] = []
 
@@ -419,8 +425,12 @@ def stats_reads(fake_sleeper: FakeSleeperAPI) -> list[int]:
         week = int(request.url.path.rsplit("/", 1)[1])
         reads.append(week)
         rows = [
-            {**_projection(pid, "RB", 0), "week": week, "stats": {"pts_std": pts}}
-            for pid, pts in (("r1", 30.0), ("x", 1.0))
+            {
+                **_projection(pid, "RB", 0),
+                "week": week,
+                "stats": {"pts_std": pts, "rush_att": carries},
+            }
+            for pid, pts, carries in (("r1", 30.0, 30.0), ("x", 1.0, 1.0))
         ]
         return httpx.Response(200, json=rows)
 
