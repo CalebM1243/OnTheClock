@@ -272,8 +272,18 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 * Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
   reported-only list compares the floor with the old 10 and the correction with none (in the
   claims only).
-* Added to the reported-only list: questions 1 and 5's seats whose manager is competitive by
-  the rule of `backtest/whole_attention.py` (read from what the manager did over weeks 1 to 11:
-  no dead starts, a waiver claim, add or drop in at least 9 weeks, no kicker or defense drafted
-  before the last 4 rounds). Helper minus their own moves and helper minus no moves, weights
-  fitted on 2025. It changes no question and no pass line. The seats are the 2 sampled a league.
+* Added to the reported-only list: questions 1 and 5's seats (the 2 sampled a league) whose
+  manager is competitive by `backtest/whole_attention.py` as of commit d25a7df, `COMPETITIVE`:
+  over weeks 1 to 11 (moves scaled if the regular season is shorter), 0 dead starts (a starting
+  slot empty, or filled by a player on a bye, on a reserve list, or Out or Doubtful), a waiver
+  claim (won or lost), add or drop in at least 9 weeks, and a kicker or defense drafted only in
+  the last 4 rounds (a team that drafted neither doesn't count). Helper minus their own moves
+  and helper minus no moves, weights fitted on 2025.
+  * Bias: they are picked by what they did in weeks that are also scored, and "no dead starts"
+    picks seats whose own lineups went well, so helper minus their own moves leans against the
+    helper. The mean over weeks 12 on, which has no such overlap, is printed too.
+  * It changes no question and no pass line, and can't take the "not proven" label off: only
+    the active managers' range in the table above can.
+  * The number of seats and the smallest effect are printed. In #247, 2025's result and
+    smallest effect from the reference run at the freeze go beside them: the group is smaller
+    than the active managers, where one season only shows gaps of 9.5 points a week.

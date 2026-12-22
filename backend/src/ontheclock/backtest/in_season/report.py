@@ -49,6 +49,10 @@ class Question:
 # ------------------------------------------------------------------ waivers
 
 
+def _odd(row: Mapping[str, Any]) -> bool:
+    return any(sum(s["arms"]["real"].values()) > ODD_POINTS for s in row[VERDICT])
+
+
 def waiver_report(
     rows: Iterable[Mapping[str, Any]], weights: str, group: str = "active"
 ) -> WaiverReport:
@@ -59,7 +63,7 @@ def waiver_report(
         seats = row.get(weights)
         if seats is None:
             continue
-        if any(sum(s["arms"]["real"].values()) > ODD_POINTS for s in row[VERDICT]):
+        if _odd(row):
             continue
         for seat in seats:
             if seat[group]:
@@ -369,11 +373,31 @@ def reported(
     found += [
         "competitive managers, the headline group of whole_attention.py (no dead starts, a move "
         f"in 9 of the first 11 weeks, no early kicker or defense; {len(best.results)} seats):",
-        f"  helper minus their own moves: {_difference(best, 'helper', 'real').text()}",
-        f"  helper minus no moves: {_difference(best, 'helper', 'nothing').text()}",
+        f"  helper minus their own moves: {_against(best, 'real')}",
+        f"  helper minus no moves: {_against(best, 'nothing')}",
+        f"  weeks 12 on only, which nobody was picked by (mean): their own moves "
+        f"{_late(waiver_rows, 'real')}, no moves {_late(waiver_rows, 'nothing')}",
+        "  their weeks 1 to 11 are scored and picked them, which leans against the helper; "
+        'this can\'t take "not proven" off',
     ]
     found.append(f"waiver leagues used {len(waiver_rows) - skipped}, skipped {skipped}")
     return found
+
+
+def _against(best: WaiverReport, other: str) -> str:
+    e = _difference(best, "helper", other)
+    return f"{e.text()}, smallest effect {e.smallest_effect:.2f}"
+
+
+def _late(rows: Sequence[Mapping[str, Any]], other: str) -> str:
+    """Helper minus ``other`` for the competitive seats, weeks 12 on: points a week."""
+    found = [
+        seat["late"]["helper"] - seat["late"][other]
+        for row in rows
+        for seat in row.get(VERDICT, ())
+        if seat["competitive"] and seat["late"] and not _odd(row)
+    ]
+    return f"{sum(found) / len(found):+.2f}" if found else "none"
 
 
 # --------------------------------------------------------------------- text

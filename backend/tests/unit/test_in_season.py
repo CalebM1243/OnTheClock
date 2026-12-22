@@ -446,7 +446,13 @@ def _waivers(verdict_gain: float, page_gain: float) -> list[dict[str, Any]]:
         better = {**base, f"q{league}": gain}
         arms = dict.fromkeys(("real", "nothing", "simple", "nolook", "dummy", "nofix"), base)
         arms |= dict.fromkeys(("helper", "floor", "stream", "olddrop"), better)
-        return {"seat": 1, "active": True, "competitive": league % 2 == 0, "arms": arms}
+        return {
+            "seat": 1,
+            "active": True,
+            "competitive": league % 2 == 0,
+            "arms": arms,
+            "late": {"real": 1.0, "nothing": 2.0, "helper": 4.0},
+        }
 
     return [
         {"league": f"{n:03d}", VERDICT: [seat(verdict_gain, n)], PAGE: [seat(page_gain, n)]}
@@ -818,8 +824,10 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     def replay(leagues: Any, stats: Any, strategies: Any, config: Any, reports: Any) -> Any:
         names = [s.name for s in strategies]
         asked.append((names, config))
-        started = SimpleNamespace(points=[0.0, 0.0], started={"p": 6.0})
-        result = SimpleNamespace(seat=1, active=True, seasons=dict.fromkeys(names, started))
+        started = SimpleNamespace(points=[1.0] * 11 + [4.0, 6.0, 8.0], started={"p": 42.0})
+        result = SimpleNamespace(
+            seat=1, active=True, seasons=dict.fromkeys(["real", *names], started)
+        )
         return SimpleNamespace(results=[result], skipped={})
 
     monkeypatch.setattr(jobs, "run_waiver_backtest", replay)
@@ -850,6 +858,7 @@ def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_lo
     ]  # fmt: skip
     assert asked[2][0] == ["helper", "nothing", "simple"]
     assert found[VERDICT][0]["arms"]["helper"] == {"p": 3.0}  # points a week
+    assert found[VERDICT][0]["late"]["helper"] == 6.0
     jobs.waiver_rows(league, nothing, stats, 0, sealed=True)  # type: ignore[arg-type]
     assert asked[-1][1].part == "test"
     olddrop = next(s for s in jobs._strategies(VERDICT, nothing) if s.name == "olddrop")
@@ -929,6 +938,7 @@ def test_the_competitive_managers_are_reported_apart() -> None:
     lines = report.reported(report.waiver_report(found, VERDICT), found, [])
     assert any("no early kicker or defense; 20 seats" in x for x in lines)
     assert any(x.startswith("  helper minus their own moves: +") for x in lines)
+    assert any(x.endswith("their own moves +3.00, no moves +2.00") for x in lines)
 
 
 def test_question_5_is_the_second_look_against_none() -> None:

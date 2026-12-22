@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT, WEIGHTS, Season
-from ontheclock.backtest.whole_attention import COMPETITIVE, behaviour, is_in
+from ontheclock.backtest.whole_attention import COMPETITIVE, WEEKS, behaviour, is_in
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.trades.backtest import TradeBacktest, TradeCheck, check_season
 from ontheclock.trades.finder import Idea, find_trades, random_lookalike
@@ -133,7 +133,7 @@ def waiver_rows(
             season.reports,
         )
         out[weights] = [
-            _seat(a, b, _competitive(league, a.seat, season, stats))
+            _seat(a, b, _competitive(league, a.seat, season, stats), regular_weeks(league) - WEEKS)
             for a, b in zip(looked.results, once.results, strict=True)
         ]
     return out
@@ -147,7 +147,7 @@ def _competitive(league: LeagueSeason, seat: int, season: Season, stats: _StatsC
     return is_in(signals, COMPETITIVE)
 
 
-def _seat(looked: SeatResult, once: SeatResult, competitive: bool) -> dict[str, Any]:
+def _seat(looked: SeatResult, once: SeatResult, competitive: bool, late: int) -> dict[str, Any]:
     if looked.seat != once.seat:  # both runs draw with the same seed
         raise RuntimeError("the two waiver runs chose different seats")
     seasons = {**looked.seasons, "nolook": once.seasons["nolook"]}
@@ -155,6 +155,12 @@ def _seat(looked: SeatResult, once: SeatResult, competitive: bool) -> dict[str, 
         "seat": looked.seat,
         "active": looked.active,
         "competitive": competitive,
+        # points a week over the weeks no manager was judged on, the last ``late``
+        "late": {
+            name: sum(seasons[name].points[-late:]) / len(seasons[name].points[-late:])
+            for name in ("real", "nothing", "helper")
+            if late > 0
+        },
         "arms": {
             name: {p: x / len(s.points) for p, x in sorted(s.started.items())}
             for name, s in seasons.items()
