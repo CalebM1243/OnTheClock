@@ -1,6 +1,6 @@
 /** A practice auction's own part of the board: the money, who is up, the bid. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type { AuctionOut } from "../core/api.gen";
 import { dollars, placeBid, type Client, type PracticeState } from "./load";
@@ -57,6 +57,8 @@ function BidBox(props: {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A message from before a new key no longer holds.
+  useEffect(() => setProblem(null), [props.api]);
   const block = auction.block;
   if (block === null) return null;
   const send = async (most: number | null): Promise<void> => {

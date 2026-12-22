@@ -7,7 +7,6 @@ names. Read-only.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -15,15 +14,11 @@ from typing import Any
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.trades.league import (
-    DEFAULT_REGULAR_WEEKS,
-    LAST_NFL_WEEK,
-    TradeLeague,
-    TradeTeam,
-)
+from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
+from ontheclock.waivers.season_end import sleeper_season
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
 MAX_TEAMS = 32
@@ -77,15 +72,13 @@ def sleeper_league(
     settings = finite_numbers(league.get("settings"))
     names = _team_names(users)
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
-    playoff_teams = max(2, int(settings.get("playoff_teams", 6)))
-    start = int(settings.get("playoff_week_start", DEFAULT_REGULAR_WEEKS + 1))
-    regular = start - 1 if 2 <= start <= LAST_NFL_WEEK else DEFAULT_REGULAR_WEEKS
+    regular, playoff_teams, playoffs = sleeper_season(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
     return TradeLeague(
         week=week,
         regular_weeks=regular,
         playoff_teams=playoff_teams,
-        playoff_weeks=math.ceil(math.log2(min(playoff_teams, len(teams)) or 2)),
+        playoff_weeks=playoffs,
         seats=seats,
         roster_cap=sum(1 for p in positions if p not in NOT_ROSTER),
         players=players,

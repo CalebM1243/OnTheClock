@@ -79,7 +79,7 @@ def test_a_snake_keeper_set_is_compared(fake_sleeper: FakeSleeperAPI) -> None:
         assert by_id["9005"]["surplus"] > by_id["9040"]["surplus"]
         assert plan["best"]["players"] == ["9005"]
         assert any("nobody" in reason for reason in plan["leftOut"])
-        assert plan["season"] == "2028"  # August 2027: the next season's draft
+        assert plan["season"] == "2027"  # August 2027: that month's draft, not 2028's
         assert plan["rounds"] > 5
 
 
@@ -195,5 +195,6 @@ def test_a_sleeper_league_is_read_with_names_and_costs(fake_sleeper: FakeSleeper
         assert by_id["5002"] == {**by_id["5002"], "round": 1, "drafted": True, "name": None}
         stranger = api.get(url, params={"user": "nobodyhere"})
         assert stranger.status_code == 404
+        assert "Check the link and the name" in stranger.json()["detail"]
         assert api.get(url, params={"user": "bad name!"}).status_code == 422
         assert api.get("/api/v1/keepers/sleeper/abc", params={"user": "x"}).status_code == 422

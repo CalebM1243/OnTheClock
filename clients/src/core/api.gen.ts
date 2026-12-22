@@ -468,7 +468,9 @@ export interface EdgeRow {
   readonly seats: number;
   readonly weeks: number;
   readonly withOdds: Interval;
+  readonly withOddsAnySeason: Interval;
   readonly withoutOdds: Interval;
+  readonly withoutOddsAnySeason: Interval;
 }
 
 export interface EspnLeagueKept {
@@ -678,6 +680,12 @@ export interface LeagueReadOut {
   readonly league: LeagueFormat;
   readonly players: readonly ReadPlayer[];
   readonly roundsEarlier: number;
+}
+
+export interface LeagueShare {
+  readonly notes: readonly string[];
+  readonly seasons: readonly string[];
+  readonly shared: boolean;
 }
 
 export interface LeaguemateOut {

@@ -113,7 +113,7 @@ function fill(label: string, value: string): void {
 
 async function follow(draft: string, token = TOKEN): Promise<void> {
   fill("Draft link or number", draft);
-  fill("Access token", token);
+  fill("Access key", token);
   fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
   await screen.findByTestId("otc-panel");
 }
@@ -171,7 +171,7 @@ describe("the dashboard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     expect(screen.getByRole("alert")).toBeTruthy();
     fill("Draft link or number", "123");
-    fill("Access token", "t".repeat(513));
+    fill("Access key", "t".repeat(513));
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     expect(screen.getByRole("alert").textContent).toContain("too long");
     expect(clients).toHaveLength(0);
@@ -400,7 +400,7 @@ describe("the dashboard", () => {
   it("sends the token nowhere from a page opened over plain http, except on this computer", async () => {
     const plain = show({ serverUrl: "http://draft.example" });
     fill("Draft link or number", "123");
-    fill("Access token", TOKEN);
+    fill("Access key", TOKEN);
     fireEvent.click(screen.getByRole("button", { name: "Follow the draft" }));
     expect(await screen.findByText("must be opened over https://", { exact: false })).toBeTruthy();
     expect(plain.clients).toHaveLength(0);
@@ -512,7 +512,7 @@ describe("signing in", () => {
     fill("Draft link or number", "https://sleeper.com/draft/nfl/123");
     expect(link.getAttribute("href")).toBe("/auth/google/start?next=%2Fapp%2F%3Fdraft%3D123");
     expect(screen.getByText("Use an access key instead")).toBeTruthy();
-    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText("Access key", { exact: false })).toBeTruthy();
   });
 
   it("follows a draft signed in, with no token in the hello and no key field", async () => {
@@ -540,9 +540,7 @@ describe("signing in", () => {
 
   it("asks for a key on a server without Google, or one that can't say", async () => {
     signedIn({ google: false, signedIn: false, email: null });
-    await waitFor(() =>
-      expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy(),
-    );
+    await waitFor(() => expect(screen.getByLabelText("Access key", { exact: false })).toBeTruthy());
     expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
     cleanup();
     render(
@@ -553,7 +551,7 @@ describe("signing in", () => {
       />,
     );
     await settleAll();
-    expect(screen.getByLabelText("Access token", { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText("Access key", { exact: false })).toBeTruthy();
   });
 
   it("builds sign-in links that only come back to this page", () => {
