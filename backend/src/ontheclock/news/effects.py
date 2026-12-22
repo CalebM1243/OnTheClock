@@ -4,17 +4,25 @@ Agents say what happened (:mod:`ontheclock.news.events`); this module says how m
 matters, and nothing an agent writes can change that. An effect is one of:
 
 * **structural**, true by definition and typed in code: a season-ending injury or a
-  retirement leaves no games, a suspension of N games removes N;
+  retirement leaves no games; a suspension of N games leaves (17 - N) / 17 of them;
 * **fitted**, read from an effect map (a JSON file written by a fit on nflverse history,
-  with what it was fitted on written into it): the share of his games a player plays after
-  an injury of a given length, or the factor on his volume after a role change;
+  :mod:`ontheclock.news.fit`, with what it was fitted on written into it): the share of
+  his games a player plays after an injury of a given length, or the factor on his volume
+  after a role change;
 * **unpriced**, the rest: the event is kept and reported but moves nothing. A class gets a
   price only when history can give one; the prospective test can then say whether the
   unpriced classes mattered.
 
+**The same news is never priced twice.** Sleeper's projection already knows much of it, so
+an effect is not multiplied onto the current number. It gives a *target*: the player's
+points in a snapshot from before the news, times the effect. The current line is scaled
+down to that target, and left alone if Sleeper has already cut as far (see
+:func:`adjust`). Only a season with no games left (the structural zeros) needs no
+snapshot.
+
 Every effect is bounded however it was set: a games share lies in [0, 1], a volume factor
 within 0.5 to 1.5 (and within the cap written beside it), and the total change to a stat
-line within the same bounds. Conflicting reports of one class for one player (an injury
+line is at most 1.5 times. Conflicting reports of one class for one player (an injury
 said to be season-ending and to be over by week 1) price nothing: the conflict is
 reported. Events below the minimum confidence are reported and move nothing.
 """
@@ -25,13 +33,19 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from importlib import resources
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import _is_amount
-from ontheclock.news.events import CLASSES, Confidence, Event, EventClass
+from ontheclock.news.events import CLASSES, SEASON_GAMES, Confidence, Event, EventClass
 
 VOLUME_LOW, VOLUME_HIGH = 0.5, 1.5
 MAX_EFFECT_FILE_BYTES = 1_000_000
+PACKAGED_EFFECTS = "effects.json"
+REFERENCE_WINDOW = timedelta(days=14)
+NO_REFERENCE = "no projection from before the news"
+ALREADY_PRICED = "already in the projection"
 # stat keys that are not season counts: never scaled
 _FIXED_KEYS = frozenset({"gp", "gs", "bye_week"})
 _FIXED_PARTS = ("_pct", "_avg", "_rate", "_ratio")
@@ -138,7 +152,21 @@ def load_effects(path: Path) -> EffectMap:
     return parse_effects(path.read_text(encoding="utf-8"))
 
 
+def default_effects() -> EffectMap:
+    """The fitted map that ships with the package."""
+    text = resources.files("ontheclock.news").joinpath(PACKAGED_EFFECTS).read_text("utf-8")
+    return parse_effects(text)
+
+
 # ------------------------------------------------------------------------ applying
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """A player's projected PPR points as Sleeper served them at a time (with a zone)."""
+
+    taken_at: datetime
+    points: float
 
 
 @dataclass(frozen=True)
@@ -146,6 +174,7 @@ class Applied:
     event_id: str
     key: str
     games: float | None
+    """The share of his games the event leaves him, if it says."""
     volume: float | None
 
 
@@ -160,6 +189,8 @@ class Adjusted:
     stats: dict[str, float]
     applied: tuple[Applied, ...]
     skipped: tuple[Skipped, ...]
+    factor: float = 1.0
+    """What the line's counting stats were multiplied by."""
 
     @property
     def changed(self) -> bool:
@@ -208,46 +239,98 @@ def _unconflicted(events: list[Event]) -> tuple[list[Event], list[Skipped]]:
     return keep, skipped
 
 
+def _priced(event: Event, effects: EffectMap) -> Effect | None:
+    """What the event is worth, or None when it has no price."""
+    if event.event_class is EventClass.SUSPENSION:
+        return Effect(games_share=(SEASON_GAMES - (event.games or 0)) / SEASON_GAMES)
+    effect = effects.effect_for(event)
+    if effect is None or (effect.games_share is None and effect.volume is None):
+        return None
+    return effect
+
+
+def _record(event: Event, effect: Effect) -> Applied:
+    detail = None if event.event_class is EventClass.SUSPENSION else event.detail
+    return Applied(event.id, _key(event.event_class, detail), effect.games_share, effect.volume)
+
+
+def _total(priced: Sequence[tuple[Event, Effect]]) -> float:
+    """The events' effects multiplied together, inside the hard bounds."""
+    share, volume = 1.0, 1.0
+    for _, effect in priced:
+        share, volume = _combine(share, volume, effect)
+    return share * min(VOLUME_HIGH, max(VOLUME_LOW, volume))
+
+
+def _reference_factor(
+    current: float, total: float, when: datetime, history: Sequence[Snapshot]
+) -> float | None:
+    """The factor that takes ``current`` points to the reference times ``total``, never
+    past it in the other direction; None with no snapshot from the window before
+    ``when``. The reference is the highest points of the window for a cut (the lowest for
+    a raise), so a number Sleeper was already moving does not count the news twice."""
+    seen = [
+        s.points for s in history if when - REFERENCE_WINDOW <= s.taken_at < when and s.points > 0
+    ]
+    if not seen:
+        return None
+    if current <= 0:
+        return 1.0
+    if total <= 1:
+        return min(1.0, max(seen) * total / current)
+    return min(VOLUME_HIGH, max(1.0, min(seen) * total / current))
+
+
 def adjust(
     stats: Mapping[str, float],
     player_id: str,
     events: Sequence[Event],
-    effects: EffectMap,
+    effects: EffectMap | None = None,
     *,
+    known: Mapping[str, datetime] | None = None,
+    history: Sequence[Snapshot] = (),
     minimum: Confidence = Confidence.MEDIUM,
 ) -> Adjusted:
-    """``stats`` (a season's counting stats with ``gp``) as the player's events change
-    them. Only events about ``player_id`` count. Nothing here reads a number from an
-    event: the games and volume come from structural effects and the effect map."""
+    """``stats`` (a season's counting stats with ``pts_ppr``, as Sleeper has them now) as
+    the player's events change them. Only events about ``player_id`` count.
+
+    ``known`` maps an event's id to when it could first have been known
+    (:func:`ontheclock.news.events.known_by`) and ``history`` holds the player's earlier
+    snapshots. The reference is taken from the 14 days before the earliest priced event.
+    A season-ending injury or a retirement needs neither. ``effects`` defaults to the
+    fitted map in the package. ``gp`` is left as it came: Sleeper writes a constant there.
+    Nothing here reads a number from an event except a suspension's announced games."""
+    effects = default_effects() if effects is None else effects
+    known = known or {}
     chosen, skipped = _eligible(events, player_id, minimum)
     chosen, conflicts = _unconflicted(chosen)
     skipped += conflicts
-    games = stats.get("gp", 0.0)
-    share, volume = 1.0, 1.0
-    applied: list[Applied] = []
-    suspended = 0
+    priced: list[tuple[Event, Effect]] = []
+    ending: list[tuple[Event, Effect]] = []
     for event in chosen:
-        effect = effects.effect_for(event)
-        if event.event_class is EventClass.SUSPENSION:
-            suspended = event.games or 0
-            applied.append(Applied(event.id, _key(event.event_class), None, None))
-        elif effect is None or (effect.games_share is None and effect.volume is None):
+        effect = _priced(event, effects)
+        if effect is None:
             skipped.append(Skipped(event.id, "unpriced: no effect for this class"))
+        elif _key(event.event_class, event.detail) in STRUCTURAL:
+            ending.append((event, effect))
         else:
-            share, volume = _combine(share, volume, effect)
-            applied.append(
-                Applied(
-                    event.id,
-                    _key(event.event_class, event.detail),
-                    effect.games_share,
-                    effect.volume,
-                )
-            )
-    after = max(0.0, games * share - suspended) if games > 0 else 0.0
-    factor = _bounded(after / games if games > 0 else 1.0, volume)
-    return Adjusted(
-        _rescale(stats, factor, after if applied else games), tuple(applied), tuple(skipped)
-    )
+            priced.append((event, effect))
+    if ending:
+        skipped += [Skipped(e.id, "no games left after another event") for e, _ in priced]
+        applied = tuple(_record(e, f) for e, f in ending)
+        return Adjusted(_rescale(stats, 0.0), applied, tuple(skipped), 0.0)
+    skipped += [Skipped(e.id, NO_REFERENCE) for e, _ in priced if e.id not in known]
+    priced = [(e, f) for e, f in priced if e.id in known]
+    if not priced:
+        return Adjusted(dict(stats), (), tuple(skipped))
+    when = min(known[e.id] for e, _ in priced)
+    factor = _reference_factor(stats.get("pts_ppr", 0.0), _total(priced), when, history)
+    if factor is None or factor == 1.0:
+        reason = NO_REFERENCE if factor is None else ALREADY_PRICED
+        skipped += [Skipped(e.id, reason) for e, _ in priced]
+        return Adjusted(dict(stats), (), tuple(skipped))
+    applied = tuple(_record(e, f) for e, f in priced)
+    return Adjusted(_rescale(stats, factor), applied, tuple(skipped), factor)
 
 
 def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]:
@@ -259,13 +342,5 @@ def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]
     return share, volume
 
 
-def _bounded(games_factor: float, volume: float) -> float:
-    volume = min(VOLUME_HIGH, max(VOLUME_LOW, volume))
-    return games_factor * volume
-
-
-def _rescale(stats: Mapping[str, float], factor: float, games: float) -> dict[str, float]:
-    out = {key: (value * factor if _scaled(key) else value) for key, value in stats.items()}
-    if "gp" in stats:
-        out["gp"] = games
-    return out
+def _rescale(stats: Mapping[str, float], factor: float) -> dict[str, float]:
+    return {key: (value * factor if _scaled(key) else value) for key, value in stats.items()}

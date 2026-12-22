@@ -685,8 +685,8 @@ announced (1 to 17), which is a fact quoted from the source, not an estimate.
 
 | Class | About | Details (closed) | Priced how |
 | --- | --- | --- | --- |
-| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); the others need a fit |
-| `suspension` | player | none, with `games` | structural (those games are removed) |
+| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` is unpriced |
+| `suspension` | player | none, with `games` | structural ((17 - games) / 17) |
 | `retirement` | player | none | structural (no games) |
 | `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
 | `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
@@ -706,14 +706,52 @@ effect map is `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long":
 within `cap` of 1, which is at most 0.5) multiplies every counting stat. A map with an
 unknown key, a structural key, a value out of range or an extra field is refused whole.
 
-**Applying** (`adjust(stats, player_id, events, effects)`): a stat line is a season's
-counting stats with `gp`. The games share and any suspension set the games he plays; the
-line is scaled by games played over projected games and by the volume factor; rates,
-`gp`, `gs` and ADP are left alone. Because points are linear in counts, `pts_*` scale too.
-Events below the minimum confidence (medium, to be pre-registered with the 2027 test) are
-reported and move nothing; two different reports of one class for one player (an injury said
-to be season-ending and also to be over by week 1) price nothing; the same report twice counts
-once; other players' events never count.
+**The fitted injury shares** (`news/effects.json`, shipped with the package; rebuild with
+`ontheclock news fit-effects --data data/nflverse --out FILE` after fetching
+`weekly_rosters` 2016-2025 and `player_stats` 2015-2025). Players: QB, RB, WR and TE on a
+week-1 roster who averaged 8+ PPR points a game the season before. Share: games with a stat
+line over the season's games (16 before 2021, 17 from 2021), relative to players active in
+week 1. Each is shrunk toward 1 with the weight of 10 players (fixed in advance), and a
+class with fewer than 15 player-seasons or a 95% interval (4,000 bootstrap resamples of
+players) that reaches 1 is not priced. Seasons before 2016 are refused: their week-1 status
+was written back from what happened later.
+
+| Class | Week-1 status | n | Share of games vs active | 95% interval | Priced at |
+| --- | --- | --- | --- | --- | --- |
+| `injury:out_short` | inactive (`INA`, recorded from 2020) | 56 | 0.60 | 0.49 to 0.70 | 0.659 |
+| `injury:out_long` | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 20 | 0.41 | 0.25 to 0.58 | 0.610 |
+
+These are week-1 statuses standing in for "out for 1-7 games" and "out for 8+ games": the
+news is read before the draft and the status after it, so the match is approximate, and only
+the 2027 test says how good it is.
+
+**Applying** (`adjust(stats, player_id, events, effects, known=..., history=...)`). Sleeper
+already prices much of the news, so an effect is never multiplied onto its current number.
+
+1. The **reference** is the player's highest `pts_ppr` among the Sleeper snapshots
+   ([SNAPSHOTS.md](SNAPSHOTS.md), read by `news.reference.snapshot_history`) taken in the
+   14 days before the news was known (`known_by`); with several events, before the earliest.
+2. The **target** is the reference times the effects multiplied together.
+3. The current line is scaled by `min(1, target / current points)`: cut to the target, or
+   left alone if Sleeper has already cut as far ("already in the projection").
+4. With no snapshot in those 14 days nothing moves ("no projection from before the news").
+   A season-ending injury or a retirement needs none: it leaves nothing.
+
+A suspension of N games is worth (17 - N) / 17 by the same rule. `gp` is left as it came:
+Sleeper writes 18 for every drafted player, so it is not a forecast of games. Every counting
+stat and `pts_*` are scaled; rates and ADP are not. A volume factor above 1 (none is fitted)
+works the same way upward, from the lowest points of the window, and never more than 1.5
+times. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
+are reported and move nothing; two different reports of one class for one player (an injury
+said to be season-ending and also to be over by week 1) price nothing; the same report twice
+counts once; other players' events never count. An effect map is
+`{"version": 1, "fitted_on": "...", "effects": {"injury:out_long": {"games_share": 0.4},
+"role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share (0 to 1) is the share of the
+reference he keeps, a volume factor (0.5 to 1.5, and within `cap` of 1, which is at most
+0.5) multiplies it too. A map with an unknown key, a structural key, a value out of range or
+an extra field is refused whole.
+
+No live advice uses any of this: only the `news` commands and tests call it.
 
 **Evidence and leaks.** `ontheclock news check-events events.json --out data/news --cutoff
 2027-08-20T00:00:00+00:00` checks an agent's file: the schema, that each cited line is in
@@ -724,8 +762,8 @@ to have been *fetched* by the cutoff, read from the log, never from anything the
 says. This proves the text exists and is about the right name; it does not prove the text
 says what the event claims. That is the faithfulness audit (#425).
 
-**What this does not do yet.** Part B of #422 fits the effects on nflverse history (injury
-report status at week 1 against games then played; depth chart and rookie draft capital
-against usage) and prices the classes that history supports; the others stay unpriced and
-the 2027 test measures them. The design leaves teammate effects (`departure`, `qb_change`)
-for a later piece: they need the whole team's stat lines, not one player's.
+**What stays unpriced.** `role_change`, `rookie_role`, `arrival`, `departure`, `qb_change`,
+`coaching_change` and `camp_report` are reported and move nothing. Clean Sleeper projections
+exist only for 2025 and 2026, so history cannot show what they add beyond what Sleeper
+already knows, and the stat model found no gain from team changes. The 2027 test measures
+them.
