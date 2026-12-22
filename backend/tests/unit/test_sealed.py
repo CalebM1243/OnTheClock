@@ -42,3 +42,16 @@ def test_the_tune_part_is_never_sealed() -> None:
     for n in range(5_000):
         draft = Draft(f"x{n}")
         assert not (sealed.in_tune_part(draft) and sealed.is_sealed(draft))
+
+
+def test_2026_leagues_outside_the_tune_part_are_shut() -> None:
+    # Pinned before the 2026 leagues were crawled (docs/IN_SEASON_TEST_2026.md).
+    names = [f"d{n}" for n in range(12)]
+    shut = {n for n in names if sealed.is_shut("2026", n)}
+    assert shut == set(names) - {"d2", "d4", "d6", "d10"}
+    assert not any(sealed.is_shut("2025", n) for n in names)
+
+
+def test_seven_in_ten_2026_leagues_are_shut() -> None:
+    shut = sum(sealed.is_shut("2026", f"league-{n}") for n in range(20_000))
+    assert abs(shut / 20_000 - 0.7) < 0.015
