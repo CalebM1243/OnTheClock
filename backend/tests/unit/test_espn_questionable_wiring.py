@@ -224,3 +224,6 @@ def test_a_started_questionable_player_has_his_full_number_left() -> None:
     full = player_spread(Position.WR, 14.0)
     assert left.mean == 7.0
     assert left.variance == pytest.approx(full.variance / 2)
+
+    ruled_out = {**half.players, "1": replace(half.players["1"], injury="Out")}
+    assert _Roster(replace(half, players=ruled_out)).left("1").mean == 0.0

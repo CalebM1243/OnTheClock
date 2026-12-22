@@ -23,6 +23,7 @@ from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
+from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
@@ -565,3 +566,12 @@ def test_a_news_refresh_knows_the_kickoffs(league: League, minutes: int, doubted
     kicker = _on_roster(league.get(), KICKER)
     assert kicker["injury"] == "Questionable"
     assert (kicker["counted"] is not None) is doubted
+    # The Lineup and trade copies are reworked with the same kickoffs.
+    seats = league.client.get(f"{LEAGUE}/lineup").json()["best"]
+    shown = [s["player"] for s in seats if s["player"] is not None]
+    lineup = [p for p in shown if p["playerId"] == str(KICKER)]
+    assert all((p["counted"] is not None) is doubted for p in lineup)
+    store = get_trade_store_of(league.client.app)  # type: ignore[arg-type]
+    [trade] = [store.get(key, "11111111") for key in store._by_caller]
+    assert trade is not None
+    assert (trade.players[str(KICKER)].share < 1.0) is doubted
