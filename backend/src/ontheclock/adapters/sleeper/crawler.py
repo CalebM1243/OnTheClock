@@ -83,7 +83,7 @@ class CrawlFilter:
     draft_types: frozenset[str] = frozenset({"snake", "linear", "auction"})
     include_mocks: bool = False
     league_kinds: frozenset[LeagueKind] = frozenset(
-        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
+        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.GUILLOTINE, LeagueKind.MOCK}
     )
     """Dynasty is excluded by default: its yearly drafts are rookie-only and behave
     nothing like redraft. Mocks still need ``include_mocks``."""

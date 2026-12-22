@@ -309,6 +309,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "min-teams": _int(2, 32),
             "max-teams": _int(2, 32),
             "max-week": _int(1, 18),
+            "kinds": _text(r"redraft|keeper|dynasty|guillotine", repeat=True),
             "include-dynasty": FLAG,
             "include-best-ball": FLAG,
         },

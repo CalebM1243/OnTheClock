@@ -401,9 +401,9 @@ async def test_the_corpus_records_what_the_platform_said_about_the_league(
         True,
         None,
     ]
-    assert of("odd").league_kind is LeagueKind.REDRAFT
+    assert of("odd").league_kind is LeagueKind.GUILLOTINE  # type 3: kept, not trained on
     any_size = DatasetConfig(min_teams=2)
-    assert left_out_reason(of("odd"), any_size) == "unknown league type"
+    assert left_out_reason(of("odd"), any_size) == "guillotine league"
     assert left_out_reason(of("plain"), any_size) is None
     assert left_out_reason(of("best"), any_size) is None
 

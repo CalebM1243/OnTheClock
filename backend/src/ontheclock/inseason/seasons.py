@@ -153,12 +153,16 @@ class TeamRecord(_Model):
     points_for: float | None = None
     waiver_budget_used: int | None = None
     waiver_position: int | None = None
+    eliminated_week: int | None = None
+    """Guillotine leagues only: the week the team was chopped (``None``: never, or
+    Sleeper did not say)."""
 
 
 class LeagueKindCode(StrEnum):
     REDRAFT = "redraft"
     KEEPER = "keeper"
     DYNASTY = "dynasty"
+    GUILLOTINE = "guillotine"
 
 
 class LeagueSeason(_Model):
@@ -219,6 +223,14 @@ class LeagueSeason(_Model):
             if week.week == number:
                 return week
         return None
+
+    def living(self, week: int) -> tuple[int, ...]:
+        """Guillotine leagues: the teams that played ``week``."""
+        return tuple(
+            r.roster_id
+            for r in self.rosters
+            if r.eliminated_week is None or r.eliminated_week >= week
+        )
 
     @property
     def transaction_count(self) -> int:
