@@ -195,8 +195,9 @@ four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
-Claims the best pair worth at least 10 points, then the next on the new roster (two at
-most a week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
+Claims the best pair worth at least 10 points (less in the league's last three weeks,
+see "The floor near the season's end"), then the next on the new roster (two at most a
+week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
 move in a $100 league and $120 in a $1,000 league), at most half the budget left.
 
 Scaling by the budget is a units fix, **not a proven points gain**. Share of contested
@@ -455,8 +456,8 @@ by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
 
 ## Streaming a defense
 
-A move has to add 10 points over four weeks, so the helper never suggests a one-week
-defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
+A move has to add 10 points over four weeks (3.1 in the final week), so the helper
+rarely suggests a one-week defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
 the answer's `streams`, and its own block on the Waivers tab. It does not count against
 the helper's moves, and it changes none of them.
 

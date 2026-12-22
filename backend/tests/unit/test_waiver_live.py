@@ -13,6 +13,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.knowledge import PLAYED_LAST
 from ontheclock.waivers.live import (
     HELPER,
+    LiveAdvice,
     LiveKnowledge,
     LivePlayer,
     Trending,
@@ -193,6 +194,38 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
             helper=with_(HELPER, min_gain=floor),
         ).trending[0]  # fmt: skip
         assert trend.worth_claim is worth
+
+
+def _upgrade(week: int, better_by: float) -> LiveAdvice:
+    """A league ending in week 17 with a free back ``better_by`` points a game better."""
+    players = {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 10.0, 10.0),
+        "w1": _player("w1", Position.WR, 12.0, 12.0),
+        "fa": _player("fa", Position.RB, 10.0 + better_by, 10.0 + better_by),
+    }
+    roster = ["q1", "r1", "w1"]
+    return advise(
+        week=week, roster_positions=("QB", "RB", "WR"), roster=roster, rostered=frozenset(roster),
+        players=players, budget_left=40, projections_at=None, season_end=17,
+        trending=Trending({"fa": 5}, datetime(2026, 12, 15, 12, tzinfo=UTC)),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("week", [14, 15, 16, 17])
+def test_the_same_weekly_upgrade_is_offered_through_the_final(week: int) -> None:
+    advice = _upgrade(week, 5.0)
+    assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == [("fa", "r1")]
+    assert advice.trending[0].worth_claim
+    small = _upgrade(week, 2.0)
+    assert small.moves == ()
+    assert not small.trending[0].worth_claim
+
+
+def test_no_move_is_offered_after_the_final() -> None:
+    advice = _upgrade(18, 5.0)
+    assert advice.moves == ()
+    assert not advice.trending[0].worth_claim
 
 
 # ----------------------------------------------- a hurt or resting star is not the drop

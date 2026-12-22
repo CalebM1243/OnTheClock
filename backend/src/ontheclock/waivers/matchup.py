@@ -1,10 +1,10 @@
 """Which defense to stream this week, from the betting line.
 
 A one-week swap of a defense is worth a few points, far under the helper's claim floor
-(10 points over four weeks), so the helper never suggests one. This picks it apart from
-the helper's moves (docs/WAIVERS.md, "Streaming a defense"): each starting DEF spot is
-compared, this week only, with the best free one. Kickers are left alone: the same
-swap has not been shown to help them.
+(10 points over four weeks; about 3 in the league's final week), so the helper rarely
+suggests one. This picks it apart from the helper's moves (docs/WAIVERS.md, "Streaming a
+defense"): each starting DEF spot is compared, this week only, with the best free one.
+Kickers are left alone: the same swap has not been shown to help them.
 
 The weights are frozen: fitted once on past seasons' closing lines, in Sleeper's default
 scoring, and not rescaled for a league's own scoring table. The lines are the current

@@ -9,7 +9,8 @@ the week is decided.
 
 **Moves.** Every pair of one of the best free agents at each position and a player to
 drop (any of the roster, only when it is full) is tried; the best pair whose gain clears
-``min_gain`` is claimed, then the next best on the new roster, up to ``max_moves``.
+the floor (:meth:`Helper.floor`: ``min_gain``, less when fewer weeks than ``horizon`` are
+left) is claimed, then the next best on the new roster, up to ``max_moves``.
 The drop is chosen by the same number, so a player back from injury or covering a bye
 is kept when he is worth more than the add.
 
@@ -47,7 +48,8 @@ class Helper:
     horizon: int = 4
     discount: float = 0.85
     min_gain: float = 10.0
-    """Points of roster value (over the horizon) a move must add. Tuned on the first
+    """Points of roster value a move must add over a full horizon (:meth:`floor` shrinks
+    it near the season's end). Tuned on the first
     real crawl's tune leagues (docs/WAIVERS.md): moves the helper expected to add 2-10
     points lost points once played, and a floor of 10 beat 2, 5 and 20 in both news
     modes."""
@@ -65,6 +67,18 @@ class Helper:
         if self.dollars_per_point < 0:
             raise ValueError("dollars_per_point must be at least 0")
 
+    def floor(self, view: SeatView) -> float:
+        """The points a move must add with the weeks this view has left: ``min_gain`` for a
+        full horizon, and the same per week counted when fewer are left. A gain sums only
+        the weeks left, so a fixed floor asks four times as much of a move in the final
+        week and silences the helper in the fantasy playoffs (docs/WAIVERS.md). With no
+        week left it stays ``min_gain``, so moves that gain nothing are never claimed."""
+        left = len(view.remaining)
+        if not 0 < left < self.horizon:
+            return self.min_gain
+        counted = sum(self.discount**i for i in range(left))
+        return self.min_gain * counted / sum(self.discount**i for i in range(self.horizon))
+
     def claims(self, view: SeatView) -> Sequence[Claim]:
         weeks = view.remaining[: self.horizon]
         worth = _Worth(view, weeks, self.discount)
@@ -72,10 +86,11 @@ class Helper:
         roster = set(view.roster)
         free = set(top_free(view, self.candidates_per_position))
         budget = view.budget
+        floor = self.floor(view)
         stashed: set[str] = set()
         out: list[Claim] = []
         for _ in range(self.max_moves):
-            best = self._best_move(view, roster, free, worth, hold, self.min_gain, stashed)
+            best = self._best_move(view, roster, free, worth, hold, floor, stashed)
             if best is None:
                 break
             gain, add, drop = best
@@ -94,7 +109,7 @@ class Helper:
     def add_value(self, view: SeatView, add: str) -> tuple[float, str | None]:
         """What adding one given free agent is worth to this roster, with the best
         drop for him: ``(gain, drop)`` (no drop when :meth:`ir_room` can make the space
-        instead). The gain may be below ``min_gain``, or below 0
+        instead). The gain may be below :meth:`floor`, or below 0
         when every drop costs more than he brings (a trending player who doesn't fit)."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
         best = self._best_move(

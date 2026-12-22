@@ -233,7 +233,7 @@ class Trend:
     small or below 0 when he doesn't fit."""
     drop: LivePlayer | None
     worth_claim: bool = False
-    """Whether the gain clears the helper's floor for a move (``Helper.min_gain``)."""
+    """Whether the gain clears the helper's floor for a move (``Helper.floor``)."""
     to_ir: LivePlayer | None = None
     """As for a move: who goes to IR in place of a drop."""
 
@@ -471,7 +471,7 @@ def _trends(
                 trending.adds[player],
                 gain,
                 _known(players, drop) if drop else None,
-                worth_claim=gain >= helper.min_gain,
+                worth_claim=gain >= helper.floor(view),
                 to_ir=_known(players, to_ir) if to_ir else None,
             )
         )
