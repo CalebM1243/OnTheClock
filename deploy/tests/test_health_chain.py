@@ -17,6 +17,7 @@ from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -162,8 +163,10 @@ class Workflows(sa.GitHub):
         self.runs = [OWN, *(earlier_runs or [])]
         self.fail = fail or {}
         self.enabled: list[str] = []
+        self.asked: list[str] = []
 
     def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        self.asked.append(path)
         for part, error in self.fail.items():
             if part in path:
                 raise error
@@ -242,6 +245,43 @@ class KeepOn(unittest.TestCase):
             for part in ("/actions/runs/", "/actions/workflows?", "/enable"):
                 with self.subTest(part=part, error=error):
                     self.assertIn("::warning::", self.daily(Workflows(fail={part: error})))
+
+    def test_a_refused_revival_is_not_reported_as_switched_on(self) -> None:
+        github = Workflows(
+            {"audit.yml": "disabled_inactivity"}, fail={"audit.yml/enable": refused(403)}
+        )
+        revived, problems = hc.keep_on(github, hc.scheduled_workflows())
+        self.assertEqual(revived, [])
+        self.assertEqual(len(problems), 1)
+
+    def test_a_workflow_github_does_not_list_is_a_problem(self) -> None:
+        revived, problems = hc.keep_on(Workflows(), ["gone.yml"])
+        self.assertEqual((revived, problems), ([], ["GitHub does not list gone.yml"]))
+
+    def test_the_command_succeeds_when_github_fails(self) -> None:
+        github = Workflows(fail={"/actions/": refused(500)})
+        env = self.ENV | {"GITHUB_REPOSITORY": "owner/repo", "GITHUB_TOKEN": "token"}
+        with patch.object(hc, "GitHub", return_value=github), redirect_stdout(io.StringIO()):
+            self.assertEqual(hc.main(["keep-on"], env), 0)
+
+    def test_later_runs_of_the_day_do_not_count(self) -> None:
+        github = Workflows(earlier_runs=[run(11, NOW - timedelta(minutes=1))])
+        self.daily(github)
+        self.assertTrue(github.enabled)
+
+    def test_late_in_the_day_one_page_of_runs_is_enough(self) -> None:
+        # The page is the newest 30, about 6.5 hours: it need not reach back to midnight.
+        own = NOW.replace(hour=23)
+        page = [run(100 - n, own - timedelta(minutes=13 * n)) for n in range(1, 30)]
+        github = Workflows(earlier_runs=page)
+        github.runs = page
+        with patch.dict(OWN, created_at=iso(own)):
+            self.assertFalse(hc.first_of_day(github, "10"))
+
+    def test_asks_only_for_runs_on_main(self) -> None:
+        github = Workflows()
+        self.daily(github)
+        self.assertTrue(any("/runs?branch=main&" in path for path in github.asked))
 
     def test_only_the_first_run_of_the_day(self) -> None:
         earlier = run(9, NOW - timedelta(minutes=30), status="completed")
