@@ -1174,7 +1174,7 @@ class _Table:
     points: dict[str, list[float]]
 
     def per_game(self, player_id: str, week: int) -> float:
-        return self.expected(player_id, week)
+        return max(self.points[player_id])  # what he scores in a game he plays
 
     def expected(self, player_id: str, week: int) -> float:
         return self.outlook(player_id, week, week)

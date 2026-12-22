@@ -14,10 +14,11 @@ The drop is chosen by the same number, so a player back from injury or covering 
 is kept when he is worth more than the add.
 
 **Equal gains.** Bench players who would not start in the horizon all cost nothing to
-drop, so ties are common. The one dropped is the one worth least to hold: his expected
-points over all the weeks in ``view.remaining``, less the mean of the same for the
-``WIRE_DEPTH`` best free agents at his position. Player ids decide only when that ties
-too. This removes an arbitrary choice; a gain in points is not proven (docs/WAIVERS.md).
+drop, so ties are common. The one dropped is the one worth least to hold: what he adds,
+over all the weeks in ``view.remaining``, above the ``WIRE_DEPTH`` best free agents at
+his position in the weeks he plays (:class:`_Hold`). Player ids decide only when that
+ties too. This removes an arbitrary choice; a gain in points is not proven
+(docs/WAIVERS.md).
 
 **Bids.** ``dollars_per_point`` dollars per point of roster value gained, at most
 ``max_share`` of the budget left. Both are settings to tune on the backtest's tune
@@ -134,7 +135,7 @@ class Helper:
         # Among equal gains: drop who is worth least to hold, then add who is worth most.
         return min(
             (m for m in moves if m[0] >= top - TIE),
-            key=lambda m: (hold.of(m[2]), -hold.of(m[1]), m[1], m[2]),
+            key=lambda m: (hold.of(m[2]), tuple(-v for v in hold.of(m[1])), m[1], m[2]),
         )
 
     def _bid(self, gain: float, budget: int | None) -> int:
@@ -175,18 +176,32 @@ class _Worth:
 
 
 class _Hold:
-    """What each player is worth to hold, for one decision: his expected points over
-    every week left in the view, above what the free agents at his position would give."""
+    """What each player is worth to hold, for one decision, as a pair to compare.
+
+    First, what he adds above a free agent in the weeks he plays: his expected points
+    over every week left, times the share of his per-game score that is above the free
+    agents' (0 when he scores no more than they do). A week he misses doesn't count
+    against him, since someone else plays then, so a hurt star isn't taken for worthless.
+
+    Second, for those level on the first (mostly at 0): his points over those weeks less
+    the free agents' points over the same weeks."""
 
     def __init__(self, view: SeatView) -> None:
         self._view = view
-        self._wire: dict[Position, float] | None = None
+        self._wire: dict[Position, tuple[float, float]] | None = None
         self._points: dict[str, float] = {}
 
-    def of(self, player: str) -> float:
+    def of(self, player: str) -> tuple[float, float]:
         position = self._view.positions.get(player)
-        wire = 0.0 if position is None else self._free_agents().get(position, 0.0)
-        return self._total(player) - wire
+        wire_total, wire_per_game = (
+            (0.0, 0.0) if position is None else self._free_agents().get(position, (0.0, 0.0))
+        )
+        total, per_game = self._total(player), self._per_game(player)
+        above = total * (1 - wire_per_game / per_game) if per_game > wire_per_game else 0.0
+        return above, total - wire_total
+
+    def _per_game(self, player: str) -> float:
+        return self._view.knowledge.per_game(player, self._view.week)
 
     def _total(self, player: str) -> float:
         if player not in self._points:
@@ -194,15 +209,21 @@ class _Hold:
             self._points[player] = sum(k.outlook(player, w, now) for w in self._view.remaining)
         return self._points[player]
 
-    def _free_agents(self) -> dict[Position, float]:
+    def _free_agents(self) -> dict[Position, tuple[float, float]]:
+        """The mean points over the weeks left, and per game, of each position's
+        ``WIRE_DEPTH`` best free agents (by the points over the weeks left)."""
         if self._wire is None:
-            found: dict[Position, list[float]] = {}
+            found: dict[Position, list[tuple[float, float]]] = {}
             for player in sorted(self._view.free):
                 position = self._view.positions.get(player)
                 if position is not None:
-                    found.setdefault(position, []).append(self._total(player))
+                    pair = (self._total(player), self._per_game(player))
+                    found.setdefault(position, []).append(pair)
             self._wire = {}
-            for position, points in found.items():
-                best = sorted(points, reverse=True)[:WIRE_DEPTH]
-                self._wire[position] = sum(best) / len(best)
+            for position, pairs in found.items():
+                best = sorted(pairs, reverse=True)[:WIRE_DEPTH]
+                self._wire[position] = (
+                    sum(t for t, _ in best) / len(best),
+                    sum(g for _, g in best) / len(best),
+                )
         return self._wire

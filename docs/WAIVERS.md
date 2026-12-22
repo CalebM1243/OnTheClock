@@ -203,18 +203,29 @@ weeks all cost nothing to drop, and before this change the tie went to the lowes
 id as text ("11..." before "4..."), so the newest players were dropped first. Only the
 four cheapest drops were tried too, priced before the add, so the old defense was rarely
 offered for a new one. Now every roster player is tried, and among equal gains the one
-dropped is the one worth least to hold: expected points over every week left, less the mean of the three best free agents
-at his position. On 2025's tune part, over 10,966 real add/drop moves with the same team
-and add, the dropped player outscored the added one for the rest of the season 38.2% of
-the time with real managers' drops, 38.1% with the old choice and 30.3% with the new.
+dropped is the one worth least to hold: what he adds above the three best free agents at
+his position in the weeks he plays (his expected points over every week left, times the
+share of his per-game score that is above theirs), so the weeks a hurt player misses don't
+count against him. Those level on that, mostly players no better than the free agents, are
+ordered by their points over the weeks left less the free agents'.
 
-**This is a bug fix for an arbitrary choice, not a proven gain in points.** On 578 2025
-leagues not used to develop it, it gave +0.49 points a week, 95% range -0.44 to +1.51
-with leagues and players resampled (+0.36 to +0.61 with leagues only), which missed the
-pass rule written beforehand. In made-up leagues on six other seasons it was up in five,
-by 0.20 on average. Six variants were tried. Measured on PR 488's code, before the
-injury-report changes. The replay numbers elsewhere on this page were made with the old
-choice.
+**This is a bug fix for an arbitrary choice, not a proven gain in points.** Seven variants
+were tried.
+
+* The sixth, points over the weeks left less the free agents', is the one measured first.
+  On 2025's tune part, over 10,966 real add/drop moves with the same team and add, the
+  dropped player outscored the added one for the rest of the season 38.2% of the time with
+  real managers' drops, 38.1% with the old choice and 30.3% with that rule. On 578 leagues
+  not used to develop it, it gave +0.49 points a week, 95% range -0.44 to +1.51 with
+  leagues and players resampled (+0.36 to +0.61 with leagues only), which missed the pass
+  rule written beforehand. In made-up leagues on six other seasons it was up in five, by
+  0.20 on average. Measured on PR 488's code, before the injury-report changes.
+* It suggested dropping a star on injured reserve, so the seventh, the rule used now,
+  stopped counting missed weeks. Against the sixth on 390 of 2025's tune leagues it is
+  level: -0.06 points a week [-0.14, +0.02] with `results` news and +0.13 [+0.03, +0.23]
+  with `reports`, leagues only resampled, so not a proven gain either.
+
+The replay numbers elsewhere on this page were made with the old choice.
 
 **Weeks replayed.** From the league's first week with a lineup to the week before its
 playoffs. A league started later in the NFL season (Sleeper's `start_week`, 8 of 40
