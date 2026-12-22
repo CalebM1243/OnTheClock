@@ -16,6 +16,8 @@ whether to accept.
 It is read-only: nothing is ever proposed, sent or changed on Sleeper or ESPN. Every
 number is an estimate from this week's projections, and the page says so.
 
+Trade ideas have their own section below.
+
 Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 `clients/src/league/TradeAnalyzer.tsx` and `trade-load.ts`.
 
@@ -246,6 +248,86 @@ Run it:
 ontheclock backtest trades --seasons <sleeper seasons dir> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections> --part test
 ```
+
+## Trade ideas ("Trades worth offering")
+
+On Sleeper redraft leagues the tab also lists up to three trades worth offering for your
+own team. Each opens in the analyzer with both sides filled in. Nothing is ever sent.
+
+**Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
+running backs, receivers and tight ends between your team and each other team:
+
+1. Keep those that help you and cost the other team at most 2.25 points by a quick
+   one-typical-week value.
+2. Keep those that look at least as much like a completed trade as the median real one.
+   This is a small model (`trades/lookalike.py`, 150 decision trees in `lookalike.json`)
+   fitted on 2025 tune-part trades against made-up trades of the same size in the same
+   league and week; in held-out leagues it ranked the real trade higher 82% of the time.
+3. Run the analyzer's value on the best 60 (stopping once 25 pass), and drop those that
+   don't help you or cost the other team more than 2 points a week. Show the best, then
+   the best with each of two other teams.
+
+**Measured** (22 December 2026, pass rule written first), points a week over the
+regular-season weeks left, real results, 95% ranges resampling players and leagues:
+
+| Sample | Team-weeks | You gain | Other team | You, over a random trade that looks as real |
+|---|---|---|---|---|
+| 2025 held-out leagues (opened once) | 1,422 | +2.2 [+0.9, +4.2] | -1.1 [-2.7, +0.1] | +2.2 [+0.5, +4.3] |
+| 2026, rosters from real drafts | 816 | +1.7 [+0.6, +2.8] | -1.0 [-2.0, +0.1] | +2.0 [+0.5, +3.7] |
+
+With the form estimate fitted on the other season only you gain +2.0 and +1.5, and the
+2025 lead over a random trade touches zero (+1.9 [-0.1, +3.9]).
+
+**The build**, on the 2025 tune part (ranges here resample leagues only):
+
+| Estimate | Team-weeks | You gain | Other team |
+|---|---|---|---|
+| As measured (research data) | 947 | +2.06 | -1.25 |
+| This command, the estimate as it was then | OLDROW |
+| This command, today's estimate | 852 | +1.49 [+1.01, +2.02] | -0.73 [-1.16, -0.36] |
+
+On the research's own inputs the build picked the same trade in 99.9% of 924 team-weeks
+(research: +2.06 / -1.26). The in-season estimate has been refitted since (byes, chance
+to play), and on it the gain is smaller. Nothing was tuned to close the gap.
+
+**Limits**
+
+* **Nobody knows how often an offer is accepted.** Only completed trades are in the data.
+  The look-alike score is not a chance of yes, and owners were no more likely to trade
+  away the players it asks for than similar ones (ratio 1.01 [0.70, 1.40]).
+* **It does not help both teams.** The gain comes partly out of the other team: over 2025
+  test and 2026 together it loses 1.0 [0.3, 2.1] points a week. Completed trades are
+  lopsided too (the worse-off side planned at -2.2, median). A version that spares the
+  other team was not shown to beat noise.
+* About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
+  about half of the planned number.
+* Only the first idea was measured; the second and third were not.
+* ESPN leagues were not measured, and their live player values are not the measured ones,
+  so there are no ideas for ESPN.
+* Weeks 4 to 10 were measured; ideas are shown from week 4 until two regular-season weeks
+  are left. Leagues of 8 to 14 teams were measured.
+* Hidden for keeper, dynasty and best-ball leagues and after the trade deadline. Without
+  this season's weekly stats there are no ideas.
+* The page's live estimate takes this week from Sleeper's projection; the measurement
+  used the form estimate for every week.
+* Later waiver moves are not in the payoff: rosters stay as at the trade.
+
+**Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team}`: `ideas` (each
+`teamId`, `label`, `gives`, `gets`, `yourWeekly`, `theirWeekly`), `hidden`, and
+`unavailable` (why there can be none). Worked out off the event loop, one at a time per
+account, given up after 30 seconds (503), and kept until the week, a roster or a rostered
+player's injury tag changes.
+
+Run it:
+
+```
+ontheclock backtest trade-ideas --seasons <sleeper seasons> --season 2025 \
+  --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections>
+```
+
+It reads the first 2,400 usable leagues and replays the tune part (`--part test` reads
+the 2025 held-out leagues, which are used up as a fresh test). The next fair check is
+2022-2024 leagues, run once, unchanged, before the 2027 season.
 
 ## Playoff and title odds (kept off the page)
 

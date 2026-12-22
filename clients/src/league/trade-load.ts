@@ -1,19 +1,29 @@
 /**
- * The trade analyzer's two calls: the league's teams and players
- * (`GET /api/v1/{platform}/leagues/{league}/trade-league`) and one proposed trade
- * (`POST .../trade-analysis`). Read-only: neither ever proposes a trade on the platform.
+ * The trade analyzer's calls: the league's teams and players
+ * (`GET /api/v1/{platform}/leagues/{league}/trade-league`), one proposed trade
+ * (`POST .../trade-analysis`) and, on Sleeper, the trades worth offering
+ * (`POST .../trade-ideas`). Read-only: none ever proposes a trade on the platform.
  * No browser globals here: the page passes its own `fetch`.
  */
-import type { TradeAnalysisOut, TradeLeagueOut, TradeRequest } from "../core/api.gen";
+import type {
+  TradeAnalysisOut,
+  TradeIdeasOut,
+  TradeLeagueOut,
+  TradeRequest,
+} from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
 import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
+
+/** The server gives up looking for ideas after 30 seconds; wait a little longer. */
+export const IDEAS_TIMEOUT_MS = 40_000;
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string };
 
 export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLeagueOut } | Problem;
+export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
 export type LoadedTrade = { readonly kind: "ok"; readonly analysis: TradeAnalysisOut } | Problem;
 
 const UNEXPECTED = "The server's answer wasn't what this page expects.";
@@ -119,6 +129,44 @@ export async function analyzeTrade(
   return looksLikeAnalysis(got.json)
     ? { kind: "ok", analysis: got.json }
     : { kind: "problem", message: UNEXPECTED };
+}
+
+/** The trades worth offering for `teamId` (Sleeper only). */
+export async function loadTradeIdeas(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  teamId: string,
+  timeoutMs = IDEAS_TIMEOUT_MS,
+): Promise<LoadedTradeIdeas> {
+  const path = `${base("sleeper", leagueId)}/trade-ideas`;
+  const body = JSON.stringify({ team: teamId });
+  const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
+  if ("kind" in got) return got;
+  if (got.status === 503) {
+    return { kind: "problem", message: "The server couldn't look for trades just now." };
+  }
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, "sleeper");
+  return looksLikeIdeas(got.json)
+    ? { kind: "ok", found: got.json }
+    : { kind: "problem", message: UNEXPECTED };
+}
+
+export function looksLikeIdeas(body: unknown): body is TradeIdeasOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return (
+    typeof value.hidden === "boolean" &&
+    Array.isArray(value.ideas) &&
+    value.ideas.every(
+      (i) =>
+        typeof i === "object" &&
+        i !== null &&
+        Array.isArray((i as Record<string, unknown>).gives) &&
+        Array.isArray((i as Record<string, unknown>).gets),
+    )
+  );
 }
 
 export function looksLikeTradeLeague(body: unknown): body is TradeLeagueOut {

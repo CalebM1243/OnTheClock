@@ -15,10 +15,13 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.api import trades as trades_api
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.trades.analysis import confidence
+from ontheclock.trades.analysis import analyze_trade, confidence
 from ontheclock.trades.espn import espn_trade_league
+from ontheclock.trades.finder import Idea
+from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.trades.store import (
     KEEP_SECONDS,
@@ -341,3 +344,66 @@ def test_an_espn_trade_deadline_reaches_the_page() -> None:
             out = api.get(f"{path}/trade-league").json()
             assert out["deadlineAt"] == expected
             assert out["deadlineWeek"] is None
+
+
+# --------------------------------------------------------------------- trade ideas
+
+
+def test_trade_ideas_say_why_there_are_none(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+    assert body["ideas"] == []
+    assert body["hidden"] is False
+    assert "stats" in body["unavailable"]  # no weekly stats could be read
+
+
+def test_a_dynasty_league_hides_trade_ideas(league: FakeSleeperAPI) -> None:
+    league.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+    with _api() as api:
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+    assert (body["hidden"], body["ideas"]) == (True, [])
+
+
+@pytest.mark.parametrize("body", [{"team": "7"}, {"team": "x"}, {"team": "1", "extra": 1}, {}])
+def test_bad_trade_idea_requests(league: FakeSleeperAPI, body: dict[str, Any]) -> None:
+    with _api() as api:
+        assert api.post(f"{ROUTE}/trade-ideas", json=body).status_code == 422
+
+
+def test_trade_ideas_are_worked_out_once_until_something_changes(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+    sides = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+
+    def found(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        asked.append(team)
+        return [Idea("2", "Them", sides, 7)]
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    with _api() as api:
+        first = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+        again = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+        assert first == again
+        assert asked == ["1"]
+        [idea] = first["ideas"]
+        assert (idea["teamId"], idea["label"]) == ("2", "Them")
+        assert idea["yourWeekly"] == round(sides[0].value / 7, 1)
+        assert idea["theirWeekly"] == round(sides[1].value / 7, 1)
+        league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+        assert asked == ["1", "1"]
+
+
+def test_looking_for_trades_has_a_time_limit(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def slow(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        raise TimeoutError
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", slow)
+    with _api() as api:
+        answer = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+    assert answer.status_code == 503

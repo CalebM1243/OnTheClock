@@ -1,7 +1,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { TradeAnalysisOut, TradeLeagueOut, TradeSideOut } from "../src/core/api.gen";
+import type {
+  TradeAnalysisOut,
+  TradeIdeasOut,
+  TradeLeagueOut,
+  TradeSideOut,
+} from "../src/core/api.gen";
 import {
   TradeAnalyzer,
   confidenceLine,
@@ -12,6 +17,7 @@ import {
 import type { LeagueFetch } from "../src/league/load";
 import {
   analyzeTrade,
+  loadTradeIdeas,
   loadTradeLeague,
   looksLikeAnalysis,
   looksLikeTradeLeague,
@@ -242,7 +248,7 @@ describe("trade analyzer page", () => {
   it("picks players, analyzes, and shows both sides", async () => {
     const posted: string[] = [];
     const fetchFn: LeagueFetch = (_url, init) => {
-      if (init.method === "POST") {
+      if (_url.endsWith("/trade-analysis")) {
         posted.push(init.body ?? "");
         return Promise.resolve(answer(200, ANALYSIS));
       }
@@ -370,5 +376,117 @@ describe("trade analyzer page", () => {
     await screen.findByText(/answered 500/);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByText(/access key/);
+  });
+});
+
+const IDEAS: TradeIdeasOut = {
+  week: 9,
+  weeksCounted: 6,
+  hidden: false,
+  unavailable: null,
+  projectionsAt: null,
+  ideas: [
+    {
+      teamId: "2",
+      label: "Rams",
+      gives: [p("w1", "Wide One", "WR", 80)],
+      gets: [p("r2", "Other Back", "RB", 90)],
+      yourWeekly: 2.5,
+      theirWeekly: -1.2,
+    },
+  ],
+};
+
+describe("trades worth offering", () => {
+  function server(ideas: unknown, status = 200): { fetch: LeagueFetch; urls: string[] } {
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      urls.push(`${init.method ?? "GET"} ${url} ${init.body ?? ""}`);
+      if (url.endsWith("/trade-ideas")) return Promise.resolve(answer(status, ideas));
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    return { fetch, urls };
+  }
+
+  function show(fetch: LeagueFetch, platform: "sleeper" | "espn" = "sleeper") {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it("asks for the person's team and opens an idea in the analyzer", async () => {
+    const { fetch, urls } = server(IDEAS);
+    show(fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(urls).toContain(
+      `POST ${SERVER}/api/v1/sleeper/leagues/${LEAGUE}/trade-ideas {"team":"1"}`,
+    );
+    expect(screen.getByText(/\+2\.5 points a week for you, -1\.2 for/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
+    const analyze = screen.getByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
+    expect(analyze.disabled).toBe(true);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open in the analyzer: Wide One for Other Back" }),
+    );
+    await waitFor(() => expect(analyze.disabled).toBe(false));
+    const checked = screen
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .filter((box) => box.checked)
+      .map((box) => box.closest("label")?.textContent);
+    expect(checked).toHaveLength(2);
+    expect(checked.join()).toMatch(/Wide One.*Other Back/);
+  });
+
+  it("says when nothing is worth offering, or why there can be no ideas", async () => {
+    show(server({ ...IDEAS, ideas: [] }).fetch);
+    await screen.findByText("No trade looks worth offering this week.");
+    cleanup();
+    show(server({ ...IDEAS, ideas: [], unavailable: "Trade ideas start in week 4." }).fetch);
+    await screen.findByText("Trade ideas start in week 4.");
+  });
+
+  it("shows nothing for a hidden league or for ESPN", async () => {
+    const hidden = server({ ...IDEAS, hidden: true, ideas: [] });
+    show(hidden.fetch);
+    await waitFor(() => expect(screen.queryByText("Trades worth offering")).toBeNull());
+    await screen.findByRole("button", { name: "Analyze trade" });
+    cleanup();
+    const espn = server(IDEAS);
+    show(espn.fetch, "espn");
+    await screen.findByRole("button", { name: "Analyze trade" });
+    expect(screen.queryByText("Trades worth offering")).toBeNull();
+    expect(espn.urls.join()).not.toContain("trade-ideas");
+  });
+
+  it("offers another try when the server takes too long", async () => {
+    const { fetch, urls } = server({}, 503);
+    show(fetch);
+    await screen.findByText("The server couldn't look for trades just now.");
+    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    await waitFor(() => expect(urls.filter((u) => u.includes("trade-ideas"))).toHaveLength(2));
+  });
+
+  it("gives up on a server that never answers, and refuses an odd answer", async () => {
+    const never: LeagueFetch = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const slow = await loadTradeIdeas(never, SERVER, TOKEN, LEAGUE, "1", 5);
+    expect(slow).toMatchObject({ kind: "problem" });
+    const odd = await loadTradeIdeas(
+      () => Promise.resolve(answer(200, { ideas: [{}] })),
+      SERVER,
+      TOKEN,
+      LEAGUE,
+      "1",
+    );
+    expect(odd).toMatchObject({ kind: "problem" });
   });
 });

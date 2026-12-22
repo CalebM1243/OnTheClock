@@ -1,0 +1,330 @@
+"""Trades worth offering (docs/TRADES.md, "Trade ideas"). Read-only: nothing is sent.
+
+Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks, running backs, receivers and
+tight ends between the person's team and each other team, keep those that look at least
+as much like completed trades as the median real one (:mod:`lookalike`), rank them by a
+quick one-typical-week value, and run the trade analyzer's own value on the best
+:data:`EVALUATED`. A trade is suggested only if it helps the person and costs the other
+team at most :data:`OTHER_TEAM_COST` points a week by that value.
+
+This is the method that was measured, and the constants are the measured ones. What it
+does **not** show: that the other manager gains (on average they lose about a point a
+week), or how likely an offer is to be accepted.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import numpy as np
+
+from ontheclock.domain.enums import Position
+from ontheclock.trades.analysis import SUM_WEIGHT, SideResult, TradeError, trade_sides
+from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.trades.lineup import WIRE_DEPTH, Lineups
+from ontheclock.trades.lookalike import (
+    NOTHING,
+    POSITIONS,
+    TRADED_POSITIONS,
+    Board,
+    Bools,
+    Floats,
+    Ints,
+    Model,
+    load_model,
+    swapped_totals,
+)
+from ontheclock.trades.points import PlayerPoints
+from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.live_form import LiveForm
+from ontheclock.waivers.stats import SeasonStats
+
+FIRST_WEEK = 4
+"""The first week ideas are shown: the earliest one the method was measured in."""
+MIN_WEEKS_LEFT = 2
+"""Fewest regular-season weeks left for a suggestion."""
+MIN_ROSTER = 8
+"""A team with fewer players the projections know is left out."""
+OTHER_TEAM_COST = 2.0
+"""Most points a week a suggestion may cost the other team, by the analyzer's value (the
+median worse-off side of completed trades)."""
+OTHER_TEAM_QUICK_COST = 2.25
+"""The same for the quick value, a little looser: the analyzer's value decides."""
+EVALUATED = 60
+"""Most trades the analyzer's value is run on, best quick value first."""
+ENOUGH = 25
+"""... stopping once this many of them passed."""
+IDEAS_SHOWN = 3
+"""Ideas returned, each with a different team. Only the first one was measured."""
+
+_ORDER = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF)
+_INDEX = {position: i for i, position in enumerate(_ORDER)}
+
+
+@dataclass(frozen=True)
+class Idea:
+    team_id: str
+    label: str
+    sides: tuple[SideResult, SideResult]
+    """The analyzer's two sides: the person's team first."""
+    weeks: int
+
+    @property
+    def gives(self) -> tuple[str, ...]:
+        return self.sides[0].gives
+
+    @property
+    def gets(self) -> tuple[str, ...]:
+        return self.sides[0].gets
+
+    @property
+    def mine_per_week(self) -> float:
+        """The planned gain for the person's team, points a week."""
+        return self.sides[0].value / self.weeks
+
+    @property
+    def theirs_per_week(self) -> float:
+        return self.sides[1].value / self.weeks
+
+
+def hidden(league: TradeLeague) -> bool:
+    """Whether the page shouldn't offer ideas for this league at all."""
+    return (
+        not league.redraft
+        or (league.deadline_week is not None and league.week > league.deadline_week)
+        or league.regular_weeks - league.week + 1 < MIN_WEEKS_LEFT
+    )
+
+
+def unavailable(league: TradeLeague) -> str | None:
+    """Why there are no ideas for this league, or ``None``."""
+    if not league.redraft:
+        return "Trade ideas are only for redraft leagues."
+    if league.deadline_week is not None and league.week > league.deadline_week:
+        return "The trade deadline has passed."
+    if league.regular_weeks - league.week + 1 < MIN_WEEKS_LEFT:
+        return "The regular season is nearly over."
+    if league.week < FIRST_WEEK:
+        return f"Trade ideas start in week {FIRST_WEEK}, once there are games to go on."
+    if _season(league) is None:
+        return "Trade ideas need this season's game stats, which couldn't be read. Try later."
+    return None
+
+
+def _season(league: TradeLeague) -> tuple[SeasonStats, Callable[[str], float]] | None:
+    """This season's games and each player's chance to play this week."""
+    outlook = league.outlook
+    if isinstance(outlook, LiveForm):
+        return outlook.knowledge.stats, outlook.play_chance
+    if isinstance(outlook, Knowledge):
+        return outlook.stats, lambda p: outlook.plays(p, league.week)
+    return None
+
+
+@dataclass(frozen=True)
+class _Table:
+    """The board the look-alike model reads, and the numbers for the quick value."""
+
+    ids: list[str]
+    board: Board
+    expected: Floats
+    """Expected points in a typical week left."""
+    wire: Floats
+    """Replacement level per position in a typical week left."""
+
+
+def _table(league: TradeLeague, points: PlayerPoints, lineups: Lineups) -> _Table:
+    season = _season(league)
+    outlook = league.outlook
+    if season is None or outlook is None:
+        raise TradeError("no game stats for this league")
+    stats, chance_now = season
+    week = league.week
+    rostered = {p for t in league.teams for p in t.players}
+    positions = {
+        p: player.position
+        for p in rostered | league.free
+        if (player := league.players.get(p)) is not None and player.position in _INDEX
+    }
+    ids = sorted(positions)
+    index = {p: i for i, p in enumerate(ids)}
+    pos = np.array(
+        [_INDEX[position] for p in ids if (position := positions[p]) is not None], dtype=np.int64
+    )
+    per_game = np.array([outlook.per_game(p, week) for p in ids], dtype=np.float64)
+    played = [stats.week_points(w) for w in range(1, week)]
+    average = [
+        float(np.mean(got)) if (got := [w[p] for w in played if p in w]) else 0.0 for p in ids
+    ]
+    last = [played[-1].get(p, 0.0) if played else 0.0 for p in ids]
+    soon = range(week + 1, min(week + 3, league.regular_weeks + 1))
+    chance = []
+    for i, p in enumerate(ids):
+        rate = per_game[i]
+        if rate <= 0:
+            chance.append(0.0)
+            continue
+        later = (min(1.0, outlook.outlook(p, x, week) / rate) for x in soon)
+        chance.append(max([chance_now(p), *later]))
+    free = np.array([p not in rostered for p in ids], dtype=bool)
+    seats = sorted(
+        ([position in seat.eligible for position in _ORDER] for seat in league.seats), key=sum
+    )
+    board = Board(
+        week=week,
+        pos=pos,
+        per_game=per_game,
+        preseason=np.array([stats.preseason.get(p, 0.0) for p in ids], dtype=np.float64),
+        average=np.array(average, dtype=np.float64),
+        last=np.array(last, dtype=np.float64),
+        adp=np.array([league.adp.get(p, 0.0) for p in ids], dtype=np.float64),
+        chance=np.array(chance, dtype=np.float64),
+        free=free,
+        rosters={
+            t.team_id: np.array(sorted(index[p] for p in t.players if p in index), dtype=np.int64)
+            for t in league.teams
+        },
+        seats=np.array([s for s in seats if any(s)], dtype=bool).reshape(-1, POSITIONS),
+        wire_per_game=_wire_rates(pos, per_game, free),
+    )
+    window = points.window()
+    expected = np.array([np.mean(points.weekly(p)[:window]) for p in ids], dtype=np.float64)
+    wire = np.array(
+        [float(np.mean(lineups.wire.get(position, (0.0,)))) for position in _ORDER],
+        dtype=np.float64,
+    )
+    return _Table(ids, board, expected, wire)
+
+
+def _wire_rates(pos: Ints, per_game: Floats, free: Bools) -> Floats:
+    rates = np.zeros(POSITIONS)
+    for q in range(POSITIONS):
+        best = np.sort(per_game[free & (pos == q)])[::-1][:WIRE_DEPTH]
+        if len(best):
+            rates[q] = best.mean()
+    return rates
+
+
+def candidates(mine: Ints, theirs: Ints) -> tuple[Ints, Ints]:
+    """Every 1-for-1, 2-for-1 and 1-for-2 of two lists of players: ``(gives, gets)``,
+    each ``(trades, 2)`` padded with :data:`NOTHING`."""
+
+    def sets(players: Ints) -> tuple[Ints, Ints]:
+        one = np.column_stack([players, np.full(len(players), NOTHING)])
+        i, j = np.triu_indices(len(players), 1)
+        return one.astype(np.int64), np.column_stack([players[i], players[j]]).astype(np.int64)
+
+    (one_mine, two_mine), (one_theirs, two_theirs) = sets(mine), sets(theirs)
+    gives, gets = [], []
+    for a, b in ((one_mine, one_theirs), (two_mine, one_theirs), (one_mine, two_theirs)):
+        i, j = np.meshgrid(np.arange(len(a)), np.arange(len(b)), indexing="ij")
+        gives.append(a[i.ravel()])
+        gets.append(b[j.ravel()])
+    return np.vstack(gives), np.vstack(gets)
+
+
+@dataclass(frozen=True)
+class _Quick:
+    """One candidate that helps the person by the quick value and looks real."""
+
+    value: float
+    team: TradeTeam
+    gives: tuple[str, ...]
+    gets: tuple[str, ...]
+
+
+def _shortlist(
+    league: TradeLeague, table: _Table, me: TradeTeam, model: Model, until: float | None
+) -> list[_Quick]:
+    """The best :data:`EVALUATED` candidates by the quick value, best first."""
+    board, expected = table.board, table.expected
+    mine = board.rosters[me.team_id]
+    nobody = np.full((1, 1), NOTHING)
+
+    def now(roster: Ints) -> float:
+        return float(
+            swapped_totals(expected, board.pos, roster, nobody, nobody, table.wire, board.seats)[0]
+        )
+
+    def added(players: Ints) -> Floats:
+        return np.asarray(np.where(players >= 0, expected[players], 0.0).sum(1))
+
+    found: list[_Quick] = []
+    base = now(mine)
+    for team in sorted(league.teams, key=_team_order):
+        _in_time(until)
+        theirs = board.rosters[team.team_id]
+        if team.team_id == me.team_id or len(theirs) < MIN_ROSTER:
+            continue
+        gives, gets = candidates(
+            mine[board.pos[mine] < TRADED_POSITIONS], theirs[board.pos[theirs] < TRADED_POSITIONS]
+        )
+        sums = SUM_WEIGHT * (added(gets) - added(gives))
+        lineup = swapped_totals(expected, board.pos, mine, gives, gets, table.wire, board.seats)
+        value = lineup - base + sums
+        lineup = swapped_totals(expected, board.pos, theirs, gets, gives, table.wire, board.seats)
+        cost = lineup - now(theirs) - sums
+        keep = (value > 0) & (cost >= -OTHER_TEAM_QUICK_COST)
+        if not keep.any():
+            continue
+        gives, gets, value = gives[keep], gets[keep], value[keep]
+        real = model.score(board, me.team_id, team.team_id, gives, gets) >= model.floor
+        for row in np.flatnonzero(real):
+            found.append(
+                _Quick(
+                    float(value[row]),
+                    team,
+                    tuple(table.ids[i] for i in gives[row] if i >= 0),
+                    tuple(table.ids[i] for i in gets[row] if i >= 0),
+                )
+            )
+    found.sort(key=lambda c: -c.value)  # stable: ties stay in team and player order
+    return found[:EVALUATED]
+
+
+def _team_order(team: TradeTeam) -> tuple[int, str]:
+    return len(team.team_id), team.team_id
+
+
+def _in_time(until: float | None) -> None:
+    if until is not None and time.monotonic() > until:
+        raise TimeoutError("looking for trades took too long")
+
+
+def find_trades(
+    league: TradeLeague,
+    team_id: str,
+    *,
+    until: float | None = None,
+    model: Model | None = None,
+) -> list[Idea]:
+    """The trades worth offering for ``team_id``, best first: at most
+    :data:`IDEAS_SHOWN`, each with a different team. Empty when none passes or when
+    :func:`unavailable`. ``until``: a :func:`time.monotonic` time to give up at
+    (:class:`TimeoutError`)."""
+    me = league.team(team_id)
+    if me is None:
+        raise TradeError("that team is not in the league")
+    if unavailable(league) is not None:
+        return []
+    points = PlayerPoints(league)
+    lineups = Lineups(points)
+    table = _table(league, points, lineups)
+    if len(table.board.rosters[me.team_id]) < MIN_ROSTER:
+        return []
+    weeks = points.window()
+    passed: list[Idea] = []
+    for quick in _shortlist(league, table, me, model or load_model(), until):
+        _in_time(until)
+        sides = trade_sides(lineups, me, quick.team, frozenset(quick.gives), frozenset(quick.gets))
+        idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
+        if idea.mine_per_week > 0 and idea.theirs_per_week >= -OTHER_TEAM_COST:
+            passed.append(idea)
+            if len(passed) == ENOUGH:
+                break
+    shown: dict[str, Idea] = {}
+    for idea in sorted(passed, key=lambda i: -i.mine_per_week):
+        shown.setdefault(idea.team_id, idea)
+    return list(shown.values())[:IDEAS_SHOWN]

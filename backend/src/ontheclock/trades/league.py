@@ -10,7 +10,7 @@ proposes or sends a trade.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from ontheclock.domain.enums import RosterSlot
@@ -74,6 +74,11 @@ class TradeLeague:
     """When trades close (ESPN gives a time)."""
     deadline_week: int | None = None
     """The week whose last game closes trades (Sleeper gives a week)."""
+    redraft: bool = True
+    """``False`` for keeper, dynasty and best-ball leagues (Sleeper says which)."""
+    adp: Mapping[str, float] = field(default_factory=dict)
+    """Where each player went in drafts of this kind of league before the season
+    (used by trade ideas)."""
 
     @property
     def last_week(self) -> int:

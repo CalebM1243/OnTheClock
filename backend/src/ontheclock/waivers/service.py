@@ -128,6 +128,10 @@ class WaiverService:
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         return players, this_week.read_at, outlook
 
+    async def season_rows(self, season: str) -> list[SleeperStatRow]:
+        """The season projections (the copy kept for advice)."""
+        return (await self._rows(season, 0)).rows
+
     async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's
         projections are read again if a minute old."""

@@ -27,7 +27,8 @@ from collections.abc import Iterable, Mapping, Sequence
 
 import numpy as np
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.trades.lookalike import Bools, Floats, lineup_totals
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.replay import best_lineup
 
@@ -40,6 +41,20 @@ AVAILABILITY_DRAWS = 16
 expected points say), so a deep bench is worth what it really covers. 16 and 32 drew
 alike on the trade backtest's tune part, both better than none."""
 _WIRE = "~wire:"
+_ORDER = tuple(Position)
+
+
+def _seat_matrix(seats: Sequence[RosterSlot]) -> Bools | None:
+    """``(seats, positions)``, narrowest seat first, when filling seats greedily in that
+    order gives the best lineup: any two seats take separate positions, or one takes a
+    part of the other's. ``None`` for the other lineups (both WR/RB and WR/TE flex)."""
+    taken = [seat.eligible for seat in seats]
+    if any(a & b and not (a <= b or b <= a) for a in taken for b in taken):
+        return None
+    ordered = sorted(taken, key=len)
+    return np.array([[p in eligible for p in _ORDER] for eligible in ordered], dtype=bool).reshape(
+        -1, len(_ORDER)
+    )
 
 
 class Lineups:
@@ -70,6 +85,8 @@ class Lineups:
         self._weeks = points.window()
         self._wire = self._wire_levels()
         self._slots = self._slot_positions()
+        self._matrix = _seat_matrix(self.league.seats)
+        self._worths: dict[str, Floats] = {}
 
     def _wire_levels(self) -> dict[Position, tuple[float, ...]]:
         by_position: dict[Position, list[str]] = defaultdict(list)
@@ -95,6 +112,11 @@ class Lineups:
                 counts[position] += 1
         return dict(counts)
 
+    @property
+    def wire(self) -> Mapping[Position, tuple[float, ...]]:
+        """Replacement level per position, each week counted (no entry: no free agent)."""
+        return self._wire
+
     def points(self, roster: Iterable[str]) -> float:
         """Best-lineup points over the weeks counted."""
         key = frozenset(roster)
@@ -103,6 +125,42 @@ class Lineups:
         return self._totals[key]
 
     def _total(self, roster: Sequence[str]) -> float:
+        if self._matrix is not None:
+            return self._total_at_once(roster, self._matrix)
+        return self._total_one_by_one(roster)
+
+    def _total_at_once(self, roster: Sequence[str], seats: Bools) -> float:
+        """:meth:`_total_one_by_one` for every week and draw together (about fifty times
+        faster; used when greedy seat filling is the best lineup, :func:`_seat_matrix`)."""
+        known = [p for p in roster if p in self._positions]
+        draws = max(1, self.draws)
+        rows = self._weeks * draws
+        values = np.empty((rows, len(known)))
+        for column, player in enumerate(known):
+            values[:, column] = self._player_worths(player)
+        positions = np.broadcast_to(
+            np.array([_ORDER.index(self._positions[p]) for p in known], dtype=np.int64),
+            (rows, len(known)),
+        )
+        wire = np.zeros((self._weeks, len(_ORDER)))
+        for position, levels in self._wire.items():
+            wire[:, _ORDER.index(position)] = np.maximum(levels, 0.0)
+        totals = lineup_totals(values, positions, np.repeat(wire, draws, axis=0), seats)
+        return float(totals.sum()) / draws
+
+    def _player_worths(self, player_id: str) -> Floats:
+        """:meth:`_worth` for every week counted and draw, week by week."""
+        if player_id not in self._worths:
+            self._worths[player_id] = np.array(
+                [
+                    self._worth(player_id, i, draw)
+                    for i in range(self._weeks)
+                    for draw in range(max(1, self.draws))
+                ]
+            )
+        return self._worths[player_id]
+
+    def _total_one_by_one(self, roster: Sequence[str]) -> float:
         replacements: dict[str, Position] = {}
         for position, count in sorted(self._slots.items(), key=lambda kv: kv[0].value):
             if position in self._wire:

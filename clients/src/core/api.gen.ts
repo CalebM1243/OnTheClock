@@ -1551,6 +1551,28 @@ export interface TradeAnalysisOut {
 export const TradeFormat_VALUES = ["1qb", "sf"] as const;
 export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
+export interface TradeIdeaOut {
+  readonly gets: readonly TradePlayerOut[];
+  readonly gives: readonly TradePlayerOut[];
+  readonly label: string;
+  readonly teamId: string;
+  readonly theirWeekly: number;
+  readonly yourWeekly: number;
+}
+
+export interface TradeIdeasOut {
+  readonly hidden: boolean;
+  readonly ideas: readonly TradeIdeaOut[];
+  readonly projectionsAt: string | null;
+  readonly unavailable: string | null;
+  readonly week: number;
+  readonly weeksCounted: number;
+}
+
+export interface TradeIdeasRequest {
+  readonly team: string;
+}
+
 export interface TradeLeagueOut {
   readonly deadlineAt: string | null;
   readonly deadlineWeek: number | null;

@@ -4,10 +4,13 @@ Reads crawled league seasons (``sleeper seasons``). See docs/TRADES.md."""
 from __future__ import annotations
 
 import argparse
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 from ontheclock.inseason.seasons import read_seasons
 from ontheclock.trades.backtest import run_trade_backtest
+from ontheclock.trades.finder_backtest import run_finder_backtest, select, summary
 from ontheclock.waivers.cli import _payload, _StatsCache, _weekly
 from ontheclock.waivers.knowledge import News
 
@@ -30,6 +33,41 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     trades.add_argument("--part", choices=("tune", "test"))
     modes = [News.RESULTS.value, News.INACTIVES.value]  # no injury reports for trades
     trades.add_argument("--news", choices=modes, default=News.RESULTS.value)
+
+
+def add_ideas_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    ideas = commands.add_parser("trade-ideas", help="do the suggested trades pay off?")
+    ideas.add_argument("--seasons", type=Path, required=True, help="`sleeper seasons` output")
+    ideas.add_argument("--season", required=True, help="the season, e.g. 2024")
+    ideas.add_argument(
+        "--weekly-stats",
+        type=Path,
+        required=True,
+        help="folder of weekly stats payloads named <season>-w01.json ...",
+    )
+    ideas.add_argument(
+        "--projections", type=Path, required=True, help="preseason season projections payload"
+    )
+    ideas.add_argument("--part", choices=("tune", "test"), default="tune")
+    ideas.add_argument("--leagues", type=int, default=2400, help="usable leagues read")
+    ideas.add_argument("--workers", type=int, default=4)
+    ideas.add_argument("--out", type=Path, help="write one JSON line per team-week")
+
+
+def run_ideas(args: argparse.Namespace) -> int:
+    seasons = select(read_seasons(args.seasons), args.season, args.part, args.leagues)
+    outcomes = run_finder_backtest(
+        seasons,
+        _weekly(args.weekly_stats, args.season),
+        _payload(args.projections),
+        workers=args.workers,
+    )
+    if not outcomes:
+        raise SystemExit(f"no {args.season} decisions in {args.seasons}")
+    if args.out is not None:
+        args.out.write_text("".join(json.dumps(asdict(o)) + "\n" for o in outcomes), "utf-8")
+    print(summary(outcomes))
+    return 0
 
 
 def run(args: argparse.Namespace) -> int:
