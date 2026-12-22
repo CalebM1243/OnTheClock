@@ -24,7 +24,7 @@ LEAGUE = "1180000000000000001"
 
 @pytest.fixture(autouse=True)
 def season(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("ontheclock.main.current_seasons", lambda: ("2026", "2027"))
+    monkeypatch.setattr("ontheclock.main.current_draft_season", lambda: "2027")
 
 
 def practice_api(tmp_path: Path, **settings: object) -> TestClient:

@@ -1151,15 +1151,18 @@ games and no points. Both halves fall back, and both say so:
 * **Predictions** use the latest earlier season's draft positions in the league's
   scoring format (`live.adp_for`), at most two seasons old and never a later season's.
   Every report's `adp_key` names the table used ("2026/ppr").
-* **Advice** uses the projections of the season being played when next season's
-  payload cannot be read, has fewer than ten projected players, or has fewer than
-  half as many as the season being played (projections can come out in batches, and
-  a board of the first batch is worse than last season's whole one)
-  (`AdviceService._payload_for`). `projections.stands_in_for` holds the draft's own
-  season, and the panel prints "Using 2026 projections: 2027 projections are not out
-  yet." Research findings are read for the season whose projections are used. Only
-  next season falls back: a draft of the season being played with no projections is
-  refused as before.
+* **Advice** uses the projections of the season before when the draft's season has not
+  started (before 1 September) and its payload cannot be read, has fewer than ten
+  projected players, or has fewer than half as many as the season before (projections
+  can come out in batches, and a board of the first batch is worse than last season's
+  whole one) (`AdviceService._payload_for`). A payload with 300 projected players is
+  used without reading the earlier one. `projections.stands_in_for` holds the draft's
+  own season, and the panel prints "Using 2026 projections: 2027 projections are not out
+  yet." Research findings are read for the season whose projections are used. A draft
+  of a season under way with no projections is refused.
+* **The draft season** (`draft_season`: what the cheat sheet, prep board, keeper
+  calculator, dynasty chart and practice drafts are made for) is this calendar year
+  until October, then next year.
 
 What this does not do: rookies of the new season are in neither table (they count
 as unknown players when drafted), and players who changed teams keep last season's

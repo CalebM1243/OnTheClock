@@ -1405,8 +1405,8 @@ PROJECTIONS_URL = "https://api.sleeper.com/projections/"
 def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
     """The fixture drafts are of the 2027 season, and advice is for the season being
     played and the next: these tests must not start failing when the calendar moves."""
-    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
-    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 8, 20))
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 9, 5))
+    monkeypatch.setattr(findings_module, "_today", lambda: date(2027, 9, 5))
 
 
 def projection_rows() -> list[dict[str, Any]]:

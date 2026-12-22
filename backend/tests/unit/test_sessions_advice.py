@@ -240,8 +240,9 @@ QUICK = AdviceLimits(timeout_seconds=5.0)
 
 
 def draft_season() -> date:
-    """A day on which the made-up drafts' season (2027) is the one being played."""
-    return date(2027, 8, 20)
+    """A day on which the made-up drafts' season (2027) is the one being played: started,
+    so its own projections are read without the season before's."""
+    return date(2027, 9, 5)
 
 
 def service_with(
@@ -476,7 +477,7 @@ async def test_research_findings_change_the_numbers_and_the_answer_says_so(
         used = served.research
         assert used is not None
         assert (used.used, used.findings, used.players, used.reason) == (True, 2, 2, None)
-        assert used.newest == draft_season()
+        assert used.newest == date(2027, 8, 20)  # the finding's own day
         assert research.source.reads == 1
     finally:
         await service.close()

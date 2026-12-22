@@ -79,7 +79,7 @@ def test_a_snake_keeper_set_is_compared(fake_sleeper: FakeSleeperAPI) -> None:
         assert by_id["9005"]["surplus"] > by_id["9040"]["surplus"]
         assert plan["best"]["players"] == ["9005"]
         assert any("nobody" in reason for reason in plan["leftOut"])
-        assert plan["season"] == "2028"  # August 2027: the next season's draft
+        assert plan["season"] == "2027"  # August 2027: that month's draft, not 2028's
         assert plan["rounds"] > 5
 
 
