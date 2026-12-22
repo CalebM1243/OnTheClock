@@ -343,12 +343,16 @@ export function waiverAdvice() {
         roster: Array.from({ length: 15 }, (_, i) =>
             player(i, i === 6 ? { injury: "Out", team: null } : {}),
         ),
-        moves: [0, 1, 2].map((i) => ({
-            add: player(i + 20),
-            drop: player(i + 10),
-            bid: [12, 3, 0][i],
-            gain: [8.25, 3.4, 0.6][i],
-        })),
+        moves: [0, 1, 2]
+            .map((i) => ({
+                add: player(i + 20),
+                drop: player(i + 10),
+                bid: [12, 3, 0][i],
+                gain: [8.25, 3.4, 0.6][i],
+                toIr: null,
+            }))
+            .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
+        irReturns: [{ player: player(13), drop: player(12), toIr: null }],
         trendingAt: "2026-12-15T17:30:00Z",
         trending: [0, 1, 2, 3].map((i) => ({
             player: player(i + 30),
@@ -356,6 +360,7 @@ export function waiverAdvice() {
             gain: [4.5, 2.1, 1.2, 0][i],
             worthClaim: i < 2,
             drop: i < 2 ? player(i + 10) : null,
+            toIr: null,
         })),
     };
 }
@@ -604,5 +609,70 @@ export function tradeAnalysis(extremes = false) {
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),
             side(b, [b.players[0], b.players[1]], [a.players[0]], big),
         ],
+    };
+}
+
+/** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
+ * `extremes`: very long names, certain odds, and nothing to change. */
+export function lineupAdvice(extremes = false) {
+    const player = (name, position, projected, injury = null) => ({
+        playerId: name,
+        name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
+        position,
+        team: "KC",
+        injury,
+        projected,
+        low: Math.round(projected * 3) / 10,
+        high: Math.round(projected * 18) / 10,
+    });
+    const swap = (start, sit, pointsChange, oddsChange) => ({
+        start,
+        sit,
+        pointsChange,
+        oddsChange,
+        moves: [],
+    });
+    return {
+        week: 9,
+        team: "Your team",
+        opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
+        noOdds: null,
+        notes: [],
+        startersKnown: true,
+        oddsSet: extremes ? 0.001 : 0.31,
+        oddsBest: extremes ? 0.999 : 0.42,
+        oddsIfTheyFix: 0.4,
+        pointsSet: 96.4,
+        pointsBest: 110.2,
+        opponentPoints: 118.6,
+        holes: [
+            {
+                slot: "RB",
+                player: player("Devon Pryce", "RB", 0, "Out"),
+                reason: "Out",
+                fix: swap(player("Jamal Frost", "RB", 9.8), null, 9.8, 0.08),
+            },
+            { slot: "DEF", player: null, reason: "empty", fix: null },
+        ],
+        changes: [
+            swap(player("Aiden Cross", "WR", 13.1), player("Colt Reyes", "WR", 9.1), 4, 0.03),
+        ],
+        upside: {
+            kind: "more upside",
+            swap: swap(
+                player("Silas Boone", "QB", 17.9),
+                player("Eli Marsh", "TE", 18),
+                -0.1,
+                0.007,
+            ),
+        },
+        closeCalls: [
+            swap(player("Nate Okafor", "WR", 8.4), player("Tyrell Hobbs", "WR", 9), -0.6, -0.005),
+        ],
+        best: ["QB", "RB", "RB", "WR", "WR", "TE", "SUPER_FLEX", "K", "DEF"].map((slot, i) => ({
+            slot,
+            player: slot === "DEF" ? null : player(`Player ${i + 1}`, "WR", 18 - i),
+        })),
+        projectionsAt: "2026-12-15T12:00:00Z",
     };
 }

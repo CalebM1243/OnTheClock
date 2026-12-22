@@ -25,6 +25,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.playoffodds.convert import NotASeasonError
 from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
 from ontheclock.playoffodds.service import (
@@ -164,14 +165,23 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
 
 
 def keep_espn_odds(
-    app: FastAPI, caller: str, league_id: str, season: int, report: OddsReport | None
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    season: int,
+    report: OddsReport | None,
+    age: float = 0.0,
 ) -> None:
     """Keep the odds worked out from a history the extension just sent."""
     if report is not None:
-        get_odds_store_of(app).put(caller, league_id, season, report)
+        get_odds_store_of(app).put(caller, league_id, season, report, age=age)
 
 
-@router.get("/espn/leagues/{league_id}/playoff-odds", response_model=PlayoffOdds)
+@router.get(
+    "/espn/leagues/{league_id}/playoff-odds",
+    response_model=PlayoffOdds,
+    dependencies=[restored(Kind.HISTORY)],
+)
 def espn_playoff_odds(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,12}$")],

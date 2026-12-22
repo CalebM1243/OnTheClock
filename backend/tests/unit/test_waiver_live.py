@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
+
+import pytest
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
@@ -16,7 +19,9 @@ from ontheclock.waivers.live import (
     advise,
     live_players,
     trending_adds,
+    with_unlisted,
 )
+from ontheclock.waivers.live_form import live_form
 
 POSITIONS = ("QB", "RB", "WR", "FLEX", "BN", "BN")
 
@@ -188,3 +193,98 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
             helper=with_(HELPER, min_gain=floor),
         ).trending[0]  # fmt: skip
         assert trend.worth_claim is worth
+
+
+# ----------------------------------------------- a hurt or resting star is not the drop
+
+_DEEP = ("QB", "RB", "WR", "BN", "BN")
+
+
+SCORING = league_scoring(0.0)
+
+
+def _deep_league() -> dict[str, LivePlayer]:
+    """A bench back ("bench", 7 a game) and a hot free receiver worth claiming."""
+    return {
+        "q": _player("q", Position.QB, 18.0, 18.0),
+        "r": _player("r", Position.RB, 15.0, 15.0),
+        "w": _player("w", Position.WR, 12.0, 12.0),
+        "bench": _player("bench", Position.RB, 7.0, 7.0),
+        "f1": _player("f1", Position.RB, 6.0, 6.0),
+        "f2": _player("f2", Position.WR, 4.0, 4.0),
+        "hot": _player("hot", Position.WR, 17.0, 17.0),
+    }
+
+
+def _drops(players: dict[str, LivePlayer], week: int = 6, **kwargs: object) -> list[str | None]:
+    advice = advise(
+        week=week,
+        roster_positions=_DEEP,
+        roster=["q", "r", "w", "bench", "star"],
+        rostered=frozenset({"q", "r", "w", "bench", "star"}),
+        players=players,
+        budget_left=100,
+        projections_at=None,
+        **kwargs,  # type: ignore[arg-type]
+    )
+    return [m.drop.player_id if m.drop else None for m in advice.moves]
+
+
+@pytest.mark.parametrize("week", [6, 9])
+@pytest.mark.parametrize("status", ["Out", "IR"])
+def test_a_star_who_is_ruled_out_is_not_the_drop(status: str, week: int) -> None:
+    """Weeks he misses don't count against him: someone else plays then."""
+    players = _deep_league() | {"star": _player("star", Position.RB, 0.0, 17.0, status)}
+    assert _drops(players, week=week)[0] == "bench"
+
+
+def test_a_star_on_a_bye_who_is_not_listed_this_week_is_not_the_drop() -> None:
+    star = _player("star", Position.RB, 250.0, 17.0)  # a season row: season points
+    assert _drops(_deep_league(), unlisted={"star": star})[0] == "bench"
+    # With no season projection either, he stays worth nothing.
+    assert _drops(_deep_league())[0] == "star"
+
+
+def test_a_free_player_missing_from_this_week_is_not_offered() -> None:
+    """Only the team's own are filled in from the season rows: someone else on a bye
+    can't be claimed as if he were listed."""
+    resting = _player("resting", Position.WR, 500.0, 30.0)  # free, and far the best
+    advice = advise(
+        week=6,
+        roster_positions=_DEEP,
+        roster=["q", "r", "w", "bench"],
+        rostered=frozenset({"q", "r", "w", "bench"}),
+        players=_deep_league(),
+        unlisted={"resting": resting},
+        budget_left=100,
+        projections_at=None,
+    )
+    assert "resting" not in [m.add.player_id for m in advice.moves]
+    assert advice.moves  # there is something to claim, just not him
+
+
+@pytest.mark.parametrize(("status", "listed"), [(None, False), ("Out", True), ("IR", True)])
+def test_with_the_form_outlook_a_hurt_or_resting_star_is_still_not_the_drop(
+    status: str | None, listed: bool
+) -> None:
+    """The service builds the outlook from ``players`` before ``advise``, so the team's
+    unlisted players must be filled in first or the outlook never sees them."""
+    league = _deep_league()
+    per_game = {pid: p.per_game for pid, p in league.items()} | {"star": 17.0}
+    season = STAT_ROWS.validate_python(
+        [
+            {"player_id": pid, "stats": {"pts_std": pts * 17},
+             "player": {"position": "RB" if pid == "star" else str(league[pid].position),
+                        "team": "KC"}}
+            for pid, pts in per_game.items()
+        ]
+    )  # fmt: skip
+    star = _player("star", Position.RB, 0.0, 17.0, status)
+    unlisted: dict[str, LivePlayer] = {}
+    if listed:
+        league["star"] = star
+    else:
+        unlisted["star"] = replace(star, this_week=289.0)  # a season row: season points
+    players = with_unlisted(league, unlisted, ["q", "r", "w", "bench", "star"])
+    outlook = live_form(week=6, weekly=[], season=season, players=players, scoring=SCORING)
+    assert _drops(league, unlisted=unlisted, knowledge=outlook)[0] == "bench"

@@ -25,6 +25,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.service import LeagueRivalries, RivalriesNotReadyError, RivalryService
@@ -151,18 +152,24 @@ async def espn_rivalries_from_games(
     league_id: EspnLeagueId,
     store: Annotated[RivalryStore, Depends(get_rivalry_store)],
 ) -> RivalriesOut:
-    snapshot = _parse(EspnRivalrySnapshot, await _body(request, MAX_SNAPSHOT_BYTES))
+    raw = await _body(request, MAX_SNAPSHOT_BYTES)
+    snapshot = _parse(EspnRivalrySnapshot, raw)
     try:
         value = espn_rivalries(snapshot)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     read_at = datetime.now(UTC)
     store.put(_caller_key(request), league_id, value, read_at)
+    await keep_copy(request, league_id, Kind.RIVALRIES, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return RivalriesOut.of(value, read_at)
 
 
-@router.get("/espn/leagues/{league_id}/rivalries", response_model=RivalriesOut)
+@router.get(
+    "/espn/leagues/{league_id}/rivalries",
+    response_model=RivalriesOut,
+    dependencies=[restored(Kind.RIVALRIES)],
+)
 def espn_rivalries_kept(
     request: Request,
     league_id: EspnLeagueId,
@@ -175,3 +182,10 @@ def espn_rivalries_kept(
             detail="No ESPN read of this league's games yet: open it on ESPN with the extension.",
         )
     return RivalriesOut.of(kept.value, kept.read_at)
+
+
+async def restore_rivalries(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    value = espn_rivalries(EspnRivalrySnapshot.model_validate_json(copy.payload))
+    return lambda: get_rivalry_store_of(app).put(
+        caller, copy.league_id, value, copy.read_at, age=age
+    )

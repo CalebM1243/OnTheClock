@@ -737,10 +737,15 @@ class EspnFeeds:
         return [feed for feed in self._feeds.values() if feed.client == client]
 
     def end_client(self, client: str) -> int:
-        """End every feed of this client (its account was deleted). How many ended."""
+        """End every feed of this client (its account was deleted), and forget the leagues
+        and player lists remembered for it. How many ended."""
         mine = [feed.feed_id for feed in self.of_client(client)]
         for feed_id in mine:
             self.end(feed_id)
+        for remembered in [key for key in self._last if key[0] == client]:
+            del self._last[remembered]
+        for listed in [key for key in self._lists if key[0] == client]:
+            del self._lists[listed]
         return len(mine)
 
     def close(self) -> None:

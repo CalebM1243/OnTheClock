@@ -1,0 +1,70 @@
+# Lineup advice with win odds
+
+The League page's **Lineup** tab (`/app/league/`): the chance your lineup beats this
+week's opponent, empty or injured starters, the changes to make, and a riskier or safer
+player when that really raises the chance. Read-only: it never changes a lineup.
+
+## What it shows
+
+1. The chance your set lineup wins, and the chance with the changes below.
+2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes).
+3. **Changes to make**: from your set lineup to the one with the most projected points,
+   as start/sit pairs that can each be seated, keeping positions together. When a starter
+   has to move to another slot to make room, the step says so. A change worth under 0.05
+   points is not suggested.
+4. **More upside / safer**: the one swap that raises the win chance most, only when it
+   raises it by at least 0.5 points of percent and the player coming in projects no more
+   than the one going out. Usually there is none.
+5. **Close calls**: up to four swaps that would cost the least, with each player's range.
+6. The best lineup.
+
+Games already started are not counted yet.
+
+## Method
+
+Code: `backend/src/ontheclock/lineups/` and `backend/src/ontheclock/api/lineup.py`.
+
+A player projected `m` points has variance `max(2, a + b*m)` (nothing when `m` is 0):
+
+| Position | a | b |
+|---|---|---|
+| QB | 50 | 0.6 |
+| RB | 3.6 | 4.4 |
+| WR (and unknown) | 6.7 | 3.9 |
+| TE | 0 | 4.5 |
+| K | 22 | 0 |
+| DEF | 11.3 | 3.3 |
+
+The chance to win is the normal curve of the gap in projected points over the square root
+of both lineups' variances added up. Teammate links were measured and add nothing. The
+range shown is the 10th to 90th percentile: a normal curve for QB and K, a gamma curve
+(which leans upward) for the rest.
+
+The search is bounded: at most starters times bench single swaps.
+
+## Data
+
+* Sleeper: the league, its rosters, users and this week's matchups, with the projections
+  the waiver helper keeps.
+* Guillotine leagues (ESPN) have no opponent, so there are no win odds: the tab shows the
+  lineup with the most projected points, or says the team is out.
+* ESPN: the extension's league snapshot, which now carries each team's starters and the
+  opponent from the league's schedule. An older extension sends neither: the tab then
+  shows the best lineup only and says to update. A matchup lasting two weeks shows no
+  odds, since the projections cover one. The league is kept in the server's memory and
+  dropped when the account is deleted; after a restart it is read back from the sealed copy
+  of the waivers upload when the server has a data key.
+
+## How good it is (measured)
+
+Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
+2020-2024. The projection there was weekly expert ranks, not Sleeper's or ESPN's own
+number, so it is not a test of those.
+
+* The odds are honest: said 26/45/65/84%, won 27/45/62/81%. Favorites run about 3 points
+  high.
+* Choosing for win chance instead of most points raises the chance by 0.5 points of
+  percent or more in only 0.05% of team-weeks before kickoff. A matchup's margin misses by
+  about 33 points, and one swap barely moves that. So the riskier pick is rare by design.
+* What matters is holes: 14.9% of lineups had an empty or inactive starter. Those teams
+  won 36%; their best projected lineup would have won 46%.
