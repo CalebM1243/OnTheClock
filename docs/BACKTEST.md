@@ -44,7 +44,7 @@ draft the same way, for one seat (docs/REWIND.md).
    defence, though a real league covers those byes from the wire. Compare the
    scorings before trusting a difference that only one of them shows.
 5. **Compare.** Strategies are compared seat by seat (same draft, same seat, same
-   opponents), with a 95% bootstrap interval on the mean difference, the share of
+   opponents), with two 95% ranges on the mean difference (below), the share of
    seats where one beat the other, and the mean change in league place. Results are
    also split by scoring format and by draft slot (early, middle, late third).
 6. **Play the season head to head.** With weekly stats, every team's points in every
@@ -65,6 +65,38 @@ draft the same way, for one seat (docs/REWIND.md).
    compressed (13 weeks: 10 + 3). The report shows the means per strategy and the
    seat-by-seat differences with 95% intervals.
 
+### Two ranges: these drafts, any season
+
+* **These drafts** (`low`, `high`): a bootstrap that resamples **whole drafts**, since
+  the seats of one draft share its other teams. It says how much the mean depends on
+  which drafts were replayed. The head-to-head numbers use the same resampling.
+* **Any season** (`season_low`, `season_high`): every draft of a season is scored on
+  the same player results, so which players happened to break out moves all of them
+  together, and no number of drafts averages that out. `--season-worlds` (default 100,
+  up to 500, 0 to leave it out) makes that many other seasons: within a position,
+  players are sorted by projection, cut into blocks of 6 at a random offset, and each
+  takes the whole season (points and weeks played) of another player of his block.
+  The rosters, already drafted, are scored again with the same lineup rule and the same
+  taken players; nothing is redrafted. `season_luck` is the standard deviation of the
+  mean gain over those worlds, and the range is the mean gain plus or minus 1.96 times
+  the root of `season_luck` squared plus the draft bootstrap's variance. A world
+  is one deal of results for the whole season, made from standard PPR projections and
+  applied by player id to every draft, scoring and strategy, and depends only on the
+  seed and its number. It assumes that players
+  projected about the same could have had each other's season. It needs weekly stats
+  and `--lineups projected` or `wire` (best ball has no projections to go by).
+  100 worlds cost about a second a draft of two seats on one core: about 17% more on a
+  run with pick odds, and nearly double on a run without them, which is otherwise fast.
+
+With the default 100 worlds, `season_luck` is itself only good to about 7% (one
+standard error), so another seed moves the any-season range by that much. Use 500 for a
+number that will be published. The head-to-head numbers (weekly wins, playoffs, title)
+have only the these-drafts range: they have no any-season range, so they leave season
+luck out.
+
+The tune, test and sealed parts hold different drafts of the **same season**, so they
+share its luck: holding a part out does not guard against it.
+
 ### Strategies
 
 | Name | What drafts the seat |
@@ -81,7 +113,7 @@ strategy against the real manager):
 
 | Risk | Rule |
 | --- | --- |
-| Projections that know how the season went | Only a payload dated preseason by `adp-check`, and only drafts held **after** its date, so the projections are never fresher than the ADP the other strategies see. 2025: drafts of 2025-W35 and W36. |
+| Projections that know how the season went | Only a payload dated preseason by `adp-check`, and only drafts held **after** its date. The date is that of the payload's **ADP**: some projected points are newer, with news from the last days of August and the first days of September, so the projections can be fresher than the ADP the other strategies see (worth at most +15 of the 2025 edge without odds and +5 of 2026's, tune part). 2025: drafts of 2025-W35 and W36. |
 | Research findings that know the season | Never used. |
 | A pick model fitted on the drafts it is tested on | With `--models`, `report.json`'s `split_plan` says which drafts its training held out; only those are replayed (others: "the pick model was trained on it"). The 2025 run uses a model trained on 2024 drafts only. |
 | ADP from the future | Stand-ins, the ADP drafter and the pick model's ADP use drafts of earlier weeks only. |
@@ -313,8 +345,7 @@ intervals resample drafts. Raw files and scripts are in the project files
   `value` takes 2.0-2.3 QBs a seat (managers 0.5-0.7): with no rookie near the bar, its
   value is all spread, and a constant spread per position favours deep QBs. The rookie
   map alone orders a class about as the market does (Spearman 0.758 vs 0.761 against
-  real points over the bar), so there is nothing to add. The live room advises rookie
-  drafts in their usual order.
+  real points over the bar), so there is nothing to add.
 * Startups 2022-24, 320 drafts, 640 seats, `advice` vs `season`:
 
   | dynasty settings | 1 | 2 | 3 | 4 seasons |
@@ -333,6 +364,26 @@ intervals resample drafts. Raw files and scripts are in the project files
 
 So the dynasty value stays off in the live room (`dynasty/live.py` `CALIBRATED`), and
 startups keep today's season-long advice.
+
+**What the live room does today, measured on 2025 and 2026 drafts (12-22, tune part
+only).** The live room ranks both kinds of dynasty draft by *this season's* projected
+points, through the same advice as a redraft; a rookie draft only cuts the board to
+rookies. (An earlier version of this page said rookie drafts were advised in their usual
+order. They are not.) A roster's future is counted as its value on Sleeper's December 2026
+dynasty list, in the trade chart's points (docs/DYNASTY_TRADES.md); that is a market
+price, not points scored. The 95% ranges include season luck (each season's results dealt
+among similar players) and 2026 is scaled from 13 to 17 weeks.
+
+| gain per seat, 2025 and 2026 pooled | points so far | future value | both |
+|---|---|---|---|
+| startups: live advice vs managers | +293 [+88, +498] | -367 [-562, -172] | -71 [-389, +248] |
+| rookie drafts: live advice vs managers | -2 [-10, +6] | -2 [-27, +24] | +1 [-26, +27] |
+| rookie drafts: rookie ADP vs live advice | +3 [-5, +12] | +22 [-7, +50] | +20 [-9, +49] |
+
+So the startup advice is a win-now draft: it wins the first season and gives up about as
+much later. In rookie drafts no edge over managers shows. Following rookie ADP instead
+looks better in both classes but is not proven, so nothing was changed; it needs the 2027
+season.
 
 ## Running it
 

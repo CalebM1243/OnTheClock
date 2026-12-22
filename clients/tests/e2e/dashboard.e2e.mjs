@@ -143,7 +143,7 @@ async function main() {
         await page
             .getByLabel("Draft link or number")
             .fill("https://sleeper.com/draft/nfl/123?ftue=1");
-        await page.getByLabel("Access token").fill(TOKEN);
+        await page.getByLabel("Access key").fill(TOKEN);
         await go.tap();
         await page.getByText("Which team is yours?").waitFor();
         check(
@@ -224,8 +224,8 @@ async function main() {
         await go.waitFor();
         check(
             (await page.getByLabel("Draft link or number").inputValue()) === "123" &&
-                (await page.getByLabel("Access token").inputValue()) === TOKEN &&
-                (await page.getByLabel("Access token").getAttribute("type")) === "password" &&
+                (await page.getByLabel("Access key").inputValue()) === TOKEN &&
+                (await page.getByLabel("Access key").getAttribute("type")) === "password" &&
                 hellos.length === 2,
             "opened again, the form is filled in and nothing connects by itself",
         );

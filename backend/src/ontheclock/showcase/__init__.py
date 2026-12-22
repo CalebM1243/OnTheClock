@@ -55,6 +55,10 @@ class EdgeRow(DomainModel):
     seats: int = Field(ge=1)
     with_odds: Interval
     without_odds: Interval
+    with_odds_any_season: Interval
+    """``with_odds`` with season luck: which players happened to break out, which every
+    draft of a season shares (``docs/BACKTEST.md``)."""
+    without_odds_any_season: Interval
     better_seat: Share = Field(ge=0, le=1)
     first_place_advice: Share = Field(ge=0, le=1)
     first_place_manager: Share = Field(ge=0, le=1)

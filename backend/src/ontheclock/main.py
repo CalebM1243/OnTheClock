@@ -41,6 +41,7 @@ from ontheclock.api import (
     rewind,
     rivalries,
     scouting,
+    share,
     sheet,
     sleeper,
     stats,
@@ -84,7 +85,7 @@ from ontheclock.sessions.advice import (
     AdviceService,
     ProjectionStore,
     advice_cores,
-    current_seasons,
+    current_draft_season,
 )
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
@@ -290,6 +291,7 @@ def create_app(
         espn.router,
         imports.router,
         scouting.router,
+        share.router,
         espn.channel_router,
         practice.router,
         practice.espn_router,
@@ -1192,9 +1194,7 @@ def practice_parts(
     limits = PracticeLimits(
         max_drafts=settings.practice_max_drafts, per_client=settings.practice_per_client
     )
-    drafts = PracticeDrafts(
-        predictions, sleeper, season=lambda: current_seasons()[1], limits=limits
-    )
+    drafts = PracticeDrafts(predictions, sleeper, season=current_draft_season, limits=limits)
     hub = DraftHub(
         drafts.source_for,
         SessionLimits(

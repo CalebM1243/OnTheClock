@@ -8,7 +8,10 @@ import {
   confirms,
   dayText,
   deleteAccount,
+  deleteImport,
+  IMPORTS_PATH,
   loadAccount,
+  loadImports,
   looksLikeAccountData,
   type AccountFetch,
 } from "../src/account/load";
@@ -75,6 +78,7 @@ function server(
       deleted = result.status === 200;
       return Promise.resolve(answer(result.status, result.body));
     }
+    if (url.includes(IMPORTS_PATH)) return Promise.resolve(answer(200, []));
     return Promise.resolve(answer(200, DATA));
   };
   return { calls, fetch };
@@ -302,5 +306,60 @@ describe("the page", () => {
     expect(screen.getByRole("link", { name: "Terms of use" }).getAttribute("href")).toBe(
       "../terms/",
     );
+  });
+});
+
+describe("shared league drafts", () => {
+  const LEAGUE = {
+    league: "0123456789abcdef",
+    platform: "espn",
+    seasons: ["2026", "2025"],
+    addedAt: "2026-12-22T10:00:00Z",
+  };
+
+  function sharing(onDelete = 204) {
+    const calls: Call[] = [];
+    const fetch: AccountFetch = (url, init) => {
+      calls.push({ url, ...init });
+      if (init.method === "DELETE") return Promise.resolve(answer(onDelete, { detail: "Busy." }));
+      return Promise.resolve(answer(200, url.includes(IMPORTS_PATH) ? [LEAGUE] : DATA));
+    };
+    return { calls, fetch };
+  }
+
+  function show(fetch: AccountFetch) {
+    const store = new Store();
+    store.setItem(KEY, JSON.stringify({ token: TOKEN }));
+    render(<AccountApp serverUrl={BASE} storage={store} fetch={fetch} />);
+  }
+
+  it("lists them and deletes one", async () => {
+    const { calls, fetch } = sharing();
+    show(fetch);
+    await screen.findByText(/An ESPN league: 2026, 2025/);
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByText(/None. To share/);
+    const gone = calls.find((c) => c.method === "DELETE");
+    expect(gone?.url).toBe(`${BASE}${IMPORTS_PATH}/${LEAGUE.league}`);
+  });
+
+  it("keeps the row and says why when it can't delete", async () => {
+    show(sharing(503).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Busy.");
+    expect(screen.getByText(/An ESPN league/)).toBeTruthy();
+  });
+
+  it("reads only well-formed answers, and takes 404 on delete as already gone", async () => {
+    const bad = await loadImports(() => Promise.resolve(answer(200, [{}])), BASE, TOKEN);
+    expect(bad.kind).toBe("problem");
+    const off = await loadImports(
+      () => Promise.resolve(answer(503, { detail: "Off." })),
+      BASE,
+      TOKEN,
+    );
+    expect(off).toEqual({ kind: "problem", message: "Off." });
+    const gone = await deleteImport(() => Promise.resolve(answer(404)), BASE, TOKEN, LEAGUE.league);
+    expect(gone).toEqual({ kind: "deleted" });
   });
 });

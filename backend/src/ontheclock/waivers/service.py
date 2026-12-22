@@ -35,6 +35,7 @@ from ontheclock.waivers.live import (
 )
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
+from ontheclock.waivers.season_end import final_week, sleeper_season
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 """Next week's and the season's projections: half an hour (no news hangs on them)."""
@@ -145,6 +146,7 @@ class WaiverService:
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        regular, _, playoffs = sleeper_season(settings, len(rosters))
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -158,6 +160,7 @@ class WaiverService:
             last_week=last_regular_week(settings),
             season=int(season),
             unlisted=live_players(season_rows.rows, None, [], table),
+            season_end=final_week(regular, playoffs),
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh

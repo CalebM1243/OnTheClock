@@ -29,6 +29,9 @@
                                                    download and check free nflverse tables
     ontheclock news collect|verify|list|coverage --out data/news
                                                    the news layer's evidence log (dated copies)
+    ontheclock news extract --out data/news --cutoff TIME [--dry-run]
+                                                   agents (on the subscription) turn logged
+                                                   news into events
     ontheclock projection teams --data data/nflverse --seasons 2016-2025
                                                    compare the as-of team-assignment rules
     ontheclock fantasypros capture|plan|list --out data/fantasypros --season 2027

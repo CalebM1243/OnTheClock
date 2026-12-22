@@ -172,7 +172,7 @@ def test_a_note_sealed_with_another_key_is_left_out(tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def in_the_fixtures_season(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 8, 20))
+    monkeypatch.setattr(advice_module, "_today", lambda: date(2027, 9, 5))
 
 
 def _board_rows() -> list[dict[str, Any]]:
