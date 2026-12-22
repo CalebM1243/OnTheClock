@@ -505,7 +505,8 @@ started in week 1, with all 17 weeks and one-week playoff rounds, that drafted i
 kickoff week (read from the pick order; `--any-draft-date` drops that rule, at the price
 of projections newer than the draft). One team per league, picked by the league's hash.
 The tune part by default; `--part test` needs `--open-held-out` and prints a warning.
-Sealed leagues and shut seasons are never read. The pick model must be trained on earlier
+Sealed leagues are never read, and a season kept for its one look (`sealed.py`, now 2026)
+is refused before anything is read. The pick model must be trained on earlier
 seasons only.
 
 **Arms.** `real` (the manager), `full` (the app), `no-draft`, `no-waivers`, `no-lineups`
@@ -516,15 +517,26 @@ points, `{"week": {"player id": PPR points}}`) play `full` and `no-draft` a seco
 a variant beside them. A change to the code is judged by running before and after it,
 each into its own `--work` folder.
 
+**Who an edge is judged against.** The report starts with the **competitive** managers,
+those who follow every week and prepare, told apart only by what they did in weeks 1 to 11
+(`backtest/whole_attention.py`; nothing about wins or playoffs): no empty, bye, reserve,
+Out or Doubtful player started; a claim, add or drop in at least 9 of the 11 weeks; and no
+kicker or defence drafted before the last 4 rounds. About the top third of 2025 teams.
+Beside it: a `looser` cut (2 such starts, 7 weeks, last 5 rounds), a `strictest` one (10
+weeks and 20 adds), all seats and managers who stayed active. Staying attentive partly
+means still being in contention, so no group is free of how the season went.
+
 **Reading it.** Points a week are over the regular season, also for weeks 1-4, 5-9 and 10
-on, for all seats and for managers who stayed active. Ranges resample leagues and players
+on. Ranges resample leagues and players
 together, so they include that season's luck; one season is still one season. In playoff
 weeks every team, the manager's too, starts its best expected lineup, because
 knocked-out teams stop setting theirs. **Title odds can't be settled by one season**: they
 rest on three weeks.
 
 **Runs and time.** Each finished league is written to `--work` at once, so a stopped run
-(or `--time-budget-min`) goes on where it was with the same command. On four cores with a variant,
+(or `--time-budget-min`) goes on where it was with the same command; the `--out` file says
+how many leagues were `not_played`. A work folder is refused once the code or the contents
+of an input file differ from the run it holds. On four cores with a variant,
 640 leagues of 2025 took 31 minutes: **100 leagues in about 5 minutes**, plus about two to
 read the files. The command prints its own rate at the end.
 

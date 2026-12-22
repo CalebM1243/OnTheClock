@@ -28,6 +28,7 @@ from ontheclock.backtest.whole import (
     SHIFTS,
     VARIANT,
 )
+from ontheclock.backtest.whole_attention import CUTS, Cut, is_in
 
 SAMPLES = 4000
 BLOCKS: tuple[tuple[str, int, int], ...] = (
@@ -182,9 +183,16 @@ def level(leagues: Sequence[Mapping[str, Any]], name: str) -> dict[str, float]:
     }
 
 
+def _competitive(leagues: Sequence[Mapping[str, Any]], cut: Cut) -> list[Mapping[str, Any]]:
+    return [lg for lg in leagues if "signals" in lg and is_in(lg["signals"], cut)]
+
+
 def report(leagues: Sequence[Mapping[str, Any]], *, samples: int = SAMPLES) -> dict[str, Any]:
-    """Every arm and comparison, for all seats and for the managers who stayed active."""
+    """Every arm and comparison: the competitive managers first (the bar an edge is
+    judged by, with a looser and a stricter cut), then all seats and those who stayed
+    active."""
     groups = {
+        **{cut.name: _competitive(leagues, cut) for cut in CUTS},
         "all": list(leagues),
         "active": [lg for lg in leagues if lg["active"]],
         "active, no trades": [lg for lg in leagues if lg["active"] and not lg["traded"]],

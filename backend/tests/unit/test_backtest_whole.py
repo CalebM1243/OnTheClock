@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
 import datetime as dt
 import json
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 
-from ontheclock import cli
-from ontheclock.backtest import whole, whole_cli, whole_report
+from ontheclock import cli, sealed
+from ontheclock.backtest import (
+    replay,
+    run,
+    whole,
+    whole_attention,
+    whole_cli,
+    whole_report,
+)
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import (
@@ -35,7 +44,7 @@ from ontheclock.prediction.corpus import write_drafts
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import save_model
 from ontheclock.waivers.knowledge import Knowledge, News
-from ontheclock.waivers.replay import ReplayLeague
+from ontheclock.waivers.replay import Claim, ReplayLeague, SeatView, _Seat
 from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.stream_replay import StreamingHelper
@@ -678,3 +687,523 @@ def test_the_draft_week_is_read_from_the_pick_order() -> None:
     )
     weeks = (season.weeks[0].model_copy(update={"transactions": (move,)}), *season.weeks[1:])
     assert not whole.drafted_late(season.model_copy(update={"weeks": weeks}), book, KICKOFF)
+
+
+# ------------------------------------------------------- the one look and old results
+
+
+def test_a_season_kept_for_one_look_is_refused_before_anything_is_read(
+    command: list[str], tmp_path: Path
+) -> None:
+    kept = [*command]
+    kept[kept.index("--season") + 1] = "2026"
+    kept[kept.index("--seasons") + 1] = str(tmp_path / "nothing-there")
+    with pytest.raises(SystemExit, match="one look"):
+        cli.main(kept)
+    assert not (tmp_path / "work").exists()
+
+
+def test_changed_code_or_inputs_refuse_old_results(
+    command: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one = [*command, "--max-leagues", "1"]
+    assert cli.main(one) == 0
+    projections = Path(command[command.index("--projections") + 1])
+    before = projections.read_text()
+    projections.write_text(before + " ")
+    with pytest.raises(SystemExit, match="other settings"):
+        cli.main(one)
+    projections.write_text(before)
+    weekly = Path(command[command.index("--weekly-stats") + 1])
+    (weekly / "2025-w01.json").rename(weekly / "2025-w01.old")
+    with pytest.raises(SystemExit, match="other settings"):
+        cli.main(one)
+    (weekly / "2025-w01.old").rename(weekly / "2025-w01.json")
+    assert cli.main(one) == 0
+    monkeypatch.setattr(whole_cli, "code_version", lambda: "changed")
+    with pytest.raises(SystemExit, match="other settings"):
+        cli.main(one)
+
+
+def test_the_code_version_follows_the_source(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text("x = 1\n")
+    first = whole_cli.code_version(tmp_path)
+    (tmp_path / "a.py").write_text("x = 2\n")
+    assert whole_cli.code_version(tmp_path) != first
+    with pytest.raises(SystemExit, match="can't be read"):
+        whole_cli.digest(tmp_path / "missing")
+
+
+def test_a_stopped_run_says_how_much_is_missing(command: list[str], tmp_path: Path) -> None:
+    assert cli.main([*command, "--max-leagues", "1"]) == 0
+    out = tmp_path / "part.json"
+    assert cli.main([*command, "--time-budget-min", "1e-9", "--out", str(out)]) == 0
+    assert json.loads(out.read_text())["not_played"] == 1
+
+
+# ------------------------------------------------------------------- which leagues
+
+
+def adp_book() -> AdpBook:
+    drafts = [
+        h.draft(
+            big_order() if week == 36 else shuffled(),
+            draft_hash=f"adp{week}-{i}",
+            week=f"2025-W{week}",
+            teams=TEAMS,
+            rounds=ROUNDS,
+        )
+        for week in (33, 35, 36)
+        for i in range(30)
+    ]
+    return AdpBook.build(drafts, DatasetConfig())
+
+
+def reordered(season: LeagueSeason) -> LeagueSeason:
+    """The same league drafted from the earlier weeks' order."""
+    assert season.draft is not None
+    ids = {f"p{a}": f"p{b}" for a, b in zip(big_order(), shuffled(), strict=True)}
+    picks = tuple(p.model_copy(update={"player_id": ids[p.player_id]}) for p in season.draft.picks)
+    return season.model_copy(update={"draft": season.draft.model_copy(update={"picks": picks})})
+
+
+def test_only_this_seasons_late_one_quarterback_leagues_are_read(tmp_path: Path) -> None:
+    names = hashes(True, 9)
+    good = [long_season(n) for n in names[:5]]
+    superflex = long_season(names[5])
+    superflex = superflex.model_copy(
+        update={"roster_positions": (*superflex.roster_positions, "SUPER_FLEX")}
+    )
+    early = reordered(long_season(names[6]))
+    last_year = long_season(names[7]).model_copy(update={"season": "2024"})
+    held = long_season(hashes(False, 1)[0])
+    write_seasons(tmp_path, [*good, superflex, early, last_year, held])
+    args = argparse.Namespace(
+        seasons=tmp_path,
+        season="2025",
+        part="tune",
+        any_draft_date=False,
+        max_leagues=None,
+    )
+    jobs, left = whole_cli.select(args, adp_book(), KICKOFF)
+    ordered = sorted(names[:5], key=lambda n: whole.draw("order", n))
+    assert ordered != sorted(ordered)
+    assert [n for n, _ in jobs] == ordered
+    assert left == {"superflex": 1, "drafted early": 1}
+    args.max_leagues = 2
+    assert [n for n, _ in whole_cli.select(args, adp_book(), KICKOFF)[0]] == ordered[:2]
+    args.max_leagues, args.any_draft_date = None, True
+    assert len(whole_cli.select(args, adp_book(), KICKOFF)[0]) == 7
+
+
+def test_sealed_leagues_are_never_picked(tmp_path: Path) -> None:
+    held = hashes(False, 40)
+    name = next(n for n in held if sealed.is_sealed(whole_cli._Key(n)))
+    other = next(n for n in held if not sealed.is_sealed(whole_cli._Key(n)))
+    write_seasons(tmp_path, [long_season(name), long_season(other)])
+    args = argparse.Namespace(
+        seasons=tmp_path, season="2025", part="test", any_draft_date=True, max_leagues=None
+    )
+    assert [n for n, _ in whole_cli.select(args, AdpBook({}), KICKOFF)[0]] == [other]
+
+
+def test_a_model_trained_on_the_season_or_later_is_refused(command: list[str]) -> None:
+    models = Path(command[command.index("--models") + 1])
+    for plan in (
+        {"test_season": "2026", "by_hash": False, "test_share": 0.2},
+        {"test_season": "2025", "by_hash": True, "test_share": 0.2},
+    ):
+        info = json.loads((models / "report.json").read_text())
+        info["info"]["split_plan"] = plan
+        (models / "report.json").write_text(json.dumps(info))
+        fresh = [*command]
+        fresh[fresh.index("--work") + 1] += f"{plan['test_season']}{plan['by_hash']}"
+        with pytest.raises(SystemExit, match="trained on"):
+            cli.main(fresh)
+
+
+def test_our_draft_is_made_from_the_seats_own_column(
+    command: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ranked: list[int] = []
+    played: list[int] = []
+    rank, play = run._drafter, replay.replay
+
+    def spy_rank(strategy: Any, draft: Any, column: int, *args: Any) -> Any:
+        ranked.append(column)
+        return rank(strategy, draft, column, *args)
+
+    def spy_play(draft: Any, column: int, *args: Any, **kwargs: Any) -> Any:
+        played.append(column)
+        return play(draft, column, *args, **kwargs)
+
+    monkeypatch.setattr(whole, "_drafter", spy_rank)
+    monkeypatch.setattr(whole, "replay_draft", spy_play)
+    assert cli.main(command) == 0
+    # long_season: team t picks t-th in round 1.
+    seats = sorted(s for n in hashes(True, 2) if (s := whole.seat_of(long_season(n))) is not None)
+    assert sorted(ranked) == sorted(played) == seats
+    assert seats != [1, 1]
+
+
+def test_a_third_round_reversal_is_understood() -> None:
+    season = long_season("aaaaaaaaaaaaaaaa")
+    assert season.draft is not None
+    picks = []
+    for p in season.draft.picks:
+        place = (p.pick_no - 1) % TEAMS
+        backwards = p.round == 2 or (p.round > 2 and p.round % 2 == 1)
+        team = TEAMS - place if backwards else place + 1
+        picks.append(p.model_copy(update={"roster_id": team}))
+    season = season.model_copy(
+        update={"draft": season.draft.model_copy(update={"picks": tuple(picks)})}
+    )
+    data: Any = SimpleNamespace(players=dict)
+    draft = whole.corpus_draft(season, data, "2025-W36")
+    assert not isinstance(draft, str), draft
+    assert draft.reversal_round == 3
+
+
+# ----------------------------------------------------------------------- the replay
+
+
+def reports_out(player: str, week: int, weekday: str = "Sunday") -> SeasonReports:
+    games = [
+        {"week": str(w), "home_team": "ARI", "away_team": "ATL", "weekday": weekday}
+        for w in (1, 2, 3)
+    ]
+    roster = [
+        {
+            "game_type": "REG",
+            "week": str(w),
+            "gsis_id": f"g{player}",
+            "sleeper_id": player,
+            "status": "ACT",
+            "team": "ARI",
+        }
+        for w in (1, 2, 3)
+    ]
+    injury = {
+        "game_type": "REG",
+        "week": str(week),
+        "gsis_id": f"g{player}",
+        "report_status": "Out",
+        "practice_status": "",
+    }
+    return SeasonReports.build([injury], roster, games)
+
+
+def reserve(*players: str) -> SeasonReports:
+    games = [{"week": "1", "home_team": "ARI", "away_team": "ATL", "weekday": "Sunday"}]
+    rows = [
+        {
+            "game_type": "REG",
+            "week": "1",
+            "gsis_id": f"g{p}",
+            "sleeper_id": p,
+            "status": "RES",
+            "team": "ARI",
+        }
+        for p in players
+    ]
+    return SeasonReports.build([], rows, games)
+
+
+def test_reserve_players_fill_only_the_ir_spots_there_are() -> None:
+    stats = hand_stats()
+    season = hand_season(stats)
+    with_ir = season.model_copy(update={"roster_positions": ("QB", "RB", "BN", "IR")})
+
+    def cap(of: LeagueSeason, reports: SeasonReports, week: int = 1) -> int:
+        lg = ReplayLeague.build(of, stats)
+        played = whole.Season(lg, 1, reports, whole.CachedKnowledge(stats))
+        return played.cap({"q1", "r1", "r9"}, week) - lg.roster_cap
+
+    assert cap(with_ir, reserve()) == 0
+    assert cap(with_ir, reserve("r9")) == 1
+    assert cap(with_ir, reserve("r9", "r1")) == 1
+    assert cap(with_ir, reserve("r9"), week=0) == 0
+    assert cap(season, reserve("r9")) == 0
+
+
+class Recorder(StreamingHelper):
+    """Records what each waiver run saw; claims ``second`` at the look before Sunday."""
+
+    def __init__(self, second: Claim | None = None) -> None:
+        super().__init__({})
+        object.__setattr__(self, "seen", [])
+        object.__setattr__(self, "second", second)
+
+    def claims(self, view: SeatView) -> list[Claim]:
+        seen: list[SeatView] = self.seen  # type: ignore[attr-defined]
+        seen.append(view)
+        second: Claim | None = self.second  # type: ignore[attr-defined]
+        if len(seen) == 2 and second is not None:
+            return [second]
+        return []
+
+
+def with_free_agent() -> tuple[SeasonStats, ReplayLeague]:
+    stats = hand_stats()
+    stats = replace(
+        stats,
+        points=tuple({**w, "x9": 1.0} for w in stats.points),
+        positions={**stats.positions, "x9": Position.RB},
+        teams_seen={**stats.teams_seen, "x9": ((0, "AAA"),)},
+        preseason={**stats.preseason, "x9": 1.0},
+        active=tuple(w | {"x9"} for w in stats.active),
+    )
+    season = hand_season(stats).model_copy(update={"settings": {
+        "playoff_week_start": 3.0, "playoff_teams": 2.0,
+        "waiver_type": 2.0, "waiver_budget": 100.0,
+    }})  # fmt: skip
+    return stats, ReplayLeague.build(season, stats)
+
+
+def test_the_look_before_sunday_moves_players_for_free() -> None:
+    stats, lg = with_free_agent()
+    helper = Recorder(Claim(add="x9", drop="r9", bid=7))
+    monday = reports_out("x9", 9, weekday="Monday")  # only a Monday player is still free
+    played = whole.Season(lg, 1, monday, whole.CachedKnowledge(stats))
+    played.play(["q1", "r1", "r9"], helper)
+    seen: list[SeatView] = helper.seen  # type: ignore[attr-defined]
+    assert "x9" in seen[2].roster
+    assert "r9" not in seen[2].roster
+    assert seen[2].budget == seen[0].budget
+
+
+def test_a_rivals_stand_in_is_not_free() -> None:
+    stats, lg = with_free_agent()
+    helper = Recorder()
+    played = whole.Season(lg, 1, no_reports(), whole.CachedKnowledge(stats))
+    played.play(["q1", "r1", "r9"], helper, {"x9": "r2"})
+    assert "x9" not in helper.seen[0].free  # type: ignore[attr-defined]
+    helper = Recorder()
+    played.play(["q1", "r1", "r9"], helper)
+    assert "x9" in helper.seen[0].free  # type: ignore[attr-defined]
+
+
+def test_the_roster_is_trimmed_before_both_looks(monkeypatch: pytest.MonkeyPatch) -> None:
+    stats, lg = with_free_agent()
+    played = whole.Season(lg, 1, no_reports(), whole.CachedKnowledge(stats))
+    state = _Seat({"q1", "r1", "r9", "x9"}, 100)
+    played._trim(1, state, frozenset(), played.knowledge, 0)
+    assert len(state.roster) == played.cap(state.roster, 0)
+    calls: list[tuple[int, int]] = []
+    trim = whole.Season._trim
+
+    def spy(self: whole.Season, week: int, *args: Any) -> None:
+        calls.append((week, args[-1]))
+        trim(self, week, *args)
+
+    monkeypatch.setattr(whole.Season, "_trim", spy)
+    played.play(["q1", "r1", "r9"], Recorder())
+    assert calls[:4] == [(1, 0), (1, 1), (2, 1), (2, 2)]
+
+
+def test_the_lineup_reads_this_weeks_injury_report() -> None:
+    stats = hand_stats()
+    reports = reports_out("r1", 2)
+    knowledge = whole.CachedKnowledge(stats, news=News.REPORTS, reports=reports)
+    early = knowledge.expected("r1", 2)
+    assert early > 0
+    assert knowledge.before_sunday().expected("r1", 2) < early / 5  # not one shared cache
+    assert knowledge.expected("r1", 2) == early
+    lg = ReplayLeague.build(hand_season(stats), stats)
+    played = whole.Season(lg, 1, reports, knowledge).play(["q1", "r1", "r9"], None)
+    assert sorted(played[1]) == ["q1", "r9"]
+    assert sorted(played[0]) == ["q1", "r1"]
+
+
+def test_each_arm_plays_its_own_roster_and_stand_ins(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], bool, Any]] = []
+    play = whole.Season.play
+
+    def spy(
+        self: whole.Season, initial: Any, helper: Any, stand_ins: Any = None, knowledge: Any = None
+    ) -> Any:
+        calls.append((sorted(initial), helper is None, stand_ins))
+        return play(self, initial, helper, stand_ins, knowledge)
+
+    monkeypatch.setattr(whole.Season, "play", spy)
+    hand_result()
+    ours, theirs, swaps = sorted(DRAFTED[1]), sorted(ROSTERS[1]), {"r1": "r2"}
+    assert calls == [(ours, False, swaps), (theirs, False, None), (ours, True, swaps)]
+
+
+def test_playoff_and_derived_weeks_are_taken_from_the_right_arms() -> None:
+    def weeks(*values: float) -> list[dict[str, float]]:
+        return [{"p": v} for v in values]
+
+    arms = {
+        "real": weeks(10, 11, 12),
+        "lineups-only": weeks(20, 22, 24),
+        "full": weeks(50, 50, 50),
+    }
+    assert whole.seat_points(arms, "real", 2).tolist() == [10, 11, 24]
+    assert whole.seat_points(arms, "no-lineups", 2).tolist() == [40, 39, 50]
+
+
+def test_the_last_regular_week_counts_rivals_real_starters() -> None:
+    stats = hand_stats()
+    lg = replace(ReplayLeague.build(hand_season(stats), stats), weeks=(1, 2, 3))
+    fmt = SeasonFormat(regular_weeks=1, playoff_teams=2)
+    points = whole.rival_points(lg, whole.CachedKnowledge(stats), fmt)
+    assert points[0].tolist() == [22.0, 25.0, 25.0]
+
+
+def test_a_given_number_is_still_weighed_by_the_chance_he_plays(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stats = make_stats()
+    plain = whole.CachedKnowledge(stats)
+    monkeypatch.setattr(whole.WeekPointsKnowledge, "plays", lambda *_: 0.5)
+    given = whole.WeekPointsKnowledge(stats, given={2: {"r1": 100.0}}, ppr=plain)
+    assert given.expected("r1", 2) == pytest.approx(50.0)
+
+
+def test_only_the_seats_own_trade_marks_it() -> None:
+    stats = hand_stats()
+    for teams, traded in (((3, 4), False), ((1, 3), True)):
+        season = hand_season(stats)
+        trade = Transaction(
+            type=TransactionType.TRADE,
+            status=TransactionStatus.COMPLETE,
+            week=1,
+            roster_ids=teams,
+        )
+        weeks = (season.weeks[0].model_copy(update={"transactions": (trade,)}), *season.weeks[1:])
+        found = whole.league_result(
+            season.model_copy(update={"weeks": weeks}),
+            stats,
+            whole.CachedKnowledge(stats),
+            no_reports(),
+            {},
+            1,
+            DRAFTED,
+            fmt=FORMAT,
+        )
+        assert not isinstance(found, str)
+        assert found["traded"] is traded
+
+
+# ------------------------------------------------------------------------ the ranges
+
+
+def rows_for(
+    count: int, real: Mapping[str, float], full: Mapping[str, float], extra_in: int = 0
+) -> list[dict[str, Any]]:
+    """``count`` leagues of one week; the first ``extra_in`` give ``full`` one more
+    starter. Wins rise with the points shift."""
+    table = [(5.0 + 0.1 * s, 0.5 + 0.01 * s, 0.1) for s in whole.SHIFTS]
+    out = []
+    for i in range(count):
+        ours = {**full, **({"extra": 10.0} if i < extra_in else {})}
+        arms = {"real": [dict(real)], "full": [ours]}
+        arms["lineups-only"] = arms["no-draft"] = [dict(real)]
+        out.append(
+            {
+                "league": str(i),
+                "active": i % 2 == 0,
+                "traded": i % 4 == 0,
+                "regular": 1,
+                "positions": {p: "RB" for p in ("p0", "hero", "extra")},
+                "arms": arms,
+                "odds": {name: table for name in arms},
+            }
+        )
+    return out
+
+
+def test_a_gain_carried_by_one_player_may_be_nothing() -> None:
+    found = whole_report.compare(rows_for(40, {"p0": 10.0}, {"hero": 30.0}), "full", "real")
+    assert found is not None
+    assert found["points"] == pytest.approx(20.0)
+    low, high = found["points_range"]
+    assert low == pytest.approx(0.0, abs=1.0)
+    assert high > 30.0
+    # Wins follow the resampled gain through the odds table.
+    assert found["wins_range"][1] - found["wins_range"][0] > 0.5
+
+
+def test_leagues_are_resampled_and_average_starters_are_not() -> None:
+    rows = rows_for(20, {"p0": 10.0}, {"p0": 10.0}, extra_in=10)
+    for row in rows:
+        row["positions"]["extra"] = "RB"
+    found = whole_report.compare(rows, "full", "real")
+    assert found is not None
+    low, high = found["points_range"]
+    assert 0.0 < low < found["points"] < high < 10.0
+    certain = whole_report.compare(rows_for(9, {"p0": 10.0}, {"p0": 10.0}, 9), "full", "real")
+    assert certain is not None
+    assert certain["points_range"] == pytest.approx([10.0, 10.0])
+
+
+def test_each_group_holds_only_its_own_teams() -> None:
+    rows = rows_for(8, {"p0": 10.0}, {"p0": 10.0})
+    keen = {"dead_starts": 0, "move_weeks": 11, "weeks": 11, "first_kdef_from_end": 1, "adds": 30}
+    for row in rows[:3]:
+        row["signals"] = keen
+    rows[3]["signals"] = {**keen, "dead_starts": 2, "move_weeks": 7}
+    found = whole_report.report(rows, samples=50)
+    assert {name: group["seats"] for name, group in found.items()} == {
+        "competitive": 3,
+        "looser": 4,
+        "strictest": 3,
+        "all": 8,
+        "active": 4,
+        "active, no trades": 2,
+    }
+    assert next(iter(found)) == "competitive"
+
+
+# ----------------------------------------------------------------- who is competitive
+
+
+def test_attention_is_read_from_what_a_manager_did() -> None:
+    stats = hand_stats()
+    season = hand_season(stats)
+    add = Transaction(
+        type=TransactionType.FREE_AGENT,
+        status=TransactionStatus.COMPLETE,
+        week=1,
+        roster_ids=(1,),
+        adds={"x9": 1},
+    )
+    lost = add.model_copy(update={"status": TransactionStatus.FAILED, "week": 2})
+    weeks = [
+        season.weeks[0].model_copy(update={"transactions": (add,)}),
+        season.weeks[1].model_copy(update={"transactions": (lost,)}),
+        season.weeks[2],
+    ]
+    season = season.model_copy(update={"weeks": tuple(weeks)})
+    positions = {**stats.positions, "r9": Position.K}
+    found = whole_attention.behaviour(season, 1, reports_out("r1", 2), positions, 2)
+    # Week 2 starts r1, ruled out. Week 3 is past the regular season.
+    assert found == {
+        "dead_starts": 1,
+        "move_weeks": 2,
+        "weeks": 2,
+        "first_kdef_from_end": 1,
+        "adds": 1,
+    }
+    assert whole_attention.adds_by_team(season) == {1: 1}
+    assert whole_attention.top_quarter_by_moves(season, (1, 2, 3, 4), 1)
+    assert not whole_attention.top_quarter_by_moves(season, (1, 2, 3, 4), 2)
+
+
+def test_each_cut_needs_all_of_its_signals() -> None:
+    keen = {"dead_starts": 0, "move_weeks": 10, "weeks": 11, "first_kdef_from_end": 4, "adds": 20}
+    for cut in whole_attention.CUTS:
+        assert whole_attention.is_in(keen, cut)
+    strict = whole_attention.STRICTER
+    for change in (
+        {"dead_starts": 1},
+        {"move_weeks": 9},
+        {"first_kdef_from_end": 5},
+        {"first_kdef_from_end": None},
+        {"adds": 19},
+    ):
+        assert not whole_attention.is_in({**keen, **change}, strict)
+    short = {**keen, "weeks": 5, "move_weeks": 4}
+    assert whole_attention.is_in(short, whole_attention.COMPETITIVE)

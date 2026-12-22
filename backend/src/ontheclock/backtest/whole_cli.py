@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import sys
 import time
@@ -19,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import ontheclock
 from ontheclock.backtest import whole, whole_report
 from ontheclock.backtest.run import MAX_WORKERS, BacktestConfig, SeasonData
 from ontheclock.backtest.scoring import league_scoring
@@ -33,7 +35,7 @@ from ontheclock.prediction.pipeline import (
     trained_max_rounds,
     trained_team_range,
 )
-from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.sealed import ONE_LOOK_SEASONS, in_tune_part, is_sealed
 from ontheclock.waivers.cli import _payload, _reports, _StatsCache, _weekly
 from ontheclock.waivers.knowledge import News
 from ontheclock.waivers.reports import SeasonReports
@@ -285,27 +287,53 @@ def _in_worker(job: tuple[str, bytes]) -> dict[str, Any]:
     return _WORKER.play(job)
 
 
+def digest(path: Path) -> str:
+    """A hash of a file's contents, or of every file under a folder by name."""
+    files = sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path]
+    found = hashlib.sha256()
+    for file in files:
+        try:
+            with file.open("rb") as handle:
+                one = hashlib.file_digest(handle, "sha256").hexdigest()
+        except OSError as exc:
+            raise SystemExit(f"{file} can't be read: {exc}") from None
+        name = file.relative_to(path).as_posix() if path.is_dir() else ""
+        found.update(f"{name}\0{one}\n".encode())
+    return found.hexdigest()[:16]
+
+
+def code_version(package: Path | None = None) -> str:
+    """A hash of the package's source: a changed replay must not go on from old results."""
+    package = package or Path(ontheclock.__file__).parent
+    found = hashlib.sha256()
+    for file in sorted(package.rglob("*.py")):
+        found.update(f"{file.relative_to(package).as_posix()}\0".encode())
+        found.update(hashlib.sha256(file.read_bytes()).digest())
+    return found.hexdigest()[:16]
+
+
+PATH_SETTINGS = (
+    "seasons",
+    "projections",
+    "weekly_stats",
+    "nflverse",
+    "models",
+    "corpus",
+    "adp_book",
+    "week_points",
+)
+
+
 def settings_of(args: argparse.Namespace) -> dict[str, Any]:
-    """Everything that changes a league's result: results made with other settings must
-    not be mixed."""
-    keys = (
-        "season",
-        "seasons",
-        "projections",
-        "weekly_stats",
-        "nflverse",
-        "models",
-        "corpus",
-        "adp_book",
-        "part",
-        "any_draft_date",
-        "runs",
-        "leg_offset",
-        "waiver_floor",
-        "max_moves",
-        "week_points",
-    )
-    return {k: None if (v := getattr(args, k)) is None else str(v) for k in keys}
+    """Everything that changes a league's result, the code and the inputs' contents
+    included: results made with others must not be mixed."""
+    keys = ("season", "part", "any_draft_date", "runs", "leg_offset", "waiver_floor", "max_moves")
+    out: dict[str, Any] = {k: None if (v := getattr(args, k)) is None else str(v) for k in keys}
+    for key in PATH_SETTINGS:
+        path = getattr(args, key)
+        out[key] = None if path is None else digest(path)
+    out["code"] = code_version()
+    return out
 
 
 def read_results(path: Path) -> dict[str, dict[str, Any]]:
@@ -342,6 +370,9 @@ def open_work(args: argparse.Namespace) -> Path:
 
 
 def run(args: argparse.Namespace) -> int:
+    # Before anything is read: docs/IN_SEASON_TEST_2026.md allows one look.
+    if args.season in ONE_LOOK_SEASONS:
+        raise SystemExit(f"{args.season} is kept for its one look: nothing is compared on it yet")
     if not 1 <= args.workers <= MAX_WORKERS:
         raise SystemExit(f"--workers must be in 1..{MAX_WORKERS}")
     if args.max_leagues is not None and args.max_leagues < 1:
@@ -416,7 +447,7 @@ def run(args: argparse.Namespace) -> int:
     found = whole_report.report(leagues)
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps(found, indent=1))
+        args.out.write_text(json.dumps({**found, "not_played": unplayed}, indent=1))
     print(whole_report.format_report(found))
     seconds = time.monotonic() - start
     print(f"\n{played} leagues played in {seconds:.0f} s, reading the files included")

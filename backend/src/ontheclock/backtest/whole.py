@@ -44,6 +44,7 @@ from ontheclock.backtest.replay import context_for, left_out, ranking_from
 from ontheclock.backtest.replay import replay as replay_draft
 from ontheclock.backtest.run import ADVICE, BacktestConfig, SeasonData, _drafter
 from ontheclock.backtest.season import SeasonFormat, champion, round_robin
+from ontheclock.backtest.whole_attention import behaviour
 from ontheclock.inseason.seasons import LeagueSeason, TransactionStatus, TransactionType
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook
@@ -670,6 +671,7 @@ def league_result(
     return {
         "league": season.league_hash,
         "active": is_active_manager(lg, seat),
+        "signals": behaviour(season, seat, reports, positions, fmt.regular_weeks),
         "traded": trade,
         "regular": fmt.regular_weeks,
         "arms": {name: [dict(week) for week in arm] for name, arm in arms.items()},
