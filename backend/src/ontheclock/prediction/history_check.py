@@ -57,7 +57,12 @@ from ontheclock.prediction.dataset import (
     universe_for,
 )
 from ontheclock.prediction.evaluate import bootstrap_interval
-from ontheclock.prediction.history_recovery import DraftRecovery, report_lines, summarise
+from ontheclock.prediction.history_recovery import (
+    DraftRecovery,
+    apart_for,
+    report_lines,
+    summarise,
+)
 from ontheclock.prediction.history_recovery import score_draft as score_recovery
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture
 from ontheclock.prediction.pipeline import PipelineConfig, Source, Split, plan_split
@@ -145,6 +150,10 @@ class HistoryCheckConfig:
     the weights as they are against: over every scored draft, paired, with no choosing
     (the previous live weights, when the weights change). Its own row in the table,
     and the recovery breakdown says how the weights as they are compare with it."""
+    baseline_start_only: bool = False
+    """The baseline uses history the way it was used before a manager's past drafts
+    were kept apart from the room (``PriorConfig.apart`` off): for holding the two
+    forms against each other on a model that shares beliefs across the room."""
 
     def __post_init__(self) -> None:
         if self.max_targets < 1 or self.max_evidence_per_manager < 1 or self.early_rounds < 1:
@@ -157,6 +166,8 @@ class HistoryCheckConfig:
             raise ValueError("skip_targets must be >= 0")
         if self.baseline is not None and not (self.baseline[0] > 0 and 0 <= self.baseline[1] < 1):
             raise ValueError("baseline must be (scale > 0, cap in [0, 1))")
+        if self.baseline_start_only and self.baseline is None:
+            raise ValueError("baseline_start_only needs a baseline")
 
     def variants(self) -> dict[str, PriorConfig | None]:
         """Name -> starting-point rule (``None`` = population shares)."""
@@ -182,14 +193,16 @@ class HistoryCheckConfig:
         if self.baseline is None:
             return ""
         scale, cap = self.baseline
-        return f"{BASELINE} x{scale:g}, cap {cap:g}"
+        form = ", start only" if self.baseline_start_only else ""
+        return f"{BASELINE} x{scale:g}, cap {cap:g}{form}"
 
     @property
     def baseline_prior(self) -> PriorConfig | None:
         if self.baseline is None:
             return None
         scale, cap = self.baseline
-        return replace(self.prior.scaled(scale), max_weight=cap)
+        apart = self.prior.apart and not self.baseline_start_only
+        return replace(self.prior.scaled(scale), max_weight=cap, apart=apart)
 
     @property
     def current(self) -> str | None:
@@ -656,6 +669,17 @@ def _score_draft(
         for name, prior in variants.items()
     }
     posteriors = {name: dict(by_team) for name, by_team in starts.items()}
+    nones = {
+        t: model.start(
+            empty_seat=t not in team_evidence and draft.team_managers.get(t + 1) is None,
+            format_features=features,
+        )
+        for t in followed
+    }
+    apart = {
+        name: apart_for(model, draft.season, starts[name], nones, team_evidence, prior)
+        for name, prior in variants.items()
+    }
     sums = {name: [0.0, 0.0] for name in variants}
     picks = early = 0
     for step in replay(draft, universe, spec):
@@ -670,7 +694,7 @@ def _score_draft(
         for name, by_team in posteriors.items():
             belief = by_team[step.team]
             if scored:
-                shared = shared_belief(model, by_team, starts[name], step.team)
+                shared = shared_belief(model, by_team, starts[name], step.team, apart[name])
                 log_p = float(np.logaddexp.reduce(seen + model.weights(shared)))
                 loss = -max(log_p, -MAX_SURPRISE)
                 sums[name][0] += loss

@@ -3,15 +3,18 @@ matchups and the projections the waiver service keeps. Read-only."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
-from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
+from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.sleeper import sleeper_league
+from ontheclock.waivers.elimination_sleeper import elimination_state, is_guillotine
 from ontheclock.waivers.live import MAX_SEATS, LivePlayer
 from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
 
@@ -36,7 +39,7 @@ class LineupService:
             raise LeagueNotReadyError("this league is not playing this season")
         user_id = (await client.get_user(username)).user_id
         matchups = await client.get_raw(f"/league/{league_id}/matchups/{week}")
-        players, read_at, *_ = await self._waivers.league_players(league, season, week)
+        players, read_at, *_ = await self._waivers.league_players(league, season, week, rosters)
         return sleeper_week(
             league=league, rosters=rosters, users=users, matchups=matchups, week=week,
             players=players, projections_at=read_at, user_id=user_id,
@@ -76,6 +79,25 @@ def sleeper_week(
     own = entries.get(int(mine.team_id))
     other = _partner(own, entries)
     opponent = next((t for t in read.teams if other is not None and t.team_id == str(other)), None)
+    no_odds = NO_OPPONENT if opponent is None else None
+    out = False
+    knockout = None
+    if is_guillotine(league):
+        # Only the lowest score goes out: there is no one team to beat.
+        state = elimination_state(league, rosters if isinstance(rosters, list) else [], week=week)
+        out = state is not None and int(mine.team_id) in state.out
+        opponent, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+        if state is not None and not out:
+            # The chance to survive takes the place of win odds.
+            no_odds = None
+            alive = {str(t.roster_id) for t in state.alive}
+            knockout = Knockout(
+                tuple(
+                    _team(t, entries.get(int(t.team_id)), raw.get(int(t.team_id)))
+                    for t in read.teams
+                    if t.team_id in alive and t.team_id != mine.team_id
+                )
+            )
     return LineupWeek(
         week=week,
         seats=read.seats,
@@ -84,9 +106,37 @@ def sleeper_week(
         opponent=None
         if opponent is None
         else _team(opponent, entries.get(int(opponent.team_id)), raw.get(int(opponent.team_id))),
-        no_odds=NO_OPPONENT if opponent is None else None,
+        no_odds=no_odds,
         projections_at=projections_at,
+        out=out,
+        knockout=knockout,
+        season=_season(league),
+        scored=_scored(entries, own, None if opponent is None else opponent.team_id),
     )
+
+
+def _season(league: Mapping[str, Any]) -> int:
+    text = str(league.get("season") or "")
+    return int(text) if text.isdecimal() else 0
+
+
+def _scored(
+    entries: Mapping[int, Mapping[str, Any]], own: Mapping[str, Any] | None, other: str | None
+) -> dict[str, float] | None:
+    """What every player has scored; ``None`` when my matchup, or theirs, doesn't say."""
+    needed = [own, None if other is None else entries.get(int(other))]
+    if any(
+        e is None or not isinstance(e.get("players_points"), dict)
+        for e in (needed if other is not None else needed[:1])
+    ):
+        return None
+    return {
+        str(player): float(points)
+        for e in entries.values()
+        if isinstance(listed := e.get("players_points"), dict)
+        for player, points in listed.items()
+        if isinstance(points, int | float) and math.isfinite(points)
+    }
 
 
 def _partner(own: Mapping[str, Any] | None, entries: Mapping[int, Mapping[str, Any]]) -> int | None:

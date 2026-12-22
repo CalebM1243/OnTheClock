@@ -99,7 +99,11 @@ export function loadEspnAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
-  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, ESPN_404), timeoutMs);
+  const read = async (answer: Answer, sent: string): Promise<Loaded> =>
+    answer.status === 409
+      ? { kind: "problem", message: ESPN_REOPEN }
+      : readAnswer(answer, sent, ESPN_404);
+  return request(fetchFn, baseUrl, token, path, read, timeoutMs);
 }
 
 export type LoadedLeagues =
@@ -132,6 +136,29 @@ export function loadEspnLeagues(
   );
 }
 
+/** Whether a Sleeper league is a guillotine one; `false` when the server can't say,
+ * so a tab is never hidden on a failed read. Never throws. */
+export async function loadSleeperGuillotine(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<boolean> {
+  const result = await request<{ kind: "ok"; guillotine: boolean }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      const body = (await answer.json()) as { guillotine?: unknown } | null;
+      return { kind: "ok", guillotine: answer.status === 200 && body?.guillotine === true };
+    },
+    timeoutMs,
+  );
+  return result.kind === "ok" && result.guillotine;
+}
+
 function looksLikeKept(value: unknown): value is EspnLeagueKept {
   if (typeof value !== "object" || value === null) return false;
   const kept = value as Record<string, unknown>;
@@ -145,6 +172,10 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
 
 export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
+export const ESPN_REOPEN =
+  "The NFL week has moved on since this league was read. Open it on ESPN again, in a " +
+  "browser with the OnTheClock extension, to see this week. Once the NFL regular season " +
+  "is over there are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";

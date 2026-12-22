@@ -1,0 +1,126 @@
+/**
+ * "Trades worth offering": the server's suggestions for the person's team
+ * (docs/TRADES.md, "Trade ideas"; Sleeper redraft leagues only). Each opens in the
+ * analyzer with both sides filled in. Nothing is ever sent to the league.
+ *
+ * The wording must stay honest about what was measured: the gain comes partly out of
+ * the other team, so no idea is ever said to help both, and nothing says how likely it
+ * is to be accepted.
+ */
+import type { JSX } from "preact";
+import { useEffect, useState } from "preact/hooks";
+
+import type { TradeIdeaOut, TradeIdeasOut, TradePlayerOut } from "../core/api.gen";
+import type { LeagueFetch } from "./load";
+import { loadTradeIdeas, signed, type LoadedTradeIdeas } from "./trade-load";
+
+export interface TradeIdeasProps {
+  readonly serverUrl: string;
+  readonly fetch: LeagueFetch;
+  readonly token: string;
+  readonly leagueId: string;
+  /** The person's own team. */
+  readonly teamId: string;
+  /** Fills the analyzer's two sides with this idea. */
+  readonly onOpen: (idea: TradeIdeaOut) => void;
+}
+
+export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
+  const { serverUrl, fetch, token, leagueId, teamId } = props;
+  const [loaded, setLoaded] = useState<LoadedTradeIdeas | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setLoaded(null);
+    void loadTradeIdeas(fetch, serverUrl, token, leagueId, teamId).then((r) => {
+      if (live) setLoaded(r);
+    });
+    return () => {
+      live = false;
+    };
+  }, [fetch, serverUrl, token, leagueId, teamId, attempt]);
+  if (loaded?.kind === "ok" && loaded.found.hidden) return null;
+  return (
+    <section class="ots-card" aria-labelledby="otl-ideas-title" aria-live="polite">
+      <h2 id="otl-ideas-title">Trades worth offering</h2>
+      {loaded === null && <p>Looking through every team's roster…</p>}
+      {loaded !== null && loaded.kind !== "ok" && (
+        <>
+          <p class="otd-problem" role="alert">
+            {loaded.kind === "needs-key"
+              ? "Enter your access key on the Waivers tab first."
+              : loaded.message}
+          </p>
+          <button type="button" class="otl-analyze" onClick={() => setAttempt((n) => n + 1)}>
+            Look again
+          </button>
+        </>
+      )}
+      {loaded?.kind === "ok" && <Found found={loaded.found} onOpen={props.onOpen} />}
+    </section>
+  );
+}
+
+function Found(props: {
+  readonly found: TradeIdeasOut;
+  readonly onOpen: (idea: TradeIdeaOut) => void;
+}): JSX.Element {
+  const { found } = props;
+  if (found.unavailable !== null) return <p>{found.unavailable}</p>;
+  if (found.ideas.length === 0) return <p>No trade looks worth offering this week.</p>;
+  return (
+    <>
+      <p>
+        These look like trades managers have made. We can't tell whether yours will be accepted.
+        Nothing is sent to your league.
+      </p>
+      <ol class="otl-ideas">
+        {found.ideas.map((idea) => (
+          <Idea key={idea.teamId} idea={idea} onOpen={props.onOpen} />
+        ))}
+      </ol>
+      <p class="otl-note">
+        Planned numbers are points a week by the analyzer's own value, scaled like its points, not a
+        promise. In tests on past seasons the first idea gained its user about 1.5 points a week
+        (about two thirds of what was planned) and cost the other team about 1, and about 1 time in
+        4 it cost the user more than 2. The second and third ideas were only checked on the data the
+        method was tuned on: they gained about 1.3 and 2 points and cost the other team about 1 and
+        1.5. All of this was measured in a similar setting to this page, not an identical one.
+      </p>
+    </>
+  );
+}
+
+function Idea(props: {
+  readonly idea: TradeIdeaOut;
+  readonly onOpen: (idea: TradeIdeaOut) => void;
+}): JSX.Element {
+  const { idea } = props;
+  return (
+    <li class="otl-trade-side">
+      <p>
+        Offer <strong>{names(idea.gives)}</strong> to {idea.label} for{" "}
+        <strong>{names(idea.gets)}</strong>
+      </p>
+      {idea.drops.length > 0 && (
+        <p class="otl-why">You'd have to drop {names(idea.drops)} to fit your roster.</p>
+      )}
+      <p class="otl-trade-meta">
+        Planned: {signed(idea.yourWeekly)} points a week for you, {signed(idea.theirWeekly)} for
+        them
+      </p>
+      <button
+        type="button"
+        class="otl-analyze"
+        aria-label={`Open in the analyzer: ${names(idea.gives)} for ${names(idea.gets)}`}
+        onClick={() => props.onOpen(idea)}
+      >
+        Open in the analyzer
+      </button>
+    </li>
+  );
+}
+
+function names(players: readonly TradePlayerOut[]): string {
+  return players.map((p) => p.name).join(" and ");
+}

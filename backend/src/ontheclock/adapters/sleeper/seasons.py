@@ -5,7 +5,7 @@ out and counted, never allowed to stop the season. What Sleeper sends:
 
 * ``/league/<id>``: ``settings`` (``waiver_type`` 0 rolling, 1 reverse standings,
   2 FAAB; ``waiver_budget``; ``playoff_week_start``; ``last_scored_leg``; ``type``
-  0 redraft, 1 keeper, 2 dynasty; ``best_ball``), ``roster_positions``,
+  0 redraft, 1 keeper, 2 dynasty, 3 guillotine; ``best_ball``), ``roster_positions``,
   ``scoring_settings``, ``previous_league_id``, ``draft_id``.
 * ``/league/<id>/rosters``: ``roster_id``, ``owner_id``, ``co_owners``, ``players``,
   ``settings`` (``wins``, ``losses``, ``ties``, ``fpts`` + ``fpts_decimal``,
@@ -23,6 +23,7 @@ Only the hasher ever sees an account or league id.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -31,6 +32,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from ontheclock.inseason.seasons import (
+    MAX_WEEK,
     BudgetMove,
     DraftPickRecord,
     DraftRecord,
@@ -46,10 +48,19 @@ from ontheclock.inseason.seasons import (
     to_minute,
 )
 
+log = logging.getLogger(__name__)
+
 Hasher = Callable[[str | None], str | None]
 Json = Any
 
-KIND_CODES = {0: LeagueKindCode.REDRAFT, 1: LeagueKindCode.KEEPER, 2: LeagueKindCode.DYNASTY}
+GUILLOTINE_TYPE = 3
+"""Sleeper's "Chopped" league type (checked on one real 2026 league)."""
+KIND_CODES = {
+    0: LeagueKindCode.REDRAFT,
+    1: LeagueKindCode.KEEPER,
+    2: LeagueKindCode.DYNASTY,
+    GUILLOTINE_TYPE: LeagueKindCode.GUILLOTINE,
+}
 TRANSACTION_TYPES = {t.value: t for t in TransactionType}
 TRANSACTION_STATUSES = {s.value: s for s in TransactionStatus}
 MAX_DIGITS = 18
@@ -86,6 +97,10 @@ def _int(value: Json) -> int | None:
         if digits.isdecimal() and len(digits) <= MAX_DIGITS:
             return int(text)
     return None
+
+
+to_int = _int
+"""The same lenient whole number, for the guillotine reader."""
 
 
 def _float(value: Json) -> float | None:
@@ -130,6 +145,32 @@ def _player_map(raw: Json) -> dict[str, int]:
         if pid is not None and rid is not None and rid >= 1:
             mapped[pid] = rid
     return mapped
+
+
+_shape_logged = False
+MAX_SHAPE_KEYS = 100
+
+
+def log_guillotine_shape(league: Mapping[str, Json], rosters: object) -> None:
+    """Once per process: the names and types (no values, no ids) of a type 3 league's
+    settings, so the first real one settles which fields exist."""
+    global _shape_logged
+    if _shape_logged:
+        return
+    _shape_logged = True
+
+    def shape(raw: Json) -> str:
+        items = sorted(obj(raw).items())[:MAX_SHAPE_KEYS]
+        return ", ".join(f"{str(k)[:40]}:{type(v).__name__}" for k, v in items) or "none"
+
+    merged: dict[str, Json] = {}
+    for roster in _list(rosters):
+        merged.update(obj(obj(roster).get("settings")))
+    log.info(
+        "first Sleeper guillotine league read. league settings: %s. roster settings: %s",
+        shape(league.get("settings")),
+        shape(merged),
+    )
 
 
 def league_kind(league: Mapping[str, Json]) -> LeagueKindCode | None:
@@ -239,6 +280,19 @@ def team_from(raw: Json, hasher: Hasher, problems: SeasonProblems) -> TeamRecord
     )
 
 
+def _chopped_weeks(rosters: Sequence[Json]) -> dict[int, int]:
+    weeks = {}
+    for raw in rosters:
+        roster = obj(raw)
+        rid, week = (
+            _int(roster.get("roster_id")),
+            _int(obj(roster.get("settings")).get("eliminated")),
+        )
+        if rid is not None and week is not None and 1 <= week <= MAX_WEEK:
+            weeks[rid] = week
+    return weeks
+
+
 def draft_from(draft: Json, picks: Json, problems: SeasonProblems) -> DraftRecord | None:
     if not isinstance(draft, dict) or not isinstance(picks, list):
         return None
@@ -319,6 +373,9 @@ def to_league_season(
         raise ValueError("league has no id, season or known kind")
     settings = finite_numbers(league.get("settings"))
     teams = [t for t in (team_from(r, hasher, problems) for r in rosters) if t]
+    if kind is LeagueKindCode.GUILLOTINE:
+        chopped = _chopped_weeks(rosters)
+        teams = [t.model_copy(update={"eliminated_week": chopped.get(t.roster_id)}) for t in teams]
     count = _int(league.get("total_rosters")) or int(settings.get("num_teams", 0)) or len(teams)
     positions = league.get("roster_positions")
     return LeagueSeason(

@@ -34,6 +34,7 @@ from typing import IO, Self
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ontheclock.prediction.corpus import new_shard_path, shard_files
+from ontheclock.sealed import is_shut
 
 log = logging.getLogger(__name__)
 
@@ -153,12 +154,16 @@ class TeamRecord(_Model):
     points_for: float | None = None
     waiver_budget_used: int | None = None
     waiver_position: int | None = None
+    eliminated_week: int | None = None
+    """Guillotine leagues only: the week the team was chopped (``None``: never, or
+    Sleeper did not say)."""
 
 
 class LeagueKindCode(StrEnum):
     REDRAFT = "redraft"
     KEEPER = "keeper"
     DYNASTY = "dynasty"
+    GUILLOTINE = "guillotine"
 
 
 class LeagueSeason(_Model):
@@ -219,6 +224,14 @@ class LeagueSeason(_Model):
             if week.week == number:
                 return week
         return None
+
+    def living(self, week: int) -> tuple[int, ...]:
+        """Guillotine leagues: the teams that played ``week``."""
+        return tuple(
+            r.roster_id
+            for r in self.rosters
+            if r.eliminated_week is None or r.eliminated_week >= week
+        )
 
     @property
     def transaction_count(self) -> int:
@@ -306,13 +319,20 @@ class SeasonWriter:
             self._fh = None
 
 
-def read_seasons(path: Path, *, skip_invalid: bool = True) -> Iterator[LeagueSeason]:
+def read_seasons(
+    path: Path, *, skip_invalid: bool = True, open_seal: bool = False
+) -> Iterator[LeagueSeason]:
     """Every season in a file or directory of shards. A damaged line (a run killed
-    mid-write) is skipped with a warning; a line from newer code always fails."""
+    mid-write) is skipped with a warning; a line from newer code always fails.
+
+    Leagues shut for a one-look test (:func:`~ontheclock.sealed.is_shut`) are left out,
+    with one warning that says how many. ``open_seal`` reads them too: only for that test's
+    one run, and for copying a collection whole."""
+    shut = 0
     for shard in shard_files(path):
         for number, line in _lines(shard):
             try:
-                yield LeagueSeason.model_validate_json(line)
+                season = LeagueSeason.model_validate_json(line)
             except ValidationError as exc:
                 if _newer(line):
                     raise SeasonTooNewError(
@@ -321,6 +341,13 @@ def read_seasons(path: Path, *, skip_invalid: bool = True) -> Iterator[LeagueSea
                 if not skip_invalid:
                     raise
                 log.warning("%s line %d skipped: %s", shard.name, number, exc.errors()[0]["msg"])
+                continue
+            if not open_seal and is_shut(season.season, season.league_hash):
+                shut += 1
+                continue
+            yield season
+    if shut:
+        log.warning("%d sealed league seasons left out (docs/IN_SEASON_TEST_2026.md)", shut)
 
 
 def read_league_hashes(path: Path) -> set[tuple[str, str]]:

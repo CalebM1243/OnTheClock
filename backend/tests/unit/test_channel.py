@@ -1059,7 +1059,7 @@ async def test_a_bug_in_one_connection_closes_that_connection_only(
     healthy = room.connect({})
     await healthy.until(lambda: healthy.of("live"))
 
-    async def broken(_draft_id: str) -> tuple[DraftSession, object]:
+    async def broken(_draft_id: str, **_: object) -> tuple[DraftSession, object]:
         raise RuntimeError("a bug with account 800000000000000001 in it")
 
     monkeypatch.setattr(room.world.hub, "engine", broken)

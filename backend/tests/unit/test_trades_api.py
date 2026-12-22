@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import gc
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -15,10 +18,14 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.api import trades as trades_api
+from ontheclock.api.trades import _account_lock
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.trades.analysis import confidence
+from ontheclock.trades.analysis import analyze_trade, confidence
 from ontheclock.trades.espn import espn_trade_league
+from ontheclock.trades.finder import Idea
+from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.trades.store import (
     KEEP_SECONDS,
@@ -112,19 +119,34 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     assert mine["gets"][0]["playerId"] == "r2"
     assert mine["value"] > 0 > theirs["value"]
     assert mine["pointsDelta"] == pytest.approx(-theirs["pointsDelta"], abs=0.2)
-    assert mine["pointsDelta"] == pytest.approx(mine["pointsGot"] - mine["pointsGiven"], abs=0.11)
+    # changes are shown scaled; the raw totals they come from are not
+    raw = mine["pointsGot"] - mine["pointsGiven"]
+    assert mine["pointsDelta"] == pytest.approx(0.71 * raw, abs=0.11)
     assert mine["pointsGot"] == theirs["pointsGiven"]
     blend = mine["lineupDelta"] + body["sumWeight"] * mine["pointsDelta"]
     assert mine["value"] == pytest.approx(blend, abs=0.11)
     assert mine["lineupDelta"] == pytest.approx(
-        mine["lineupAfter"] - mine["lineupBefore"], abs=0.11
+        0.71 * (mine["lineupAfter"] - mine["lineupBefore"]), abs=0.11
     )
     assert not {"oddsBefore", "oddsAfter"} & mine.keys()  # odds stay off
     sure = body["confidence"]
     assert sure["favoured"] == mine["teamId"]
     assert sure["gap"] == pytest.approx(mine["value"] - theirs["value"], abs=0.11)
-    assert sure["rate"] == pytest.approx(confidence(sure["gap"], 6, 2), abs=0.001)
+    assert sure["rate"] == pytest.approx(confidence(sure["gap"] / 0.71, 6, 2), abs=0.001)
     assert body["weeksCounted"] == 6
+
+
+def test_scaling_the_points_shown_changes_no_winner_and_no_confidence() -> None:
+    league = make_league()
+    result = analyze_trade(league, "1", "2", ["r1"], ["r2"])
+    out = trades_api.analysis_out(league, result)
+    assert out.confidence.favoured == result.favoured.team_id
+    assert out.confidence.rate == result.confidence
+    assert out.confidence.gap == round(0.71 * result.gap, 1)
+    for side, raw in zip(out.sides, result.sides, strict=True):
+        assert side.value == round(0.71 * raw.value, 1)
+        assert side.lineup_delta == round(0.71 * raw.lineup_delta, 1)
+        assert side.points_delta == round(0.71 * raw.points_delta, 1)
 
 
 @pytest.mark.parametrize(
@@ -341,3 +363,78 @@ def test_an_espn_trade_deadline_reaches_the_page() -> None:
             out = api.get(f"{path}/trade-league").json()
             assert out["deadlineAt"] == expected
             assert out["deadlineWeek"] is None
+
+
+# --------------------------------------------------------------------- trade ideas
+
+
+def test_trade_ideas_say_why_there_are_none(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+    assert body["ideas"] == []
+    assert body["hidden"] is False
+    assert "stats" in body["unavailable"]  # no weekly stats could be read
+
+
+def test_a_dynasty_league_hides_trade_ideas(league: FakeSleeperAPI) -> None:
+    league.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+    with _api() as api:
+        body = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+    assert (body["hidden"], body["ideas"]) == (True, [])
+
+
+@pytest.mark.parametrize("body", [{"team": "7"}, {"team": "x"}, {"team": "1", "extra": 1}, {}])
+def test_bad_trade_idea_requests(league: FakeSleeperAPI, body: dict[str, Any]) -> None:
+    with _api() as api:
+        assert api.post(f"{ROUTE}/trade-ideas", json=body).status_code == 422
+
+
+def test_trade_ideas_are_worked_out_once_until_something_changes(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+    mine, theirs = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+    sides = (replace(mine, dropped=("w1",)), theirs)
+
+    def found(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        asked.append(team)
+        return [Idea("2", "Them", sides, 7)]
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    with _api() as api:
+        first = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+        again = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"}).json()
+        assert first == again
+        assert asked == ["1"]
+        [idea] = first["ideas"]
+        assert (idea["teamId"], idea["label"]) == ("2", "Them")
+        assert [p["playerId"] for p in idea["drops"]] == ["w1"]
+        assert idea["yourWeekly"] == round(0.71 * sides[0].value / 7, 1)
+        assert idea["theirWeekly"] == round(0.71 * sides[1].value / 7, 1)
+        league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")
+        api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+        assert asked == ["1", "1"]
+
+
+def test_looking_for_trades_has_a_time_limit(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def slow(league: TradeLeague, team: str, *, until: float) -> list[Idea]:
+        raise TimeoutError
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", slow)
+    with _api() as api:
+        answer = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
+    assert answer.status_code == 503
+
+
+def test_an_account_lock_is_shared_while_in_use_and_then_dropped() -> None:
+    app = FastAPI()
+    held = _account_lock(app, "me")
+    assert _account_lock(app, "me") is held
+    assert _account_lock(app, "you") is not held
+    del held
+    gc.collect()
+    assert len(app.state.trade_idea_locks) == 0

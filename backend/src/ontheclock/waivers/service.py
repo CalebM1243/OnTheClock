@@ -23,11 +23,17 @@ from typing import Any
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.waivers.elimination_sleeper import (
+    SleeperElimination,
+    elimination_state,
+    guillotine_view,
+    is_guillotine,
+)
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
@@ -38,11 +44,13 @@ from ontheclock.waivers.live import (
     advise,
     live_players,
     trending_adds,
+    with_byes,
     with_unlisted,
 )
 from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
+from ontheclock.waivers.matchup import GameLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
-from ontheclock.waivers.replay import ReplayError, lineup_seats
+from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
 from ontheclock.waivers.stats import SeasonStats
@@ -72,12 +80,19 @@ STATS_KEPT = 4
 """Built season stats kept, one per week and scoring table (building one takes most of a
 second late in a season, on a thread that shares the interpreter with live drafts)."""
 MAX_WEEK = 18
+USERS_TTL_SECONDS = 24 * 3600.0
+"""Team names (for the guillotine card) don't change within a week, so a day is fine."""
+USERS_KEPT = 200
 _log = logging.getLogger(__name__)
 _SEASON = re.compile(r"\d{4}")
 
 
 class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
+
+
+async def _byes(lines: GameLines | None, season: str) -> Mapping[str, int] | None:
+    return None if lines is None or not season.isdecimal() else await lines.byes(int(season))
 
 
 @dataclass(frozen=True)
@@ -104,6 +119,7 @@ class WaiverService:
         self._trending: tuple[Trending, float] | None = None
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
+        self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
@@ -112,13 +128,28 @@ class WaiverService:
     def client(self) -> SleeperClient:
         return self._client
 
+    async def week_rows(
+        self, season: str, week: int, *, max_age: float
+    ) -> tuple[list[SleeperStatRow], datetime]:
+        """Week ``week``'s projection rows and when they were read, from the kept copy
+        while younger than ``max_age`` seconds."""
+        kept = await self._rows(season, week, max_age=max_age)
+        return kept.rows, kept.read_at
+
     async def league_players(
-        self, league: Mapping[str, Any], season: str, week: int
+        self,
+        league: Mapping[str, Any],
+        season: str,
+        week: int,
+        rosters: object = (),
+        *,
+        lines: GameLines | None = None,
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
-        expected to score. Last, the positions of players this week leaves out (a
-        bye)."""
+        expected to score. ``rosters``: the league's, as Sleeper sends them; a rostered
+        player the week leaves out (a bye) is filled in as for advice, so every tab
+        shows and values him. Last, the positions of the others it leaves out."""
         this_week = await self._rows(season, week)
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
@@ -129,15 +160,35 @@ class WaiverService:
         players = live_players(
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
+        rostered = [
+            p
+            for r in (rosters if isinstance(rosters, list) else [])
+            if isinstance(r, dict)
+            for p in _players(r)
+        ]
+        unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
+        byes = await _byes(lines, season)
+        players = with_byes(with_unlisted(players, unlisted, rostered), byes)
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         unseated = {
             p: pl.position
-            for p, pl in live_players(season_rows.rows, None, [], table).items()
+            for p, pl in unlisted.items()
             if p not in players and pl.position is not None
         }
         return players, this_week.read_at, outlook, unseated
 
-    async def advice(self, league_id: str, username: str, *, refresh: bool = False) -> LiveAdvice:
+    async def season_rows(self, season: str) -> list[SleeperStatRow]:
+        """The season projections (the copy kept for advice)."""
+        return (await self._rows(season, 0)).rows
+
+    async def advice(
+        self,
+        league_id: str,
+        username: str,
+        *,
+        refresh: bool = False,
+        lines: GameLines | None = None,
+    ) -> LiveAdvice:
         """``refresh``: the person asked for the newest news (Refresh), so this week's
         projections are read again if a minute old."""
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
@@ -172,42 +223,117 @@ class WaiverService:
         table = league_scoring(
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
-        players = live_players(
-            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
+        byes = await _byes(lines, season)
+        players = with_byes(
+            live_players(
+                this_week.rows,
+                None if next_week is None else next_week.rows,
+                season_rows.rows,
+                table,
+            ),
+            byes,
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
         # Filled in before the outlook is built, which reads ``players`` too.
-        unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
+        unlisted = with_byes(live_players(season_rows.rows, None, season_rows.rows, table), byes)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
+        budget_left = _budget_left(settings, obj(team.get("settings")))
+        roster = _active(team)
+        started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         regular, _, playoffs = sleeper_season(settings, len(rosters))
+        last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
+        chop: SleeperElimination | None = None
+        if is_guillotine(league):
+            log_guillotine_shape(league, rosters)
+            chop = elimination_state(league, rosters, week=week)
+        if chop is not None:
+            # No playoffs: moves count weeks to the last one the league scores, and a
+            # chopped team's players are free even where Sleeper still lists them.
+            last_week = season_end = chop.final_week
+            rostered = frozenset(p for t in chop.alive for p in t.players)
+            mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
+            budget_left = None if mine is None else mine.budget_left
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
             week=week,
             roster_positions=lineup,
-            roster=_active(team),
+            roster=roster,
             rostered=rostered,
             players=players,
-            budget_left=_budget_left(settings, obj(team.get("settings"))),
+            budget_left=budget_left,
             budget_total=_budget_total(settings),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
-            last_week=last_regular_week(settings),
+            last_week=last_week,
             season=int(season),
             unlisted=unlisted,
             knowledge=outlook,
-            season_end=final_week(regular, playoffs),
+            season_end=season_end,
             position_limits=position_limits(settings),
             returning=returning,
             stash=stash,
             open_ir=open_ir,
+            started=started,
+            locked=locked,
         )
+        if chop is not None:
+            advice = await self._chopped(advice, chop, league_id, league, rosters, team)
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
         )
+
+    async def _chopped(
+        self,
+        advice: LiveAdvice,
+        chop: SleeperElimination,
+        league_id: str,
+        league: Mapping[str, Any],
+        rosters: Sequence[Any],
+        team: Mapping[str, Any],
+    ) -> LiveAdvice:
+        """The guillotine card's facts, and no advice to a team that is out or once
+        the season is decided."""
+        users = await self._league_users(league_id)
+        my_team = team.get("roster_id")
+        view = guillotine_view(
+            chop, league, rosters, users, my_team if isinstance(my_team, int) else 0
+        )
+        advice = replace(advice, guillotine=view)
+        if not view.over and my_team not in chop.gone:
+            return advice
+        return replace(
+            advice,
+            starters=(),
+            roster=(),
+            moves=(),
+            alerts=(),
+            ir_returns=(),
+            trending=(),
+            trending_at=None,
+            budget_left=None,
+            stream_pool=None,
+        )
+
+    async def _league_users(self, league_id: str) -> object:
+        """The league's members, kept a day; ``None`` (not kept) when unreadable: only
+        the team names come from it, never worth failing the page for."""
+        kept = self._users.get(league_id)
+        if kept is not None and self._monotonic() - kept[1] < USERS_TTL_SECONDS:
+            return kept[0]
+        try:
+            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+        except AdapterError:
+            return None
+        self._users[league_id] = (users, self._monotonic())
+        self._users.move_to_end(league_id)
+        while len(self._users) > USERS_KEPT:
+            self._users.popitem(last=False)
+        return users
 
     async def _outlook(
         self,
@@ -262,6 +388,35 @@ class WaiverService:
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)
         return stats
+
+    async def _kickoffs(
+        self,
+        lines: GameLines | None,
+        season: int,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        team: Mapping[str, Any],
+        lineup: Sequence[str],
+    ) -> tuple[frozenset[str], dict[str, RosterSlot] | None]:
+        """Who can score nothing more this week, and which of the team's starters are
+        among them (by slot; ``None`` when Sleeper sends no starters). The team's own
+        bench counts only when its starters are known."""
+        if lines is None:
+            return frozenset(), None
+        games = await lines.week(season, week)
+        started = started_players(games, {p: x.team for p, x in players.items()}, lines.now())
+        if not started:
+            return started, None
+        starters = _list(team.get("starters"))
+        if not starters:
+            return started - frozenset(_players(team)), None
+        slots = [p for p in lineup if p not in NOT_ROSTER and p != RosterSlot.BENCH.value]
+        locked = {
+            str(pid): RosterSlot(slot)
+            for slot, pid in zip(slots, starters, strict=False)
+            if str(pid) in started
+        }
+        return started, locked
 
     async def _rows(
         self,

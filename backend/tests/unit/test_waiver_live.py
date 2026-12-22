@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
@@ -10,10 +11,14 @@ import pytest
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
+from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN
 from ontheclock.waivers.knowledge import PLAYED_LAST
 from ontheclock.waivers.live import (
     HELPER,
+    PLAIN_HELPER,
+    LiveAdvice,
     LiveKnowledge,
+    LiveOutlook,
     LivePlayer,
     Trending,
     advise,
@@ -184,15 +189,48 @@ def test_a_trend_worth_exactly_the_floor_is_worth_a_claim() -> None:
     base = advise(
         week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
         players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
+        season_end=18,
     ).trending[0]  # fmt: skip
     assert base.gain > 0
     for floor, worth in ((base.gain, True), (base.gain + 0.01, False)):
         trend = advise(
             week=15, roster_positions=POSITIONS, roster=roster, rostered=frozenset(roster),
             players=players, budget_left=40, projections_at=at, trending=Trending({"fa": 5}, at),
-            helper=with_(HELPER, min_gain=floor),
+            helper=with_(HELPER, min_gain=floor), season_end=18,  # a full horizon
         ).trending[0]  # fmt: skip
         assert trend.worth_claim is worth
+
+
+def _upgrade(week: int, better_by: float) -> LiveAdvice:
+    """A league ending in week 17 with a free back ``better_by`` points a game better."""
+    players = {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 10.0, 10.0),
+        "w1": _player("w1", Position.WR, 12.0, 12.0),
+        "fa": _player("fa", Position.RB, 10.0 + better_by, 10.0 + better_by),
+    }
+    roster = ["q1", "r1", "w1"]
+    return advise(
+        week=week, roster_positions=("QB", "RB", "WR"), roster=roster, rostered=frozenset(roster),
+        players=players, budget_left=40, projections_at=None, season_end=17,
+        trending=Trending({"fa": 5}, datetime(2026, 12, 15, 12, tzinfo=UTC)),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("week", [14, 15, 16, 17])
+def test_the_same_weekly_upgrade_is_offered_through_the_final(week: int) -> None:
+    advice = _upgrade(week, 5.0)
+    assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == [("fa", "r1")]
+    assert advice.trending[0].worth_claim
+    small = _upgrade(week, 2.0)
+    assert small.moves == ()
+    assert not small.trending[0].worth_claim
+
+
+def test_no_move_is_offered_after_the_final() -> None:
+    advice = _upgrade(18, 5.0)
+    assert advice.moves == ()
+    assert not advice.trending[0].worth_claim
 
 
 # ----------------------------------------------- a hurt or resting star is not the drop
@@ -288,3 +326,47 @@ def test_with_the_form_outlook_a_hurt_or_resting_star_is_still_not_the_drop(
     players = with_unlisted(league, unlisted, ["q", "r", "w", "bench", "star"])
     outlook = live_form(week=6, weekly=[], season=season, players=players, scoring=SCORING)
     assert _drops(league, unlisted=unlisted, knowledge=outlook)[0] == "bench"
+
+
+def test_season_projections_keep_the_old_floor() -> None:
+    # 2 points a game over four weeks is 6.4: over the form estimate's floor, under this one.
+    assert PLAIN_HELPER.min_gain == UNCORRECTED_MIN_GAIN == 10.0
+    assert HELPER.min_gain == 6.0
+    players = {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 10.0, 10.0),
+        "fa": _player("fa", Position.RB, 12.0, 12.0),
+    }
+    roster = ["q1", "r1"]
+
+    def moves(knowledge: LiveOutlook | None) -> int:
+        return len(
+            advise(
+                week=5, roster_positions=("QB", "RB"), roster=roster,
+                rostered=frozenset(roster), players=players, budget_left=40,
+                projections_at=None, season_end=17, knowledge=knowledge,
+            ).moves
+        )  # fmt: skip
+
+    assert moves(None) == moves(LiveKnowledge(5, players)) == 0
+    assert moves(_Corrected(5, players)) == 1
+
+
+@dataclass(frozen=True)
+class _Corrected:
+    """The same numbers from another outlook, as the form estimate would be."""
+
+    week: int
+    players: Mapping[str, LivePlayer]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return LiveKnowledge(self.week, self.players).per_game(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return LiveKnowledge(self.week, self.players).expected(player_id, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return LiveKnowledge(self.week, self.players).outlook(player_id, week, now)
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> _Corrected:
+        return _Corrected(self.week, players)

@@ -9,13 +9,19 @@
   players between two teams, each side's value over the rest of the regular season:
   the change in its best-lineup points plus a quarter of the players' expected points
   added up (the blend measured best on real trades, docs/TRADES.md), with both parts.
+* ``POST /api/v1/sleeper/leagues/{league_id}/trade-ideas``: the trades worth offering
+  for one team (:mod:`ontheclock.trades.finder`). Sleeper only; nothing is sent.
 """
 
 from __future__ import annotations
 
 import asyncio
+import time
+from collections import OrderedDict
+from collections.abc import Hashable
 from datetime import datetime
 from typing import Annotated
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
@@ -26,7 +32,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_key, get_waivers
+from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.trades.analysis import (
@@ -36,7 +42,9 @@ from ontheclock.trades.analysis import (
     TradeError,
     TradeResult,
     analyze_trade,
+    shown,
 )
+from ontheclock.trades.finder import Idea, find_trades, hidden, unavailable
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.trades.sleeper import TradeService
@@ -104,12 +112,16 @@ class TradeSideOut(DomainModel):
     """Players this side must drop to fit its roster after the trade."""
     points_given: float
     points_got: float
+    """Raw expected points, like each player's ``rosPoints``."""
     points_delta: float
-    """The players' expected points added up: gets minus gives."""
+    """The players' expected points added up, gets minus gives, scaled to what past
+    trades delivered (``SHOWN_SCALE``), as are ``lineupDelta``, ``value``, the
+    confidence's ``gap`` and an idea's weekly changes."""
     lineup_before: float
     lineup_after: float
+    """Raw best-lineup points, before and after: their difference is not scaled."""
     lineup_delta: float
-    """Change in best-lineup points over the weeks counted."""
+    """Change in best-lineup points over the weeks counted, scaled."""
     value: float
     """The side's number: ``lineupDelta`` + ``sumWeight`` x ``pointsDelta``."""
 
@@ -185,11 +197,11 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             dropped=[_player(points, p) for p in s.dropped],
             points_given=round(s.points_given, 1),
             points_got=round(s.points_got, 1),
-            points_delta=round(s.points_delta, 1),
+            points_delta=round(shown(s.points_delta), 1),
             lineup_before=round(s.lineup_before, 1),
             lineup_after=round(s.lineup_after, 1),
-            lineup_delta=round(s.lineup_delta, 1),
-            value=round(s.value, 1),
+            lineup_delta=round(shown(s.lineup_delta), 1),
+            value=round(shown(s.value), 1),
         )
 
     return TradeAnalysisOut(
@@ -198,7 +210,7 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
         sides=[side(s) for s in result.sides],
         confidence=ConfidenceOut(
             favoured=result.favoured.team_id,
-            gap=round(result.gap, 1),
+            gap=round(shown(result.gap), 1),
             rate=result.confidence,
         ),
         projections_at=league.projections_at,
@@ -239,7 +251,7 @@ def get_trades(request: Request) -> TradeService:
     service: TradeService | None = getattr(request.app.state, "trades", None)
     if service is None:
         waivers: WaiverService = get_waivers(request)
-        service = TradeService(waivers)
+        service = TradeService(waivers, get_game_lines(request))
         request.app.state.trades = service
     return service
 
@@ -278,13 +290,141 @@ async def sleeper_trade_analysis(
     return await _analyze(request.app, league, body)
 
 
+# ----------------------------------------------------------------- trade ideas
+
+IDEAS_KEPT = 64
+
+
+class TradeIdeasRequest(DomainModel):
+    team: Annotated[str, Field(pattern=r"^\d{1,4}$")]
+
+
+class TradeIdeaOut(DomainModel):
+    team_id: str
+    label: str
+    gives: list[TradePlayerOut]
+    gets: list[TradePlayerOut]
+    drops: list[TradePlayerOut]
+    """Players the person would have to drop to fit the roster after the trade."""
+    your_weekly: float
+    """Planned change for the person's team, points a week, by the analyzer's value."""
+    their_weekly: float
+
+
+class TradeIdeasOut(DomainModel):
+    week: int
+    weeks_counted: int
+    hidden: bool
+    """The page shows no ideas section at all (keeper or dynasty league, deadline
+    passed, season nearly over)."""
+    unavailable: str | None
+    """Why there are no ideas, when the league can't have them now."""
+    ideas: list[TradeIdeaOut]
+    projections_at: datetime | None
+
+
+def ideas_out(league: TradeLeague, ideas: list[Idea]) -> TradeIdeasOut:
+    points = PlayerPoints(league)
+    return TradeIdeasOut(
+        week=league.week,
+        weeks_counted=points.window(),
+        hidden=hidden(league),
+        unavailable=unavailable(league),
+        ideas=[
+            TradeIdeaOut(
+                team_id=i.team_id,
+                label=i.label,
+                gives=[_player(points, p) for p in i.gives],
+                gets=[_player(points, p) for p in i.gets],
+                drops=[_player(points, p) for p in i.sides[0].dropped],
+                your_weekly=round(shown(i.mine_per_week), 1),
+                their_weekly=round(shown(i.theirs_per_week), 1),
+            )
+            for i in ideas
+        ],
+        projections_at=league.projections_at,
+    )
+
+
+def _kept_ideas(app: FastAPI) -> OrderedDict[Hashable, list[Idea]]:
+    kept: OrderedDict[Hashable, list[Idea]] | None = getattr(app.state, "trade_ideas", None)
+    if kept is None:
+        kept = app.state.trade_ideas = OrderedDict()
+    return kept
+
+
+def _account_lock(app: FastAPI, key: str) -> asyncio.Lock:
+    """One lock per account while a request holds or waits for it; then it is dropped."""
+    locks: WeakValueDictionary[str, asyncio.Lock] | None = getattr(
+        app.state, "trade_idea_locks", None
+    )
+    if locks is None:
+        locks = app.state.trade_idea_locks = WeakValueDictionary()
+    if (lock := locks.get(key)) is None:
+        lock = locks[key] = asyncio.Lock()
+    return lock
+
+
+def _ideas_key(league_id: str, team: str, league: TradeLeague) -> Hashable:
+    """What ideas are kept by: they are worked out again when the week, a roster or a
+    rostered player's injury tag changes."""
+    rostered = sorted({p for t in league.teams for p in t.players})
+    return (
+        league_id,
+        team,
+        league.week,
+        tuple((t.team_id, t.players, t.reserve) for t in league.teams),
+        tuple((p, league.players[p].injury) for p in rostered if p in league.players),
+    )
+
+
+@router.post("/sleeper/leagues/{league_id}/trade-ideas", response_model=TradeIdeasOut)
+async def sleeper_trade_ideas(
+    request: Request,
+    league_id: SleeperId,
+    body: TradeIdeasRequest,
+    service: Annotated[TradeService, Depends(get_trades)],
+) -> TradeIdeasOut:
+    app = request.app
+    league = await _sleeper_league(service, league_id, None)
+    if league.team(body.team) is None:
+        raise HTTPException(status_code=422, detail="that team is not in the league")
+    if unavailable(league) is not None:
+        return ideas_out(league, [])
+    key = _ideas_key(league_id, body.team, league)
+    async with _account_lock(app, _caller_key(request)):
+        kept = _kept_ideas(app)
+        if (ideas := kept.get(key)) is None:
+            async with _slot(app):
+                # ``until`` ends the thread too: a wait that is given up doesn't.
+                until = time.monotonic() + ANALYSIS_SECONDS
+                try:
+                    ideas = await asyncio.wait_for(
+                        asyncio.to_thread(find_trades, league, body.team, until=until),
+                        ANALYSIS_SECONDS,
+                    )
+                except TimeoutError as exc:
+                    raise HTTPException(
+                        status_code=503, detail="Looking for trades took too long"
+                    ) from exc
+            kept[key] = ideas
+            while len(kept) > IDEAS_KEPT:
+                kept.popitem(last=False)
+        else:
+            kept.move_to_end(key)
+    return await asyncio.to_thread(ideas_out, league, ideas)
+
+
 # ----------------------------------------------------------------------------- ESPN
 
 EspnId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
 NO_ESPN_READ = "No ESPN read of this league yet: open the league on ESPN with the extension."
 
 
-def _kept(request: Request, league_id: str) -> TradeLeague:
+async def _kept(request: Request, league_id: str) -> TradeLeague:
+    # Today's injury news. A league read in an earlier week is still shown: rosters and
+    # values over the weeks left are not last week's moves.
+    await current_league(request, league_id, this_week_only=False)
     league = get_trade_store_of(request.app).get(_caller_key(request), league_id)
     if league is None:
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
@@ -297,7 +437,7 @@ def _kept(request: Request, league_id: str) -> TradeLeague:
     dependencies=[restored(Kind.WAIVERS)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
-    return await asyncio.to_thread(league_out, _kept(request, league_id))
+    return await asyncio.to_thread(league_out, await _kept(request, league_id))
 
 
 @router.post(
@@ -308,4 +448,4 @@ async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueO
 async def espn_trade_analysis(
     request: Request, league_id: EspnId, body: TradeRequest
 ) -> TradeAnalysisOut:
-    return await _analyze(request.app, _kept(request, league_id), body)
+    return await _analyze(request.app, await _kept(request, league_id), body)

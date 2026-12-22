@@ -3,6 +3,8 @@
  * starting lineup points against the same team had the move never happened.
  */
 import type { JSX } from "preact";
+
+import { More } from "./More";
 import { useEffect, useState } from "preact/hooks";
 
 import type { CardMoveOut, TransactionCard } from "../core/api.gen";
@@ -143,15 +145,14 @@ function CardView(props: { readonly card: TransactionCard }): JSX.Element {
   const best = [...pickups].sort((a, b) => b.swing - a.swing);
   return (
     <>
-      <section class="ots-card otl-explain" aria-labelledby="otl-how-title">
-        <h2 id="otl-how-title">How to read this</h2>
-        <p>
+      <More label="How to read this">
+        <p class="otl-note">
           Every number is <strong>starting-lineup points</strong>. For each move we replay your
           league's real weeks twice: once with the move, once as if it never happened. The
           difference is the points the move added (or cost) that team. On a trade, the "gap" is how
           far apart the two teams' numbers are.
         </p>
-      </section>
+      </More>
       <Highlights card={card} />
       <Charts card={card} />
       <TradesSection card={card} trades={trades} />

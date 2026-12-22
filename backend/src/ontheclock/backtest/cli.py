@@ -200,6 +200,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
 
     waivers_cli.add_parser(commands)
     trades_cli.add_parser(commands)
+    trades_cli.add_ideas_parser(commands)
     add_dynasty_parser(commands)
     rewind_cli.add_pack_parser(commands)
 
@@ -455,6 +456,8 @@ def run(args: argparse.Namespace) -> int:
         return waivers_cli.run(args)
     if args.command == "trades":
         return trades_cli.run(args)
+    if args.command == "trade-ideas":
+        return trades_cli.run_ideas(args)
     if args.command == "chance-fit":
         return waivers_cli.run_chance_fit(args)
     if args.command == "projections":

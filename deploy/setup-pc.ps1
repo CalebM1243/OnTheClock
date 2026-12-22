@@ -29,12 +29,16 @@ task. Show (the default) changes nothing. Each script can still be run on its ow
 param(
     [ValidateSet("Show", "Register", "Unregister")]
     [string]$Action = "Show",
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
+    [string]$RepoRoot = "",
     # Where the task scripts are; tests point this at stand-ins.
-    [string]$ScriptDir = $PSScriptRoot
+    [string]$ScriptDir = ""
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+# Set here, not as parameter defaults: Windows PowerShell 5.1 started with -File leaves
+# $PSScriptRoot empty while it works out the defaults.
+if (-not $ScriptDir) { $ScriptDir = $PSScriptRoot }
+if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path }
 
 $tasks = @(
     @{ Name = "job runner"; File = "job-runner-task.ps1" },

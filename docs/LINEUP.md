@@ -18,16 +18,17 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
 6. The best lineup.
 
-Games already started are not counted yet.
+Once games start, see "During the games" below.
 
 ## Guillotine leagues
 
-A guillotine (ESPN Knockout) league has no opponent: the week's lowest score is out. There
+A guillotine (ESPN Knockout, Sleeper Chopped) league has no opponent: the week's lowest score is out. There
 the tab shows the chance to **survive the week** where the win chance goes, empty or injured
 starters first, the changes (each with its change in survival chance), a riskier or safer
 player by the same 0.5-point floor, and every living team's chance of going out. A team
 that is already out is told so and gets no advice. Which league is a guillotine league, and
-who is still in, comes from `waivers/elimination.py`.
+who is still in, comes from `waivers/elimination.py` (ESPN) and
+`waivers/elimination_sleeper.py` (Sleeper).
 
 * Each rival plays its set starters (its best lineup when they weren't sent). If one has a
   hole, a second number says what my chance is once they fill it.
@@ -36,10 +37,24 @@ who is still in, comes from `waivers/elimination.py`.
   random, and two teams give the ordinary win chance.
 * A player's variance is held to at most 10 times his projection here. Otherwise somebody
   projected under a point could read as worse than an empty seat.
-* The scores are the same model as the win odds below. The survival odds themselves have
-  **not** been checked against real guillotine seasons.
+* The scores are the same model as the win odds below.
 
-Sleeper's guillotine leagues are not read yet.
+**Checked on real seasons (22 December 2026):** 290 finished 2025 Sleeper Chopped leagues,
+4,068 league weeks, each living team's set starters. The five groups and the 4-point limit are
+issue #554's, fixed before the check. The odds are honest:
+
+| Said | Teams | Said, average | Went out | Gap, 95% range |
+|---|---|---|---|---|
+| under 10% | 23,042 | 5.1% | 5.2% | -0.4 to 0.5 |
+| 10-20% | 8,739 | 14.0% | 14.8% | -0.2 to 2.0 |
+| 20-30% | 2,711 | 24.2% | 24.0% | -2.1 to 1.7 |
+| 30-45% | 1,364 | 36.1% | 34.5% | -5.1 to 1.9 |
+| 45% and up | 849 | 61.2% | 60.2% | -5.7 to 3.9 |
+
+They beat "every team is equally likely" (log loss 1.83 against 2.03 a week), and making them
+bolder or more careful would not help. Limits: one season, and Sleeper's saved weekly
+projections, which show nothing for a player who did not play. Giving those players their last
+projection instead left the odds as honest.
 
 ## Method
 
@@ -63,11 +78,31 @@ range shown is the 10th to 90th percentile: a normal curve for QB and K, a gamma
 
 The search is bounded: at most starters times bench single swaps.
 
+## During the games
+
+Once a game has kicked off (nflverse's schedule), its players are locked: they keep their
+slot and are never suggested in or out. What they have scored counts as it stands. In a
+game still being played, the projection and variance are multiplied by the share of the game
+left, taken as 195 minutes from kickoff, and the page calls the odds rough.
+
+* Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
+  extension's read, so they are as old as that read (open the league page on ESPN for newer
+  ones). Without them, started players stay locked and the page says scores aren't included.
+* With fewer than 6 players left on both sides together, a bell curve is poor, so the
+  matchup is worked out from each player's own score curve on a fine grid. Nothing is
+  drawn at random: equal players give equal odds, so luck can't suggest a swap.
+* A game isn't taken as finished until 4 hours after kickoff (overtime).
+* Once games have started, a team whose lineup wasn't sent means no odds.
+* A change that would add projected points and lower the chance is not suggested. A late
+  swap needs the same 0.5-point gain as before kickoff.
+* Without the schedule the answer is the one from before the games, and the page says so.
+* Before the first kickoff nothing above applies.
+
 ## Data
 
 * Sleeper: the league, its rosters, users and this week's matchups, with the projections
   the waiver helper keeps.
-* Guillotine leagues (ESPN) have no opponent, so there are no win odds (see above); a team
+* Guillotine leagues have no opponent, so there are no win odds (see above); a team
   that is out is told so.
 * ESPN: the extension's league snapshot, which now carries each team's starters and the
   opponent from the league's schedule. An older extension sends neither: the tab then

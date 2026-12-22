@@ -54,7 +54,9 @@ import time
 from collections import Counter, deque
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date
 
+from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.errors import (
     NotFoundError,
     PlatformUnavailableError,
@@ -83,7 +85,7 @@ class CrawlFilter:
     draft_types: frozenset[str] = frozenset({"snake", "linear", "auction"})
     include_mocks: bool = False
     league_kinds: frozenset[LeagueKind] = frozenset(
-        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
+        {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.GUILLOTINE, LeagueKind.MOCK}
     )
     """Dynasty is excluded by default: its yearly drafts are rookie-only and behave
     nothing like redraft. Mocks still need ``include_mocks``."""
@@ -97,7 +99,16 @@ class CrawlFilter:
     rookie drafts) and drafts whose room ran on dynasty rankings (startups set up in a
     league of another type). Needs ``LeagueKind.DYNASTY`` in ``league_kinds``."""
 
+    window: tuple[tuple[int, int], tuple[int, int]] | None = None
+    """``((month, day), (month, day))``: keep only drafts that started between these
+    days (both included, UTC) of the season's own year. A draft with no start time is
+    left out. ``None``: any date."""
+
     def __post_init__(self) -> None:
+        if self.window is not None:
+            first, last = (date(2000, month, day) for month, day in self.window)
+            if first > last:
+                raise ValueError("the date window ends before it starts")
         if not self.seasons:
             raise ValueError("need at least one season")
         if self.dynasty_only and LeagueKind.DYNASTY not in self.league_kinds:
@@ -191,6 +202,7 @@ def problem_kind(exc: Exception) -> str:
     return f"{type(exc).__name__}: {text[:160]}"
 
 
+OUTSIDE_WINDOW = "outside the date window"
 SHORT_BOARD = "fewer rounds than starters"
 NOT_DYNASTY = "not dynasty"
 
@@ -350,6 +362,10 @@ class SleeperCrawler:
             return "mock"
         if self._skips_dynasty and has_dynasty_label(summary.metadata):
             return DYNASTY_RANKINGS
+        # The list may leave these out; the draft itself is checked again.
+        listed = summary.start_time is not None and summary.season is not None
+        if listed and self._date_problem(summary.start_time, summary.season or ""):
+            return OUTSIDE_WINDOW
         if summary.settings is not None:
             return self._size_problem(summary.settings.teams, summary.settings.rounds)
         return None
@@ -362,6 +378,15 @@ class SleeperCrawler:
         if rounds is not None and max_rounds is not None and rounds > max_rounds:
             return DEEP_BOARD
         return None
+
+    def _date_problem(self, start_ms: int | None, season: str) -> bool:
+        if self._filter.window is None:
+            return False
+        started = from_epoch_ms(start_ms)
+        if started is None or str(started.year) != season:
+            return True
+        first, last = self._filter.window
+        return not first <= (started.month, started.day) <= last
 
     def _bad_entry(self, exc: UnexpectedPayloadError) -> None:
         """One draft in a user's list could not be read; the rest of the list is used."""
@@ -378,6 +403,8 @@ class SleeperCrawler:
             return "not complete"
         if draft.type not in self._filter.draft_types:
             return f"type {draft.type}"
+        if self._date_problem(draft.start_time, draft.season):
+            return OUTSIDE_WINDOW
         if size := self._size_problem(draft.settings.teams, draft.settings.rounds):
             return size
         if short and self._skips_dynasty:

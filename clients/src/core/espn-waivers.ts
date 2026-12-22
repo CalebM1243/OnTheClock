@@ -131,6 +131,8 @@ export interface SnapshotPlayer {
   readonly seasonProjected: number | null;
   /** ESPN's average per game for `seasonProjected` (its games still to play). */
   readonly seasonPerGame: number | null;
+  /** What he has scored this scoring period; left out when nothing yet. */
+  readonly actual?: number;
 }
 
 export interface WaiverSnapshot {
@@ -156,10 +158,31 @@ export interface WaiverSnapshot {
   /** ESPN's `scoringType`; with {@link WaiverSnapshot.leagueType}, what marks a
    * Knockout (guillotine) league. */
   readonly scoringType: string | null;
+  /** The league's scoring rules (ESPN's `scoringSettings.scoringItems`), kept with the
+   * server's weekly copy of ESPN's numbers so they can be measured later. */
+  readonly scoringItems: ScoringItem[];
   /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
   readonly leagueType: number | null;
   /** When the league's trades close (epoch ms), or null: no deadline. */
   readonly tradeDeadline: number | null;
+  /** The person's own starting lineup: who has played keeps his slot. */
+  readonly lineup: SnapshotSeat[];
+  /** The players' `actual` scores were read (the Lineup tab's live odds). */
+  readonly actuals: true;
+}
+
+/** One of the person's own starters as ESPN has the lineup now. */
+export interface SnapshotSeat {
+  readonly playerId: number;
+  readonly slotId: number;
+  readonly locked: boolean;
+}
+
+export interface ScoringItem {
+  readonly statId: number;
+  readonly points: number;
+  /** Points by lineup slot id where they differ. */
+  readonly pointsOverrides?: Record<string, number>;
 }
 
 export interface SnapshotTeam {
@@ -187,6 +210,39 @@ export interface SnapshotTeam {
 
 const BENCH_SLOT = 20;
 const IR_SLOT = 21;
+
+/** The team's starters (not bench or IR), with ESPN's `lineupLocked`. */
+export function startingLineup(league: Json, teamId: number): SnapshotSeat[] {
+  const team = list(league.teams).find((t) => isObject(t) && int(t.id) === teamId);
+  const roster = isObject(team) && isObject(team.roster) ? team.roster : {};
+  const out: SnapshotSeat[] = [];
+  for (const entry of list(roster.entries).slice(0, 60)) {
+    if (!isObject(entry) || !isObject(entry.playerPoolEntry)) continue;
+    const player = entry.playerPoolEntry.player;
+    const playerId = isObject(player) ? int(player.id) : null;
+    const slotId = int(entry.lineupSlotId);
+    if (playerId === null || slotId === null) continue;
+    if (slotId === BENCH_SLOT || slotId === IR_SLOT) continue;
+    const locked = entry.playerPoolEntry.lineupLocked === true || entry.lineupLocked === true;
+    out.push({ playerId, slotId, locked });
+  }
+  return out;
+}
+
+/** What the player has scored in this scoring period (ESPN's actual, not projected,
+ * stats), or null when there is nothing yet. */
+function scored(player: Json, season: number, period: number): number | null {
+  for (const stat of list(player.stats).slice(0, 40)) {
+    if (!isObject(stat)) continue;
+    if (stat.seasonId !== season || stat.statSourceId !== 0) continue;
+    if (stat.scoringPeriodId !== period || stat.statSplitTypeId !== 1) continue;
+    const value = stat.appliedTotal;
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.max(-100, Math.min(1000, Math.round(value * 100) / 100))
+      : null;
+  }
+  return null;
+}
 
 /** ESPN's projection in the league's scoring for one period (0: the season): its
  * total, or its average per game. */
@@ -217,6 +273,7 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
   if (id === null || position === null) return null;
   const name = typeof raw.fullName === "string" ? raw.fullName.slice(0, 80) : String(id);
   const injury = typeof raw.injuryStatus === "string" ? raw.injuryStatus.slice(0, 40) : null;
+  const actual = scored(raw, season, period);
   return {
     id,
     fullName: name,
@@ -226,6 +283,7 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
     projected: projection(raw, season, period),
     seasonProjected: projection(raw, season, 0),
     seasonPerGame: projection(raw, season, 0, "appliedAverage"),
+    ...(actual === null ? {} : { actual }),
   };
 }
 
@@ -340,6 +398,34 @@ function statusWeek(league: Json, key: string): number | null {
 function scoringType(settings: Json): string | null {
   const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
   return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
+}
+
+/** ESPN's limit on scoring rules (the server's). */
+const MAX_SCORING_ITEMS = 400;
+
+function scoringItems(settings: Json): ScoringItem[] {
+  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  return list(scoring.scoringItems)
+    .slice(0, MAX_SCORING_ITEMS)
+    .flatMap((raw) => {
+      if (!isObject(raw)) return [];
+      const statId = int(raw.statId);
+      const points = raw.points;
+      if (statId === null || statId < 0 || !isPoints(points)) return [];
+      const overrides = Object.entries(isObject(raw.pointsOverrides) ? raw.pointsOverrides : {})
+        .filter(
+          (entry): entry is [string, number] => /^\d{1,3}$/.test(entry[0]) && isPoints(entry[1]),
+        )
+        .slice(0, 40);
+      const item = { statId, points };
+      return overrides.length === 0
+        ? [item]
+        : [{ ...item, pointsOverrides: Object.fromEntries(overrides) }];
+    });
+}
+
+function isPoints(value: unknown): value is number {
+  return typeof value === "number" && Math.abs(value) <= 10_000;
 }
 
 function leagueType(league: Json): number | null {
@@ -486,8 +572,11 @@ export function waiverSnapshot(
       finalScoringPeriod: finalPeriod(league),
       firstScoringPeriod: statusWeek(league, "firstScoringPeriod"),
       scoringType: scoringType(settings),
+      scoringItems: scoringItems(settings),
       leagueType: leagueType(league),
       tradeDeadline: tradeDeadline(settings),
+      lineup: startingLineup(league, teamId),
+      actuals: true,
     },
   };
 }

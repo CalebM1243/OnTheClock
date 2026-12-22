@@ -109,6 +109,21 @@ class TestPlan:
         assert "--baseline=0.333,0.6" in p.argv
         assert "--weights=3,0.75" in p.argv
 
+    def test_a_history_check_against_the_form_before(self, data: Path) -> None:
+        p = planned(
+            data,
+            command="predict history",
+            args={
+                "corpus": "sleeper",
+                "models": "models-a",
+                "scales": "1",
+                "baseline": "1,0.6",
+                "baseline-start-only": True,
+            },
+        )
+        assert "--baseline=1,0.6" in p.argv
+        assert "--baseline-start-only" in p.argv
+
     @pytest.mark.parametrize(
         "value", ["1;2", "1,,2", "-1", "1e9", "nan", "1,2,3,4,5,6,7,8,9", "0.5 --out=x", ""]
     )

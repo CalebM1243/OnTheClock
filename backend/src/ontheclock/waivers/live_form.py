@@ -25,6 +25,10 @@ How the pieces combine:
   missed games.
 * **This week's projection**: ``sleeper_weight`` blends Sleeper's weekly projection in
   (0: form only; 1: Sleeper only).
+* **This week's role in later weeks**: for an untagged QB, RB, WR or TE with a
+  projection this week, later weeks' points per game mix it into form by
+  :data:`~ontheclock.waivers.form.THIS_WEEK_SHARE`. A new starter's old games say
+  nothing about his bigger role; this week's projection already does.
 
 :func:`live_form` is pure: given a past week's stats, season projections and
 captured weekly projections, it builds the same object for a backtest of that week.
@@ -47,7 +51,7 @@ from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatPlayer, SleeperStatRow
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
-from ontheclock.waivers.form import chance_to_play
+from ontheclock.waivers.form import THIS_WEEK_SHARE, chance_to_play
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.stats import SeasonStats
@@ -86,9 +90,30 @@ class LiveForm:
             raise ValueError("sleeper_weight must be between 0 and 1")
 
     def per_game(self, player_id: str, week: int) -> float:
-        """Expected points in a game he plays: the form estimate; for a player the
+        """Expected points in a game he plays in a later week: the form estimate with
+        this week's projection mixed in (see :meth:`_later_per_game`); for a player the
         season shows nothing on (no projection, no game), Sleeper's weekly projection."""
-        return self._per_game(player_id)
+        return self._later_per_game(player_id, later=False)
+
+    def _later_per_game(self, player_id: str, *, later: bool) -> float:
+        """:meth:`_per_game` with this week's projection mixed in by
+        :data:`~ontheclock.waivers.form.THIS_WEEK_SHARE`. Left as it is when the
+        projection says nothing about later weeks: a tagged player's is marked down, a
+        bye or no projection is 0, and a player taken as healthy (:meth:`healthy`) has
+        a made-up one."""
+        form = self._per_game(player_id, later=later)
+        player = self.players.get(player_id)
+        if (
+            player is None
+            or player.position is None
+            or player.status
+            or player.this_week <= 0.0
+            or player_id in self.healed
+            or not self._seen(player_id)
+        ):
+            return form
+        share = THIS_WEEK_SHARE.get(player.position, 0.0)
+        return (1.0 - share) * form + share * player.this_week
 
     def _per_game(self, player_id: str, *, later: bool = False) -> float:
         known = self._seen(player_id)
@@ -130,6 +155,13 @@ class LiveForm:
         form = self._chance_now(player) * self._per_game(player_id)
         return (1.0 - self.sleeper_weight) * form + self.sleeper_weight * player.this_week
 
+    def play_chance(self, player_id: str) -> float:
+        """Chance he plays this week: 0 without a game or when ruled out."""
+        player = self.players.get(player_id)
+        if player is None or player.chance == 0.0 or not self._has_game(player):
+            return 0.0
+        return self._chance_now(player)
+
     def outlook(self, player_id: str, week: int, now: int) -> float:
         """Expected points in a later ``week``, as known when deciding ``now``."""
         if week <= now:
@@ -137,7 +169,7 @@ class LiveForm:
         player = self.players.get(player_id)
         if player is None:
             return 0.0
-        if week == now + 1 and player.plays_next_week is False:
+        if player.no_game(week, now):
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:
@@ -145,7 +177,7 @@ class LiveForm:
             if streak and not player.status and player.this_week > 0:
                 streak = 0  # back: Sleeper expects him to play this week
             chance = chance_to_play(streak, share, week - now)
-        return chance * self._per_game(player_id, later=True)
+        return chance * self._later_per_game(player_id, later=True)
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveForm:
         """This outlook as if ``player_id`` had never been hurt: ``players`` has his

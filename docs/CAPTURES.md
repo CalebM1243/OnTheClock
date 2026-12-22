@@ -28,11 +28,19 @@ whatever is due:
 | NFL calendar | `/v1/state/nfl` (published) | read hourly, kept every 6 h or when it changes | as sent |
 | This week's projections | `api.sleeper.app/projections/nfl/<season>/<week>` (unpublished) | every 8 h | rows with projected points, as sent (each with the player's injury status then) |
 | Next week's projections | same, week + 1 | daily | same |
+| Later weeks' projections | same, week + 2 to 18 (in preseason, 2 to 18) | every 47 h, at most 6 weeks a run | same |
 | Season projections | `api.sleeper.com/projections/nfl/<season>` (unpublished) | daily | rows with projected points |
 | Player status | `/v1/players/nfl` (published; Sleeper asks for at most once a day) | daily | fantasy players on a team: roster, injury, practice and depth-chart fields |
 | Trending adds and drops | `/v1/players/nfl/trending/add` and `/drop`, last 24 h, top 100 (published) | every 8 h | as sent |
 
-In preseason (`pre`) only week 1's projections are taken; after the regular season
+Sleeper projects every week left in the season, not just the next two, and rewrites
+those numbers until kickoff (byes, opponents, expected returns, one-week fill-ins). Each
+later week is read every 47 hours, the one with the oldest copy first, at most 6 a run
+and after everything else. Once the store is 75% full, each later week is kept only
+once per NFL week (the run's log says so). Copies taken further ahead than next week
+don't count as having saved a week for the health check.
+
+In preseason (`pre`) weeks 1 to 18 are taken; after the regular season
 (`post`, `off`) only the calendar is read.
 
 From 1 April to 31 July, when most dynasty drafts are held, only the coming season's
@@ -44,6 +52,34 @@ slow a draft down.
 
 A product that shows trending data must credit Sleeper (its API terms). These
 captures are for backtests, not shown to anyone.
+
+## ESPN's weekly numbers
+
+In an ESPN league the waiver and trade pages value later weeks from ESPN's own average
+per game, which ESPN rewrites every week and keeps no old copy of. So that a season can
+be measured (ESPN's number, this season's games, or a mix?), the server keeps one copy
+per account, league and NFL week of what the extension sends with a League page read
+(issue #602). Nothing extra is asked of ESPN, nothing is shown to anyone and no advice
+changes.
+
+* `/data/espn-numbers/<account number>/<season>/<league tag>/w05.json.gz`, beside the
+  accounts file, for signed-in accounts only. New copies are written while captures are
+  on; listing and deleting work either way.
+* Per player: ESPN id, position, injury status, this week's projection, season total
+  left, average per game. With them the season, week, time read, the week's first
+  kickoff, the league's `scoringType` and scoring rules (`scoringItems`, from the league
+  page the extension already reads; null from an extension built before). No team,
+  roster, owner, league name or league id, and no player names. The league tag is a hash
+  of the id with a random secret in the same folder, so whoever holds the whole volume
+  could confirm a guessed id.
+* The last read before the week's first kickoff wins (nflverse's schedule). If the
+  schedule can't be read, the first copy is kept, with `firstKickoff` null: check
+  `takenAt` against the schedule before using it.
+* At most 3 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+  failed write never fails the League page. Deleted with the account.
+* `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
+  `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
+  files are replaced within a week and deleted with accounts.
 
 ## Proof of when
 
@@ -69,8 +105,11 @@ names the earlier file, so the record still shows Sleeper had not moved.
 
 ## Storage
 
-About 60-120 KB gzipped per weekly projections file, 80 KB per player list, a few KB
-for the rest: well under 100 MB a season. The store refuses to save past
+About 60-80 KB gzipped per weekly projections file, 90 KB per season projections file
+and per player list, a few KB for the rest (measured on 2026). A whole season, if every
+read differed from the one before (the worst case; a test simulates it): about 145 MB
+from 1 August to 15 February, of which later weeks are about 65 MB. Older seasons stay
+until removed, so before a second full season, copy them off or raise the limit. The store refuses to save past
 `ONTHECLOCK_CAPTURES_MAX_MB` (200) or when the disk has less than
 `ONTHECLOCK_CAPTURES_MIN_FREE_MB` (100) left, so it can never fill the volume the
 accounts and models live on. The files are Sleeper's (from its stats supplier): they

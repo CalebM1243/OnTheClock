@@ -17,11 +17,15 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.form import (
     CHANCE_FIRST,
     FORM_WEIGHTS,
+    GAP_FULL_FROM,
+    GAP_KEPT,
+    NO_PROJECTION_SHARE,
     OPPORTUNITY_RECEPTIONS,
     OPPORTUNITY_STANDARD,
     OTHER_WEIGHTS,
     chance_to_play,
     opportunity_points,
+    pull_to_level,
     weights,
 )
 from ontheclock.waivers.knowledge import ACTIVE_PLAYED_LAST, Estimate, Knowledge, News
@@ -391,3 +395,149 @@ def test_opportunity_points_outside_the_season_are_none() -> None:
     assert stats.opportunity_points("r1", 0) is None  # never wraps to the last week
     assert stats.opportunity_points("r1", -1) is None
     assert stats.opportunity_points("r1", 3) is None
+
+
+# ------------------------------------------------------- no preseason projection
+
+
+def _level(position: Position) -> float:
+    level = make_stats().position_level(position)
+    assert level is not None
+    return level
+
+
+def test_one_big_game_without_a_projection_is_not_taken_at_face_value() -> None:
+    k = Knowledge(make_stats())  # "star" has no projection; 50 points from week 2
+    w = FORM_WEIGHTS[Position.RB]
+    prior = NO_PROJECTION_SHARE[Position.RB] * _level(Position.RB)
+    assert k.per_game("star", 3) == pytest.approx(
+        (w.prior_games * prior + 50.0) / (w.prior_games + 1)
+    )
+    assert prior < k.per_game("star", 3) < k.per_game("star", 4) < 50.0
+
+
+def test_without_a_projection_or_a_game_a_player_is_worth_nothing() -> None:
+    assert Knowledge(make_stats()).per_game("star", 2) == 0.0
+
+
+def test_a_position_nobody_is_projected_at_counts_games_in_full() -> None:
+    stats = make_stats(preseason={"q1": 18.0})
+    assert stats.position_level(Position.RB) is None
+    assert Knowledge(stats).per_game("star", 3) == pytest.approx(50.0)
+
+
+def test_kickers_and_defenses_without_a_projection_count_their_games() -> None:
+    stats = make_stats()
+    for position in (Position.K, Position.DEF):
+        # Another man at the position is projected, so it has a level to lean on.
+        theirs = replace(
+            stats,
+            positions={**stats.positions, "star": position, "other": position},
+            preseason={**stats.preseason, "other": 8.0},
+        )
+        assert theirs.position_level(position) == pytest.approx(8.0)
+        # His games count in full, then the position's pull applies.
+        level = (50.0 + 8.0) / 2
+        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(
+            pull_to_level(50.0, level, GAP_KEPT[position])
+        )
+
+
+def test_the_shares_are_the_fitted_ones() -> None:
+    assert NO_PROJECTION_SHARE == {
+        Position.QB: 0.4,
+        Position.RB: 0.15,
+        Position.WR: 0.15,
+        Position.TE: 0.15,
+    }
+
+
+def test_a_level_with_few_projections_is_their_mean() -> None:
+    stats = make_stats(preseason={"r1": 10.0, "r2": 4.0})
+    assert stats.position_level(Position.RB) == pytest.approx(7.0)
+
+
+def test_a_positions_level_is_its_two_dozen_best_projections() -> None:
+    ids = [f"p{i}" for i in range(30)]
+    stats = replace(
+        make_stats(),
+        positions={p: Position.WR for p in ids},
+        preseason={p: float(i) for i, p in enumerate(ids)},
+    )
+    assert stats.position_level(Position.WR) == pytest.approx(sum(range(6, 30)) / 24)
+    assert stats.position_level(Position.TE) is None
+
+
+def test_a_quiet_game_without_a_projection_is_not_raised_to_the_prior() -> None:
+    stats = make_stats()
+    quiet = replace(stats, points=tuple({**week, "star": 0.2} for week in stats.points))
+    assert Knowledge(quiet).per_game("star", 3) == pytest.approx(0.2)
+
+
+# ------------------------------------------------------------- kickers, defenses
+
+
+def _defenses(projected: dict[str, float]) -> SeasonStats:
+    return replace(
+        make_stats(),
+        points=({}, {}, {}, {}),
+        positions={p: Position.DEF for p in projected},
+        preseason=projected,
+    )
+
+
+def test_a_defense_far_above_the_average_keeps_a_quarter_of_the_gap() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0, "c": 5.0})
+    level = 7.0
+    k = Knowledge(stats)
+    assert k.per_game("a", 1) == pytest.approx(level + GAP_KEPT[Position.DEF] * 3.0)
+    assert k.per_game("c", 1) == pytest.approx(level - GAP_KEPT[Position.DEF] * 2.0)
+
+
+def test_the_pull_keeps_order_and_leaves_zero_alone() -> None:
+    values = [0.0, 0.1, 1.0, 3.4, 3.5, 3.6, 7.0, 12.0]
+    pulled = [pull_to_level(v, 7.0, 0.25) for v in values]
+    assert pulled[0] == 0.0
+    assert pulled == sorted(pulled)
+    assert len(set(pulled)) == len(pulled)
+    assert pull_to_level(3.5 - 1e-9, 7.0, 0.25) == pytest.approx(pull_to_level(3.5, 7.0, 0.25))
+    assert pull_to_level(2.0, 0.0, 0.25) == pytest.approx(0.25 * 2.0)
+
+
+def test_a_defense_on_a_bye_still_scores_nothing() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0})
+    bye = replace(stats, teams_playing=(frozenset(), *stats.teams_playing[1:]))
+    assert Knowledge(bye).expected("a", 1) == 0.0
+
+
+def test_other_positions_are_not_pulled() -> None:
+    assert Position.RB not in GAP_KEPT
+    assert Knowledge(make_stats()).per_game("r1", 1) == pytest.approx(
+        13.0 * FORM_WEIGHTS[Position.RB].prior_scale
+    )
+
+
+def test_the_pull_is_the_fitted_one() -> None:
+    assert GAP_KEPT == {Position.K: 0.2, Position.DEF: 0.25}
+    assert GAP_FULL_FROM == 0.5
+
+
+def test_the_level_is_that_of_the_two_dozen_best_estimates() -> None:
+    k = Knowledge(_defenses({f"d{i}": float(i) for i in range(30)}))
+    level = 17.5  # the mean of 6 to 29; all thirty would give 14.5
+    assert k.per_game("d29", 1) == pytest.approx(level + 0.25 * (29 - level))
+    assert k.per_game("d10", 1) == pytest.approx(level + 0.25 * (10 - level))
+    # Under half the level (8.75) it is scaled: 8.75 goes to 15.3125, so 7 goes to 12.25.
+    assert k.per_game("d7", 1) == pytest.approx(12.25)
+
+
+def test_each_week_has_its_own_level() -> None:
+    stats = replace(
+        _defenses({"a": 10.0, "b": 6.0, "c": 5.0}),
+        points=({"a": 2.0, "b": 20.0, "c": 20.0}, {"b": 20.0, "c": 20.0}, {}, {}),
+    )
+    asked = Knowledge(stats)
+    first = asked.per_game("a", 1)
+    later = asked.per_game("a", 3)
+    assert later == pytest.approx(Knowledge(stats).per_game("a", 3))
+    assert later != pytest.approx(first)

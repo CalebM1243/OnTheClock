@@ -10,7 +10,8 @@ import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
-from ontheclock.domain.events import PickMade
+from ontheclock.adapters.sleeper.source import FOLLOW_UP_SECONDS
+from ontheclock.domain.events import PickMade, PicksInvalidated
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
 from tests.unit.test_sleeper_source import (
@@ -60,7 +61,8 @@ async def test_a_fed_draft_makes_no_picks_reads_of_its_own(
     events = await collect(source)
 
     assert sorted(picks_made(events)) == list(range(1, 31))
-    assert count(driver, PICKS) == 1  # the first read, to check the feed against Sleeper
+    # The first read, to check the feed against Sleeper, and the final one.
+    assert count(driver, PICKS) == 2
 
 
 async def test_without_a_feed_the_source_polls_as_before(
@@ -326,6 +328,9 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
         synced = False
         fed = 0
 
+        def watched_by(self, viewer: str) -> None:
+            return None
+
         def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
             self.fed += 1
             return True
@@ -344,6 +349,131 @@ def test_a_session_that_has_ended_takes_no_feed() -> None:
         return before, session.feed([], None), source.fed
 
     assert asyncio.run(run()) == (True, False, 1)
+
+
+async def test_a_third_viewer_changes_nothing_on_a_shared_draft(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    source.watched_by("b")
+    synced: list[bool] = []
+
+    def third(_f: FakeSleeperAPI) -> None:
+        synced.append(source.synced)
+        source.watched_by("c")
+        synced.append(source.synced)
+
+    driver.at(10.0, third)
+    driver.at(20.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert synced == [True, True]
+
+
+async def test_fed_picks_are_offered_only_while_one_viewer_is_there(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    """Sleeper was asked lately and the feed is fresh and agrees with the board: only
+    who is watching differs."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("a")
+    offered: list[int | None] = []
+
+    def look(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(all_picks[:12], None)
+        for viewer in ("a", "b"):
+            source.watched_by(viewer)
+            fed = source._fed_picks()
+            offered.append(None if fed is None else len(fed))
+
+    driver.at(1.0, look)
+    driver.at(20.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert offered == [12, None]
+
+
+@pytest.mark.parametrize(("viewers", "times"), [(("a",), 2), (("a", "b"), 1)])
+async def test_before_the_start_only_a_fed_draft_in_use_is_looked_at_half_as_often(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    viewers: tuple[str, ...],
+    times: int,
+) -> None:
+    driver.fake.responses[PICKS] = []
+    driver.fake.responses[DRAFT] = driver.fake.responses[DRAFT] | {"status": "pre_draft"}
+    source = driver.source(sleeper_client)
+    for viewer in viewers:
+        source.watched_by(viewer)
+    waits: list[float] = []
+
+    def look(_f: FakeSleeperAPI) -> None:
+        source.accept_feed([], None)
+        waits.append(source._interval())
+
+    driver.at(1.0, look)
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+    assert waits == [times * source._config.idle_seconds]
+
+
+# --------------------------------------------- the final picks are Sleeper's
+
+
+@pytest.mark.parametrize("first_answer", ["at once", "fails", "empty"])
+async def test_a_completed_draft_takes_its_final_picks_from_sleeper(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    first_answer: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The last pick fed is not the one made. The read at completion may fail or come
+    back empty: the board keeps what it had and Sleeper is asked again."""
+    driver.fake.responses[PICKS] = all_picks[:-1]
+    source = driver.source(sleeper_client)
+    wrong = copy.deepcopy(all_picks)
+    wrong[-1]["player_id"] = "1"
+    for at in range(1, 30, 2):
+        driver.at(at, feed(source, all_picks[:-1]))
+
+    def complete(fake: FakeSleeperAPI) -> None:
+        source.accept_feed(wrong, None)
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"status": "complete"}
+        if first_answer == "fails":
+            fake.broken[PICKS] = 500
+        else:
+            fake.responses[PICKS] = all_picks
+        if first_answer == "empty":
+            monkeypatch.setattr(sleeper_client, "get_draft_picks", empty_once)
+
+    real_picks = sleeper_client.get_draft_picks
+    emptied: list[bool] = []
+
+    async def empty_once(draft_id: str, *, fresh: bool = False) -> Any:
+        if not emptied:
+            emptied.append(True)
+            return []
+        return await real_picks(draft_id, fresh=fresh)
+
+    def recover(fake: FakeSleeperAPI) -> None:
+        fake.broken.clear()
+        fake.responses[PICKS] = all_picks
+
+    driver.at(30.0, complete)
+    driver.at(70.0, recover)
+    events = await collect(source)
+
+    board: dict[int, str] = {}
+    for event in events:
+        if isinstance(event, PickMade):
+            board[event.pick.pick_no] = event.pick.player.platform_id
+        elif isinstance(event, PicksInvalidated):
+            board = {no: player for no, player in board.items() if no < event.from_pick_no}
+    assert board == {p["pick_no"]: p["player_id"] for p in all_picks}
+    assert bool(emptied) == (first_answer == "empty")
 
 
 # ------------------------------------------------ the route's guards (review L1)
@@ -531,14 +661,29 @@ async def test_bidding_that_moves_between_feed_and_check_costs_no_distrust(
     assert all(answers)
 
 
-async def test_a_liar_one_step_behind_sleeper_is_shown_and_not_distrusted(
-    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+@pytest.mark.parametrize(
+    ("viewers", "least", "most"),
+    [
+        # Only the liar is there: the lie is on their own board.
+        (("liar",), 0.8, 1.0),
+        # Someone else is watching too: it is on nobody's board, not once.
+        (("victim", "liar"), 0.0, 0.0),
+    ],
+)
+async def test_a_liar_one_step_behind_sleeper_shows_it_to_nobody_else(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    viewers: tuple[str, ...],
+    least: float,
+    most: float,
 ) -> None:
-    """The exposure accepted while access is by invitation (docs/SECURITY.md): in a
-    lively auction a made-up bid that claims a time the server has not seen cannot be
-    told from an honest read that is one bid behind."""
+    """A made-up bid that claims a time the server has not seen cannot be told from an
+    honest read that is one bid behind, so what is fed is used only while the one who
+    fed it is alone (docs/SECURITY.md)."""
     driver, picks, draft = auction
     source = auction_source(driver, sleeper_client)
+    for viewer in viewers:
+        source.watched_by(viewer)
     taken: list[bool] = []
     shown: list[bool] = []
 
@@ -558,7 +703,156 @@ async def test_a_liar_one_step_behind_sleeper_is_shown_and_not_distrusted(
     driver.at(160.0, finish(picks))
     await collect(source)
     assert all(taken)
-    assert sum(shown) > len(shown) * 0.8
+    assert least * len(shown) <= sum(shown) <= most * len(shown)
+
+
+async def test_a_shared_fed_draft_is_read_like_one_nobody_feeds_and_blames_no_feed(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    """Honest feeds one bid behind, two people watching: the server reads for itself,
+    within what an unfed draft costs (docs/CAPACITY.md), and refuses nobody's feed."""
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    source.watched_by("a")
+    source.watched_by("b")
+    answers: list[bool] = []
+    polled: list[bool] = []
+    calls: list[int] = []
+
+    def turn(step: int) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            answers.append(source.accept_feed(picks[:4], bid_at(draft, step, step)))
+            fake.responses[AUCTION_DRAFT] = bid_at(draft, step + 1, step + 1)
+            polled.append(source.polling)
+
+        return apply
+
+    for i in range(1, 60):
+        driver.at(i * 2.5, turn(i))
+    driver.at(30.0, lambda f: calls.append(len(f.calls)))
+    driver.at(90.0, lambda f: calls.append(len(f.calls)))
+    driver.at(160.0, finish(picks))
+    await collect(source)
+    assert all(answers)
+    assert all(polled)
+    assert calls[1] - calls[0] <= source._config.calls_per_minute
+
+
+async def test_the_same_viewer_again_keeps_the_feed_in_use(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    polled: list[bool] = []
+
+    def turn(_f: FakeSleeperAPI) -> None:
+        source.watched_by("a")
+        source.accept_feed(picks[:4], on_the_block(draft, None))
+        polled.append(source.polling)
+
+    for i in range(1, 20):
+        driver.at(i * 2.5, turn)
+    driver.at(60.0, finish(picks))
+    await collect(source)
+    assert polled
+    assert not any(polled)
+
+
+@pytest.mark.parametrize("arrives_during_a_read", [False, True])
+async def test_a_newcomer_waits_until_what_was_fed_is_gone(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    arrives_during_a_read: bool,
+) -> None:
+    """The first viewer fed a pick and a bid that never happened. From the moment a
+    second arrives, :attr:`synced` is not true again while either is still there."""
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    source.watched_by("liar")
+    lie = bid_at(draft, 5_000, 999) | {"last_picked": 5_000}  # a sale too: read the picks
+    seen: list[tuple[bool, bool, bool]] = []
+    arrived: list[float] = []
+
+    def arrive() -> None:
+        arrived.append(driver.now)
+        source.watched_by("victim")
+
+    def feed_lie(_f: FakeSleeperAPI) -> None:
+        source.accept_feed(picks[:5], lie)  # the fifth pick has not been made
+
+    def look(_f: FakeSleeperAPI) -> None:
+        lying = source._block is not None and source._block.bid == 999
+        seen.append((source.synced, lying, 5 in source._seen))
+
+    for i in range(1, 12):
+        driver.at(i * 2.5, feed_lie)
+    if arrives_during_a_read:
+        real = source._tick
+
+        async def tick() -> bool:
+            done = await real()
+            if driver.now >= 20 and not arrived:
+                arrive()  # after this tick read what was fed, before it says synced
+            return done
+
+        source._tick = tick  # type: ignore[method-assign]
+    else:
+        driver.at(20.5, lambda _f: arrive())
+    for i in range(0, 200):
+        driver.at(19 + i * 0.1, look)
+    driver.at(60.0, finish(picks))
+    await collect(source)
+
+    assert any(lying and pick for _synced, lying, pick in seen), "the lie was never up"
+    after = seen[next(i for i, (synced, *_) in enumerate(seen) if not synced) :]
+    assert any(synced for synced, *_ in after)
+    assert not any(synced and (lying or pick) for synced, lying, pick in after)
+
+
+def test_one_account_cannot_show_another_a_made_up_bid_through_the_api(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Any
+) -> None:
+    from ontheclock.accounts import AccountStore
+
+    fake_sleeper.load_scenario(AUCTION)
+    picks = copy.deepcopy(fake_sleeper.responses[AUCTION_PICKS])
+    real = fake_sleeper.responses[AUCTION_DRAFT] | {"status": "drafting"}
+    real = bid_at(real, 2_000, 9)
+    fake_sleeper.responses[AUCTION_DRAFT] = real
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        liar, victim = (
+            {"Authorization": f"Bearer {store.create(name)[1]}"} for name in ("liar", "victim")
+        )
+    base = f"/api/v1/sleeper/drafts/{AUCTION_ID}"
+    body = {"picks": picks, "draft": bid_at(real, 9_000, 999)}
+    with live_api(accounts_db=path) as api:
+
+        def bid(headers: dict[str, str]) -> Any:
+            return api.get(f"{base}/block", headers=headers).json()["block"]
+
+        def lie() -> None:
+            assert api.post(f"{base}/feed", json=body, headers=liar).json() == {"taken": True}
+
+        def lie_and_look() -> Any:
+            lie()
+            return api.get(f"{base}/block", headers=liar)
+
+        # Alone, the liar sees their own lie.
+        wait_for(lie_and_look, lambda r: (r.json()["block"] or {}).get("bid") == 999)
+        # The other account comes by the channel alone: the first word it gets on the
+        # block is Sleeper's, and so is the answer to asking after another lie.
+        with api.websocket_connect(f"{base}/channel") as channel:
+            channel.send_json({"token": victim["Authorization"].removeprefix("Bearer ")})
+            for _ in range(20):
+                message = channel.receive_json()
+                if message["type"] == "block":
+                    assert message["block"]["bid"] == 9
+                    break
+            else:
+                raise AssertionError("the channel never said who is up")
+        lie()
+        assert bid(victim)["bid"] == 9
 
 
 async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
@@ -580,3 +874,122 @@ async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
     driver.at(150.0, finish(picks))
     await collect(source)
     assert due[0] <= 40 + 60  # the check after that is a minute on, not 120 s
+
+
+@pytest.mark.parametrize("lagging", [0, 2, 5])
+async def test_a_fed_sale_needs_none_of_the_hint_allowance(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    lagging: int,
+) -> None:
+    """With no allowance left at all, a sale in the feed still reaches the board at
+    once, and feeds are not treated as hints (their follow-up reads used the allowance
+    up, so sales showed late). ``lagging``: how many feeds after the sale carry the new
+    draft and the old picks list; none of them counts as a read of the sale."""
+    driver, picks, draft = auction
+    source = SleeperDraftSource(
+        sleeper_client,
+        AUCTION_ID,
+        config=PollingConfig(
+            picks_seconds=3, draft_seconds=30, idle_seconds=15, nudged_polls_per_minute=0
+        ),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+    )
+    sold = draft | {"last_picked": 5_000}
+
+    def feeding(held: list[Any], told: dict[str, Any]) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            fake.responses[AUCTION_DRAFT] = told
+            fake.responses[AUCTION_PICKS] = held
+            source.accept_feed(held, told)
+
+        return apply
+
+    for i in range(1, 16):
+        driver.at(i * 2.5, feeding(picks[:4], draft))
+    after = [picks[:4]] * lagging + [picks[:5]] * 3
+    for i, held in enumerate(after):
+        driver.at(35.0 + i * 2.5, feeding(held, sold))
+    driver.at(70.0, finish(picks))
+
+    seen: dict[int, float] = {}
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            seen.setdefault(event.pick.pick_no, driver.now)
+
+    in_feed = 35.0 + lagging * 2.5
+    # The stated limit: under 4 s from the feed to the board (the fake clock wakes only
+    # between its 3 s sleeps).
+    assert seen[5] - in_feed < 4.0
+    assert not set(driver.sleeps) & set(FOLLOW_UP_SECONDS)
+
+
+@pytest.mark.parametrize("with_a_feed", [False, True])
+async def test_only_a_hint_is_followed_up_not_a_feed(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    with_a_feed: bool,
+) -> None:
+    """A hint's read that finds nothing new is followed by two more, once. A feed
+    brings its own picks: nothing follows it, before the hint or after. ``with_a_feed``:
+    the hint comes while a feed's wake is still pending."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    followed: list[int] = []
+
+    def note(_fake: FakeSleeperAPI) -> None:
+        followed.append(sum(1 for s in driver.sleeps if s in FOLLOW_UP_SECONDS))
+
+    def hint(_fake: FakeSleeperAPI) -> None:
+        if with_a_feed:
+            source.accept_feed(all_picks[:10], None)
+        assert source.look_now()
+
+    driver.at(4.0, feed(source, all_picks[:10], None))
+    driver.at(14.0, note)
+    driver.at(15.0, hint)
+    driver.at(29.0, note)
+    driver.at(30.0, feed(source, all_picks[:10], None))
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert followed == [0, len(FOLLOW_UP_SECONDS)]
+    assert sum(1 for s in driver.sleeps if s in FOLLOW_UP_SECONDS) == len(FOLLOW_UP_SECONDS)
+    assert min(driver.sleeps) >= 0
+
+
+async def test_an_auction_with_no_new_sale_reads_no_picks(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, _draft = auction
+    source = auction_source(driver, sleeper_client)
+    reads: list[int] = []
+    driver.at(31.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(58.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(70.0, finish(picks))
+    await collect(source)
+
+    assert reads[0] == reads[1]  # between two refreshes, only the draft is read
+
+
+async def test_a_sale_once_on_the_board_is_not_read_for_again(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    reads: list[int] = []
+
+    def sell(fake: FakeSleeperAPI) -> None:
+        fake.responses[AUCTION_DRAFT] = draft | {"last_picked": 5_000}
+        fake.responses[AUCTION_PICKS] = picks[:5]
+
+    driver.at(31.0, sell)
+    driver.at(40.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(58.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(70.0, finish(picks))
+    await collect(source)
+
+    assert reads[0] == reads[1]

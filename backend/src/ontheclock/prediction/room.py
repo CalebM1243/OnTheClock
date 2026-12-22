@@ -9,6 +9,17 @@ beliefs, and the team's own pick evidence is applied on top. Beliefs are *stored
 unshared and shared on read (:func:`shared_beliefs`), so one team's update never feeds
 back into itself. A model with switching rates is left unshared.
 
+A team whose manager has past drafts (:mod:`ontheclock.prediction.priors`) would lose
+them to the room: at a share of 0.98 its own start counts for a fiftieth. So what its
+history says is kept as how the team *stands apart* (:class:`Apart`): the ratio of its
+history start to a reference, multiplied onto the shared start. For past drafts of this
+same league the reference is the mean of the other teams' starts, so that what the
+history says about the room (which the others' beliefs already carry) cancels and only
+the person is left; for drafts in other leagues it is the population shares the
+history was blended with. Measured on unseen 2025 and 2026 drafts (24 styles, share
+0.98, managers with past drafts): 0.0094 and 0.0075 nats a pick better than the
+history start alone, the form chosen on 2025.
+
 A model may also carry a :class:`FormatStart`: where a team without a history of its
 own starts, read off the league's format (known before the first pick).
 
@@ -18,7 +29,7 @@ only if a two-fold cross-fit on those drafts shows a gain.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
@@ -64,19 +75,60 @@ def sharing(model: LogitMixture) -> bool:
     return bool(model.room_share) and model.switching is None
 
 
+@dataclass(frozen=True)
+class Apart:
+    """How a team with past drafts stands apart from its room."""
+
+    base: Array
+    """The log-start the team would have without its history."""
+    lean: Array
+    """Its history start over the reference, in logs (see the module's text)."""
+
+
+def stand_apart(
+    model: LogitMixture,
+    starts: Mapping[int, Array],
+    bases: Mapping[int, Array],
+    league: Collection[int] = (),
+) -> dict[int, Apart]:
+    """An :class:`Apart` for every team of ``bases`` (team -> its start without its
+    history; the teams whose start in ``starts`` comes from past drafts). ``league``:
+    those of them with past drafts of this same league. Nothing for a model that does
+    not share."""
+    if not sharing(model):
+        return {}
+    population = model.log_prior - logsumexp(model.log_prior)
+    out = {}
+    for team, base in bases.items():
+        others = [s for t, s in starts.items() if t != team]
+        reference = population
+        if team in league and others:
+            reference = np.log(np.exp(np.stack(others)).mean(axis=0))
+        out[team] = Apart(np.asarray(base, dtype=np.float64), starts[team] - reference)
+    return out
+
+
 def _shared_one(
-    share: float, beliefs: Mapping[int, Array], starts: Mapping[int, Array], team: int
+    share: float,
+    beliefs: Mapping[int, Array],
+    starts: Mapping[int, Array],
+    team: int,
+    apart: Apart | None = None,
 ) -> Array:
     """``team``'s belief with its start moved ``share`` of the way to the mean of the
-    other teams' beliefs."""
+    other teams' beliefs; with ``apart``, that done to the start it would have without
+    its history, and what sets it apart put back on top."""
     mine = beliefs[team]
     others = [b for t, b in beliefs.items() if t != team]
     if not share or not others:
         return mine
     mean = np.exp(np.stack(others)).mean(axis=0)
     start = starts[team]
-    prior = (1.0 - share) * np.exp(start) + share * mean
-    shared = np.log(prior) + (mine - start)
+    if apart is None:
+        prior = np.log((1.0 - share) * np.exp(start) + share * mean)
+    else:
+        prior = np.log((1.0 - share) * np.exp(apart.base) + share * mean) + apart.lean
+    shared = prior + (mine - start)
     return np.asarray(shared - logsumexp(shared))
 
 
@@ -85,19 +137,26 @@ def shared_belief(
     beliefs: Mapping[int, Array],
     starts: Mapping[int, Array],
     team: int,
+    apart: Mapping[int, Apart] | None = None,
 ) -> Array:
     """One team of :func:`shared_beliefs`."""
     if not sharing(model):
         return beliefs[team]
-    return _shared_one(float(model.room_share or 0.0), beliefs, starts, team)
+    return _shared_one(
+        float(model.room_share or 0.0), beliefs, starts, team, (apart or {}).get(team)
+    )
 
 
 def shared_beliefs(
-    model: LogitMixture, beliefs: Mapping[int, Array], starts: Mapping[int, Array]
+    model: LogitMixture,
+    beliefs: Mapping[int, Array],
+    starts: Mapping[int, Array],
+    apart: Mapping[int, Apart] | None = None,
 ) -> dict[int, Array]:
     """``beliefs`` (team -> the belief its own picks built, from ``starts``) as they are
-    to be turned into pick odds. Teams without a belief are left out of the mean."""
-    return {team: shared_belief(model, beliefs, starts, team) for team in beliefs}
+    to be turned into pick odds. Teams without a belief are left out of the mean.
+    ``apart``: from :func:`stand_apart`, for the teams that started from past drafts."""
+    return {team: shared_belief(model, beliefs, starts, team, apart) for team in beliefs}
 
 
 # ------------------------------------------------------------------- format start
@@ -363,6 +422,7 @@ def fit_room(
 __all__ = [
     "FORMAT_NAMES",
     "SHARE_GRID",
+    "Apart",
     "CrossFit",
     "FormatStart",
     "RoomFit",
@@ -372,4 +432,5 @@ __all__ = [
     "shared_belief",
     "shared_beliefs",
     "sharing",
+    "stand_apart",
 ]

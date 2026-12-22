@@ -193,9 +193,10 @@
                     When you open an ESPN fantasy football league page (not a draft), the extension
                     reads the league's lineup settings, every team's players, the best free agents
                     and ESPN's projections, and sends them for waiver advice. Your ESPN account id
-                    is used in your browser to find your team and is never sent. The advice is kept
-                    in the server's memory, for your account only, for up to a week (at most 10
-                    leagues).
+                    is used in your browser to find your team and is never sent. The advice, and
+                    what was sent to work it out (so that newer injury news from Sleeper can be
+                    applied), are kept in the server's memory, for your account only, for up to a
+                    week (at most 10 leagues).
                 </li>
                 <li>
                     So that a server restart does not empty your League page, the server also keeps
@@ -207,6 +208,15 @@
                     with your account. It is only there to show you those pages again: it is
                     separate from "Share past drafts" and is never used to improve the predictions.
                     A server without an encryption key writes none of it.
+                </li>
+                <li>
+                    To find out later how good ESPN's season projections are, the server also keeps
+                    one copy a week of the player numbers from your league reads: ESPN player ids,
+                    positions, injury statuses, this week's projection, season total left, average
+                    per game, and the league's scoring rules. No team, roster, owner, league name or
+                    league id is in it; your leagues are told apart by a scrambled code. It is filed
+                    under your account number, not shown to anyone, and kept until you delete your
+                    account.
                 </li>
                 <li>
                     Notes and tags you put on players on the prep board are kept on the server's

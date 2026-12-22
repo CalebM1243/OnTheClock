@@ -329,6 +329,25 @@ def test_history_command_holds_the_weights_against_a_baseline_on_later_drafts(
     assert (weights["league"], weights["max_weight"]) == (pytest.approx(0.9), 0.75)
 
 
+@pytest.mark.timeout(120)
+def test_history_command_holds_the_form_before_against_the_one_now(
+    corpus: Path, trained: tuple[Path, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out, _ = trained
+    numbers = tmp_path / "history.json"
+    check = ["predict", "history", "--corpus", str(corpus), "--models", str(out),
+             "--min-adp-drafts", "5", "--max-drafts", "3", "--scales", "1",
+             "--out", str(numbers), "--baseline", "1,0.6", "--baseline-start-only"]  # fmt: skip
+    assert cli.main(check) == 0
+    text = capsys.readouterr().out
+    saved = json.loads(numbers.read_text())
+    assert saved["info"]["baseline"]["name"] == "baseline x1, cap 0.6, start only"
+    assert "vs_baseline_ci95" in saved["variants"]["all history x1"]
+    assert "Against 'baseline x1, cap 0.6, start only'" in text
+    with pytest.raises(SystemExit, match="needs a baseline"):
+        cli.main([*check[:-3], "--baseline-start-only"])
+
+
 @pytest.mark.parametrize(
     "flags",
     [

@@ -47,6 +47,28 @@ both seasons a lower error than the simple estimate). Other positions (K, DEF) k
 simple estimate: four games for the projection, real points, no recency."""
 OTHER_WEIGHTS = FormWeights(prior_games=4.0, recency=1.0, result_share=1.0, prior_scale=1.0)
 
+NO_PROJECTION_SHARE: Mapping[Position, float] = {
+    Position.QB: 0.4,
+    Position.RB: 0.15,
+    Position.WR: 0.15,
+    Position.TE: 0.15,
+}
+"""The prior for a player with no preseason projection, as a share of his position's
+level (:meth:`~ontheclock.waivers.stats.SeasonStats.position_level`), so it follows the
+league's scoring: in PPR about 2 points a game for RB, WR and TE and 7 for QB. It
+counts for the position's ``prior_games``, without ``prior_scale``. Fitted on the next
+four weeks of 2020-2025, each season left out in turn (docs/WAIVERS.md, "Players
+without a projection"). K and DEF are not listed: their games count in full."""
+
+GAP_KEPT: Mapping[Position, float] = {Position.K: 0.2, Position.DEF: 0.25}
+"""Share of a kicker's or defense's distance from the position's level that week (the
+mean of the 24 best estimates) that shows up in his next four weeks, so all that is
+kept of it. Slopes on 2020-2024, PPR (docs/WAIVERS.md, "Kickers and defenses")."""
+GAP_FULL_FROM = 0.5
+"""Estimates from this share of the level up are pulled toward it as above. Lower ones
+(a backup who has barely scored) are scaled in proportion, so that 0 stays 0 and the
+order of players never changes."""
+
 OPPORTUNITY_STATS: Mapping[Position, tuple[str, ...]] = {
     Position.QB: ("pass_att", "pass_rz_att", "rush_att", "rush_rz_att"),
     Position.RB: ("rush_att", "rush_rz_att", "rec_tgt", "rec_rz_tgt"),
@@ -72,6 +94,19 @@ OPPORTUNITY_RECEPTIONS: Mapping[Position, tuple[float, ...]] = {
 """Receptions per game, fitted the same way (scaled by the league's points per
 reception, and the TE bonus for tight ends)."""
 
+THIS_WEEK_SHARE: Mapping[Position, float] = {
+    Position.QB: 0.48,
+    Position.RB: 0.36,
+    Position.WR: 0.38,
+    Position.TE: 0.41,
+}
+"""How much of a later week's points per game comes from this week's projection, the
+rest from the form estimate (live Sleeper pages only, issues #600 and #608). Fitted on
+2020-2024 with each season left out in turn: squared error of points a game over the
+next four weeks fell from 17.10 to 16.43 (-0.66 [-0.83, -0.50], 5 of 5 seasons; free
+agents -0.60). The fit used weekly expert ranks turned into points as the stand-in for
+a weekly projection, not Sleeper's own numbers. Frozen: not to be refit."""
+
 CHANCE_START = (1.117, -0.759, -1.042, -1.362)
 """Log-odds to play next week by games missed in a row (0, 1, 2, 3 or more), before
 the share-played terms. Logistic fit on 2020-2024 Sleeper weekly stats (each
@@ -91,6 +126,15 @@ CHANCE_FIRST = (2.31, -0.61)
 
 def weights(position: Position | None) -> FormWeights:
     return FORM_WEIGHTS.get(position, OTHER_WEIGHTS) if position is not None else OTHER_WEIGHTS
+
+
+def pull_to_level(estimate: float, level: float, kept: float) -> float:
+    """``estimate`` with only ``kept`` of its distance from ``level`` (see
+    :data:`GAP_KEPT` and :data:`GAP_FULL_FROM`)."""
+    reach = level * GAP_FULL_FROM
+    if estimate >= reach:
+        return level + kept * (estimate - level)
+    return estimate * (level + kept * (reach - level)) / reach if reach > 0 else estimate
 
 
 def opportunity_points(

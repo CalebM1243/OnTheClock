@@ -70,6 +70,7 @@ describe("a knocked-out team", () => {
     refreshSeconds: null,
     alerts: [],
     linesAt: null,
+    injuriesAt: null,
     streams: [],
     irReturns: [],
     guillotine: null,
@@ -85,8 +86,39 @@ describe("a knocked-out team", () => {
     projected: 0,
     perGame: 0,
     updatedAt: null,
+    statusChanged: false,
   };
   const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];
+
+  it("says what a late bid's points cover and where the bid comes from", () => {
+    const move = {
+      add: hurt,
+      drop: null,
+      gain: 24,
+      bid: 45,
+      overLimit: null,
+      toIr: null,
+      fromNextWeek: false,
+    };
+    const show = (weeksLeft: number | null): void =>
+      render(
+        <AdviceView
+          advice={{ ...advice, moves: [{ ...move, weeksLeft }] }}
+          now={0}
+          onRefresh={() => undefined}
+        />,
+        root,
+      );
+    show(3);
+    expect(root.textContent).toContain("+24.0 pts over 3 weeks");
+    expect(root.textContent).toContain("A bid is a quarter of the money");
+    show(1);
+    expect(root.textContent).toContain("+24.0 pts this week");
+    show(null);
+    expect(root.textContent).toContain("+24.0 pts");
+    expect(root.textContent).not.toContain("pts over");
+    expect(root.textContent).toContain("over the next few weeks");
+  });
 
   it("gets no moves card or IR notice, while a team still in does", () => {
     const view = (youAreOut: boolean): void =>
@@ -101,7 +133,13 @@ describe("a knocked-out team", () => {
     view(false);
     expect(root.textContent).toContain("Week 16 waiver moves");
     expect(root.textContent).toContain("Back Seven");
+    // Your own moves lead while you're in; once out, the table of teams does.
+    const headings = (): string[] =>
+      [...root.querySelectorAll("h2")].map((h) => h.textContent ?? "");
+    const at = (start: string): number => headings().findIndex((h) => h.startsWith(start));
+    expect(at("Week 16 waiver moves")).toBeLessThan(at("Still in"));
     view(true);
+    expect(at("Still in")).toBe(0);
     expect(root.textContent).not.toContain("waiver moves");
     expect(root.textContent).not.toContain("Back Seven");
     expect(root.textContent).toContain("Your team counts as out");

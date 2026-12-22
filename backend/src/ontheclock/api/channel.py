@@ -485,7 +485,7 @@ class LiveChannels:
         """``new``: this connection is what put ``draft_id`` on the caller's account
         (it is given back if the draft can't be followed)."""
         try:
-            session, engine = await self.hub.engine(draft_id)
+            session, engine = await self.hub.engine(draft_id, viewer=caller.key)
         except AdapterError as exc:
             if self.drafts is not None and caller.account is not None and new:
                 self.drafts.forget(caller, draft_id, held=1)
@@ -926,7 +926,7 @@ class _Connection:
         self.reopens += 1
         self.reopen_at = now() + limits.reopen_seconds
         try:
-            session, _engine = await channels.hub.engine(self.draft_id)
+            session, _engine = await channels.hub.engine(self.draft_id, viewer=self.client)
         except AdapterError:
             return True  # still down: the last board stands
         if session is not self.session:

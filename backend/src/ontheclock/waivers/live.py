@@ -23,10 +23,10 @@ from ontheclock.adapters.sleeper.projections import (
     league_table,
 )
 from ontheclock.adapters.sleeper.projections import position_of as row_position
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
-from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.rules import IDP_SLOTS, over_limit
@@ -37,9 +37,11 @@ from ontheclock.waivers.season_end import (
     playoff_weeks,
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON
+from ontheclock.waivers.strategies import top_free
 
 if TYPE_CHECKING:
     from ontheclock.waivers.alerts import LiveAlert
+    from ontheclock.waivers.elimination import GuillotineView
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -67,6 +69,8 @@ RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
 covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
 they are taken to come back as players ruled out do."""
 HELPER = Helper()
+PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
+"""The helper on :class:`LiveKnowledge`."""
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
@@ -90,9 +94,13 @@ class LivePlayer:
     """Season projection per game."""
     plays_next_week: bool | None = None
     """``False`` when his team has no game next week; ``None`` if not known."""
+    bye_week: int | None = None
+    """His team's bye this season, from the schedule; ``None`` if it wasn't read."""
     updated_at: datetime | None = None
     """When Sleeper last updated his projection for this week (``None`` if not
     given): how old the numbers behind a suggestion about him are."""
+    status_changed: bool = False
+    """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
 
     @property
     def status(self) -> str:
@@ -101,6 +109,13 @@ class LivePlayer:
     @property
     def chance(self) -> float:
         return STATUS_CHANCE.get(self.status, 1.0)
+
+    def no_game(self, week: int, now: int) -> bool:
+        """Whether his team has no game in ``week``, a later one than ``now``. The
+        schedule's bye decides; without it, only next week's is known."""
+        if self.bye_week is not None:
+            return week == self.bye_week
+        return week == now + 1 and self.plays_next_week is False
 
     def return_chance(self, ahead: int) -> float | None:
         """For a player who can't play this week, the chance he plays ``ahead`` (1 or
@@ -141,7 +156,7 @@ class LiveKnowledge:
             return 0.0
         if week <= now:
             return self.expected(player_id, now)
-        if week == now + 1 and player.plays_next_week is False:
+        if player.no_game(week, now):
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:
@@ -150,6 +165,18 @@ class LiveKnowledge:
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveKnowledge:
         return replace(self, players=players)
+
+
+def with_byes(
+    players: Mapping[str, LivePlayer], byes: Mapping[str, int] | None
+) -> dict[str, LivePlayer]:
+    """``players`` with their team's bye week; unchanged when ``byes`` is ``None``."""
+    if byes is None:
+        return dict(players)
+    return {
+        pid: player if player.team is None else replace(player, bye_week=byes.get(player.team))
+        for pid, player in players.items()
+    }
 
 
 def live_players(
@@ -203,6 +230,30 @@ def _team(row: SleeperStatRow) -> str | None:
 
 
 @dataclass(frozen=True)
+class AfterKickoff:
+    """A live outlook once some of this week's games have started: a player in
+    ``started`` can score nothing more this week. Later weeks are unchanged."""
+
+    inner: LiveOutlook
+    week: int
+    started: frozenset[str]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.inner.per_game(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return 0.0 if player_id in self.started else self.inner.expected(player_id, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        if week <= self.week and player_id in self.started:
+            return 0.0
+        return self.inner.outlook(player_id, week, now)
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> AfterKickoff:
+        return replace(self, inner=self.inner.healthy(players, player_id))
+
+
+@dataclass(frozen=True)
 class LiveMove:
     add: LivePlayer
     drop: LivePlayer | None
@@ -214,6 +265,11 @@ class LiveMove:
     """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: LivePlayer | None = None
     """Who to move to an open IR slot for him, in place of a drop."""
+    weeks_left: int | None = None
+    """Set for a late guillotine bid: ``gain`` is then over this many weeks, all that
+    are left, and each move assumes those above it were won."""
+    from_next_week: bool = False
+    """His game this week has started: the gain is all from later weeks."""
 
 
 @dataclass(frozen=True)
@@ -243,7 +299,7 @@ class Trend:
     small or below 0 when he doesn't fit."""
     drop: LivePlayer | None
     worth_claim: bool = False
-    """Whether the gain clears the helper's floor for a move (``Helper.min_gain``)."""
+    """Whether the gain clears the helper's floor for a move (``Helper.floor``)."""
     to_ir: LivePlayer | None = None
     """As for a move: who goes to IR in place of a drop."""
     over_limit: int | None = None
@@ -294,6 +350,11 @@ class LiveAdvice:
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
+    injuries_at: datetime | None = None
+    """ESPN leagues: when the injury news used here was read from Sleeper; ``None``
+    when the statuses are ESPN's own."""
+    guillotine: GuillotineView | None = None
+    """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
@@ -327,7 +388,7 @@ def advise(
     budget_left: int | None,
     projections_at: datetime | None,
     trending: Trending | None = None,
-    helper: Helper = HELPER,
+    helper: Helper | None = None,
     last_week: int | None = None,
     season: int | None = None,
     unlisted: Mapping[str, LivePlayer] | None = None,
@@ -338,6 +399,8 @@ def advise(
     stash: Sequence[str] = (),
     open_ir: int = 0,
     budget_total: int | None = None,
+    started: frozenset[str] = frozenset(),
+    locked: Mapping[str, RosterSlot] | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -348,7 +411,8 @@ def advise(
     ``season_end``: the last week of the fantasy season, playoffs included; no move is
     valued on a week after it. ``knowledge``: what each player is expected to score,
     built from ``players`` already filled in by :func:`with_unlisted`, or it won't know
-    them (``None``: :class:`LiveKnowledge`).
+    them (``None``: :class:`LiveKnowledge`). ``helper`` (``None``): :data:`HELPER`, or
+    :data:`PLAIN_HELPER` on :class:`LiveKnowledge`.
 
     ``roster``: the players outside IR. ``returning``: players in an IR slot who may
     no longer be there; they are counted as on the roster again. ``stash``: players of
@@ -360,6 +424,12 @@ def advise(
     players = with_unlisted(players, unlisted, [*roster, *returning])
     if knowledge is None:
         knowledge = LiveKnowledge(week, players)
+    if helper is None:
+        helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
+    before_kickoff = knowledge
+    if started:
+        knowledge = AfterKickoff(knowledge, week, started)
+    locked = dict(locked or {})
     positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
     cap = sum(1 for p in roster_positions if p not in NOT_ROSTER)
     view = SeatView(
@@ -376,12 +446,20 @@ def advise(
         knowledge=knowledge,
         position_limits=position_limits or {},
         budget_total=budget_total,
+        locked=locked,
     )
+    if started:
+        # A free agent who has played scores nothing more this week, so ranking by
+        # this week would never look at him; the best of them may still be a claim.
+        gone = replace(view, free=view.free & started, knowledge=before_kickoff)
+        view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
-    moves = _moves(view, players, budget_left, helper)
+    moves = _moves(view, players, budget_left, helper, started)
     listed = [*roster, *returning]
     worth = {p: knowledge.expected(p, week) for p in listed}
-    starters = best_lineup(seats, sorted(view.roster), positions, worth)
+    # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
+    able = sorted(view.roster - set(locked))
+    starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
     ordered = sorted(listed, key=lambda p: (-worth.get(p, 0.0), p))
     known = tuple(_known(players, p) for p in ordered)
     trends = () if trending is None else _trends(view, trending, players, helper)
@@ -424,7 +502,9 @@ def _activate(
     roster = set(view.roster)
     free_slots = max(0, open_ir)
     # Only those who can't score this week: nobody in IR does.
-    order = sorted(p for p in stash if view.knowledge.expected(p, view.week) == 0.0)
+    order = sorted(
+        p for p in stash if p not in view.locked and view.knowledge.expected(p, view.week) == 0.0
+    )
     back: set[str] = set()
     out = []
     for pid in sorted(returning):
@@ -490,7 +570,7 @@ def _trends(
                 trending.adds[player],
                 gain,
                 _known(players, drop) if drop else None,
-                worth_claim=gain >= helper.min_gain,
+                worth_claim=gain >= helper.floor(view, player),
                 over_limit=over_limit(view, view.roster - {to_ir or ""}, player, drop),
                 to_ir=_known(players, to_ir) if to_ir else None,
             )
@@ -514,7 +594,11 @@ def trending_adds(raw: object) -> dict[str, int]:
 
 
 def _moves(
-    view: SeatView, players: Mapping[str, LivePlayer], budget_left: int | None, helper: Helper
+    view: SeatView,
+    players: Mapping[str, LivePlayer],
+    budget_left: int | None,
+    helper: Helper,
+    started: frozenset[str],
 ) -> tuple[LiveMove, ...]:
     """The helper's claims, each checked against the roster the ones before it leave."""
     roster = set(view.roster)
@@ -522,14 +606,18 @@ def _moves(
     for claim in replace(helper, max_moves=MOVES_SHOWN).claims(view):
         roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
-        out.append(_move(claim, players, budget_left, limit))
+        out.append(_move(claim, players, budget_left, limit, started))
         roster.add(claim.add)
         roster.discard(claim.drop or "")
     return tuple(out)
 
 
 def _move(
-    claim: Claim, players: Mapping[str, LivePlayer], budget_left: int | None, limit: int | None
+    claim: Claim,
+    players: Mapping[str, LivePlayer],
+    budget_left: int | None,
+    limit: int | None,
+    started: frozenset[str],
 ) -> LiveMove:
     return LiveMove(
         add=players[claim.add],
@@ -537,6 +625,7 @@ def _move(
         gain=claim.gain,
         bid=None if budget_left is None else claim.bid,
         to_ir=_known(players, claim.to_ir) if claim.to_ir else None,
+        from_next_week=claim.add in started,
         over_limit=limit,
     )
 

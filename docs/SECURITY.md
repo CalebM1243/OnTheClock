@@ -105,27 +105,24 @@ It is the one place where a client writes into draft state that other people fol
 
 * **Who can write.** Any invited account (or the shared token), for any Sleeper draft
   id: Sleeper drafts are public, and one board is shared by everyone following the draft.
-* **What it can show.** Invented picks, or (in an auction) an invented block, so false
-  "available" lists, odds and advice on other people's boards. It cannot change or remove
-  a pick already on the board, read anything private, or touch ESPN feeds (those are
-  owned by the account that started them).
-* **For how long** (picks; the auction block is below). Until the next check against Sleeper itself: at most 60 seconds
-  (`verify_seconds`). The check removes what Sleeper doesn't have, and then feeds for
-  that draft are refused for 5 minutes (`distrust_seconds`), during which the server reads
-  Sleeper itself. A liar can therefore have false picks on the board for about one minute
-  in every six, and costs the draft the saving of the feed for the rest. Picks a feed
-  adds that are true are indistinguishable from honest ones, and are right.
-* **The auction block and time.** Bids move between the extension's read and the
-  server's, so a different block alone is not a lie. It is one when Sleeper's
+* **Who sees what is fed.** Only the one who fed it. A made-up bid can't be told from
+  an honest read that is one bid behind, so what is fed is used only while the draft has
+  a single viewer: one account, or one address for the shared token. Once a second one
+  watches or feeds it, the server reads Sleeper itself, as for a draft nobody feeds,
+  until it stops following that draft. The newcomer's first answer already comes from
+  Sleeper. A lying feed therefore changes nobody's board but the liar's own.
+* **What it can show (to the liar alone).** Invented picks, or (in an auction) an
+  invented block. It cannot change or remove a pick already on the board, read anything
+  private, or touch ESPN feeds (those are owned by the account that started them).
+* **The check.** While one viewer's feed is used, the picks are still checked against
+  Sleeper at most 60 seconds apart (`verify_seconds`). The check removes what Sleeper
+  doesn't have, and then feeds for that draft are refused for 5 minutes
+  (`distrust_seconds`). A different auction block is a lie when Sleeper's
   `last_action_at` says nothing happened since, or the fed draft claims a later action
-  than Sleeper knows of. A fed draft older than the last check is not shown.
-  **This does not bound a lie about the block.** A made-up block that claims a time the
-  server has not seen looks like an honest read one bid behind, so in a busy auction it
-  can be shown most of the time (measured: 112 of 119 steps, never distrusted) and is
-  caught only when nothing happens between the feed and the check. It covers only the
-  player up for bids (who, the high bid and whose it is); sales and picks are still
-  checked against Sleeper. Accepted while access is by invitation; to be closed before
-  sharing further.
+  than Sleeper knows of.
+* **What it costs.** A draft two people watch takes about 54 Sleeper calls a minute
+  instead of about 1.4 (docs/CAPACITY.md). Anyone with a key can cause that for a draft
+  they know the id of, within their account's draft allowance.
 * **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.
@@ -222,7 +219,8 @@ machine was attacked with two accounts, a signed-in browser session and no key a
   get only what the panel shows. The ESPN account id is read and compared in the page and
   never sent; the login cookie itself is never read.
 * **Dependencies.** No known vulnerability in what runs. Five moderate ones in a build-only
-  chain (`css-what`), which only ever reads our own pages.
+  chain (`css-what`), which only ever reads our own pages; later lifted to fixed versions by
+  the `overrides` in `clients/package.json`.
 
 Known and accepted while access is invite-only; decide again before open sign-up:
 

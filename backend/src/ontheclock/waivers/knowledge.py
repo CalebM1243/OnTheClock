@@ -27,8 +27,14 @@ from typing import Protocol
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers import reports as rp
-from ontheclock.waivers.form import chance_to_play, weights
-from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.form import (
+    GAP_KEPT,
+    NO_PROJECTION_SHARE,
+    chance_to_play,
+    pull_to_level,
+    weights,
+)
+from ontheclock.waivers.stats import LEVEL_PLAYERS, SeasonStats
 
 
 class Outlook(Protocol):
@@ -126,6 +132,9 @@ class Knowledge:
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
         default_factory=dict, repr=False, compare=False
     )
+    _levels: dict[tuple[Position, int], float] = field(
+        default_factory=dict, repr=False, compare=False
+    )
     _chances: dict[tuple[bool, str, int, int], float] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -183,10 +192,34 @@ class Knowledge:
         return (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
 
     def _form(self, player_id: str, week: int) -> float:
-        """The :data:`Estimate.FORM` points per game: each game before ``week`` worth a
+        """The :data:`Estimate.FORM` points per game: :meth:`_blend`, and for a kicker
+        or defense only :data:`~ontheclock.waivers.form.GAP_KEPT` of its distance from
+        the position's level that week."""
+        value = self._blend(player_id, week)
+        position = self.stats.positions.get(player_id)
+        if position is None or (kept := GAP_KEPT.get(position)) is None:
+            return value
+        return pull_to_level(value, self._level(position, week), kept)
+
+    def _level(self, position: Position, week: int) -> float:
+        """Mean of the position's :data:`~ontheclock.waivers.stats.LEVEL_PLAYERS` best
+        estimates before ``week``."""
+        if (level := self._levels.get((position, week))) is None:
+            best = sorted(
+                (self._blend(p, week) for p, at in self.stats.positions.items() if at is position),
+                reverse=True,
+            )[:LEVEL_PLAYERS]
+            level = self._levels[position, week] = sum(best) / len(best) if best else 0.0
+        return level
+
+    def _blend(self, player_id: str, week: int) -> float:
+        """A player's own numbers: each game before ``week`` worth a
         mix of his points and his opportunity points, weighted down by age, against the
-        (scaled) projection worth a position's ``prior_games``."""
-        w = weights(self.stats.positions.get(player_id))
+        (scaled) projection worth a position's ``prior_games``. Without a projection a
+        low prior stands in (:data:`~ontheclock.waivers.form.NO_PROJECTION_SHARE`); with
+        no game either, 0."""
+        position = self.stats.positions.get(player_id)
+        w = weights(position)
         num = den = 0.0
         for played in range(1, min(week, self.stats.weeks + 1)):
             if (pts := self.stats.week_points(played).get(player_id)) is None:
@@ -200,10 +233,22 @@ class Knowledge:
             weight = w.recency ** (week - 1 - played)
             num += weight * value
             den += weight
-        prior = self.stats.preseason.get(player_id)
-        if prior is None:
-            return num / den if den else 0.0
-        return (w.prior_games * w.prior_scale * prior + num) / (w.prior_games + den)
+        if (projected := self.stats.preseason.get(player_id)) is not None:
+            return (w.prior_games * w.prior_scale * projected + num) / (w.prior_games + den)
+        if not den:
+            return 0.0
+        if (stand_in := self._stand_in(position)) is None:
+            return num / den
+        # It only takes away: a mop-up game is not raised to what a regular scores.
+        return min(num / den, (w.prior_games * stand_in + num) / (w.prior_games + den))
+
+    def _stand_in(self, position: Position | None) -> float | None:
+        """The prior for a player of ``position`` without a projection; ``None`` when
+        his games are to count in full."""
+        if position is None or (share := NO_PROJECTION_SHARE.get(position)) is None:
+            return None
+        level = self.stats.position_level(position)
+        return None if level is None else share * level
 
     def _form_chance(self, player_id: str, week: int, now: int) -> float:
         """The :data:`Estimate.FORM` chance he plays ``week`` (his team plays it), from

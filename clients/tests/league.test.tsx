@@ -18,6 +18,7 @@ import {
   validUsername,
   type LeagueFetch,
 } from "../src/league/load";
+import { espnSourceLine } from "../src/league/Waivers";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
@@ -35,6 +36,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
     injury: null,
     perGame: 10,
     updatedAt: null,
+    statusChanged: false,
     projected: 11.5,
     ...extra,
   };
@@ -53,12 +55,15 @@ const ADVICE: WaiverAdvice = {
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
       overLimit: null,
+      weeksLeft: null,
       gain: 8.25,
       toIr: null,
+      fromNextWeek: false,
     },
   ],
   streams: [],
   linesAt: null,
+  injuriesAt: null,
   hasDefenders: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
@@ -261,6 +266,38 @@ describe("LeagueApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
     expect(screen.getByRole("alert").textContent).toContain("username");
     expect(calls).toEqual([]);
+  });
+
+  it("folds a remembered league into one line until asked to change it", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "me" });
+    const { fetch } = server();
+    app(store, fetch);
+    expect(screen.queryByLabelText("Sleeper league link or ID")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change league" }));
+    const field = screen.getByLabelText("Sleeper league link or ID");
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    fireEvent.click(screen.getByRole("button", { name: "Show waiver moves" }));
+    await waitFor(() => screen.getByRole("button", { name: "Change league" }));
+  });
+
+  it("fades the edge of the section buttons while more are past it", async () => {
+    const { fetch } = server();
+    app(new Store(), fetch);
+    const bar = screen.getByRole("group", { name: "Section" });
+    const names = [...bar.querySelectorAll("button")].map((b) => b.textContent);
+    expect(names.slice(0, 3)).toEqual(["Waivers", "Lineup", "Trade analyzer"]);
+    Object.defineProperty(bar, "clientWidth", { value: 360, configurable: true });
+    Object.defineProperty(bar, "scrollWidth", { value: 1300, configurable: true });
+    for (const [left, more] of [
+      [0, "right"],
+      [400, "left right"],
+      [940, "left"],
+    ] as const) {
+      bar.scrollLeft = left;
+      fireEvent.scroll(bar);
+      await waitFor(() => expect(bar.getAttribute("data-more")).toBe(more));
+    }
   });
 
   it("asks for the key, then shows moves, roster and data age", async () => {
@@ -557,5 +594,23 @@ describe("ESPN leagues", () => {
     expect(loadPlatform(store)).toBe("espn");
     store.setItem("ontheclock.league.platform.v1", "yahoo");
     expect(loadPlatform(store)).toBe("sleeper");
+  });
+});
+
+describe("where an ESPN league's answer comes from", () => {
+  const now = Date.parse("2026-12-20T18:00:00Z");
+  const readAt = "2026-12-17T03:12:00Z";
+
+  it("names Sleeper's news and ESPN's read apart", () => {
+    const line = espnSourceLine("2026-12-20T17:54:00Z", readAt, now);
+    expect(line).toMatch(
+      /^Injury news from Sleeper, 6 min ago\. Rosters and projections from ESPN/,
+    );
+    expect(line).toMatch(/(Wednesday|Thursday) \d{1,2}:12/);
+  });
+
+  it("says only how old ESPN's read is when there is no news", () => {
+    expect(espnSourceLine(null, readAt, now)).toContain("open on ESPN with the extension (4 days");
+    expect(espnSourceLine(undefined, readAt, now)).not.toContain("Sleeper");
   });
 });
