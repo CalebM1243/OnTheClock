@@ -968,21 +968,22 @@ through week 4, then one seat follows the advice on ESPN's numbers as they stood
 by a public repository). Points a week against the ESPN page before this change (floor 10),
 ranges resampling leagues and players:
 
-| Version | 170 leagues | 130 other leagues |
-|---|---|---|
-| Floor 8 | | +1.36 [-0.9, +3.7] |
-| Floor 6 | +1.39 [-1.4, +4.3] | **+2.11 [-1.0, +5.5]** |
-| Floor 5 | | +2.48 [-1.4, +6.8] |
-| Floor 6 for QB, RB, WR, TE, 10 for K and DEF | +0.81 [-1.3, +3.0] | |
-| Floor 6 with corrected K and DEF (shipped) | **+1.55 [-2.3, +5.3]** | |
+| Version | 170 leagues | 130 other leagues | All 300 |
+|---|---|---|---|
+| Floor 8 | | +1.38 [-1.3, +4.4] | |
+| Floor 6 | +1.54 [-1.8, +5.4] | +2.26 [-1.1, +6.0] | **+1.85 [-1.0, +5.3]** |
+| Floor 5 | | +2.51 [-2.0, +7.4] | |
+| Floor 6 for QB, RB, WR, TE, 10 for K and DEF | +0.82 [-2.0, +4.0] | +1.27 [-1.4, +4.5] | +1.01 [-1.3, +4.0] |
+| Floor 6 with corrected K and DEF (shipped) | +1.51 [-2.6, +6.1] | +2.23 [-1.9, +6.8] | **+1.82 [-2.0, +5.8]** |
 
-Moves go from about 4.7 to 7.8 a seat. The gain is about the size of the Sleeper pages'
-(+1.45), and it is **not proven**: one season, the same players in both columns, 9 versions
-tried, and every range includes 0 (resampling leagues alone, every row is above 0). Floor 5
-is no surer than 6. Limits: the saved files had no kickers or defenses, so Sleeper's season
-number per game stood in for ESPN's and the kicker and defense part is not measured on
-ESPN's own; this week's numbers were Sleeper's in every version. On the one real ESPN league
-looked at, a floor of 6 on ESPN's own defense numbers added defense moves promising 6 to 8
+Past weeks use each week's official injury report and roster status. Moves go from about
+4.6 to 7.3 a seat. The gain is about the size of the Sleeper pages' (+1.45), and it is
+**not proven**: one season, the same players in every column, 9 versions tried, and every
+range includes 0 (resampling leagues alone, every row is above 0). Floor 5 is no surer than
+6. Limits: the saved files had no kickers or defenses, so Sleeper's season number per game
+stood in for ESPN's and the kicker and defense part is not measured on ESPN's own; this
+week's numbers were Sleeper's in every version. On the one real ESPN league looked at, a
+floor of 6 on ESPN's own defense numbers added defense moves promising 6 to 8
 points, which is why the corrected values come with it. Issue
 [#646](https://github.com/CalebM1243/OnTheClock/issues/646) checks the floor on 2027.
 
