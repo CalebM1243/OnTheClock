@@ -8,7 +8,8 @@ line for each, one run.
 ## What one season can and can't show
 
 Measured on 2025 first, because it decides everything else here. 300 tune leagues, 575 teams
-with a usable season, replayed with today's helper.
+with a usable season, replayed with the helper of 22 December 2026 (commit 8779a57). Every 2025
+number in this plan is from that commit; the freeze (step 3) replaces them.
 
 **More leagues don't help.** The same few hundred players decide every league of a season.
 The spread (one standard deviation) of a waiver difference is the same with 600 leagues as
@@ -21,12 +22,14 @@ with 4,000:
 | Second look before Sunday | +1.0 | 0.52 | 0.51 | 0.48 | 0.06 |
 
 **A sealed part is not an independent check.** Two parts of one season share about 99% of
-their error on waivers and about 90% on trades. The two halves of these leagues gave -4.5 and -4.4 for helper minus real manager,
-though the range on either is about 7 points each way. Two things follow:
+their error on waivers and about 90% on trades. The two halves of these leagues gave -4.5 and
+-4.4 for helper minus real manager, though the range on either is about 7 points each way.
+Two things follow:
 
 - Anyone who computes one of the answers below on the open 2026 leagues has seen the sealed
   answer too. So sealing leagues is not enough: before the run, **nobody compares anything on
-  2026 leagues, open or sealed**.
+  2026 leagues, open or sealed**. Nor does anybody look at a lineup, claim or trade of any
+  2026 league before step 5, so that a late change to this plan can't be an informed one.
 - 2025's last held-out waiver run would repeat the tune part's number, not check it. It is
   not worth waiting for: no decision should hang on it (this answers the question left open
   in issue #506).
@@ -40,6 +43,9 @@ By a hash of the league, in `backend/src/ontheclock/sealed.py`, set before the c
 | Open (the tune part) | 30% | Data checks only (step 5) | Anything |
 | Sealed | 70% | Nothing | Read once by the run, then like any used season |
 
+The parts of 2025 and 2026 have nothing to do with each other. A league that plays on gets a
+new Sleeper id, so a 2025 tune league may well be sealed in 2026.
+
 `read_seasons` leaves sealed 2026 leagues out and logs how many, so every backtest and script
 that uses it is covered. `open_seal=True` reads them: for the one run, and for a copy that
 must stay whole (`sleeper forget`). A script that unzips the crawl itself gets round this;
@@ -49,7 +55,7 @@ don't write one.
 
 | Already seen | What it touches |
 |---|---|
-| The form estimate's weights were chosen on weekly results of 2025 and 2026 (to week 13) together | Every question. The run repeats questions 1 and 2 with weights fitted on 2025 only, as a side result |
+| The form estimate's weights were chosen on weekly results of 2025 and 2026 (to week 13) together | Every question. So the verdicts use weights fitted on 2025 only (below) |
 | Made-up leagues on 2026 results (to week 13) were used for the claim floor (#506) and for whom to drop (PR 546) | Question 1 a little: it tests the helper with the floor #506 picks |
 | Trade ideas were scored on 2026 rosters as drafted: +1.7 points a week | Question 2 is partly a repeat. New are the real mid-season rosters |
 | The author (Claude Opus 5.6, knowledge to October 2026) may know the first weeks | The questions, not the replays, which use no model |
@@ -57,13 +63,31 @@ don't write one.
 Never seen: any 2026 league's lineups, claims or trades, and results from week 14 on (one of
 our own ESPN leagues apart). The chance-to-play model was fitted on 2020 to 2024.
 
-So a pass here means "it held in a second season". It is not a blind test of the estimate.
+**Every verdict uses the form weights fitted on 2025 only.** They were found on 15 December 2026
+for the cross-check in docs/WAIVERS.md, and are fixed here:
+
+| Position | Games the projection counts for | Weight per week of age | Real points' share | Projection times |
+|---|---|---|---|---|
+| QB | 1.5 | 0.8 | 0.25 | 1.1 |
+| RB | 1.5 | 0.75 | 0 | 1.2 |
+| WR | 3 | 0.85 | 0.75 | 1.0 |
+| TE | 4 | 0.95 | 0 | 1.2 |
+
+The run repeats all five questions with the weights the page uses and prints them beside the
+verdicts. They can't turn a fail into a pass. If a question passes on the 2025-only weights and
+misses its line on the page's own, it counts as passed and the page changes to the 2025-only
+weights. Any other setting fitted on 2026 results by the freeze is handled the same way: its
+version without 2026 decides, and if there is none, the setting is off in the run.
+
+So a pass means "it held in a second season" for the weights as well. The shape of the estimate
+was still chosen with 2026 in view, so it is not a blind test of that.
 
 ## Questions
 
 In order of what a wrong answer costs in a redraft league. "Smallest effect" is what the run
 would show four times in five, at 95%. "Chance to pass" assumes 2026 is like 2025, which
-flatters it a little.
+flatters it a little. All of it is as of 8779a57 and with the page's own weights; the freeze
+writes the same columns for the version tested. The pass lines don't move with them.
 
 | | Question | 2025 | Spread | Smallest effect | Chance to pass |
 |---|---|---|---|---|---|
@@ -75,7 +99,9 @@ flatters it a little.
 
 **Rules for all.** Settings are the ones in the code at the freeze commit (step 3). Ranges are
 95%, from 2,000 draws that resample leagues and, separately, players (for a trade, the best
-player on each side). News is `reports`. Seats are drawn with seed 0. A question whose range
+player on each side). News is `reports`. Seats are drawn with seed 0. Only a range decides a
+verdict. Where a mean is compared as well, it says so, and it can file an issue but change
+nothing on the page. A question whose range
 misses its line is "not shown", never "nearly". Each has about 1 chance in 40 of passing by
 luck, so about 1 in 8 that at least one of the five does.
 
@@ -83,21 +109,24 @@ luck, so about 1 in 8 that at least one of the five does.
 
 - **Measure:** lineup points a week over the regular season, helper with the second look minus
   no moves. Active managers' seats, two a league.
-- **Pass:** the range is above 0, and the helper's mean is above the `simple` rule's (2025:
-  +1.8 ahead).
-- **Fail:** the Waivers tab stops ranking moves and lists free agents by expected points. If
-  only the second half fails, an issue is filed to choose between the two on made-up leagues
-  of several seasons, since the gap between them is within one season's luck.
+- **Pass:** the range is above 0. The Waivers tab keeps ranking moves.
+- **Fail:** the Waivers tab stops ranking moves and lists free agents by expected points.
+- **Mean only:** the helper against the `simple` rule. In 2025 it was 1.8 a week ahead with a
+  spread of 1.5, and one season only shows a gap of 4.2, so this can't decide anything. If the
+  helper's mean is behind (about 1 chance in 8 if 2026 is like 2025), the tab stays as the
+  range says and an issue is filed to compare the two on made-up leagues of several seasons.
 - **Dummy:** the helper with each player's numbers swapped among the six nearest at his
-  position. In 2025 it lost 2.1 a week to making no moves, so it fails, as it must.
+  position. In 2025 (8779a57) it lost 2.1 a week to making no moves, so it fails, as it must.
 
 ### 2. Do the suggested trades help you?
 
 - **Measure:** the first trade idea (PR 569), points a week over the regular-season weeks left,
   as its own backtest does: one team, before week 4, 6, 8 or 10.
-- **Pass:** your range is above 0, and your mean is above that of a random trade that looks as
-  real.
+- **Pass:** your range is above 0. The list stays.
 - **Fail:** "Trades worth offering" comes off the page.
+- **Mean only:** your gain against that of a random trade that looks as real (spread 0.67, so
+  one season shows a gap of 1.9). If your mean is behind, the list stays as the range says and
+  an issue is filed to find out what the choosing adds.
 - **Dummy:** the same finder on swapped player values. In 2025's held-out part: +0.75
   [-0.52, +2.38], fails.
 
@@ -163,15 +192,20 @@ and the others by less.
 Each step waits for the one before it.
 
 1. This plan and the seal are merged.
-2. The run is built as one command and tried on 2025's tune leagues (#632).
+2. The run is built as one command and tried on 2025's tune leagues (#632), dummies included.
 3. **Freeze**, by 12 January 2027: the commit goes into #247, with the SHA-256 of the 2026
    preseason projections. What is merged by then is what is tested (the floor of #506, the
-   fix of #605, the scale of #601, the trade ideas). What isn't waits for another season.
+   fix of #605, the scale of #601, the trade ideas). What isn't waits for another season. At that
+   commit the run is repeated on 2025's tune leagues, and its output goes into #247 as the
+   reference: 2025's result, spread, chance to pass and dummies for the same helper, with both
+   sets of weights. 2026 is compared with that, not with the 2025 numbers in this plan. The
+   2025-only weights were fitted on 2025, so their 2025 column flatters them. If a dummy passes
+   here, its question is fixed before step 5.
 4. From Tuesday 12 January, on the PC: first the weekly results of weeks 14 to 18 (#611),
    then the crawl, alone. The 2025 crawl died when other jobs filled the memory. By then week
    18 is over and most stat corrections are in. The job file is
-   `c-seasons-2026.json`, in the project files under `/mnt/project-files/pc-jobs/waivers/`; `ontheclock jobs check` accepts
-   it.
+   `c-seasons-2026.json`, in the project files under `/mnt/project-files/pc-jobs/waivers/`;
+   `ontheclock jobs check` accepts it.
 5. **Data checks on the open part**, no comparison: our scoring matches Sleeper's points on at
    least 97% of player-weeks (2025: 98.4%), which week a waiver run comes before, weeks
    present, leagues by kind and size, and at least 1,900 sealed leagues with a redraft trade
