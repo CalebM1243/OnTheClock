@@ -38,7 +38,7 @@ from ontheclock.waivers.live import (
     live_players,
     trending_adds,
 )
-from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats
+from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import ReplayError, lineup_seats
 from ontheclock.waivers.stats import SeasonStats
@@ -231,8 +231,9 @@ class WaiverService:
             return stats
         for old in [k for k in self._stats if k[-2:] != source]:
             del self._stats[old]
-        rows = weekly.rows(week)  # on the loop: the store may change under a thread
-        stats = await asyncio.to_thread(form_stats, week, rows, season_rows.rows, scoring)
+        held = weekly.held(week)  # taken on the loop: the store may change under a thread
+        # Unpacked in the thread too: live drafts wait on the loop.
+        stats = await asyncio.to_thread(form_stats_of, week, held, season_rows.rows, scoring)
         self._stats[key] = stats
         while len(self._stats) > STATS_KEPT:
             self._stats.popitem(last=False)

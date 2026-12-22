@@ -203,6 +203,20 @@ def form_stats(
     return SeasonStats.build(list(weekly)[: week - 1], season, scoring)
 
 
+def form_stats_of(
+    week: int,
+    held: Sequence[Sequence[_Row]],
+    season: Sequence[SleeperStatRow],
+    scoring: ScoringSettings,
+) -> SeasonStats:
+    """:func:`form_stats` from weeks as :meth:`WeeklyStatsStore.held` gives them."""
+    return form_stats(week, _unpack_weeks(held), season, scoring)
+
+
+def _unpack_weeks(held: Sequence[Sequence[_Row]]) -> list[list[SleeperStatRow]]:
+    return [_unpack(rows, number) for number, rows in enumerate(held, start=1)]
+
+
 def form_outlook(
     week: int,
     stats: SeasonStats,
@@ -325,7 +339,12 @@ class WeeklyStatsStore:
 
     def rows(self, week: int) -> list[list[SleeperStatRow]]:
         """The rows held for weeks 1 to ``week - 1`` (:meth:`read` them first)."""
-        return [_unpack(self._weeks[w].rows, w) for w in range(1, week)]
+        return _unpack_weeks(self.held(week))
+
+    def held(self, week: int) -> tuple[tuple[_Row, ...], ...]:
+        """Weeks 1 to ``week - 1`` as kept. A kept week never changes, so this may be
+        handed to another thread (:func:`form_stats_of`)."""
+        return tuple(self._weeks[w].rows for w in range(1, week))
 
     async def _week(self, season: str, week: int, *, final: bool) -> None:
         lock = self._locks.setdefault(week, asyncio.Lock())
