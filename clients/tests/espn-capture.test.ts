@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   EspnCapture,
   HISTORY_BUDGET_MS,
+  MAX_REREADS,
   READ_TIMEOUT_MS,
+  REREAD_EVERY_MS,
+  REREAD_FIRST_MS,
+  TURN_HOLD_MS,
   type CapturePortLike,
   type CaptureWindow,
 } from "../src/extension/espn-capture";
@@ -218,6 +222,22 @@ describe("EspnCapture", () => {
     await rig.tick(250);
     expect(rig.port.lines()).toEqual(["SELECTING 1 1", "SELECTED 1 2 3", "CLOCK 2 1 2"]);
     expect(rig.capture.heardLines).toBe(3);
+  });
+
+  it("passes a pick or a bid on at once, and holds the rest for a batch", async () => {
+    const rig = new Rig();
+    rig.capture.begin();
+    await settle();
+    rig.win.tap([], true);
+    await rig.tick(250);
+    rig.win.tap(["CLOCK 1 1 1"]);
+    expect(rig.port.lines()).toEqual([]);
+    rig.win.tap(["SELECTED 1 2 3"]); // no time passes
+    expect(rig.port.lines()).toEqual(["CLOCK 1 1 1", "SELECTED 1 2 3"]);
+    rig.win.tap(["BID 1 2 3 4 5"]);
+    expect(rig.port.lines()).toContain("BID 1 2 3 4 5");
+    await rig.tick(250); // the batch that was waiting is not sent twice
+    expect(rig.port.lines()).toHaveLength(3);
   });
 
   it("filters what it is posted again, whoever posted it", async () => {
@@ -504,7 +524,7 @@ describe("EspnCapture", () => {
   it("stops everything", async () => {
     const rig = new Rig();
     rig.capture.begin();
-    rig.win.tap(["SELECTED 1 2 3"], true);
+    rig.win.tap(["CLOCK 1 2 3"], true); // waiting for its batch
     rig.capture.stop();
     await rig.tick(60_000);
     expect(rig.port.closed).toBe(true);
@@ -512,5 +532,241 @@ describe("EspnCapture", () => {
     rig.win.tap(["CLOCK 1 1 1"]);
     expect(rig.capture.heardLines).toBe(1);
     rig.capture.stop();
+  });
+});
+
+describe("EspnCapture: ESPN's list or ranking can't be read at first", () => {
+  type Answer = Rig["answers"][string];
+  const failing: Answer = () =>
+    Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+  const empty =
+    (body: unknown): Answer =>
+    () =>
+      Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+  const starts = (rig: Rig) => rig.port.said.flatMap((m) => (m.kind === "espnStart" ? [m] : []));
+  const ids = (rig: Rig) =>
+    starts(rig)
+      .at(-1)
+      ?.players.map((p) => p.id);
+  const asked = (rig: Rig, part: string) => rig.reads.filter((r) => r.url.includes(part)).length;
+  const LIST = "Still reading ESPN's player list. Suggestions may be off.";
+  const RANKING = "Still reading ESPN's ranking. The odds are less accurate until then.";
+
+  it.each([
+    ["list", "players", LIST],
+    ["ranking", "rankings", RANKING],
+  ])("starts without the %s, then again once it is read", async (_name, key, said) => {
+    const rig = new Rig();
+    const working = rig.answers[key]!;
+    rig.answers[key] = failing;
+    rig.capture.begin();
+    await settle();
+    expect(starts(rig)).toHaveLength(1);
+    expect(rig.capture.notice).toBe(said);
+
+    rig.answers[key] = working;
+    const before = rig.reads.length;
+    await rig.tick(REREAD_FIRST_MS[0] - 1);
+    expect(rig.reads).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.reads).toHaveLength(before + 1); // only the missing one
+    expect(starts(rig)).toHaveLength(2);
+    expect(starts(rig)[1]?.players).toMatchObject([{ id: 1, draftRanks: { PPR: 7 } }, { id: 2 }]);
+    expect(rig.capture.notice).toBeNull();
+    await rig.tick(REREAD_EVERY_MS * MAX_REREADS);
+    expect(rig.reads).toHaveLength(before + 1);
+  });
+
+  it("counts an empty answer as not read", async () => {
+    const rig = new Rig();
+    rig.answers.players = empty([]);
+    rig.answers.rankings = empty({ players: [] });
+    rig.capture.begin();
+    await settle();
+    expect(rig.capture.notice).toBe(LIST);
+    await rig.tick(REREAD_FIRST_MS[0]);
+    expect(starts(rig)).toHaveLength(1);
+    expect(asked(rig, "players_wl")).toBe(2);
+    expect(asked(rig, "leaguedefaults")).toBe(2);
+  });
+
+  it("starts again at most twice when each arrives on its own", async () => {
+    const rig = new Rig();
+    const { players, rankings } = rig.answers;
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.answers.players = players!;
+    await rig.tick(REREAD_FIRST_MS[0]);
+    expect(ids(rig)).toEqual([1]);
+    expect(rig.capture.notice).toBe(RANKING);
+    rig.answers.rankings = rankings!;
+    await rig.tick(REREAD_FIRST_MS[1]);
+    expect(ids(rig)).toEqual([1, 2]);
+    await rig.tick(REREAD_EVERY_MS * MAX_REREADS);
+    expect(starts(rig)).toHaveLength(3);
+  });
+
+  it("gives up after a set number of tries when both keep failing", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    const first = asked(rig, "players_wl");
+    for (let i = 0; i < MAX_REREADS + 5; i += 1) await rig.tick(REREAD_EVERY_MS);
+    expect(asked(rig, "players_wl")).toBe(first + MAX_REREADS);
+    expect(starts(rig)).toHaveLength(1);
+    expect(rig.capture.notice).toBe(
+      "ESPN's player list could not be read. Reload this page to try again.",
+    );
+  });
+
+  it("has one request in flight at a time", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.hangs = "players_wl";
+    const before = rig.reads.length;
+    await rig.tick(REREAD_FIRST_MS[0]);
+    await rig.tick(READ_TIMEOUT_MS - 1);
+    expect(rig.reads).toHaveLength(before + 1);
+    await rig.tick(1); // given up: now the ranking is asked for
+    expect(rig.reads).toHaveLength(before + 2);
+  });
+
+  it("stops when the page closes, between tries or during one", async () => {
+    for (const hang of [false, true]) {
+      const rig = new Rig();
+      const working = rig.answers.players!;
+      rig.answers.players = failing;
+      rig.capture.begin();
+      await settle();
+      rig.answers.players = working;
+      if (hang) {
+        rig.hangs = "players_wl";
+        await rig.tick(REREAD_FIRST_MS[0]);
+      }
+      const before = rig.reads.length;
+      rig.capture.stop();
+      await rig.tick(REREAD_EVERY_MS * MAX_REREADS);
+      expect(rig.reads).toHaveLength(before);
+      expect(rig.ports[0]?.said.filter((m) => m.kind === "espnStart")).toHaveLength(1);
+    }
+  });
+
+  it("asks every minute after the first three tries", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.capture.begin();
+    await settle();
+    for (const ms of REREAD_FIRST_MS) await rig.tick(ms);
+    const before = rig.reads.length;
+    await rig.tick(REREAD_EVERY_MS - 1);
+    expect(rig.reads).toHaveLength(before);
+    await rig.tick(1);
+    expect(rig.reads).toHaveLength(before + 1);
+  });
+
+  it("names the ranking when only that could never be read", async () => {
+    const rig = new Rig();
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    for (let i = 0; i < MAX_REREADS; i += 1) await rig.tick(REREAD_EVERY_MS);
+    expect(rig.capture.notice).toBe(
+      "ESPN's ranking could not be read. Reload this page to try again.",
+    );
+  });
+
+  it("asks nothing more when the page closes during the list request", async () => {
+    const rig = new Rig();
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.hangs = "players_wl";
+    await rig.tick(REREAD_FIRST_MS[0]);
+    const before = rig.reads.length;
+    rig.capture.stop();
+    await rig.tick(READ_TIMEOUT_MS);
+    expect(rig.reads).toHaveLength(before);
+  });
+
+  async function held(rig: Rig): Promise<void> {
+    const working = rig.answers.players!;
+    rig.answers.players = failing;
+    rig.capture.begin();
+    await settle();
+    rig.answers.players = working;
+    rig.win.tap(["SELECTING 3 90000"], true);
+    await rig.tick(REREAD_FIRST_MS[0] - 1000);
+    rig.win.tap(["SELECTING 4 90000"]);
+    await rig.tick(1000);
+  }
+
+  it("keeps saying so while the new start is held", async () => {
+    const rig = new Rig();
+    await held(rig);
+    expect(rig.capture.notice).toBe(LIST);
+  });
+
+  it("drops a held start when the page closes", async () => {
+    const rig = new Rig();
+    await held(rig);
+    rig.capture.stop();
+    await rig.tick(TURN_HOLD_MS);
+    expect(starts(rig)).toHaveLength(1);
+  });
+
+  it("stops holding once another team is on the clock", async () => {
+    const rig = new Rig();
+    await held(rig);
+    rig.win.tap(["SELECTING 5 90000"]);
+    await rig.tick(TURN_HOLD_MS - 1000);
+    expect(starts(rig)).toHaveLength(2);
+  });
+
+  it("goes back to the start that worked when a fuller one is refused", async () => {
+    const rig = new Rig();
+    const working = rig.answers.players!;
+    rig.answers.players = failing;
+    rig.answers.rankings = failing;
+    rig.capture.begin();
+    await settle();
+    rig.port.send({ kind: "espnFeed", feedId: FEED, slot: 3 });
+    rig.answers.players = working;
+    await rig.tick(REREAD_FIRST_MS[0]);
+    rig.port.send({ kind: "espnRefused" });
+    expect(rig.capture.notice).toBe(
+      "ESPN's player list could not be used. Suggestions may be off.",
+    );
+    const reads = rig.reads.length;
+    await rig.tick(REREAD_EVERY_MS * MAX_REREADS);
+    expect(rig.reads).toHaveLength(reads);
+    rig.port.drop();
+    await rig.tick(1000);
+    expect(ids(rig)).toEqual([]); // a restarted worker is told the one that worked
+  });
+
+  it("does not start again just after our own turn starts", async () => {
+    const rig = new Rig();
+    const working = rig.answers.players!;
+    rig.answers.players = failing;
+    rig.capture.begin();
+    await settle();
+    rig.answers.players = working;
+    rig.win.tap(["SELECTING 3 90000"], true);
+    await rig.tick(REREAD_FIRST_MS[0] - 1000);
+    rig.win.tap(["SELECTING 4 90000"]); // team 4 is ours
+    await rig.tick(1000);
+    expect(starts(rig)).toHaveLength(1);
+    await rig.tick(TURN_HOLD_MS - 1000 - 1);
+    expect(starts(rig)).toHaveLength(1);
+    await rig.tick(1);
+    expect(starts(rig)).toHaveLength(2);
   });
 });

@@ -52,7 +52,7 @@ from tests.chaos.fake_sleeper import FakeSleeper
 from tests.chaos.harness import Server
 from tests.chaos.test_draft_night_chaos import SCENARIO, as_auction
 from tests.conftest import SLEEPER_FIXTURES, load_sleeper
-from tests.espn_helpers import LINEUP, espn_league
+from tests.espn_helpers import LINEUP, espn_league, whole_list
 from tests.espn_replay import FOLDER, load, snake_team
 from tests.replay_helpers import write_models
 
@@ -356,7 +356,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         tmp = Path(tmp_dir)
         rows = json.loads((SLEEPER_FIXTURES / SCENARIO / "projections_2026.json").read_text())
         fake.projections["2026"] = rows
-        fake.set("/players/nfl", load("sleeper_players.json"))
+        fake.set("/players/nfl", whole_list(load("sleeper_players.json")))
         env = {
             "ONTHECLOCK_CLIENT_IP_HEADER": "X-Real-IP",
             "ONTHECLOCK_SLEEPER_CALLS_PER_MINUTE": str(args.sleeper_budget),

@@ -16,6 +16,7 @@ import { render } from "preact";
 import type { Presence } from "../core/api.gen";
 import { blockFromDraft, type BlockNews } from "../core/auction-block";
 import type { ChannelStatus } from "../core/channel";
+import type { ChannelMessage } from "../core/messages";
 import { buildDiagnostics, type WorkerFacts } from "../core/diagnostics";
 import type { PresenceResult } from "../core/presence";
 import { draftIdFromUrl } from "../core/sleeper";
@@ -50,9 +51,16 @@ export interface OverlayDeps {
   /** The draft to show, where the address alone doesn't say (ESPN: the feed the
    * extension started). Without it, the Sleeper draft in the page's address. */
   readonly draftId?: () => string | null;
+  /** Something to tell the person about where the board comes from (ESPN: a list
+   * still being read). Looked at with the address, once a second. */
+  readonly notice?: () => string | null;
   /** The person's team when nothing is remembered for the draft (ESPN: the team in
    * the draft room's address). */
   readonly defaultSlot?: (draftId: string) => number | null;
+  /** The person's own team's platform id (ESPN: from the draft room's address). Until
+   * they choose a team themselves, the panel follows this one to whichever column the
+   * live board puts it in: the order may only be set after the feed started. */
+  readonly ownTeam?: () => string | null;
   /** Sleeper's draft, read once when the panel opens: an auction's block until the
    * page's socket next says something (it only sends changes). */
   readonly readDraft?: (draftId: string) => Promise<unknown>;
@@ -83,7 +91,15 @@ const HOST_CSS_FOLDED =
 export class Overlay {
   private readonly store = new DraftStore();
   private draftId: string | null = null;
+  private notice: string | null = null;
   private slot: number | null = null;
+  /** The person picked another team (now or before): the board no longer moves it. */
+  private chosen = false;
+  /** A choice made while the person's own column wasn't known: the first board that
+   * knows it says whether that was their own team. */
+  private unsettled = false;
+  /** The column of the person's own team on the latest board that placed it. */
+  private ownColumn: number | null = null;
   private collapsed = false;
   private host: HTMLElement | null = null;
   private root: ShadowRoot | null = null;
@@ -156,6 +172,11 @@ export class Overlay {
     if (this.dead) return;
     const draftId =
       this.deps.draftId !== undefined ? this.deps.draftId() : draftIdFromUrl(this.deps.href());
+    const notice = this.deps.notice?.() ?? null;
+    if (notice !== this.notice) {
+      this.notice = notice;
+      this.draw();
+    }
     if (draftId === this.draftId) {
       // Some pages rebuild their <body>; put the panel back if it was dropped.
       if (this.host !== null && !this.host.isConnected)
@@ -174,8 +195,10 @@ export class Overlay {
     const generation = this.generation;
     let slot: number | null;
     let collapsed = false;
+    let chosen = false;
     try {
       const memory = await loadPanelMemory(this.deps.storage);
+      chosen = memory.slots[draftId] !== undefined;
       slot = memory.slots[draftId] ?? this.deps.defaultSlot?.(draftId) ?? null;
       collapsed = memory.collapsed;
     } catch {
@@ -184,6 +207,9 @@ export class Overlay {
     }
     if (this.dead || this.generation !== generation) return;
     this.slot = slot;
+    this.chosen = chosen;
+    this.unsettled = chosen;
+    this.ownColumn = null;
     this.collapsed = collapsed;
     const host = this.deps.document.createElement("div");
     host.id = HOST_ID;
@@ -239,6 +265,7 @@ export class Overlay {
         <LivePanel
           store={this.store}
           slot={this.slot}
+          notice={this.notice}
           collapsed={this.collapsed}
           onChooseSlot={(slot) => this.chooseSlot(slot)}
           onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
@@ -284,13 +311,35 @@ export class Overlay {
   }
 
   private chooseSlot(slot: number): void {
-    if (this.draftId === null || slot === this.slot) return;
-    this.slot = slot;
+    if (this.draftId === null) return;
+    // Their own team is not a choice to hold on to: its column can still move.
+    this.chosen = slot !== this.ownColumn;
+    this.unsettled = this.ownColumn === null;
+    if (slot === this.slot) return;
     void rememberSlot(this.deps.storage, this.draftId, slot).catch(() => undefined);
+    this.follow(this.draftId, slot);
+  }
+
+  /** The live board says which column the person's own team is in. */
+  private followOwnTeam(message: ChannelMessage): void {
+    if (this.draftId === null || message.type !== "live") return;
+    const team = this.deps.ownTeam?.() ?? null;
+    if (team === null) return;
+    const mine = message.snapshot.context.managers.find((m) => m.platformId === team);
+    const slot = mine?.draftSlot ?? null;
+    if (slot === null) return;
+    this.ownColumn = slot;
+    if (this.unsettled) this.chosen = slot !== this.slot;
+    this.unsettled = false;
+    if (!this.chosen && slot !== this.slot) this.follow(this.draftId, slot);
+  }
+
+  private follow(draftId: string, slot: number): void {
+    this.slot = slot;
     // The predictions and advice held are another team's; the block is the draft's.
     this.store.dispatch({ kind: "otherTeam" });
     this.draw();
-    this.say({ kind: "watch", draftId: this.draftId, slot });
+    this.say({ kind: "watch", draftId, slot });
   }
 
   /** The person's word on who makes a team's picks: the worker sends it on. */
@@ -374,13 +423,14 @@ export class Overlay {
       if (typeof message !== "object" || message === null) return;
       this.portFailures = 0;
       if (message.kind === "status") this.status(message.status);
-      else if (message.kind === "message")
+      else if (message.kind === "message") {
         this.store.dispatch({
           kind: "message",
           message: message.message,
           heardAt: (this.deps.now ?? Date.now)(),
         });
-      else if (message.kind === "presence") this.presenceAnswered(message.result);
+        this.followOwnTeam(message.message);
+      } else if (message.kind === "presence") this.presenceAnswered(message.result);
       else if (message.kind === "facts") this.facts = message.facts;
       else if (message.kind === "tags") {
         this.tags = tagsById(message.tags);

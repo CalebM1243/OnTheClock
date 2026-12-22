@@ -15,7 +15,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.trades.espn import espn_trade_league
-from ontheclock.waivers import espn as espn_module
+from ontheclock.waivers import elimination
 from ontheclock.waivers.espn import (
     MAX_PER_SLOT,
     EspnWaiverSnapshot,
@@ -98,6 +98,12 @@ def test_an_overspent_budget_has_nothing_left_to_bid() -> None:
     assert advice.budget_left == 0
     assert advice.moves
     assert all(m.bid == 0 for m in advice.moves)
+
+
+def test_a_counter_below_zero_adds_to_the_budget() -> None:
+    """Budget received in a trade: ESPN's Budget column is the budget less the counter."""
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(faabBudget=100, faabSpent=-50))
+    assert espn_advice(snapshot, AT).budget_left == 150
 
 
 def test_a_player_without_a_name_is_shown_by_his_id() -> None:
@@ -334,7 +340,7 @@ def test_a_league_id_is_one_to_twelve_digits() -> None:
 
 def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[bool] = []
-    real = espn_module.espn_advice
+    real = elimination.league_advice
 
     def spy(*args: Any) -> Any:
         try:
@@ -344,7 +350,7 @@ def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyP
             seen.append(False)
         return real(*args)
 
-    monkeypatch.setattr("ontheclock.api.waivers.espn_advice", spy)
+    monkeypatch.setattr("ontheclock.api.waivers.league_advice", spy)
     with _api() as api:
         route = f"/api/v1/espn/leagues/{LEAGUE}/waivers"
         assert api.post(route, content=json.dumps(_snapshot())).status_code == 200
@@ -363,3 +369,12 @@ def test_the_regular_season_length_sets_the_alert_weeks() -> None:
     assert weeks(regularWeeks=13) == {1}  # the playoffs: this week alone
     with pytest.raises(ValidationError):
         EspnWaiverSnapshot.model_validate(_snapshot(regularWeeks=19))
+
+
+def test_a_1000_dollar_espn_league_bids_on_its_own_scale() -> None:
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(faabBudget=1000, faabSpent=300))
+    advice = espn_advice(snapshot, AT)
+    assert advice.budget_left == 700
+    first = advice.moves[0]
+    assert first.bid == min(round(first.gain * 10), 350)
+    assert first.bid > 100

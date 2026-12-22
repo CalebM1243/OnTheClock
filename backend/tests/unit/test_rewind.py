@@ -10,6 +10,7 @@ import pytest
 from ontheclock import sealed
 from ontheclock.backtest.rewind import (
     CLEAN_SEASONS,
+    WAYS,
     DraftRewind,
     RewindRefusedError,
     _picks,
@@ -21,7 +22,6 @@ from ontheclock.backtest.run import (
     ACTUAL,
     ADVICE,
     ADVICE_NO_ODDS,
-    LINEUPS,
     BacktestConfig,
     SeasonData,
     _League,
@@ -66,7 +66,7 @@ def config(lineups: str = "wire", strategy: str = ADVICE_NO_ODDS) -> BacktestCon
 # ------------------------------------------------------- the same as the backtest
 
 
-@pytest.mark.parametrize("lineups", LINEUPS)
+@pytest.mark.parametrize("lineups", WAYS)
 def test_every_seat_gains_what_the_backtest_says(lineups: str) -> None:
     """The rewind is not a second copy of the backtest: for every seat of a board and
     each way of setting lineups, its gain and head-to-head numbers are the harness's."""

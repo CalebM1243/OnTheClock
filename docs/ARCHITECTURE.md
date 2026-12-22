@@ -285,8 +285,16 @@ pool, their picks skipped when counting turns. Kept players the league lists
 
 **How ESPN leagues use the Sleeper-trained models.** Players are mapped onto Sleeper's
 ids: first the `espn_id` that Sleeper's `/players/nfl` carries, then name, position and
-NFL team, and team defenses by team. Unmatched players stay as `espn:<id>` (shown, never
-predicted). Predictions use Sleeper ADP for the league's scoring, with ESPN's own
+NFL team, and team defenses by team. Both need Sleeper's list: without it only defenses
+match. Unmatched players stay as `espn:<id>` (shown, never predicted), and pick advice
+also drops every projected player with an unmatched pick's name and position
+(`recommend/taken.py`). While an open feed has no list, the server reads it again after
+15 s, 30 s, then every 60 s, and matches the board again when it arrives. A list of fewer
+than 2,000 players counts as a failed read. The panel warns while more than one drafted
+player in ten is unmatched. A pick that is only a number (not in ESPN's list either) can't be
+kept off the pool by name, so while more than one in ten is, the server sends no
+suggestions and says why. A restarted feed that brings no list uses the last one the same
+client sent for the league. Predictions use Sleeper ADP for the league's scoring, with ESPN's own
 draft ranking for the league's kind (PPR, standard or superflex) as the room's list,
 the order ESPN's autodraft drafts from: the extension reads it from ESPN's public
 rankings and sends it with the player list (docs/ESPN_RANKINGS.md). Advice uses Sleeper's projections with the league's ESPN scoring
@@ -646,6 +654,23 @@ saved and scored as `archetypes_fixed`, so the report shows the gain on the held
 drafts too. `--no-switching` skips all of it. The report's "autopick check" line reads
 the belief against the flags: the average chance the model gave to "the platform makes
 this pick" just before picks without an account and before picks with one.
+
+**One room, one style** (`room.py`; fitted in training, used by a model that adopted it).
+Managers in one draft room draft alike, mostly because the styles follow the league's
+format. A model may carry `room_share`: a team's starting point moves that far from its
+own start (the population's shares, or its history prior) to the mean of the other teams'
+current beliefs, and the team's own pick evidence is applied on top. Each of the others
+counts with its real belief, its history included. At a high share a team's own history
+moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
+sharing, 0.0096 without it), but sharing with histories still scored those managers
+better than any lower share or their history alone. Beliefs are stored unshared and shared
+on read by one function, used by the live report and the evaluation alike. A model may
+also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
+defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both
+are fitted on the set-aside drafts and each is adopted only if a two-fold cross-fit gains
+with its whole 95% interval below zero; `--no-room-share` skips the step. A model with
+switching rates is left unshared, and so is a room with computer seats (measured on
+league drafts only). The training report's "room sharing" line says what was done.
 
 **The user's word** (`Presence`: `auto`, `autopick`, `present`). The user can often see
 what the model has to guess: a seat marked CPU, a friend who says he is stepping out.
@@ -1167,6 +1192,13 @@ games and no points. Both halves fall back, and both say so:
   own season, and the panel prints "Using 2026 projections: 2027 projections are not out
   yet." Research findings are read for the season whose projections are used. A draft
   of a season under way with no projections is refused.
+* **Injury statuses** come with the projections and are shown, never counted:
+  `injuries` in the advice (player key to the source's word) and `projections.read_at`.
+  The panel tags IR, PUP, Out, Doubtful, Suspended and, quietly, Questionable beside
+  the name (`clients/src/core/injury.ts`). None are sent while the season before stands
+  in. While a draft is being followed, projections an hour old are still served and
+  read again behind the answer (`projections_live_ttl_seconds`); with no draft open the
+  longer `advice_projections_hours` holds.
 * **The draft season** (`draft_season`: what the cheat sheet, prep board, keeper
   calculator, dynasty chart and practice drafts are made for) is this calendar year
   until October, then next year.
@@ -2189,6 +2221,14 @@ payload names it).
   and full PPR from this code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on
   every row. The command prints the check every time, so a change on Sleeper's side
   shows.
+* **What the projections get wrong.** In every payload from 2020 to 2026, first downs
+  are yards / 10 (over twice the real number) and catches are split by length in fixed
+  shares (a tenth of everyone's go 40 yards or more). `scorable_stats` replaces both
+  with 2020 to 2024's real rates by position before a league is paid for them (on the
+  top 150 players of those seasons, first downs went from 61 off per player to 11). It
+  also derives Sleeper's by-position first-down bonus and drops a placeholder "1" under
+  yards allowed on every defense. Rules with no projected stat are listed under the
+  advice in the app.
 * **What the projections leave out.** Kickers are projected for field goals of 40
   yards and more only, so their totals run 30 to 45 points under a real season's.
   Defenses are projected for sacks, interceptions, fumble recoveries and blocked kicks:
@@ -2501,6 +2541,7 @@ The League page's tabs, in button order, and the code behind each:
 | Tab | Code | Doc |
 |---|---|---|
 | Waivers (adds, drops, FAAB bids, trending players, news) | `waivers/`, `api/waivers.py` | [WAIVERS.md](WAIVERS.md) |
+| Lineup advice with win odds (holes, changes, upside) | `lineups/`, `api/lineup.py` | [LINEUP.md](LINEUP.md) |
 | Trades and pickups (the transaction report card) | `transactions/`, `api/transactions.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | What if (standings with and without each trade) | `transactions/whatif.py` | [TRANSACTIONS.md](TRANSACTIONS.md) |
 | Lineup regret (points left on the bench) | `transactions/regret.py` | |

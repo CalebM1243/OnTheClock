@@ -7,6 +7,7 @@ import type { JSX } from "preact";
 import type { LuckOut, LuckTeamOut } from "../core/api.gen";
 import { ChartBox, LineLegend, niceTicks, tickText } from "./chartkit";
 import { DivergingBars } from "./DivergingBars";
+import { MEDIAN_NOTE } from "./whatif-standings";
 
 /** Why the Luck tab is empty: no finished head-to-head games, or an extension too old to
  * read the ESPN schedule. */
@@ -72,11 +73,7 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
           </div>
         </div>
         <LuckBars teams={luck.teams} label={teamLabel} />
-        <p class="otl-note">
-          Luck is a team's real wins minus the wins its scores earned: each week, a team's score
-          against every other team's. Right of the line, the schedule gave it wins its scores didn't
-          earn; left, it took losses they shouldn't have been.
-        </p>
+        <LuckNote median={luck.medianGame === true} />
       </section>
       <section class="ots-card" aria-labelledby="otl-luckweeks-title">
         <h2 id="otl-luckweeks-title">How luck built up, week by week</h2>
@@ -128,6 +125,19 @@ function LuckView(props: { readonly luck: LuckOut; readonly label: Label }): JSX
         </p>
       </section>
     </>
+  );
+}
+
+function LuckNote(props: { readonly median: boolean }): JSX.Element {
+  return (
+    <p class="otl-note">
+      Luck is a team's real wins minus the wins its scores earned: each week, a team's score against
+      every other team's. Right of the line, the schedule gave it wins its scores didn't earn; left,
+      it took losses they shouldn't have been.
+      {props.median
+        ? ` ${MEDIAN_NOTE} Those results are in both the real and the expected wins.`
+        : ""}
+    </p>
   );
 }
 

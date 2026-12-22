@@ -500,6 +500,23 @@ async def test_a_check_finds_news_and_says_so(tmp_path: Path) -> None:
     assert service.observe("sleeper:d1", advice(option(1, 0.6), option(2, 0.3)), "u1") == 0
 
 
+async def test_the_findings_log_never_holds_a_draft_id(tmp_path: Path) -> None:
+    """Data audit (December 2026): the log on the volume names a draft by a keyed tag,
+    the same for its every line in one run, never by its Sleeper id (a made-up one)."""
+    service = checks(Model(), log_file=tmp_path / "findings.jsonl")
+    draft_id = "1180123456789012345"
+    service.observe(f"sleeper:{draft_id}", advice(option(1, 0.6), option(2, 0.3)), "u1")
+    await settle(service)
+    text = (tmp_path / "findings.jsonl").read_text()
+    assert draft_id not in text
+    tags = [json.loads(line)["draft"] for line in text.splitlines()]
+    # One tag for the draft's two checks, so its lines still read together.
+    assert tags == [service.draft_tag(f"sleeper:{draft_id}")] * 2
+    assert tags[0].startswith("sleeper:")
+    # Another run of the server tags the same draft differently.
+    assert checks(Model()).draft_tag(f"sleeper:{draft_id}") not in tags
+
+
 async def test_advice_never_waits_for_a_slow_check() -> None:
     model = Model(delay=30.0)
     service = checks(model)

@@ -133,7 +133,15 @@ def model_for_room(model: PickModel, context: DraftContext) -> PickModel:
     if not isinstance(model, LogitMixture) or model.autopick is None:
         return model
     if has_cpu_seats(context):
-        return replace(model, autopick=cpu_style(), empty_seat_autopick=SLEEPER_CPU_SHARE)
+        # Sharing beliefs across the room, and a start by format, were measured on
+        # league drafts: a room of computer seats would pull its people towards them.
+        return replace(
+            model,
+            autopick=cpu_style(),
+            empty_seat_autopick=SLEEPER_CPU_SHARE,
+            room_share=None,
+            format_start=None,
+        )
     if context.platform is Platform.ESPN:
         return replace(model, autopick=cpu_style())
     return model

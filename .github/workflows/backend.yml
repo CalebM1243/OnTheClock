@@ -43,10 +43,18 @@ defaults:
     working-directory: backend
 
 jobs:
+  # The tests in two parts side by side (tests/heavy_first.py), each on its own runner: one
+  # run took up to 650 s of its 720 s limit (12-22). The first part also formats, lints
+  # and type-checks. Coverage is judged on both together, in the "coverage" job. The
+  # deploy waits for the whole run, so for every part.
   check:
-    name: lint, type-check, test
+    name: lint, type-check, test (${{ matrix.shard }} of 2)
     runs-on: ubuntu-latest
-    timeout-minutes: 16
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -68,31 +76,108 @@ jobs:
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
       - name: Format
-        if: steps.affected.outputs.run == 'true'
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
         run: uv run ruff format --check .
       - name: Lint
-        if: steps.affected.outputs.run == 'true'
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
         run: uv run ruff check --output-format=github .
+      # mypy from nothing takes about 30 s here, with main's cache a few. mypy checks each
+      # cached file's hash, so a stale cache costs time and never hides an error.
+      - name: Restore the type-check cache
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: backend/.mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-${{ github.sha }}
+          restore-keys: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-
       - name: Type-check
-        if: steps.affected.outputs.run == 'true'
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1
         run: uv run mypy
+      # Saved on main only: every pull request can read main's, and the repository's cache
+      # space is left to the image layers instead of a copy per push.
+      - name: Save the type-check cache
+        if: steps.affected.outputs.run == 'true' && matrix.shard == 1 && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: backend/.mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-${{ github.sha }}
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        # Measured 270 to 470 s on this runner, depending on the machine (about 4,300
-        # tests, 12-15). A hung test is still stopped by its own 30 s limit.
-        timeout-minutes: 12
-        # On every core; a test file stays on one worker (what its tests share is built once).
-        # The real-draft replay has its own job below. Coverage (lines and branches) is 98%
-        # (12-15); the floor is 95.
+        # Each half is about 200 to 350 s on this runner (7,900 tests, 12-22). A hung test
+        # is still stopped by its own 30 s limit.
+        timeout-minutes: 10
+        # On every core; a test file stays on one worker (what its tests share is built once),
+        # slowest files first (tests/heavy_first.py). The real-draft replay has its own job
+        # below. Coverage (lines and branches) is 98%; the floor is 95, checked in the
+        # "coverage" job (one half alone covers less). Measuring it adds about a third, so
+        # a draft goes without: marking it ready runs the tests again with it, and so does
+        # the push to main.
         env:
           # One BLAS thread per test worker: four workers on four cores, not sixteen
           # threads spinning on them (340 s to 318 s locally with coverage, 12-16).
           OPENBLAS_NUM_THREADS: "1"
           OMP_NUM_THREADS: "1"
+          COVERAGE_FLAGS: >-
+            ${{ github.event.pull_request.draft != true && '--cov --cov-report=' || '' }}
+          COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+          OTC_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         # The slowest tests are listed in the log, to see the next one nearing its limit.
         run: >-
           uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
-          --cov --cov-report=term --cov-fail-under=95 --durations=15
+          $COVERAGE_FLAGS --durations=15
+      - name: Keep this half's coverage
+        if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: backend/.coverage.shard${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  coverage:
+    # Not on a draft, whose tests run without coverage: marking it ready runs this.
+    name: coverage of both halves
+    needs: check
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py backend-tests
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: uv sync --locked
+      - name: Fetch both halves
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: coverage-*
+          path: backend/coverage-parts
+          merge-multiple: true
+      - name: Coverage of the whole suite
+        if: steps.affected.outputs.run == 'true'
+        timeout-minutes: 3
+        run: |
+          parts=$(find coverage-parts -name '.coverage.shard*' | wc -l)
+          if [ "$parts" -ne 2 ]; then
+            echo "::error::expected the coverage of 2 halves, found $parts"
+            exit 1
+          fi
+          uv run coverage combine coverage-parts
+          uv run coverage report --fail-under=95
 
   replay:
     # Real Sleeper (two) and ESPN mock drafts (ids replaced), and two ESPN keeper leagues

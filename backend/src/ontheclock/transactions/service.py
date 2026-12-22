@@ -17,6 +17,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj, to_league_season
+from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position
 from ontheclock.domain.nfl import normalize_position
 from ontheclock.luck.compute import luck_of
@@ -140,8 +141,8 @@ class TransactionService:
             raise UnexpectedPayloadError("rosters are not a list")
         weeks: dict[int, tuple[Any, Any]] = {}
         for number in range(1, upto + 1):
-            matchups = await self._client.get_raw(f"/league/{league_id}/matchups/{number}")
-            moves = await self._client.get_raw(f"/league/{league_id}/transactions/{number}")
+            matchups = await self._week(league_id, "matchups", number, league, state)
+            moves = await self._week(league_id, "transactions", number, league, state)
             if not isinstance(matchups, list) or not isinstance(moves, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (matchups, moves)
@@ -183,6 +184,12 @@ class TransactionService:
             luck=luck_of(schedule),
             regret=regret,
         )
+
+    async def _week(self, league_id: str, kind: str, number: int, league: Any, state: Any) -> Any:
+        return await read_week(
+            self._client, league_id, kind, number,
+            league=league, state=state, monotonic=self._monotonic,
+        )  # fmt: skip
 
     async def _players(self, season: str) -> tuple[Mapping[str, str], Mapping[str, Position]]:
         if self._names is None or self._names_season != season:

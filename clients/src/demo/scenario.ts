@@ -474,6 +474,9 @@ const DEMO_PROJECTIONS: ServedAdvice["projections"] = {
   rulesNotApplied: {},
   standardStatsUnpaid: [],
   standsInFor: null,
+  unread: false,
+  daysOld: null,
+  readAt: null,
 };
 const DEMO_RESEARCH: NonNullable<ServedAdvice["research"]> = {
   used: true,
@@ -536,6 +539,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     findings: index < 2 ? DEMO_FINDINGS : [],
   }));
   return {
+    injuries: {},
     advice: {
       draftId: DEMO_DRAFT_ID,
       engineVersion: options.version ?? picksMade,

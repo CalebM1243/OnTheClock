@@ -91,6 +91,35 @@ def test_this_weeks_lineup_and_moves(league: FakeSleeperAPI) -> None:
         assert projection_calls == []  # kept for half an hour
 
 
+def test_a_rostered_player_missing_from_this_week_keeps_his_season_value(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A player on a bye is left out of the week's list: he counts 0 this week and his
+    season projection per game later, rather than nothing at all."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        weekly = request.url.path.rstrip("/").rsplit("/", 1)[-1] in {"15", "16"}
+        rows = PROJECTED if weekly else [*PROJECTED, _row("w2", "WR", 170)]
+        return httpx.Response(200, json=rows)
+
+    for base in (DEFAULT_WEEKLY_PROJECTIONS_URL, DEFAULT_PROJECTIONS_URL):
+        league.router.get(url__startswith=f"{base}/projections/").mock(side_effect=answer)
+    known: list[float] = []
+    real = live_module.advise
+
+    def spy(**kwargs: Any) -> Any:
+        known.append(kwargs["knowledge"].per_game("w2", 15))
+        return real(**kwargs)
+
+    monkeypatch.setattr("ontheclock.waivers.service.advise", spy)
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    resting = next(p for p in body["roster"] if p["playerId"] == "w2")
+    assert (resting["position"], resting["perGame"]) == ("WR", 10.0)
+    assert "w2" not in body["starters"]
+    assert known == [10.0]  # the outlook, built before advise(), knows him too
+
+
 @pytest.mark.parametrize(
     ("change", "status"),
     [
@@ -377,3 +406,13 @@ def test_week_one_is_advised_and_only_this_and_next_week_are_read(league: FakeSl
     assert ends == ["1", "2", "2026"], urls
     assert not any(u.split("?")[0].endswith("/3") for u in urls), urls
     assert any(u.split("?")[0].endswith("/2026") for u in urls), urls  # the season's own list
+
+
+def test_a_1000_dollar_league_bids_on_its_own_scale(league: FakeSleeperAPI) -> None:
+    _league_with(league, settings={"waiver_type": 2, "waiver_budget": 1000})
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["budgetLeft"] == 970
+    first = body["moves"][0]
+    assert first["bid"] == min(round(first["gain"] * 10), 485)
+    assert first["bid"] > 100

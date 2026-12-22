@@ -55,7 +55,7 @@ from tests.chaos.harness import (
     write_times,
 )
 from tests.chaos.proxy import ChaosProxy
-from tests.espn_helpers import LINEUP, espn_league
+from tests.espn_helpers import LINEUP, espn_league, whole_list
 from tests.espn_replay import FOLDER, espn_ids, load, snake_team
 from tests.replay_helpers import write_models
 
@@ -153,7 +153,7 @@ def world(tmp_path: Path) -> Iterator[tuple[Room, Server, ChaosProxy]]:
         encoding="utf-8",
     )
     with FakeSleeper() as fake:
-        fake.set("/players/nfl", load("sleeper_players.json"))
+        fake.set("/players/nfl", whole_list(load("sleeper_players.json")))
         fake.projections["2026"] = rows
         server = Server(f"http://127.0.0.1:{fake.port}", models, tmp_path / "server.log")
         server.start()

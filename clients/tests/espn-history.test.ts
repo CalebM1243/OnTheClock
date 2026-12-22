@@ -8,6 +8,7 @@ import {
   teamNames,
   movesOf,
   parseGames,
+  parsePairings,
   scheduleUrl,
   parseActivity,
   parseTransactions,
@@ -978,22 +979,22 @@ describe("the history in the reader and the worker", () => {
     const snapshot = rivalries?.snapshot as { myTeam: number | null; teams: number[] };
     expect(snapshot.teams.length).toBeGreaterThan(0);
     expect(snapshot.myTeam).not.toBeNull();
-    // This season's games come from the schedule the history reads too.
-    expect(urls.filter((u) => u.endsWith("?view=mStandings"))).toHaveLength(2);
+    // This season's games come from the one schedule read the history and Lineup use too.
+    expect(urls.filter((u) => u.endsWith("?view=mStandings"))).toHaveLength(1);
     expect(JSON.stringify(rivalries)).not.toContain("11111111-1111");
   });
 
   it("sends the kept games again between ESPN reads, and reads ESPN again after a while", async () => {
     const { reader, sent, urls, tick } = run(true);
     const games = () => urls.filter((u) => u.endsWith("?view=mStandings")).length;
-    await reader.check(); // the history and the rivalries each read the schedule
+    await reader.check(); // one schedule read per league read
     tick(REFRESH_MS + 1);
     await reader.check();
     expect(games()).toBe(2);
     expect(sent.filter((m) => m.route === "rivalries")).toHaveLength(2);
     tick(HISTORY_REFRESH_MS);
     await reader.check();
-    expect(games()).toBe(4);
+    expect(games()).toBe(3);
   });
 
   it("sends the draft with the history, and still sends the history without it", async () => {
@@ -1143,6 +1144,44 @@ describe("the schedule", () => {
       { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
     ]);
     expect(parseGames(null)).toEqual([]);
+  });
+
+  it("lists the pairings of unplayed games without any score", () => {
+    const side = (teamId: number) => ({ teamId, totalPoints: 0 });
+    const payload = {
+      schedule: [
+        game({ matchupPeriodId: 5, home: side(1), away: side(2) }),
+        game({ matchupPeriodId: 99 }),
+        game({ home: { teamId: "1" } }),
+        game({ away: undefined }),
+        "nope",
+      ],
+    };
+    expect(parsePairings(payload)).toEqual([{ week: 5, home: 1, away: 2 }]);
+    expect(parsePairings(null)).toEqual([]);
+  });
+
+  it("sends only the pairings of unfinished regular-season weeks", () => {
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 3 },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const pairings = [1, 2, 3, 4].map((week) => ({ week, home: 1, away: 2 }));
+    const made = historySnapshot(
+      2026,
+      league,
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      pairings,
+    );
+    expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(1, 3));
   });
 
   it("is read from one request and sent with the season split", () => {

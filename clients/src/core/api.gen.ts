@@ -155,6 +155,7 @@ export interface BoardOut {
   readonly standsInFor: string | null;
   readonly superflex: boolean;
   readonly teams: number;
+  readonly unread: boolean;
 }
 
 export interface BoardPlayer {
@@ -529,6 +530,27 @@ export interface GameOut {
   readonly week: number;
 }
 
+/**
+ * A guillotine league: who is still in and what each can bid.
+ */
+export interface Guillotine {
+  readonly finalWeek: number;
+  readonly outWeek: number | null;
+  readonly over: boolean;
+  readonly teams: readonly GuillotineTeam[];
+  readonly teamsOut: number;
+  readonly usesFaab: boolean;
+  readonly weeksLeft: number;
+  readonly youAreOut: boolean;
+}
+
+export interface GuillotineTeam {
+  readonly budgetLeft: number | null;
+  readonly mine: boolean;
+  readonly name: string;
+  readonly waiverRank: number | null;
+}
+
 export interface Highlight {
   readonly detail: string;
   readonly id: string;
@@ -636,6 +658,7 @@ export interface KeeperPlanOut {
   readonly source: string | null;
   readonly standsInFor: string | null;
   readonly unit: string;
+  readonly unread: boolean;
 }
 
 export interface KeeperRequest {
@@ -716,6 +739,68 @@ export interface LikelyPick {
   readonly probability: number;
 }
 
+export interface LineupHoleOut {
+  readonly fix: LineupSwapOut | null;
+  readonly player: LineupPlayerOut | null;
+  readonly reason: string;
+  readonly slot: string;
+}
+
+export interface LineupMoveOut {
+  readonly player: LineupPlayerOut;
+  readonly slot: string;
+}
+
+export interface LineupOut {
+  readonly best: readonly LineupSeatOut[];
+  readonly changes: readonly LineupSwapOut[];
+  readonly closeCalls: readonly LineupSwapOut[];
+  readonly holes: readonly LineupHoleOut[];
+  readonly noOdds: string | null;
+  readonly notes: readonly string[];
+  readonly oddsBest: number | null;
+  readonly oddsIfTheyFix: number | null;
+  readonly oddsSet: number | null;
+  readonly opponent: string | null;
+  readonly opponentPoints: number | null;
+  readonly pointsBest: number;
+  readonly pointsSet: number;
+  readonly projectionsAt: string | null;
+  readonly startersKnown: boolean;
+  readonly team: string;
+  readonly upside: LineupUpsideOut | null;
+  readonly week: number;
+}
+
+export interface LineupPlayerOut {
+  readonly high: number;
+  readonly injury: string | null;
+  readonly low: number;
+  readonly name: string;
+  readonly playerId: string;
+  readonly position: string | null;
+  readonly projected: number;
+  readonly team: string | null;
+}
+
+export interface LineupSeatOut {
+  readonly player: LineupPlayerOut | null;
+  readonly slot: string;
+}
+
+export interface LineupSwapOut {
+  readonly moves: readonly LineupMoveOut[];
+  readonly oddsChange: number | null;
+  readonly pointsChange: number;
+  readonly sit: LineupPlayerOut | null;
+  readonly start: LineupPlayerOut | null;
+}
+
+export interface LineupUpsideOut {
+  readonly kind: "more upside" | "safer";
+  readonly swap: LineupSwapOut;
+}
+
 /**
  * A draft the server is following, as of its last look at the platform.
  */
@@ -730,6 +815,7 @@ export interface LiveDraft {
  * team every week (docs/LUCK.md).
  */
 export interface LuckOut {
+  readonly medianGame?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -813,6 +899,22 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+/**
+ * One open ESPN draft of the caller's, for another of their devices.
+ */
+export interface MyFeed {
+  readonly feedId: string;
+  readonly leagueName: string | null;
+  readonly picks: number;
+  readonly season: string;
+  readonly slot: number | null;
+  readonly teams: number;
+}
+
+export interface MyFeeds {
+  readonly feeds: readonly MyFeed[];
 }
 
 export interface NoteIn {
@@ -1039,12 +1141,15 @@ export type Presence = (typeof Presence_VALUES)[number];
  */
 export interface ProjectionsUsed {
   readonly asOf: string | null;
+  readonly daysOld: number | null;
   readonly players: number;
+  readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
   readonly season: string | null;
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+  readonly unread: boolean;
 }
 
 /**
@@ -1388,6 +1493,7 @@ export interface SeasonsRow {
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
   readonly dynasty: DynastyView | null;
+  readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
@@ -1553,6 +1659,8 @@ export const TradeFormat_VALUES = ["1qb", "sf"] as const;
 export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
 export interface TradeLeagueOut {
+  readonly deadlineAt: string | null;
+  readonly deadlineWeek: number | null;
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
@@ -1656,12 +1764,16 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly guillotine: Guillotine | null;
+  readonly irReturns: readonly WaiverIrReturn[];
+  readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
+  readonly streams: readonly WaiverStream[];
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
@@ -1681,11 +1793,21 @@ export interface WaiverAlert {
   readonly weeks: number;
 }
 
+/**
+ * A player in an IR slot who may no longer be there.
+ */
+export interface WaiverIrReturn {
+  readonly drop: WaiverPlayer | null;
+  readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
+}
+
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly toIr: WaiverPlayer | null;
 }
 
 export interface WaiverPlayer {
@@ -1700,6 +1822,19 @@ export interface WaiverPlayer {
 }
 
 /**
+ * A defense worth swapping in for this week only, by the betting line.
+ */
+export interface WaiverStream {
+  readonly add: WaiverPlayer;
+  readonly addPoints: number;
+  readonly bid: number | null;
+  readonly current: WaiverPlayer | null;
+  readonly currentPoints: number;
+  readonly drop: WaiverPlayer | null;
+  readonly needsDrop: boolean;
+}
+
+/**
  * A player being added fast across Sleeper who is free in this league.
  */
 export interface WaiverTrend {
@@ -1707,7 +1842,14 @@ export interface WaiverTrend {
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
   readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
+}
+
+export interface WhatIfByeOut {
+  readonly score: number;
+  readonly team: number;
+  readonly week: number;
 }
 
 /**
@@ -1733,12 +1875,23 @@ export interface WhatIfGameOut {
 }
 
 /**
+ * The league also plays the weekly median: in each of `weeks`, every team gets a
+ * second result against the median of all teams' scores that week (the games'
+ * and the `byes`').
+ */
+export interface WhatIfMedianOut {
+  readonly byes: readonly WhatIfByeOut[];
+  readonly weeks: readonly number[];
+}
+
+/**
  * Everything the page needs to replay the head-to-head season with any set of the
  * league's trades switched off, without asking again (docs/TRANSACTIONS.md).
  */
 export interface WhatIfOut {
   readonly cells: readonly WhatIfCellOut[];
   readonly games: readonly WhatIfGameOut[];
+  readonly median?: WhatIfMedianOut | null;
   readonly playoffTeams: number | null;
   readonly regularWeeks: number;
   readonly teams: readonly number[];

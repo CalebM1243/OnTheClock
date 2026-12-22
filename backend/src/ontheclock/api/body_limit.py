@@ -119,7 +119,8 @@ class _Body:
         self._known = known
         own_bounds = limit > DEFAULT_LIMIT  # LARGER: the route checks token and time itself
         self._checked = own_bounds
-        self._deadline = None if own_bounds else asyncio.get_running_loop().time() + BODY_SECONDS
+        self._timed = not own_bounds
+        self._deadline: float | None = None
         self._seen = 0
         self._complete = False
         self._started = False
@@ -131,6 +132,9 @@ class _Body:
         if self._complete:
             # The body is in: what is left to hear is the client leaving, at any time.
             return await self._receive()
+        if self._timed and self._deadline is None:
+            # From the first read: time the route spent before it is not the client's.
+            self._deadline = asyncio.get_running_loop().time() + BODY_SECONDS
         try:
             async with asyncio.timeout_at(self._deadline):
                 message = await self._next()
