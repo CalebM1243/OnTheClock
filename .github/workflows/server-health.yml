@@ -97,12 +97,17 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         with:
-          sparse-checkout: deploy
+          # The workflows too: keep-on reads which ones have a schedule.
+          sparse-checkout: |
+            deploy
+            .github/workflows
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         if: steps.first.outcome != 'success'
         timeout-minutes: 2
         with:
-          sparse-checkout: deploy
+          sparse-checkout: |
+            deploy
+            .github/workflows
       - name: Start the next run (only after a real wait, only from the newest run)
         timeout-minutes: 2
         env:
@@ -117,3 +122,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 deploy/health_chain.py overdue
+      - name: Keep the scheduled workflows switched on
+        # Once a day: GitHub switches schedules off after 60 quiet days (#514). Last,
+        # so a failure or a hang here holds back neither the check nor the chain.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 deploy/health_chain.py keep-on
