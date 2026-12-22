@@ -227,3 +227,35 @@ def test_too_many_healthy_starters_without_points_fail() -> None:
     context.lineup({"week": WEEK, "best": seats, "pointsBest": 1.0})
     context.tally.check(context.report)
     assert context.report.problems == ["run [-] points-missing: this week, lineup: 0 of 8"]
+
+
+def test_an_answer_the_check_cannot_read_names_only_the_kind_of_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def explode(*_: object) -> None:
+        raise RuntimeError(f"Zzsecret {user_id(1)}")
+
+    monkeypatch.setattr(leagues.Context, "power", explode)
+    report = _run()
+    assert any(p.startswith("L1 [power] unreadable-answer: RuntimeError") for p in report.problems)
+    _assert_private(report.text())
+
+
+def test_a_wrong_record_says_which_weeks_add_up() -> None:
+    off = _changed("/rosters", lambda rosters: [
+        {**r, "settings": {**r["settings"], "wins": r["settings"]["wins"] + 1}} for r in rosters
+    ])  # fmt: skip
+    report = _run(off)
+    assert "L1 [transactions] records-differ: 8 of 8 teams" in report.problems
+    (note,) = [n for n in report.notes if n.startswith("L1 [transactions] records:")]
+    assert "ours weeks 1-8 (8), median no" in note
+    assert "matchup points of weeks 1-8 give Sleeper's total for 8 teams" in note
+    _assert_private(report.text())
+
+
+def test_a_team_with_no_players_is_not_the_one_looked_at() -> None:
+    rosters = fake_leagues.rosters(LEAGUES[0])
+    rosters[0]["players"] = None
+    league = leagues.League(LEAGUES[0], user_id(1), (), {})
+    assert leagues.with_players(league, rosters).user_id == user_id(2)
+    assert leagues.with_players(league, []).user_id == user_id(1)

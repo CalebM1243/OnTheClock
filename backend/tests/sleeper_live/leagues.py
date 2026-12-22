@@ -30,7 +30,7 @@ import sys
 import warnings
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -404,6 +404,8 @@ class Context:
     week: int
     playing: frozenset[str]
     rosters: list[dict[str, Any]]
+    scores: Mapping[int, Mapping[int, float]] = field(default_factory=dict)
+    """Week -> roster number -> points, as Sleeper's matchups give them."""
     trade: dict[str, Any] = field(default_factory=dict)
     analysis: dict[str, Any] | None = None
 
@@ -536,6 +538,39 @@ class Context:
             self.bad("records-differ", "transactions", f"{records} of {len(self.rosters)} teams")
         if points:
             self.bad("points-differ", "transactions", f"{points} of {len(self.rosters)} teams")
+        if records or points:
+            self.explain_differences(_ints(luck.get("weeks")), bool(luck.get("medianGame")))
+
+    def explain_differences(self, weeks: Sequence[int], median: bool) -> None:
+        """Numbers only: the weeks our table counted, what the league's settings say,
+        and the run of weeks whose matchup points add up to Sleeper's totals."""
+        settings = _dict(self.league.raw.get("settings"))
+        said = ", ".join(
+            f"{name} {_int(settings.get(name))}"
+            for name in ("start_week", "playoff_week_start", "last_scored_leg", "divisions")
+        )
+        ours = f"weeks {weeks[0]}-{weeks[-1]} ({len(weeks)})" if weeks else "no weeks"
+        totals = {}
+        for roster in self.rosters:
+            sleeper = _dict(roster.get("settings"))
+            cents = _int(sleeper.get("fpts_decimal")) / 100
+            totals[_int(roster.get("roster_id"))] = _int(sleeper.get("fpts")) + cents
+        best = (0, 0, 0)
+        for first in sorted(self.scores):
+            for last in sorted(w for w in self.scores if w >= first):
+                agree = sum(
+                    abs(sum(self.scores[w].get(t, 0) for w in range(first, last + 1)
+                            if w in self.scores) - total) <= 1.0
+                    for t, total in totals.items()
+                )  # fmt: skip
+                best = max(best, (agree, first, last))
+        self.report.note(
+            "records",
+            league=self.label,
+            route="transactions",
+            detail=f"ours {ours}, median {'yes' if median else 'no'}; {said}; matchup points "
+            f"of weeks {best[1]}-{best[2]} give Sleeper's total for {best[0]} teams",
+        )
 
     def playoff_odds(self, body: dict[str, Any]) -> None:
         teams = _dicts(body.get("teams"))
@@ -563,6 +598,21 @@ class Context:
     def week_is(self, body: Mapping[str, Any], route: str) -> None:
         if body.get("week") != self.week:
             self.bad("wrong-week", route, f"week {_int(body.get('week'))}, expected {self.week}")
+
+
+def _ints(value: object) -> list[int]:
+    return [v for v in value if isinstance(v, int)] if isinstance(value, list) else []
+
+
+def weekly_scores(recorder: Recorder, league_id: str) -> dict[int, dict[int, float]]:
+    scores: dict[int, dict[int, float]] = {}
+    for match, data in recorder.seen(rf"/league/{league_id}/matchups/(\d+)"):
+        scores[int(match[1])] = {
+            _int(m.get("roster_id")): m["points"]
+            for m in _dicts(data)
+            if isinstance(m.get("points"), int | float)
+        }
+    return scores
 
 
 def _number(value: float) -> str:
@@ -754,6 +804,7 @@ async def check_leagues(
                 label = f"L{index}"
                 report.kinds[label] = league.kinds
                 rosters = _dicts(await read(f"/league/{league.league_id}/rosters"))
+                league = with_players(league, rosters)
                 # The week the league itself says it is in: the server's (from
                 # Sleeper's state) must be it or the one being played now.
                 scored = _dict(league.raw.get("settings")).get("last_scored_leg")
@@ -769,6 +820,20 @@ async def check_leagues(
                 context = Context(report, tally, label, league, expected, frozenset(), rosters)
                 await check_league(context, api, routes, recorder, season, week)
     tally.check(report)
+
+
+def with_players(league: League, rosters: Sequence[Mapping[str, Any]]) -> League:
+    """The league seen by someone who still has players: a guillotine league's
+    eliminated teams have none, and their pages have nothing to check."""
+    for roster in rosters:
+        owners = [roster.get("owner_id"), *_ids(roster.get("co_owners"))]
+        if league.user_id in owners and _ids(roster.get("players")):
+            return league
+    for roster in rosters:
+        owner = str(roster.get("owner_id"))
+        if _ids(roster.get("players")) and _ID.fullmatch(owner):
+            return replace(league, user_id=owner)
+    return league
 
 
 async def check_league(
@@ -815,6 +880,8 @@ async def check_league(
         if not context.playing:
             context.playing = playing_teams(recorder, season, week)
         before = len(report.problems)
+        if name == "transactions":
+            context.scores = weekly_scores(recorder, context.league.league_id)
         checker = getattr(context, name.replace("-", "_"), None)
         try:
             answer = response.json()
