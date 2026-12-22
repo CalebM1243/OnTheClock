@@ -531,6 +531,36 @@ async def test_bidding_that_moves_between_feed_and_check_costs_no_distrust(
     assert all(answers)
 
 
+async def test_a_liar_one_step_behind_sleeper_is_shown_and_not_distrusted(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    """The exposure accepted while access is by invitation (docs/SECURITY.md): in a
+    lively auction a made-up bid that claims a time the server has not seen cannot be
+    told from an honest read that is one bid behind."""
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    taken: list[bool] = []
+    shown: list[bool] = []
+
+    def turn(step: int) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            taken.append(source.accept_feed(picks[:4], bid_at(draft, step, 999)))
+            fake.responses[AUCTION_DRAFT] = bid_at(draft, step + 1, 5)
+
+        return apply
+
+    def look(_f: FakeSleeperAPI) -> None:
+        shown.append(source._block is not None and source._block.bid == 999)
+
+    for i in range(1, 60):
+        driver.at(i * 2.5, turn(i))
+        driver.at(i * 2.5 + 1, look)
+    driver.at(160.0, finish(picks))
+    await collect(source)
+    assert all(taken)
+    assert sum(shown) > len(shown) * 0.8
+
+
 async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
     auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
 ) -> None:
