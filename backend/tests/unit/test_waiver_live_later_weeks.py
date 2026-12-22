@@ -490,6 +490,9 @@ def test_a_rostered_player_the_week_leaves_out_keeps_his_name_and_later_points()
     # Nobody else is filled in: he would be offered as an add.
     assert "none" not in players
     assert unseated == {"none": Position.RB}
+    # Rosters that aren't a list are nobody: refused where the league is read.
+    players, *_ = asyncio.run(service.league_players({}, "2026", 4, None))
+    assert "cold" not in players
 
 
 @pytest.mark.parametrize(("injury", "shown"), [("IR", 0.0), ("Out", 0.0), ("Questionable", 9.0)])
