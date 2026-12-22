@@ -3,6 +3,7 @@ it refuses, what a stored season keeps and what it leaves out."""
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 from pathlib import Path
@@ -21,8 +22,10 @@ from ontheclock.adapters.sleeper.seasons import (
     transaction_from,
     week_from,
 )
+from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.seasons import (
     SEASON_VERSION,
+    LeagueKindCode,
     LeagueSeason,
     SeasonTooNewError,
     SeasonWriter,
@@ -276,3 +279,25 @@ def test_unreadable_entries_are_left_out_and_counted() -> None:
     auction = draft_from(draft | {"type": "auction"}, picks, problems)
     assert auction is not None
     assert [p.amount for p in auction.picks] == [None, 7]
+
+
+def test_dynasty_leagues_are_crawled_only_when_the_command_asks() -> None:
+    args = argparse.Namespace(
+        season=["2025"], min_teams=8, max_teams=16, include_best_ball=False, max_week=18,
+        seed_draft_season=[], include_dynasty=False,
+    )  # fmt: skip
+    assert LeagueKindCode.DYNASTY not in seasons_cli._filter(args).kinds
+    args.include_dynasty = True
+    assert LeagueKindCode.DYNASTY in seasons_cli._filter(args).kinds
+
+
+async def test_other_sports_are_skipped_and_dropped_rows_are_reported(
+    client: SleeperClient, fake_sleeper: FakeSleeperAPI
+) -> None:
+    league = add_league(fake_sleeper, L1001, U[0:4], last_scored_leg=1)
+    fake_sleeper.responses[f"/league/{L1001}/matchups/1"].append({"roster_id": None})
+    basketball = add_league(fake_sleeper, L1002, U[0:4]) | {"sport": "nba"}
+    list_leagues(fake_sleeper, U[0], "2025", [basketball, league])
+    stats = await crawl_tests._crawler(client).run([U[0]], lambda _: None)
+    assert (stats.seasons_written, stats.skipped["not nfl"]) == (1, 1)
+    assert "Most common problems: 1 x matchup entry unreadable;" in stats.summary()
