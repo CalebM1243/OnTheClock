@@ -32,7 +32,7 @@ PPR_SCORING = [
     {"statId": 86, "points": 1.0, "pointsOverrides": {}},
     {"statId": 95, "points": 2.0, "pointsOverrides": {"16": 2.0}},
     {"statId": 99, "points": 1.0, "pointsOverrides": {"16": 1.0}},
-    {"statId": 37, "points": 2.0, "pointsOverrides": {}},  # 100-199 yd rushing game
+    {"statId": 209, "points": 1.0, "pointsOverrides": {}},  # 1-point safety: no Sleeper key
 ]
 
 TEAM_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11]

@@ -242,9 +242,9 @@ async def test_account_lookups_are_redacted_whatever_the_client(
             with pytest.raises(NotFoundError) as draft:
                 await client.get_draft(DRAFT_ID)
     assert "/user/<id>/drafts/nfl/2026" in str(gave_up.value)
-    assert "retry 1/2" in caplog.text
-    assert "HTTP Request: GET" in caplog.text  # httpx's own line was captured too
-    text = caplog.text + " ".join(str(e.value) for e in (gave_up, missing, nothing))
+    assert "retry 1/2" in " ".join(caplog.messages)
+    assert "HTTP Request: GET" in " ".join(caplog.messages)  # httpx's own line was captured too
+    text = " ".join(caplog.messages) + " ".join(str(e.value) for e in (gave_up, missing, nothing))
     assert ACCOUNT not in text
     assert "some_name" not in text
     assert DRAFT_ID in str(draft.value)
@@ -258,9 +258,9 @@ async def test_inside_redacting_logs_no_id_is_written_at_all(
         async with SleeperClient(sleep=_no_wait, backoff_seconds=0) as client:
             with redacting_logs():
                 messages = await _failing_calls(client, fake_sleeper)
-    text = caplog.text + " ".join(messages)
-    assert "HTTP Request: GET" in caplog.text
-    assert "retry 1/2" in caplog.text
+    text = " ".join(caplog.messages) + " ".join(messages)
+    assert "HTTP Request: GET" in " ".join(caplog.messages)
+    assert "retry 1/2" in " ".join(caplog.messages)
     assert "could not parse Sleeper picks (" in text
     for secret in (ACCOUNT, DRAFT_ID, LEAGUE_ID, "some_name", "8000000", "1180000"):
         assert secret not in text
@@ -278,7 +278,7 @@ async def test_redacting_logs_ends_with_its_block_and_covers_tasks_started_in_it
         async with SleeperClient(sleep=_no_wait, backoff_seconds=0) as client:
             with redacting_logs():
                 inside = await asyncio.gather(look(client), asyncio.create_task(look(client)))
-            hidden = caplog.text
+            hidden = " ".join(caplog.messages)
             caplog.clear()
             after = await look(client)
     assert all(DRAFT_ID not in message for message in inside)
@@ -287,7 +287,7 @@ async def test_redacting_logs_ends_with_its_block_and_covers_tasks_started_in_it
     # Outside the block nothing changed for anybody else: operators still see which
     # draft a failing poll was for.
     assert DRAFT_ID in after
-    assert DRAFT_ID in caplog.text
+    assert DRAFT_ID in " ".join(caplog.messages)
 
 
 async def test_a_connection_error_that_quotes_the_url_is_redacted_too(
@@ -300,8 +300,8 @@ async def test_a_connection_error_that_quotes_the_url_is_redacted_too(
             with pytest.raises(PlatformUnavailableError) as down:
                 await client.get_user(ACCOUNT)
     assert "ConnectError: cannot reach" in str(down.value)
-    assert "retry 1/1" in caplog.text
-    assert ACCOUNT not in str(down.value) + caplog.text
+    assert "retry 1/1" in " ".join(caplog.messages)
+    assert ACCOUNT not in str(down.value) + " ".join(caplog.messages)
 
 
 def test_a_log_line_that_cannot_be_formatted_is_left_to_logging() -> None:

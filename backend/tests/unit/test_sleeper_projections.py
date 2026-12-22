@@ -185,11 +185,13 @@ def test_a_leagues_own_table_moves_points_by_what_it_pays_differently() -> None:
     # a lost fumble costs 1 instead of 2.
     league = dict(STANDARD) | {"rec": 0.5, "rec_td": 7.0, "rec_fd": 1.0, "fum_lost": -1.0}
     points = points_by_name(parsed(), ScoringSettings(raw=league))
-    assert points["Wide Catcher"] == pytest.approx(146.0 + 40.0 + 8.0 + 50.0 + 1.0)
+    # The first downs are the corrected ones (0.0418 a receiving yard), not the 50 listed.
+    assert points["Wide Catcher"] == pytest.approx(146.0 + 40.0 + 8.0 + 41.8 + 1.0)
     assert points["Tight End"] == pytest.approx(100.0 + 30.0 + 5.0)
     assert points["Pocket Passer"] == pytest.approx(300.0)
     # The same as scoring his stats outright with the league's table.
-    outright = sum(league.get(key, 0.0) * amount for key, amount in CATCHER.items())
+    stats = CATCHER | {"rec_fd": 41.8}
+    outright = sum(league.get(key, 0.0) * amount for key, amount in stats.items())
     assert points["Wide Catcher"] == pytest.approx(outright)
 
 

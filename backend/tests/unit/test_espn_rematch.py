@@ -27,6 +27,7 @@ from ontheclock.adapters.espn.source import EspnFeeds
 from ontheclock.domain.enums import Position
 from ontheclock.domain.events import PickMade
 from ontheclock.engine import DraftEngine
+from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.recommend.taken import gone_keys
 from ontheclock.sanity.espn_scoring import standard_mock_items
 from ontheclock.sessions import advice as advice_module
@@ -368,3 +369,28 @@ def test_a_feed_restarted_without_espns_list_uses_the_one_sent_before() -> None:
     assert start("me", []) == "Jahmyr Gibbs"
     assert start("someone else", []) == "ESPN player 4429795"  # never another's list
     feeds.close()
+
+
+@pytest.mark.parametrize(("unnamed", "held_back"), [(1, False), (2, True)])
+def test_one_nameless_pick_in_ten_is_allowed_and_two_are_not(unnamed: int, held_back: bool) -> None:
+    league = EspnLeague.model_validate(espn_league())
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2026")
+    named = espn_players()[: 10 - unnamed]
+    tracker = PickTracker(
+        context,
+        PlayerResolver(None, catalog_from(EspnPlayer.model_validate(p) for p in named)),
+    )
+    engine = DraftEngine(context)
+    now = datetime(2026, 8, 20, tzinfo=UTC)
+    ids = [p["id"] for p in named] + [900_000 + n for n in range(unnamed)]
+    assert len(ids) == 10
+    for team, player in zip(context.slot_to_manager_id.values(), ids, strict=False):
+        engine.apply_all(
+            tracker.apply(parse_line(f"SELECTED {team} {player} 1", league_id=None), now)
+        )
+    assert len(engine.picks) == 10
+    if held_back:
+        with pytest.raises(AdviceUnavailableError):
+            advice_module._check_identified(engine)
+    else:
+        advice_module._check_identified(engine)
