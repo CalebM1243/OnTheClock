@@ -91,6 +91,37 @@ Sleeper's own hiccups never block a merge.
 failure opens it only if the last nightly run failed too, and a pass closes it, as for
 ESPN. A rehearsal that fails at night fails the run (red in Actions), like any check.
 
+## The League pages on real leagues
+
+The draft test above never opens a League page. A second workflow,
+[`sleeper-leagues.yml`](../.github/workflows/sleeper-leagues.yml), does (issue #610):
+once a day from September to January, and on a pull request that touches it, it runs
+`backend/tests/sleeper_live/leagues.py`, which
+
+1. finds about six real public leagues that are in season, starting from the people in
+   Sleeper's own documentation examples, picking different kinds (standard and
+   superflex, FAAB and waiver order, injured reserve, team defense, median game,
+   guillotine) and reporting the kinds it didn't find;
+2. starts this commit's server, reading the real Sleeper, and calls every Sleeper
+   League route in its OpenAPI document on each league, each within its own time limit;
+3. checks the answers: the week, unknown or taken players, healthy starters with no
+   points, records and points against Sleeper's own roster numbers, this season's weekly
+   stats, roster slots we don't know, and fields our models read that Sleeper no longer
+   sends.
+
+Outside weeks 1 to 17 it ends green with "no season". It only reads, needs no account,
+and reads each Sleeper address once a run, at most 450 calls.
+
+**The logs are public and the leagues are strangers'**: it prints only a table of league
+kinds and routes passed, fixed problem codes, counts, and setting or slot names. No
+name or id of a league, team or person is printed or uploaded; the server's own output
+is thrown away. To look into a failure, run it where Sleeper is reachable and debug
+there. A failed daily run shows red in Actions; it opens no issue.
+
+`OTC_SLEEPER_BREAK=field|stats|week` renames a field, empties the weekly stats or
+gives a wrong week, and the run must fail; `tests/unit/test_sleeper_live_leagues.py`
+proves it on a made-up Sleeper, with the no-names promise.
+
 ## Run it yourself
 
 From `clients/`, after `npm run build:extension` and `uv sync` in `backend/`:
@@ -101,4 +132,5 @@ OTC_BUNDLE=/tmp/bundle.json OTC_OUT=/tmp/sleeper-snake node tests/sleeper-live/r
 OTC_BUNDLE=/tmp/bundle.json OTC_REHEARSAL_PICKS=40 OTC_OUT=/tmp/sleeper-auction node tests/sleeper-live/rehearsal.mjs auction
 OTC_SLEEPER_BREAK=socket OTC_BUNDLE=/tmp/bundle.json OTC_REHEARSAL_PICKS=30 node tests/sleeper-live/rehearsal.mjs snake  # must fail
 OTC_OUT=/tmp/sleeper-live node tests/sleeper-live/live.mjs   # needs api.sleeper.app and sleeper.com
+(cd ../backend && uv run python -m tests.sleeper_live.leagues)  # the League pages, on real leagues
 ```

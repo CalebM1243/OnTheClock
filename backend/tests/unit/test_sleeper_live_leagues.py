@@ -1,0 +1,229 @@
+"""The League pages check against real Sleeper leagues (tests/sleeper_live/leagues.py),
+run here on a made-up Sleeper: it passes on good answers, fails on broken ones, and
+nothing that came from Sleeper reaches the log."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from ontheclock.config import Settings
+from ontheclock.main import create_app
+from tests.sleeper_live import fake_leagues, leagues
+from tests.sleeper_live.fake_leagues import LEAGUES, WEEK, user_id
+
+Handler = Callable[[httpx.Request], httpx.Response]
+
+
+def _run(handler: Handler = fake_leagues.handle, breakage: str = "") -> leagues.Report:
+    transport = httpx.MockTransport(handler)
+    return asyncio.run(leagues.run(transport, breakage=breakage, paced=False))
+
+
+def _changed(path_end: str, change: Callable[[Any], Any]) -> Handler:
+    """The made-up Sleeper with one kind of answer changed."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        response = fake_leagues.handle(request)
+        if request.url.path.endswith(path_end):
+            return httpx.Response(200, json=change(response.json()))
+        return response
+
+    return handle
+
+
+def _assert_private(text: str) -> None:
+    low = text.lower()
+    assert "zzsecret" not in low
+    for secret in (*LEAGUES, *(user_id(n) for n in range(1, 9))):
+        assert secret not in low
+
+
+def test_good_answers_pass_on_every_league_route() -> None:
+    report = _run()
+    assert report.problems == []
+    routes = leagues.league_routes(create_app(Settings(environment="test")).openapi())
+    assert {"waivers", "lineup", "trade-league", "trade-analysis"} <= {r[0] for r in routes}
+    assert report.tried == {"L1": len(routes), "L2": len(routes)}
+    assert report.passed == report.tried
+    assert report.kinds["L1"] == ("standard", "faab", "injured reserve", "team defense")
+    assert report.kinds["L2"] == ("superflex", "waiver order", "team defense")
+    assert "Kinds not found: median game, guillotine." in report.text()
+    assert report.text().endswith("result: ok")
+    assert 0 < report.calls <= leagues.MAX_CALLS
+    _assert_private(report.text())
+
+
+@pytest.mark.parametrize(
+    ("breakage", "line"),
+    [
+        ("field", "run [-] missing-field: rosters.players"),
+        ("stats", "run [-] weekly-stats-empty: week 1"),
+        ("week", f"L1 [state] wrong-week: week {WEEK - 3}, the league has scored week 8"),
+    ],
+)
+def test_each_injected_fault_fails_with_a_clear_line(breakage: str, line: str) -> None:
+    report = _run(breakage=breakage)
+    assert line in report.problems
+    assert f"FAIL {line}" in report.text()
+    assert report.text().endswith("result: failed")
+    _assert_private(report.text())
+
+
+def test_names_and_ids_cannot_reach_the_log(
+    capfd: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    def chatty(request: httpx.Request) -> httpx.Response:
+        secret = f"Zzsecret {user_id(1)} {request.url}"
+        print(secret)
+        print(secret, file=sys.stderr)
+        logging.getLogger("ontheclock.anything").error(secret)
+        if "/rosters" in request.url.path:
+            raise RuntimeError(secret)
+        return fake_leagues.handle(request)
+
+    report = _run(chatty)
+    assert report.problems
+    _assert_private(report.text())
+    out, err = capfd.readouterr()
+    _assert_private(out + err + caplog.text)
+
+
+def test_a_broken_check_says_only_what_kind_of_error() -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("Zzsecret")
+
+    report = _run(broken)
+    assert report.problems[0].startswith("run [-] check-broke: RuntimeError in leagues.py")
+    _assert_private(report.text())
+
+
+def test_a_line_with_a_long_number_is_withheld() -> None:
+    report = leagues.Report()
+    report.problem("status", league="L1", route="power", detail=user_id(3))
+    assert report.problems == ["L1 [power] status: (withheld)"]
+
+
+def test_slot_and_setting_names_are_logged_only_when_they_look_like_sleepers() -> None:
+    def odd(league: dict[str, Any]) -> dict[str, Any]:
+        league["roster_positions"] += ["MEGA_FLEX", "Zzsecret Slot"]
+        league["settings"] |= {"zz_new_setting": 1, "Zzsecret Key": 1}
+        return league
+
+    found = leagues.League(LEAGUES[0], user_id(1), (), odd(fake_leagues.league(LEAGUES[0])))
+    report = leagues.Report()
+    leagues.check_names(report, [found])
+    assert sorted(report.problems) == [
+        "L1 [-] unknown-slot: (unreadable)",
+        "L1 [-] unknown-slot: MEGA_FLEX",
+    ]
+    assert "run [-] settings nothing of ours names: zz_new_setting" in report.notes
+    _assert_private(report.text())
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"season_type": "off", "season": "2027", "week": 0},
+        {"season_type": "regular", "season": "2026", "week": 18},
+        {"season_type": "post", "season": "2026", "week": 1},
+    ],
+)
+def test_between_seasons_it_ends_green_with_no_season(state: dict[str, Any]) -> None:
+    report = _run(_changed("/state/nfl", lambda _: state))
+    assert report.problems == []
+    assert report.text() == "no season: nothing to check"
+    assert report.calls == 1
+
+
+def test_main_writes_the_table_and_fails_on_a_fault(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def fake_run(*_: object, breakage: str, **__: object) -> leagues.Report:
+        report = leagues.Report()
+        if breakage:
+            report.problem("missing-field", detail=breakage)
+        return report
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.setattr(leagues, "run", fake_run)
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert leagues.main() == 0
+    monkeypatch.setenv("OTC_SLEEPER_BREAK", "field")
+    assert leagues.main() == 1
+    assert "FAIL run [-] missing-field: field" in capsys.readouterr().out
+    assert "## Sleeper League pages" in summary.read_text()
+    monkeypatch.setenv("OTC_SLEEPER_BREAK", "nonsense")
+    with pytest.raises(SystemExit):
+        leagues.main()
+
+
+def test_calls_stop_at_the_budget_and_each_address_is_read_once() -> None:
+    async def go() -> None:
+        recorder = leagues.Recorder(fake_leagues.sleeper(), cap=1)
+        async with httpx.AsyncClient(transport=recorder) as client:
+            await client.get(f"{leagues.API}/state/nfl?_=1")
+            await client.get(f"{leagues.API}/state/nfl?_=2")
+            assert recorder.calls == 1
+            with pytest.raises(leagues.CallBudgetError):
+                await client.get(f"{leagues.API}/league/{LEAGUES[0]}")
+            with pytest.raises(leagues.CallBudgetError):
+                await client.post(f"{leagues.API}/state/nfl")
+
+    asyncio.run(go())
+
+
+def test_the_leagues_picked_cover_the_most_kinds() -> None:
+    def found(name: str, *kinds: str) -> leagues.League:
+        return leagues.League(name, "1", kinds, {})
+
+    candidates = [found("1", "standard"), found("2", "standard"), found("3", "guillotine")]
+    assert [c.league_id for c in leagues.pick(candidates, 2)] == ["1", "3"]
+
+
+def _context(**changes: Any) -> leagues.Context:
+    rosters = fake_leagues.rosters(LEAGUES[0])
+    league = leagues.League(LEAGUES[0], user_id(1), (), fake_leagues.league(LEAGUES[0]))
+    values: dict[str, Any] = {
+        "report": leagues.Report(),
+        "tally": leagues.Tally(),
+        "label": "L1",
+        "league": league,
+        "week": WEEK,
+        "playing": frozenset(fake_leagues.NFL),
+        "rosters": rosters,
+    }
+    return leagues.Context(**(values | changes))
+
+
+def test_an_add_that_is_taken_and_a_drop_that_is_not_ours_fail() -> None:
+    context = _context()
+    taken, theirs = fake_leagues.roster_of(1)[:2]
+    context.waivers(
+        {
+            "week": WEEK,
+            "starters": [theirs],
+            "moves": [{"add": {"playerId": taken}, "drop": {"playerId": theirs}}],
+        }
+    )
+    assert context.report.problems == [
+        "L1 [waivers] unknown-starter: 1",
+        "L1 [waivers] add-not-free: 1",
+        "L1 [waivers] drop-not-on-roster: 1",
+    ]
+
+
+def test_too_many_healthy_starters_without_points_fail() -> None:
+    context = _context()
+    zero = {"team": "KC", "projected": 0.0, "name": "a", "playerId": "b", "position": "RB"}
+    seats = [{"player": zero}] * 8
+    context.lineup({"week": WEEK, "best": seats, "pointsBest": 1.0})
+    context.tally.check(context.report)
+    assert context.report.problems == ["run [-] points-missing: this week, lineup: 0 of 8"]
