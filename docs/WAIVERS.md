@@ -324,9 +324,10 @@ resampling players.
 
 * *Chance to play*: a logistic fit on 2020-2024 weekly stats (all clean for this:
   results, not projections) by team games missed in a row (0, 1, 2, 3+), weeks ahead,
-  and the share of team games played. The first estimate was far off both ways: a
-  player who played last week plays the next 82-88% of the time (not 92%), one who
-  missed one game plays 66% (not 25%), and four or more in a row 19-31%.
+  and the share of team games played. A player who played his team's last game plays
+  the next about 92% of the time, one who missed one 35%, two 28%, three or more 21%.
+  A bye is not a team game: each week's teams are the ones the stats rows were played
+  for (issue #480; before that fix byes counted as missed games).
 * *Points per game*: each game counts as a mix of his real points and his
   opportunity points (targets, air yards, carries, red-zone looks and passes, priced by
   a least-squares fit on 2021-2024: standard points plus expected catches times the
@@ -472,12 +473,17 @@ what the server made of it.
 * **Snapshot** (`POST /api/v1/espn/leagues/{league_id}/waivers`, at most 1 MB): season,
   period, the person's team number, lineup slot counts, FAAB budget and spend, every
   team's player ids (IR slots marked), and per player: ESPN id, name, position, NFL
-  team, injury status, this period's and the season's projection; for the trade
+  team, injury status, this period's and the season's projection (with ESPN's average
+  per game for it); for the trade
   analyzer (docs/TRADES.md) also each team's name as ESPN shows it and its record, and
   the league's regular-season length and playoff teams. No account ids, no manager
   names, no league name.
-* **Advice**: the same engine as for Sleeper, from ESPN's projections (per game = the
-  season projection / 17); injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
+* **Advice**: the same engine as for Sleeper, from ESPN's projections. During the season
+  ESPN's season projection covers only the games still to play, so a later week is worth the
+  larger of ESPN's average per game for it and the total divided by the weeks left
+  (18 - period + 1, which is at most one too many before a team's bye). The second matters
+  for team defenses, whose ESPN average stays the total over 17 games all season, and is
+  all an older extension, which sends no average, has; injury statuses OUT, DOUBTFUL, QUESTIONABLE, INJURY_RESERVE
   and SUSPENSION count as for Sleeper; IR players stay on the team but are never in the
   lineup or offered as a drop (Sleeper's IR and taxi players the same). The answer's
   data age is when the extension read ESPN.

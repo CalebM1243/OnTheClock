@@ -192,6 +192,20 @@ async function main() {
             (await fits(page)) && (await uncut(page)),
             "on a 360-wide phone the advice fits and a long role line wraps, not cut off",
         );
+        // On its side the header, clock, tabs and footer once left the advice a strip
+        // under 90 px high, so the page scrolls as a whole there.
+        await page.setViewportSize({ width: 667, height: 375 });
+        const sideways = await page.evaluate(() => {
+            const body = document.querySelector(".otc-body");
+            return {
+                whole: body.clientHeight >= body.scrollHeight - 1,
+                scrolls: document.documentElement.scrollHeight > globalThis.innerHeight,
+            };
+        });
+        check(
+            (await fits(page)) && sideways.whole && sideways.scrolls,
+            `on a phone held sideways the advice is not boxed into a strip (${JSON.stringify(sideways)})`,
+        );
         await page.setViewportSize({ width: 390, height: 844 });
 
         await page.getByRole("tab", { name: "Who lasts" }).tap();

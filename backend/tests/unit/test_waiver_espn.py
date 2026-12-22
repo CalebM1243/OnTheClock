@@ -14,11 +14,13 @@ from pydantic import ValidationError
 from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.trades.espn import espn_trade_league
 from ontheclock.waivers import espn as espn_module
 from ontheclock.waivers.espn import (
     MAX_PER_SLOT,
     EspnWaiverSnapshot,
     espn_advice,
+    live_player,
     roster_positions,
 )
 from ontheclock.waivers.espn_store import (
@@ -99,20 +101,83 @@ def test_an_overspent_budget_has_nothing_left_to_bid() -> None:
 
 
 def test_a_player_without_a_name_is_shown_by_his_id() -> None:
-    from ontheclock.waivers.espn import live_player
-
     snap = EspnWaiverSnapshot.model_validate(_snapshot())
     nameless = snap.players[0].model_copy(update={"full_name": ""})
-    assert live_player(nameless).name == str(nameless.id)
+    assert live_player(nameless, snap.period).name == str(nameless.id)
 
 
 def test_a_free_defense_is_named_by_its_team() -> None:
-    from ontheclock.waivers.espn import live_player
-
     snap = EspnWaiverSnapshot.model_validate(_snapshot())
-    defense = live_player(next(p for p in snap.players if p.id == -16012))
+    defense = live_player(next(p for p in snap.players if p.id == -16012), snap.period)
     assert defense.team == "KC"
-    assert defense.per_game == pytest.approx(8.0)
+    assert defense.per_game == pytest.approx(136 / 5)  # weeks 14 to 18 are left
+
+
+def _per_game(period: int = 15, **fields: Any) -> float:
+    raw = _player(1, 2, 14, 84, **fields)
+    snap = EspnWaiverSnapshot.model_validate(_snapshot(players=[raw], period=period))
+    return live_player(snap.players[0], snap.period).per_game
+
+
+@pytest.mark.parametrize(("period", "weeks_left"), [(1, 18), (15, 4), (18, 1), (19, 1), (25, 1)])
+def test_an_older_extensions_total_is_spread_over_the_weeks_left(
+    period: int, weeks_left: int
+) -> None:
+    assert _per_game(period) == pytest.approx(84 / weeks_left)
+
+
+def test_espns_average_per_game_is_used_when_sent() -> None:
+    assert _per_game(seasonPerGame=21.16) == 21.16
+    # On IR with a rest-of-season total: still worth his per-game value.
+    assert _per_game(seasonPerGame=21.16, injuryStatus="INJURY_RESERVE") == 21.16
+
+
+@pytest.mark.parametrize("average", [None, 0, -3])
+def test_a_useless_average_falls_back_to_the_total(average: float | None) -> None:
+    assert _per_game(seasonPerGame=average) == pytest.approx(84 / 4)
+
+
+@pytest.mark.parametrize("average", [float("nan"), float("inf")])
+def test_a_non_finite_average_falls_back_and_is_never_accepted(average: float) -> None:
+    snap = EspnWaiverSnapshot.model_validate(_snapshot(players=[_player(1, 2, 14, 85)]))
+    player = snap.players[0].model_copy(update={"season_per_game": average})
+    assert live_player(player, 14).per_game == pytest.approx(85 / 5)
+    with pytest.raises(ValidationError):
+        _per_game(seasonPerGame=average)
+
+
+def test_an_average_below_the_total_over_the_weeks_left_gives_way_to_it() -> None:
+    # A team defense: ESPN's average is its total over 17 games, with 4 weeks left.
+    assert _per_game(seasonPerGame=84 / 17) == pytest.approx(84 / 4)
+
+
+def test_an_older_extension_reaches_advice_and_trades_at_the_snapshots_week() -> None:
+    """Player 7's total (17) is spread over the 4 weeks left at period 15, in the waiver
+    advice and in the trade analyzer alike."""
+    snapshot = EspnWaiverSnapshot.model_validate(_snapshot(period=15))
+    advised = next(p for p in espn_advice(snapshot, AT).roster if p.player_id == "7")
+    assert advised.per_game == pytest.approx(17 / 4)
+    assert espn_trade_league(snapshot, AT).players["7"].per_game == pytest.approx(17 / 4)
+
+
+def test_the_average_reaches_alerts_and_trades() -> None:
+    """Later weeks count at ESPN's average: in the news alerts' points at stake and in
+    the trade analyzer's player values."""
+
+    def both(average: float) -> tuple[float, float]:
+        raw = _snapshot()
+        for player in raw["players"]:
+            player["seasonPerGame"] = average if player["id"] == 7 else 10
+        snapshot = EspnWaiverSnapshot.model_validate(raw)
+        alerts = espn_advice(snapshot, AT).alerts
+        stake = next(a.points_at_stake for a in alerts if a.player.player_id == "7")
+        league = espn_trade_league(snapshot, AT)
+        return stake, league.players["7"].per_game
+
+    low, high = both(5.0), both(40.0)  # above 17 points over 5 weeks left
+    assert low[1] == 5.0
+    assert high[1] == 40.0
+    assert high[0] > low[0]
 
 
 @pytest.mark.parametrize(

@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.trades.analysis import (
-    CONFIDENCE,
+    CONFIDENCE_MAX,
     MAX_TRADE_PLAYERS,
     SUM_WEIGHT,
     TradeError,
     TradeResult,
     analyze_trade,
     confidence,
-    confidence_band,
 )
 from ontheclock.trades.backtest import (
     SideCheck,
@@ -246,28 +247,20 @@ def test_the_draws_are_the_same_every_time() -> None:
 
 
 @pytest.mark.parametrize(
-    ("gap", "rate", "band"),
+    ("gap", "weeks", "players", "rate"),
     [
-        (0.0, 0.50, (0.0, 10.0)),
-        (9.99, 0.50, (0.0, 10.0)),
-        (10.0, 0.56, (10.0, 25.0)),
-        (-30.0, 0.61, (25.0, 50.0)),
-        (99.9, 0.65, (50.0, 100.0)),
-        (100.0, 0.75, (100.0, None)),
-        (500.0, 0.75, (100.0, None)),
+        (0.0, 9, 2, 0.5),
+        (75.0, 6, 2, 0.785),  # e^(0.1466 * 75 / (6 * sqrt 2)) to 1
+        (-75.0, 6, 2, 0.785),  # which side is ahead makes no difference
+        (75.0, 12, 2, 0.657),  # twice the weeks
+        (75.0, 6, 8, 0.657),  # four times the players
+        (20.0, 1, 2, 0.738),  # one week was never checked: read as two
+        (30.0, 6, 0, 0.675),  # no players reads as one
+        (5000.0, 2, 2, CONFIDENCE_MAX),
     ],
 )
-def test_confidence_bands(gap: float, rate: float, band: tuple[float, float | None]) -> None:
-    assert confidence(gap) == rate
-    assert confidence_band(gap) == band
-
-
-def test_the_confidence_rates_rise_with_the_gap() -> None:
-    floors = [f for f, _ in CONFIDENCE]
-    rates = [r for _, r in CONFIDENCE]
-    assert floors == sorted(floors)
-    assert floors[0] == 0.0
-    assert rates == sorted(rates)
+def test_confidence(gap: float, weeks: int, players: int, rate: float) -> None:
+    assert confidence(gap, weeks, players) == pytest.approx(rate, abs=5e-4)
 
 
 def test_a_result_names_the_favoured_side_and_its_confidence() -> None:
@@ -275,22 +268,37 @@ def test_a_result_names_the_favoured_side_and_its_confidence() -> None:
     a, b = result.sides
     assert result.favoured is b
     assert result.gap == pytest.approx(b.value - a.value)
-    assert result.confidence == confidence(result.gap)
+    assert result.confidence == confidence(result.gap, result.weeks_counted, 2)
+    bigger = _trade(make_league(), ["star", "w1"], ["spare"])
+    assert bigger.confidence == confidence(bigger.gap, bigger.weeks_counted, 3)
 
 
-def test_the_backtest_checks_each_confidence_band() -> None:
+def test_the_first_side_is_favoured_on_an_exact_tie() -> None:
+    a, b = _trade(make_league(), ["star"], ["spare"]).sides
+    tie = TradeResult(9, 6, (a, replace(a, team_id=b.team_id)))
+    assert tie.gap == 0.0
+    assert tie.favoured is tie.sides[0]
+    assert tie.confidence == 0.5
+
+
+def test_the_backtest_checks_the_confidence_shown() -> None:
     def trade(blend_gap: float, real_gap: float) -> TradeCheck:
         return TradeCheck((_check(blend_gap, real_gap), _check(0.0, 0.0)))
 
     trades = [trade(3, 10), trade(3, -10), trade(30, 10), trade(30, 20), trade(30, -9),
               trade(150, 50), trade(150, 2)]  # fmt: skip
-    bands = {floor: (n, rate) for floor, n, rate in calibration(trades)}
-    assert bands[0.0] == (2, 0.5)
-    assert bands[25.0][0] == 3
-    assert bands[25.0][1] == pytest.approx(2 / 3)
-    assert bands[100.0] == (1, 1.0)  # the 2-point real gap is no clear winner
-    assert bands[10.0] == (0, 0.0)
-    assert "blend favoured side right, by gap: 0+: 50% of 2" in TradeBacktest(trades).summary()
+    # Nine weeks, two players: gaps of 3, 30 and 150 show 51%, 59% and 85%.
+    assert [round(t.confidence, 2) for t in trades[1::2]] == [0.51, 0.59, 0.85]
+    groups = {floor: (n, rate) for floor, n, rate in calibration(trades)}
+    assert groups[0.5] == (2, 0.5)
+    assert groups[0.55][0] == 3
+    assert groups[0.55][1] == pytest.approx(2 / 3)
+    assert groups[0.8] == (1, 1.0)  # the 2-point real gap is no clear winner
+    assert groups[0.6] == (0, 0.0)
+    # An exact tie shows 50%, the first group's own floor, and names no winner.
+    assert calibration([trade(0, 10), trade(0, -10)])[0] == (0.5, 2, 0.0)
+    summary = TradeBacktest(trades).summary()
+    assert "blend favoured side right, by confidence shown: 50%+: 50% of 2" in summary
 
 
 def _by_week(points: PlayerPoints, *ids: str) -> float:

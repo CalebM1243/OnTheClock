@@ -17,6 +17,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.trades.analysis import confidence
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.sleeper import sleeper_league
 from ontheclock.trades.store import (
@@ -122,9 +123,7 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     sure = body["confidence"]
     assert sure["favoured"] == mine["teamId"]
     assert sure["gap"] == pytest.approx(mine["value"] - theirs["value"], abs=0.11)
-    assert sure["bandLow"] <= sure["gap"]
-    assert sure["bandHigh"] is None or sure["gap"] < sure["bandHigh"]
-    assert 0.5 <= sure["rate"] <= 0.75
+    assert sure["rate"] == pytest.approx(confidence(sure["gap"], 6, 2), abs=0.001)
     assert body["weeksCounted"] == 6
 
 

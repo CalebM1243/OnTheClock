@@ -42,7 +42,6 @@ KNOWN: dict[str, dict[str, int]] = {
     "prediction/training.py::build_examples": {"PLR0915": 55},
     "prediction/training.py::fit_components": {"PLR0915": 51},
     "recommend/picks.py::advise": {"C901": 28, "PLR0915": 87},
-    "recommend/team.py::TeamModel._fill": {"C901": 36, "PLR0915": 94},
 }
 """Functions past a limit when it came in: ``"path::Class.function"`` (the path from
 ``src/ontheclock``) to the most each may measure."""

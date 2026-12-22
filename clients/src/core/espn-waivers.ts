@@ -119,6 +119,8 @@ export interface SnapshotPlayer {
   readonly injuryStatus: string | null;
   readonly projected: number | null;
   readonly seasonProjected: number | null;
+  /** ESPN's average per game for `seasonProjected` (its games still to play). */
+  readonly seasonPerGame: number | null;
 }
 
 export interface WaiverSnapshot {
@@ -150,17 +152,23 @@ export interface SnapshotTeam {
 
 const IR_SLOT = 21;
 
-/** ESPN's projection in the league's scoring for one period (0: the season). */
-function projection(player: Json, season: number, period: number): number | null {
+/** ESPN's projection in the league's scoring for one period (0: the season): its
+ * total, or its average per game. */
+function projection(
+  player: Json,
+  season: number,
+  period: number,
+  field: "appliedTotal" | "appliedAverage" = "appliedTotal",
+): number | null {
   for (const stat of list(player.stats).slice(0, 40)) {
     if (!isObject(stat)) continue;
     if (stat.seasonId !== season || stat.statSourceId !== 1) continue;
     if (stat.scoringPeriodId !== period || stat.statSplitTypeId !== (period === 0 ? 0 : 1)) {
       continue;
     }
-    const total = stat.appliedTotal;
-    return typeof total === "number" && Number.isFinite(total)
-      ? Math.round(total * 100) / 100
+    const value = stat[field];
+    return typeof value === "number" && Number.isFinite(value)
+      ? Math.round(value * 100) / 100
       : null;
   }
   return null;
@@ -181,6 +189,7 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
     injuryStatus: injury,
     projected: projection(raw, season, period),
     seasonProjected: projection(raw, season, 0),
+    seasonPerGame: projection(raw, season, 0, "appliedAverage"),
   };
 }
 
