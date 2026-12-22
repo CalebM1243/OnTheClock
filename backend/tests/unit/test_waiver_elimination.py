@@ -131,9 +131,17 @@ def test_odd_counters(spent: int | None, left: int | None) -> None:
 
 
 def test_a_team_out_this_week_is_out() -> None:
-    state = elimination_state(_snapshot([_team(8), _team(1, eliminatedInWeek=16)]))
+    listed = _team(1, eliminatedInWeek=16, players=[100, 101])
+    state = elimination_state(_snapshot([_team(8), listed]))
     assert state is not None
     assert state.out == {1: 16}
+
+
+def test_the_card_says_why_you_are_out() -> None:
+    marked, _ = _posted(teams=[_team(8, eliminatedInWeek=12), _team(3)])
+    assert marked["guillotine"]["outWeek"] == 12
+    guessed, _ = _posted(teams=[_team(8, eliminatedInWeek=None, players=[]), _team(3)])
+    assert (guessed["guillotine"]["youAreOut"], guessed["guillotine"]["outWeek"]) == (True, None)
 
 
 def test_odd_data() -> None:
@@ -258,6 +266,19 @@ def test_no_advice_to_a_team_that_is_out(out_keeps: list[int]) -> None:
     assert advice.stream_pool is None
 
 
+@pytest.mark.parametrize(("mine", "told"), [(8, ["2"]), (9, [])])
+def test_only_a_living_team_is_told_to_empty_injured_reserve(mine: int, told: list[str]) -> None:
+    league = _league(mine, out_keeps=[4])
+    teams = [
+        t.model_copy(update={"reserve": [p for p in t.players if p in (2, 4)]})
+        for t in league.teams
+    ]
+    players = [p.model_copy(update={"injury_status": "ACTIVE"}) for p in league.players]
+    league = league.model_copy(update={"teams": teams, "players": players})
+    advice = league_advice(league, READ_AT)
+    assert [r.player.player_id for r in advice.ir_returns] == told
+
+
 def test_other_leagues_get_the_usual_advice() -> None:
     league = _league(9, out_keeps=[4]).model_copy(
         update={"league_type": 0, "scoring_type": "H2H_POINTS"}
@@ -275,3 +296,37 @@ def test_my_unknown_money_means_no_bids() -> None:
     assert advice.moves
     assert advice.budget_left is None
     assert all(m.bid is None for m in advice.moves)
+
+
+def test_the_last_week_itself_is_not_over() -> None:
+    last, _ = _posted(period=18)
+    assert last["guillotine"]["over"] is False
+    assert last["guillotine"]["weeksLeft"] == 1
+
+
+def test_a_rival_without_a_counter_leaves_my_bids_alone() -> None:
+    league = _league(8, out_keeps=[4])
+    teams = [t.model_copy(update={"faab_spent": None}) if t.id == 3 else t for t in league.teams]
+    advice = league_advice(league.model_copy(update={"teams": teams}), READ_AT)
+    assert advice.budget_left == 180
+    assert advice.moves
+    assert all(m.bid is not None for m in advice.moves)
+
+
+def test_a_knocked_out_teams_injured_reserve_is_free_too() -> None:
+    league = _league(8, out_keeps=[4])
+    teams = [t.model_copy(update={"reserve": [4]}) if t.id == 9 else t for t in league.teams]
+    moves = league_advice(league.model_copy(update={"teams": teams}), READ_AT).moves
+    assert moves[0].add.player_id == "4"
+
+
+def test_unknown_money_is_listed_last_and_equal_money_by_waiver_rank() -> None:
+    teams = [
+        _team(8, faabSpent=None, waiverRank=1),
+        _team(3, faabSpent=900, waiverRank=3),
+        _team(7, faabSpent=900, waiverRank=2),
+        _team(5, faabSpent=1000, waiverRank=4),
+    ]
+    sent, _ = _posted(teams=teams, faabSpent=0)
+    listed = [(t["name"], t["budgetLeft"]) for t in sent["guillotine"]["teams"]]
+    assert listed == [("Team 7", 100), ("Team 3", 100), ("Team 5", 0), ("Team 8", None)]

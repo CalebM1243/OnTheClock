@@ -135,7 +135,7 @@ def league_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice
     advice = espn_advice(snapshot.model_copy(update={"teams": teams}), read_at)
     if snapshot.team_id not in state.out:
         return advice
-    return replace(advice, moves=(), alerts=(), budget_left=None, stream_pool=None)
+    return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 
 def _living(team: EspnSnapshotTeam, budget: int | None) -> LivingTeam:

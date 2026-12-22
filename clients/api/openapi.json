@@ -2884,6 +2884,17 @@
       "title": "Finalweek",
       "type": "integer"
      },
+     "outWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outweek"
+     },
      "over": {
       "title": "Over",
       "type": "boolean"
@@ -2918,6 +2929,7 @@
      "teams",
      "teamsOut",
      "youAreOut",
+     "outWeek",
      "usesFaab",
      "over"
     ],
@@ -8905,6 +8917,13 @@
        }
       ]
      },
+     "irReturns": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverIrReturn"
+      },
+      "title": "Irreturns",
+      "type": "array"
+     },
      "linesAt": {
       "anyOf": [
        {
@@ -9012,7 +9031,8 @@
      "projectionsAt",
      "trending",
      "trendingAt",
-     "alerts"
+     "alerts",
+     "irReturns"
     ],
     "title": "WaiverAdvice",
     "type": "object"
@@ -9087,6 +9107,42 @@
     "title": "WaiverAlert",
     "type": "object"
    },
+   "WaiverIrReturn": {
+    "additionalProperties": false,
+    "description": "A player in an IR slot who may no longer be there.",
+    "properties": {
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "player": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "player",
+     "drop",
+     "toIr"
+    ],
+    "title": "WaiverIrReturn",
+    "type": "object"
+   },
    "WaiverMove": {
     "additionalProperties": false,
     "properties": {
@@ -9117,13 +9173,24 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
      "add",
      "drop",
      "gain",
-     "bid"
+     "bid",
+     "toIr"
     ],
     "title": "WaiverMove",
     "type": "object"
@@ -9293,6 +9360,16 @@
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
+     "toIr": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "worthClaim": {
       "title": "Worthclaim",
       "type": "boolean"
@@ -9303,7 +9380,8 @@
      "adds",
      "gain",
      "drop",
-     "worthClaim"
+     "worthClaim",
+     "toIr"
     ],
     "title": "WaiverTrend",
     "type": "object"
