@@ -19,7 +19,7 @@ from __future__ import annotations
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ontheclock.transactions.whatif import Game, Schedule
 
@@ -52,21 +52,92 @@ class LuckTable:
     """Luckiest first."""
     median_game: bool = False
     """The records include a game against each week's median."""
+    standings_differ: bool = False
+    """The platform's standings hold other results than its weekly scores give: the
+    records, points and luck are the standings', and there is no week-by-week series."""
+
+
+@dataclass(frozen=True)
+class Standing:
+    """A team's record and points as the platform's own standings hold them."""
+
+    wins: int
+    losses: int
+    ties: int
+    points_for: float | None = None
+    points_against: float | None = None
 
 
 class LuckInputError(ValueError):
     """The games can't be a season (a team playing twice in a week, itself, ...)."""
 
 
-def luck_of(schedule: Schedule) -> LuckTable | None:
-    """The regular season's luck table, or ``None`` when no game was played."""
+def luck_of(
+    schedule: Schedule, standings: Mapping[int, Standing] | None = None
+) -> LuckTable | None:
+    """The regular season's luck table, or ``None`` when no game was played.
+
+    With ``standings`` the table says what they say: a week they don't count yet (still
+    being played) is left out, and where they disagree with the weekly scores they win.
+    Sleeper scores past weeks again under today's settings, so a league that changed
+    its scoring mid-season has weekly scores its results did not come from."""
     games = [g for g in schedule.games if g.week <= schedule.regular_weeks]
     if not games:
         return None
+    medians = schedule.median_scores if schedule.median_game else None
     try:
-        return luck_table(games, schedule.median_scores if schedule.median_game else None)
+        table = luck_table(games, medians)
     except LuckInputError:
         return None  # an odd schedule (a team twice in a week): no luck table, not a failed card
+    if not standings:
+        return table
+    if _same_games(table, standings):
+        return _as_standings(table, standings)
+    earlier = [g for g in games if g.week < table.weeks[-1]]
+    if earlier:
+        shorter = luck_table(earlier, medians)
+        if _same_games(shorter, standings):
+            return _as_standings(shorter, standings)
+    return table  # the standings count something else: nothing to hold the table to
+
+
+def _same_games(table: LuckTable, standings: Mapping[int, Standing]) -> bool:
+    """Whether the standings count as many results for every team as the table does."""
+    return all(
+        (s := standings.get(t.team)) is not None
+        and s.wins + s.losses + s.ties == t.wins + t.losses + t.ties
+        for t in table.teams
+    )
+
+
+def _as_standings(table: LuckTable, standings: Mapping[int, Standing]) -> LuckTable:
+    differ = any(
+        (t.wins, t.losses, t.ties)
+        != (standings[t.team].wins, standings[t.team].losses, standings[t.team].ties)
+        for t in table.teams
+    )
+    teams = []
+    for t in table.teams:
+        s = standings[t.team]
+        # A median result is in both the record and the expected wins, so luck moves by
+        # exactly what the record does.
+        more = s.wins - t.wins + (s.ties - t.ties) / 2
+        teams.append(
+            replace(
+                t,
+                wins=s.wins,
+                losses=s.losses,
+                ties=s.ties,
+                luck=round(t.luck + more, 2),
+                points_for=t.points_for if s.points_for is None else round(s.points_for, 1),
+                points_against=(
+                    t.points_against if s.points_against is None else round(s.points_against, 1)
+                ),
+                by_week=() if differ else t.by_week,
+            )
+        )
+    teams.sort(key=lambda t: (-t.luck, t.team))
+    return replace(table, teams=tuple(teams), standings_differ=differ)
 
 
 def luck_table(

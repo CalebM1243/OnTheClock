@@ -4569,6 +4569,12 @@
       "type": "boolean",
       "x-omitted": true
      },
+     "standingsDiffer": {
+      "default": false,
+      "title": "Standingsdiffer",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/LuckTeamOut"
