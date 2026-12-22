@@ -430,7 +430,8 @@ def test_with_a_key_drafts_are_sealed_on_disk(tmp_path: Path) -> None:
     stored = raw_drafts(path)
     assert len(stored) == 2
     assert all(is_sealed(text) for text in stored)
-    assert all("espn" not in text and "picks" not in text for text in stored)
+    # Quoted keys: quotes can't occur in base64, bare words can by chance.
+    assert all('"espn"' not in text and '"picks"' not in text for text in stored)
     # The salt came from the settings: no salt file was written beside the store.
     assert not (tmp_path / "import_salt").exists()
 
