@@ -242,6 +242,9 @@ class LiveMove:
     """The league's limit at ``add``'s position, when the move would go over it."""
     to_ir: LivePlayer | None = None
     """Who to move to an open IR slot for him, in place of a drop."""
+    weeks_left: int | None = None
+    """Set for a late guillotine bid: ``gain`` is then over this many weeks, all that
+    are left, and each move assumes those above it were won."""
     from_next_week: bool = False
     """His game this week has started: the gain is all from later weeks."""
 

@@ -8836,6 +8836,131 @@
     "title": "TradeFormat",
     "type": "string"
    },
+   "TradeIdeaOut": {
+    "additionalProperties": false,
+    "properties": {
+     "drops": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Drops",
+      "type": "array"
+     },
+     "gets": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gets",
+      "type": "array"
+     },
+     "gives": {
+      "items": {
+       "$ref": "#/components/schemas/TradePlayerOut"
+      },
+      "title": "Gives",
+      "type": "array"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "teamId": {
+      "title": "Teamid",
+      "type": "string"
+     },
+     "theirWeekly": {
+      "title": "Theirweekly",
+      "type": "number"
+     },
+     "yourWeekly": {
+      "title": "Yourweekly",
+      "type": "number"
+     }
+    },
+    "required": [
+     "teamId",
+     "label",
+     "gives",
+     "gets",
+     "drops",
+     "yourWeekly",
+     "theirWeekly"
+    ],
+    "title": "TradeIdeaOut",
+    "type": "object"
+   },
+   "TradeIdeasOut": {
+    "additionalProperties": false,
+    "properties": {
+     "hidden": {
+      "title": "Hidden",
+      "type": "boolean"
+     },
+     "ideas": {
+      "items": {
+       "$ref": "#/components/schemas/TradeIdeaOut"
+      },
+      "title": "Ideas",
+      "type": "array"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "unavailable": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unavailable"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     },
+     "weeksCounted": {
+      "title": "Weekscounted",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "weeksCounted",
+     "hidden",
+     "unavailable",
+     "ideas",
+     "projectionsAt"
+    ],
+    "title": "TradeIdeasOut",
+    "type": "object"
+   },
+   "TradeIdeasRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "team": {
+      "pattern": "^\\d{1,4}$",
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team"
+    ],
+    "title": "TradeIdeasRequest",
+    "type": "object"
+   },
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
@@ -9718,6 +9843,17 @@
         "type": "null"
        }
       ]
+     },
+     "weeksLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeksleft"
      }
     },
     "required": [
@@ -9726,6 +9862,7 @@
      "gain",
      "bid",
      "toIr",
+     "weeksLeft",
      "fromNextWeek"
     ],
     "title": "WaiverMove",
@@ -13488,6 +13625,59 @@
      }
     },
     "summary": "Sleeper Trade Analysis",
+    "tags": [
+     "trades"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/trade-ideas": {
+   "post": {
+    "operationId": "sleeper_trade_ideas_api_v1_sleeper_leagues__league_id__trade_ideas_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TradeIdeasRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TradeIdeasOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Trade Ideas",
     "tags": [
      "trades"
     ]

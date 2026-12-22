@@ -59,6 +59,7 @@ const OUT_ALERT: WaiverAlert = {
     drop: player("2", "Ben Bench"),
     gain: 12.3,
     bid: 8,
+    weeksLeft: null,
     toIr: null,
     fromNextWeek: false,
     overLimit: null,

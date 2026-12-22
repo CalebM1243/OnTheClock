@@ -116,7 +116,21 @@ def analyze_trade(
     if not give_a and not give_b:
         raise TradeError("pick at least one player to trade")
     points = PlayerPoints(league)
-    lineups = Lineups(points)
+    sides = trade_sides(Lineups(points), a, b, give_a, give_b)
+    return TradeResult(league.week, points.window(), sides)
+
+
+def trade_sides(
+    lineups: Lineups,
+    a: TradeTeam,
+    b: TradeTeam,
+    give_a: frozenset[str],
+    give_b: frozenset[str],
+) -> tuple[SideResult, SideResult]:
+    """Both sides of a swap already checked (:func:`analyze_trade`). Passing the same
+    ``lineups`` for many swaps of one league works each roster out once."""
+    points = lineups.players
+    league = lineups.league
 
     def side(team: TradeTeam, gives: frozenset[str], gets: frozenset[str]) -> SideResult:
         active = frozenset(team.active)
@@ -134,9 +148,7 @@ def analyze_trade(
             lineups.points(after),
         )
 
-    return TradeResult(
-        league.week, points.window(), (side(a, give_a, give_b), side(b, give_b, give_a))
-    )
+    return (side(a, give_a, give_b), side(b, give_b, give_a))
 
 
 def _team(league: TradeLeague, team_id: str) -> TradeTeam:

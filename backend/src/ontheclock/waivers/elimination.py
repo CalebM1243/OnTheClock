@@ -11,7 +11,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, SleeperStatus, espn_advice
+from ontheclock.waivers.espn import (
+    EspnSnapshotTeam,
+    EspnWaiverSnapshot,
+    SleeperStatus,
+    espn_advice,
+    kickoffs,
+)
+from ontheclock.waivers.guillotine_bids import late_bids
 from ontheclock.waivers.live import LiveAdvice
 from ontheclock.waivers.matchup import WeekLines
 
@@ -144,7 +151,9 @@ def league_advice(
         changed["lineup"] = None  # his old starters are no longer his
     advice = espn_advice(snapshot.model_copy(update=changed), read_at, games, now, statuses)
     if snapshot.team_id not in state.out:
-        return advice
+        started, _ = kickoffs(snapshot, games, now or read_at)
+        moves = late_bids(snapshot, state, started, statuses)
+        return advice if moves is None else replace(advice, moves=moves)
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
 
 

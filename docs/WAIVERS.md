@@ -883,6 +883,43 @@ Shapes checked read-only on two real leagues on 15 December 2026 (league setting
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
 
+## Guillotine leagues: late-season bids
+
+In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers
+tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free player who
+lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
+or more points a week (else $1), and repeat up to three times. Earlier in the season, and on
+Sleeper, the moves are the usual ones: nothing else is tested.
+
+### The test
+
+`python -m ontheclock.waivers.guillotine_backtest` (design and pass rule in issue #554,
+written before the code): twelve made-up teams draft on preseason projections; from week 5 the
+lowest score is out each week and its players go to a blind-bid run. Rivals follow made-up
+habits ($1 bids, today's helper, big bids on the best released player, steady spending).
+Weeks are scored with real results, dealt among similar players in each world so ranges see
+that leagues share a season.
+
+Seasons 2023-2026, late phase, 2,400 leagues, read once on 22 December 2026 (code at `c483ab23`):
+
+| Claims by | Titles per 100 |
+|---|---|
+| the simple rule | 29.0 |
+| a season-simulating engine | 25.2 |
+| today's helper | 17.5 |
+| nobody | 13.9 |
+
+The simple rule beat today's helper by 11.5 [8.0, 15.0] and no claims by 15.1 [11.7, 18.5]
+(97.5% ranges), in all four seasons. It beat the engine by 3.7 [0.6, 6.8], so the engine was
+not shipped. The engine's chances of being knocked out missed by 11 points in the highest
+group (said 49%, happened 38%) in the first scoring, which left the last week's forecasts
+out, so none are shown from it.
+
+**Limits**: rivals are made up and mostly bid little, and no real guillotine leagues were
+found to measure how people bid, so a quarter of your money may win by more than needed or
+too little. The test had no kickers or defenses and used the backtest's projections, not
+ESPN's.
+
 ## Sleeper guillotine ("Chopped") leagues
 
 Sleeper's own format: every team plays the whole league each week, the lowest score is
