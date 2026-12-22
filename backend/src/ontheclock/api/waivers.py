@@ -31,6 +31,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.lineups.espn import keep_espn_week
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -506,6 +507,7 @@ def _keep_waivers(
     store = get_espn_store_of(app)
     store.put(caller, league_id, snapshot.season, advice, read_at, shape, view, age=age)
     _keep_for_trades(app, caller, league_id, snapshot, read_at, age)
+    keep_espn_week(app, caller, league_id, snapshot, read_at, age)
 
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

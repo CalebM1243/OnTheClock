@@ -3968,6 +3968,408 @@
     "title": "LikelyPick",
     "type": "object"
    },
+   "LineupHoleOut": {
+    "additionalProperties": false,
+    "properties": {
+     "fix": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupSwapOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "player": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "player",
+     "reason",
+     "fix"
+    ],
+    "title": "LineupHoleOut",
+    "type": "object"
+   },
+   "LineupMoveOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "player",
+     "slot"
+    ],
+    "title": "LineupMoveOut",
+    "type": "object"
+   },
+   "LineupOut": {
+    "additionalProperties": false,
+    "properties": {
+     "best": {
+      "items": {
+       "$ref": "#/components/schemas/LineupSeatOut"
+      },
+      "title": "Best",
+      "type": "array"
+     },
+     "changes": {
+      "items": {
+       "$ref": "#/components/schemas/LineupSwapOut"
+      },
+      "title": "Changes",
+      "type": "array"
+     },
+     "closeCalls": {
+      "items": {
+       "$ref": "#/components/schemas/LineupSwapOut"
+      },
+      "title": "Closecalls",
+      "type": "array"
+     },
+     "holes": {
+      "items": {
+       "$ref": "#/components/schemas/LineupHoleOut"
+      },
+      "title": "Holes",
+      "type": "array"
+     },
+     "noOdds": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Noodds"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "oddsBest": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddsbest"
+     },
+     "oddsIfTheyFix": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddsiftheyfix"
+     },
+     "oddsSet": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddsset"
+     },
+     "opponent": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponent"
+     },
+     "opponentPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentpoints"
+     },
+     "pointsBest": {
+      "title": "Pointsbest",
+      "type": "number"
+     },
+     "pointsSet": {
+      "title": "Pointsset",
+      "type": "number"
+     },
+     "projectionsAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Projectionsat"
+     },
+     "startersKnown": {
+      "title": "Startersknown",
+      "type": "boolean"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     },
+     "upside": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupUpsideOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "team",
+     "opponent",
+     "noOdds",
+     "notes",
+     "startersKnown",
+     "oddsSet",
+     "oddsBest",
+     "oddsIfTheyFix",
+     "pointsSet",
+     "pointsBest",
+     "opponentPoints",
+     "holes",
+     "changes",
+     "upside",
+     "closeCalls",
+     "best",
+     "projectionsAt"
+    ],
+    "title": "LineupOut",
+    "type": "object"
+   },
+   "LineupPlayerOut": {
+    "additionalProperties": false,
+    "properties": {
+     "high": {
+      "title": "High",
+      "type": "number"
+     },
+     "injury": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injury"
+     },
+     "low": {
+      "title": "Low",
+      "type": "number"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "playerId": {
+      "title": "Playerid",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "projected": {
+      "title": "Projected",
+      "type": "number"
+     },
+     "team": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team"
+     }
+    },
+    "required": [
+     "playerId",
+     "name",
+     "position",
+     "team",
+     "injury",
+     "projected",
+     "low",
+     "high"
+    ],
+    "title": "LineupPlayerOut",
+    "type": "object"
+   },
+   "LineupSeatOut": {
+    "additionalProperties": false,
+    "properties": {
+     "player": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "slot": {
+      "title": "Slot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "slot",
+     "player"
+    ],
+    "title": "LineupSeatOut",
+    "type": "object"
+   },
+   "LineupSwapOut": {
+    "additionalProperties": false,
+    "properties": {
+     "moves": {
+      "items": {
+       "$ref": "#/components/schemas/LineupMoveOut"
+      },
+      "title": "Moves",
+      "type": "array"
+     },
+     "oddsChange": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oddschange"
+     },
+     "pointsChange": {
+      "title": "Pointschange",
+      "type": "number"
+     },
+     "sit": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "start": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupPlayerOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "start",
+     "sit",
+     "pointsChange",
+     "oddsChange",
+     "moves"
+    ],
+    "title": "LineupSwapOut",
+    "type": "object"
+   },
+   "LineupUpsideOut": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "more upside",
+       "safer"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "swap": {
+      "$ref": "#/components/schemas/LineupSwapOut"
+     }
+    },
+    "required": [
+     "swap",
+     "kind"
+    ],
+    "title": "LineupUpsideOut",
+    "type": "object"
+   },
    "LiveDraft": {
     "additionalProperties": false,
     "description": "A draft the server is following, as of its last look at the platform.",
@@ -10294,6 +10696,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/lineup": {
+   "get": {
+    "operationId": "espn_lineup_api_v1_espn_leagues__league_id__lineup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LineupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Lineup",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/playoff-odds": {
    "get": {
     "operationId": "espn_playoff_odds_api_v1_espn_leagues__league_id__playoff_odds_get",
@@ -12537,6 +12982,59 @@
     "summary": "Sleeper League Format",
     "tags": [
      "waivers"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/lineup": {
+   "get": {
+    "operationId": "sleeper_lineup_api_v1_sleeper_leagues__league_id__lineup_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "user",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_]{1,40}$",
+       "title": "User",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LineupOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Lineup",
+    "tags": [
+     "lineup"
     ]
    }
   },

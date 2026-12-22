@@ -87,6 +87,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "board-notes",
         "draft-rewinds",
         "espn-league-copies",
+        "espn-lineups",
         "espn-live-drafts",
         "espn-playoff-odds",
         "espn-power-rankings",
@@ -119,6 +120,7 @@ def test_an_account_sees_what_is_kept_about_it(
         {"what": "Your notes and tags on players (prep board)", "count": 0},
         {"what": "Past drafts you rewound against the advice (server memory only)", "count": 0},
         {"what": "Your last ESPN league page reads, encrypted (kept up to two weeks)", "count": 0},
+        {"what": "ESPN leagues read for lineup advice (server memory only)", "count": 0},
         {"what": "ESPN drafts being followed live (server memory only)", "count": 0},
         {"what": "ESPN league playoff odds by week (server memory only)", "count": 0},
         {
