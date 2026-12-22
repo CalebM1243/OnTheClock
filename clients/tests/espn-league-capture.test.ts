@@ -56,6 +56,8 @@ interface Options {
   /** Answers with this status instead, for the URLs it matches. */
   refuse?: (url: string, filter: string | null) => number | null;
   extra?: Record<string, unknown>;
+  /** Changes an answer before the script sees it. */
+  change?: (url: string, body: unknown) => unknown;
 }
 
 interface Call {
@@ -136,6 +138,7 @@ function answer(url: string, filter: string | null, options: Options): unknown {
     };
   }
   if (url.includes("mDraftDetail")) return { draftDetail: { picks: [{ playerId: POOL[0]?.id }] } };
+  if (url.includes("mMatchupScore")) return { schedule: [{ matchupPeriodId: 1, winner: "HOME" }] };
   return {};
 }
 
@@ -183,7 +186,11 @@ async function run(options: Options = {}, page = `?leagueId=${LEAGUE_ID}&seasonI
     made.push(el);
     return el;
   };
-  const window: { __otcDone?: Promise<unknown>; __otcCapture?: Summary } = {};
+  const window: {
+    __otcDone?: Promise<unknown>;
+    __otcCapture?: Summary;
+    __otcRunning?: boolean;
+  } = {};
   const url = new URL(`https://fantasy.espn.com/football/league${page}`);
   const fetch = (address: string, init: { headers: Record<string, string>; signal: unknown }) => {
     const filter = init.headers["X-Fantasy-Filter"] ?? null;
@@ -192,7 +199,8 @@ async function run(options: Options = {}, page = `?leagueId=${LEAGUE_ID}&seasonI
     open += 1;
     mostOpen = Math.max(mostOpen, open);
     const status = options.refuse?.(address, filter) ?? 200;
-    const body = answer(address, filter, options);
+    const given = answer(address, filter, options);
+    const body = options.change?.(address, given) ?? given;
     return Promise.resolve().then(() => {
       open -= 1;
       return { ok: status === 200, status, json: () => Promise.resolve(body) };
@@ -246,6 +254,7 @@ async function run(options: Options = {}, page = `?leagueId=${LEAGUE_ID}&seasonI
     file,
     error: error as Error | null,
     summary: window.__otcCapture as Summary,
+    running: window.__otcRunning,
     shown: made.map((el) => el.textContent).join("\n"),
   };
 }
@@ -329,7 +338,7 @@ describe("the league copy script", () => {
     expect(result.calls).toHaveLength(1);
     expect(result.error?.message).toContain("no team in this league");
     expect(result.summary).toBeNull();
-    expect(result.shown).toContain("nothing copied");
+    expect(result.shown).toContain("nothing saved");
   });
 
   it("asks nothing on a page that names no league", async () => {
@@ -355,16 +364,121 @@ describe("the league copy script", () => {
       refuse: (_url, filter) => (filter?.includes('"limit":500,"sortPerc') ? 400 : null),
     });
     expect(result.summary.complete).toBe(true);
+    expect(result.shown).toContain("so only the 250 most-owned");
     expect(result.calls.filter((c) => c.filter?.includes('"limit":250,"sortPerc'))).not.toEqual([]);
   });
 
-  it("stops asking after several refusals in a row", async () => {
+  it("stops asking after several failures in a row", async () => {
     const result = await run({
-      refuse: (url) => (url.includes("view=mSettings&view=mRoster") ? null : 429),
+      refuse: (url) => (url.includes("view=mSettings&view=mRoster") ? null : 500),
     });
     expect(result.calls).toHaveLength(5);
     expect(result.summary.complete).toBe(false);
-    expect(result.summary.problems.length).toBeGreaterThan(17);
+    expect(result.summary.problems[0]).toContain("4 requests in a row failed");
+  });
+
+  it.each([401, 403, 429])("asks nothing more after a %i", async (status) => {
+    const result = await run({
+      refuse: (url) => (/mTransactions2&scoringPeriodId=2$/.test(url) ? status : null),
+    });
+    expect(result.calls.at(-1)?.url).toContain("mTransactions2&scoringPeriodId=2");
+    expect(result.summary.complete).toBe(false);
+    expect(result.shown).toContain(`ESPN answered ${status}, so it stopped asking.`);
+  });
+
+  it("leaves ESPN's code words and players' names alone, whatever teams are called", async () => {
+    const jefferson = POOL[5] as Player;
+    const called = ["Home", "Waiver", jefferson.fullName.split(" ")[0] ?? "", jefferson.fullName];
+    const result = await run({
+      change: (url, body) => {
+        const teams = (body as { teams?: { id: number; name?: string }[] }).teams;
+        if (url.includes("view=mSettings&view=mRoster"))
+          for (const team of teams ?? []) team.name = called[team.id - 1] as string;
+        if (url.includes("view=mStandings"))
+          return {
+            winner: "HOME",
+            acquisitionType: "WAIVERS_TRADITIONAL",
+            note: "Homer beat Home",
+            nested: { owner: { nickname: "Zed", displayName: "someone" } },
+          };
+        return body;
+      },
+    });
+    expect(result.error).toBeNull();
+    expect(result.summary.complete).toBe(true);
+    const bundle = JSON.parse(await result.file()) as {
+      requests: { path: string; body: Record<string, unknown> }[];
+    };
+    expect(bundle.requests.find((r) => r.path === "?view=mStandings")?.body).toEqual({
+      winner: "HOME",
+      acquisitionType: "WAIVERS_TRADITIONAL",
+      note: "Homer beat Redacted",
+      nested: { owner: { nickname: "Redacted", displayName: "Redacted" } },
+    });
+    const list = bundle.requests.find((r) => r.path === "?view=kona_player_info&scoringPeriodId=1");
+    const players = list?.body.players as { player: { fullName: string } }[];
+    expect(players.map((p) => p.player.fullName)).toContain(jefferson.fullName);
+    expect(result.shown).toContain("Names were also rewritten in: note (1)");
+  });
+
+  // ESPN keys some answers by time, and a nickname can be a number or two letters.
+  it("saves the real league's answers whatever short names teams have", async () => {
+    const called = ["Home", "Waiver", "Allen", "Win", "DJ", "10", "T0", "Pass", "Run", "Trade"];
+    const result = await run({
+      change: (url, body) => {
+        const path = url.slice(url.indexOf("?"));
+        const real = FIXTURE.requests.find((r) => r.path === path);
+        if (real === undefined || path.includes("kona")) return body;
+        const copy = structuredClone(real.body) as {
+          teams?: { id: number; name: string; owners?: string[] }[];
+        };
+        if (path.includes("mSettings&view=mRoster"))
+          for (const team of copy.teams ?? []) {
+            team.name = called[team.id - 1] ?? team.name;
+            if (team.id === 1) team.owners = [OWNER];
+          }
+        return copy;
+      },
+    });
+    expect(result.error).toBeNull();
+    expect(result.summary.leaks).toEqual([]);
+    await result.press("Save the file");
+    expect(result.downloads).toHaveLength(1);
+  });
+
+  it("shows an error, and can be run again", async () => {
+    const result = await run({
+      change: (url, body) => (url.includes("view=mSettings&view=mRoster") ? { teams: 5 } : body),
+    });
+    expect(result.error).not.toBeNull();
+    expect(result.shown).toContain("nothing saved");
+    expect(result.running).toBe(false);
+  });
+
+  it("finishes when the draft answer is empty, and says so", async () => {
+    const result = await run({
+      change: (url, body) => (url.endsWith("?view=mDraftDetail") ? {} : body),
+    });
+    expect(result.error).toBeNull();
+    expect(result.summary.problems).toEqual(["The draft is empty."]);
+  });
+
+  it.each([
+    ["mRoster&", { teams: [] }, "rosters"],
+    ["mTransactions2", {}, "moves and bids"],
+  ])("isn't complete when every %s answer is empty", async (view, empty, what) => {
+    const result = await run({
+      change: (url, body) => (url.includes(`view=${view.replace("&", "")}&scoring`) ? empty : body),
+    });
+    expect(result.summary.complete).toBe(false);
+    expect(result.summary.problems).toContain(`Week 17: missing ${what}.`);
+  });
+
+  it("isn't complete with no schedule", async () => {
+    const result = await run({
+      change: (url, body) => (url.endsWith("?view=mMatchupScore") ? { schedule: [] } : body),
+    });
+    expect(result.summary.problems).toEqual(["The schedule is empty."]);
   });
 
   it("says a week that isn't over is missing", async () => {
