@@ -87,6 +87,7 @@ describe("a knocked-out team", () => {
     perGame: 0,
     updatedAt: null,
     statusChanged: false,
+    counted: null,
   };
   const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];
 

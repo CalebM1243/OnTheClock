@@ -932,7 +932,8 @@ what the server made of it.
   longer sit in IR (see **IR slots** above). The answer's
   data age is when the extension read ESPN.
 * **Questionable players** (issue #590). ESPN doesn't mark one down, so his number
-  counts for 0.63 (the page still shows ESPN's number), wherever the status came from.
+  counts for 0.63 (the page still shows ESPN's number, and beside it what he is counted
+  as), wherever the status came from.
   From 90 minutes before his kickoff (the inactive list is out; by the time of the ESPN
   read) it counts in full. A number of 0 stays 0. His win odds use a 0.72 chance to
   play. For an ESPN-listed Questionable or Doubtful player with a number this week, the

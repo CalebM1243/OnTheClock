@@ -15,6 +15,7 @@ import type {
   LineupSurviveOut,
   LineupSwapOut,
 } from "../core/api.gen";
+import { Counted } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { ageText, loadChoice, type LeagueFetch, type Platform } from "./load";
@@ -100,6 +101,7 @@ function Swap(props: {
     <p class="otl-line">
       <span class="otl-verb">{label}</span> <strong>{who(player)}</strong>{" "}
       <span class="otl-proj">{player.projected.toFixed(1)}</span>
+      <Counted player={player} />
       {props.ranges === true && (
         <span class="otl-range">
           usually {player.low.toFixed(0)}–{player.high.toFixed(0)}
@@ -400,6 +402,7 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
                   {(seat.player?.injury ?? null) !== null && (
                     <span class="otl-hurt"> {seat.player?.injury}</span>
                   )}
+                  {seat.player !== null && <Counted player={seat.player} />}
                 </td>
                 <td class="num">
                   {seat.player === null

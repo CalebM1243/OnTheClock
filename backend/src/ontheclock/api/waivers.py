@@ -76,6 +76,9 @@ class WaiverPlayer(DomainModel):
     behind a suggestion about him); ``None`` when not given (ESPN)."""
     status_changed: bool = False
     """ESPN: ``injury`` is newer news from Sleeper than the ESPN read."""
+    counted: float | None = None
+    """What the advice counts him for this week where that isn't ``projected`` (a
+    Questionable ESPN player); ``None`` when the same."""
 
 
 class WaiverMove(DomainModel):
@@ -356,6 +359,13 @@ def _move(m: LiveMove) -> WaiverMove:
     )
 
 
+def counted_if_less(p: LivePlayer) -> float | None:
+    """:attr:`WaiverPlayer.counted`."""
+    if p.chance == 0.0 or round(p.counted, 1) == round(p.this_week, 1):
+        return None
+    return round(p.counted, 1)
+
+
 def _player(p: LivePlayer) -> WaiverPlayer:
     return WaiverPlayer(
         player_id=p.player_id,
@@ -368,6 +378,7 @@ def _player(p: LivePlayer) -> WaiverPlayer:
         per_game=round(p.per_game, 1),
         updated_at=p.updated_at,
         status_changed=p.status_changed,
+        counted=counted_if_less(p),
     )
 
 

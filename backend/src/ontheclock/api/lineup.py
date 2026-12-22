@@ -22,7 +22,12 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import _caller_key, current_league, get_waivers
+from ontheclock.api.waivers import (
+    _caller_key,
+    counted_if_less,
+    current_league,
+    get_waivers,
+)
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
@@ -53,6 +58,8 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores less than this."""
     high: float
     """1 in 10 weeks he scores more than this."""
+    counted: float | None = None
+    """What the advice counts him for where that isn't ``projected``."""
 
 
 class LineupMoveOut(DomainModel):
@@ -160,6 +167,7 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             projected=round(points, 1),
             low=round(low, 1),
             high=round(high, 1),
+            counted=counted_if_less(known),
         )
 
     def odds(value: float | None) -> float | None:
