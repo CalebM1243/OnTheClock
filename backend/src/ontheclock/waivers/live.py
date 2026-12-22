@@ -231,6 +231,18 @@ class Trending:
 
 
 @dataclass(frozen=True)
+class StreamPool:
+    """What a defense stream is picked from (:mod:`ontheclock.waivers.matchup`): the
+    lineup's DEF spots, the team's defenses and the free ones."""
+
+    spots: int
+    full: bool
+    """Whether the roster has no open spot (an add then needs a drop)."""
+    mine: tuple[LivePlayer, ...]
+    free: tuple[LivePlayer, ...]
+
+
+@dataclass(frozen=True)
 class LiveAdvice:
     week: int
     starters: tuple[str, ...]
@@ -249,6 +261,9 @@ class LiveAdvice:
     alerts: tuple[LiveAlert, ...] = ()
     """News that changes a player's value (:class:`~ontheclock.waivers.alerts.LiveAlert`):
     biggest first."""
+    season: int | None = None
+    """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
+    stream_pool: StreamPool | None = None
 
 
 def advise(
@@ -263,15 +278,18 @@ def advise(
     trending: Trending | None = None,
     helper: Helper = HELPER,
     last_week: int | None = None,
+    season: int | None = None,
+    unlisted: Mapping[str, LivePlayer] | None = None,
     knowledge: LiveOutlook | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
-    week (``None``: the platforms' default, 14). ``season_end``: the last week of the
-    fantasy season, playoffs included; no move is valued on a week after it.
-    ``knowledge``: what each player is expected to score, built from the same
-    ``players`` (``None``: :class:`LiveKnowledge`)."""
+    week (``None``: the platforms' default, 14). ``unlisted``: players this week's
+    projections leave out (a bye), so the stream still knows the team's defense.
+    ``season_end``: the last week of the fantasy season, playoffs included; no move is
+    valued on a week after it. ``knowledge``: what each player is expected to score,
+    built from the same ``players`` (``None``: :class:`LiveKnowledge`)."""
     seats = lineup_seats(roster_positions)
     if knowledge is None:
         knowledge = LiveKnowledge(week, players)
@@ -314,8 +332,25 @@ def advise(
     )
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
-        None if trending is None else trending.read_at, alerts=alerts,
+        None if trending is None else trending.read_at, alerts=alerts, season=season,
+        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
     )  # fmt: skip
+
+
+def _stream_pool(
+    roster_positions: Sequence[str],
+    roster: Sequence[str],
+    free: frozenset[str],
+    players: Mapping[str, LivePlayer],
+    unlisted: Mapping[str, LivePlayer],
+) -> StreamPool:
+    mine = (players.get(p) or unlisted.get(p) for p in sorted(roster))
+    return StreamPool(
+        sum(1 for s in roster_positions if s == Position.DEF.value),
+        len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
+        tuple(p for p in mine if p is not None and p.position is Position.DEF),
+        tuple(players[p] for p in sorted(free) if players[p].position is Position.DEF),
+    )
 
 
 def _trends(

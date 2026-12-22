@@ -1487,6 +1487,7 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
         assert advice["advice"]["candidates"] == 120
         assert {"playerId", "name", "position", "points", "teamValue", "score"} <= set(options[0])
         assert all(option["playerId"].startswith("sleeper:p") for option in options)
+        assert body["injuries"] == {}
         assert body["projections"] == {
             "season": "2027",
             "source": "madeup",
@@ -1498,7 +1499,9 @@ def test_advice_for_a_team_in_a_followed_draft(fake_sleeper: FakeSleeperAPI) -> 
             "standsInFor": None,  # the draft's own season's projections
             "unread": False,
             "daysOld": None,
+            "readAt": body["projections"]["readAt"],
         }
+        assert body["projections"]["readAt"] is not None
         assert "sack" in body["projections"]["standardStatsUnpaid"]
         # The made-up league pays a point per catch.
         best = max(options, key=lambda option: option["points"])

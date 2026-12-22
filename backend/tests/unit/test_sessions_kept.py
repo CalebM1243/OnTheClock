@@ -189,7 +189,7 @@ async def test_the_fresh_read_replaces_the_saved_copy_without_being_waited_for(
     assert new.stamp > old.stamp
     saved = KeptCopies(tmp_path).load_projections("2027")
     assert saved is not None
-    assert saved[1] == new.fetched_at
+    assert saved[1] == new.fetched
     await store.close()
 
 

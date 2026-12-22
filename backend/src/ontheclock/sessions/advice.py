@@ -7,7 +7,10 @@ module gets the third and serves the result.
 
 **Projections** are read from the platform once per season and kept
 (:class:`ProjectionStore`): the payload is a few megabytes and changes at most daily.
-It is read again after ``projections_ttl_seconds``. If that read fails, the payload
+It is read again after ``projections_ttl_seconds``. Advice on a followed draft wants
+the players' injury statuses from the same day, so for it the payload is stale after
+``projections_live_ttl_seconds``: the one held is served and the new one is read
+behind it (nobody on the clock waits for that). If that read fails, the payload
 already held keeps being used, and nothing is asked of the platform again for
 ``projections_retry_seconds``, so an outage there costs one call a minute, not one per
 request. Each league's own scoring of the payload is worked out once and kept.
@@ -91,6 +94,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
+from pydantic import Field
+
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import (
     LIST_FIELDS,
@@ -168,6 +173,8 @@ class AdviceLimits:
     max_kept: int = 200
     """Advice kept, one per draft and team, the least recently asked for dropped first."""
     projections_ttl_seconds: float = 6 * 3600.0
+    projections_live_ttl_seconds: float = 3600.0
+    """While a draft is open: how old the payload may get before it is read again."""
     projections_retry_seconds: float = 60.0
     max_seasons: int = 3
     """Three can be in play: from March to August the season before (standing in), this
@@ -182,7 +189,12 @@ class AdviceLimits:
                 raise ValueError(f"{name} must be at least 1")
         if self.max_queued < 0:
             raise ValueError("max_queued must not be negative")
-        for name in ("timeout_seconds", "projections_ttl_seconds", "projections_retry_seconds"):
+        for name in (
+            "timeout_seconds",
+            "projections_ttl_seconds",
+            "projections_live_ttl_seconds",
+            "projections_retry_seconds",
+        ):
             if not getattr(self, name) > 0:
                 raise ValueError(f"{name} must be more than 0")
 
@@ -203,8 +215,9 @@ class Payload:
     stamp: int
     """Goes up with every read: two payloads with the same stamp are the same rows."""
     read_at: float
-    fetched_at: datetime | None = None
-    """When the platform was read, by the calendar (``read_at`` is monotonic)."""
+    """On the store's monotonic clock (for its age)."""
+    fetched: datetime | None = None
+    """The same moment as a date and time, to tell people."""
     saved_copy: bool = False
     """Loaded from the copy on disk at start, and not read again since."""
     unread: bool = False
@@ -289,8 +302,11 @@ class ProjectionStore:
         self.reads = 0
         """How many times the platform was asked (for tests and logs)."""
 
-    async def payload(self, season: str) -> Payload:
+    async def payload(self, season: str, *, live: bool = False) -> Payload:
         """The season's rows: the ones held if they are fresh enough, else read now.
+
+        ``live`` (a draft is being followed): rows older than
+        ``projections_live_ttl_seconds`` are still returned, and read again behind.
 
         Raises :class:`ProjectionsUnavailableError` if they can't be read and none
         are held.
@@ -300,10 +316,12 @@ class ProjectionStore:
         if held is not None and held.saved_copy:
             # Used at once; the fresh read is nobody's to wait for.
             self._payloads.move_to_end(season)
-            self._refresh_saved(season, now)
+            self._refresh(season, now)
             return held
         if held is not None and now - held.read_at < self.limits.projections_ttl_seconds:
             self._payloads.move_to_end(season)
+            if live and now - held.read_at >= self.limits.projections_live_ttl_seconds:
+                self._refresh(season, now)
             return held
         failed = self._failed.get(season)
         if failed is not None and now - failed[0] < self.limits.projections_retry_seconds:
@@ -342,31 +360,34 @@ class ProjectionStore:
             saved = self._kept_copies.load_projections(season)
             if saved is None:
                 continue
-            rows, fetched_at = saved
+            rows, fetched = saved
             self._stamp += 2
             self._payloads[season] = Payload(
-                season, rows, self._stamp, self._clock(), fetched_at, saved_copy=True
+                season, rows, self._stamp, self._clock(), fetched, saved_copy=True
             )
         now = self._clock()
         for season in list(self._payloads):
-            self._refresh_saved(season, now)
+            self._refresh(season, now)
 
     def unread(self, stand_in: Payload) -> Payload:
         """``stand_in`` marked as used because another season could not be read. It has
         a stamp of its own, so advice worked out from the two is never mixed up."""
         return replace(stand_in, stamp=stand_in.stamp + 1, unread=True)
 
-    def _refresh_saved(self, season: str, now: float) -> None:
-        failed = self._failed.get(season)
-        resting = failed is not None and now - failed[0] < self.limits.projections_retry_seconds
-        if not resting and season not in self._reading:
-            self._start_read(season)
-
     def _start_read(self, season: str) -> asyncio.Task[Payload]:
         reading = asyncio.create_task(self._read(season), name=f"projections-{season}")
         self._reading[season] = reading
         reading.add_done_callback(looked_at)
         return reading
+
+    def _refresh(self, season: str, now: float) -> None:
+        """Read a held season again without anyone waiting: one read at a time, and
+        none soon after one that failed."""
+        failed = self._failed.get(season)
+        if failed is not None and now - failed[0] < self.limits.projections_retry_seconds:
+            return
+        if season not in self._reading:
+            self._start_read(season)
 
     async def _read(self, season: str) -> Payload:
         self.reads += 1
@@ -401,10 +422,10 @@ class ProjectionStore:
         # Another season's read may have taken a stamp while this one was made.
         self._stamp += 2
         payload = replace(payload, stamp=self._stamp)
-        if payload.projected >= MIN_PROJECTED and payload.fetched_at is not None:
+        if payload.projected >= MIN_PROJECTED and payload.fetched is not None:
             saving = asyncio.create_task(
                 asyncio.to_thread(
-                    self._kept_copies.save_projections, season, payload.rows, payload.fetched_at
+                    self._kept_copies.save_projections, season, payload.rows, payload.fetched
                 )
             )
             self._saving.add(saving)
@@ -444,6 +465,8 @@ class ProjectionsUsed(DomainModel):
     """The draft's own season, when these are the season before's projections because
     its own are not out yet (a mock draft held months ahead). ``None``: they are the
     draft's season's."""
+    read_at: datetime | None = None
+    """When the server read the projections, and the injury statuses with them."""
     unread: bool = False
     """With ``stands_in_for``: the draft's season could not be read (it may well be
     out)."""
@@ -453,13 +476,14 @@ class ProjectionsUsed(DomainModel):
     @classmethod
     def of(cls, board: ProjectionBoard, payload: Payload, draft_season: str) -> ProjectionsUsed:
         days = 0
-        if payload.fetched_at is not None:
-            days = (datetime.now(UTC) - payload.fetched_at).days
+        if payload.fetched is not None:
+            days = (datetime.now(UTC) - payload.fetched).days
         return cls(
             season=board.season,
             source=board.source,
             as_of=board.as_of,
             players=len(board.baselines),
+            read_at=payload.fetched,
             rules_not_applied=board.rules_not_applied,
             standard_stats_unpaid=board.standard_stats_unpaid,
             stands_in_for=draft_season if draft_season != payload.season else None,
@@ -473,6 +497,12 @@ class ServedAdvice(DomainModel):
     projections: ProjectionsUsed
     no_odds_because: str | None = None
     """Why the advice has no pick predictions behind it, when it has none."""
+    injuries: dict[str, str] = Field(default_factory=dict)
+    """Injury status by player key, as the source words it (``IR``, ``Out``,
+    ``Questionable`` ...), for every player who has one: the suggestions' and those of
+    the odds, which are sent apart. Read at ``projections.read_at``. Empty while another
+    season's projections stand in (their statuses are that season's). Shown only:
+    no value, order or chance depends on it."""
     research: ResearchUsed | None = None
     """The research findings behind the players' numbers, or why there are none.
     ``None``: this server has no research folder."""
@@ -854,7 +884,7 @@ class AdviceService:
         self._check(context)
         if manager_id not in context.slot_to_manager_id.values():
             raise KeyError(f"no manager {manager_id!r} in draft {session.draft_id}")
-        _store, payload, researched = await self.inputs(session)
+        _store, payload, researched = await self.inputs(session, live=True)
         births = self._birth_dates() if context.dynasty_kind is not None else None
         places = self._espn_places(context)
         report = self._predictions.recent(session, manager_id)
@@ -965,18 +995,18 @@ class AdviceService:
         self._check_season(season)
         return await self._inputs_of(season)
 
-    async def inputs(self, session: DraftSession) -> Inputs:
+    async def inputs(self, session: DraftSession, *, live: bool = False) -> Inputs:
         """What advice on the session's draft is worked out from: the projections (and
         the store that scores them in a league's scoring) and the research on top, after
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
-        return await self._inputs_of(context.season)
+        return await self._inputs_of(context.season, live=live)
 
-    async def _inputs_of(self, season: str) -> Inputs:
+    async def _inputs_of(self, season: str, *, live: bool = False) -> Inputs:
         store = self._projections
         assert store is not None  # noqa: S101 - the caller checked
-        payload = await self._payload_for(store, season, self._today())
+        payload = await self._payload_for(store, season, self._today(), live=live)
         researched = None
         if self._findings is not None:
             # Findings adjust the projections they were made on: the payload's season.
@@ -1120,7 +1150,9 @@ class AdviceService:
             raise AdviceBusyError("the advice could not be worked out; try again") from None
 
     @staticmethod
-    async def _payload_for(store: ProjectionStore, season: str, today: date) -> Payload:
+    async def _payload_for(
+        store: ProjectionStore, season: str, today: date, *, live: bool = False
+    ) -> Payload:
         """The projections to advise a draft of ``season`` on: its own, or, for a
         season that has not started and is not projected yet, the season before's.
 
@@ -1132,10 +1164,10 @@ class AdviceService:
         playing, _ = seasons_with_projections(today)
         previous = stand_in_season(season, today)
         if previous is None:
-            return await store.payload(season)
+            return await store.payload(season, live=live)
         unread = False
         try:
-            payload: Payload | None = await store.payload(season)
+            payload: Payload | None = await store.payload(season, live=live)
         except ProjectionsUnavailableError:
             payload, unread = None, True
         own = payload is not None and payload.projected >= MIN_PROJECTED
@@ -1225,6 +1257,11 @@ class AdviceService:
         return ServedAdvice(
             advice=advice,
             projections=ProjectionsUsed.of(board, payload, engine.context.season),
+            injuries=(
+                {b.player_id: b.injury for b in board.baselines if b.injury}
+                if engine.context.season == payload.season
+                else {}
+            ),
             no_odds_because=no_odds_because,
             research=researched.summary if researched is not None else None,
             dynasty=dynasty,

@@ -1042,6 +1042,7 @@ export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly daysOld: number | null;
   readonly players: number;
+  readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
   readonly season: string | null;
   readonly source: string | null;
@@ -1391,6 +1392,7 @@ export interface SeasonsRow {
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
   readonly dynasty: DynastyView | null;
+  readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
@@ -1556,6 +1558,8 @@ export const TradeFormat_VALUES = ["1qb", "sf"] as const;
 export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
 export interface TradeLeagueOut {
+  readonly deadlineAt: string | null;
+  readonly deadlineWeek: number | null;
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
@@ -1659,12 +1663,14 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
+  readonly streams: readonly WaiverStream[];
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
@@ -1700,6 +1706,19 @@ export interface WaiverPlayer {
   readonly projected: number;
   readonly team: string | null;
   readonly updatedAt: string | null;
+}
+
+/**
+ * A defense worth swapping in for this week only, by the betting line.
+ */
+export interface WaiverStream {
+  readonly add: WaiverPlayer;
+  readonly addPoints: number;
+  readonly bid: number | null;
+  readonly current: WaiverPlayer | null;
+  readonly currentPoints: number;
+  readonly drop: WaiverPlayer | null;
+  readonly needsDrop: boolean;
 }
 
 /**

@@ -893,6 +893,7 @@ describe("buildView: the player on the block", () => {
     const team3 = view.teams.find((team) => team.slot === 3)!.name;
     expect(view.advice.auction!.onBlock).toEqual({
       playerId: "a1",
+      injury: null,
       name: "Player a1",
       position: "RB",
       nflTeam: "KC",

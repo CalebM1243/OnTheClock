@@ -17,6 +17,7 @@ import respx
 from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from ontheclock.prediction import forget
+from tests.heavy_first import HEAVY_FILES
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
@@ -25,6 +26,13 @@ FIXED_NOW = datetime(2027, 8, 28, 19, 0, tzinfo=UTC)
 
 def load_sleeper(scenario: str, name: str) -> Any:
     return json.loads((SLEEPER_FIXTURES / scenario / f"{name}.json").read_text())
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Slow files first (tests/heavy_first.py); the order inside a file is kept."""
+    root = Path(__file__).parent
+    rank = {root / name: place for place, name in enumerate(HEAVY_FILES)}
+    items.sort(key=lambda item: rank.get(item.path, len(rank)))
 
 
 @dataclass
