@@ -140,12 +140,39 @@ async def test_an_open_draft_reads_again_after_an_hour_and_nobody_waits() -> Non
 
 async def test_with_no_draft_open_the_longer_time_holds() -> None:
     sleeper, clock = Sleeper(), Clock()
-    service = service_with(sleeper, clock=clock)
+    limits = AdviceLimits(
+        timeout_seconds=5.0, projections_live_ttl_seconds=10, projections_ttl_seconds=100
+    )
+    service = service_with(sleeper, limits=limits, clock=clock)
+    store = service._projections
+    assert store is not None
     try:
         await service.season_inputs("2027")
-        clock.now += QUICK.projections_ttl_seconds - 1
+        clock.now += 99
         await service.season_inputs("2027")
+        await settled(store)  # a read behind the answer would have run by now
         assert sleeper.calls == ["2027"]
+    finally:
+        await service.close()
+
+
+async def test_a_summer_draft_reads_its_own_season_again_after_an_hour() -> None:
+    """Before week 1 the season before is at hand to stand in: that path must ask for
+    the draft's own season the same way."""
+    sleeper, clock = Sleeper(), Clock()
+    store = ProjectionStore(sleeper.fetch, QUICK, clock=clock)
+    service = AdviceService(store, Odds().service, QUICK, today=lambda: date(2027, 8, 20))
+    try:
+        followed = Followed()
+        served = await service.advice(followed.session, "m1")
+        assert served.projections.stands_in_for is None
+        first_reads = list(sleeper.calls)
+        sleeper.rows = hurt(sleeper.rows, {"0": "Out"})
+        clock.now += 3600
+        await service.advice(followed.session, "m1")
+        await settled(store)
+        assert sleeper.calls == [*first_reads, "2027"]
+        assert (await service.advice(followed.session, "m1")).injuries == {"sleeper:0": "Out"}
     finally:
         await service.close()
 

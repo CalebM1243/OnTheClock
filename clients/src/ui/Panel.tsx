@@ -429,7 +429,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
         <div class="otc-best-main">
           <span class="otc-name-line">
             <span class="otc-best-name display">{block.name ?? "Not on your sheet"}</span>
-            <InjuryTag injury={block.injury} />
+            <InjuryTag key={block.playerId} injury={block.injury} />
           </span>
           <span class="otc-best-meta num">
             {[block.nflTeam, `High bid ${block.bidLine}`].filter(Boolean).join(" · ")}
@@ -521,7 +521,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
               <span class="otc-best-name display">
                 {best.name} <TagBadge playerId={best.playerId} />
               </span>
-              <InjuryTag injury={best.injury} />
+              <InjuryTag key={best.playerId} injury={best.injury} />
             </span>
             <span class="otc-best-meta num">
               {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
