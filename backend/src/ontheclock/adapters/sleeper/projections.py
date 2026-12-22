@@ -24,6 +24,11 @@ this is the same as scoring the stats outright. Starting from Sleeper's number k
 it right for rows whose total is more than their stats show, which is the case for
 defenses in the results payload (the stats endpoint has the same shape).
 
+``pts_std`` also pays a player for some of his stats as a defender (:data:`DEFENDER_PAY`:
+interceptions, fumble recoveries, forced fumbles), so a two-way player's projected total
+is more than his offense. That pay is taken off the projections of quarterbacks, backs,
+receivers, tight ends and kickers before the sum above.
+
 **What the projections leave out** (seen in the payload, December 2026):
 
 * Kickers are projected for field goals of 40 yards and more only. Their totals run
@@ -128,6 +133,12 @@ STANDARD: Mapping[str, float] = MappingProxyType(
 )
 """What ``pts_std`` pays per unit of each stat. Anything not listed pays nothing
 (receptions included: that is what makes it standard)."""
+
+DEFENDER_PAY: Mapping[str, float] = MappingProxyType(
+    {"idp_int": 2.0, "idp_fum_rec": 2.0, "idp_ff": 1.0}
+)
+"""What ``pts_std`` pays per unit of an individual defender's stats. Not part of
+:data:`STANDARD`: no lineup slot here scores them."""
 
 _CHECKED_POSITIONS = frozenset({Position.QB, Position.RB, Position.WR, Position.TE, Position.K})
 LONG_KICK = "fgm_50p"
@@ -417,10 +428,22 @@ def scorable_stats(row: SleeperStatRow) -> Mapping[str, float]:
     return stats
 
 
+def _standard_points(row: SleeperStatRow) -> float | None:
+    """The row's ``pts_std``, less what it pays a projected offensive player or kicker
+    for stats as a defender. Results, defenses and rows with no lineup position keep
+    Sleeper's number."""
+    standard = row.stats.get("pts_std")
+    if standard is None or row.category != "proj" or position_of(row) not in _CHECKED_POSITIONS:
+        return standard
+    return standard - math.fsum(
+        pays * row.stats.get(key, 0.0) for key, pays in DEFENDER_PAY.items()
+    )
+
+
 def league_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | None:
     """The row's season points in the league's scoring; ``None`` for a player Sleeper
     has no projection for (no ``pts_std``)."""
-    standard = row.stats.get("pts_std")
+    standard = _standard_points(row)
     if standard is None:
         return None
     return _points(standard, scorable_stats(row), _differences(table), _long_kick_rate(table))
@@ -518,7 +541,7 @@ def season_baselines(rows: Sequence[SleeperStatRow], scoring: ScoringSettings) -
     for row in rows:
         stats = scorable_stats(row)
         seen_stats.update(stats)
-        standard = row.stats.get("pts_std")
+        standard = _standard_points(row)
         if standard is None:
             without += 1
             continue

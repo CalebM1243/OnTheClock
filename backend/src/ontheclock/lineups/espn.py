@@ -9,7 +9,7 @@ from datetime import datetime
 
 from fastapi import FastAPI
 
-from ontheclock.lineups.league import LineupTeam, LineupWeek
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
 from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
@@ -104,12 +104,20 @@ def espn_week(
     )
     no_odds = None
     out = False
+    knockout = None
     if is_guillotine(snapshot):
         # Only the lowest score goes out, so beating any one team is the wrong goal,
         # whatever the schedule pairs.
         state = elimination_state(snapshot)
         out = state is not None and snapshot.team_id in state.out
         other, no_odds = None, KNOCKED_OUT if out else GUILLOTINE
+        if state is not None and not out:
+            # The chance to survive takes the place of win odds.
+            no_odds = None
+            alive = {t.team_id for t in state.alive}
+            knockout = Knockout(
+                tuple(team(t) for t in snapshot.teams if t.id in alive and t.id != mine.id)
+            )
     elif (snapshot.matchup_weeks or 1) > 1:
         no_odds = LONG_MATCHUP
     elif other is None:
@@ -123,4 +131,5 @@ def espn_week(
         no_odds=no_odds,
         projections_at=read_at,
         out=out,
+        knockout=knockout,
     )

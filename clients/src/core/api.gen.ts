@@ -767,6 +767,7 @@ export interface LineupOut {
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
   readonly startersKnown: boolean;
+  readonly survive: LineupSurviveOut | null;
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
@@ -783,9 +784,26 @@ export interface LineupPlayerOut {
   readonly team: string | null;
 }
 
+export interface LineupRiskOut {
+  readonly chanceOut: number;
+  readonly mine: boolean;
+  readonly team: string;
+}
+
 export interface LineupSeatOut {
   readonly player: LineupPlayerOut | null;
   readonly slot: string;
+}
+
+/**
+ * A guillotine league: the week's lowest score is out.
+ */
+export interface LineupSurviveOut {
+  readonly chanceBest: number;
+  readonly chanceIfTheyFix: number | null;
+  readonly chanceSet: number;
+  readonly teams: readonly LineupRiskOut[];
+  readonly teamsLeft: number;
 }
 
 export interface LineupSwapOut {
@@ -1765,6 +1783,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
+  readonly hasDefenders: boolean;
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
@@ -1788,6 +1807,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly kind: "injury" | "rising";
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
@@ -1799,6 +1819,7 @@ export interface WaiverAlert {
  */
 export interface WaiverIrReturn {
   readonly drop: WaiverPlayer | null;
+  readonly noRoom: boolean;
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
 }
@@ -1808,6 +1829,7 @@ export interface WaiverMove {
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
   readonly toIr: WaiverPlayer | null;
 }
 
@@ -1843,6 +1865,7 @@ export interface WaiverTrend {
   readonly adds: number;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;

@@ -54,8 +54,16 @@ const OUT_ALERT: WaiverAlert = {
   pointsAtStake: 24.6,
   weeks: 6,
   action: "replace",
-  replacement: { add: FIX, drop: player("2", "Ben Bench"), gain: 12.3, bid: 8, toIr: null },
+  replacement: {
+    add: FIX,
+    drop: player("2", "Ben Bench"),
+    gain: 12.3,
+    bid: 8,
+    toIr: null,
+    overLimit: null,
+  },
   adds: null,
+  overLimit: null,
 };
 const RISING: WaiverAlert = {
   kind: "rising",
@@ -66,6 +74,7 @@ const RISING: WaiverAlert = {
   action: "claim",
   replacement: null,
   adds: 4210,
+  overLimit: null,
 };
 
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
@@ -80,6 +89,7 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     streams: [],
     linesAt: null,
     injuriesAt: null,
+    hasDefenders: false,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,

@@ -51,6 +51,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     streams: [],
     linesAt: "2026-12-22T16:00:00Z",
     injuriesAt: null,
+    hasDefenders: false,
     ...extra,
   };
   render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);

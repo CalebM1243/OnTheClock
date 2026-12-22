@@ -54,6 +54,7 @@ const ADVICE: WaiverAdvice = {
       add: player("9", "Cal Pickup", { position: "WR", updatedAt: "2026-10-14T15:00:00Z" }),
       drop: player("2", "Ben Bench", { team: null }),
       bid: 12,
+      overLimit: null,
       gain: 8.25,
       toIr: null,
     },
@@ -61,6 +62,7 @@ const ADVICE: WaiverAdvice = {
   streams: [],
   linesAt: null,
   injuriesAt: null,
+  hasDefenders: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -72,6 +74,7 @@ const ADVICE: WaiverAdvice = {
       adds: 12345,
       gain: 4.5,
       worthClaim: true,
+      overLimit: null,
       drop: player("2", "Ben Bench", { team: null }),
       toIr: null,
     },
@@ -82,6 +85,7 @@ const ADVICE: WaiverAdvice = {
       drop: null,
       toIr: null,
       worthClaim: false,
+      overLimit: null,
     },
     {
       player: player("6", "Fay No"),
@@ -90,6 +94,7 @@ const ADVICE: WaiverAdvice = {
       drop: null,
       toIr: null,
       worthClaim: false,
+      overLimit: null,
     },
   ],
 };
@@ -161,7 +166,7 @@ describe("league inputs", () => {
   });
 
   it("says what a trending player is worth to this roster", () => {
-    const base = { player: player("1", "Ann"), adds: 5, drop: null, toIr: null };
+    const base = { player: player("1", "Ann"), adds: 5, drop: null, toIr: null, overLimit: null };
     expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
       "Wouldn't improve your lineup",
     );
@@ -348,25 +353,39 @@ describe("injured reserve", () => {
   it("says to take a player out of IR, and how room is made", () => {
     const text = view({
       ...ADVICE,
-      irReturns: [{ player: back, drop: benched, toIr: null }],
+      irReturns: [{ player: back, drop: benched, toIr: null, noRoom: false }],
     });
     expect(text).toContain(`Move ${playerLabel(back)} out of IR`);
     expect(text).toContain(`Drop ${playerLabel(benched)} to make room.`);
   });
 
   it("just says to drop him when he is the one to cut", () => {
-    const text = view({ ...ADVICE, irReturns: [{ player: back, drop: back, toIr: null }] });
+    const text = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: back, toIr: null, noRoom: false }],
+    });
     expect(text).toContain(`Drop ${playerLabel(back)}. He may not stay in IR`);
     expect(text).not.toContain("out of IR");
   });
 
   it("prefers an IR slot to a drop, and says nothing about room when there is some", () => {
-    const moved = view({ ...ADVICE, irReturns: [{ player: back, drop: null, toIr: benched }] });
+    const moved = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: null, toIr: benched, noRoom: false }],
+    });
     expect(moved).toContain(`Move ${playerLabel(benched)} to IR to make room.`);
     cleanup();
-    const open = view({ ...ADVICE, irReturns: [{ player: back, drop: null, toIr: null }] });
+    const open = view({
+      ...ADVICE,
+      irReturns: [{ player: back, drop: null, toIr: null, noRoom: false }],
+    });
     expect(open).toContain("out of IR");
     expect(open).not.toContain("to make room");
+  });
+
+  it("says so when the roster is full and nobody can be dropped", () => {
+    const stuck = { player: back, drop: null, toIr: null, noRoom: true };
+    expect(view({ ...ADVICE, irReturns: [stuck] })).toContain("choose who goes yourself");
   });
 
   it("shows a move that sends someone to IR in place of a drop", () => {

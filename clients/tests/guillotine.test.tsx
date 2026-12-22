@@ -74,6 +74,7 @@ describe("a knocked-out team", () => {
     streams: [],
     irReturns: [],
     guillotine: null,
+    hasDefenders: false,
   };
 
   const hurt = {
@@ -87,7 +88,7 @@ describe("a knocked-out team", () => {
     updatedAt: null,
     statusChanged: false,
   };
-  const irReturns = [{ player: hurt, drop: null, toIr: null }];
+  const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];
 
   it("gets no moves card or IR notice, while a team still in does", () => {
     const view = (youAreOut: boolean): void =>
