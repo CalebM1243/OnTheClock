@@ -7,6 +7,9 @@ that every adapter emits the same strings.
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 from ontheclock.domain.enums import Position
 
 NFL_TEAMS: frozenset[str] = frozenset(
@@ -83,3 +86,17 @@ def normalize_position(raw: str | None) -> Position | None:
         return Position(value)
     except ValueError:
         return _POSITION_ALIASES.get(value)
+
+
+_SUFFIX = re.compile(r"\b(jr|sr|ii|iii|iv|v)\b")
+_NOT_LETTERS = re.compile(r"[^a-z ]")
+_SPACES = re.compile(r"\s+")
+
+
+def name_key(name: str) -> str:
+    """A name as it is compared: ASCII, lower case, no punctuation or suffixes
+    (``D.J. Moore Jr.`` and ``DJ Moore`` are the same)."""
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    lowered = ascii_name.lower().replace(".", "").replace("'", "").replace("-", " ")
+    cleaned = _SUFFIX.sub(" ", _NOT_LETTERS.sub(" ", lowered))
+    return _SPACES.sub(" ", cleaned).strip()

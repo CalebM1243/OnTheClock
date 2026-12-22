@@ -39,6 +39,7 @@ from tests.espn_helpers import (
     espn_past_season,
     owner_key,
     past_picks,
+    whole_list,
 )
 from tests.prediction_helpers import add_adp_season, write_sleeper_models
 from tests.unit.test_api_espn import FEEDS, espn_api, start_body
@@ -337,7 +338,7 @@ def test_each_platform_goes_to_its_own_reader() -> None:
 def test_a_feed_started_with_past_seasons_predicts_from_them(
     fake_sleeper: FakeSleeperAPI, models_dir: Path, tmp_path: Path
 ) -> None:
-    fake_sleeper.responses["/players/nfl"] = sleeper_index_payload()
+    fake_sleeper.responses["/players/nfl"] = whole_list(sleeper_index_payload())
     body = start_body(owner_keys=True)
     body["history"] = [espn_past_season("2026"), espn_past_season("2027")]
     with espn_api(

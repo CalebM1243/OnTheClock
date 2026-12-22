@@ -1627,7 +1627,20 @@ function boardNotices(live: LiveMessage): string[] {
         : "Sleeper can't be reached right now. This board may be a few picks behind.",
     );
   }
+  if (mostlyUnmatched(snapshot)) {
+    notices.push(
+      "Some drafted players could not be matched. Check that a suggestion is still available.",
+    );
+  }
   return notices;
+}
+
+/** More than one in ten drafted players on an ESPN board has no match (`espn:<id>`), so
+ * the advice may not know he is gone. */
+function mostlyUnmatched(snapshot: DraftSnapshot): boolean {
+  if (snapshot.context.platform !== "espn") return false;
+  const unmatched = snapshot.picks.filter((pick) => pick.player.playerKey.startsWith("espn:"));
+  return unmatched.length * 10 > snapshot.picks.length;
 }
 
 /** The person's pick after the next one, from the report or else the advice, when
