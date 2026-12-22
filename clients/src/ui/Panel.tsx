@@ -9,12 +9,14 @@
  * passed it as a plain http(s) address; the person sees its host name, and it opens
  * in a new tab with no referrer and no access back to this page.
  */
+import { InjuryTag } from "./InjuryTag";
 import { TagBadge } from "./tags";
 import type { HTMLAttributes, JSX } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
+import type { InjuryView } from "../core/injury";
 import type {
   AdviceView,
   DynastyBanner,
@@ -107,14 +109,18 @@ function Player(props: {
   readonly sub?: string | null;
   /** Shows the person's own tag on the player, if any (from the prep board). */
   readonly playerId?: string;
+  readonly injury?: InjuryView | null;
 }) {
   return (
     <span class="otc-player">
       <Pos position={props.position} />
       <span class="otc-player-text">
-        <span class="otc-player-name" title={props.name}>
-          {props.name}
-          {props.playerId === undefined ? null : <TagBadge playerId={props.playerId} />}
+        <span class="otc-name-line">
+          <span class="otc-player-name" title={props.name}>
+            {props.name}
+            {props.playerId === undefined ? null : <TagBadge playerId={props.playerId} />}
+          </span>
+          <InjuryTag injury={props.injury} />
         </span>
         {props.sub ? <span class="otc-player-sub">{props.sub}</span> : null}
       </span>
@@ -273,6 +279,7 @@ function OptionRows(props: { readonly rows: readonly OptionRow[]; readonly label
             <span role="cell">
               <Player
                 playerId={row.playerId}
+                injury={row.injury}
                 name={row.name}
                 position={row.position}
                 sub={[row.nflTeam, row.role].filter(Boolean).join(" · ")}
@@ -343,6 +350,7 @@ function AuctionRows(props: { readonly rows: readonly AuctionRow[] }) {
                 playerId={row.playerId}
                 name={row.name}
                 position={row.position}
+                injury={row.injury}
                 sub={auctionSub(row)}
               />
               {row.dynastyLine === null ? null : (
@@ -419,7 +427,10 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
       <div class="otc-best">
         <Pos position={block.position} big />
         <div class="otc-best-main">
-          <span class="otc-best-name display">{block.name ?? "Not on your sheet"}</span>
+          <span class="otc-name-line">
+            <span class="otc-best-name display">{block.name ?? "Not on your sheet"}</span>
+            <InjuryTag key={block.playerId} injury={block.injury} />
+          </span>
           <span class="otc-best-meta num">
             {[block.nflTeam, `High bid ${block.bidLine}`].filter(Boolean).join(" · ")}
           </span>
@@ -506,8 +517,11 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
         <div class="otc-best">
           <Pos position={best.position} big />
           <div class="otc-best-main">
-            <span class="otc-best-name display">
-              {best.name} <TagBadge playerId={best.playerId} />
+            <span class="otc-name-line">
+              <span class="otc-best-name display">
+                {best.name} <TagBadge playerId={best.playerId} />
+              </span>
+              <InjuryTag key={best.playerId} injury={best.injury} />
             </span>
             <span class="otc-best-meta num">
               {[best.nflTeam, `${points(best.projectedPoints)} projected points`]
@@ -570,6 +584,7 @@ function OddsTab({ odds }: { readonly odds: OddsView }) {
                 playerId={row.playerId}
                 name={row.name}
                 position={row.position}
+                injury={row.injury}
                 sub={row.nflTeam}
               />
             </span>

@@ -67,6 +67,7 @@ from ontheclock.prediction.live import (
     AvailabilityReport,
     LivePredictor,
     PredictionUnavailableError,
+    RebuildMemo,
     adp_for,
     check_predictable,
     live_max_rounds,
@@ -341,6 +342,8 @@ class _Draft:
     """When the latest read ended without a list (it is read again some time later)."""
     asked_at: float = 0.0
     """When a report for it was last asked for (it is dropped once idle)."""
+    memo: RebuildMemo = field(default_factory=RebuildMemo)
+    """The draft so far as the model last read it (dropped with the draft)."""
 
 
 class PredictionService:
@@ -798,6 +801,7 @@ class PredictionService:
                 job.stop.is_set,
                 said,
                 room_list,
+                draft.memo,
             )
         except BaseException:
             self._free.release()
@@ -840,6 +844,7 @@ class PredictionService:
         stop: Callable[[], bool] | None = None,
         presence: Mapping[str, Presence] | None = None,
         room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
     ) -> AvailabilityReport:
         """On a worker thread. Touches nothing but its own copy of the engine (the
         starting styles are never changed once they exist, only replaced)."""
@@ -854,6 +859,7 @@ class PredictionService:
             stop=stop,
             presence=presence,
             room_list=room_list,
+            memo=memo,
         )
 
     async def close(self) -> None:

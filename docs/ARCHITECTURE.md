@@ -1167,6 +1167,13 @@ games and no points. Both halves fall back, and both say so:
   own season, and the panel prints "Using 2026 projections: 2027 projections are not out
   yet." Research findings are read for the season whose projections are used. A draft
   of a season under way with no projections is refused.
+* **Injury statuses** come with the projections and are shown, never counted:
+  `injuries` in the advice (player key to the source's word) and `projections.read_at`.
+  The panel tags IR, PUP, Out, Doubtful, Suspended and, quietly, Questionable beside
+  the name (`clients/src/core/injury.ts`). None are sent while the season before stands
+  in. While a draft is being followed, projections an hour old are still served and
+  read again behind the answer (`projections_live_ttl_seconds`); with no draft open the
+  longer `advice_projections_hours` holds.
 * **The draft season** (`draft_season`: what the cheat sheet, prep board, keeper
   calculator, dynasty chart and practice drafts are made for) is this calendar year
   until October, then next year.
@@ -2189,6 +2196,14 @@ payload names it).
   and full PPR from this code equalled Sleeper's own `pts_half_ppr` and `pts_ppr` on
   every row. The command prints the check every time, so a change on Sleeper's side
   shows.
+* **What the projections get wrong.** In every payload from 2020 to 2026, first downs
+  are yards / 10 (over twice the real number) and catches are split by length in fixed
+  shares (a tenth of everyone's go 40 yards or more). `scorable_stats` replaces both
+  with 2020 to 2024's real rates by position before a league is paid for them (on the
+  top 150 players of those seasons, first downs went from 61 off per player to 11). It
+  also derives Sleeper's by-position first-down bonus and drops a placeholder "1" under
+  yards allowed on every defense. Rules with no projected stat are listed under the
+  advice in the app.
 * **What the projections leave out.** Kickers are projected for field goals of 40
   yards and more only, so their totals run 30 to 45 points under a real season's.
   Defenses are projected for sacks, interceptions, fumble recoveries and blocked kicks:

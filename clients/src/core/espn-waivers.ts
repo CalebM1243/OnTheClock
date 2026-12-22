@@ -151,6 +151,8 @@ export interface WaiverSnapshot {
   readonly scoringType: string | null;
   /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
   readonly leagueType: number | null;
+  /** When the league's trades close (epoch ms), or null: no deadline. */
+  readonly tradeDeadline: number | null;
 }
 
 export interface SnapshotTeam {
@@ -345,6 +347,14 @@ function standingOf(
   return out;
 }
 
+/** `settings.tradeSettings.deadlineDate` (epoch ms), or null. */
+export function tradeDeadline(settings: Json): number | null {
+  const trade = isObject(settings.tradeSettings) ? settings.tradeSettings : {};
+  const at = int(trade.deadlineDate);
+  // Outside 2000 to 2100 is not a date (0: none).
+  return at !== null && at >= 946_684_800_000 && at <= 4_102_444_800_000 ? at : null;
+}
+
 interface Teams {
   readonly teams: WaiverSnapshot["teams"];
   readonly players: Map<number, SnapshotPlayer>;
@@ -416,6 +426,7 @@ export function waiverSnapshot(
       firstScoringPeriod: statusWeek(league, "firstScoringPeriod"),
       scoringType: scoringType(settings),
       leagueType: leagueType(league),
+      tradeDeadline: tradeDeadline(settings),
     },
   };
 }

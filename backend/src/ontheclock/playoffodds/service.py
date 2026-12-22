@@ -13,6 +13,7 @@ from typing import Any
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
+from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
 
@@ -200,7 +201,10 @@ class OddsService:
         # Every regular week is read: the played ones for points, the rest for who plays whom.
         weeks: dict[int, tuple[Any, Any]] = {}
         for number in range(start, min(playoff_start, MAX_WEEK + 1)):
-            matchups = await self._client.get_raw(f"/league/{league_id}/matchups/{number}")
+            matchups = await read_week(
+                self._client, league_id, "matchups", number,
+                league=league, state=state, monotonic=self._monotonic,
+            )  # fmt: skip
             if not isinstance(matchups, list):
                 raise UnexpectedPayloadError("a week is not a list")
             weeks[number] = (matchups, [])
