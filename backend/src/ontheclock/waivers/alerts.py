@@ -67,6 +67,8 @@ class LiveAlert:
     replacement: LiveMove | None = None
     adds: int | None = None
     """Adds across Sleeper in the last day (rising only)."""
+    over_limit: int | None = None
+    """Rising: the league's limit at his position, when claiming him would go over it."""
 
 
 def injury_alerts(
@@ -158,6 +160,7 @@ def rising_alerts(
                 AlertAction.CLAIM,
                 weeks,
                 adds=t.adds,
+                over_limit=t.over_limit,
             )
         )
     return out

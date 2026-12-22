@@ -12,7 +12,9 @@ drop (any of the roster, only when it is full) is tried; the best pair whose gai
 the floor (:meth:`Helper.floor`: ``min_gain``, less when fewer weeks than ``horizon`` are
 left) is claimed, then the next best on the new roster, up to ``max_moves``.
 The drop is chosen by the same number, so a player back from injury or covering a bye
-is kept when he is worth more than the add.
+is kept when he is worth more than the add. A player we can't value is never the
+drop, and a move over the league's position limit is paired with a drop at the added
+player's position when that still clears the floor (:mod:`ontheclock.waivers.rules`).
 
 **Equal gains.** Bench players who would not start in the horizon all cost nothing to
 drop, so ties are common. The one dropped is the one worth least to hold: what he adds,
@@ -34,6 +36,7 @@ from dataclasses import dataclass
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.replay import Claim, SeatView, best_lineup
+from ontheclock.waivers.rules import droppable, over_limit
 from ontheclock.waivers.strategies import top_free
 
 TIE = 1e-9
@@ -115,7 +118,7 @@ class Helper:
         best = self._best_move(
             view, set(view.roster), {add}, worth, _Hold(view), float("-inf"), set()
         )
-        if best is None:  # pragma: no cover - always one pair with no gain floor
+        if best is None:  # a full roster with nobody who may be dropped
             return 0.0, None
         return best[0], best[2]
 
@@ -129,17 +132,20 @@ class Helper:
         the helper's horizon and discounted as for a move."""
         return _Worth(view, view.remaining[: self.horizon], self.discount).value(roster)
 
-    def cheapest_drop(self, view: SeatView, roster: Iterable[str]) -> str:
-        """The player this roster (not empty) misses least over the weeks ahead."""
+    def cheapest_drop(self, view: SeatView, roster: Iterable[str]) -> str | None:
+        """The player this roster misses least over the weeks ahead, of those who may
+        be dropped; ``None`` when nobody may."""
         weeks = view.remaining[: self.horizon]
         worth = _Worth(view, weeks, self.discount)
         held = set(roster)
         base = worth.value(held)
-        cost = {p: base - worth.value(held - {p}) for p in held}
+        cost = {p: base - worth.value(held - {p}) for p in held if droppable(view, p)}
+        if not cost:
+            return None
         # Bench players often cost the lineup nothing: then the one worth least to
         # hold, as for a move, so a star who is out for these weeks isn't the cut.
         least, hold = min(cost.values()), _Hold(view)
-        return min((p for p in held if cost[p] <= least + TIE), key=lambda p: (hold.of(p), p))
+        return min((p for p in cost if cost[p] <= least + TIE), key=lambda p: (hold.of(p), p))
 
     def _stash_for(self, view: SeatView, roster: set[str], stashed: set[str]) -> str | None:
         """Who goes to IR to make room for an add, when the roster is full."""
@@ -160,6 +166,28 @@ class Helper:
         """``stashed``: players of ``roster`` already moved to IR: still the team's (and
         worth their later weeks), but taking no spot and not offered as a drop."""
         base = worth.value(roster)
+        best = self._best_pair(view, roster, free, worth, hold, min_gain, stashed, base)
+        if best is None:
+            return None
+        # Who is in IR, or goes there for this add, no longer counts against a limit.
+        to_ir = None if best[2] else self._stash_for(view, roster, stashed)
+        counted = roster - stashed - {to_ir or ""}
+        if over_limit(view, counted, best[1], best[2]) is None:
+            return best
+        return self._same_position(view, roster, stashed, best[1], worth, hold, base) or best
+
+    def _best_pair(
+        self,
+        view: SeatView,
+        roster: set[str],
+        free: set[str],
+        worth: _Worth,
+        hold: _Hold,
+        min_gain: float,
+        stashed: set[str],
+        base: float,
+    ) -> tuple[float, str, str | None] | None:
+        """The best add and drop, position limits aside."""
         spot = len(roster) - len(stashed) < view.roster_cap
         if spot or self._stash_for(view, roster, stashed) is not None:
             best: tuple[float, str, str | None] | None = None
@@ -168,13 +196,14 @@ class Helper:
                 if gain >= min_gain and (best is None or gain > best[0]):
                     best = (gain, add, None)
             return best
+        drops = [p for p in sorted(roster - stashed) if droppable(view, p)]
         moves: list[tuple[float, str, str]] = []
         for add in sorted(free):
             everyone = roster | {add}
             full, starters = worth.value_and_starters(everyone)
             if full - base < min_gain - TIE:  # dropping someone can't add to it
                 continue
-            for drop in sorted(roster - stashed):
+            for drop in drops:
                 # Without a player who starts in no week, the lineups are the same.
                 value = worth.value(everyone - {drop}) if drop in starters else full
                 gain = value - base
@@ -188,6 +217,31 @@ class Helper:
             (m for m in moves if m[0] >= top - TIE),
             key=lambda m: (hold.of(m[2]), tuple(-v for v in hold.of(m[1])), m[1], m[2]),
         )
+
+    def _same_position(
+        self,
+        view: SeatView,
+        roster: set[str],
+        stashed: set[str],
+        add: str,
+        worth: _Worth,
+        hold: _Hold,
+        base: float,
+    ) -> tuple[float, str, str] | None:
+        """The best drop at ``add``'s own position, if that move still clears the floor;
+        among equal gains, the one worth least to hold."""
+        position = view.positions.get(add)
+        moves = [
+            (worth.value((roster | {add}) - {drop}) - base, add, drop)
+            for drop in sorted(roster - stashed)
+            if view.positions.get(drop) is position
+        ]
+        floor = self.floor(view)
+        moves = [m for m in moves if m[0] >= floor]
+        if not moves:
+            return None
+        top = max(gain for gain, _, _ in moves)
+        return min((m for m in moves if m[0] >= top - TIE), key=lambda m: (hold.of(m[2]), m[2]))
 
     def _bid(self, gain: float, budget: int | None, total: int | None = None) -> int:
         """``budget``: dollars left (caps the bid). ``total``: the league's full budget

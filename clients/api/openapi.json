@@ -4154,6 +4154,16 @@
       "title": "Startersknown",
       "type": "boolean"
      },
+     "survive": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupSurviveOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "team": {
       "title": "Team",
       "type": "string"
@@ -4266,6 +4276,30 @@
     "title": "LineupPlayerOut",
     "type": "object"
    },
+   "LineupRiskOut": {
+    "additionalProperties": false,
+    "properties": {
+     "chanceOut": {
+      "title": "Chanceout",
+      "type": "number"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "team": {
+      "title": "Team",
+      "type": "string"
+     }
+    },
+    "required": [
+     "team",
+     "chanceOut",
+     "mine"
+    ],
+    "title": "LineupRiskOut",
+    "type": "object"
+   },
    "LineupSeatOut": {
     "additionalProperties": false,
     "properties": {
@@ -4289,6 +4323,51 @@
      "player"
     ],
     "title": "LineupSeatOut",
+    "type": "object"
+   },
+   "LineupSurviveOut": {
+    "additionalProperties": false,
+    "description": "A guillotine league: the week's lowest score is out.",
+    "properties": {
+     "chanceBest": {
+      "title": "Chancebest",
+      "type": "number"
+     },
+     "chanceIfTheyFix": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chanceiftheyfix"
+     },
+     "chanceSet": {
+      "title": "Chanceset",
+      "type": "number"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/LineupRiskOut"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "teamsLeft": {
+      "title": "Teamsleft",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "teamsLeft",
+     "chanceSet",
+     "chanceBest",
+     "chanceIfTheyFix",
+     "teams"
+    ],
+    "title": "LineupSurviveOut",
     "type": "object"
    },
    "LineupSwapOut": {
@@ -9310,6 +9389,11 @@
        }
       ]
      },
+     "hasDefenders": {
+      "default": false,
+      "title": "Hasdefenders",
+      "type": "boolean"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9467,6 +9551,17 @@
       "title": "Kind",
       "type": "string"
      },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
+     },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
@@ -9513,6 +9608,11 @@
         "type": "null"
        }
       ]
+     },
+     "noRoom": {
+      "default": false,
+      "title": "Noroom",
+      "type": "boolean"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
@@ -9566,6 +9666,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "toIr": {
       "anyOf": [
@@ -9749,6 +9860,17 @@
      "gain": {
       "title": "Gain",
       "type": "number"
+     },
+     "overLimit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Overlimit"
      },
      "player": {
       "$ref": "#/components/schemas/WaiverPlayer"
