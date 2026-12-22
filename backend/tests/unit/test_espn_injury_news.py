@@ -160,7 +160,7 @@ def league() -> Any:
             WaiverService(sleeper, monotonic=clock, in_season_form=False),  # type: ignore[arg-type]
             SleeperPlayerList(players, PlayerListLimits(min_players=0)),
             monotonic=clock,
-            read_seconds=0.5,
+            read_seconds=30.0,  # only the slow case below is about the limit
         )
         app.state.espn_waivers = EspnWaiverStore(monotonic=clock)
         yield League(client, sleeper, clock)
@@ -238,6 +238,7 @@ def test_sleeper_down_or_slow_leaves_todays_answer(league: League, failure: str)
     league.sleeper.says(KICKER, "Out")
     league.sleeper.down = failure == "down"
     league.sleeper.hang = 30.0 if failure == "slow" else 0.0
+    league.client.app.state.espn_news._read_seconds = 0.5  # type: ignore[attr-defined]
     # The week held from the post is forgotten after five minutes.
     started = time.monotonic()
     after = league.get()
@@ -542,3 +543,25 @@ def test_a_news_refresh_keeps_the_byes(league: League, monkeypatch: pytest.Monke
     league.clock.now += 3600.0
     assert _on_roster(league.get(), KICKER)["injury"] == "Out"
     assert given == [("league_advice", byes), ("espn_trade_league", byes)]
+
+
+@pytest.mark.parametrize(("minutes", "doubted"), [(24 * 60, True), (30, False)])
+def test_a_news_refresh_knows_the_kickoffs(league: League, minutes: int, doubted: bool) -> None:
+    class Lines:
+        def now(self) -> datetime:
+            return datetime.now(UTC)
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            at = datetime.now(UTC) + timedelta(minutes=minutes)
+            teams = filter(None, map(nfl_team, PRO_TEAMS))
+            return WeekLines({t: Game(None, None, True, at) for t in teams}, datetime.now(UTC))
+
+    league.client.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+    league.post()
+    league.sleeper.says(KICKER, "Questionable")
+    kicker = _on_roster(league.get(), KICKER)
+    assert kicker["injury"] == "Questionable"
+    assert (kicker["counted"] is not None) is doubted

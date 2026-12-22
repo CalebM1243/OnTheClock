@@ -16,9 +16,12 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.espn.mapping import PRO_TEAMS, nfl_team
 from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
+from ontheclock.domain.enums import Position
 from ontheclock.league_copies import Copy, Kind
-from ontheclock.lineups.advice import advise
+from ontheclock.lineups.advice import _Roster, advise
 from ontheclock.lineups.espn import espn_week
+from ontheclock.lineups.league import Live
+from ontheclock.lineups.odds import player_spread
 from ontheclock.main import create_app
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.alerts import _cleared
@@ -195,3 +198,29 @@ def test_a_cleared_questionable_player_always_plays() -> None:
     player = live_player(_read("QUESTIONABLE"), 15)
     assert player.plays == 0.72
     assert _cleared({"1": player}, "1", 12.0)["1"].plays == 1.0
+
+
+def test_the_knockout_advice_hands_the_schedule_to_the_late_bids() -> None:
+    raw = _snapshot(
+        leagueType=6,
+        faabBudget=100,
+        faabSpent=0,
+        finalScoringPeriod=16,
+        teams=[{"id": i, "players": [i], "faabSpent": 0} for i in (1, 2)],
+        players=[_player(1, 8.0), _player(2, 8.0), _player(3, 14.0, "QUESTIONABLE")],
+    )
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    gains = []
+    for minutes in (91, 90):
+        advice = league_advice(snapshot, READ, _games(READ + timedelta(minutes=minutes)), READ)
+        gains.append(next(m.gain for m in advice.moves if m.add.player_id == "3"))
+    assert gains[0] < gains[1]
+
+
+def test_a_started_questionable_player_has_his_full_number_left() -> None:
+    week = espn_week(EspnWaiverSnapshot.model_validate(_snapshot()), READ)
+    half = replace(week, live=Live(started=frozenset({"1"}), share={"1": 0.5}))
+    left = _Roster(half).left("1")
+    full = player_spread(Position.WR, 14.0)
+    assert left.mean == 7.0
+    assert left.variance == pytest.approx(full.variance / 2)
