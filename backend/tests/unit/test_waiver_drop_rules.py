@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pytest
 
@@ -386,3 +387,23 @@ def test_the_player_sent_to_ir_for_an_add_is_not_counted_on_the_page() -> None:
         assert suggestion.to_ir is not None
         assert suggestion.to_ir.player_id == "q1"
         assert suggestion.over_limit is None
+
+
+def test_equal_same_position_drops_go_by_what_each_is_worth_to_hold() -> None:
+    # q9 takes over from q0, so any QB gains the same to drop; q2 is worth least, though last by id.
+    # The free RB makes r2 the drop before the limit moves it to a QB.
+    players = _players({"q0": 20.0, "q1": 5.0, "q2": 1.0, "q9": 40.0,
+                        "r1": 12.0, "r2": 0.0, "r9": 100.0})  # fmt: skip
+    roster = {"q0", "q1", "q2", "r1", "r2"}
+    view = SeatView(2, (2,), frozenset(roster), frozenset({"q9", "r9"}), None, 5,
+                    (RosterSlot.QB, RosterSlot.RB),
+                    {p: pl.position for p, pl in players.items() if pl.position},
+                    LiveKnowledge(2, players), position_limits={Position.QB: 3})  # fmt: skip
+    worth, hold = _Worth(view, (2,), 1.0), _Hold(view)
+    best = Helper()._best_move(view, roster, {"q9"}, worth, hold, 10.0, set())
+    assert best is not None
+    assert best[1:] == ("q9", "q2")
+    unlimited = replace(view, position_limits={})
+    first = Helper()._best_move(unlimited, roster, {"q9"}, worth, hold, 10.0, set())
+    assert first is not None
+    assert first[1:] == ("q9", "r2")

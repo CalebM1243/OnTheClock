@@ -219,7 +219,7 @@ class Helper:
         moves = [
             (worth.value((roster | {add}) - {drop}) - base, add, drop)
             for drop in sorted(roster - stashed)
-            if view.positions.get(drop) is position and droppable(view, drop)
+            if view.positions.get(drop) is position
         ]
         moves = [m for m in moves if m[0] >= self.min_gain]
         if not moves:
