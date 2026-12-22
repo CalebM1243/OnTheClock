@@ -72,7 +72,19 @@ export const READ_TRIES = 3;
  * them: one try per read, and all of them together within this budget. A read that
  * would run past it is cut to what is left. */
 export const HISTORY_BUDGET_MS = 6_000;
+/** The waits before ESPN's player list or ranking is asked for again, when it could
+ * not be read for the start: these, then every `REREAD_EVERY_MS`, `MAX_REREADS` in all. */
+export const REREAD_FIRST_MS = [10_000, 20_000, 40_000] as const;
+export const REREAD_EVERY_MS = 60_000;
+export const MAX_REREADS = 20;
+/** The feed is not started again this soon after our own turn starts. */
+export const TURN_HOLD_MS = 5_000;
 type Json = Record<string, unknown>;
+/** ESPN's player list and ranking as last read; null is one still not read. */
+interface PlayerReads {
+  players: unknown[] | null;
+  rankings: Map<number, Json> | null;
+}
 const MAX_PORT_FAILURES = 10;
 const FLUSH_MS = 250;
 
@@ -89,6 +101,11 @@ export class EspnCapture {
   private portFailures = 0;
   private flushTimer: unknown = null;
   private reconnectTimer: unknown = null;
+  private rereadTimer: unknown = null;
+  private reads: PlayerReads | null = null;
+  private rereadsOver = false;
+  /** When our team last went on the clock, while no other team has since. */
+  private ownTurnAt: number | null = null;
   private backlogSeen = false;
   private dead = false;
 
@@ -111,7 +128,8 @@ export class EspnCapture {
     this.dead = true;
     if (this.flushTimer !== null) this.deps.clearTimeout(this.flushTimer);
     if (this.reconnectTimer !== null) this.deps.clearTimeout(this.reconnectTimer);
-    this.flushTimer = this.reconnectTimer = null;
+    if (this.rereadTimer !== null) this.deps.clearTimeout(this.rereadTimer);
+    this.flushTimer = this.reconnectTimer = this.rereadTimer = null;
     const port = this.port;
     this.port = null;
     try {
@@ -123,6 +141,20 @@ export class EspnCapture {
 
   get heardLines(): number {
     return this.lines.length;
+  }
+
+  /** What the panel should say while the feed runs without ESPN's list or ranking. */
+  get notice(): string | null {
+    const reads = this.reads;
+    if (reads === null) return null;
+    const what = reads.players === null ? "player list" : "ranking";
+    if (reads.players !== null && reads.rankings !== null) return null;
+    if (this.rereadsOver) {
+      return `ESPN's ${what} could not be read. Reload this page to try again.`;
+    }
+    return reads.players === null
+      ? "Still reading ESPN's player list. Suggestions may be off."
+      : "Still reading ESPN's ranking. The odds are less accurate until then.";
   }
 
   // ------------------------------------------------------------------ the tap
@@ -158,6 +190,7 @@ export class EspnCapture {
     for (const line of lines)
       for (const kept of forwardable(line)) {
         this.lines.push(kept);
+        this.watchTurn(kept);
         urgent ||= isUrgent(kept);
       }
     if (this.lines.length > MAX_LINES) {
@@ -167,6 +200,16 @@ export class EspnCapture {
     }
     if (urgent) this.flushNow();
     else this.scheduleFlush();
+  }
+
+  private watchTurn(line: string): void {
+    const team = /^SELECTING\s+(\d+)/i.exec(line)?.[1];
+    if (team === undefined) return;
+    this.ownTurnAt = Number(team) === this.room?.teamId ? this.now() : null;
+  }
+
+  private now(): number {
+    return (this.deps.now ?? Date.now)();
   }
 
   // ---------------------------------------------------------------- the league
@@ -211,34 +254,95 @@ export class EspnCapture {
       );
       return;
     }
-    let players: unknown;
-    try {
-      players = await this.readJson(playersUrl(room), {
-        "X-Fantasy-Filter": JSON.stringify({ filterActive: { value: true } }),
-      });
-    } catch {
-      // The server matches players by Sleeper's record of ESPN ids without it.
-      players = [];
-    }
-    let rankings: unknown;
-    try {
-      rankings = await this.readJson(rankingsUrl(room), { "X-Fantasy-Filter": RANKINGS_FILTER });
-    } catch {
-      // Predictions fall back on the models' own order without ESPN's ranking.
-      rankings = null;
-    }
+    const reads: PlayerReads = { players: null, rankings: null };
+    await this.readMissing(room, reads, READ_TRIES);
     const digest = this.deps.digest ?? webDigest;
     const keys = await ownerKeys(league, room.leagueId, digest).catch(() => new Map());
     const history = await this.readHistory(room, league, digest);
     if (this.dead) return;
+    const base = { room, league: leagueForServer(league, keys), history };
+    this.startWith(base, reads);
+    await this.reread(base, reads);
+  }
+
+  /** Read what `reads` still lacks, one request at a time. An answer with nothing in
+   * it counts as not read. True when something new was read. */
+  private async readMissing(room: DraftRoom, reads: PlayerReads, tries: number): Promise<boolean> {
+    let got = false;
+    if (reads.players === null) {
+      const answer = await this.readJson(
+        playersUrl(room),
+        { "X-Fantasy-Filter": JSON.stringify({ filterActive: { value: true } }) },
+        tries,
+      ).catch(() => null);
+      if (Array.isArray(answer) && playersForServer(answer).length > 0) {
+        reads.players = answer as unknown[];
+        got = true;
+      }
+    }
+    if (reads.rankings === null && !this.dead) {
+      const answer = await this.readJson(
+        rankingsUrl(room),
+        { "X-Fantasy-Filter": RANKINGS_FILTER },
+        tries,
+      ).catch(() => null);
+      const rankings = rankingsFrom(answer);
+      if (rankings.size > 0) {
+        reads.rankings = rankings;
+        got = true;
+      }
+    }
+    return got;
+  }
+
+  /** Give the worker a start with what has been read: the server matches players by
+   * Sleeper's record of ESPN ids without the list, and predictions fall back on the
+   * models' own order without the ranking. */
+  private startWith(
+    base: { room: DraftRoom; league: Json; history: Json[] },
+    reads: PlayerReads,
+  ): void {
     this.start = {
       kind: "espnStart",
-      room,
-      league: leagueForServer(league, keys),
-      players: playersForServer(players, rankingsFrom(rankings)),
-      history,
+      ...base,
+      players: playersForServer(reads.players ?? [], reads.rankings ?? new Map()),
     };
+    this.reads = { ...reads };
     this.say(this.start);
+  }
+
+  /** ESPN is busiest as drafts begin: keep asking for what the start lacks, and start
+   * the feed again (as a page reload would) each time something arrives, so at most
+   * twice. The worker keeps the draft's lines and sends them to the new feed. */
+  private async reread(
+    base: { room: DraftRoom; league: Json; history: Json[] },
+    reads: PlayerReads,
+  ): Promise<void> {
+    for (let attempt = 0; attempt < MAX_REREADS; attempt += 1) {
+      if (reads.players !== null && reads.rankings !== null) return;
+      await this.wait(REREAD_FIRST_MS[attempt] ?? REREAD_EVERY_MS);
+      if (this.dead) return;
+      if (!(await this.readMissing(base.room, reads, 1))) continue;
+      while (this.ownTurnAt !== null && this.now() - this.ownTurnAt < TURN_HOLD_MS) {
+        await this.wait(this.ownTurnAt + TURN_HOLD_MS - this.now());
+      }
+      if (this.dead) return;
+      this.startWith(base, reads);
+      this.deps.onChange?.();
+    }
+    if (reads.players !== null && reads.rankings !== null) return;
+    this.rereadsOver = true;
+    this.deps.onChange?.();
+  }
+
+  /** One wait at a time; `stop` ends it for good. */
+  private wait(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      this.rereadTimer = this.deps.setTimeout(() => {
+        this.rereadTimer = null;
+        resolve();
+      }, ms);
+    });
   }
 
   /**

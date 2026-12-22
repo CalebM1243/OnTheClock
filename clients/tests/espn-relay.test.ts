@@ -194,6 +194,27 @@ describe("readCaptureMessage", () => {
 });
 
 describe("EspnRelay", () => {
+  it("sends every kept line once to the feed a fuller start makes", async () => {
+    const rig = new Rig();
+    const port = await rig.page();
+    await rig.startFeed(port);
+    rig.lines(port, ["SELECTED 1 2 3", "SELECTED 2 3 4"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    rig.call.answer(200);
+    await settle();
+    rig.lines(port, ["SELECTED 3 4 5"]);
+    await rig.tick(FLUSH_DELAY_MS);
+    const stale = rig.call; // still unanswered when the fuller start arrives
+
+    rig.relay.received(port, { ...START, players: [{ id: 1 }, { id: 2 }] });
+    await settle();
+    await rig.startFeed(port, FEED_2);
+    stale.answer(404);
+    await rig.tick(FLUSH_DELAY_MS * 2);
+    expect(rig.call.url).toContain(`/feeds/${FEED_2}/frames`);
+    expect(rig.call.body.lines).toEqual(["SELECTED 1 2 3", "SELECTED 2 3 4", "SELECTED 3 4 5"]);
+  });
+
   it("starts a feed with the token and passes on lines in order", async () => {
     const rig = new Rig();
     const port = await rig.page();
