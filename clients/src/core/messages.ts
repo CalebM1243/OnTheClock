@@ -84,6 +84,13 @@ export interface BeatMessage {
   readonly type: "beat";
 }
 
+/** This draft is now followed under another id (an ESPN draft room was reloaded):
+ * connect to that one. The server closes this channel right after. */
+export interface MovedMessage {
+  readonly type: "moved";
+  readonly draftId: string;
+}
+
 export type ChannelMessage =
   | LiveMessage
   | AvailabilityMessage
@@ -93,7 +100,8 @@ export type ChannelMessage =
   | ReportMessage
   | ReportUnavailableMessage
   | BlockMessage
-  | NewsMessage;
+  | NewsMessage
+  | MovedMessage;
 
 export type ParseResult =
   | { readonly ok: true; readonly message: ChannelMessage | BeatMessage }
@@ -562,6 +570,13 @@ function checkBody(problems: string[], type: string, value: Json): boolean {
       return true;
     case "news":
       checkNews(problems, value);
+      return true;
+    case "moved":
+      need(
+        problems,
+        typeof value.draftId === "string" && /^espn-[0-9a-f]{32}$/.test(value.draftId),
+        "moved.draftId is not an ESPN feed id",
+      );
       return true;
     case "beat":
       return true;

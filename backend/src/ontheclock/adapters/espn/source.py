@@ -44,7 +44,7 @@ import logging
 import math
 import secrets
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import (
     AsyncIterator,
     Callable,
@@ -108,6 +108,8 @@ FEED_ID_PATTERN = r"^espn-[0-9a-f]{32}$"
 MAX_QUEUED_EVENTS = 20_000
 """Far more than one draft makes (every pick twice over). A source whose consumer stopped
 reading can't make the server hold more."""
+MAX_REMEMBERED_FEEDS = 1000
+"""How many replaced feeds, and last feeds per league, the registry remembers."""
 
 
 def _utcnow() -> datetime:
@@ -472,6 +474,8 @@ class EspnFeed:
     place by the id the pick models know him by. Empty if the extension sent none."""
     owner: object | None = field(default=None, repr=False, compare=False)
     """Whoever started it, for ``on_end`` (the API keeps its caller here)."""
+    team_id: int | None = None
+    """The person's own ESPN team, when their draft room's address named it."""
     history: tuple[CorpusDraft, ...] = field(default=(), repr=False, compare=False)
     """The league's earlier seasons' drafts that the extension sent (see
     :mod:`.history`), newest first; ``team_managers`` hold owner keys. In memory only."""
@@ -526,6 +530,10 @@ class EspnFeeds:
         self._now = now
         self._token = token
         self._feeds: dict[str, EspnFeed] = {}
+        # (client, league key) -> the last feed started for it, and replaced feed id ->
+        # the one started after it, so a viewer of the old one can be sent on.
+        self._last: OrderedDict[tuple[str, tuple[str, str]], str] = OrderedDict()
+        self._moved: OrderedDict[str, str] = OrderedDict()
 
     def __len__(self) -> int:
         self._prune()
@@ -619,6 +627,7 @@ class EspnFeeds:
             history_notes=past_notes,
         )
         self._feeds[feed_id] = feed
+        self._remember(feed)
         log.info(
             "ESPN feed %s started: %d teams, %s, %d rounds, %d players ranked, "
             "%d past drafts",
@@ -626,6 +635,32 @@ class EspnFeeds:
             context.settings.rounds, len(feed.room_list), len(past),
         )  # fmt: skip
         return feed
+
+    def _remember(self, feed: EspnFeed) -> None:
+        key = (feed.client, feed.league_key)
+        old = self._last.pop(key, None)
+        self._last[key] = feed.feed_id
+        if old is not None:
+            self._moved[old] = feed.feed_id
+        for held in (self._last, self._moved):
+            while len(held) > MAX_REMEMBERED_FEEDS:
+                held.popitem(last=False)
+
+    def moved_to(self, feed_id: str) -> EspnFeed | None:
+        """The open feed that took over from ``feed_id``: the newest one the same
+        client started for the same league and season. None if there is none."""
+        latest = feed_id
+        for _ in range(len(self._moved)):
+            newer = self._moved.get(latest)
+            if newer is None:
+                break
+            latest = newer
+        return None if latest == feed_id else self.get(latest)
+
+    def open_feeds(self) -> list[EspnFeed]:
+        """Every feed that has not ended, oldest first."""
+        self._prune()
+        return list(self._feeds.values())
 
     def take_batch(self, feed: EspnFeed) -> float | None:
         """Count a batch against the feed's rate: None to go ahead, else seconds to wait."""

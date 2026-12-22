@@ -29,6 +29,9 @@ sends:
   flag found so far in this draft (a player, the kind of news, a short summary and the
   pages it rests on), whenever a new one comes in. It moves no value; the panel shows
   it on the player;
+* ``{"type": "moved", "draftId": "..."}``: this draft is now followed under another id
+  (an ESPN draft room was reloaded). Sent right before the channel closes with 4404; the
+  client connects to the new id;
 * ``{"type": "beat"}``: nothing new, the connection is alive. Sent whenever the
   connection has had nothing for ``beat_seconds``. A dead network says nothing to a
   browser (no close arrives, the socket looks open for minutes), so the client counts
@@ -223,6 +226,11 @@ class ReportUnavailableMessage(DomainModel):
     detail: str
 
 
+class MovedMessage(DomainModel):
+    type: Literal["moved"] = "moved"
+    draft_id: str
+
+
 class BlockMessage(AuctionBlockNow):
     """Who is up for bids in an auction (see :attr:`DraftSession.block`)."""
 
@@ -318,6 +326,7 @@ class LiveChannels:
         drafts: DraftAllowance | None = None,
         still_valid: Callable[[Caller], bool] | None = None,
         may_read: Callable[[Caller, str], bool] | None = None,
+        moved_to: Callable[[Caller, str], str | None] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         """``advice=None``: a client that asks for advice is told there is none
@@ -326,8 +335,10 @@ class LiveChannels:
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
         once it says no (the key was rotated, the account disabled or deleted), the
         connection is closed with 4401. ``may_read``: whether a caller may watch a
-        draft (ESPN feeds: only the account that started one); no means "not found"."""
+        draft (ESPN feeds: only the account that started one); no means "not found".
+        ``moved_to``: the id that took over a draft, if the caller may be told of one."""
         self._may_read = may_read
+        self._moved_to = moved_to
         self.limits = limits or ChannelLimits()
         self.hub = hub
         self.predictions = predictions
@@ -432,6 +443,8 @@ class LiveChannels:
             # The same answer as for a draft that doesn't exist: an id says nothing.
             await self.close_socket(socket, NOT_FOUND, "no such draft")
             return
+        if await self.tell_moved(socket, verdict, draft_id):
+            return
         if verdict.account is None:
             await self._serve_caller(socket, draft_id, hello, verdict, new=False)
             return
@@ -479,6 +492,15 @@ class LiveChannels:
                 )
                 return
         await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
+
+    async def tell_moved(self, socket: Socket, caller: Caller, draft_id: str) -> bool:
+        """If another draft took over ``draft_id``, say which and close. True if so."""
+        newer = None if self._moved_to is None else self._moved_to(caller, draft_id)
+        if newer is None:
+            return False
+        await self.send(socket, MovedMessage(draft_id=newer).model_dump_json())
+        await self.close_socket(socket, NOT_FOUND, "this draft moved to a new feed")
+        return True
 
     async def _hello(self, socket: Socket) -> Hello | None:
         limits = self.limits
@@ -615,6 +637,8 @@ class _Connection:
         try:
             while True:
                 if await self._out_of_time(deadline):
+                    return
+                if await channels.tell_moved(self.socket, self.caller, self.draft_id):
                     return
                 # Subscribe, then look. Looking sends things, and a send can wait on a
                 # slow client: a change made meanwhile must still wake the wait below.
@@ -1053,6 +1077,7 @@ def channels_for(
     reports: ReportService | None = None,
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
+    moved_to: Callable[[Caller, str], str | None] | None = None,
 ) -> LiveChannels:
     """The channels of an app with this gate (its keys are the channel's)."""
     return LiveChannels(
@@ -1065,4 +1090,5 @@ def channels_for(
         drafts=drafts,
         still_valid=gate.still_valid,
         may_read=may_read,
+        moved_to=moved_to,
     )

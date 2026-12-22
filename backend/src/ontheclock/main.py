@@ -1098,6 +1098,9 @@ def espn_parts(
         # as one of its account's drafts, unless a channel of that account holds it.
         if isinstance(feed.owner, Caller):
             drafts.forget(feed.owner, feed.feed_id)
+            # Still held by a viewer's channel (a phone about to be sent on to the
+            # feed that replaced this one): it no longer counts either.
+            drafts.end(feed.owner, feed.feed_id)
 
     feeds = EspnFeeds(limits, on_end=given_back)
     hub = DraftHub(
@@ -1112,8 +1115,15 @@ def espn_parts(
     )
 
     def may_read(caller: Caller, feed_id: str) -> bool:
-        feed = feeds.get(feed_id)
+        # A replaced feed's session can outlive it for a moment: it stays its owner's.
+        feed = feeds.get(feed_id) or feeds.moved_to(feed_id)
         return feed is None or may_read_owned(feed.owner, caller)
+
+    def moved_to(caller: Caller, feed_id: str) -> str | None:
+        newer = feeds.moved_to(feed_id)
+        if newer is None or not may_read_owned(newer.owner, caller):
+            return None
+        return newer.feed_id
 
     channels = channels_for(
         hub,
@@ -1124,6 +1134,7 @@ def espn_parts(
         reports=reports,
         drafts=drafts,
         may_read=may_read,
+        moved_to=moved_to,
     )
     return feeds, hub, channels, advice.players
 
