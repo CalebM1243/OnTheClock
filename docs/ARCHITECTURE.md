@@ -182,7 +182,8 @@ All told, at most about 54 calls a minute per draft against Sleeper's limit of 1
 minute per IP, which with the default budget (600 a minute, 70% of it for live drafts)
 means 7 drafts followed at once *that the server reads itself*. A draft the extension feeds (it reads
 Sleeper in the person's browser and posts the picks, `POST /sleeper/drafts/<id>/feed`) costs the
-server about 1.4 calls a minute and doesn't count toward the 7; see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
+server about 1.4 calls a minute and doesn't count toward the 7 (unless a second person watches
+the same draft: fed data is shown only to the one who fed it); see docs/CAPACITY.md. League, users and rosters load once per draft. Failures
 back off exponentially (capped at 60 s); two failed polls in a row emit `SourceDegraded` so the UI can
 warn that data is stale.
 
@@ -660,10 +661,16 @@ Managers in one draft room draft alike, mostly because the styles follow the lea
 format. A model may carry `room_share`: a team's starting point moves that far from its
 own start (the population's shares, or its history prior) to the mean of the other teams'
 current beliefs, and the team's own pick evidence is applied on top. Each of the others
-counts with its real belief, its history included. At a high share a team's own history
-moves its own odds only a little (on the small model it gained 0.0007 a pick on top of
-sharing, 0.0096 without it), but sharing with histories still scored those managers
-better than any lower share or their history alone. Beliefs are stored unshared and shared
+counts with its real belief, its history included. As a start of its own, a team's
+history would be all but replaced by the room at a high share (on the small model it
+gained 0.0007 a pick on top of sharing, 0.0096 without it). So a team with past drafts is
+shared from the start it would have without them, and what its history says is put back
+on top as a ratio (`stand_apart`): its history start over the mean of the other teams'
+starts when the past drafts are this league's own, so that what they say about the room,
+which the others' beliefs already carry, is not counted twice and only the person is
+left; over the population shares when they are from other leagues. `starting_points`
+says whose history is the league's own (`Starts.same_league`); `PriorConfig.apart` off
+is the form before. Beliefs are stored unshared and shared
 on read by one function, used by the live report and the evaluation alike. A model may
 also carry a `format_start`: a softmax map from the format (rounds, bench, kicker and
 defense slots, TE premium, superflex, teams, in season, PPR) to the starting shares. Both

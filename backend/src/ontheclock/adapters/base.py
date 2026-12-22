@@ -53,6 +53,11 @@ class FedSource(Protocol):
         """True while the source reads the platform itself (it costs platform calls)."""
         ...
 
+    def watched_by(self, viewer: str) -> None:
+        """``viewer`` is about to watch or feed: what one person fed must never be
+        shown to another."""
+        ...
+
     def accept_feed(self, picks: list[Any], draft: Any | None) -> bool:
         """Take what a client read. False if the source can't use it now."""
         ...

@@ -284,6 +284,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         help="fixed weights to hold the current ones against, as SCALE,CAP of the current "
         "ones (e.g. the previous live weights)",
     )
+    history.add_argument(
+        "--baseline-start-only",
+        action="store_true",
+        help="the baseline uses history as before it was kept apart from the room "
+        "(needs --baseline; for a model that shares beliefs across the room)",
+    )
     history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
     history.add_argument("--seed", type=int, default=0)
 
@@ -462,6 +468,7 @@ def _history(args: argparse.Namespace) -> None:
             seed=args.seed,
             skip_targets=args.skip_drafts,
             baseline=args.baseline,
+            baseline_start_only=args.baseline_start_only,
         )
         result = run_history_check(corpus_source(args.corpus), model, config)
     except ValueError as exc:
