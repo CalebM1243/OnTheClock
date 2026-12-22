@@ -17,6 +17,9 @@ ontheclock news seal ...                     seal a test's forecasts (see seal_c
 ontheclock news leak-check --questions FILE --out DIR --model ID
 ontheclock news leak-check --score DIR --key FILE
     the 2026 test's check that the model does not know the season (docs/NEWS_TEST_2026.md)
+ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry-run]
+    a second model judges a sample of the runs' events against the text they quote, and
+    looks for events missed in items nothing was taken from
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -36,9 +39,11 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import seal_cli
+from ontheclock.news import audit_run, seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
+from ontheclock.news.audit import SEED
+from ontheclock.news.audit_run import JUDGE_MODEL
 from ontheclock.news.batches import NO_TEAM
 from ontheclock.news.collect import NewsDays, collect
 from ontheclock.news.coverage import coverage
@@ -103,6 +108,32 @@ def _checkpoint(text: str) -> tuple[int, str]:
     return int(seq), digest
 
 
+def _add_leak_and_audit(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The leak-check and audit commands (apart so add_parser stays small)."""
+    leak = commands.add_parser("leak-check", help="does the model already know the season?")
+    what = leak.add_mutually_exclusive_group(required=True)
+    what.add_argument("--questions", type=Path, help="ask these (needs --out and --model)")
+    what.add_argument("--score", type=Path, metavar="DIR", help="score a run (needs --key)")
+    leak.add_argument("--out", type=Path, help="the run's folder")
+    leak.add_argument("--model", type=_model, help="a full model id")
+    leak.add_argument("--key", type=Path, help="the answers (scoring only)")
+    leak.add_argument("--claude", default="claude", help="the Claude Code program")
+    auditing = commands.add_parser("audit", help="a second model judges what extract said")
+    auditing.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
+    auditing.add_argument("--run", nargs="+", required=True, help="extraction run id(s)")
+    auditing.add_argument(
+        "--agree-with",
+        nargs="+",
+        default=[],
+        metavar="RUN",
+        help="run(s) of a second read: audit only the events both report",
+    )
+    auditing.add_argument("--model", type=_model, default=JUDGE_MODEL)
+    auditing.add_argument("--seed", type=int, default=SEED)
+    auditing.add_argument("--claude", default="claude", help="the Claude Code program")
+    auditing.add_argument("--dry-run", action="store_true", help="count; call nothing")
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     news = platforms.add_parser("news", help="the news layer's evidence log")
     commands = news.add_subparsers(dest="command", required=True)
@@ -159,14 +190,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
-    leak = commands.add_parser("leak-check", help="does the model already know the season?")
-    what = leak.add_mutually_exclusive_group(required=True)
-    what.add_argument("--questions", type=Path, help="ask these (needs --out and --model)")
-    what.add_argument("--score", type=Path, metavar="DIR", help="score a run (needs --key)")
-    leak.add_argument("--out", type=Path, help="the run's folder")
-    leak.add_argument("--model", type=_model, help="a full model id")
-    leak.add_argument("--key", type=Path, help="the answers (scoring only)")
-    leak.add_argument("--claude", default="claude", help="the Claude Code program")
+    _add_leak_and_audit(commands)
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
@@ -197,6 +221,8 @@ def run(args: argparse.Namespace) -> int:
         return _check_events(args)
     if args.command == "coverage":
         return _coverage(args)
+    if args.command == "audit":
+        return _audit(args)
     if args.command == "extract":
         return _extract(args)
     if args.command == "leak-check":
@@ -289,6 +315,25 @@ def _leak_check(args: argparse.Namespace) -> int:
         else:
             outcome = score(args.score, args.key)
     except (LeakCheckError, AgentError, SnapshotError, OSError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in outcome.lines:
+        print(line)
+    return outcome.code
+
+
+def _audit(args: argparse.Namespace) -> int:
+    request = audit_run.Request(
+        args.out,
+        tuple(args.run),
+        tuple(args.agree_with),
+        args.model,
+        args.seed,
+        args.claude,
+    )
+    try:
+        outcome = audit_run.dry_run(request) if args.dry_run else audit_run.run_audit(request)
+    except (AgentError, EventError, EvidenceError, SnapshotError, OSError) as error:
         print(f"failed: {error}", file=sys.stderr)
         return 1
     for line in outcome.lines:
