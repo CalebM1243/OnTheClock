@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from ontheclock.inseason.store import CaptureStore
+from ontheclock.inseason.store import Capture, CaptureStore
 
 CUTOFF_HOUR = 13
 """UTC: before the earliest kickoff there is (9:30 in New York, the games abroad)."""
@@ -130,6 +130,46 @@ def _cutoff(row: Mapping[str, Any]) -> datetime | None:
     return datetime.combine(day, time(CUTOFF_HOUR), UTC)
 
 
+def _pre_game(
+    store: CaptureStore, captures: Sequence[Capture]
+) -> tuple[dict[str, list[dict[str, Any]]], int]:
+    """Each player's pre-game rows, oldest first, one per payload that differed; and
+    how many different captures gave one."""
+    before: dict[str, list[dict[str, Any]]] = {}
+    used: set[str] = set()
+    loaded: dict[str, dict[str, dict[str, Any]]] = {}
+    for capture in captures:
+        if capture.file not in loaded:
+            loaded[capture.file] = _rows(store.load(capture), capture.file)
+        for pid, row in loaded[capture.file].items():
+            cutoff = _cutoff(row)
+            if cutoff is None or capture.taken_at >= cutoff:
+                continue
+            used.add(capture.sha256)
+            history = before.setdefault(pid, [])
+            if capture.status == "saved" or not history:
+                history.append(row)
+    return before, len(used)
+
+
+def _count(group: Group, then: Mapping[str, Any] | None, later: Mapping[str, Any] | None) -> None:
+    """One player with a projection before (``then``), after (``later``) or both."""
+    group.players += 1
+    if then is None:
+        group.added += 1
+    elif later is None:
+        group.gone += 1
+    elif _same(then, later):
+        group.same += 1
+    else:
+        group.changed += 1
+        group.points_moved += abs(_points(later) - _points(then))
+
+
+def _projected(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    return row if row is not None and _points(row) > 0 else None
+
+
 def compare(
     store: CaptureStore,
     season: str,
@@ -157,49 +197,21 @@ def compare(
     if not kickoffs or now < max(kickoffs) + timedelta(days=1):
         raise LeakCheckError("the week's games are not all over; run it again later")
 
-    # Each player's pre-game rows, oldest first, one per payload that differed.
-    before: dict[str, list[dict[str, Any]]] = {}
-    used: set[str] = set()
-    loaded: dict[str, dict[str, dict[str, Any]]] = {}
-    for capture in captures:
-        if capture.file not in loaded:
-            loaded[capture.file] = _rows(store.load(capture), capture.file)
-        for pid, row in loaded[capture.file].items():
-            cutoff = _cutoff(row)
-            if cutoff is None or capture.taken_at >= cutoff:
-                continue
-            used.add(capture.sha256)
-            history = before.setdefault(pid, [])
-            if capture.status == "saved" or not history:
-                history.append(row)
-
-    report = Report(season, week, captures_used=len(used))
+    before, used = _pre_game(store, captures)
     if not before:
         raise LeakCheckError("no capture was taken before the week's games")
+
+    report = Report(season, week, captures_used=used)
     for pid in before.keys() | after.keys():
-        then = before[pid][-1] if pid in before else None
-        later = after.get(pid)
-        if later is not None and _points(later) <= 0:
-            later = None
-        if then is not None and _points(then) <= 0:
-            then = None
+        then = _projected(before[pid][-1] if pid in before else None)
+        later = _projected(after.get(pid))
         if then is None and later is None:
             continue
         cutoff = _cutoff(after[pid]) if pid in after else None
         if pid not in before and cutoff is not None and cutoff <= captures[0].taken_at:
             continue  # no capture from before this game, so nothing to compare
-        group = report.played if pid in played else report.sat
-        group.players += 1
-        if then is None:
-            group.added += 1
-        elif later is None:
-            group.gone += 1
-        elif _same(then, later):
-            group.same += 1
-        else:
-            group.changed += 1
-            group.points_moved += abs(_points(later) - _points(then))
-    pairs: Sequence[list[dict[str, Any]]] = [rows for rows in before.values() if len(rows) > 1]
+        _count(report.played if pid in played else report.sat, then, later)
+    pairs = [rows for rows in before.values() if len(rows) > 1]
     report.ordinary_of = len(pairs)
     report.ordinary_moved = sum(not _same(rows[-2], rows[-1]) for rows in pairs)
     return report
