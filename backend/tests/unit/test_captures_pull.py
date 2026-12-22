@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,11 @@ import uvicorn
 from pydantic import SecretStr
 
 from ontheclock import cli
+from ontheclock.adapters.sleeper.snapshots import content_hash
 from ontheclock.config import Settings
 from ontheclock.inseason import pull as pull_module
 from ontheclock.inseason.pull import RATE_LIMITED, Limits, Pulled, PullError, pull
-from ontheclock.inseason.store import CaptureStore
+from ontheclock.inseason.store import CaptureStore, line_hash
 from ontheclock.main import create_app
 
 TOKEN = "models-token-0123456789-abcdefghijklmnopqrstuvw"
@@ -285,6 +287,71 @@ def test_a_compressed_answer_is_refused(server_store: CaptureStore, tmp_path: Pa
     )
     with pytest.raises(PullError, match="compressed"):
         run(stand, tmp_path / "copy")
+
+
+def test_an_edited_line_held_here_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
+    """The server's chain is whole and longer, but its sixth line is not ours: only the
+    first new line's ``prev`` shows it."""
+    out = tmp_path / "copy"
+    run(Stand(server_store), out)
+    before = snapshot(out)
+    fill(server_store, 1, start=6)
+    lines = server_store.manifest.read_text().splitlines()
+    edited = json.loads(lines[5]) | {"rows": 2}
+    lines[5] = json.dumps(edited, sort_keys=True)
+    lines[6] = json.dumps(json.loads(lines[6]) | {"prev": line_hash(lines[5])}, sort_keys=True)
+    server_store.manifest.write_text("\n".join(lines) + "\n")
+    assert server_store.verify() == []
+    stand = Stand(server_store)
+    with pytest.raises(PullError, match="does not continue"):
+        run(stand, out)
+    assert snapshot(out) == before
+    assert stand.files == []
+
+
+def test_a_held_file_named_again_with_other_contents_is_refused(
+    server_store: CaptureStore, tmp_path: Path
+) -> None:
+    out = tmp_path / "copy"
+    run(Stand(server_store), out)
+    before = snapshot(out)
+    first = server_store.entries()[0]
+    other = {"n": 999}
+    reused = replace(
+        first,
+        taken_at=WHEN + timedelta(days=1),
+        sha256=content_hash(other),
+        prev=server_store.head(),
+    )
+    with server_store.manifest.open("a") as handle:
+        handle.write(reused.to_json() + "\n")
+    stand = Stand(server_store)
+    # The server would hand over the other payload: without the guard it replaces ours.
+    stand.override = lambda r: (
+        httpx.Response(200, content=gzip.compress(json.dumps(other).encode(), mtime=0))
+        if r.url.path.endswith("/file")
+        else None
+    )
+    with pytest.raises(PullError, match="named again"):
+        run(stand, out)
+    assert snapshot(out) == before
+
+
+def test_a_local_copy_with_a_broken_chain_is_refused(
+    server_store: CaptureStore, tmp_path: Path
+) -> None:
+    out = tmp_path / "copy"
+    run(Stand(server_store), out)
+    lines = (out / "manifest.jsonl").read_bytes().splitlines(keepends=True)
+    del lines[2]
+    (out / "manifest.jsonl").write_bytes(b"".join(lines))
+    before = snapshot(out)
+    fill(server_store, 1, start=6)
+    stand = Stand(server_store)
+    with pytest.raises(PullError, match=r"copy .* is damaged"):
+        run(stand, out)
+    assert snapshot(out) == before
+    assert stand.calls == []
 
 
 def test_a_damaged_server_record_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
