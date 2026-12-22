@@ -1,6 +1,7 @@
 /**
  * "Share past drafts" on an ESPN league page: the only thing that makes the server keep
- * a league's drafts (`api/share.py`). Nothing here runs until the person asks.
+ * a league's past drafts (`api/share.py`). (A league page's last reads, with this season's
+ * draft, are kept for 7 days to show the page again, never for predictions.) Nothing here runs until the person asks.
  *
  * The content script (`espn-share-panel.ts`) reads the league it is on with the person's
  * own ESPN login, only if one of its teams is theirs, and hands the finished drafts to

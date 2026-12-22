@@ -113,6 +113,8 @@ class KeeperPlanOut(DomainModel):
     source: str | None = None
     """Whose projections the numbers come from."""
     stands_in_for: str | None = None
+    unread: bool = False
+    """With ``stands_in_for``: the newer season could not be read."""
     research: bool = False
     """Whether researched findings were applied on top of the projections."""
     rounds: int | None = None
@@ -226,6 +228,7 @@ async def keeper_plan(
         stands_in_for=(
             inputs.payload.season if inputs.payload.season != advice.upcoming_season() else None
         ),
+        unread=inputs.payload.unread,
         research=inputs.researched is not None and bool(inputs.researched.findings),
         rounds=league.rounds if format_.draft_type != "auction" else None,
     )

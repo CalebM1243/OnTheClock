@@ -263,7 +263,11 @@ function Chosen(props: {
 function About(props: { readonly board: BoardOut }): JSX.Element {
   const { board } = props;
   const season = board.standsInFor
-    ? `${board.season ?? "last"} season projections, standing in until ${board.standsInFor}'s are out`
+    ? `${board.season ?? "last"} season projections, standing in ${
+        board.unread
+          ? `because ${board.standsInFor}'s could not be read`
+          : `until ${board.standsInFor}'s are out`
+      }`
     : `${board.season ?? "This"} season projections`;
   return (
     <p class="otb-about">

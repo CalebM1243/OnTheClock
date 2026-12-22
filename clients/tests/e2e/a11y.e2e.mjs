@@ -177,6 +177,7 @@ const boardPlayer = (n, extra = {}) => ({
 const BOARD = {
     season: "2027",
     standsInFor: null,
+    unread: false,
     source: "madeup",
     teams: 12,
     ppr: 1,

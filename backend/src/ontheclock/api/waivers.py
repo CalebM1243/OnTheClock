@@ -29,6 +29,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -423,24 +424,50 @@ async def espn_waivers_from_snapshot(
 ) -> WaiverAdvice:
     """Advice from a league snapshot the extension read on ESPN (docs/WAIVERS.md); the
     answer is also kept for the League page."""
-    snapshot = _parse(EspnWaiverSnapshot, await _body(request, MAX_SNAPSHOT_BYTES))
+    raw = await _body(request, MAX_SNAPSHOT_BYTES)
+    snapshot = _parse(EspnWaiverSnapshot, raw)
     read_at = datetime.now(UTC)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
     advice = await asyncio.to_thread(league_advice, snapshot, read_at)
+    _keep_waivers(request.app, _caller_key(request), league_id, snapshot, advice, read_at)
+    await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
+    await forget_if_deleted(request.app, _caller_account(request))
+    return await _streamed(advice, lines, guillotine_view(snapshot))
+
+
+def _keep_waivers(
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    advice: LiveAdvice,
+    read_at: datetime,
+    age: float = 0.0,
+) -> None:
     shape = LeagueShape(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
     )
     view = guillotine_view(snapshot)
-    store.put(_caller_key(request), league_id, snapshot.season, advice, read_at, shape, view)
-    _keep_for_trades(request.app, _caller_key(request), league_id, snapshot, read_at)
-    await forget_if_deleted(request.app, _caller_account(request))
-    return await _streamed(advice, lines, view)
+    store = get_espn_store_of(app)
+    store.put(caller, league_id, snapshot.season, advice, read_at, shape, view, age=age)
+    _keep_for_trades(app, caller, league_id, snapshot, read_at, age)
+
+
+async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
+    snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
+    advice = await asyncio.to_thread(league_advice, snapshot, copy.read_at)
+    return lambda: _keep_waivers(app, caller, copy.league_id, snapshot, advice, copy.read_at, age)
 
 
 def _keep_for_trades(
-    app: FastAPI, caller: str, league_id: str, snapshot: EspnWaiverSnapshot, read_at: datetime
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    age: float = 0.0,
 ) -> None:
     """Keep the league for the trade analyzer too (in memory, like the advice); a
     snapshot it can't seat a lineup from is left out rather than failing the waivers."""
@@ -448,10 +475,12 @@ def _keep_for_trades(
         league = espn_trade_league(snapshot, read_at)
     except ValueError:
         return
-    get_trade_store_of(app).put(caller, league_id, league)
+    get_trade_store_of(app).put(caller, league_id, league, age=age)
 
 
-@router.get("/espn/leagues", response_model=list[EspnLeagueKept])
+@router.get(
+    "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
+)
 def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
@@ -459,7 +488,11 @@ def espn_leagues_kept(
     return [EspnLeagueKept.of(k) for k in store.leagues(_caller_key(request))]
 
 
-@router.get("/espn/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+@router.get(
+    "/espn/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_waivers_kept(
     request: Request,
     league_id: EspnLeagueId,
