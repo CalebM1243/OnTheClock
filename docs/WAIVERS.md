@@ -371,7 +371,8 @@ resampling players.
   preseason projection per game is scaled up (projections spread a season over more
   games than are played). Weights per position (`FORM_WEIGHTS`): QB 2 games for the
   projection / 0.8 per week of age / 25% real points / x1.1; RB 1.5 / 0.8 / 25% / x1.2;
-  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate.
+  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate. A player without a
+  projection gets a low prior ("Players without a projection" below).
 * *Tried and dropped*: the opponent's points allowed to the position so far (every
   weight tried raised the error in both seasons: early-season defence numbers are
   noise).
@@ -424,6 +425,35 @@ WR 0.92), not like December's. So on the live Sleeper waiver and trade pages:
   2020-2024, players averaging 8+ PPR points back after missing 3 or more games
   (153 returns) then played 75% to 85% of their next five weeks; counting the misses
   gave them 33% to 54%, and this rule gives 70% to 82%.
+- **This week's role counts later too** (issues #600 and #608). For a quarterback,
+  running back, receiver or tight end with no injury tag and a projection above 0 this
+  week, later weeks' points per game are
+  `(1 - k) x form + k x this week's projection`, with k QB .48, RB .36, WR .38,
+  TE .41 (`waivers/form.py`, frozen). A backup who takes over is valued sooner: his old
+  games say nothing about the new role. Tagged players (Sleeper's number is already
+  marked down), byes, kickers, defenses and players the season knows nothing about stay
+  on form. Squared error of points a game over the next four weeks, 2020-2024, weights
+  fitted on the other seasons:
+
+  | | Change against games only | Seasons better |
+  |---|---|---|
+  | All 19,897 player-weeks | **-0.66 [-0.83, -0.50]** (17.10 to 16.43) | 5 of 5 |
+  | Free agents | -0.60 [-0.77, -0.44] | |
+  | Projection up 3+ points since last week | -1.83 [-2.77, -0.94] | |
+  | Projection 3+ above his games | -3.46 [-5.16, -1.86] | |
+  | Same projections dealt among similar players (control) | -0.01 to +0.01 | |
+
+  With the weights frozen, ESPN's own weekly projections in a saved 2026 league gave
+  -0.93 [-1.84, -0.17].
+
+  **Limits.** The fit used weekly expert ranks turned into points in place of a weekly
+  projection. Those ranks were published Thursday or Friday, and claims run Wednesday
+  (last week's ranks gave -0.37). Sleeper's own projections are untested: captures start
+  in 2026 week 15, so 2027 is the first season that can test them. Only decisions in
+  weeks 2 to 13 were measured: week 1 (where form is the preseason projection alone)
+  and weeks after 13 are mixed the same way but untested. **No gain in points
+  is proven**: in 300 made-up leagues the waiver replay moved +0.44 points a week
+  [-0.73, +1.75] at the floor of 10, and a control with dealt projections got +0.18.
 - **Weeks played** are read from
   `api.sleeper.com/stats/nfl/<season>/<week>?season_type=regular`. Weeks before the
   latest are final (read once more if the copy held was read before that); the latest is
@@ -452,6 +482,49 @@ such players who really did (issue #459; ESPN leagues too):
 Suspended and not-active players weren't measured and use the second row. Against the
 earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
 by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+
+### Players without a projection
+
+A player the season projections don't list used to be taken at face value: one game of
+18.8 points made him an 18.8-point player (issue #605). Now his games are blended with a
+low prior that counts for the position's `prior_games`: a share of the mean of the
+position's 24 best preseason projections (`NO_PROJECTION_SHARE`: QB 0.4, RB, WR and TE
+0.15), so it follows the league's scoring (in PPR about 7 points for a quarterback and 2
+for the others). The prior only takes away: a quiet game is not raised to it. With no
+game either he is still worth 0. K and DEF are unchanged, and so is every player with a
+projection (checked: 73,008 estimates on 2020-2025, none differ).
+
+Squared error of the points per game over the next four weeks, PPR, 2020-2025, among
+players with no projection and a game (all of them, and those the old estimate ranked
+near the top of their position):
+
+| | QB | RB | WR | TE |
+|---|---|---|---|---|
+| All: before | 9.6 | 5.5 | 4.7 | 0.8 |
+| All: after | 8.3 | 3.6 | 3.3 | 0.5 |
+| Near the top: before | 31.2 | 30.5 | 33.9 | 20.4 |
+| Near the top: after | 24.3 | 15.8 | 16.2 | 3.0 |
+
+The shares were picked on these seasons. Leaving each season out in turn they held for
+RB, WR and TE; for QB the evidence is thin (5 players near the top, and there the
+left-out error did not fall).
+
+Suggested QB, RB, WR and TE moves in made-up leagues, 2020-2025, points over four weeks:
+
+| Player added | Moves before | Promised | Brought | Moves after | Promised | Brought |
+|---|---|---|---|---|---|---|
+| Has a projection | 6,051 | 6.6 | 6.5 | 6,108 | 6.6 | 6.1 |
+| Has none | 350 (15 players) | 7.3 | -3.7 | 32 (3 players) | 6.0 | -0.9 |
+
+The change does not touch a projected player's estimate. The first row differs because
+rosters drift apart after the first different move, so the two runs do not suggest the
+same moves; 6.5 against 6.1 brought is not a loss from the change. The few that are left
+still promise too much; three players are too few to say by how much.
+
+Waiver replay on the 2025 tune part (194 leagues, 388 seats, injury reports and second
+look), points a week, new minus old: +0.10 [0.02, 0.19] at a floor of 10 and +0.21
+[0.08, 0.39] at a floor of 6 (ranges resample leagues only). The held-out part was not
+opened.
 
 ## Streaming a defense
 

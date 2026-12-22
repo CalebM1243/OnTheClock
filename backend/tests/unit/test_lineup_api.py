@@ -6,9 +6,11 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import (
@@ -20,7 +22,7 @@ from ontheclock.lineups.espn import (
 from ontheclock.main import create_app
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_trades_api import LEAGUE, ME, ROUTE, league
+from tests.unit.test_trades_api import LEAGUE, ME, PROJECTED, ROUTE, league
 from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
 from tests.unit.test_waiver_espn import _snapshot
 
@@ -196,3 +198,26 @@ def test_a_team_out_of_a_guillotine_league_is_told_so_and_not_advised() -> None:
     assert (week.opponent, week.no_odds, week.out) == (None, KNOCKED_OUT, True)
     advice = advise(week)
     assert (advice.best, advice.holes, advice.changes, advice.close_calls) == ((), (), (), ())
+
+
+def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSleeperAPI) -> None:
+    """This week's list leaves him out; the season's does not."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"] = [*rosters[0]["players"], "bye"]
+    row = {"player_id": "bye", "stats": {"pts_std": 170.0},
+           "player": {"first_name": "Off", "last_name": "Week", "position": "WR",
+                      "team": "DET"}}  # fmt: skip
+    season = f"{DEFAULT_PROJECTIONS_URL}/projections/"
+    league.router.get(url__startswith=season).mock(
+        side_effect=lambda request: httpx.Response(200, json=[*PROJECTED, row])
+    )
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(["q1", "r1", "bye"], ["q2"])
+    with _api() as api:
+        lineup = api.get(f"{ROUTE}/lineup", params={"user": "me_user"}).json()
+        trade = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"}).json()
+    (hole, *_) = [h for h in lineup["holes"] if h["player"]]
+    assert (hole["player"]["name"], hole["player"]["position"]) == ("Off Week", "WR")
+    assert hole["player"]["projected"] == 0.0
+    shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
+    assert (shown["name"], shown["position"]) == ("Off Week", "WR")
+    assert shown["rosPoints"] > 0

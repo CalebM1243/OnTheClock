@@ -38,6 +38,14 @@ export const LEAGUE_CSS = `
   .ots-frame .otl-scroll { overflow-x: auto; }
   .ots-frame .otl-scroll .otl-table td:first-child { overflow-wrap: break-word; }
 }
+.otl-tabs[data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+.otl-tabs[data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+.otl-tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+.otl-league { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-league span { min-width: 0; overflow-wrap: anywhere; }
+.otl-league strong { color: var(--ot-text); }
+.ots-frame .otl-more summary { min-height: var(--ot-control); line-height: var(--ot-control); color: var(--ot-muted); }
+.ots-card .otl-more .otl-note { margin-top: 0; }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
 `;

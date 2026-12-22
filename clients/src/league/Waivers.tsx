@@ -4,7 +4,7 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   WaiverAdvice,
@@ -45,6 +45,7 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState({ n: 0, refresh: false });
   const [waited, setWaited] = useState(0);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (choice === null) return undefined;
@@ -87,12 +88,25 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const choose = (next: LeagueChoice): void => {
     saveChoice(storage, next);
     setChoice(next);
+    setEditing(false);
     setAttempt((a) => ({ n: a.n + 1, refresh: false }));
   };
   const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
   return (
     <>
-      <LeagueForm choice={choice} onChoose={choose} />
+      {choice === null || editing || loaded?.kind === "problem" ? (
+        <LeagueForm choice={choice} onChoose={choose} focus={editing} />
+      ) : (
+        // Once chosen, the form is one line: the advice comes first.
+        <p class="otl-league">
+          <span>
+            Sleeper user <strong>{choice.username}</strong>
+          </span>
+          <button type="button" class="ot-btn" onClick={() => setEditing(true)}>
+            Change league
+          </button>
+        </p>
+      )}
       {choice !== null && (
         <Body
           loaded={loaded}
@@ -217,7 +231,13 @@ export function EspnPanel(props: PanelProps): JSX.Element {
 function LeagueForm(props: {
   readonly choice: LeagueChoice | null;
   readonly onChoose: (choice: LeagueChoice) => void;
+  /** Opened by "Change league": the button is gone, so move the focus here. */
+  readonly focus: boolean;
 }): JSX.Element {
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.focus) first.current?.focus();
+  }, []);
   const [league, setLeague] = useState(props.choice?.leagueId ?? "");
   const [user, setUser] = useState(props.choice?.username ?? "");
   const [problem, setProblem] = useState("");
@@ -240,6 +260,7 @@ function LeagueForm(props: {
       <label>
         Sleeper league link or ID
         <input
+          ref={first}
           inputMode="url"
           autocomplete="off"
           maxLength={200}
@@ -352,9 +373,12 @@ export function AdviceView(props: {
   const starters = new Set(advice.starters);
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
   const out = advice.guillotine?.youAreOut === true;
+  const guillotine = advice.guillotine ?? null;
+  // The table of teams leads only when there's no advice of your own to put above it.
+  const guillotineFirst = out || guillotine?.over === true;
   return (
     <>
-      {advice.guillotine && <GuillotineSection league={advice.guillotine} />}
+      {guillotine !== null && guillotineFirst && <GuillotineSection league={guillotine} />}
       {!out && (
         <>
           <AlertsSection
@@ -368,6 +392,7 @@ export function AdviceView(props: {
           <StreamSection advice={advice} now={props.now} />
         </>
       )}
+      {guillotine !== null && !guillotineFirst && <GuillotineSection league={guillotine} />}
       <TrendingSection advice={advice} now={props.now} />
       <section class="ots-card" aria-labelledby="otl-roster-title">
         <h2 id="otl-roster-title">Your roster this week</h2>
