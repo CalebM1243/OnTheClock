@@ -17,6 +17,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
+from ontheclock.api.waivers import _player as _shown
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
@@ -476,3 +477,23 @@ def test_the_switch_is_on_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     assert Settings(environment="test").in_season_form
     monkeypatch.setenv("ONTHECLOCK_IN_SEASON_FORM", "false")
     assert not Settings(environment="test").in_season_form
+
+
+def test_a_rostered_player_the_week_leaves_out_keeps_his_name_and_later_points() -> None:
+    """A bye: the Trades and Lineup tabs showed his id and counted him worth nothing."""
+    service = WaiverService(_Client())  # type: ignore[arg-type]
+    rosters = [{"players": ["hot", "cold"]}, "junk", {"players": None}]
+    players, _, outlook, unseated = asyncio.run(service.league_players({}, "2026", 4, rosters))
+    cold = players["cold"]
+    assert (cold.name, cold.position, cold.this_week) == ("F cold", Position.RB, 0.0)
+    assert outlook.outlook("cold", 5, 4) > 0.0
+    # Nobody else is filled in: he would be offered as an add.
+    assert "none" not in players
+    assert unseated == {"none": Position.RB}
+
+
+@pytest.mark.parametrize(("injury", "shown"), [("IR", 0.0), ("Out", 0.0), ("Questionable", 9.0)])
+def test_the_waivers_page_shows_nothing_this_week_for_a_ruled_out_player(
+    injury: str, shown: float
+) -> None:
+    assert _shown(_player("x", injury=injury)).projected == shown

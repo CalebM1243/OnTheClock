@@ -113,12 +113,13 @@ class WaiverService:
         return self._client
 
     async def league_players(
-        self, league: Mapping[str, Any], season: str, week: int
+        self, league: Mapping[str, Any], season: str, week: int, rosters: object = ()
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
-        expected to score. Last, the positions of players this week leaves out (a
-        bye)."""
+        expected to score. ``rosters``: the league's, as Sleeper sends them; a rostered
+        player the week leaves out (a bye) is filled in as for advice, so every tab
+        shows and values him. Last, the positions of the others it leaves out."""
         this_week = await self._rows(season, week)
         next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
         season_rows = await self._rows(season, 0)
@@ -129,10 +130,18 @@ class WaiverService:
         players = live_players(
             this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
         )
+        rostered = [
+            p
+            for r in (rosters if isinstance(rosters, list) else [])
+            if isinstance(r, dict)
+            for p in _players(r)
+        ]
+        unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
+        players = with_unlisted(players, unlisted, rostered)
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
         unseated = {
             p: pl.position
-            for p, pl in live_players(season_rows.rows, None, [], table).items()
+            for p, pl in unlisted.items()
             if p not in players and pl.position is not None
         }
         return players, this_week.read_at, outlook, unseated
