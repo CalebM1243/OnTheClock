@@ -36,7 +36,7 @@ from ontheclock.recommend.picks import (
     OptionFinding,
     advise,
 )
-from ontheclock.recommend.taken import gone_keys
+from ontheclock.recommend.taken import gone_keys, projected
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
@@ -301,7 +301,9 @@ def advise_draft(
             # an anomaly). He is one player on the roster: count him once.
             continue
         held.add(player.player_key)
-        known = everyone.get(player.player_key)
+        known = everyone.get(player.player_key) or projected(
+            player, everyone, engine.taken_player_keys()
+        )
         if known is not None:
             mine.append(_asset(player.player_key, known, fallback=player.position))
         else:
