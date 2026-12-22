@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +11,16 @@ import pytest
 
 from ontheclock.news import effects as fx
 from ontheclock.news.effects import (
+    ALREADY_PRICED,
+    NO_REFERENCE,
     STRUCTURAL,
+    Adjusted,
     Effect,
     EffectError,
     EffectMap,
+    Snapshot,
     adjust,
+    default_effects,
     load_effects,
     parse_effects,
     valid_keys,
@@ -59,73 +65,187 @@ FITTED = EffectMap(
 )
 
 
-def test_a_season_ending_injury_and_a_retirement_leave_no_games_and_no_stats() -> None:
+# news known on 1 August; Sleeper had 220 points for him the week before
+WHEN = datetime(2027, 8, 1, 12, 0, tzinfo=UTC)
+BEFORE = [Snapshot(WHEN - timedelta(days=3), 220.0)]
+
+
+def run(
+    stats: dict[str, float],
+    events: list[Event],
+    effects: EffectMap | None = FITTED,
+    history: list[Snapshot] | None = None,
+    known: dict[str, datetime] | None = None,
+    **options: Any,
+) -> Adjusted:
+    return adjust(
+        stats,
+        "4881",
+        events,
+        effects,
+        known={e.id: WHEN for e in events} if known is None else known,
+        history=BEFORE if history is None else history,
+        **options,
+    )
+
+
+def reasons(out: Adjusted) -> list[str]:
+    return [s.reason for s in out.skipped]
+
+
+def test_a_season_ending_injury_and_a_retirement_need_no_snapshot() -> None:
     for kind, detail in (("injury", "out_for_season"), ("retirement", None)):
         out = adjust(STATS, "4881", [event(kind, detail)], EffectMap())
-        assert out.stats["gp"] == 0.0
+        assert out.factor == 0.0
         assert out.stats["rec_yd"] == 0.0
         assert out.stats["pts_ppr"] == 0.0
+        assert out.stats["gp"] == 16.0  # Sleeper's constant, left as it came
         assert out.stats["adp_ppr"] == 30.0  # not a season count
         assert out.stats["rec_pct"] == 0.66
         assert out.changed
         assert out.skipped == ()
 
 
+def test_a_season_ending_event_covers_the_others() -> None:
+    events = [event("injury", "out_for_season"), event("suspension", games=6)]
+    out = run(STATS, events)
+    assert out.factor == 0.0
+    assert [a.key for a in out.applied] == ["injury:out_for_season"]
+    assert reasons(out) == ["no games left after another event"]
+
+
 def test_structural_effects_cannot_be_overridden_by_a_map() -> None:
     mapped = EffectMap("x", {"injury:out_for_season": Effect(games_share=1.0)})
-    out = adjust(STATS, "4881", [event("injury", "out_for_season")], mapped)
-    assert out.stats["gp"] == 0.0
+    assert run(STATS, [event("injury", "out_for_season")], mapped).stats["pts_ppr"] == 0.0
     assert set(STRUCTURAL) == {"injury:out_for_season", "retirement"}
 
 
-def test_a_fitted_injury_share_scales_games_and_every_count() -> None:
-    out = adjust(STATS, "4881", [event("injury", "out_long")], FITTED)
-    assert out.stats["gp"] == pytest.approx(6.4)
-    assert out.stats["rec_tgt"] == pytest.approx(48.0)
+def test_sleeper_has_not_moved_so_the_full_cut_applies() -> None:
+    out = run(STATS, [event("injury", "out_long")])
+    assert out.factor == pytest.approx(0.4)
     assert out.stats["pts_ppr"] == pytest.approx(88.0)
-    assert out.applied[0].games == 0.4
-    assert STATS["gp"] == 16.0  # the input is not changed
-
-
-def test_a_suspension_removes_its_games_and_never_goes_below_zero() -> None:
-    out = adjust(STATS, "4881", [event("suspension", games=4)], EffectMap())
-    assert out.stats["gp"] == 12.0
-    assert out.stats["rec_yd"] == pytest.approx(960.0 * 12 / 16)
-    big = adjust(STATS, "4881", [event("suspension", games=17)], EffectMap())
-    assert big.stats["gp"] == 0.0
-    assert big.stats["pts_ppr"] == 0.0
-    both = adjust(
-        STATS, "4881", [event("suspension", games=4), event("injury", "out_long")], FITTED
-    )
-    assert both.stats["gp"] == pytest.approx(16 * 0.4 - 4)
-    short = adjust(
-        STATS, "4881", [event("suspension", games=8), event("injury", "out_long")], FITTED
-    )
-    assert short.stats["gp"] == 0.0  # 6.4 - 8, floored
-
-
-def test_a_fitted_volume_factor_scales_counts_but_not_games() -> None:
-    out = adjust(STATS, "4881", [event("role_change", "up")], FITTED)
-    assert out.stats["gp"] == 16.0
-    assert out.stats["rec_yd"] == pytest.approx(1152.0)
-    assert out.stats["pts_ppr"] == pytest.approx(264.0)
+    assert out.stats["rec_tgt"] == pytest.approx(48.0)
     assert out.stats["rec_pct"] == 0.66
+    assert out.applied[0].games == 0.4
+    assert STATS["pts_ppr"] == 220.0  # the input is not changed
+
+
+def test_sleeper_moved_part_way_so_the_line_is_cut_to_the_target() -> None:
+    now = STATS | {"pts_ppr": 110.0, "rec_yd": 480.0}
+    out = run(now, [event("injury", "out_long")])
+    assert out.factor == pytest.approx(88.0 / 110.0)
+    assert out.stats["pts_ppr"] == pytest.approx(88.0)
+    assert out.stats["rec_yd"] == pytest.approx(480.0 * 0.8)
+
+
+@pytest.mark.parametrize("current", [88.0, 50.0, 0.0])
+def test_sleeper_cut_as_far_or_further_so_nothing_changes(current: float) -> None:
+    now = STATS | {"pts_ppr": current}
+    out = run(now, [event("injury", "out_long")])
+    assert out.stats == now
+    assert not out.changed
+    assert out.factor == 1.0
+    assert reasons(out) == [ALREADY_PRICED]
+
+
+@pytest.mark.parametrize(
+    "history",
+    [
+        [],
+        [Snapshot(WHEN, 220.0)],  # taken when the news was fetched: not "before"
+        [Snapshot(WHEN - timedelta(hours=23), 220.0)],  # within a day: may hold the cut
+        [Snapshot(WHEN + timedelta(days=1), 220.0)],
+        [Snapshot(WHEN - timedelta(days=14, seconds=1), 220.0)],
+        [Snapshot(WHEN - timedelta(days=1), 0.0)],
+    ],
+)
+def test_no_snapshot_from_before_the_news_moves_nothing(history: list[Snapshot]) -> None:
+    out = run(STATS, [event("injury", "out_long")], history=history)
+    assert out.stats == STATS
+    assert reasons(out) == [NO_REFERENCE]
+
+
+def test_the_window_reaches_back_fourteen_days_exactly() -> None:
+    edge = [Snapshot(WHEN - timedelta(days=14), 220.0)]
+    assert run(STATS, [event("injury", "out_long")], history=edge).changed
+
+
+def test_the_window_ends_a_day_before_the_news_exactly() -> None:
+    edge = [Snapshot(WHEN - timedelta(days=1), 220.0)]
+    assert run(STATS, [event("injury", "out_long")], history=edge).changed
+
+
+def test_a_later_snapshot_is_never_the_reference() -> None:
+    history = [*BEFORE, Snapshot(WHEN + timedelta(days=1), 999.0)]
+    out = run(STATS, [event("injury", "out_long")], history=history)
+    assert out.stats["pts_ppr"] == pytest.approx(88.0)
+
+
+def test_the_reference_is_the_highest_points_of_the_window() -> None:
+    history = [
+        Snapshot(WHEN - timedelta(days=10), 250.0),
+        Snapshot(WHEN - timedelta(days=1), 150.0),
+    ]
+    out = run(STATS, [event("injury", "out_long")], history=history)
+    assert out.stats["pts_ppr"] == pytest.approx(100.0)
+
+
+def test_several_events_share_the_reference_before_the_earliest() -> None:
+    injury = event("injury", "out_long")
+    ban = event("suspension", games=6)
+    early = WHEN - timedelta(days=20)
+    history = [
+        Snapshot(early - timedelta(days=1), 220.0),
+        Snapshot(WHEN - timedelta(days=1), 500.0),  # after the injury was known
+    ]
+    out = run(STATS, [injury, ban], history=history, known={injury.id: early, ban.id: WHEN})
+    assert out.stats["pts_ppr"] == pytest.approx(220.0 * 0.4 * 11 / 17)
+    assert len(out.applied) == 2
+
+
+def test_an_event_of_unknown_time_is_not_priced() -> None:
+    injury = event("injury", "out_long")
+    ban = event("suspension", games=6)
+    out = run(STATS, [injury, ban], known={ban.id: WHEN})
+    assert [a.key for a in out.applied] == ["suspension"]
+    assert reasons(out) == [NO_REFERENCE]
+    assert adjust(STATS, "4881", [injury], FITTED, history=BEFORE).stats == STATS
+
+
+def test_a_six_game_suspension_on_an_unmoved_170_point_line_gives_110() -> None:
+    stats = STATS | {"pts_ppr": 170.0}
+    out = run(stats, [event("suspension", games=6)], history=[Snapshot(BEFORE[0].taken_at, 170.0)])
+    assert out.stats["pts_ppr"] == pytest.approx(110.0)
+    assert out.applied[0].games == pytest.approx(11 / 17)
+    assert out.stats["gp"] == 16.0
+
+
+def test_a_whole_season_suspension_leaves_nothing() -> None:
+    out = run(STATS, [event("suspension", games=17)])
+    assert out.stats["pts_ppr"] == 0.0
+
+
+def test_a_fitted_volume_factor_moves_toward_the_lowest_earlier_points() -> None:
+    history = [
+        Snapshot(WHEN - timedelta(days=5), 220.0),
+        Snapshot(WHEN - timedelta(days=1), 250.0),
+    ]
+    out = run(STATS, [event("role_change", "up")], history=history)
+    assert out.stats["rec_yd"] == pytest.approx(960 * 1.2)
+    moved = run(STATS | {"pts_ppr": 300.0}, [event("role_change", "up")], history=history)
+    assert reasons(moved) == [ALREADY_PRICED]  # Sleeper raised him past the target
 
 
 def test_a_games_share_and_a_volume_factor_multiply() -> None:
-    events = [event("injury", "out_short"), event("role_change", "up")]
-    out = adjust(STATS, "4881", events, FITTED)
-    assert out.stats["gp"] == pytest.approx(16 * 0.85)
-    assert out.stats["rec_yd"] == pytest.approx(960 * 0.85 * 1.2)
+    out = run(STATS, [event("injury", "out_short"), event("role_change", "up")])
+    assert out.stats["pts_ppr"] == pytest.approx(220 * 0.85 * 1.2)
 
 
 def test_the_cap_beside_an_effect_bounds_it() -> None:
-    out = adjust(STATS, "4881", [event("role_change", "down")], FITTED)  # volume 0.8, cap 0.1
-    assert out.stats["rec_yd"] == pytest.approx(960 * 0.9)
+    out = run(STATS, [event("role_change", "down")])  # volume 0.8, cap 0.1
+    assert out.factor == pytest.approx(0.9)
     wide = EffectMap("x", {"role_change:up": Effect(volume=1.5, cap=0.25)})
-    assert adjust(STATS, "4881", [event("role_change", "up")], wide).stats[
-        "rec_yd"
-    ] == pytest.approx(960 * 1.25)
+    assert run(STATS, [event("role_change", "up")], wide).factor == pytest.approx(1.25)
 
 
 def test_the_total_volume_stays_inside_the_hard_bounds() -> None:
@@ -133,74 +253,77 @@ def test_the_total_volume_stays_inside_the_hard_bounds() -> None:
         "x", {"role_change:up": Effect(volume=1.5), "rookie_role:rotation": Effect(volume=1.5)}
     )
     events = [event("role_change", "up"), event("rookie_role", "rotation")]
-    out = adjust(STATS, "4881", events, many)
-    assert out.stats["rec_yd"] == pytest.approx(960 * fx.VOLUME_HIGH)
+    assert run(STATS, events, many).factor == pytest.approx(fx.VOLUME_HIGH)
+    now = STATS | {"pts_ppr": 100.0}  # far below his earlier points: still at most 1.5 times
+    assert run(now, events, many).factor == pytest.approx(fx.VOLUME_HIGH)
     low = EffectMap(
         "x", {"role_change:down": Effect(volume=0.5), "rookie_role:depth": Effect(volume=0.5)}
     )
-    out = adjust(STATS, "4881", [event("role_change", "down"), event("rookie_role", "depth")], low)
-    assert out.stats["rec_yd"] == pytest.approx(960 * fx.VOLUME_LOW)
+    events = [event("role_change", "down"), event("rookie_role", "depth")]
+    assert run(STATS, events, low).factor == pytest.approx(fx.VOLUME_LOW)
 
 
 def test_unpriced_classes_move_nothing_and_say_so() -> None:
-    out = adjust(STATS, "4881", [event("camp_report", "positive")], FITTED)
+    out = run(STATS, [event("camp_report", "positive")])
     assert out.stats == STATS
     assert not out.changed
-    assert out.skipped[0].reason == "unpriced: no effect for this class"
-    empty = adjust(STATS, "4881", [event("injury", "out_long")], EffectMap())
+    assert reasons(out) == ["unpriced: no effect for this class"]
+    empty = run(STATS, [event("injury", "out_long")], EffectMap())
     assert empty.stats == STATS
     assert len(empty.skipped) == 1
+
+
+def test_the_packaged_fit_is_used_when_no_map_is_given() -> None:
+    mapped = default_effects()
+    assert set(mapped.effects) == {"injury:out_short", "injury:out_long"}
+    assert mapped.effects["injury:out_short"] == Effect(games_share=0.659)
+    assert mapped.effects["injury:out_long"] == Effect(games_share=0.61)
+    assert "n=56" in mapped.fitted_on
+    assert "n=20" in mapped.fitted_on
+    out = run(STATS, [event("injury", "out_long")], None)
+    assert out.factor == pytest.approx(0.61)
+    back = run(STATS, [event("injury", "back_by_week_1")], None)
+    assert not back.changed
 
 
 def test_a_class_wide_effect_prices_every_detail_unless_one_is_named() -> None:
     mapped = EffectMap(
         "x", {"camp_report": Effect(volume=1.05), "camp_report:negative": Effect(volume=0.9)}
     )
-    up = adjust(STATS, "4881", [event("camp_report", "positive")], mapped)
-    down = adjust(STATS, "4881", [event("camp_report", "negative")], mapped)
-    assert up.stats["rec_yd"] == pytest.approx(960 * 1.05)
-    assert down.stats["rec_yd"] == pytest.approx(960 * 0.9)
+    assert run(STATS, [event("camp_report", "positive")], mapped).factor == pytest.approx(1.05)
+    assert run(STATS, [event("camp_report", "negative")], mapped).factor == pytest.approx(0.9)
 
 
 def test_low_confidence_is_reported_and_moves_nothing_by_default() -> None:
     low = event("injury", "out_for_season", confidence="low")
-    out = adjust(STATS, "4881", [low], FITTED)
+    out = run(STATS, [low])
     assert out.stats == STATS
-    assert out.skipped[0].reason == "confidence below medium"
+    assert reasons(out) == ["confidence below medium"]
     medium = event("injury", "out_for_season", confidence="medium")
-    assert adjust(STATS, "4881", [medium], FITTED).stats["gp"] == 0.0
-    assert adjust(STATS, "4881", [low], FITTED, minimum=Confidence.LOW).stats["gp"] == 0.0
-    assert adjust(STATS, "4881", [medium], FITTED, minimum=Confidence.HIGH).stats == STATS
+    assert run(STATS, [medium]).factor == 0.0
+    assert run(STATS, [low], minimum=Confidence.LOW).factor == 0.0
+    assert run(STATS, [medium], minimum=Confidence.HIGH).stats == STATS
 
 
 def test_conflicting_reports_of_one_class_price_nothing() -> None:
     reports = [event("injury", "out_for_season"), event("injury", "back_by_week_1")]
-    out = adjust(STATS, "4881", reports, FITTED)
+    out = run(STATS, reports)
     assert out.stats == STATS
-    assert [s.reason for s in out.skipped] == ["conflicting reports of the same class"] * 2
-    other = adjust(STATS, "4881", [*reports, event("role_change", "up")], FITTED)
-    assert other.stats["rec_yd"] == pytest.approx(1152.0)  # the other class still prices
+    assert reasons(out) == ["conflicting reports of the same class"] * 2
+    other = run(STATS, [*reports, event("role_change", "up")])
+    assert other.factor == pytest.approx(1.2)  # the other class still prices
     games = [event("suspension", games=2), event("suspension", games=6)]
-    assert adjust(STATS, "4881", games, FITTED).stats == STATS
+    assert run(STATS, games).stats == STATS
 
 
 def test_the_same_report_twice_counts_once_and_other_players_do_not_count() -> None:
     twice = [event("injury", "out_long"), event("injury", "out_long")]
-    assert adjust(STATS, "4881", twice, FITTED).stats["gp"] == pytest.approx(6.4)
+    assert run(STATS, twice).factor == pytest.approx(0.4)
     again = [event("injury", "out_long", player_id="4881"), event("injury", "out_long")]
-    assert len(adjust(STATS, "4881", again, FITTED).applied) == 1
+    assert len(run(STATS, again).applied) == 1
     elsewhere = event("injury", "out_for_season", player_id="1")
-    assert adjust(STATS, "4881", [elsewhere], FITTED).stats == STATS
-    assert adjust(STATS, "4881", [], FITTED).stats == STATS
-
-
-def test_a_player_with_no_games_projected_is_not_divided_by_zero() -> None:
-    zero = dict(STATS, gp=0.0)
-    out = adjust(zero, "4881", [event("injury", "out_long"), event("role_change", "up")], FITTED)
-    assert out.stats["gp"] == 0.0
-    assert out.stats["rec_yd"] == pytest.approx(960 * 1.2)
-    no_gp = {k: v for k, v in STATS.items() if k != "gp"}
-    assert "gp" not in adjust(no_gp, "4881", [event("role_change", "up")], FITTED).stats
+    assert run(STATS, [elsewhere]).stats == STATS
+    assert run(STATS, []).stats == STATS
 
 
 # ------------------------------------------------------------------ the effect map file
@@ -312,15 +435,19 @@ def test_the_whole_path_from_an_agent_s_text_to_an_adjusted_line() -> None:
     events, rejected = parse_events(agent_output)
     assert len(events) == 2
     assert len(rejected) == 1
-    out = adjust(STATS, "4881", events, parse_effects(doc(effects={
-        "injury:out_long": {"games_share": 0.375}, "role_change:up": {"volume": 1.2},
-    })))  # fmt: skip
-    assert out.stats["gp"] == pytest.approx(6.0)
-    assert out.stats["rec_yd"] == pytest.approx(
-        360.0
-    )  # the low-confidence role change did not count
+    mapped = parse_effects(
+        doc(
+            effects={
+                "injury:out_long": {"games_share": 0.375},
+                "role_change:up": {"volume": 1.2},
+            }
+        )
+    )
+    out = run(STATS, events, mapped)
+    # the low-confidence role change did not count
+    assert out.stats["rec_yd"] == pytest.approx(360.0)
     assert [a.key for a in out.applied] == ["injury:out_long"]
-    assert [s.reason for s in out.skipped] == ["confidence below medium"]
+    assert reasons(out) == ["confidence below medium"]
 
 
 def test_ranks_draft_positions_and_bye_weeks_are_never_scaled() -> None:
