@@ -25,6 +25,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_te
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
     DEFAULT_REGULAR_WEEKS,
@@ -98,6 +99,15 @@ class EspnSnapshotTeam(ExtensionModel):
     ESPN didn't say (or an older extension)."""
 
 
+class EspnSnapshotSeat(ExtensionModel):
+    """One of the person's own starters."""
+
+    player_id: int
+    slot_id: int
+    locked: bool = False
+    """ESPN's own ``lineupLocked``: he can't be moved."""
+
+
 MAX_SCORING_ITEMS = 400
 ScoringPoints = Annotated[float, Field(ge=-10_000, le=10_000, allow_inf_nan=False)]
 
@@ -169,6 +179,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     trade_deadline: Annotated[int, Field(ge=0, le=4_102_444_800_000)] | None = None
     """When the league's trades close, in epoch milliseconds; ``None``: no deadline, or
     an older extension."""
+    lineup: Annotated[list[EspnSnapshotSeat], Field(max_length=MAX_ROSTER)] | None = None
+    """The person's own starting lineup as ESPN has it; ``None`` from older
+    extensions."""
     teams: Annotated[list[EspnSnapshotTeam], Field(min_length=1, max_length=MAX_TEAMS)]
     players: Annotated[list[EspnSnapshotPlayer], Field(max_length=MAX_PLAYERS)]
     """Every rostered player and this period's best free agents."""
@@ -284,9 +297,35 @@ def _ir_status(read: EspnSnapshotPlayer, player: LivePlayer) -> str:
     return next((code for code, ours in INJURY.items() if ours == player.injury), "")
 
 
+def kickoffs(
+    snapshot: EspnWaiverSnapshot, games: WeekLines | None, now: datetime
+) -> tuple[frozenset[str], dict[str, Slot] | None]:
+    """Who can score nothing more this week, and which of the person's starters are
+    among them (by slot; ``None`` when the snapshot has no lineup, and then their own
+    bench is left as it is)."""
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    started = started_players(games, teams, now)
+    if not started:
+        return started, None
+    mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    if snapshot.lineup is None:
+        return started - {str(p) for p in mine.players}, None
+    started |= {str(s.player_id) for s in snapshot.lineup if s.locked}
+    locked: dict[str, Slot] = {
+        str(s.player_id): slot
+        for s in snapshot.lineup
+        if str(s.player_id) in started
+        and (slot := LINEUP_SLOTS.get(s.slot_id)) is not None
+        and slot is not Slot.BENCH
+    }
+    return started, locked
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
     news: Mapping[int, SleeperStatus] | None = None,
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
@@ -302,7 +341,10 @@ def espn_advice(
     reserve = {str(p) for p in mine.reserve}
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
+    started, locked = kickoffs(snapshot, games, now or read_at)
     return advise(
+        started=started,
+        locked=locked,
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
         roster=active,

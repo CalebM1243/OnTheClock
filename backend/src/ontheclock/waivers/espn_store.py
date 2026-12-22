@@ -5,9 +5,10 @@ open; the League page then shows what the server made of it, on any device of th
 same account. Nothing is written to disk: a restart forgets every league until the
 extension sends it again, and a league nobody sent for :data:`KEEP_SECONDS` is
 dropped. What is kept is the advice (player names and numbers), the league's shape
-(how many teams and lineup slots, for the cheat sheet's settings), and the upload,
-compressed, to work the advice out again with newer injury news
-(:mod:`ontheclock.waivers.espn_news`).
+(how many teams and lineup slots, for the cheat sheet's settings), what the advice
+was worked out from (the snapshot without team names or records), so it can be worked
+out again once a game has kicked off, and the upload, compressed, to work it out again
+with newer injury news (:mod:`ontheclock.waivers.espn_news`).
 """
 
 from __future__ import annotations
@@ -15,11 +16,12 @@ from __future__ import annotations
 import time
 import zlib
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 
 from ontheclock.waivers.elimination import GuillotineView
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus
 from ontheclock.waivers.live import LiveAdvice
 
 KEEP_SECONDS = 7 * 24 * 3600.0
@@ -59,6 +61,12 @@ class Kept:
     def sent(self) -> bytes:
         return zlib.decompress(self.upload) if self.upload else b""
 
+    snapshot: EspnWaiverSnapshot | None = None
+    started: frozenset[str] = frozenset()
+    """Who had already kicked off when ``advice`` was worked out."""
+    statuses: Mapping[int, SleeperStatus] | None = None
+    """The injury news ``advice`` was worked out with, newer than the ESPN read."""
+
 
 class EspnWaiverStore:
     def __init__(
@@ -83,10 +91,17 @@ class EspnWaiverStore:
         upload: bytes = b"",
         checked: bool = False,
         period: int = 0,
+        snapshot: EspnWaiverSnapshot | None = None,
+        started: frozenset[str] = frozenset(),
+        statuses: Mapping[int, SleeperStatus] | None = None,
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
+        if snapshot is not None:
+            bare = {"name": None, "wins": None, "losses": None, "ties": 0, "points_for": None}
+            teams = [t.model_copy(update=bare) for t in snapshot.teams]
+            snapshot = snapshot.model_copy(update={"teams": teams})
         leagues[league_id] = Kept(
             league_id,
             season,
@@ -98,6 +113,9 @@ class EspnWaiverStore:
             guillotine,
             zlib.compress(upload, 1) if upload else b"",
             now if checked else None,
+            snapshot,
+            started,
+            statuses,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -127,14 +145,36 @@ class EspnWaiverStore:
     def age(self, kept: Kept) -> float:
         return self._monotonic() - kept.at
 
-    def update(self, caller: str, old: Kept, advice: LiveAdvice) -> Kept | None:
+    def update(
+        self,
+        caller: str,
+        old: Kept,
+        advice: LiveAdvice,
+        statuses: Mapping[int, SleeperStatus],
+        started: frozenset[str],
+    ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
         leagues = self._by_caller.get(caller)
         if leagues is None or leagues.get(old.league_id) is not old:
             return None
-        new = leagues[old.league_id] = replace(old, advice=advice, checked=self._monotonic())
+        new = leagues[old.league_id] = replace(
+            old,
+            advice=advice,
+            checked=self._monotonic(),
+            statuses=statuses,
+            started=started,
+        )
         return new
+
+    def refreshed(
+        self, caller: str, kept: Kept, advice: LiveAdvice, started: frozenset[str]
+    ) -> None:
+        """``kept``'s advice worked out again; its age and place stay. Nothing happens
+        if a newer snapshot has arrived meanwhile."""
+        leagues = self._by_caller.get(caller)
+        if leagues is not None and leagues.get(kept.league_id) is kept:
+            leagues[kept.league_id] = replace(kept, advice=advice, started=started)
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""

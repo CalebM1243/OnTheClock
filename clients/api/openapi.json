@@ -9690,6 +9690,10 @@
        }
       ]
      },
+     "fromNextWeek": {
+      "title": "Fromnextweek",
+      "type": "boolean"
+     },
      "gain": {
       "title": "Gain",
       "type": "number"
@@ -9721,7 +9725,8 @@
      "drop",
      "gain",
      "bid",
-     "toIr"
+     "toIr",
+     "fromNextWeek"
     ],
     "title": "WaiverMove",
     "type": "object"

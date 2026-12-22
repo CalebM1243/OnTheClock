@@ -159,6 +159,7 @@ describe("ChannelClient", () => {
   it("sends a pick hint only to a server that takes them, and no faster than it takes them", () => {
     const rig = new Rig();
     expect(rig.client.pickSeen()).toBe(false); // not connected
+    rig.timers.advance(5_000); // the page has been open a while
     rig.client.start();
     rig.socket.open();
     expect(rig.client.pickSeen()).toBe(false); // the server hasn't spoken yet

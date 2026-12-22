@@ -26,7 +26,9 @@ const ADVICE: WaiverAdvice = {
   projectionsAt: null,
   starters: [],
   roster: [],
-  moves: [{ add: QB, drop: null, gain: 12, bid: null, overLimit: 2, toIr: null }],
+  moves: [
+    { add: QB, drop: null, gain: 12, bid: null, overLimit: 2, toIr: null, fromNextWeek: false },
+  ],
   streams: [],
   linesAt: null,
   injuriesAt: null,

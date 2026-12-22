@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.season_crawl import SeasonCrawlFilter, SleeperSeasonCrawler
 from ontheclock.config import Settings
 from ontheclock.domain.enums import LeagueKind
+from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.inseason import seasons_cli
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.lineups.espn import GUILLOTINE, KNOCKED_OUT
@@ -34,6 +36,7 @@ from ontheclock.waivers.elimination_sleeper import (
     roster_players,
     team_names,
 )
+from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.season_graph import add_league, list_leagues, rosters_json, user_id
 
@@ -238,6 +241,9 @@ def live(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
         fake_sleeper.router.get(url__startswith=f"{base}/projections/").mock(
             side_effect=lambda request: httpx.Response(200, json=projected)
         )
+    fake_sleeper.router.get(url__regex=r".*/stats/nfl/.*").mock(
+        return_value=httpx.Response(200, json=[])
+    )
     return fake_sleeper
 
 
@@ -275,6 +281,35 @@ def test_a_team_that_is_out_gets_no_advice(live: FakeSleeperAPI) -> None:
     assert body["budgetLeft"] is None
 
 
+class _Sunday:
+    """Every team has kicked off."""
+
+    def now(self) -> datetime:
+        return datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
+
+    async def week(self, season: int, week: int) -> WeekLines | None:
+        kickoff = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+        return WeekLines({team: Game(None, None, True, kickoff) for team in NFL_TEAMS}, kickoff)
+
+
+@pytest.mark.parametrize("out", [False, True])
+def test_games_under_way_in_a_guillotine_league(live: FakeSleeperAPI, out: bool) -> None:
+    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["starters"] = ["q1", "r1"]
+    rosters[2]["starters"] = ["chopped"]
+    with _api() as api:
+        api.app.state.game_lines = _Sunday()  # type: ignore[attr-defined]
+        body = _advice(api, "gone" if out else "me_user")
+    assert body["guillotine"]["youAreOut"] is out
+    if out:
+        assert body["moves"] == body["starters"] == []
+    else:
+        assert set(body["starters"]) == {"q1", "r1"}
+        assert all(m["fromNextWeek"] for m in body["moves"])
+        assert all(m["drop"] is None or m["drop"]["playerId"] not in {"q1", "r1"}
+                   for m in body["moves"])  # fmt: skip
+
+
 def test_unreadable_team_names_do_not_fail_the_page(live: FakeSleeperAPI) -> None:
     del live.responses[f"/league/{LEAGUE}/users"]
     with _api() as api:
@@ -298,22 +333,48 @@ def test_an_ordinary_league_has_no_card(live: FakeSleeperAPI) -> None:
     assert form.json() == {"guillotine": False}
 
 
-@pytest.mark.parametrize(
-    ("user", "out", "why"), [("me_user", False, GUILLOTINE), ("gone", True, KNOCKED_OUT)]
-)
-def test_the_lineup_tab_has_no_opponent(
-    live: FakeSleeperAPI, user: str, out: bool, why: str
-) -> None:
-    league = live.responses[f"/league/{LEAGUE}"]
-    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
-    rows: dict[str, Any] = {}
+def _lineup(api: TestClient, user: str) -> dict[str, Any]:
+    response = api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/lineup", params={"user": user})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_the_lineup_tab_shows_the_chance_to_survive(live: FakeSleeperAPI) -> None:
+    # Sleeper pairs nobody in these leagues; a stray pairing must not make an opponent.
+    live.responses[f"/league/{LEAGUE}/matchups/15"] = [
+        {"roster_id": n, "matchup_id": 1, "starters": starters}
+        for n, starters in ((1, ["q1", "r1"]), (2, ["0", "theirs"]), (3, ["chopped"]))
+    ]
+    with _api() as api:
+        body = _lineup(api, "me_user")
+    assert (body["noOdds"], body["opponent"], body["oddsBest"]) == (None, None, None)
+    survive = body["survive"]
+    assert survive["teamsLeft"] == 2
+    assert {t["team"] for t in survive["teams"]} == {"Mine", "Team 2"}
+    assert sum(t["chanceOut"] for t in survive["teams"]) == pytest.approx(1, abs=0.01)
+    assert 0 < survive["chanceBest"] < 1
+
+
+def test_a_chopped_team_gets_no_lineup(live: FakeSleeperAPI) -> None:
+    live.responses[f"/league/{LEAGUE}/matchups/15"] = []
+    with _api() as api:
+        body = _lineup(api, "gone")
+    assert body["noOdds"] == KNOCKED_OUT
+    assert "survive" not in body or body["survive"] is None
+
+
+def test_nobody_readable_as_in_still_has_no_opponent(live: FakeSleeperAPI) -> None:
+    rosters: list[dict[str, Any]] = [
+        {"roster_id": n, "owner_id": str(n), "players": [], "settings": {"eliminated": 3}}
+        for n in (1, 2)
+    ]
+    rosters[0]["owner_id"] = ME
     week = sleeper_week(
-        league=league, rosters=rosters, users=[], week=15, players=rows, projections_at=None,
-        matchups=[{"roster_id": n, "matchup_id": 1} for n in (1, 3)],
-        user_id=live.responses[f"/user/{user}"]["user_id"],
+        league=_league(), rosters=rosters, users=[], week=15, players={}, projections_at=None,
+        matchups=[], user_id=ME,
     )  # fmt: skip
-    assert week.opponent is None
-    assert (week.out, week.no_odds) == (out, why)
+    assert (week.knockout, week.opponent, week.no_odds) == (None, None, GUILLOTINE)
 
 
 # --------------------------------------------------------------------------- crawl

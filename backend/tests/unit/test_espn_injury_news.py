@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ontheclock.adapters.espn.mapping import defense_team
+from ontheclock.adapters.espn.mapping import PRO_TEAMS, defense_team, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.api import waivers as api_waivers
@@ -39,6 +39,7 @@ from ontheclock.waivers.espn_news import (
     sleeper_id,
 )
 from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import WaiverService
 
 DIR = Path(__file__).parent.parent / "fixtures" / "espn" / "league"
@@ -474,3 +475,32 @@ def test_uploads_past_the_cap_are_dropped_oldest_first() -> None:
     kept = {k.league_id: bool(k.upload) for k in store.leagues("a")}
     assert kept == {"3": True, "2": True, "1": False}
     assert store.get("a", "1") is not None, "the league keeps its advice"
+
+
+def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
+    """The rework at kickoff uses the news already applied, not ESPN's old statuses."""
+
+    class Lines:
+        kicked_off = False
+
+        def now(self) -> datetime:
+            return datetime.now(UTC)
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            at = datetime.now(UTC) + timedelta(hours=-1 if self.kicked_off else 24)
+            teams = filter(None, map(nfl_team, PRO_TEAMS))
+            games = {team: Game(None, None, True, at) for team in teams}
+            return WeekLines(games, datetime.now(UTC))
+
+    lines = Lines()
+    league.client.app.state.game_lines = lines  # type: ignore[attr-defined]
+    league.post()
+    league.sleeper.says(KICKER, "Out")
+    early = league.get()
+    lines.kicked_off = True
+    late = league.get(later=0.0)  # no news refresh is due: only the kickoff
+
+    for body in (early, late):
+        assert _on_roster(body, KICKER)["injury"] == "Out"
+        assert body["injuriesAt"] is not None
+    assert late["moves"] != early["moves"], "the kickoff was applied"

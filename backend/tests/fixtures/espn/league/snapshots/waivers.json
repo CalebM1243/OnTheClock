@@ -3676,5 +3676,52 @@
   }
  ],
  "leagueType": 3,
- "tradeDeadline": 1796230800000
+ "tradeDeadline": 1796230800000,
+ "lineup": [
+  {
+   "playerId": 4686361,
+   "slotId": 17,
+   "locked": false
+  },
+  {
+   "playerId": 4431459,
+   "slotId": 6,
+   "locked": false
+  },
+  {
+   "playerId": 4596448,
+   "slotId": 2,
+   "locked": false
+  },
+  {
+   "playerId": 4362628,
+   "slotId": 4,
+   "locked": false
+  },
+  {
+   "playerId": 4362238,
+   "slotId": 2,
+   "locked": false
+  },
+  {
+   "playerId": -16027,
+   "slotId": 16,
+   "locked": false
+  },
+  {
+   "playerId": 4374302,
+   "slotId": 4,
+   "locked": false
+  },
+  {
+   "playerId": 4688380,
+   "slotId": 0,
+   "locked": false
+  },
+  {
+   "playerId": 4568490,
+   "slotId": 23,
+   "locked": false
+  }
+ ]
 }

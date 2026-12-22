@@ -98,6 +98,11 @@ describe("draftRoomFromUrl", () => {
     expect(draftRoomFromUrl(PAGE)).toEqual({ leagueId: "123456", season: "2027", teamId: 4 });
   });
 
+  it.each([1, 12])("reads team %i", (teamId) => {
+    const url = `https://fantasy.espn.com/football/draft?leagueId=9&teamId=${teamId}`;
+    expect(draftRoomFromUrl(url)?.teamId).toBe(teamId);
+  });
+
   it("guesses the season and leaves the team out when the address doesn't say", () => {
     const today = new Date("2027-08-20T12:00:00Z");
     expect(

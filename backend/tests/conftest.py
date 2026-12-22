@@ -17,6 +17,7 @@ import respx
 from ontheclock import privacy
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
 from ontheclock.prediction import forget
+from ontheclock.waivers.matchup import GameLines, LinesError
 from tests.heavy_first import HEAVY_FILES, shard_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -324,6 +325,21 @@ def turn_log(request: pytest.FixtureRequest) -> Iterator[list[Any]]:
         crash = getattr(report.longrepr, "reprcrash", None)
         outcome += f" ({crash.message})" if crash is not None else ""
     write_latency_table(Path(path), request.node.name, turns, outcome)
+
+
+@pytest.fixture(autouse=True)
+def no_schedule_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app reads the NFL schedule from the internet; tests don't. Without a client of
+    its own, :class:`GameLines` fails to read, as when the source is down. A test that
+    wants a schedule gives the app its own ``game_lines``."""
+    real = GameLines._fetch
+
+    async def fetch(self: GameLines) -> Any:
+        if self._client is None:
+            raise LinesError("no downloads in tests")
+        return await real(self)
+
+    monkeypatch.setattr(GameLines, "_fetch", fetch)
 
 
 @pytest.fixture

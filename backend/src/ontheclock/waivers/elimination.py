@@ -13,6 +13,7 @@ from datetime import datetime
 
 from ontheclock.waivers.espn import EspnSnapshotTeam, EspnWaiverSnapshot, SleeperStatus, espn_advice
 from ontheclock.waivers.live import LiveAdvice
+from ontheclock.waivers.matchup import WeekLines
 
 ALL_PLAY = "WEEKLY_ALL_PLAY_POINTS"
 """ESPN's scoring type for Knockout leagues. Its plain "all play" leagues use it too."""
@@ -121,6 +122,8 @@ def elimination_state(snapshot: EspnWaiverSnapshot) -> EliminationState | None:
 def league_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
+    games: WeekLines | None = None,
+    now: datetime | None = None,
     statuses: Mapping[int, SleeperStatus] | None = None,
 ) -> LiveAdvice:
     """:func:`~ontheclock.waivers.espn.espn_advice`, knowing who is out: a knocked out
@@ -128,7 +131,7 @@ def league_advice(
     own team is out has no lineup, move or bid."""
     state = elimination_state(snapshot)
     if state is None:
-        return espn_advice(snapshot, read_at, statuses)
+        return espn_advice(snapshot, read_at, games, now, statuses)
     if any(t.id == snapshot.team_id and t.faab_spent is None for t in snapshot.teams):
         # ESPN sent no counter for my team: unknown money, so no bids from the whole budget.
         snapshot = snapshot.model_copy(update={"faab_budget": None})
@@ -136,7 +139,10 @@ def league_advice(
         t.model_copy(update={"players": [], "reserve": []}) if t.id in state.out else t
         for t in snapshot.teams
     ]
-    advice = espn_advice(snapshot.model_copy(update={"teams": teams}), read_at, statuses)
+    changed: dict[str, object] = {"teams": teams}
+    if snapshot.team_id in state.out:
+        changed["lineup"] = None  # his old starters are no longer his
+    advice = espn_advice(snapshot.model_copy(update=changed), read_at, games, now, statuses)
     if snapshot.team_id not in state.out:
         return advice
     return replace(advice, moves=(), alerts=(), ir_returns=(), budget_left=None, stream_pool=None)
