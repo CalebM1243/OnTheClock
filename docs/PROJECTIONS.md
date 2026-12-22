@@ -668,3 +668,62 @@ the 2027 offseason does its work.
 **Running it daily**: `deploy/news-task.ps1` registers a daily Windows task (10:30 by
 default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it would do,
 `-Action RunNow` runs once, `-Action Register` registers it, `-Action Unregister` removes it.
+
+## The news layer's events and effects (`ontheclock news check-events`)
+
+Agents read the evidence log and say *what happened*, from a closed list. They never say
+how much it matters: that is read from a table of effects that an agent cannot edit, and
+every effect is bounded (#422). The schema is `news/events.py`, the pricing `news/effects.py`.
+
+**An event** has a class, a detail from that class's closed list, the player's id (a Sleeper
+id of digits) or a team, a confidence (`low`, `medium`, `high`) and one to five pieces of
+evidence. A piece of evidence is the number of a line in the evidence log, its URL and a
+quote of 8 to 400 characters. Anything else (an unknown key, class, detail, team or id, a
+number where a word belongs, a missing quote, a non-https URL) rejects the event, and the
+rejection is listed, not dropped silently. Suspensions alone carry a number, the games
+announced (1 to 17), which is a fact quoted from the source, not an estimate.
+
+| Class | About | Details (closed) | Priced how |
+| --- | --- | --- | --- |
+| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); the others need a fit |
+| `suspension` | player | none, with `games` | structural (those games are removed) |
+| `retirement` | player | none | structural (no games) |
+| `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
+| `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
+| `role_change` | player | `up`, `down` | needs a fit |
+| `rookie_role` | player | `expected_starter`, `rotation`, `depth` | needs a fit |
+| `qb_change` | team | `new_starter`, `starter_hurt`, `competition` | unpriced: it moves a whole team |
+| `coaching_change` | team | `head_coach`, `play_caller`, `coordinator` | unpriced: the earlier team layer found no gain |
+| `camp_report` | player | `positive`, `negative` | unpriced: no history to fit it on |
+
+**Pricing.** An effect is *structural* (true by definition, typed in code), *fitted* (read
+from an effect map, a JSON file with what it was fitted on written into it) or *unpriced*
+(the event is kept and reported but moves nothing). A class is priced only when history can
+price it; the prospective 2027 test then says whether the unpriced classes mattered. An
+effect map is `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long":
+{"games_share": 0.4}, "role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share
+(0 to 1) is the share of his projected games he plays, a volume factor (0.5 to 1.5, and
+within `cap` of 1, which is at most 0.5) multiplies every counting stat. A map with an
+unknown key, a structural key, a value out of range or an extra field is refused whole.
+
+**Applying** (`adjust(stats, player_id, events, effects)`): a stat line is a season's
+counting stats with `gp`. The games share and any suspension set the games he plays; the
+line is scaled by games played over projected games and by the volume factor; rates,
+`gp`, `gs` and ADP are left alone. Because points are linear in counts, `pts_*` scale too.
+Events below the minimum confidence (medium, to be pre-registered with the 2027 test) are
+reported and move nothing; two different reports of one class for one player (an injury said
+to be season-ending and also to be over by week 1) price nothing; the same report twice counts
+once; other players' events never count.
+
+**Evidence and leaks.** `ontheclock news check-events events.json --out data/news --cutoff
+2027-08-20T00:00:00+00:00` checks an agent's file: the schema, that each cited line is in
+the log with that URL, and that each quote appears in the stored body (spacing and case
+ignored). With a cutoff, an event is usable only if every line it cites was *fetched* by
+then, read from the log, never from anything the agent says. This is a mechanical part of
+the faithfulness audit (#425): a quote that is not in the source cannot pass.
+
+**What this does not do yet.** Part B of #422 fits the effects on nflverse history (injury
+report status at week 1 against games then played; depth chart and rookie draft capital
+against usage) and prices the classes that history supports; the others stay unpriced and
+the 2027 test measures them. The design leaves teammate effects (`departure`, `qb_change`)
+for a later piece: they need the whole team's stat lines, not one player's.

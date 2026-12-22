@@ -1,0 +1,336 @@
+"""The news layer's events: what an agent may say about a player or team.
+
+Agents read the evidence log (:mod:`ontheclock.news.evidence`) and say *what happened*,
+never how much it matters: a closed list of event classes, each with a closed list of
+details, a confidence, and at least one piece of evidence that points into the log (the
+log line's number, its URL and a quote). What an event is worth is decided elsewhere
+(:mod:`ontheclock.news.effects`), from history, and with a bound.
+
+Everything here is strict, because agent output is untrusted: an unknown class, detail,
+key, team or player id, an over-long string, a number where a word belongs or a missing
+quote rejects the event (and the rejection is kept, not dropped silently). An event is
+usable at a cutoff only if every line of evidence it cites was fetched by then, which is
+read from the log, not from anything the agent says.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from ontheclock.domain.nfl import NFL_TEAMS
+from ontheclock.news.evidence import EvidenceError, EvidenceStore
+
+MAX_EVENTS = 20_000
+MAX_EVIDENCE = 5
+MIN_QUOTE = 8
+MAX_QUOTE = 400
+MAX_URL = 500
+MAX_NAME = 80
+SEASON_GAMES = 17
+_PLAYER_ID = re.compile(r"[0-9]{1,12}")
+_SPACE = re.compile(r"\s+")
+
+
+class EventClass(StrEnum):
+    INJURY = "injury"
+    SUSPENSION = "suspension"
+    RETIREMENT = "retirement"
+    DEPARTURE = "departure"
+    ARRIVAL = "arrival"
+    ROLE_CHANGE = "role_change"
+    ROOKIE_ROLE = "rookie_role"
+    QB_CHANGE = "qb_change"
+    COACHING_CHANGE = "coaching_change"
+    CAMP_REPORT = "camp_report"
+
+
+class Confidence(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+    @property
+    def rank(self) -> int:
+        return ("low", "medium", "high").index(self.value)
+
+
+class Scope(StrEnum):
+    PLAYER = "player"
+    TEAM = "team"
+
+
+# class -> (scope, the details an agent may choose from). ``None`` details: the class has
+# no detail to choose.
+CLASSES: dict[EventClass, tuple[Scope, tuple[str, ...] | None]] = {
+    # how long he is out, as reported: the season; a long stretch (8+ games); a short one
+    # (1-7 games); or a problem expected to be over by week 1
+    EventClass.INJURY: (
+        Scope.PLAYER,
+        ("out_for_season", "out_long", "out_short", "back_by_week_1"),
+    ),
+    EventClass.SUSPENSION: (Scope.PLAYER, None),  # with ``games``
+    EventClass.RETIREMENT: (Scope.PLAYER, None),
+    # leaves his team: traded, released, or leaves as a free agent; ``team`` is the old team
+    EventClass.DEPARTURE: (Scope.PLAYER, ("traded", "released", "free_agent")),
+    # joins a team: ``team`` is the new team
+    EventClass.ARRIVAL: (Scope.PLAYER, ("traded", "signed", "drafted")),
+    # the depth chart or coaches say his role grew or shrank
+    EventClass.ROLE_CHANGE: (Scope.PLAYER, ("up", "down")),
+    EventClass.ROOKIE_ROLE: (Scope.PLAYER, ("expected_starter", "rotation", "depth")),
+    EventClass.QB_CHANGE: (Scope.TEAM, ("new_starter", "starter_hurt", "competition")),
+    EventClass.COACHING_CHANGE: (Scope.TEAM, ("head_coach", "play_caller", "coordinator")),
+    EventClass.CAMP_REPORT: (Scope.PLAYER, ("positive", "negative")),
+}
+_FIELDS = {"class", "player_id", "player_name", "team", "detail", "games", "confidence", "evidence"}
+_EVIDENCE_FIELDS = {"seq", "url", "quote"}
+
+
+class EventError(ValueError):
+    """An event the schema refuses (the text says why)."""
+
+
+@dataclass(frozen=True)
+class Evidence:
+    seq: int
+    url: str
+    quote: str
+
+
+@dataclass(frozen=True)
+class Event:
+    event_class: EventClass
+    player_id: str | None
+    player_name: str | None
+    team: str | None
+    detail: str | None
+    games: int | None
+    confidence: Confidence
+    evidence: tuple[Evidence, ...]
+
+    @property
+    def scope(self) -> Scope:
+        return CLASSES[self.event_class][0]
+
+    @property
+    def key(self) -> str:
+        """What the event is about: the player id or the team."""
+        return (self.player_id if self.scope is Scope.PLAYER else self.team) or ""
+
+    @property
+    def id(self) -> str:
+        """A fingerprint of what was said and what it rests on (not of its wording of the
+        player's name, which is only for people to read)."""
+        fields = {
+            "class": self.event_class.value,
+            "key": self.key,
+            "team": self.team,
+            "detail": self.detail,
+            "games": self.games,
+            "evidence": [[e.seq, e.quote] for e in self.evidence],
+        }
+        text = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "class": self.event_class.value,
+            "confidence": self.confidence.value,
+            "evidence": [{"seq": e.seq, "url": e.url, "quote": e.quote} for e in self.evidence],
+        }
+        for name, value in (
+            ("player_id", self.player_id),
+            ("player_name", self.player_name),
+            ("team", self.team),
+            ("detail", self.detail),
+            ("games", self.games),
+        ):
+            if value is not None:
+                out[name] = value
+        return out
+
+
+# ---------------------------------------------------------------- reading agent output
+
+
+def _text(raw: Mapping[str, Any], name: str, limit: int, *, required: bool = False) -> str | None:
+    value = raw.get(name)
+    if value is None:
+        if required:
+            raise EventError(f"{name} is required")
+        return None
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise EventError(f"{name} must be text of 1 to {limit} characters")
+    return value.strip()
+
+
+def _evidence(raw: object) -> Evidence:
+    if not isinstance(raw, dict) or set(raw) != _EVIDENCE_FIELDS:
+        raise EventError("evidence must have exactly seq, url and quote")
+    seq = raw["seq"]
+    if type(seq) is not int or seq < 1:
+        raise EventError("evidence seq must be a whole number from 1")
+    url = _text(raw, "url", MAX_URL, required=True) or ""
+    if not url.startswith("https://"):
+        raise EventError("evidence url must be https")
+    quote = _text(raw, "quote", MAX_QUOTE, required=True) or ""
+    if len(quote) < MIN_QUOTE:
+        raise EventError(f"the quote must be at least {MIN_QUOTE} characters")
+    return Evidence(seq, url, quote)
+
+
+def _detail(event_class: EventClass, raw: Mapping[str, Any]) -> str | None:
+    choices = CLASSES[event_class][1]
+    detail = _text(raw, "detail", 40)
+    if choices is None:
+        if detail is not None:
+            raise EventError(f"{event_class.value} takes no detail")
+        return None
+    if detail not in choices:
+        raise EventError(f"detail must be one of {', '.join(choices)}")
+    return detail
+
+
+def _subject(event_class: EventClass, raw: Mapping[str, Any]) -> tuple[str | None, str | None]:
+    """(player id, team) after the rules of the class's scope."""
+    player = _text(raw, "player_id", 12)
+    team = _text(raw, "team", 3)
+    if team is not None and team not in NFL_TEAMS:
+        raise EventError("team must be an NFL team abbreviation")
+    if CLASSES[event_class][0] is Scope.TEAM:
+        if team is None or player is not None:
+            raise EventError(f"{event_class.value} is about a team: give team, not player_id")
+        return None, team
+    if player is None or not _PLAYER_ID.fullmatch(player):
+        raise EventError(f"{event_class.value} needs a player_id of digits")
+    if event_class in (EventClass.DEPARTURE, EventClass.ARRIVAL) and team is None:
+        raise EventError(f"{event_class.value} needs the team")
+    return player, team
+
+
+def _games(event_class: EventClass, raw: Mapping[str, Any]) -> int | None:
+    games = raw.get("games")
+    if event_class is not EventClass.SUSPENSION:
+        if games is not None:
+            raise EventError("only a suspension has games")
+        return None
+    if type(games) is not int or not 1 <= games <= SEASON_GAMES:
+        raise EventError(f"suspension games must be a whole number from 1 to {SEASON_GAMES}")
+    return games
+
+
+def parse_event(raw: object) -> Event:
+    """One event from a decoded JSON object; :class:`EventError` says what is wrong."""
+    if not isinstance(raw, dict):
+        raise EventError("an event is an object")
+    unknown = set(raw) - _FIELDS
+    if unknown:
+        raise EventError(f"unknown field {sorted(unknown)[0]!r}")
+    class_name, confidence_name = raw.get("class"), raw.get("confidence")
+    try:
+        if not isinstance(class_name, str) or not isinstance(confidence_name, str):
+            raise ValueError
+        event_class, confidence = EventClass(class_name), Confidence(confidence_name)
+    except ValueError:
+        raise EventError("class or confidence is not one of the closed lists") from None
+    items = raw.get("evidence")
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_EVIDENCE:
+        raise EventError(f"give 1 to {MAX_EVIDENCE} pieces of evidence")
+    player, team = _subject(event_class, raw)
+    return Event(
+        event_class,
+        player,
+        _text(raw, "player_name", MAX_NAME),
+        team,
+        _detail(event_class, raw),
+        _games(event_class, raw),
+        confidence,
+        tuple(_evidence(item) for item in items),
+    )
+
+
+@dataclass(frozen=True)
+class Rejected:
+    index: int
+    reason: str
+
+
+def parse_events(text: str) -> tuple[list[Event], list[Rejected]]:
+    """Events from an agent's JSON (a list of objects). Bad ones are returned as
+    :class:`Rejected`, never raised and never dropped without a trace; a duplicate event
+    (same id) is kept once. Text that is not a list is :class:`EventError`."""
+    try:
+        raw = json.loads(text)
+    except ValueError:
+        raise EventError("the output is not JSON") from None
+    if not isinstance(raw, list) or len(raw) > MAX_EVENTS:
+        raise EventError(f"the output must be a list of at most {MAX_EVENTS} events")
+    events: dict[str, Event] = {}
+    rejected: list[Rejected] = []
+    for index, item in enumerate(raw):
+        try:
+            event = parse_event(item)
+        except EventError as exc:
+            rejected.append(Rejected(index, str(exc)))
+            continue
+        events.setdefault(event.id, event)
+    return list(events.values()), rejected
+
+
+# ------------------------------------------------------- checking against the evidence log
+
+
+def _flat(text: str) -> str:
+    return _SPACE.sub(" ", text).strip().casefold()
+
+
+def check_evidence(event: Event, store: EvidenceStore) -> list[str]:
+    """What is wrong with the evidence an event cites: a line that is not in the log, a
+    URL that is not the line's, a quote that the stored body does not contain."""
+    records = {r.seq: r for r in store.records()}
+    problems: list[str] = []
+    for item in event.evidence:
+        record = records.get(item.seq)
+        if record is None:
+            problems.append(f"seq {item.seq}: no such line in the log")
+        elif record.url != item.url:
+            problems.append(f"seq {item.seq}: the url is not the line's ({record.url})")
+        elif _flat(item.quote) not in _body_text(store, record):
+            problems.append(f"seq {item.seq}: the quote is not in the stored body")
+    return problems
+
+
+def _body_text(store: EvidenceStore, record: Any) -> str:
+    try:
+        return _flat(store.load(record).decode("utf-8", errors="replace"))
+    except EvidenceError:
+        return ""
+
+
+def known_by(event: Event, store: EvidenceStore) -> datetime | None:
+    """When the event could first have been known: the latest fetch time among its
+    evidence (None when a cited line is not in the log). Read from the log, never from
+    the agent."""
+    records = {r.seq: r for r in store.records()}
+    times = [records[e.seq].fetched_at for e in event.evidence if e.seq in records]
+    if len(times) != len(event.evidence):
+        return None
+    return max(times)
+
+
+def usable(events: Iterable[Event], store: EvidenceStore, cutoff: datetime) -> list[Event]:
+    """The events whose evidence was all in the log by ``cutoff`` (a time with a zone)."""
+    if cutoff.tzinfo is None:
+        raise ValueError("the cutoff must carry a time zone")
+    out = []
+    for event in events:
+        when = known_by(event, store)
+        if when is not None and when <= cutoff:
+            out.append(event)
+    return out

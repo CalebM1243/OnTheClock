@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -203,3 +204,82 @@ def test_collect_stamps_the_head_unless_told_not_to(
     shown = capsys.readouterr().out
     assert "no timestamp anchor is signature-checked" in shown  # this test authority has no root
     assert "1 anchor(s) NOT signature-checked or not good" in shown
+
+
+# ------------------------------------------------------------------ check-events
+
+EVENTS_URL = "https://github.com/nflverse/nflverse-data/releases/download/trades/trades.csv"
+EVENTS_BODY = b"trade_id,season\n1,2027\nWR Jordan Example traded from KC to DEN\n"
+EVENTS_AT = datetime(2027, 6, 1, 12, 0, tzinfo=UTC)
+
+
+def events_file(tmp_path: Path, *items: dict[str, object]) -> tuple[str, str]:
+    store = EvidenceStore(tmp_path / "log")
+    store.append("nflverse.trades", EVENTS_URL, EVENTS_BODY, EVENTS_AT)
+    path = tmp_path / "events.json"
+    path.write_text(json.dumps(list(items)))
+    return str(path), str(tmp_path / "log")
+
+
+def good_event(quote: str = "WR Jordan Example traded") -> dict[str, object]:
+    return {
+        "class": "injury",
+        "player_id": "4881",
+        "detail": "out_long",
+        "confidence": "high",
+        "evidence": [{"seq": 1, "url": EVENTS_URL, "quote": quote}],
+    }
+
+
+def test_check_events_passes_good_events_and_reports_each_kind_of_problem(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path, log = events_file(tmp_path, good_event())
+    assert main(["news", "check-events", path, "--out", log]) == 0
+    assert "1 event(s) read, 0 rejected, 0 with evidence problems" in capsys.readouterr().out
+    path, log = events_file(
+        tmp_path / "b", good_event(), {"class": "nope"}, good_event("not in it at all")
+    )
+    assert main(["news", "check-events", path, "--out", log]) == 1
+    out = capsys.readouterr().out
+    assert "event 1: rejected: class or confidence is not one of the closed lists" in out
+    assert "seq 1: the quote is not in the stored body" in out
+    assert "2 event(s) read, 1 rejected, 1 with evidence problems" in out
+    path, log = events_file(tmp_path / "c", good_event(), {"class": "nope"})
+    assert main(["news", "check-events", path, "--out", log]) == 1  # a rejection alone fails
+    assert "1 event(s) read, 1 rejected, 0 with evidence problems" in capsys.readouterr().out
+
+
+def test_check_events_holds_evidence_to_the_cutoff(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path, log = events_file(tmp_path, good_event())
+    at = ["news", "check-events", path, "--out", log, "--cutoff"]
+    assert main([*at, "2027-06-01T12:00:00+00:00"]) == 0  # fetched exactly then
+    capsys.readouterr()
+    assert main([*at, "2027-06-01T11:59:59+00:00"]) == 1
+    assert "evidence fetched after the cutoff (2027-06-01 12:00 UTC)" in capsys.readouterr().out
+    assert main([*at, "2027-06-01T04:59:59-07:00"]) == 1  # another zone: 11:59:59 UTC
+    with pytest.raises(SystemExit):
+        main([*at, "2027-06-01T12:00:00"])  # no zone
+    with pytest.raises(SystemExit):
+        main([*at, "June"])
+
+
+def test_check_events_fails_cleanly_on_a_bad_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, log = events_file(tmp_path)
+    Path(path).write_text("not json")
+    assert main(["news", "check-events", path, "--out", log]) == 1
+    assert "failed: the output is not JSON" in capsys.readouterr().err
+    assert main(["news", "check-events", str(tmp_path / "missing.json"), "--out", log]) == 1
+    assert "failed:" in capsys.readouterr().err
+    Path(path).write_bytes(b"\xff\xfe")
+    assert main(["news", "check-events", path, "--out", log]) == 1
+    monkeypatch.setattr(news_cli, "MAX_EVENTS_FILE", 2)
+    Path(path).write_text("[]")
+    assert main(["news", "check-events", path, "--out", log]) == 0  # exactly the limit
+    Path(path).write_text("[ ]")
+    assert main(["news", "check-events", path, "--out", log]) == 1
+    assert "too large" in capsys.readouterr().err

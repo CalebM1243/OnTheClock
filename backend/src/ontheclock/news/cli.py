@@ -4,6 +4,9 @@ ontheclock news collect --out data/news [--sources ID ...] [--seasons 2026 2027]
     read each free source once (at most once a day), append what it said to the log
     and add the day's checkpoint
 ontheclock news verify --out data/news       re-hash the whole log and every file
+ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00:00:00+00:00]
+    check an agent's events: the schema, the cited lines, the quotes, and that the
+    evidence was in the log by the cutoff
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -22,6 +25,7 @@ from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.collect import collect
 from ontheclock.news.coverage import coverage
+from ontheclock.news.events import EventError, check_evidence, known_by, parse_events
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher
 from ontheclock.news.sources import SOURCES, pick
@@ -36,6 +40,18 @@ def _iso(text: str) -> date:
         return date.fromisoformat(text)
     except ValueError:
         raise argparse.ArgumentTypeError(f"{text!r} is not a date like 2025-08-20") from None
+
+
+def _aware(text: str) -> datetime:
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a time like 2027-08-20T00:00:00+00:00"
+        ) from None
+    if when.tzinfo is None:
+        raise argparse.ArgumentTypeError("the cutoff needs a time zone (+00:00 for UTC)")
+    return when
 
 
 def _positive(text: str) -> int:
@@ -79,6 +95,14 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     verify.add_argument(
         "--recent", type=_positive, metavar="N", help="re-read the bodies of the last N lines only"
     )
+    check = commands.add_parser("check-events", help="check an agent's events against the log")
+    check.add_argument("file", type=Path)
+    check.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
+    check.add_argument(
+        "--cutoff",
+        type=_aware,
+        help="a time with a zone: evidence fetched after it makes an event unusable",
+    )
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
     cover.add_argument("--data", type=Path, default=DEFAULT_OUT, help="nflverse cache folder")
@@ -97,6 +121,8 @@ def run(args: argparse.Namespace) -> int:
         return _list()
     if args.command == "verify":
         return _verify(args)
+    if args.command == "check-events":
+        return _check_events(args)
     if args.command == "coverage":
         return _coverage(args)
     return _collect(args)
@@ -118,6 +144,35 @@ def _verify(args: argparse.Namespace) -> int:
         print(f"note: {note}")
     print("ok" if not report.problems else f"{len(report.problems)} problem(s)")
     return 1 if report.problems else 0
+
+
+MAX_EVENTS_FILE = 20_000_000
+
+
+def _check_events(args: argparse.Namespace) -> int:
+    try:
+        if args.file.stat().st_size > MAX_EVENTS_FILE:
+            raise EventError("the events file is too large")
+        events, rejected = parse_events(args.file.read_text(encoding="utf-8"))
+        store = EvidenceStore(args.out)
+        found = [(e, check_evidence(e, store), known_by(e, store)) for e in events]
+    except (EventError, EvidenceError, SnapshotError, OSError, UnicodeDecodeError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for item in rejected:
+        print(f"event {item.index}: rejected: {item.reason}")
+    bad = 0
+    for event, problems, known in found:
+        late = args.cutoff is not None and known is not None and known > args.cutoff
+        for problem in problems:
+            print(f"event {event.id}: {problem}")
+        if late:
+            print(
+                f"event {event.id}: evidence fetched after the cutoff ({known:%Y-%m-%d %H:%M} UTC)"
+            )
+        bad += bool(problems) or late
+    print(f"{len(found)} event(s) read, {len(rejected)} rejected, {bad} with evidence problems")
+    return 1 if rejected or bad else 0
 
 
 def _size_of(root: Path) -> int:
