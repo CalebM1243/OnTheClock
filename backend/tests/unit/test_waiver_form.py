@@ -17,12 +17,15 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.form import (
     CHANCE_FIRST,
     FORM_WEIGHTS,
+    GAP_FULL_FROM,
+    GAP_KEPT,
     NO_PROJECTION_SHARE,
     OPPORTUNITY_RECEPTIONS,
     OPPORTUNITY_STANDARD,
     OTHER_WEIGHTS,
     chance_to_play,
     opportunity_points,
+    pull_to_level,
     weights,
 )
 from ontheclock.waivers.knowledge import ACTIVE_PLAYED_LAST, Estimate, Knowledge, News
@@ -433,7 +436,11 @@ def test_kickers_and_defenses_without_a_projection_count_their_games() -> None:
             preseason={**stats.preseason, "other": 8.0},
         )
         assert theirs.position_level(position) == pytest.approx(8.0)
-        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(50.0)
+        # His games count in full, then the position's pull applies.
+        level = (50.0 + 8.0) / 2
+        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(
+            pull_to_level(50.0, level, GAP_KEPT[position])
+        )
 
 
 def test_the_shares_are_the_fitted_ones() -> None:
@@ -465,3 +472,72 @@ def test_a_quiet_game_without_a_projection_is_not_raised_to_the_prior() -> None:
     stats = make_stats()
     quiet = replace(stats, points=tuple({**week, "star": 0.2} for week in stats.points))
     assert Knowledge(quiet).per_game("star", 3) == pytest.approx(0.2)
+
+
+# ------------------------------------------------------------- kickers, defenses
+
+
+def _defenses(projected: dict[str, float]) -> SeasonStats:
+    return replace(
+        make_stats(),
+        points=({}, {}, {}, {}),
+        positions={p: Position.DEF for p in projected},
+        preseason=projected,
+    )
+
+
+def test_a_defense_far_above_the_average_keeps_a_quarter_of_the_gap() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0, "c": 5.0})
+    level = 7.0
+    k = Knowledge(stats)
+    assert k.per_game("a", 1) == pytest.approx(level + GAP_KEPT[Position.DEF] * 3.0)
+    assert k.per_game("c", 1) == pytest.approx(level - GAP_KEPT[Position.DEF] * 2.0)
+
+
+def test_the_pull_keeps_order_and_leaves_zero_alone() -> None:
+    values = [0.0, 0.1, 1.0, 3.4, 3.5, 3.6, 7.0, 12.0]
+    pulled = [pull_to_level(v, 7.0, 0.25) for v in values]
+    assert pulled[0] == 0.0
+    assert pulled == sorted(pulled)
+    assert len(set(pulled)) == len(pulled)
+    assert pull_to_level(3.5 - 1e-9, 7.0, 0.25) == pytest.approx(pull_to_level(3.5, 7.0, 0.25))
+    assert pull_to_level(2.0, 0.0, 0.25) == pytest.approx(0.25 * 2.0)
+
+
+def test_a_defense_on_a_bye_still_scores_nothing() -> None:
+    stats = _defenses({"a": 10.0, "b": 6.0})
+    bye = replace(stats, teams_playing=(frozenset(), *stats.teams_playing[1:]))
+    assert Knowledge(bye).expected("a", 1) == 0.0
+
+
+def test_other_positions_are_not_pulled() -> None:
+    assert Position.RB not in GAP_KEPT
+    assert Knowledge(make_stats()).per_game("r1", 1) == pytest.approx(
+        13.0 * FORM_WEIGHTS[Position.RB].prior_scale
+    )
+
+
+def test_the_pull_is_the_fitted_one() -> None:
+    assert GAP_KEPT == {Position.K: 0.2, Position.DEF: 0.25}
+    assert GAP_FULL_FROM == 0.5
+
+
+def test_the_level_is_that_of_the_two_dozen_best_estimates() -> None:
+    k = Knowledge(_defenses({f"d{i}": float(i) for i in range(30)}))
+    level = 17.5  # the mean of 6 to 29; all thirty would give 14.5
+    assert k.per_game("d29", 1) == pytest.approx(level + 0.25 * (29 - level))
+    assert k.per_game("d10", 1) == pytest.approx(level + 0.25 * (10 - level))
+    # Under half the level (8.75) it is scaled: 8.75 goes to 15.3125, so 7 goes to 12.25.
+    assert k.per_game("d7", 1) == pytest.approx(12.25)
+
+
+def test_each_week_has_its_own_level() -> None:
+    stats = replace(
+        _defenses({"a": 10.0, "b": 6.0, "c": 5.0}),
+        points=({"a": 2.0, "b": 20.0, "c": 20.0}, {"b": 20.0, "c": 20.0}, {}, {}),
+    )
+    asked = Knowledge(stats)
+    first = asked.per_game("a", 1)
+    later = asked.per_game("a", 3)
+    assert later == pytest.approx(Knowledge(stats).per_game("a", 3))
+    assert later != pytest.approx(first)

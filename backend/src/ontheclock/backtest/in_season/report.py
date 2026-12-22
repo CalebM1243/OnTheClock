@@ -19,9 +19,6 @@ from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, Waiver
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.replay import SeatSeason
 
-PLANNED_SCALE = 0.65
-"""The scale question 3 asks about (issue #601). Read it from the code once #601 puts
-it there."""
 ODD_POINTS = 300.0
 """A real manager averaging more points a week than this plays in a league with odd
 scoring, which would outweigh hundreds of others: its league is left out."""

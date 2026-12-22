@@ -43,6 +43,10 @@ TIE = 1e-9
 """Gains this close are equal: the difference is rounding in the sum."""
 WIRE_DEPTH = 3
 """Free agents at a position averaged as what could be had instead of holding a player."""
+UNCORRECTED_MIN_GAIN = 10.0
+"""The floor on a platform's season projections (ESPN leagues, and a Sleeper league whose
+weekly stats can't be read). The lower default :attr:`Helper.min_gain` was measured with
+the fitted estimate and its kicker and defense correction, which those numbers don't get."""
 
 
 @dataclass(frozen=True)
@@ -50,12 +54,11 @@ class Helper:
     name: str = "helper"
     horizon: int = 4
     discount: float = 0.85
-    min_gain: float = 10.0
+    min_gain: float = 6.0
     """Points of roster value a move must add over a full horizon (:meth:`floor` shrinks
-    it near the season's end). Tuned on the first
-    real crawl's tune leagues (docs/WAIVERS.md): moves the helper expected to add 2-10
-    points lost points once played, and a floor of 10 beat 2, 5 and 20 in both news
-    modes."""
+    it near the season's end). 6 passed on made-up leagues together with the kicker and
+    defense correction, after it was 10 (docs/WAIVERS.md, "The floor's level"). It is not
+    proven, and issue #646 checks it on 2027."""
     max_moves: int = 2
     candidates_per_position: int = 4
     dollars_per_point: float = 1.0

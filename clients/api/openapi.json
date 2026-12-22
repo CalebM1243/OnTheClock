@@ -9534,6 +9534,18 @@
       "title": "Hasdefenders",
       "type": "boolean"
      },
+     "injuriesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injuriesat"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9831,6 +9843,17 @@
         "type": "null"
        }
       ]
+     },
+     "weeksLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeksleft"
      }
     },
     "required": [
@@ -9839,6 +9862,7 @@
      "gain",
      "bid",
      "toIr",
+     "weeksLeft",
      "fromNextWeek"
     ],
     "title": "WaiverMove",
@@ -9884,6 +9908,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "statusChanged": {
+      "default": false,
+      "title": "Statuschanged",
+      "type": "boolean"
      },
      "team": {
       "anyOf": [

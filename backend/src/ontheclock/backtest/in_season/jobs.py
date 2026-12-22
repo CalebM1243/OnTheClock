@@ -4,7 +4,7 @@ saved and read back. Nothing here adds anything up."""
 from __future__ import annotations
 
 import zlib
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -61,6 +61,24 @@ class DummyHelper:
         return claims
 
 
+@dataclass
+class Uncorrected:
+    """The helper without the kicker and defense correction (issue #605) in its claims."""
+
+    base: Helper
+    name: str = "nofix"
+    _read: dict[int, tuple[Knowledge, Knowledge]] = field(default_factory=dict)
+
+    def claims(self, view: SeatView) -> Any:
+        knowledge = view.knowledge
+        if not isinstance(knowledge, Knowledge):
+            raise TypeError("runs only in the backtest")
+        if id(knowledge) not in self._read:
+            plain = replace(knowledge, correct_kickers=False, _cache={})
+            self._read[id(knowledge)] = (knowledge, plain)  # holds the first, so ids stay
+        return self.base.claims(replace(view, knowledge=self._read[id(knowledge)][1]))
+
+
 def floor_arm() -> tuple[float, Helper]:
     """The floor the code's own helper is compared with, and the helper using it."""
     other = LOWER_FLOOR if Helper().min_gain == OTHER_FLOOR else OTHER_FLOOR
@@ -75,6 +93,7 @@ def _strategies(weights: str, season: Season) -> list[Strategy]:
             floor_arm()[1],
             StreamingHelper(season.lines),
             Helper(name="olddrop", hold_ties=False),
+            Uncorrected(Helper()),
         ]
     return found
 

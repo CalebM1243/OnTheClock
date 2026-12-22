@@ -60,6 +60,15 @@ counts for the position's ``prior_games``, without ``prior_scale``. Fitted on th
 four weeks of 2020-2025, each season left out in turn (docs/WAIVERS.md, "Players
 without a projection"). K and DEF are not listed: their games count in full."""
 
+GAP_KEPT: Mapping[Position, float] = {Position.K: 0.2, Position.DEF: 0.25}
+"""Share of a kicker's or defense's distance from the position's level that week (the
+mean of the 24 best estimates) that shows up in his next four weeks, so all that is
+kept of it. Slopes on 2020-2024, PPR (docs/WAIVERS.md, "Kickers and defenses")."""
+GAP_FULL_FROM = 0.5
+"""Estimates from this share of the level up are pulled toward it as above. Lower ones
+(a backup who has barely scored) are scaled in proportion, so that 0 stays 0 and the
+order of players never changes."""
+
 OPPORTUNITY_STATS: Mapping[Position, tuple[str, ...]] = {
     Position.QB: ("pass_att", "pass_rz_att", "rush_att", "rush_rz_att"),
     Position.RB: ("rush_att", "rush_rz_att", "rec_tgt", "rec_rz_tgt"),
@@ -121,6 +130,15 @@ def weights(
     """``table``: another set of weights than :data:`FORM_WEIGHTS` (a backtest's)."""
     table = FORM_WEIGHTS if table is None else table
     return table.get(position, OTHER_WEIGHTS) if position is not None else OTHER_WEIGHTS
+
+
+def pull_to_level(estimate: float, level: float, kept: float) -> float:
+    """``estimate`` with only ``kept`` of its distance from ``level`` (see
+    :data:`GAP_KEPT` and :data:`GAP_FULL_FROM`)."""
+    reach = level * GAP_FULL_FROM
+    if estimate >= reach:
+        return level + kept * (estimate - level)
+    return estimate * (level + kept * (reach - level)) / reach if reach > 0 else estimate
 
 
 def opportunity_points(
