@@ -82,6 +82,10 @@ class TradeLeagueOut(DomainModel):
     teams: list[TradeTeamOut]
     projections_at: datetime | None
     max_players: int = MAX_TRADE_PLAYERS
+    deadline_at: datetime | None = None
+    """When trades close (ESPN); ``None``: no deadline or not known."""
+    deadline_week: int | None = None
+    """Trades close after this week's last game (Sleeper)."""
 
 
 class TradeRequest(DomainModel):
@@ -164,6 +168,8 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
         weeks_counted=points.window(),
         teams=teams,
         projections_at=league.projections_at,
+        deadline_at=league.deadline_at,
+        deadline_week=league.deadline_week,
     )
 
 

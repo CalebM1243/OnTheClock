@@ -1,0 +1,97 @@
+/** The defense stream block of the Waivers tab. */
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { WaiverAdvice, WaiverPlayer, WaiverStream } from "../src/core/api.gen";
+import { AdviceView } from "../src/league/Waivers";
+
+afterEach(cleanup);
+
+const NOW = Date.parse("2026-12-22T18:00:00Z");
+
+function player(id: string, name: string, position: string): WaiverPlayer {
+  return {
+    playerId: id,
+    name,
+    position,
+    team: "KC",
+    injury: null,
+    perGame: 7,
+    projected: 7,
+    updatedAt: null,
+  };
+}
+
+const SWAP: WaiverStream = {
+  add: player("HOU", "Houston", "DEF"),
+  addPoints: 11.5,
+  current: player("CHI", "Chicago", "DEF"),
+  currentPoints: 6.2,
+  drop: player("CHI", "Chicago", "DEF"),
+  needsDrop: false,
+  bid: 0,
+};
+
+function view(extra: Partial<WaiverAdvice>): void {
+  const advice: WaiverAdvice = {
+    week: 16,
+    starters: [],
+    roster: [],
+    moves: [],
+    budgetLeft: 50,
+    projectionsAt: null,
+    trending: [],
+    trendingAt: null,
+    newsWindow: null,
+    refreshSeconds: null,
+    alerts: [],
+    streams: [],
+    linesAt: "2026-12-22T16:00:00Z",
+    ...extra,
+  };
+  render(<AdviceView advice={advice} now={NOW} onRefresh={() => undefined} />);
+}
+
+const title = /Defense to stream in week 16/;
+
+describe("the defense stream block", () => {
+  it("shows both numbers, the drop, the bid, the source and when it was read", () => {
+    view({ streams: [SWAP] });
+    const card = screen.getByRole("heading", { name: title }).parentElement;
+    const text = card?.textContent ?? "";
+    expect(text).toContain("Add Houston (DEF, KC)");
+    expect(text).toContain("11.5 pts");
+    expect(text).toContain("Against Chicago (DEF, KC): 6.2");
+    expect(text).toContain("drop Chicago (DEF, KC)");
+    expect(text).toContain("bid $0");
+    expect(text).toContain("default scoring");
+    expect(text).toContain("nflverse (CC BY 4.0), read 2 h ago");
+  });
+
+  it("names an empty spot and leaves out the bid without FAAB", () => {
+    view({ streams: [{ ...SWAP, current: null, currentPoints: 0, drop: null, bid: null }] });
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Against your DEF spot is empty");
+    expect(text).not.toContain("bid $");
+    expect(text).not.toContain("drop someone");
+  });
+
+  it("says someone must be dropped when the roster is full", () => {
+    view({ streams: [{ ...SWAP, current: null, drop: null, needsDrop: true }] });
+    expect(document.body.textContent).toContain("drop someone to make room");
+  });
+
+  it("says when nothing is a point better", () => {
+    view({});
+    expect(screen.getByText(/No defense swap to make this week/)).toBeTruthy();
+  });
+
+  it("is left out without lines, also for a server that sends none", () => {
+    view({ linesAt: null });
+    expect(screen.queryByRole("heading", { name: title })).toBeNull();
+    cleanup();
+    const old = { linesAt: undefined, streams: undefined } as unknown as Partial<WaiverAdvice>;
+    view(old);
+    expect(screen.queryByRole("heading", { name: title })).toBeNull();
+  });
+});

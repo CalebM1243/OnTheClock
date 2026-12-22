@@ -92,7 +92,11 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
     out = {}
     for path in _reads(api):
         said = api.get(path, headers=who)
-        out[path] = (said.status_code, said.json())
+        body = said.json()
+        if isinstance(body, dict):
+            # When this answer's betting lines were read (PR 494): now, on every ask.
+            body.pop("linesAt", None)
+        out[path] = (said.status_code, body)
     return out
 
 

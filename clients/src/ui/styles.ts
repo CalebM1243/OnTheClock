@@ -144,6 +144,12 @@ export const PANEL_CSS = `
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
+.otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
+.otc-name-line > .otc-player-name, .otc-name-line > .otc-best-name { min-width: 0; }
+.otc .otc-injury { position: relative; flex: none; margin: 0; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 6px; border: 1px solid #ff8a7a; color: #ff8a7a; background: #2e1614; cursor: pointer; }
+.otc .otc-injury::after { content: ""; position: absolute; inset: -5px -3px; }
+.otc .otc-injury[data-quiet="true"] { border-color: var(--line); color: var(--muted); background: transparent; font-weight: 600; }
+.otc-injury-detail { flex-basis: 100%; font-size: 12px; line-height: 1.4; color: var(--soft); }
 .otc-player-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-player-sub { font-size: 11.5px; line-height: 1.35; color: var(--faint); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .otc-behind { font-size: 13px; color: var(--soft); }

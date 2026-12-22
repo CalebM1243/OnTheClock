@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from ontheclock.domain.enums import RosterSlot
+from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.season_end import final_week
 
@@ -66,6 +67,13 @@ class TradeLeague:
     """Players on no team (the wire the replacement level is read from)."""
     projections_at: datetime | None = None
     """When the projections were read, for the page to show their age."""
+    deadline_at: datetime | None = None
+    """When trades close (ESPN gives a time)."""
+    deadline_week: int | None = None
+    """The week whose last game closes trades (Sleeper gives a week)."""
+    outlook: Outlook | None = None
+    """What each player is expected to score (``None``: ``LiveKnowledge`` of
+    ``players``)."""
 
     @property
     def last_week(self) -> int:

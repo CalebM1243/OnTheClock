@@ -14,6 +14,8 @@ const NO_TAGS: ReadonlyMap<string, PlayerTag> = new Map();
 export interface LivePanelProps {
   readonly store: DraftStore;
   readonly slot: number | null;
+  /** Said above the board, with the board's own notices. */
+  readonly notice?: string | null;
   readonly collapsed?: boolean;
   readonly onChooseSlot: (slot: number) => void;
   readonly onSayPresence?: SayPresence;
@@ -43,7 +45,8 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
     const timer = setInterval(() => setTime(now()), 1000);
     return () => clearInterval(timer);
   }, [now]);
-  const view = buildView(state, props.slot, time);
+  const built = buildView(state, props.slot, time);
+  const view = props.notice ? { ...built, notices: [props.notice, ...built.notices] } : built;
   const onCollapse = props.onCollapse;
   if (props.collapsed && onCollapse) {
     return <Pill view={view} onExpand={() => onCollapse(false)} />;

@@ -4,6 +4,7 @@ cron starts it (issue #355: GitHub started 1 of ~78 scheduled runs on 2026-12-15
 
     health_chain.py next     # .github/workflows/server-health.yml, job "next"
     health_chain.py overdue  # the same job: start daily/weekly checks cron skipped
+    health_chain.py keep-on  # the same job: keep the scheduled workflows switched on
 
 Each run of server-health.yml ends with a job that waits in the ``health-timer``
 environment (its wait timer holds no runner, so CI's runner queue is not slowed) and
@@ -26,6 +27,13 @@ started; the captures check's 14:23 ran at 07:02 the next day). Each time it run
 workflow whose last due time passed more than ``LATE`` ago, with no cron or manual run
 on main since, is started once by hand. A run started this way counts as that day's.
 
+``keep-on`` is for quiet months: GitHub switches a public repository's scheduled
+workflows off after 60 days with no repository activity, which between February and
+August would leave the server unwatched just before the draft (issue #514). On the
+first run of each UTC day it enables every workflow that has a ``schedule:``, including
+one GitHub has already switched off. One a person disabled by hand stays off. It never
+fails its job: what goes wrong is a warning, and the next day tries again.
+
 Needs ``GITHUB_TOKEN`` (actions: write), ``GITHUB_REPOSITORY`` and ``GITHUB_RUN_ID``.
 Standard library only.
 """
@@ -33,9 +41,11 @@ Standard library only.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from server_alert import GitHub
@@ -63,7 +73,7 @@ class Scheduled:
 
 DAILY = (
     Scheduled("espn-mock.yml", 9, 17),
-    Scheduled("captures-health.yml", 14, 23, months=frozenset({9, 10, 11, 12, 1})),
+    Scheduled("captures-health.yml", 14, 23, months=frozenset({4, 5, 6, 7, 9, 10, 11, 12, 1})),
     Scheduled("audit.yml", 13, 17, weekday=0),
     Scheduled("sleeper-mock.yml", 9, 47),
 )
@@ -71,6 +81,9 @@ LATE = timedelta(minutes=45)
 """How late a run may start before it is started by hand (cron is often a few minutes
 late, and a manual start then would make two runs)."""
 STARTED_BY = frozenset({"schedule", "workflow_dispatch"})
+WORKFLOWS_DIR = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+KEPT_ON = frozenset({"active", "disabled_inactivity"})
+"""GitHub's states to enable: not ``disabled_manually`` (a person's choice)."""
 
 
 def last_due(job: Scheduled, now: datetime) -> datetime | None:
@@ -120,6 +133,79 @@ def start_overdue(github: GitHub, now: datetime) -> list[str]:
     return started
 
 
+def scheduled_workflows(directory: Path = WORKFLOWS_DIR) -> list[str]:
+    """The file names of the workflows that have a ``schedule:`` trigger."""
+    return sorted(
+        path.name
+        for path in directory.glob("*.yml")
+        if re.search(r"^  schedule:", path.read_text(encoding="utf-8"), re.MULTILINE)
+    )
+
+
+def first_of_day(github: GitHub, run_id: str) -> bool:
+    """Whether no earlier run of the chain on main was created on this run's UTC day."""
+    own = github.call("GET", f"/actions/runs/{run_id}")
+    created = stamp(own["created_at"])
+    # Newest first, so a page holds this run and the ones just before it.
+    recent = (
+        github.call("GET", f"/actions/workflows/{WORKFLOW}/runs?branch={BRANCH}&per_page=30") or {}
+    )
+    return not any(
+        run.get("id") != own.get("id")
+        and run.get("event") in CHAIN_EVENTS
+        and stamp(run["created_at"]).date() == created.date()
+        and stamp(run["created_at"]) < created
+        for run in recent.get("workflow_runs") or []
+    )
+
+
+def keep_on(github: GitHub, scheduled: list[str]) -> tuple[list[str], list[str]]:
+    """Enables the ``scheduled`` workflows. Returns those GitHub had switched off for
+    inactivity and were enabled, and what went wrong."""
+    try:
+        listed = github.call("GET", "/actions/workflows?per_page=100") or {}
+    except (OSError, ValueError) as error:
+        return [], [f"could not list the workflows: {error}"]
+    states = {
+        str(found.get("path", "")).rsplit("/", 1)[-1]: found.get("state")
+        for found in listed.get("workflows") or []
+    }
+    revived, problems = [], []
+    for workflow in scheduled:
+        state = states.get(workflow)
+        if state is None:
+            problems.append(f"GitHub does not list {workflow}")
+        if state not in KEPT_ON:
+            continue
+        try:
+            github.call("PUT", f"/actions/workflows/{workflow}/enable")
+        except (OSError, ValueError) as error:
+            problems.append(f"could not enable {workflow}: {error}")
+            continue
+        if state != "active":
+            revived.append(workflow)
+    return revived, problems
+
+
+def keep_on_daily(github: GitHub, env: dict[str, str]) -> str:
+    try:
+        if not first_of_day(github, env["GITHUB_RUN_ID"]):
+            return "schedules were seen to earlier today"
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"::warning::Could not tell whether this is the day's first run: {error}")
+    revived, problems = keep_on(github, scheduled_workflows())
+    for problem in problems:
+        print(f"::warning::{problem}")
+    if revived:
+        note = "GitHub had switched these off for inactivity; switched back on: "
+        note += ", ".join(revived)
+        if summary := env.get("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a", encoding="utf-8") as file:
+                file.write(note + "\n")
+        return note
+    return "some schedules could not be checked" if problems else "schedules are on"
+
+
 def stamp(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
@@ -162,10 +248,13 @@ def next_run(github: GitHub, run_id: str, now: datetime) -> str:
 
 def main(argv: list[str], env: dict[str, str] | None = None) -> int:
     env = dict(os.environ) if env is None else env
-    if argv not in (["next"], ["overdue"]):
+    if argv not in (["next"], ["overdue"], ["keep-on"]):
         print(__doc__, file=sys.stderr)
         return 2
     github = GitHub(env["GITHUB_REPOSITORY"], env["GITHUB_TOKEN"])
+    if argv == ["keep-on"]:
+        print(keep_on_daily(github, env))
+        return 0
     if argv == ["overdue"]:
         started = start_overdue(github, datetime.now(UTC))
         print("started " + ", ".join(started) if started else "nothing overdue")

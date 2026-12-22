@@ -45,7 +45,11 @@ from ontheclock.backtest.strategies import AdviceDrafter
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import PlayerRef
 from ontheclock.prediction.corpus import CorpusDraft
-from ontheclock.prediction.live import PredictionUnavailableError, check_predictable
+from ontheclock.prediction.live import (
+    PredictionUnavailableError,
+    check_predictable,
+    live_max_rounds,
+)
 
 CLEAN_SEASONS: Mapping[str, tuple[str, str]] = {
     "2025": ("2025-W34", "2025-W37"),
@@ -181,7 +185,9 @@ def odds_problem(draft: CorpusDraft, data: SeasonData, config: BacktestConfig) -
         return "the pick model was trained on this draft"
     try:
         check_predictable(
-            context_for(draft), max_rounds=data.max_rounds, team_range=data.team_range
+            context_for(draft),
+            max_rounds=live_max_rounds(data.max_rounds),
+            team_range=data.team_range,
         )
     except PredictionUnavailableError:
         return "this board is outside what the pick model was fitted on"
