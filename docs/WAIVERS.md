@@ -728,3 +728,37 @@ what the server made of it.
 Shapes checked read-only on two real leagues on 15 December 2026 (league settings,
 rosters with projections, the free-agent filter); the first full run of the extension
 on a live league is still to be checked.
+
+## This week's numbers without Sleeper (built, not yet on the pages)
+
+`waivers/own_week/` is our own forecast of this week's PPR points for QB, RB, WR and TE, a
+fixed linear formula per position over free data. It is meant to stand in only when
+Sleeper's weekly numbers can't be read (issue #619). The League pages do not use it yet.
+
+Squared error of this week's points, for players who played (lower is better). The
+constants were fitted on seasons through 2024 and the test was run once.
+
+| | 2025 | 2026, weeks 2-13 |
+|---|---|---|
+| `FORM`, as the site runs it | 43.47 | 44.99 |
+| Weekly expert ranks (Friday) | 41.63 | 43.27 |
+| This forecast | 41.12 | 42.53 |
+
+**It has not been compared with Sleeper's own weekly number**: no dated copy of that
+exists before week 15 of 2026.
+
+**The port.** Run from the downloaded files over 2025 weeks 2-17 (3,597 player-weeks, with
+the game weather the research saw), 98.8% of players come within 0.05 points of the
+research's numbers. 99.5% do when the week's players and positions are also taken from who
+played, which the research knew and a live forecast can't.
+
+**Inputs.** nflverse weekly stats, snap counts, weekly rosters, injury reports and
+schedule; ffopportunity expected points; DynastyProcess player ids and FantasyPros ranks.
+If stats or expected points are behind the last finished week, or there are no preseason
+ranks, there is no forecast. A missing injury report, roster or line has a stand-in
+(Sleeper's tags and teams, the team's own average). Weather is unknown before a game and
+counts as calm.
+
+**The preseason ranks** are only online until week 1, so `OwnWeekStore.refresh` has to run
+from mid-August to keep a copy. They are for personal use only: never committed, never
+sent in a response.
