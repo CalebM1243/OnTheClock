@@ -8113,6 +8113,29 @@
    "TradeLeagueOut": {
     "additionalProperties": false,
     "properties": {
+     "deadlineAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineat"
+     },
+     "deadlineWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deadlineweek"
+     },
      "maxPlayers": {
       "default": 10,
       "title": "Maxplayers",

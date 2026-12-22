@@ -1552,6 +1552,8 @@ export const TradeFormat_VALUES = ["1qb", "sf"] as const;
 export type TradeFormat = (typeof TradeFormat_VALUES)[number];
 
 export interface TradeLeagueOut {
+  readonly deadlineAt: string | null;
+  readonly deadlineWeek: number | null;
   readonly maxPlayers: number;
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
