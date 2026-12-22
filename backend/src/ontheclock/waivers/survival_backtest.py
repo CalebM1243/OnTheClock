@@ -493,9 +493,11 @@ def play(table: Table, start: State, seat: int, arm: str, phase: str) -> dict[st
             use = "today"
         made = len(odds)
         out = table.week(state, seat, use, odds)
-        if len(odds) > made and out is not None:
+        if len(odds) > made:
             forecast = odds[-1]
-            record.append([forecast.week, forecast.teams, forecast.said, out])
+            # The last week puts out everyone but the winner: it counts too.
+            gone = [out] if out is not None else [t for t in forecast.said if not state.alive[t]]
+            record.append([forecast.week, forecast.teams, forecast.said, gone])
     return {"won": int(state.alive[seat]), "odds": record}
 
 

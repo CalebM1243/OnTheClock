@@ -130,7 +130,8 @@ def test_arms_play_a_league_and_repeat_themselves(
     assert one == bt.league(season, (2021, 0, 0, 0), phase, arms)
     for _week, teams, said, out in played["engine"]["odds"]:
         assert len(said) == teams
-        assert out in said
+        assert out
+        assert set(out) <= set(said)
 
 
 def test_the_odds_come_from_the_same_league(season: bt.Season) -> None:
