@@ -1648,12 +1648,14 @@ export type Verdict = (typeof Verdict_VALUES)[number];
 export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
+  readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
+  readonly streams: readonly WaiverStream[];
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
@@ -1689,6 +1691,19 @@ export interface WaiverPlayer {
   readonly projected: number;
   readonly team: string | null;
   readonly updatedAt: string | null;
+}
+
+/**
+ * A defense or kicker worth swapping in for this week only, by the betting line.
+ */
+export interface WaiverStream {
+  readonly add: WaiverPlayer;
+  readonly addPoints: number;
+  readonly bid: number | null;
+  readonly current: WaiverPlayer | null;
+  readonly currentPoints: number;
+  readonly drop: WaiverPlayer | null;
+  readonly position: string;
 }
 
 /**

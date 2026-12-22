@@ -75,6 +75,8 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     starters: ["3"],
     roster: [HURT, player("2", "Ben Bench"), player("3", "Gus Healthy")],
     moves: [],
+    streams: [],
+    linesAt: null,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,

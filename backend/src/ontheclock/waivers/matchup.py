@@ -1,0 +1,355 @@
+"""Which defense (and kicker) to stream this week, from the betting line.
+
+A one-week swap of a defense or kicker is worth a few points, far under the helper's
+claim floor (10 points over four weeks), so the helper never suggests one. This picks
+them apart from the helper's moves (docs/WAIVERS.md, "Streaming a defense or kicker"):
+each starting K and DEF spot is compared, this week only, with the best free one.
+
+The weights are frozen: fitted once on past seasons' closing lines, in Sleeper's default
+scoring, and not rescaled for a league's own scoring table. The lines are the current
+week's rows of nflverse's schedule file (CC BY 4.0), read through :class:`GameLines`.
+A missing or old line means no suggestion, never a guess.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import logging
+import math
+import time
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from ontheclock.domain.enums import Position
+from ontheclock.domain.nfl import team_code
+from ontheclock.nflverse.tables import TABLES
+
+log = logging.getLogger(__name__)
+
+SOURCE_URL = TABLES["schedules"].urls(None)[0]
+SOURCE_NAME = "nflverse"
+EASTERN = ZoneInfo("America/New_York")
+"""The schedule file's kickoff times are US Eastern."""
+STREAMED = (Position.K, Position.DEF)
+MIN_EDGE = 1.0
+"""Points the free one must be better by to be worth a swap."""
+MIN_GAMES = 13
+"""Fewest games a week has (six teams on bye): fewer rows means a cut-off file, not byes."""
+
+MAX_BYTES = 16 * 1024 * 1024
+"""The file is about 2 MB."""
+FETCH_SECONDS = 5.0
+"""The longest one read may take, and so the longest an answer waits for it."""
+TTL_SECONDS = 3 * 3600.0
+"""How long a read is used before the file is read again."""
+STALE_SECONDS = 12 * 3600.0
+"""How old a kept read may get while re-reads fail."""
+RETRY_SECONDS = 5 * 60.0
+"""After a failed read, how long answers go without trying again."""
+MAX_FILE_AGE = timedelta(days=3)
+"""A file the source hasn't republished for this long is stale (in season it changes
+daily)."""
+
+
+def defense_points(spread: float, total: float, home: bool) -> float:
+    """Expected fantasy points of a team defense. ``spread``: points the team is
+    favoured by (negative for an underdog); ``total``: the game's over/under."""
+    opponent = total / 2 - spread / 2
+    return 16.268 - 0.361 * opponent + 0.080 * spread - 0.304 * home
+
+
+def kicker_points(spread: float, total: float, home: bool) -> float:
+    """Expected fantasy points of a team's kicker (arguments as :func:`defense_points`)."""
+    own = total / 2 + spread / 2
+    return 5.668 + 0.093 * own + 0.053 * spread - 0.048 * home
+
+
+_POINTS = {Position.DEF: defense_points, Position.K: kicker_points}
+
+
+@dataclass(frozen=True)
+class Game:
+    """One team's side of one game this week."""
+
+    spread: float | None
+    """Points the team is favoured by; ``None`` while the game has no line."""
+    total: float | None
+    home: bool
+    kickoff: datetime
+
+
+@dataclass(frozen=True)
+class WeekLines:
+    games: Mapping[str, Game]
+    """By team code. A team that isn't listed has a bye."""
+    read_at: datetime
+
+    def points(self, position: Position, team: str | None) -> float | None:
+        """Expected points this week of ``team``'s kicker or defense: 0 on a bye or
+        with no team, ``None`` while his game has no line."""
+        game = None if team is None else self.games.get(team)
+        if game is None:
+            return 0.0
+        if game.spread is None or game.total is None:
+            return None
+        return _POINTS[position](game.spread, game.total, game.home)
+
+    def started(self, team: str | None, now: datetime) -> bool:
+        game = None if team is None else self.games.get(team)
+        return game is not None and game.kickoff <= now
+
+
+def _number(text: str | None) -> float | None:
+    try:
+        value = float(text or "")
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _kickoff(day: str, clock: str) -> datetime | None:
+    """A game with no time yet counts from the start of its day (on the safe side)."""
+    try:
+        return datetime.fromisoformat(f"{day}T{clock or '00:00'}").replace(tzinfo=EASTERN)
+    except ValueError:
+        return None
+
+
+def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dict[str, Game]:
+    """The week's games by team from the schedule file's rows; empty when the week
+    isn't all there. ``spread_line`` is positive when the home team is favoured."""
+    games: dict[str, Game] = {}
+    count = 0
+    for row in rows:
+        if row.get("season") != str(season) or row.get("week") != str(week):
+            continue
+        home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
+        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        if home is None or away is None or kickoff is None:
+            return {}  # a game we can't place would pass for two byes
+        spread, total = _number(row.get("spread_line")), _number(row.get("total_line"))
+        games[home] = Game(spread, total, True, kickoff)
+        games[away] = Game(None if spread is None else -spread, total, False, kickoff)
+        count += 1
+    return games if count >= MIN_GAMES else {}
+
+
+# ---------------------------------------------------------------------- picking
+
+
+@dataclass(frozen=True)
+class Candidate:
+    player_id: str
+    position: Position
+    team: str | None
+    ready: bool = True
+    """Whether he can be expected to play (not ruled out; a kicker is his team's
+    current one)."""
+
+
+@dataclass(frozen=True)
+class Pick:
+    """Swap ``drop`` for ``add`` this week."""
+
+    position: Position
+    add: str
+    add_points: float
+    current: str | None
+    """The starter this replaces; ``None``: the spot has nobody."""
+    current_points: float
+    drop: str | None
+
+
+def picks(
+    lines: WeekLines,
+    slots: Mapping[Position, int],
+    mine: Sequence[Candidate],
+    free: Sequence[Candidate],
+    now: datetime,
+) -> list[Pick]:
+    """The swaps worth making: per starting K and DEF spot, the best free one whose
+    game hasn't started against the roster's, when at least :data:`MIN_EDGE` better.
+    A spot is left alone when its player has started or his game has no line."""
+    out: list[Pick] = []
+    for position in STREAMED:
+        count = slots.get(position, 0)
+        if count < 1:
+            continue
+        held: list[tuple[float | None, Candidate]] = [
+            (lines.points(position, c.team) if c.ready else 0.0, c)
+            for c in mine
+            if c.position == position
+        ]
+        # Best first, a player with no line last: he can't be compared.
+        held.sort(key=lambda h: (h[0] is None, -(h[0] or 0.0), h[1].player_id))
+        starters: list[tuple[float | None, Candidate] | None] = list(held[:count])
+        starters += [None] * (count - len(starters))
+        # The one to drop: a spare beyond the starting spots if there is one.
+        spare = [c for _, c in held[count:] if not lines.started(c.team, now)]
+        open_ = sorted(
+            (
+                (value, c)
+                for c in free
+                if c.position == position
+                and c.ready
+                and c.team in lines.games
+                and not lines.started(c.team, now)
+                and (value := lines.points(position, c.team)) is not None
+            ),
+            key=lambda h: (-h[0], h[1].player_id),
+        )
+        # The weakest spot gets the best free one.
+        for starter in reversed(starters):
+            if not open_:
+                break
+            value, current = (0.0, None) if starter is None else starter
+            if value is None or (current is not None and lines.started(current.team, now)):
+                continue
+            if open_[0][0] - value < MIN_EDGE:
+                continue
+            best_value, best = open_.pop(0)
+            drop = spare.pop().player_id if spare else None
+            if drop is None and current is not None:
+                drop = current.player_id
+            out.append(
+                Pick(
+                    position,
+                    best.player_id,
+                    best_value,
+                    None if current is None else current.player_id,
+                    value,
+                    drop,
+                )
+            )
+    return out
+
+
+def slot_counts(roster_positions: Collection[str]) -> dict[Position, int]:
+    """Starting K and DEF spots in a league's lineup."""
+    return {p: n for p in STREAMED if (n := sum(1 for s in roster_positions if s == p.value))}
+
+
+# ----------------------------------------------------------------------- source
+
+
+class LinesError(Exception):
+    """The schedule file couldn't be read or wasn't usable."""
+
+
+@dataclass(frozen=True)
+class _Kept:
+    rows: list[dict[str, str]]
+    read_at: datetime
+    modified: datetime | None
+    at: float
+
+
+_COLUMNS = (
+    "season",
+    "week",
+    "gameday",
+    "gametime",
+    "away_team",
+    "home_team",
+    "spread_line",
+    "total_line",
+)
+
+
+def _rows(body: bytes) -> list[dict[str, str]]:
+    """The file's rows, only the columns used."""
+    try:
+        reader = csv.DictReader(io.StringIO(body.decode("utf-8"), newline=""))
+        missing = set(_COLUMNS) - set(reader.fieldnames or ())
+        if missing:
+            raise LinesError(f"the schedule file lacks columns {sorted(missing)}")
+        return [{k: row[k] for k in _COLUMNS} for row in reader]
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise LinesError(f"the schedule file is damaged: {exc}") from exc
+
+
+class GameLines:
+    """This week's betting lines, read from nflverse and kept a few hours."""
+
+    def __init__(
+        self,
+        *,
+        client: httpx.AsyncClient | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        timeout: float = FETCH_SECONDS,
+    ) -> None:
+        self._client = client
+        self._monotonic = monotonic
+        self._clock = clock
+        self._timeout = timeout
+        self._kept: _Kept | None = None
+        self._failed: float | None = None
+        self._lock = asyncio.Lock()
+
+    def now(self) -> datetime:
+        return self._clock()
+
+    async def week(self, season: int, week: int) -> WeekLines | None:
+        """The week's games, or ``None`` when no fresh copy of them can be had."""
+        kept = await self._read()
+        if kept is None:
+            return None
+        if kept.modified is not None and self._clock() - kept.modified > MAX_FILE_AGE:
+            return None
+        games = await asyncio.to_thread(parse_week, kept.rows, season, week)
+        return WeekLines(games, kept.read_at) if games else None
+
+    async def _read(self) -> _Kept | None:
+        async with self._lock:
+            kept = self._kept
+            age = None if kept is None else self._monotonic() - kept.at
+            if age is not None and age < TTL_SECONDS:
+                return kept
+            usable = kept if age is not None and age < STALE_SECONDS else None
+            if self._failed is not None and self._monotonic() - self._failed < RETRY_SECONDS:
+                return usable
+            try:
+                fresh = await asyncio.wait_for(self._fetch(), self._timeout)
+            except (LinesError, httpx.HTTPError, TimeoutError) as exc:
+                log.warning("betting lines not read: %s", type(exc).__name__)
+                self._failed = self._monotonic()
+                return usable
+            self._failed = None
+            self._kept = fresh
+            return fresh
+
+    async def _fetch(self) -> _Kept:
+        client = self._client or httpx.AsyncClient(timeout=self._timeout)
+        try:
+            async with client.stream("GET", SOURCE_URL, follow_redirects=True) as response:
+                if response.status_code != 200:
+                    raise LinesError(f"status {response.status_code}")
+                body = bytearray()
+                async for chunk in response.aiter_bytes():
+                    body += chunk
+                    if len(body) > MAX_BYTES:
+                        raise LinesError("the schedule file is too large")
+                modified = _http_date(response.headers.get("last-modified"))
+        finally:
+            if self._client is None:
+                await client.aclose()
+        rows = await asyncio.to_thread(_rows, bytes(body))
+        return _Kept(rows, self._clock(), modified, self._monotonic())
+
+
+def _http_date(text: str | None) -> datetime | None:
+    if text is None:
+        return None
+    try:
+        when = parsedate_to_datetime(text)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)

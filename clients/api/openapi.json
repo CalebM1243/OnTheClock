@@ -8625,6 +8625,18 @@
       ],
       "title": "Budgetleft"
      },
+     "linesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Linesat"
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/WaiverMove"
@@ -8678,6 +8690,13 @@
        "type": "string"
       },
       "title": "Starters",
+      "type": "array"
+     },
+     "streams": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverStream"
+      },
+      "title": "Streams",
       "type": "array"
      },
      "trending": {
@@ -8904,6 +8923,69 @@
      "perGame"
     ],
     "title": "WaiverPlayer",
+    "type": "object"
+   },
+   "WaiverStream": {
+    "additionalProperties": false,
+    "description": "A defense or kicker worth swapping in for this week only, by the betting line.",
+    "properties": {
+     "add": {
+      "$ref": "#/components/schemas/WaiverPlayer"
+     },
+     "addPoints": {
+      "title": "Addpoints",
+      "type": "number"
+     },
+     "bid": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bid"
+     },
+     "current": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "currentPoints": {
+      "title": "Currentpoints",
+      "type": "number"
+     },
+     "drop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WaiverPlayer"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "position": {
+      "title": "Position",
+      "type": "string"
+     }
+    },
+    "required": [
+     "position",
+     "add",
+     "addPoints",
+     "current",
+     "currentPoints",
+     "drop",
+     "bid"
+    ],
+    "title": "WaiverStream",
     "type": "object"
    },
    "WaiverTrend": {

@@ -165,4 +165,5 @@ def espn_advice(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LiveAdvice:
         budget_left=budget,
         projections_at=read_at,
         last_week=snapshot.regular_weeks,
+        season=snapshot.season,
     )

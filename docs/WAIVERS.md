@@ -298,6 +298,51 @@ was tuned on the old estimate and is worth re-tuning on the tune part. Trade rep
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
 
+## Streaming a defense or kicker
+
+A move has to add 10 points over four weeks, so the helper never suggests a one-week
+defense swap, worth 1 to 4 points. `waivers/matchup.py` picks those apart from the
+moves: the answer's `streams`, and its own block on the Waivers tab. It does not count
+against the helper's moves, and it changes none of them.
+
+**Weights** (frozen; `spread` is the points the team is favoured by, `total` the game's
+over/under, `home` 1 or 0), in Sleeper's default scoring and not rescaled for a
+league's own table:
+
+* defense: `16.268 - 0.361 x (total/2 - spread/2) + 0.080 x spread - 0.304 x home`
+* kicker: `5.668 + 0.093 x (total/2 + spread/2) + 0.053 x spread - 0.048 x home`
+
+**Rules.** Per starting K and DEF spot, the best free one against the roster's, shown
+only when at least 1 point better. The drop is the current one (a spare at the position
+first). FAAB leagues bid $0. A player on bye scores 0 and is never offered; so is one on
+another roster, one whose game has started, a hurt one, and a kicker Sleeper (or ESPN)
+projects nothing for. No line, or no fresh copy of the lines, means no suggestion.
+
+**The lines** are the current week's rows of nflverse's `schedules/games.csv` (CC BY
+4.0; `spread_line` is positive when the home team is favoured), read by the server, kept
+3 hours (12 while re-reads fail), refused over 16 MB or after 5 seconds, and dropped
+when nflverse hasn't republished the file for 3 days. They are posted for the coming
+week only. The page shows the source and when they were read.
+
+**Measured, 2012-2024** (issue 474; 13 seasons, each predicted by a model fitted on
+earlier seasons, default scoring, 12 teams):
+
+* The line predicts weekly defense points best: mean squared error against the defense's
+  own form -2.20 [-2.77, -1.65], better in 13 of 13 seasons; correlation 0.28, against
+  0.14 for own form.
+* Changing the defense whenever a free one projects 1 point better, instead of holding
+  the drafted one: +42 points a season [+34, +49], 13 of 13 seasons, 13 moves a season.
+  Kickers: +11 [+4, +19], 9 of 13 seasons, 6 moves.
+* With rivals always holding the eleven best defenses, still +25 [+10, +38] over holding
+  a top-three one. A line off by a random 1.5 points changes nothing; off by 3, the gain
+  falls about a third.
+
+**Limits.** Those used closing lines (a waiver run sees earlier ones), rivals' weekly
+pickups were simulated, and neither waiver order nor competition for the same defense
+was modelled (taking the third-best free one costs 19 to 27 points a season).
+
+@@REPLAY@@
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): paste a Sleeper league link or ID

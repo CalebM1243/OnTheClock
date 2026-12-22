@@ -156,6 +156,8 @@ class WaiverService:
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
             last_week=last_regular_week(settings),
+            season=int(season),
+            unlisted=live_players(season_rows.rows, None, [], table),
         )
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
