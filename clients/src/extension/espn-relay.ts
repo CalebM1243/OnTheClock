@@ -55,6 +55,8 @@ export type CaptureToWorker =
 
 export type WorkerToCapture =
   | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
+  /** The server can't take a newer start: the one before it stays in use. */
+  | { readonly kind: "espnRefused" }
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
@@ -141,6 +143,10 @@ export interface EspnRelayDeps {
 
 interface Capture {
   start: Extract<CaptureToWorker, { kind: "espnStart" }> | null;
+  /** The last start that got a feed. */
+  good: Capture["start"];
+  /** What to go back to if the server refuses `start`. */
+  earlier: Capture["start"];
   feed: { feedId: string; writeKey: string } | null;
   /** Every line so far (the oldest dropped past `MAX_LINES`). */
   lines: string[];
@@ -236,6 +242,8 @@ export class EspnRelay {
     }
     this.pages.set(port, {
       start: null,
+      good: null,
+      earlier: null,
       feed: null,
       lines: [],
       sent: 0,
@@ -282,6 +290,11 @@ export class EspnRelay {
         return;
       case "espnStart":
         if (JSON.stringify(message).length > MAX_START_CHARS) {
+          if (capture.start !== null) {
+            // A fuller start that can't be sent: the feed we have goes on.
+            this.tell(port, { kind: "espnRefused" });
+            return;
+          }
           this.tell(port, {
             kind: "espnProblem",
             detail: "The league is too large to send.",
@@ -289,6 +302,7 @@ export class EspnRelay {
           });
           return;
         }
+        capture.earlier = capture.good ?? capture.start;
         capture.start = message;
         capture.feed = null;
         capture.failures = 0;
@@ -394,6 +408,8 @@ export class EspnRelay {
         league: start.league,
         players: start.players,
         history: start.history ?? [],
+        // The person's own team, so another device can pick it for them.
+        teamId: start.room.teamId,
       },
       true,
     );
@@ -409,6 +425,7 @@ export class EspnRelay {
         });
         return;
       }
+      capture.good = start;
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
       capture.sent = 0;
       capture.holdUntil = 0;
@@ -419,13 +436,26 @@ export class EspnRelay {
       return;
     }
     if (reply !== null && [400, 401, 403, 413, 422].includes(reply.status)) {
-      const detail = reply.status === 401 ? REFUSED_TOKEN : detailOf(reply);
-      this.tell(port, { kind: "espnProblem", detail, fatal: true });
+      this.refused(port, capture, reply);
       return;
     }
     // A 429 names why (for example, the account already follows its limit of drafts):
     // say that instead of a vague "busy", and keep trying as the place frees up.
     this.failed(port, capture, reply, () => void this.begin(port, capture), whyRefused(reply));
+  }
+
+  /** The server won't take this start: go back to the one before it, else stop. */
+  private refused(port: CapturePort, capture: Capture, reply: Answer): void {
+    if (capture.earlier !== null && [400, 413, 422].includes(reply.status)) {
+      // Never let a fuller start cost the board: go back to the one that worked.
+      capture.start = capture.earlier;
+      capture.earlier = null;
+      this.tell(port, { kind: "espnRefused" });
+      void this.begin(port, capture);
+      return;
+    }
+    const detail = reply.status === 401 ? REFUSED_TOKEN : detailOf(reply);
+    this.tell(port, { kind: "espnProblem", detail, fatal: true });
   }
 
   private async flush(port: CapturePort, capture: Capture): Promise<void> {

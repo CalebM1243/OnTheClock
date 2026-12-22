@@ -818,7 +818,7 @@ The server closes the connection with a code that says why:
 | `4000` | The connection reached its age limit (six hours) | Connect again |
 | `4400` | The first message was not a hello (or it asked for advice without a `slot`) | Fix the client |
 | `4401` | Missing or wrong API token | Fix the token |
-| `4404` | No such draft, or no team in that slot | Check the id and slot |
+| `4404` | No such draft, or no team in that slot; after a `moved` message, an ESPN draft followed under a new id | Check the id and slot; after `moved`, connect to its `draftId` |
 | `4408` | No hello within five seconds | Send it sooner |
 | `4429` | Too many connections or requests from this address, or the server is full | Wait a minute |
 | `4503` | The draft can't be read right now, or the API is closed | Try again later |
@@ -982,6 +982,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_DEPLOYED_COMMIT` | none | The commit `/healthz` reports, set by the image's entrypoint from the deploy bundle; anything but a hex commit id is ignored |
 | `ONTHECLOCK_CAPTURES_DIR` | none (`/data/captures` in the image) | Where the hourly in-season Sleeper captures are kept. Not set: nothing is captured. See `docs/CAPTURES.md` |
 | `ONTHECLOCK_REWIND_DIR` | none (`/data/rewind` in the image) | Where draft rewinds keep each season's files (Sleeper's projections and stats, and the operator's pack). Not set: rewinds answer 503. See `docs/REWIND.md` |
+| `ONTHECLOCK_KEPT_DIR` | none (`/data/kept` in the image) | Where copies of Sleeper's season projections and player list are kept, used after a restart. Not set: nothing is kept. See `docs/DEPLOY.md` |
 | `ONTHECLOCK_CAPTURES_MAX_MB` | `200` | The most the captures may take on disk |
 | `ONTHECLOCK_CAPTURES_MIN_FREE_MB` | `100` | Captures stop saving when the disk has less than this left |
 | `ONTHECLOCK_STATS_PUBLIC` | `false` | Opens `GET /api/v1/stats` and `GET /api/v1/strategies` (the stats and strategies pages' data) to callers without a key. Nothing else is opened |

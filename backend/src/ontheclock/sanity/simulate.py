@@ -226,7 +226,7 @@ class ModelDrafter:
             [(team, clock.pick_no)],
             runs=1,
             rng=self.rng,
-            log_posteriors=live.log_posteriors,
+            log_posteriors=live.beliefs(),
             count_picks=1,
         )
         if result.picked is None:  # pragma: no cover - count_picks=1 always asks for it

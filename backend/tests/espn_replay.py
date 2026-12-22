@@ -23,6 +23,7 @@ from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from tests.conftest import FIXTURES, FakeSleeperAPI
+from tests.espn_helpers import whole_list
 from tests.replay_helpers import Turn, advised_for_turn, receive, serve_projections, write_models
 
 FOLDER = FIXTURES / "espn"
@@ -70,7 +71,7 @@ def replay_app(fake_sleeper: FakeSleeperAPI, models: Path, adp_key: str) -> Iter
     """The app with Sleeper's player list and 2026 projections (the slices) behind it,
     and a small pick model over the projections' ``adp_key`` list."""
     rows = load("projections_2026.json")
-    fake_sleeper.responses["/players/nfl"] = load("sleeper_players.json")
+    fake_sleeper.responses["/players/nfl"] = whole_list(load("sleeper_players.json"))
     serve_projections(fake_sleeper, {SEASON: rows})
     settings = Settings(
         environment="test",

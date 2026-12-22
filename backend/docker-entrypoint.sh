@@ -103,6 +103,11 @@ fi
 if [ -z "${ONTHECLOCK_CAPTURES_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
     export ONTHECLOCK_CAPTURES_DIR="$volume/captures"
 fi
+# Copies of Sleeper's projections and player list, so a restart while Sleeper is down
+# still has them (docs/DEPLOY.md).
+if [ -z "${ONTHECLOCK_KEPT_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
+    export ONTHECLOCK_KEPT_DIR="$volume/kept"
+fi
 # The commit is the image's own, never the volume's: it says which code is running.
 if [ -z "${ONTHECLOCK_DEPLOYED_COMMIT:-}" ] && [ -f "$bundle/commit" ]; then
     ONTHECLOCK_DEPLOYED_COMMIT="$(head -c 64 "$bundle/commit")"

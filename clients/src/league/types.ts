@@ -27,6 +27,9 @@ export interface LeagueTab {
   /** Called as a function (not mounted as its own component), so two tabs returning
    * the same component keep its state when switching between them. */
   readonly panel: (props: TabProps) => JSX.Element;
+  /** What the tab shows assumes head-to-head games, which a guillotine league has
+   * none of: such a league gets a note instead. */
+  readonly needsOpponents?: boolean;
   /** The tab's own styles, added to the page after the shared ones. */
   readonly css?: string;
 }

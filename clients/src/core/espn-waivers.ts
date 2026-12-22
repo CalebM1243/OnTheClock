@@ -144,6 +144,15 @@ export interface WaiverSnapshot {
   readonly playoffTeams: number | null;
   /** The last scoring period, playoffs included: no week after it is valued. */
   readonly finalScoringPeriod: number | null;
+  /** The league's first scoring period (a Knockout league may start mid-season). */
+  readonly firstScoringPeriod: number | null;
+  /** ESPN's `scoringType`; with {@link WaiverSnapshot.leagueType}, what marks a
+   * Knockout (guillotine) league. */
+  readonly scoringType: string | null;
+  /** ESPN's `status.createdAsLeagueType` (6: Knockout). */
+  readonly leagueType: number | null;
+  /** When the league's trades close (epoch ms), or null: no deadline. */
+  readonly tradeDeadline: number | null;
 }
 
 export interface SnapshotTeam {
@@ -157,6 +166,14 @@ export interface SnapshotTeam {
   readonly losses?: number;
   readonly ties?: number;
   readonly pointsFor?: number;
+  /** FAAB used, as ESPN counts it: bids, plus budget traded away, less budget
+   * received, so it can be below zero. */
+  readonly faabSpent?: number;
+  /** Place in the waiver order (1 = first). */
+  readonly waiverRank?: number;
+  /** Knockout leagues: the week the team went out, 0 while it is still in. Left out
+   * when ESPN doesn't say. */
+  readonly eliminatedInWeek?: number;
 }
 
 const IR_SLOT = 21;
@@ -262,9 +279,80 @@ export function seasonShape(settings: Json): {
 
 /** `status.finalScoringPeriod`: the fantasy season's last week, or null. */
 export function finalPeriod(league: Json): number | null {
+  return statusWeek(league, "finalScoringPeriod");
+}
+
+/** A week number from `status`, or null. */
+function statusWeek(league: Json, key: string): number | null {
   const status = isObject(league.status) ? league.status : {};
-  const period = int(status.finalScoringPeriod);
+  const period = int(status[key]);
   return period !== null && period >= 1 && period <= 25 ? period : null;
+}
+
+function scoringType(settings: Json): string | null {
+  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  return typeof scoring.scoringType === "string" ? scoring.scoringType.slice(0, 40) : null;
+}
+
+function leagueType(league: Json): number | null {
+  const status = isObject(league.status) ? league.status : {};
+  const type = int(status.createdAsLeagueType);
+  return type !== null && type >= 0 && type <= 100 ? type : null;
+}
+
+/** ESPN's FAAB counter may go this far either way (the server's limit). */
+const MAX_SPENT = 100_000;
+
+/** The team's FAAB counter, or null. */
+function spentOf(team: Json): number | null {
+  const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
+  const spent = int(counter.acquisitionBudgetSpent);
+  return spent === null ? null : Math.min(MAX_SPENT, Math.max(-MAX_SPENT, spent));
+}
+
+/** The last scoring period of a matchup period (`scheduleSettings.matchupPeriods`),
+ * or the matchup period itself when the league doesn't say. */
+function lastWeekOf(settings: Json, matchupPeriod: number): number {
+  const schedule = isObject(settings.scheduleSettings) ? settings.scheduleSettings : {};
+  const periods = isObject(schedule.matchupPeriods) ? schedule.matchupPeriods : {};
+  const weeks = list(periods[String(matchupPeriod)]).map(int);
+  const last = Math.max(0, ...weeks.filter((w): w is number => w !== null));
+  return last >= 1 ? last : matchupPeriod;
+}
+
+/** When the team was knocked out: a week, 0 while still in, null when ESPN doesn't
+ * say. `period`: the current week (stands in when ESPN names no week). */
+function eliminatedInWeek(team: Json, settings: Json, period: number): number | null {
+  const matchup = int(team.eliminationMatchupPeriod);
+  if (matchup !== null && matchup >= 1 && matchup <= 25) {
+    return Math.min(25, lastWeekOf(settings, matchup));
+  }
+  if (team.eliminated === true) return Math.max(1, period - 1);
+  return matchup === 0 || team.eliminated === false ? 0 : null;
+}
+
+/** The guillotine facts of one team; fields ESPN lacks are left out. */
+function standingOf(
+  team: Json,
+  settings: Json,
+  period: number,
+): Partial<Pick<SnapshotTeam, "faabSpent" | "waiverRank" | "eliminatedInWeek">> {
+  const out: { faabSpent?: number; waiverRank?: number; eliminatedInWeek?: number } = {};
+  const spent = spentOf(team);
+  if (spent !== null) out.faabSpent = spent;
+  const rank = int(team.waiverRank);
+  if (rank !== null && rank >= 1 && rank <= 32) out.waiverRank = rank;
+  const week = eliminatedInWeek(team, settings, period);
+  if (week !== null) out.eliminatedInWeek = week;
+  return out;
+}
+
+/** `settings.tradeSettings.deadlineDate` (epoch ms), or null. */
+export function tradeDeadline(settings: Json): number | null {
+  const trade = isObject(settings.tradeSettings) ? settings.tradeSettings : {};
+  const at = int(trade.deadlineDate);
+  // Outside 2000 to 2100 is not a date (0: none).
+  return at !== null && at >= 946_684_800_000 && at <= 4_102_444_800_000 ? at : null;
 }
 
 interface Teams {
@@ -276,6 +364,7 @@ interface Teams {
 /** Every team's roster (IR slots marked) and the players on them. */
 function teamsFrom(league: Json, teamId: number, season: number, period: number): Teams {
   const players = new Map<number, SnapshotPlayer>();
+  const settings = isObject(league.settings) ? league.settings : {};
   const teams: WaiverSnapshot["teams"] = [];
   let faabSpent = 0;
   for (const team of list(league.teams).slice(0, 32)) {
@@ -291,11 +380,9 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
       ids.push(player.id);
       if ((entry as Json).lineupSlotId === IR_SLOT) reserve.push(player.id);
     }
-    teams.push({ id, players: ids, reserve, ...recordOf(team) });
-    if (id === teamId) {
-      const counter = isObject(team.transactionCounter) ? team.transactionCounter : {};
-      faabSpent = Math.max(0, int(counter.acquisitionBudgetSpent) ?? 0);
-    }
+    const standing = standingOf(team, settings, period);
+    teams.push({ id, players: ids, reserve, ...recordOf(team), ...standing });
+    if (id === teamId) faabSpent = standing.faabSpent ?? 0;
   }
   return { teams, players, faabSpent };
 }
@@ -336,6 +423,10 @@ export function waiverSnapshot(
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
       finalScoringPeriod: finalPeriod(league),
+      firstScoringPeriod: statusWeek(league, "firstScoringPeriod"),
+      scoringType: scoringType(settings),
+      leagueType: leagueType(league),
+      tradeDeadline: tradeDeadline(settings),
     },
   };
 }

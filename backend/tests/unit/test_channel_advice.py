@@ -255,6 +255,7 @@ async def test_a_client_that_asks_gets_its_teams_advice_with_the_board(advised: 
         "advice",
         "projections",
         "noOddsBecause",
+        "injuries",
         "research",
         "dynasty",
     }

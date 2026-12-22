@@ -28,7 +28,14 @@ of = {{"101": "KC", "102": "KC", "103": "DEN", "104": "NONE", "105": "LAR"}}
 team = named.group(1) if named else of[re.search(r'"id": "(\\d+)"', prompt).group(1)]
 log = home / "calls"
 log.mkdir(exist_ok=True)
-number = len(list(log.glob(team + "-*.json")))
+number = 0
+while True:  # claimed by creating it: two calls at once must not take one number
+    try:
+        record = os.open(log / f"{{team}}-{{number}}.claim", os.O_CREAT | os.O_EXCL)
+        break
+    except FileExistsError:
+        number += 1
+os.close(record)
 system = Path(argv[argv.index("--system-prompt-file") + 1]).read_text()
 (log / f"{{team}}-{{number}}.json").write_text(json.dumps({{
     "argv": argv, "env": sorted(os.environ), "cwd": os.getcwd(), "files": os.listdir("."),

@@ -300,6 +300,7 @@ def advise(
     unlisted: Mapping[str, LivePlayer] | None = None,
     knowledge: LiveOutlook | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
+    budget_total: int | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -309,7 +310,9 @@ def advise(
     ``season_end``: the last week of the fantasy season, playoffs included; no move is
     valued on a week after it. ``knowledge``: what each player is expected to score,
     built from ``players`` already filled in by :func:`with_unlisted`, or it won't know
-    them (``None``: :class:`LiveKnowledge`)."""
+    them (``None``: :class:`LiveKnowledge`).
+    ``budget_total``: the league's full FAAB budget, which sets the size of bids
+    (``None``: $100)."""
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, roster)
@@ -329,6 +332,7 @@ def advise(
         seats=seats,
         positions=positions,
         knowledge=knowledge,
+        budget_total=budget_total,
     )
     moves = tuple(
         _move(c, players, budget_left) for c in replace(helper, max_moves=MOVES_SHOWN).claims(view)

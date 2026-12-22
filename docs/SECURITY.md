@@ -23,14 +23,14 @@ The table below is the summary, with the PC-side copies.
 | - the dynasty crawl (startups and rookie drafts, `--only-dynasty`) | PC `data\sleeper-dynasty` | as above |
 | - the backtest's copy | project files `backtest/corpus/sleeper/` (one shard) | as above |
 | - the dynasty crawl's copy | project files `dynasty/corpus/` (one shard) | as above |
-| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory only | Per account, at most 10 leagues, dropped after 7 days or on a restart; the snapshot carries no account ids or team, manager or league names |
+| ESPN waiver advice from the extension (docs/WAIVERS.md): player names, projections, the person's roster and the league's rostered player ids | Server memory, and the upload sealed on disk (`espn_leagues.sqlite3`) | Per account, at most 10 leagues, dropped after 7 days; the snapshot carries no account ids or team, manager or league names |
 | Past league seasons for the waiver backtest (`sleeper seasons`, docs/WAIVERS.md): weekly lineups, points, claims and bids | PC `data\sleeper-seasons` | Ids are keyed hashes under the corpus salt; no names or transaction notes; never committed. `sleeper forget` copies it without a person or league |
 | Auction extracts | project files `auction-extract-sleeper.json`, `auction-extract-sleeper-big.zip` | Draft hashes and picks only: no manager or league hashes, so no one can be found (or needs removing) in them |
 | Caleb's own mock draft recordings | project files `draft-*.json` | Raw Sleeper data; the only account id in them is Caleb's |
 | Forgotten list (who was taken out of the corpus) | PC `~/.ontheclock/corpus_forgotten` | Keyed hashes only (corpus salt) |
 | Trained models | PC `data\models-*`, the volume | Averages (ADP, style clusters); no one's drafts |
 | Dynasty ADP tables (`dynasty adp`) | project files `dynasty/adp/` | Averages per player; no draft, manager or league ids |
-| Live drafts followed | server memory only | ESPN feeds readable only by the account that started them |
+| Live drafts followed | server memory only | ESPN feeds readable only by the account that started them. `GET /api/v1/espn/feeds/mine` lists an account its own open feeds (league name, size, team, picks; never the write key), and an old feed's channel names its replacement only to a caller allowed to read the new one |
 
 Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS_TOKEN`,
 `ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, and on GitHub `RAILWAY_TOKEN` and
@@ -109,12 +109,23 @@ It is the one place where a client writes into draft state that other people fol
   "available" lists, odds and advice on other people's boards. It cannot change or remove
   a pick already on the board, read anything private, or touch ESPN feeds (those are
   owned by the account that started them).
-* **For how long.** Until the next check against Sleeper itself: at most 60 seconds
+* **For how long** (picks; the auction block is below). Until the next check against Sleeper itself: at most 60 seconds
   (`verify_seconds`). The check removes what Sleeper doesn't have, and then feeds for
   that draft are refused for 5 minutes (`distrust_seconds`), during which the server reads
   Sleeper itself. A liar can therefore have false picks on the board for about one minute
   in every six, and costs the draft the saving of the feed for the rest. Picks a feed
   adds that are true are indistinguishable from honest ones, and are right.
+* **The auction block and time.** Bids move between the extension's read and the
+  server's, so a different block alone is not a lie. It is one when Sleeper's
+  `last_action_at` says nothing happened since, or the fed draft claims a later action
+  than Sleeper knows of. A fed draft older than the last check is not shown.
+  **This does not bound a lie about the block.** A made-up block that claims a time the
+  server has not seen looks like an honest read one bid behind, so in a busy auction it
+  can be shown most of the time (measured: 112 of 119 steps, never distrusted) and is
+  caught only when nothing happens between the feed and the check. It covers only the
+  player up for bids (who, the high bid and whose it is); sales and picks are still
+  checked against Sleeper. Accepted while access is by invitation; to be closed before
+  sharing further.
 * **What bounds the rest.** The body is at most 1 MB and 1,000 picks; every pick and the
   draft are checked with the models the server's own reads use, and refused if they name
   another draft; the per-address limit and the account's draft allowance apply.
@@ -162,12 +173,14 @@ tool PRs (300-333).
   keyed by the calling account, is registered as an account-data holder (so deleting
   the account drops it), and writers call `forget_if_deleted` after storing. A practice
   draft has a 128-bit random id and is readable only by the account that started it.
-  Prep board notes are the only new data on disk: sealed with `ONTHECLOCK_DATA_KEY`,
-  at most 500 characters and 400 players per account.
+  Prep board notes are sealed on disk with `ONTHECLOCK_DATA_KEY`, at most 500 characters and
+  400 players per account. The last ESPN league page reads are too
+  (`ontheclock/league_copies.py`, issue #503), so a restart can work them out again; the
+  league id is a keyed hash and the oldest go past 8 MB an account or 50 MB in all.
 * **What the extension sends.** ESPN account ids (SWID), owner ids and member names
   stay in the page: past-season teams are matched to this season's by owner id in the
   page, and the server gets team numbers and team names only. Team names are kept in
-  server memory only (7 days or a restart).
+  server memory and, sealed with `ONTHECLOCK_DATA_KEY`, in `espn_leagues.sqlite3` (7 days; [DATA_MAP.md](DATA_MAP.md)).
 * **Bounds.** Uploads are capped in size and in every list (teams, weeks, moves,
   players). The slowest case measured (32 teams, 22 weeks, 60-player rosters, 800
   trades) grades with the what-if table in about 2.5 s on one core, inside the

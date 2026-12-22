@@ -13,6 +13,7 @@ import {
   seasonShape,
   finalPeriod,
   teamNames,
+  tradeDeadline,
   waiverSnapshot,
 } from "../src/core/espn-waivers";
 import {
@@ -181,6 +182,79 @@ describe("ESPN league pages", () => {
     expect(accountId("SWID=junk")).toBeNull();
     expect(accountId("SWID=%E0%A4%A")).toBeNull();
     expect(accountId("")).toBeNull();
+  });
+
+  it("sends a guillotine league's format, who is out, money and waiver rank", () => {
+    // Twelve made-up teams, eight out, four alive with 180 / 145 / 34 / 0 of 1000 left.
+    const alive: [number, number, number][] = [
+      [1, 820, 4],
+      [2, 855, 1],
+      [3, 966, 2],
+      [4, 1000, 3],
+    ];
+    const teams = Array.from({ length: 12 }, (_, i) => {
+      const [, spent, rank] = alive[i] ?? [0, 500, i + 1];
+      return {
+        id: i + 1,
+        waiverRank: rank,
+        eliminationMatchupPeriod: i < 4 ? 0 : i + 4,
+        transactionCounter: { acquisitionBudgetSpent: spent },
+        roster: { entries: i < 4 ? [entry(espnPlayer(100 + i, 2, 1, 10))] : [] },
+        owners: ["{11111111-0000-4000-8000-ABCDEFABCDEF}"],
+        location: "Team",
+        nickname: String(i + 1),
+      };
+    });
+    const league = {
+      ...LEAGUE,
+      scoringPeriodId: 16,
+      status: { firstScoringPeriod: 8, finalScoringPeriod: 18, createdAsLeagueType: 6 },
+      settings: {
+        ...LEAGUE.settings,
+        scoringSettings: { scoringType: "WEEKLY_ALL_PLAY_POINTS" },
+        scheduleSettings: { matchupPeriods: { "8": [8], "15": [15] } },
+      },
+      teams,
+    };
+    const made = waiverSnapshot(league, null, 1, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    const snap = made.snapshot;
+    expect(snap).toMatchObject({
+      scoringType: "WEEKLY_ALL_PLAY_POINTS",
+      leagueType: 6,
+      firstScoringPeriod: 8,
+      finalScoringPeriod: 18,
+      faabSpent: 820,
+    });
+    expect(snap.teams.slice(0, 4).map((t) => [t.faabSpent, t.waiverRank])).toEqual(
+      alive.map(([, spent, rank]) => [spent, rank]),
+    );
+    expect(snap.teams.map((t) => t.eliminatedInWeek)).toEqual([
+      0, 0, 0, 0, 8, 9, 10, 11, 12, 13, 14, 15,
+    ]);
+    expect(JSON.stringify(snap)).not.toContain("ABCDEF");
+  });
+
+  it("copes with odd or missing guillotine fields", () => {
+    const team = (extra: object) => ({ id: 3, roster: { entries: [] }, ...extra });
+    const of = (extra: object) => {
+      const made = waiverSnapshot({ ...LEAGUE, teams: [team(extra)] }, null, 3, 2026);
+      if (!("snapshot" in made)) throw new Error(made.problem);
+      return made.snapshot;
+    };
+    expect(of({}).teams[0]).toEqual({ id: 3, players: [], reserve: [] });
+    expect(of({}).scoringType).toBeNull();
+    expect(of({}).leagueType).toBeNull();
+    // Budget received in a trade can take the counter below zero.
+    expect(of({ transactionCounter: { acquisitionBudgetSpent: -50 } }).faabSpent).toBe(-50);
+    expect(of({ transactionCounter: { acquisitionBudgetSpent: 1e12 } }).faabSpent).toBe(100_000);
+    expect(of({ eliminated: true }).teams[0]?.eliminatedInWeek).toBe(13);
+    expect(of({ eliminated: false }).teams[0]?.eliminatedInWeek).toBe(0);
+    expect(of({ eliminationMatchupPeriod: 99, waiverRank: 0 }).teams[0]).toEqual({
+      id: 3,
+      players: [],
+      reserve: [],
+    });
   });
 
   it("trims the league to the snapshot: player and team names, never a manager's", () => {
@@ -491,6 +565,20 @@ describe("the worker's side", () => {
     expect(
       await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, refused),
     ).toContain("422");
+  });
+
+  it("reads the trade deadline, and none from a missing or odd value", () => {
+    const at = 1_796_230_800_000;
+    expect(tradeDeadline({ tradeSettings: { deadlineDate: at } })).toBe(at);
+    for (const tradeSettings of [
+      undefined,
+      {},
+      { deadlineDate: 0 },
+      { deadlineDate: "x" },
+      { deadlineDate: 1e18 },
+    ]) {
+      expect(tradeDeadline({ tradeSettings })).toBeNull();
+    }
   });
 
   it("reads records and the season's shape, and skips odd values", () => {

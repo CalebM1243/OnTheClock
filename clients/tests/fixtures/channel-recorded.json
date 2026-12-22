@@ -1319,15 +1319,19 @@
    }
   },
   "dynasty": null,
+  "injuries": {},
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
+   "daysOld": null,
    "players": 40,
+   "readAt": "2026-12-22T18:38:04.996825Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
    "standardStatsUnpaid": [],
-   "standsInFor": null
+   "standsInFor": null,
+   "unread": false
   },
   "research": {
    "findings": 3,
@@ -2622,15 +2626,19 @@
    }
   },
   "dynasty": null,
+  "injuries": {},
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
+   "daysOld": null,
    "players": 40,
+   "readAt": "2026-12-22T18:38:04.996825Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
    "standardStatsUnpaid": [],
-   "standsInFor": null
+   "standsInFor": null,
+   "unread": false
   },
   "research": {
    "findings": 3,
@@ -3972,15 +3980,19 @@
    }
   },
   "dynasty": null,
+  "injuries": {},
   "noOddsBecause": null,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
+   "daysOld": null,
    "players": 40,
+   "readAt": "2026-12-22T18:38:04.996825Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
    "standardStatsUnpaid": [],
-   "standsInFor": null
+   "standsInFor": null,
+   "unread": false
   },
   "research": {
    "findings": 3,
@@ -4005,24 +4017,27 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-15T07:04:09.710281Z",
+  "sentAt": "2026-12-22T18:38:05.039414Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-15T07:04:09.710413Z",
+  "sentAt": "2026-12-22T18:38:05.039520Z",
   "type": "block"
  },
  {
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
+   "daysOld": null,
    "players": 40,
+   "readAt": "2026-12-22T18:38:05.042786Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
    "standardStatsUnpaid": [],
-   "standsInFor": null
+   "standsInFor": null,
+   "unread": false
   },
   "report": {
    "divisions": 0,
