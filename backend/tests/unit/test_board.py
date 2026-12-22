@@ -302,6 +302,7 @@ class _Payload:
     def __init__(self, season: str, rows: Any) -> None:
         self.season = season
         self.rows = rows
+        self.saved_copy = False
 
 
 class _Inputs:

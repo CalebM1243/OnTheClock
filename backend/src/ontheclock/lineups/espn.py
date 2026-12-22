@@ -42,7 +42,12 @@ def get_lineup_store_of(app: FastAPI) -> LineupStore:
 
 
 def keep_espn_week(
-    app: FastAPI, caller: str, league_id: str, snapshot: EspnWaiverSnapshot, read_at: datetime
+    app: FastAPI,
+    caller: str,
+    league_id: str,
+    snapshot: EspnWaiverSnapshot,
+    read_at: datetime,
+    age: float = 0.0,
 ) -> None:
     """Keep the league for the Lineup tab; a snapshot no lineup can be read from is left
     out rather than failing the waivers."""
@@ -50,7 +55,7 @@ def keep_espn_week(
         week = espn_week(snapshot, read_at)
     except ValueError:
         return
-    get_lineup_store_of(app).put(caller, league_id, week)
+    get_lineup_store_of(app).put(caller, league_id, week, age=age)
 
 
 def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:

@@ -222,8 +222,8 @@ export class LeagueReader {
   /** The season so far (rosters, points, moves) for the transaction report card:
    * read-only, one request per week for rosters and one for moves. ESPN is read
    * again at most every {@link HISTORY_REFRESH_MS} (and again soon after a failure);
-   * in between the last history is sent again, as the server keeps cards in memory
-   * only and forgets them at every deploy. */
+   * in between the last history is sent again, as the server keeps cards for a week
+   * at most (and not at all over a restart without a data key). */
   private async readHistory(
     page: LeaguePage,
     league: unknown,
@@ -279,8 +279,8 @@ export class LeagueReader {
   }
 
   /** The league's finished drafts for the scouting report: read from ESPN at most every
-   * {@link HISTORY_REFRESH_MS} (they change once a season), sent again in between as
-   * the server keeps reports in memory only. */
+   * {@link HISTORY_REFRESH_MS} (they change once a season), sent again in between, as
+   * the server may forget reports over a restart. */
   private async readPastDrafts(page: LeaguePage): Promise<string> {
     const last = this.scouted;
     const fresh =
@@ -318,7 +318,7 @@ export class LeagueReader {
 
   /** This season's and the earlier seasons' games for the Rivalries tab: one request
    * per season, at most every {@link HISTORY_REFRESH_MS}; in between the last games
-   * are sent again (the server keeps them in memory only). */
+   * are sent again (the server may forget them over a restart). */
   private async readRivalries(
     page: LeaguePage,
     league: unknown,

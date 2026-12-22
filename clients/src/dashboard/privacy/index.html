@@ -118,20 +118,21 @@
                     time they open the league's pages (at most every 30 minutes). From ESPN it sends
                     every team's player ids and the teams' display names, but never a manager's name
                     or account. The advice worked out from it is kept in the server's memory for up
-                    to a week and is never written to disk. From the same ESPN read, the lineup tab
-                    also keeps each team's starters and your opponent for the week, the same way
-                    (memory only, up to seven days, deleted with the account).
+                    to a week. From the same ESPN read, the lineup tab also keeps each team's
+                    starters and your opponent for the week (up to seven days, deleted with the
+                    account).
                 </li>
                 <li>
                     The trades and pickups report card also reads the league's season so far from
                     ESPN or Sleeper: each team's lineups and points per week and the completed
                     trades, waiver claims and free-agent adds, and the league's draft picks (team
-                    numbers, players and auction prices) for the draft-vs-reality tab. Only the
-                    graded cards (the moves, the graded picks, their points and the team names) are
-                    kept, in the server's memory for up to seven days, and they are deleted with
-                    your account. From the same ESPN read, the power rankings keep each team's
-                    points per week and the playoff odds tab keeps each team's odds after each week,
-                    the same way (memory only, up to seven days, deleted with the account).
+                    numbers, players and auction prices) for the draft-vs-reality tab. From this the
+                    server works out graded cards (the moves, the graded picks, their points and the
+                    team names), which it keeps in its memory for up to seven days and deletes with
+                    your account. It also keeps what was sent, as described under "If you use it".
+                    From the same ESPN read, the power rankings keep each team's points per week and
+                    the playoff odds tab keeps each team's odds after each week, the same way (up to
+                    seven days, deleted with the account).
                 </li>
                 <li>
                     In an ESPN draft room it sends the league's draft settings, its teams' names and
@@ -142,9 +143,8 @@
                 </li>
                 <li>
                     A practice draft started from an ESPN league page sends the league's settings
-                    and its teams' names, which the server keeps in memory for up to 14 days (or
-                    until a restart) so the practice draft can use them, for the person's account
-                    only, and deletes with the account.
+                    and its teams' names, which the server keeps for up to 14 days so the practice
+                    draft can use them, for the person's account only, and deletes with the account.
                 </li>
                 <li>
                     The trade analyzer uses the same read of your league, plus each team's record
@@ -155,10 +155,11 @@
                 </li>
                 <li>
                     The rivalries tab reads who played whom and the scores, this season and earlier
-                    ones, and the scouting report reads the league's past drafts. From ESPN, only
-                    each pair of teams' head-to-head record and each team's drafting habits, with
-                    the team names, are kept: in the server's memory for up to seven days, for the
-                    account of the person using it, and deleted with that account.
+                    ones, and the scouting report reads the league's past drafts. From ESPN, each
+                    pair of teams' head-to-head record and each team's drafting habits, with the
+                    team names, are kept in the server's memory for up to seven days, for the
+                    account of the person using it, and deleted with that account. The earlier
+                    drafts themselves are not kept for this.
                 </li>
             </ul>
 
@@ -194,7 +195,18 @@
                     and ESPN's projections, and sends them for waiver advice. Your ESPN account id
                     is used in your browser to find your team and is never sent. The advice is kept
                     in the server's memory, for your account only, for up to a week (at most 10
-                    leagues); a restart clears it.
+                    leagues).
+                </li>
+                <li>
+                    So that a server restart does not empty your League page, the server also keeps
+                    what the extension last sent from each ESPN league page on its disk, encrypted:
+                    rosters, records, team names, weekly points, the season's moves and draft picks
+                    and the league's settings, and the scouting report worked out from earlier
+                    drafts (not the drafts themselves). It is kept for your account only, as long as
+                    the pages above keep it (seven days, or 14 for a practice league), and deleted
+                    with your account. It is only there to show you those pages again: it is
+                    separate from "Share past drafts" and is never used to improve the predictions.
+                    A server without an encryption key writes none of it.
                 </li>
                 <li>
                     Notes and tags you put on players on the prep board are kept on the server's

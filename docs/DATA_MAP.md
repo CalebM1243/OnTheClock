@@ -28,20 +28,24 @@ Columns: **Deleted with the account** means `DELETE /api/v1/account` (and the op
 | Invite list (emails) | operator | `accounts.sqlite3` | until removed | AES-256-GCM | the person's own entry, on self-delete | "If you use it" |
 | `league-imports`: an ESPN league's past drafts (players, picks, settings; league, draft and owner ids as keyed hashes; no names) | extension, once a league member presses "Share past drafts" on the ESPN league page and agrees; the draft room and scouting report then only refresh it | `imports.sqlite3` | 3 years after that season was last read, or until deleted there or on the account page | AES-256-GCM, ids HMAC (`ONTHECLOCK_IMPORT_SALT`) | yes | "If you draft in a league…" and "If you use it" |
 | `board-notes`: a person's own notes and tags on players | dashboard (prep board) | `notes.sqlite3` | until cleared | note text AES-256-GCM (`ONTHECLOCK_DATA_KEY`); player id and tag plain | yes | "If you use it" |
+| `espn-league-copies`: the last ESPN league page reads, as the extension sent them (rosters, records, team names, weekly points, moves, league settings), and the scouting report worked out from them (never its past drafts) | extension on an ESPN league page | `espn_leagues.sqlite3` | 7 days (practice league 14), 10 leagues and 8 MB an account, 50 MB in all | AES-256-GCM (`ONTHECLOCK_DATA_KEY`), league id as an HMAC; account number and kind of page plain; nothing is written without the key | yes | "If you use it" and "If you draft…" |
 | Live news spend: today's and this month's dollars, per account under an HMAC tag | server | `<live news dir>/spend.json` (+ `.salt`) | the current day (account lines), month total | tags keyed | no (one day, a dollar figure under a keyed tag) | "who else sees it" |
 | Live news findings: time, draft tag, player id, outcome, cost, the finding | server | `<live news dir>/findings.jsonl` (+ one rotated `.1`) | until the size cap rotates it out | draft named by an HMAC under a per-run random key (fixed here) | no (holds no account) | "who else sees it" |
 | In-season captures of Sleeper (projections, player status, trending) | server, from Sleeper | `/data/captures` | for backtests | n/a | n/a: no person or league in them | not needed |
 | Models | operator | `/data/models` | until replaced | n/a | n/a: averages | not needed |
 | Advice worker hand-off (projection rows only) | server | a temp dir, 3 files at most, removed on shutdown | minutes | n/a | n/a: no person or league | not needed |
 
-Deleting rows: all three SQLite files run with `secure_delete`, and the two with a
+Deleting rows: all four SQLite files run with `secure_delete`, and the three with a
 write-ahead log truncate it after a delete, and after plain emails are sealed (`ontheclock/sqlite_erase.py`), so a deleted account's
 name, email ciphertext and imported drafts are overwritten in the files, not only marked
 free (fixed here; before, a copy of the volume taken after a deletion still held them).
 What was deleted before that is erased too: the first time the server opens each file, it
 rewrites it whole (`erase_earlier`) and marks it as done.
 
-## In the server's memory only (gone on a restart)
+## In the server's memory
+
+Gone on a restart, except that the ESPN league page rows come back from
+`espn-league-copies` above when the server has a data key.
 
 Per account (account-data holders):
 

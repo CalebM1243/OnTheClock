@@ -23,6 +23,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import _caller_key, get_waivers
 from ontheclock.domain.models import DomainModel
+from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
 from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
@@ -232,7 +233,11 @@ async def sleeper_lineup(
     return await _answer(request.app, week)
 
 
-@router.get("/espn/leagues/{league_id}/lineup", response_model=LineupOut)
+@router.get(
+    "/espn/leagues/{league_id}/lineup",
+    response_model=LineupOut,
+    dependencies=[restored(Kind.WAIVERS)],
+)
 async def espn_lineup(request: Request, league_id: EspnId) -> LineupOut:
     week = get_lineup_store_of(request.app).get(_caller_key(request), league_id)
     if week is None:

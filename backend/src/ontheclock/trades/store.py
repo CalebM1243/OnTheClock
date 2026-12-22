@@ -24,10 +24,10 @@ class CallerLeagues[L]:
         self._monotonic = monotonic
         self._by_caller: OrderedDict[str, OrderedDict[str, tuple[L, float]]] = OrderedDict()
 
-    def put(self, caller: str, league_id: str, league: L) -> None:
+    def put(self, caller: str, league_id: str, league: L, age: float = 0.0) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = (league, self._monotonic())
+        leagues[league_id] = (league, self._monotonic() - age)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)

@@ -50,6 +50,7 @@ class Board:
     list_field: str
     season: str | None
     stands_in_for: str | None
+    unread: bool
     source: str | None
     research_used: bool
     replacement: dict[str, float]
@@ -92,6 +93,7 @@ def make_board(
         list_field=field,
         season=projected.season,
         stands_in_for=season if stands_in else None,
+        unread=inputs.payload.unread,
         source=projected.source,
         research_used=bool(findings),
         replacement={p.value: v for p, v in valued.replacement.items()},

@@ -10,7 +10,8 @@ The method name is the contract: a class that removes one account's data names t
 method ``forget``, ``delete_account`` or ``end_client``, and
 ``test_account_data_registry.py`` fails on any such class that has no holder here.
 
-The holders: ESPN waiver advice and live ESPN drafts (in memory), and imported
+The holders: ESPN waiver advice and live ESPN drafts (in memory), the saved ESPN reads
+(:mod:`ontheclock.league_copies`), and imported
 league drafts (``imports.sqlite3``, :mod:`ontheclock.imports`).
 """
 

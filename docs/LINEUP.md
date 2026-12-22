@@ -49,8 +49,9 @@ The search is bounded: at most starters times bench single swaps.
 * ESPN: the extension's league snapshot, which now carries each team's starters and the
   opponent from the league's schedule. An older extension sends neither: the tab then
   shows the best lineup only and says to update. A matchup lasting two weeks shows no
-  odds, since the projections cover one. The league is kept in the server's memory only
-  and dropped when the account is deleted.
+  odds, since the projections cover one. The league is kept in the server's memory and
+  dropped when the account is deleted; after a restart it is read back from the sealed copy
+  of the waivers upload when the server has a data key.
 
 ## How good it is (measured)
 
