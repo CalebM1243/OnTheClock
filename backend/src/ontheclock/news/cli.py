@@ -108,6 +108,32 @@ def _checkpoint(text: str) -> tuple[int, str]:
     return int(seq), digest
 
 
+def _add_leak_and_audit(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    """The leak-check and audit commands (apart so add_parser stays small)."""
+    leak = commands.add_parser("leak-check", help="does the model already know the season?")
+    what = leak.add_mutually_exclusive_group(required=True)
+    what.add_argument("--questions", type=Path, help="ask these (needs --out and --model)")
+    what.add_argument("--score", type=Path, metavar="DIR", help="score a run (needs --key)")
+    leak.add_argument("--out", type=Path, help="the run's folder")
+    leak.add_argument("--model", type=_model, help="a full model id")
+    leak.add_argument("--key", type=Path, help="the answers (scoring only)")
+    leak.add_argument("--claude", default="claude", help="the Claude Code program")
+    auditing = commands.add_parser("audit", help="a second model judges what extract said")
+    auditing.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
+    auditing.add_argument("--run", nargs="+", required=True, help="extraction run id(s)")
+    auditing.add_argument(
+        "--agree-with",
+        nargs="+",
+        default=[],
+        metavar="RUN",
+        help="run(s) of a second read: audit only the events both report",
+    )
+    auditing.add_argument("--model", type=_model, default=JUDGE_MODEL)
+    auditing.add_argument("--seed", type=int, default=SEED)
+    auditing.add_argument("--claude", default="claude", help="the Claude Code program")
+    auditing.add_argument("--dry-run", action="store_true", help="count; call nothing")
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     news = platforms.add_parser("news", help="the news layer's evidence log")
     commands = news.add_subparsers(dest="command", required=True)
@@ -164,28 +190,7 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
-    leak = commands.add_parser("leak-check", help="does the model already know the season?")
-    what = leak.add_mutually_exclusive_group(required=True)
-    what.add_argument("--questions", type=Path, help="ask these (needs --out and --model)")
-    what.add_argument("--score", type=Path, metavar="DIR", help="score a run (needs --key)")
-    leak.add_argument("--out", type=Path, help="the run's folder")
-    leak.add_argument("--model", type=_model, help="a full model id")
-    leak.add_argument("--key", type=Path, help="the answers (scoring only)")
-    leak.add_argument("--claude", default="claude", help="the Claude Code program")
-    auditing = commands.add_parser("audit", help="a second model judges what extract said")
-    auditing.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
-    auditing.add_argument("--run", nargs="+", required=True, help="extraction run id(s)")
-    auditing.add_argument(
-        "--agree-with",
-        nargs="+",
-        default=[],
-        metavar="RUN",
-        help="run(s) of a second read: audit only the events both report",
-    )
-    auditing.add_argument("--model", type=_model, default=JUDGE_MODEL)
-    auditing.add_argument("--seed", type=int, default=SEED)
-    auditing.add_argument("--claude", default="claude", help="the Claude Code program")
-    auditing.add_argument("--dry-run", action="store_true", help="count; call nothing")
+    _add_leak_and_audit(commands)
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
