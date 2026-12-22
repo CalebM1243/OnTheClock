@@ -3,9 +3,9 @@ name: clients
 on:
   push:
     branches: [main]
-    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml"]
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py"]
   pull_request:
-    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml"]
+    paths: ["clients/**", "backend/**", ".github/workflows/clients.yml", ".github/scripts/affected.py"]
 
 permissions:
   contents: read
@@ -29,26 +29,40 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py clients
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: npm ci --no-audit --no-fund
       - name: Format
+        if: steps.affected.outputs.run == 'true'
         run: npm run format:check
       - name: Lint
+        if: steps.affected.outputs.run == 'true'
         run: npm run lint
       - name: Type-check
+        if: steps.affected.outputs.run == 'true'
         run: npm run typecheck
       - name: Test
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 5
         run: npm run test:coverage
       - name: Build
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: npm run build
       - name: The built extension is complete
+        if: steps.affected.outputs.run == 'true'
         run: |
           for file in manifest.json background.js content.js options.html options.js; do
             test -s "dist/extension/$file" || { echo "missing dist/extension/$file"; exit 1; }
@@ -60,6 +74,7 @@ jobs:
           fi
           test -s dist/dashboard/guide/index.html || { echo "missing the user guide"; exit 1; }
       - name: The extension packages into an installable zip, the same bytes every time
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: |
           # The development build (made by "Build" above) must be left as it was.
@@ -82,14 +97,23 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py clients
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: npm ci --no-audit --no-fund
       - name: Install Chromium
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 5
         run: |
           # Installing Chromium's system libraries runs "apt-get update", which fails
@@ -100,12 +124,15 @@ jobs:
             | xargs -r sudo rm -f || true
           npx playwright-core install --with-deps chromium
       - name: Build the extension, the dashboard and the demo
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: npm run build:extension && npm run build:dashboard && npm run build:demo
       - name: Run them
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 4
         run: npm run test:e2e
       - name: The panel connects (and this check fails when it can't)
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: |
           node tests/e2e/connect.e2e.mjs

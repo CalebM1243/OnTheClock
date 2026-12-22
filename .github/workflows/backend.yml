@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - ".github/scripts/affected.py"
+      - ".github/scripts/test_affected.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -13,6 +15,8 @@ on:
       - ".github/workflows/deploy.yml"
   pull_request:
     paths:
+      - ".github/scripts/affected.py"
+      - ".github/scripts/test_affected.py"
       - "backend/**"
       - "clients/**"
       - "deploy/**"
@@ -43,19 +47,35 @@ jobs:
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - name: The job filter's own tests
+        timeout-minutes: 2
+        working-directory: .
+        run: python3 .github/scripts/test_affected.py
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py backend-tests
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
       - name: Format
+        if: steps.affected.outputs.run == 'true'
         run: uv run ruff format --check .
       - name: Lint
+        if: steps.affected.outputs.run == 'true'
         run: uv run ruff check --output-format=github .
       - name: Type-check
+        if: steps.affected.outputs.run == 'true'
         run: uv run mypy
       - name: Test
+        if: steps.affected.outputs.run == 'true'
         # Measured 270 to 470 s on this runner, depending on the machine (about 4,300
         # tests, 12-15). A hung test is still stopped by its own 30 s limit.
         timeout-minutes: 12
@@ -84,13 +104,22 @@ jobs:
     timeout-minutes: 23
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py replay
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
       - name: Replay (one CPU)
+        if: steps.affected.outputs.run == 'true'
         # About 2.5 minutes for all five on one CPU. Each test stops itself (4, 4, 5, 3
         # and 3 min) and says which turn was slow; the step's own limit is above them all.
         timeout-minutes: 21
@@ -117,24 +146,35 @@ jobs:
     timeout-minutes: 28
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py chaos
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: clients/package-lock.json
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
       - name: Build the extension's channel client and ESPN relay for Node
+        if: steps.affected.outputs.run == 'true'
         working-directory: clients
         timeout-minutes: 5
         run: |
           npm ci --no-audit --no-fund
           node scripts/build-chaos-client.mjs "$RUNNER_TEMP/chaos-client"
       - name: Draft night (about two minutes; each test stops itself at ten)
+        if: steps.affected.outputs.run == 'true'
         # Side by side (12-16): the runs mostly wait on the clock (beats, restarts,
         # timeouts), so four at once took 293 s down to 110 s with the same times to
         # board and advice. Each worker's server still gets one CPU of its own.
@@ -152,13 +192,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py sanity
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.affected.outputs.run == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Install
+        if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
       - name: Simulated drafts (quick grid, made-up board)
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 10
         # Blocking: a failed league or grid-wide test fails the job. The drafts are
         # seeded, so the same code gives the same report.
@@ -167,13 +216,13 @@ jobs:
           uv run ontheclock sanity run --synthetic --grid quick --drafts 8 --workers 4 \
             --draft-timeout-s 120 --out sanity-report.json | tee sanity-report.txt
       - name: Summary
-        if: always()
+        if: always() && steps.affected.outputs.run == 'true'
         run: |
           if [ -f sanity-report.txt ]; then
             { echo '```'; cat sanity-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Keep the report
-        if: always()
+        if: always() && steps.affected.outputs.run == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sanity-report
@@ -189,8 +238,16 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py docker
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        if: steps.affected.outputs.run == 'true'
       - name: Build image
+        if: steps.affected.outputs.run == 'true'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           # The repository root: the image also builds the dashboard from clients/.
@@ -202,5 +259,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test (as Railway runs it)
+        if: steps.affected.outputs.run == 'true'
         timeout-minutes: 5
         run: deploy/smoke-test.sh ontheclock:ci
