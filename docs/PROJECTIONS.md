@@ -525,3 +525,40 @@ For the same reason the model does not fall back to `shrunk` for running back an
 rookies: that choice would be made on seen data, so it is left for the 2026 held-out check.
 Veterans are about 5-10 points low, within the baseline's own bias.
 
+### Against Sleeper's projections (#421)
+
+On the two seasons with clean Sleeper preseason payloads (2025 and 2026), for the 414
+players the harness population shares with Sleeper's file (2026 is a part season, weeks 1-15,
+so every projection is scaled by 14/17 the same way), PPR season points:
+
+| | MSE |
+|---|---|
+| Sleeper | 4,527 |
+| stat model | 5,110 |
+| best baseline (`shrunk`) | 5,010 |
+| 25% stat model, 75% Sleeper | 4,150 |
+| 50% stat model, 50% Sleeper | 4,122 |
+
+Alone, the stat model is worse than Sleeper (+583 [-314, +1,472]). The 25% blend is better
+(-377 [-607, -159], both seasons), but on 2026 alone, the only season outside the model's
+development window, it is -133 [-358, +108] and the 50% blend -11 [-464, +479].
+
+The advice backtest decides, as it did for the consensus-rank blend. With every counting stat
+of a blended player scaled to the blended points, the tune part of the paired backtest (2025:
+50 drafts, 2026: 45 drafts, weeks 1-13; 25% and 22% of the tune set) gives blend minus live
+advice on the wire measure of -6 [-35, +24] in 2025 and -2 [-35, +34] in 2026; projected
+lineups +13 and -32, best ball +27 and -21. Nothing is clear and the signs flip. At this
+power (about +-30 points a team) the backtest is inconclusive, not a proof of no effect: it
+cannot exclude an effect of up to about 30 points either way. The blend is not built, and the
+test part was not run.
+
+Caveats: 2025 lies inside the stat model's development window, so the whole 2025 comparison
+is exploratory and 2026 is the only held-out season; the blend weights (25% and 50%) were
+fixed before looking and not tuned; the 2026 advice run was cut at 9 of 40 shards by an
+environment restart; 2026 is a part season scaled by 14/17. What would reopen it: a season
+or more of clean preseason payloads (2027), a stat model change that first wins against
+`shrunk` beyond the placebo gap, or the full tune set run on both seasons with a result
+that agrees in sign. The news layer does not depend on this (it needs a way to price an
+event, which can start from Sleeper's own projection). Scripts and raw
+results: `projection-research/stat-model/score421/` in the project files.
+
