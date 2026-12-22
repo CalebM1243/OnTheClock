@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 from numpy.typing import NDArray
@@ -408,6 +408,19 @@ class _Result:
     """Team index knocked out this week, per world."""
 
 
+@dataclass(frozen=True)
+class _Offers:
+    """Every team's claims for one run, per world."""
+
+    target: Ints
+    """``(worlds, teams, claims)``: the player (nobody: no claim)."""
+    bid: Floats
+    drops: Ints
+    """``(worlds, teams, spots)``: each team's spots, the one it misses least first."""
+    forced: Ints
+    """My named claims: the player each drops (-1: the least missed spot)."""
+
+
 class _Season:
     def __init__(self, league: Elimination, board: _Board, a: Assumptions) -> None:
         self.board, self.a = board, a
@@ -541,88 +554,123 @@ class _Season:
         moves: Sequence[Move],
         claimed: Bools,
     ) -> None:
-        b, a, me = self.board, self.a, self.me
-        k, teams = live.size, len(self.teams)
-        rows = np.arange(k)
-        mine = w == 0
-        # Every team's claims are blind: each names all of them before any is settled.
-        slots = max(a.rival_claims, len(moves) if mine else a.my_claims)
+        """One blind-bid run: every team names its claims, then they are settled."""
+        slots = max(self.a.rival_claims, len(moves) if w == 0 else self.a.my_claims)
         if slots == 0:
             return
+        offers = self._offers(w, worlds, live, roster, free, cash, alive, moves, slots)
+        self._settle(offers, live, roster, free, cash, alive, claimed if w == 0 and moves else None)
+
+    def _offers(
+        self,
+        w: int,
+        worlds: _Worlds,
+        live: Ints,
+        roster: Ints,
+        free: Bools,
+        cash: Floats,
+        alive: Bools,
+        moves: Sequence[Move],
+        slots: int,
+    ) -> _Offers:
+        b, a, me = self.board, self.a, self.me
+        k, teams = live.size, len(self.teams)
         cands = self._best_free(w, free[live])
         flat = roster[live].reshape(k * teams, self.cap)
         bars, keeps = self._view(w, flat)
         bars = bars.reshape(len(bars), k, teams, -1)
-        keeps = keeps.reshape(k, teams, self.cap)
-        drops = np.argsort(keeps, axis=2, kind="stable")
-        """Each team's spots, the one it misses least first."""
-        span = len(self.ahead[w])
         richest = np.zeros(k)
         for t in range(teams):
             if t != me:
                 richest = np.maximum(richest, np.where(alive[live, t], cash[live, t], 0.0))
-        target = np.full((k, teams, slots), b.nobody, dtype=np.intp)
-        bid = np.full((k, teams, slots), -1.0)
-        forced = np.full(slots, -1, dtype=np.intp)
-        """My claims this run: the player each drops (-1: the least missed spot)."""
-        position = b.pos[cands]
+        offers = _Offers(
+            np.full((k, teams, slots), b.nobody, dtype=np.intp),
+            np.full((k, teams, slots), -1.0),
+            np.argsort(keeps.reshape(k, teams, self.cap), axis=2, kind="stable"),
+            np.full(slots, -1, dtype=np.intp),
+        )
         for t in range(teams):
-            if t == me and mine:
+            if t == me and w == 0:
                 for j, move in enumerate(moves):
-                    target[:, t, j] = b.index[move.add]
-                    bid[:, t, j] = move.bid
+                    offers.target[:, t, j] = b.index[move.add]
+                    offers.bid[:, t, j] = move.bid
                     if move.drop is not None:
-                        forced[j] = b.index[move.drop]
+                        offers.forced[j] = b.index[move.drop]
                 continue
-            count = a.my_claims if t == me else a.rival_claims
             gain = self._gains(w, bars[:, :, t], cands)
             gain = np.where(free[live[:, None], cands], gain, 0.0)
-            if t != me:
-                gain = gain * worlds.taste[w][live[:, None], t, cands]
             money = cash[live, t]
             joins = alive[live, t]
             if t != me:
+                gain = gain * worlds.taste[w][live[:, None], t, cands]
                 joins = joins & (worlds.joins[w][live, t] < a.rival_bids_chance)
-            for j in range(min(count, slots, cands.shape[1])):
-                best = gain.argmax(axis=1)
-                value = gain[rows, best]
+            count = a.my_claims if t == me else a.rival_claims
+            for j, (player, value) in enumerate(self._picks(cands, gain, min(count, slots))):
                 wants = joins & (value >= max(a.min_bid_gain, 1e-9))
-                weekly = value / span
+                weekly = value / len(self.ahead[w])
                 if t == me:
-                    share = np.minimum(np.ceil(money * a.my_bid_share), richest + 1)
-                    amount = np.minimum(money, np.where(weekly >= a.my_share_gain, share, 1.0))
-                    if w == self.expected.shape[0] - 1 and j == 0:
-                        amount = money
+                    amount = self._my_bid(w, j, money, weekly, richest)
                 else:
-                    low = a.rival_low_share
-                    spread = a.rival_high_share - low
-                    fraction = low + spread * worlds.share[w][live, t, j]
-                    fraction *= np.minimum(1.0, weekly / a.rival_full_gain)
-                    if j:
-                        fraction *= 0.5
-                    elif w == self.expected.shape[0] - 1:
-                        fraction = np.maximum(fraction, a.rival_high_share)
-                    amount = np.floor(money * fraction)
-                target[:, t, j] = np.where(wants, cands[rows, best], b.nobody)
-                bid[:, t, j] = np.where(wants, amount, -1.0)
-                # A second player at the same position is worth much less.
-                gain = np.where(position == position[rows, best][:, None], 0.3 * gain, gain)
-                gain[rows, best] = 0.0
-        # Highest bid first, ties to the better waiver rank, then the claim listed first.
-        claims = teams * slots
-        offers = bid.reshape(k, claims)
-        rank = np.broadcast_to(np.repeat(self.tiebreak, slots), offers.shape)
-        listed = np.broadcast_to(np.tile(np.arange(slots), teams), offers.shape)
-        order = np.lexsort((listed, rank, -offers), axis=1)
+                    amount = self._rival_bid(w, j, money, weekly, worlds.share[w][live, t, j])
+                offers.target[:, t, j] = np.where(wants, player, b.nobody)
+                offers.bid[:, t, j] = np.where(wants, amount, -1.0)
+        return offers
+
+    def _picks(self, cands: Ints, gain: Floats, count: int) -> Iterator[tuple[Ints, Floats]]:
+        """A team's first ``count`` choices in turn: who, and what he adds."""
+        rows = np.arange(cands.shape[0])
+        position = self.board.pos[cands]
+        for _ in range(min(count, cands.shape[1])):
+            best = gain.argmax(axis=1)
+            yield cands[rows, best], gain[rows, best]
+            # A second player at the same position is worth much less.
+            gain = np.where(position == position[rows, best][:, None], 0.3 * gain, gain)
+            gain[rows, best] = 0.0
+
+    def _my_bid(self, w: int, turn: int, money: Floats, weekly: Floats, richest: Floats) -> Floats:
+        """What I bid in a later run (this run's bids are the plan's)."""
+        if w == self.expected.shape[0] - 1 and turn == 0:
+            return money
+        share = np.minimum(np.ceil(money * self.a.my_bid_share), richest + 1)
+        return np.minimum(money, np.where(weekly >= self.a.my_share_gain, share, 1.0))
+
+    def _rival_bid(self, w: int, turn: int, money: Floats, weekly: Floats, luck: Floats) -> Floats:
+        low = self.a.rival_low_share
+        fraction = low + (self.a.rival_high_share - low) * luck
+        fraction *= np.minimum(1.0, weekly / self.a.rival_full_gain)
+        if turn:
+            fraction *= 0.5
+        elif w == self.expected.shape[0] - 1:
+            fraction = np.maximum(fraction, self.a.rival_high_share)
+        return np.floor(money * fraction)
+
+    def _settle(
+        self,
+        offers: _Offers,
+        live: Ints,
+        roster: Ints,
+        free: Bools,
+        cash: Floats,
+        alive: Bools,
+        claimed: Bools | None,
+    ) -> None:
+        """Highest bid first, ties to the better waiver rank, then the claim listed
+        first. ``claimed``: where to note which of my named claims won."""
+        k, teams, slots = offers.bid.shape
+        rows = np.arange(k)
+        bids = offers.bid.reshape(k, teams * slots)
+        rank = np.broadcast_to(np.repeat(self.tiebreak, slots), bids.shape)
+        listed = np.broadcast_to(np.tile(np.arange(slots), teams), bids.shape)
+        order = np.lexsort((listed, rank, -bids), axis=1)
         used = np.zeros((k, teams), dtype=np.intp)
-        for place in range(claims):
+        for place in range(teams * slots):
             claim = order[:, place]
             t_of, turn = claim // slots, claim % slots
-            player = target[rows, t_of, turn]
-            price = bid[rows, t_of, turn]
+            player = offers.target[rows, t_of, turn]
+            price = offers.bid[rows, t_of, turn]
             squad = roster[live, t_of]
             ok = (
-                (player != b.nobody)
+                (player != self.board.nobody)
                 & free[live, player]
                 & (price >= 0)
                 & (price <= cash[live, t_of])
@@ -634,21 +682,20 @@ class _Season:
                 continue
             at, team, turn = rows[ok], t_of[ok], turn[ok]
             world = live[at]
-            spot = drops[at, team, used[at, team]]
-            if mine and moves:
-                named = np.where(team == me, forced[turn], -1)
+            spot = offers.drops[at, team, used[at, team]]
+            if claimed is not None:
+                named = np.where(team == self.me, offers.forced[turn], -1)
                 held = roster[world, team] == named[:, None]
                 spot = np.where(held.any(axis=1), held.argmax(axis=1), spot)
+                mine = team == self.me
+                claimed[world[mine], turn[mine]] = True
             dropped = roster[world, team, spot]
             roster[world, team, spot] = player[ok]
             free[world, player[ok]] = False
             free[world, dropped] = True
-            free[:, b.nobody] = False
+            free[:, self.board.nobody] = False
             cash[world, team] -= price[ok]
             used[at, team] += 1
-            if mine and moves:
-                got = team == me
-                claimed[world[got], turn[got]] = True
 
     def _pickups(
         self,
@@ -772,6 +819,82 @@ def _interval(a: Bools, b: Bools) -> tuple[float, float]:
     return float(diff.mean()), 1.96 * spread / math.sqrt(diff.size)
 
 
+def _shortlist(season: _Season, count: int, wanted: Collection[str]) -> list[str]:
+    """The free players who lift my lineups most, and the ``wanted`` ones."""
+    board = season.board
+    bars, _ = season._view(0, np.array([season.start[season.me]]))
+    free = np.flatnonzero(season.start_free)
+    gains = season._gains(0, bars, free[None, :])[0] if free.size else np.zeros(0)
+    lift = {int(p): float(g) for p, g in zip(free, gains, strict=True) if g > 0}
+    ranked = sorted(lift, key=lambda p: (-lift[p], board.ids[p]))
+    names = [board.ids[p] for p in ranked[:count]]
+    return names + sorted(p for p in wanted if p in board.index and p not in names)
+
+
+@dataclass
+class _Search:
+    """Claims added one at a time while the chance to win rises."""
+
+    season: _Season
+    screen: _Worlds
+    full: _Worlds
+    cap: int
+    shortlist: Sequence[str]
+    finalists: int
+    late: Callable[[], bool]
+    moves: list[Move] = field(default_factory=list)
+    notes: list[tuple[float, float, float]] = field(default_factory=list)
+    complete: bool = True
+
+    def run(self, max_claims: int) -> None:
+        me = self.season.teams[self.season.me]
+        roster, spent = list(me.players), 0
+        current = self.season.run(self.full, self.moves)
+        while len(self.moves) < max_claims and self.shortlist and self.complete:
+            trials = self._trials(roster, me.budget - spent)
+            best: tuple[float, float, Move, _Result] | None = None
+            for move in trials[: self.finalists]:
+                if self.late() and best is not None:
+                    self.complete = False
+                    break
+                result = self.season.run(self.full, [*self.moves, move])
+                change, error = _interval(result.won, current.won)
+                if best is None or change > best[0]:
+                    best = (change, error, move, result)
+            # Any gain is taken: waiting for one over its error left good claims unmade
+            # and lost titles on the tune seasons (docs/WAIVERS.md). The error is shown.
+            if best is None or best[0] <= 0:
+                return
+            change, error, move, current = best
+            self.moves.append(move)
+            won = float(current.claims[:, len(self.moves) - 1].mean())
+            self.notes.append((change, error, won))
+            spent += move.bid
+            if move.drop is not None:
+                roster.remove(move.drop)
+            roster.append(move.add)
+
+    def _trials(self, roster: Sequence[str], budget: int) -> list[Move]:
+        """Every next claim tried in the screen worlds, the best first (the cheaper bid
+        when two read the same)."""
+        trials: list[tuple[float, int, str, Move]] = []
+        base = self.season.run(self.screen, self.moves).won.mean()
+        for add in self.shortlist:
+            if any(add == m.add for m in self.moves):
+                continue
+            drop = _drop_for(self.season, roster, add, self.cap)
+            for bid in _bid_levels(self.season, budget):
+                if self.late():
+                    self.complete = False
+                    break
+                move = Move(add, drop, bid)
+                got = self.season.run(self.screen, [*self.moves, move]).won.mean()
+                trials.append((-float(got - base), bid, add, move))
+            if not self.complete:
+                break
+        return [t[3] for t in sorted(trials, key=lambda t: t[:3])]
+
+
 def plan(
     league: Elimination,
     knowledge: Outlook,
@@ -787,110 +910,71 @@ def plan(
     a = assumptions or Assumptions()
     s = settings or Settings()
     deadline = clock() + s.time_limit
+
+    def late() -> bool:
+        return clock() > deadline
+
     board = _board(league, knowledge)
     season = _Season(league, board, a)
-    me = season.teams[season.me]
-    seed = s.seed
-    size = (len(season.teams), league.final_week - league.week + 1)
-    s = replace(s, worlds=_scaled(s.worlds, *size), screen_worlds=_scaled(s.screen_worlds, *size))
-    screen = _draw(board, len(season.teams), s.screen_worlds, a, league.final_week, seed)
-    search = _draw(board, len(season.teams), s.worlds, a, league.final_week, seed + 1)
-    squad = np.array([season.start[season.me]])
-    bars, _ = season._view(0, squad)
-    free = np.flatnonzero(season.start_free)
-    gains = season._gains(0, bars, free[None, :])[0] if free.size else np.zeros(0)
-    lift = {int(p): float(g) for p, g in zip(free, gains, strict=True) if g > 0}
-    ranked = sorted(lift, key=lambda p: (-lift[p], board.ids[p]))
-    shortlist = [board.ids[p] for p in ranked[: s.candidates]]
-    shortlist += sorted(p for p in wanted if p in board.index and p not in shortlist)
+    teams, weeks = len(season.teams), league.final_week - league.week + 1
+    s = replace(
+        s,
+        worlds=_scaled(s.worlds, teams, weeks),
+        screen_worlds=_scaled(s.screen_worlds, teams, weeks),
+    )
 
-    moves: list[Move] = []
-    notes: list[tuple[float, float, float]] = []
-    roster = list(me.players)
-    spent = 0
-    complete = True
-    current = season.run(search, moves)
-    while len(moves) < s.max_claims and shortlist:
-        budget = me.budget - spent
-        trials: list[tuple[float, int, Move]] = []
-        base = season.run(screen, moves).won.mean()
-        for add in shortlist:
-            if any(add == m.add for m in moves):
-                continue
-            drop = _drop_for(season, roster, add, league.roster_cap)
-            for bid in _bid_levels(season, budget):
-                if clock() > deadline:
-                    complete = False
-                    break
-                move = Move(add, drop, bid)
-                got = season.run(screen, [*moves, move]).won.mean()
-                trials.append((float(got - base), bid, move))
-            if not complete:
-                break
-        # Best first; the cheaper bid when two read the same.
-        trials.sort(key=lambda x: (-x[0], x[1], x[2].add))
-        best: tuple[float, float, Move, _Result] | None = None
-        for _, _, move in trials[: s.finalists]:
-            if clock() > deadline and best is not None:
-                complete = False
-                break
-            result = season.run(search, [*moves, move])
-            change, error = _interval(result.won, current.won)
-            if best is None or change > best[0]:
-                best = (change, error, move, result)
-        # Any gain is taken: waiting for one over its error left good claims unmade and
-        # lost titles on the tune seasons (docs/WAIVERS.md). The error is shown.
-        if best is None or best[0] <= 0:
-            break
-        change, error, move, current = best
-        moves.append(move)
-        notes.append((change, error, float(current.claims[:, len(moves) - 1].mean())))
-        spent += move.bid
-        if move.drop is not None:
-            roster.remove(move.drop)
-        roster.append(move.add)
-        if not complete:
-            break
+    def draw(n: int, seed: int, guesses: Assumptions) -> _Worlds:
+        return _draw(board, teams, n, guesses, league.final_week, seed)
+
+    search = _Search(
+        season,
+        draw(s.screen_worlds, s.seed, a),
+        draw(s.worlds, s.seed + 1, a),
+        league.roster_cap,
+        _shortlist(season, s.candidates, wanted),
+        s.finalists,
+        late,
+    )
+    search.run(s.max_claims)
+    moves, complete = search.moves, search.complete
 
     # Judge the chosen plan in worlds it was not picked in (no winner's curse).
-    fresh = _draw(board, len(season.teams), s.worlds, a, league.final_week, seed + 2)
+    fresh = draw(s.worlds, s.seed + 2, a)
     keep = season.run(fresh, [])
     chosen = season.run(fresh, moves) if moves else keep
     change, error = _interval(chosen.won, keep.won)
-    out = {t.team_id: float((chosen.out_first == i).mean()) for i, t in enumerate(season.teams)}
-    worth: dict[int, float] = {me.budget: float(keep.won.mean())}
     checked: dict[str, float] = {}
     if moves and s.check_assumptions:
         for name, changes in ALTERNATIVES.items():
-            if clock() > deadline:
+            if late():
                 complete = False
                 break
             other = replace(a, **changes)  # type: ignore[arg-type]
             alt = _Season(league, board, other)
-            sample = _draw(
-                board, len(season.teams), s.screen_worlds, other, league.final_week, seed
-            )
+            sample = draw(s.screen_worlds, s.seed, other)
             checked[name] = _interval(alt.run(sample, moves).won, alt.run(sample, []).won)[0]
+    budget = season.teams[season.me].budget
+    worth = {budget: float(keep.won.mean())}
     if s.money_points:
-        for money in sorted({0, me.budget // 4, me.budget // 2}):
-            if clock() > deadline:
+        for money in sorted({0, budget // 4, budget // 2}):
+            if late():
                 complete = False
                 break
             worth[money] = float(season.run(fresh, [], money=money).won.mean())
-    too_close = bool(moves) and (change <= error or any(v < 0 for v in checked.values()))
-    claims = tuple(
-        ClaimAdvice(m.add, m.drop, m.bid, c, e, won)
-        for m, (c, e, won) in zip(moves, notes, strict=True)
-    )
     return SurvivalAdvice(
-        claims=claims,
+        claims=tuple(
+            ClaimAdvice(m.add, m.drop, m.bid, c, e, won)
+            for m, (c, e, won) in zip(moves, search.notes, strict=True)
+        ),
         keep_win=float(keep.won.mean()),
         plan_win=float(chosen.won.mean()),
         change=change,
         error=error,
-        out_this_week=out,
+        out_this_week={
+            t.team_id: float((chosen.out_first == i).mean()) for i, t in enumerate(season.teams)
+        },
         money_worth=dict(sorted(worth.items())),
-        too_close=too_close,
+        too_close=bool(moves) and (change <= error or any(v < 0 for v in checked.values())),
         checked=checked,
         assumptions=asdict(a),
         worlds=s.worlds,
