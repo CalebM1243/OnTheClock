@@ -77,8 +77,12 @@ def test_the_first_week_and_the_last() -> None:
 
 
 def test_other_leagues_are_none() -> None:
-    assert elimination_state(_snapshot(scoringType="H2H_POINTS")) is None
-    assert elimination_state(_snapshot(scoringType=None)) is None
+    assert elimination_state(_snapshot(scoringType="H2H_POINTS", leagueType=None)) is None
+    assert elimination_state(_snapshot(scoringType=None, leagueType=None)) is None
+    assert elimination_state(_snapshot(scoringType="H2H_POINTS", leagueType=3)) is None
+    # League type 6 is enough, whatever the scoring type says.
+    assert is_guillotine(_snapshot(scoringType="H2H_POINTS"))
+    assert is_guillotine(_snapshot(scoringType=None))
     # ESPN's plain all-play league has the same scoring type and nobody goes out.
     teams = [_team(i) for i in ALIVE]
     assert elimination_state(_snapshot(teams, leagueType=5)) is None
@@ -86,6 +90,8 @@ def test_other_leagues_are_none() -> None:
     # Without the type the scoring type decides; with an elimination it always does.
     assert is_guillotine(_snapshot(teams, leagueType=None))
     assert is_guillotine(_snapshot(leagueType=0))
+    first_out = [_team(8), _team(1, eliminatedInWeek=1)]
+    assert is_guillotine(_snapshot(first_out, leagueType=5))
 
 
 def test_an_empty_roster_counts_only_when_espn_says_nothing() -> None:
@@ -123,6 +129,12 @@ def test_odd_counters(spent: int | None, left: int | None) -> None:
     assert state.alive[0].budget_left == left
 
 
+def test_a_team_out_this_week_is_out() -> None:
+    state = elimination_state(_snapshot([_team(8), _team(1, eliminatedInWeek=16)]))
+    assert state is not None
+    assert state.out == {1: 16}
+
+
 def test_odd_data() -> None:
     assert elimination_state(_snapshot([_team(1), _team(2)], teamId=1)) is None  # all out
     later = elimination_state(_snapshot([_team(8, eliminatedInWeek=20)]))
@@ -140,8 +152,8 @@ def test_the_kept_league_says_it_is_a_guillotine() -> None:
     app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
     player = {"id": 800, "fullName": "A Runner", "defaultPositionId": 2, "projected": 10.0}
     with TestClient(app) as api:
-        for league, scoring in (("1", "WEEKLY_ALL_PLAY_POINTS"), ("2", "H2H_POINTS")):
-            body = _snapshot(scoringType=scoring, players=[player]).model_dump(
+        for league, scoring, kind in (("1", "WEEKLY_ALL_PLAY_POINTS", 6), ("2", "H2H_POINTS", 3)):
+            body = _snapshot(scoringType=scoring, leagueType=kind, players=[player]).model_dump(
                 mode="json", by_alias=True
             )
             sent = api.post(f"/api/v1/espn/leagues/{league}/waivers", json=body)

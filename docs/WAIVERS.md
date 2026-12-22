@@ -502,8 +502,9 @@ what the server made of it.
   `eliminationMatchupPeriod`, or its `eliminated` flag). `faabSpent` is ESPN's own counter
   (`acquisitionBudgetSpent`): budget traded between teams and commissioner edits are netted
   into it, so budget less the counter is ESPN's Budget column, and it can be below zero.
-  A Knockout league is `WEEKLY_ALL_PLAY_POINTS` with league type 6 (ESPN's plain all-play
-  leagues score the same way; without the type the scoring type decides).
+  League type 6 marks a Knockout league on its own. Without a type, the scoring type
+  `WEEKLY_ALL_PLAY_POINTS` decides; with another type (ESPN's plain all-play leagues score
+  the same way) only an all-play league that has knocked a team out counts.
   `waivers/elimination.py:elimination_state` gives the teams alive, weeks left to the final
   scoring period, and each living team's money and waiver rank. A team ESPN says nothing
   about is out only if its roster is empty after the first week; when unsure it is still

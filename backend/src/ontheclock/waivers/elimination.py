@@ -47,11 +47,14 @@ class EliminationState:
 
 
 def is_guillotine(snapshot: EspnWaiverSnapshot) -> bool:
-    """A Knockout league. ESPN's league type decides when sent; without it, an
-    all-play league is taken for one."""
+    """A Knockout league. ESPN's league type 6 is enough on its own, whatever the
+    scoring type says. Without a type, an all-play league is taken for one; with
+    another type, only an all-play league that has knocked a team out is."""
+    if snapshot.league_type == KNOCKOUT_TYPE:
+        return True
     if snapshot.scoring_type != ALL_PLAY:
         return False
-    if snapshot.league_type in (None, KNOCKOUT_TYPE):
+    if snapshot.league_type is None:
         return True
     return any((t.eliminated_in_week or 0) > 0 for t in snapshot.teams)
 
