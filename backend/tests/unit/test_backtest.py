@@ -26,6 +26,7 @@ from ontheclock.backtest.replay import (
     ranking_from,
     replay,
 )
+from ontheclock.backtest.rewind import odds_problem
 from ontheclock.backtest.run import (
     ACTUAL,
     ADP,
@@ -49,6 +50,7 @@ from ontheclock.backtest.strategies import AdpDrafter, AdviceDrafter, position_c
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.models import PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
+from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.pipeline import Split
 from ontheclock.recommend.live import LIVE_ADVICE
@@ -454,6 +456,41 @@ def test_max_drafts_and_unpredictable_boards_are_counted() -> None:
     )
     assert report.left_out["past --max-drafts"] == 1
     assert report.drafts_used == 1
+
+
+def deep_board(rounds: int) -> CorpusDraft:
+    return h.draft(list(range(1, 2 * rounds + 1)), draft_hash=f"deep{rounds}", teams=2,
+                   rounds=rounds)  # fmt: skip
+
+
+@pytest.mark.parametrize(("rounds", "usable"), [(23, True), (30, True), (31, False)])
+def test_the_replay_and_rewind_predict_the_boards_the_live_server_does(
+    rounds: int, usable: bool
+) -> None:
+    """Models trained on up to 22 rounds are replayed with odds up to the live limit."""
+    data = season(model=True)
+    data.max_rounds = 22
+    draft = deep_board(rounds)
+    config = BacktestConfig(advice=LIGHT)
+
+    assert (odds_problem(draft, data, config) is None) is usable
+    drafts, _, reasons = run_module._usable([draft], data, config)
+    # Over 30 rounds the replay itself stops first.
+    assert (drafts, dict(reasons)) == (([draft], {}) if usable else ([], {"board too large": 1}))
+
+
+def test_the_replayed_advice_gets_a_predictor_with_the_live_limit() -> None:
+    data = season(model=True)
+    data.max_rounds = 22
+    draft = deep_board(30)
+    table = data.book.table_for(draft)
+    assert table is not None
+    _, advice = run_module._drafter(
+        ADVICE, draft, 1, data, BacktestConfig(advice=LIGHT), by_adp(), table
+    )
+    assert advice is not None
+    assert advice.predictor is not None
+    assert advice.predictor.max_rounds == 30
 
 
 @pytest.mark.timeout(120)

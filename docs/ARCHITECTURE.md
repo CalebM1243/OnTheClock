@@ -913,9 +913,9 @@ best-ball leagues, not dynasty startups (#395). The training report records the 
 and the history check reads it from there.
 
 Live prediction goes further, to 30 rounds (`live.LIVE_MAX_ROUNDS`), or the training
-limit if that is larger. The served model predicts 23-30 round boards about as well as
-ordinary ones (chance a player lasts, Brier 0.121 and 0.141 against 0.117 and 0.124 in
-2025 and 2026), and with those odds the advice gained 70 to 83 points a season on 288
+limit if that is larger. The served model predicts 23-30 round boards a little worse
+than ordinary ones (chance a player lasts, Brier 0.121 and 0.141 against 0.117 and 0.124
+in 2025 and 2026), and with those odds the advice gained 70 to 83 points a season on 288
 held-back deep drafts (#511). Giving deep boards their own ADP table made no measurable
 difference. The backtest and rewind follow the same rule.
 

@@ -201,10 +201,10 @@ LIVE_MAX_ROUNDS = 30
 (:data:`~ontheclock.prediction.dataset.MAX_ROUNDS`).
 
 Boards of 23 rounds or more draft differently enough to stay out of ADP and training, but
-the served model still predicts them about as well as ordinary ones. Chance a player lasts
+the served model still predicts them, a little worse than ordinary ones. Chance a player lasts
 to the team's following pick, model trained on 2024, ADP from boards of up to 22 rounds
 (2025 and 2026 Brier): superflex with no kicker or defense, 23-30 rounds 0.121 and 0.141,
-14-22 rounds 0.117 and 0.124. With these odds the advice gained 70 points a season over
+14-22 rounds 0.117 and 0.124. Even so, with these odds the advice gained 70 points a season over
 advice without them on 288 held-back deep drafts in best-ball scoring, and 83 with weekly
 lineups and a waiver wire (issue #511). Deeper than 30 is not measured: the replay stops
 there."""
