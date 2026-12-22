@@ -17,7 +17,7 @@ $vbsText = Get-Content -Raw $vbs
 Check ($vbsText -match "\.Run\(line, 0, True\)") "the launcher hides the window (style 0) and waits"
 Check ($vbsText -match "WScript\.Quit code") "the launcher passes on the exit code"
 
-foreach ($name in "job-runner-task.ps1", "model-promote-task.ps1", "snapshot-task.ps1") {
+foreach ($name in "job-runner-task.ps1", "model-promote-task.ps1", "captures-task.ps1", "snapshot-task.ps1") {
     $lines = @(Get-Content (Join-Path $deploy $name) | Where-Object { $_ -match "New-ScheduledTaskAction" })
     Check ($lines.Count -eq 1) "$name registers one action"
     foreach ($line in $lines) {
