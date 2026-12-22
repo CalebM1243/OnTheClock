@@ -251,6 +251,9 @@ def settled(wins: Floats, games: Floats, last: list[Game], home_won: Bools) -> B
     """``(32,)``: the clubs that are in the playoffs however week 18 goes and whose own
     game can't change their seed.
 
+    "However week 18 goes" means over the results in ``home_won``, each game a coin flip
+    (the line is not used: what matters is what can happen).
+
     ``wins``: ``(1, 32, 32)`` before week 18; ``games``: the whole schedule's;
     ``home_won``: ``(endings, games of week 18)``."""
     full = np.repeat(wins, len(home_won), axis=0)
@@ -273,7 +276,7 @@ def settled(wins: Floats, games: Floats, last: list[Game], home_won: Bools) -> B
             x = seeded[:, club]
             y = flipped[club // 16][:, club % 16]
             made = ((x <= PLAYOFF_CLUBS) * 0.5 + (y <= PLAYOFF_CLUBS) * 0.5).mean()
-            moved = ((x != y) & (np.minimum(x, y) <= PLAYOFF_CLUBS)).mean()
+            moved = (x != y).mean()  # out is 99 either way, so this is a seed moving
             found[club] = made > 0.995 and moved < 0.02
     return found
 
