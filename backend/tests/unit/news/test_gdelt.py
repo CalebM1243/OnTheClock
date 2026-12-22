@@ -522,7 +522,7 @@ def event(player: str | None, quote: str, item: int | None = 1, seq: int = 1, **
         (event("Alan Pass", "out for weeks"), None),  # quote in the summary, name in the title
         (event("Bo Catch", "Catch's big camp", 2), None),  # either shape of apostrophe
         # the quote is in item 1 about player A, the event names player B from item 2
-        (event("Bo Catch", "Pass hurts knee"), "item 1 never mentions 'catch'"),
+        (event("Bo Catch", "Pass hurts knee"), "item 1 never names 'Bo Catch'"),
         (event("Alan Pass", "Pass hurts knee", 2), "quote is not in item 2"),
         (event("Alan Pass", "knee He is out"), "quote is not in item 1"),  # across the two
         (event("Alan Pass", "Pass hurts knee", 3), "no item 3"),
@@ -572,3 +572,136 @@ def test_a_bad_item_is_refused(item: object) -> None:
     }
     with pytest.raises(ValueError, match="item must be"):
         parse_event(raw)
+
+
+# ---------------------------------------------------------------- review findings (PR 462)
+
+
+@pytest.mark.parametrize("date", ["0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"])
+def test_a_date_out_of_range_is_a_bad_line_not_a_crash(date: str) -> None:
+    got = read_file(packed(article(1, "Alan Pass") | {"date": date}), STAMP, "t", NAMES)
+    assert (got.articles, got.bad_lines) == ([], 1)
+
+
+def test_a_stored_time_out_of_range_is_refused() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        headers = {"last-modified": "Fri, 31 Dec 9999 23:59:00 -1200"}
+        return httpx.Response(200, stream=httpx.ByteStream(FILLER), headers=headers)
+
+    with pytest.raises(GdeltError, match="no usable Last-Modified"):
+        reader(handler).read_day(DAY, NAMES)
+
+
+def test_an_empty_answer_is_not_a_file() -> None:
+    with pytest.raises(GdeltError, match="an empty answer"):
+        reader(Server({5: b""})).read_day(DAY, NAMES)
+
+
+@pytest.mark.parametrize(
+    ("minute", "url_year", "stale"),
+    [
+        (datetime(2027, 1, 1, 0, 30, tzinfo=UTC), 2026, False),
+        (datetime(2027, 1, 1, 0, 30, tzinfo=UTC), 2025, True),
+        (datetime(2027, 1, 3, 23, 59, tzinfo=UTC), 2026, False),
+        (datetime(2027, 1, 4, 0, 0, tzinfo=UTC), 2026, True),
+    ],
+)
+def test_the_url_year_rule_across_new_year(minute: datetime, url_year: int, stale: bool) -> None:
+    url = f"https://news.example/{url_year}/12/31/story"
+    assert (staleness(minute, url, minute) is not None) is stale
+
+
+def test_an_interrupt_stops_the_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    def interrupted(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(gdelt, "wait", interrupted)
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.005)
+        return server(request)
+
+    server = Server()
+    with pytest.raises(KeyboardInterrupt):
+        reader(slow).read_day(DAY, NAMES)
+    assert len(server.calls) < 200
+
+
+def test_a_same_surname_is_not_the_same_player(tmp_path: Path) -> None:
+    store = EvidenceStore(tmp_path)
+    body = build_body(
+        [Article("1", "t", "u", "d", "A.J. Brown tears ACL", "", ("00-9",), "p", True)]
+    )
+    store.append(GDELT.id, day_url(DAY), body, NOW)
+    index = EvidenceIndex(store)
+    other = event("Chase Brown", "Brown tears ACL")
+    assert check_evidence(other, index) == ["seq 1: item 1 never names 'Chase Brown'"]
+    assert check_evidence(event("AJ Brown Jr.", "Brown tears ACL"), index) == []
+
+
+def test_a_damaged_roster_fails_the_news_not_the_run(tmp_path: Path) -> None:
+    damaged = b'position,full_name,gsis_id\nQB,"' + b"x" * 200_000
+    store = rostered(tmp_path, (2026, damaged))
+    (result,) = run(store, NewsDays(reader(Server(NEWS)), DAY))
+    assert result.status == "failed"
+    assert "damaged" in result.detail
+
+
+def test_a_day_body_has_a_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = rostered(tmp_path)
+    news = NewsDays(reader(Server(NEWS)), DAY)
+    run(store, news)
+    size = store.records()[-1].size
+    monkeypatch.setattr(collect_module, "MAX_DAY_BODY", size)
+    assert run(store, news)[0].status == "unchanged"
+    monkeypatch.setattr(collect_module, "MAX_DAY_BODY", size - 1)
+    (result,) = run(store, news)
+    assert result.status == "failed"
+    assert f"over {size - 1}" in result.detail
+
+
+@pytest.mark.parametrize(
+    ("constant", "exact"),
+    [("MAX_FILE_BYTES", len(FILLER)), ("MAX_DAY_BYTES", 100 * len(FILLER))],
+)
+def test_the_download_caps_are_inclusive(
+    monkeypatch: pytest.MonkeyPatch, constant: str, exact: int
+) -> None:
+    monkeypatch.setattr(gdelt, constant, exact)
+    assert reader(Server()).read_day(DAY, NAMES).files == 100
+    monkeypatch.setattr(gdelt, constant, exact - 1)
+    with pytest.raises(GdeltError):
+        reader(Server()).read_day(DAY, NAMES)
+
+
+@pytest.mark.parametrize("constant", ["MAX_UNPACKED_BYTES", "MAX_LINE_BYTES"])
+def test_the_unpacked_caps_are_inclusive(monkeypatch: pytest.MonkeyPatch, constant: str) -> None:
+    data = gzip.compress(b"x" * 99 + b"\n")
+    monkeypatch.setattr(gdelt, constant, 100)
+    assert read_file(data, STAMP, "t", NAMES).bad_lines == 1
+    monkeypatch.setattr(gdelt, constant, 99)
+    with pytest.raises(GdeltError):
+        read_file(data, STAMP, "t", NAMES)
+
+
+def test_one_line_in_ten_unreadable_is_still_a_day() -> None:
+    good = article(1, "x")
+    server = Server({m: packed("junk", *[good] * 9) for m in range(100)})
+    assert reader(server).read_day(DAY, NAMES).bad_lines == 100
+
+
+def test_it_waits_longer_before_each_retry() -> None:
+    waits: list[float] = []
+    client = httpx.Client(transport=httpx.MockTransport(Server({5: 500})))
+    with pytest.raises(GdeltError):
+        Reader(client=client, sleep=waits.append).read_day(DAY, NAMES)
+    assert waits == [2.0, 4.0]
+
+
+@pytest.mark.parametrize(("shared", "kept"), [(60, 1), (59, 2)])
+def test_a_repeat_shares_the_first_60_characters(shared: int, kept: int) -> None:
+    def made(file: str, desc: str) -> Article:
+        return Article(file, "t", "u", "d", "Same title", desc, ("00-1",), "p", True)
+
+    lead = "x" * shared
+    assert len(dedupe([made("1", lead + "a" * 9), made("2", lead + "b" * 9)])) == kept

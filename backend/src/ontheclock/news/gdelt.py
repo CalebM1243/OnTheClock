@@ -119,6 +119,12 @@ class Names:
         return sorted(found)
 
 
+def names_player(full_name: str, *texts: str) -> bool:
+    """Whether one of ``texts`` holds this full name as whole words (suffixes and
+    punctuation ignored). The rule an item is kept by, for checking what is said of one."""
+    return bool(Names([(full_name, "named")]).find(*texts))
+
+
 def roster_names(*bodies: bytes) -> Names:
     """The QBs, RBs, WRs and TEs of these ``nflverse.rosters`` bodies."""
     players: list[tuple[str, str]] = []
@@ -143,7 +149,9 @@ def staleness(published: datetime, url: str, minute: datetime) -> str | None:
         return STALE[0]  # GDELT found no publication time and these are mostly reposts
     if minute - published > MAX_AGE:
         return STALE[1]
-    if any(int(year) < minute.year for year in _PATH_YEAR.findall(urlsplit(url).path)):
+    # the year of the oldest time still current: in early January that is last year
+    oldest = (minute - MAX_AGE).year
+    if any(int(year) < oldest for year in _PATH_YEAR.findall(urlsplit(url).path)):
         return STALE[2]
     return None
 
@@ -151,9 +159,9 @@ def staleness(published: datetime, url: str, minute: datetime) -> str | None:
 def _when(text: str) -> datetime | None:
     try:
         when = datetime.fromisoformat(text)
-    except ValueError:
+        return when.astimezone(UTC) if when.tzinfo else None
+    except (ValueError, OverflowError):  # a year 1 or 9999 pushed out of range by its zone
         return None
-    return when.astimezone(UTC) if when.tzinfo else None
 
 
 # ---------------------------------------------------------------- one day
@@ -207,6 +215,8 @@ def _text(raw: Mapping[str, Any], name: str, limit: int) -> str:
 def read_file(data: bytes, file: str, stored_at: str, names: Names) -> _Minute:
     """The matching articles of one gzipped file; :class:`GdeltError` when it cannot be
     read whole (cut off, not gzip, or unpacking past the caps)."""
+    if not data:
+        raise GdeltError(f"{file}: an empty answer")
     lines = bad = unpacked = 0
     found: list[Article] = []
     stale: list[str] = []
@@ -334,8 +344,10 @@ class _DayRun:
         stamps = [f"{start + timedelta(minutes=m):%Y%m%d%H%M%S}" for m in range(MINUTES)]
         with ThreadPoolExecutor(WORKERS) as pool:
             futures = [pool.submit(self._minute, stamp) for stamp in stamps]
-            wait(futures, return_when=FIRST_EXCEPTION)
-            self._lost.set()  # whatever has not started yet need not
+            try:
+                wait(futures, return_when=FIRST_EXCEPTION)
+            finally:  # also on Ctrl-C: whatever has not started yet need not
+                self._lost.set()
         for future in futures:
             error = future.exception()
             if error is not None and not isinstance(error, _AbandonedError):
@@ -386,7 +398,7 @@ class _DayRun:
             try:
                 stored = parsedate_to_datetime(response.headers["last-modified"])
                 stored_at = stored.astimezone(UTC).isoformat()
-            except (KeyError, ValueError, TypeError):
+            except (KeyError, ValueError, TypeError, OverflowError):
                 raise GdeltError("no usable Last-Modified time") from None
             chunks: list[bytes] = []
             size = 0

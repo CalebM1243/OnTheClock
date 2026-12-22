@@ -57,6 +57,8 @@ ROSTER_SEASONS = 2
 """Names come from this many of the newest season rosters: a veteran not signed yet is not on
 this season's, and a new season's file starts out incomplete."""
 MAX_DAYS = 7
+MAX_DAY_BODY = 20_000_000
+"""A day is a few hundred kB: one far past that is a fault, not news."""
 LOOKBACK = 30
 SETTLE = timedelta(hours=6)
 """A day is read this long after it ends, so that its last files are there."""
@@ -221,7 +223,10 @@ def _roster(store: EvidenceStore) -> Names:
     """The names to look for, from the newest season rosters in the log."""
     latest = {r.source: r for r in store.records() if r.source.startswith(ROSTERS)}
     newest = sorted(latest, reverse=True)[:ROSTER_SEASONS]
-    names = roster_names(*[store.load(latest[source]) for source in newest])
+    try:
+        names = roster_names(*[store.load(latest[source]) for source in newest])
+    except csv.Error as exc:
+        raise EvidenceError(f"a season roster in the log is damaged: {exc}") from exc
     if not len(names):
         raise EvidenceError("no season roster in the log: collect nflverse.rosters first")
     return names
@@ -270,6 +275,8 @@ def _news_day(
         if not read.articles:
             raise GdeltError("no article names a player on the roster")
         body = build_body(read.articles)
+        if len(body) > MAX_DAY_BODY:
+            raise GdeltError(f"the day's body is {len(body)} bytes, over {MAX_DAY_BODY}")
         record = store.append(GDELT.id, day_url(day), body, _aware(clock()))
     except (GdeltError, EvidenceError, SnapshotError, OSError) as exc:
         return Result(key, "failed", str(exc))

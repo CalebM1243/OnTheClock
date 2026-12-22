@@ -757,7 +757,8 @@ once; other players' events never count.
 the log with that URL, and that each quote appears in the stored body (spacing, case and
 the shape of an apostrophe ignored) and mentions the player's surname (or the team code for a
 team event). A news feed line holds hundreds of players, so evidence for it also carries
-`item`, the article's number, and the quote and surname are looked for in that article's title
+`item`, the article's number, and the quote and the player's full name (not only the surname,
+which many share; suffixes and punctuation ignored) are looked for in that article's title
 and summary only (a team event there needs the team's nickname, such as Chiefs, since
 headlines do not use codes). `item` on any other line is a problem. The code
 that feeds the advice (`usable`) applies the same check and also requires every cited line

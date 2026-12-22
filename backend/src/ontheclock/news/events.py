@@ -27,7 +27,7 @@ from typing import Any
 
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.news.evidence import EvidenceError, EvidenceStore, Record
-from ontheclock.news.gdelt import GdeltError, Item, parse_day
+from ontheclock.news.gdelt import GdeltError, Item, names_player, parse_day
 from ontheclock.news.sources import GDELT
 
 MAX_EVENTS = 20_000
@@ -398,7 +398,8 @@ def check_evidence(event: Event, index: EvidenceIndex) -> list[str]:
     URL that is not the line's, a quote that the stored text does not contain, or text
     that never mentions the player (surname) or team the event is about. The text is the
     stored body, except on a news feed line, where a day's body names hundreds of players:
-    there it is the title or summary of the article ``item`` alone. This proves the text
+    there it is the title or summary of the article ``item`` alone, which must hold the player's
+    full name. This proves the text
     exists and is about the right name; it does not prove the text says what the event
     claims (that is the audit, #425)."""
     problems: list[str] = []
@@ -417,6 +418,7 @@ def _check_cited(event: Event, cited: Evidence, index: EvidenceIndex) -> str | N
         return f"the url is not the line's ({record.url})"
     word = _about(event)
     words = [word] if word else []
+    full_name = None
     if record.source == GDELT.id:
         if cited.item is None:
             return "evidence on a news feed line needs the item it quotes"
@@ -427,6 +429,8 @@ def _check_cited(event: Event, cited: Evidence, index: EvidenceIndex) -> str | N
         where = f"item {cited.item}"
         if event.scope is Scope.TEAM:
             words = [NICKNAMES[event.team or ""]]
+        else:  # a surname is shared by many: every item was kept for a full name
+            words, full_name = [], event.player_name
     elif cited.item is not None:
         return "only evidence on a news feed line has an item"
     else:
@@ -434,6 +438,8 @@ def _check_cited(event: Event, cited: Evidence, index: EvidenceIndex) -> str | N
         where = "the stored body"
     if not any(_flat(cited.quote) in text for text in texts):
         return f"the quote is not in {where}"
+    if full_name is not None and not names_player(full_name, *texts):
+        return f"{where} never names {full_name!r}"
     if words and not any(re.search(rf"\b{re.escape(w)}\b", t) for w in words for t in texts):
         return f"{where} never mentions {words[0]!r}"
     return None
