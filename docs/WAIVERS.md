@@ -735,9 +735,9 @@ Sleeper's own format: every team plays the whole league each week, the lowest sc
 out and that roster goes to waivers
 ([Sleeper's page](https://support.sleeper.com/en/articles/12005468-introduction-to-chopped-leagues)).
 
-**Unverified.** These come from other public projects, not from a raw answer we have looked
-at: `league.settings.type == 3` means Chopped, `roster.settings.eliminated` is the week a
-team was chopped, and `league.settings.last_chopped_leg` is the last chop. The first type 3
+Checked on 2026-12-22 against one real 18-team 2026 league: `league.settings.type == 3`
+means Chopped, `roster.settings.eliminated` is the week a team was chopped (its roster is
+then empty), and `league.settings.last_chopped_leg` is the last chop. The first type 3
 league the server or a crawl reads is logged once: the names and types of its settings and
 roster settings, no values and no ids.
 
