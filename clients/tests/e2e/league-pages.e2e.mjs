@@ -23,6 +23,7 @@ import {
     draftReport,
     keeperLeague,
     keeperPlan,
+    lineupAdvice,
     playoffOdds,
     powerRankings,
     practicePlayers,
@@ -45,6 +46,7 @@ const DEVICES = [
 ];
 const TABS = [
     ["waivers", "Waivers", "Show waiver moves"],
+    ["lineup", "Lineup", "Best lineup"],
     ["moves", "Trades and pickups", "League leaderboard"],
     ["whatif", "What if", null],
     ["regret", "Lineup regret", "Points left on the bench"],
@@ -75,6 +77,7 @@ async function answerAll(page, extremes) {
         const url = new URL(route.request().url());
         const path = url.pathname;
         if (path.includes("/sleeper/leagues/")) {
+            if (path.endsWith("/lineup")) return json(route, lineupAdvice(extremes));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());

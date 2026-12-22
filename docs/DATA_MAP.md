@@ -52,6 +52,7 @@ Per account (account-data holders):
 | Holder | What | Sent by | Kept for | Notice |
 |---|---|---|---|---|
 | `espn-waivers` | ESPN waiver advice: the league's lineup settings, every team's player ids and display names, free agents, projections; the person's roster | extension on an ESPN league page | 7 days, 10 leagues | "If you use it" and "If you draft…" |
+| `espn-lineups` | this week for the lineup tab: the lineup slots, every team's player ids, starters and display names, projections and the person's opponent | same upload as `espn-waivers` | 7 days, 10 leagues | "If you draft…" |
 | `espn-transactions` | graded trades, pickups and draft picks, team names | extension (league history upload) | 7 days, 10 leagues | "If you draft…" |
 | `espn-power-rankings` | each team's points per week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
 | `espn-playoff-odds` | each team's playoff and title odds after each week | same upload | 7 days, 10 leagues | "If you draft…" (added here) |
