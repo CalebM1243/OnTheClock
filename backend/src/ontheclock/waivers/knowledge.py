@@ -27,8 +27,14 @@ from typing import Protocol
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers import reports as rp
-from ontheclock.waivers.form import NO_PROJECTION_SHARE, chance_to_play, weights
-from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.form import (
+    GAP_KEPT,
+    NO_PROJECTION_SHARE,
+    chance_to_play,
+    pull_to_level,
+    weights,
+)
+from ontheclock.waivers.stats import LEVEL_PLAYERS, SeasonStats
 
 
 class Outlook(Protocol):
@@ -126,6 +132,9 @@ class Knowledge:
     _history: dict[tuple[str, int], tuple[int | None, float]] = field(
         default_factory=dict, repr=False, compare=False
     )
+    _levels: dict[tuple[Position, int], float] = field(
+        default_factory=dict, repr=False, compare=False
+    )
     _chances: dict[tuple[bool, str, int, int], float] = field(
         default_factory=dict, repr=False, compare=False
     )
@@ -183,7 +192,28 @@ class Knowledge:
         return (self.prior_games * prior + sum(played)) / (self.prior_games + len(played))
 
     def _form(self, player_id: str, week: int) -> float:
-        """The :data:`Estimate.FORM` points per game: each game before ``week`` worth a
+        """The :data:`Estimate.FORM` points per game: :meth:`_blend`, and for a kicker
+        or defense only :data:`~ontheclock.waivers.form.GAP_KEPT` of its distance from
+        the position's level that week."""
+        value = self._blend(player_id, week)
+        position = self.stats.positions.get(player_id)
+        if position is None or (kept := GAP_KEPT.get(position)) is None:
+            return value
+        return pull_to_level(value, self._level(position, week), kept)
+
+    def _level(self, position: Position, week: int) -> float:
+        """Mean of the position's :data:`~ontheclock.waivers.stats.LEVEL_PLAYERS` best
+        estimates before ``week``."""
+        if (level := self._levels.get((position, week))) is None:
+            best = sorted(
+                (self._blend(p, week) for p, at in self.stats.positions.items() if at is position),
+                reverse=True,
+            )[:LEVEL_PLAYERS]
+            level = self._levels[position, week] = sum(best) / len(best) if best else 0.0
+        return level
+
+    def _blend(self, player_id: str, week: int) -> float:
+        """A player's own numbers: each game before ``week`` worth a
         mix of his points and his opportunity points, weighted down by age, against the
         (scaled) projection worth a position's ``prior_games``. Without a projection a
         low prior stands in (:data:`~ontheclock.waivers.form.NO_PROJECTION_SHARE`); with

@@ -287,6 +287,9 @@ class _Sunday:
     def now(self) -> datetime:
         return datetime(2026, 12, 20, 21, 0, tzinfo=UTC)
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def week(self, season: int, week: int) -> WeekLines | None:
         kickoff = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
         return WeekLines({team: Game(None, None, True, kickoff) for team in NFL_TEAMS}, kickoff)

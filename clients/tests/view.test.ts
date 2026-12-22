@@ -403,6 +403,17 @@ describe("buildView: what can be missing or wrong", () => {
     expect(view.odds).toMatchObject({ status: "none", reason: "The draft is over." });
   });
 
+  it("drops the last pick's suggestions once the draft is over", () => {
+    const state = withLive(demoState(), (live) => {
+      live.snapshot.status = "complete";
+      live.snapshot.version = Number(live.snapshot.version) + 1;
+    });
+    const view = buildView(state, 7, NOW);
+    expect(view.advice).toMatchObject({ status: "none", reason: "The draft is over.", best: null });
+    expect(view.advice.fresh).toBe(true);
+    expect(view.odds).toMatchObject({ status: "none", rows: [] });
+  });
+
   it("carries the history notes and unknown players into the odds notes", () => {
     const state = demoState();
     const report = {
@@ -493,6 +504,20 @@ describe("estimateSecondsLeft", () => {
       picks: [{ ...snapshot.picks[0]!, observedAt: "yesterday", pickedAt: null }],
     };
     expect(estimateSecondsLeft(badDate, start)).toBeNull();
+  });
+
+  it("times the clock from the last pick made, not from a keeper's", () => {
+    const made = snapshot.picks.at(-1)!;
+    const kept = { ...made, isKeeper: true, observedAt: "2027-08-28T17:00:00Z", pickedAt: null };
+    const later = { ...kept, pickNo: made.pickNo + 100 };
+    // A keeper just before the pick on the clock, and one rounds ahead.
+    const before = { ...kept, pickNo: made.pickNo + 1 };
+    const keepers = {
+      ...snapshot,
+      picks: [...snapshot.picks, before, later],
+      onTheClock: { ...snapshot.onTheClock!, pickNo: made.pickNo + 2 },
+    };
+    expect(estimateSecondsLeft(keepers, start + 30_000)).toBe(60);
   });
 
   it("uses the draft's start time before the first pick", () => {

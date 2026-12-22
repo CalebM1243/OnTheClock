@@ -4009,6 +4009,55 @@
     "title": "LineupHoleOut",
     "type": "object"
    },
+   "LineupLiveOut": {
+    "additionalProperties": false,
+    "description": "Where the week stands once games have started.",
+    "properties": {
+     "left": {
+      "title": "Left",
+      "type": "integer"
+     },
+     "opponentLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentleft"
+     },
+     "opponentPoints": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opponentpoints"
+     },
+     "points": {
+      "title": "Points",
+      "type": "number"
+     },
+     "rough": {
+      "title": "Rough",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "points",
+     "opponentPoints",
+     "left",
+     "opponentLeft",
+     "rough"
+    ],
+    "title": "LineupLiveOut",
+    "type": "object"
+   },
    "LineupMoveOut": {
     "additionalProperties": false,
     "properties": {
@@ -4057,6 +4106,16 @@
       },
       "title": "Holes",
       "type": "array"
+     },
+     "live": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LineupLiveOut"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "noOdds": {
       "anyOf": [
@@ -4225,6 +4284,11 @@
       ],
       "title": "Injury"
      },
+     "locked": {
+      "default": false,
+      "title": "Locked",
+      "type": "boolean"
+     },
      "low": {
       "title": "Low",
       "type": "number"
@@ -4251,6 +4315,17 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "scored": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scored"
      },
      "team": {
       "anyOf": [
@@ -9534,6 +9609,18 @@
       "title": "Hasdefenders",
       "type": "boolean"
      },
+     "injuriesAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Injuriesat"
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9831,6 +9918,17 @@
         "type": "null"
        }
       ]
+     },
+     "weeksLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Weeksleft"
      }
     },
     "required": [
@@ -9839,6 +9937,7 @@
      "gain",
      "bid",
      "toIr",
+     "weeksLeft",
      "fromNextWeek"
     ],
     "title": "WaiverMove",
@@ -9884,6 +9983,11 @@
      "projected": {
       "title": "Projected",
       "type": "number"
+     },
+     "statusChanged": {
+      "default": false,
+      "title": "Statuschanged",
+      "type": "boolean"
      },
      "team": {
       "anyOf": [

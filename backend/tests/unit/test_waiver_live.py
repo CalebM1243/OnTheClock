@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 import pytest
@@ -10,11 +11,14 @@ import pytest
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
+from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN
 from ontheclock.waivers.knowledge import PLAYED_LAST
 from ontheclock.waivers.live import (
     HELPER,
+    PLAIN_HELPER,
     LiveAdvice,
     LiveKnowledge,
+    LiveOutlook,
     LivePlayer,
     Trending,
     advise,
@@ -322,3 +326,47 @@ def test_with_the_form_outlook_a_hurt_or_resting_star_is_still_not_the_drop(
     players = with_unlisted(league, unlisted, ["q", "r", "w", "bench", "star"])
     outlook = live_form(week=6, weekly=[], season=season, players=players, scoring=SCORING)
     assert _drops(league, unlisted=unlisted, knowledge=outlook)[0] == "bench"
+
+
+def test_season_projections_keep_the_old_floor() -> None:
+    # 2 points a game over four weeks is 6.4: over the form estimate's floor, under this one.
+    assert PLAIN_HELPER.min_gain == UNCORRECTED_MIN_GAIN == 10.0
+    assert HELPER.min_gain == 6.0
+    players = {
+        "q1": _player("q1", Position.QB, 20.0, 20.0),
+        "r1": _player("r1", Position.RB, 10.0, 10.0),
+        "fa": _player("fa", Position.RB, 12.0, 12.0),
+    }
+    roster = ["q1", "r1"]
+
+    def moves(knowledge: LiveOutlook | None) -> int:
+        return len(
+            advise(
+                week=5, roster_positions=("QB", "RB"), roster=roster,
+                rostered=frozenset(roster), players=players, budget_left=40,
+                projections_at=None, season_end=17, knowledge=knowledge,
+            ).moves
+        )  # fmt: skip
+
+    assert moves(None) == moves(LiveKnowledge(5, players)) == 0
+    assert moves(_Corrected(5, players)) == 1
+
+
+@dataclass(frozen=True)
+class _Corrected:
+    """The same numbers from another outlook, as the form estimate would be."""
+
+    week: int
+    players: Mapping[str, LivePlayer]
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return LiveKnowledge(self.week, self.players).per_game(player_id, week)
+
+    def expected(self, player_id: str, week: int) -> float:
+        return LiveKnowledge(self.week, self.players).expected(player_id, week)
+
+    def outlook(self, player_id: str, week: int, now: int) -> float:
+        return LiveKnowledge(self.week, self.players).outlook(player_id, week, now)
+
+    def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> _Corrected:
+        return _Corrected(self.week, players)

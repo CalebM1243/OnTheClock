@@ -211,6 +211,27 @@ def test_a_two_way_player_is_matched_where_he_is_drafted() -> None:
     assert found.player_id == "12530"
 
 
+def test_rematching_never_puts_one_player_at_two_picks() -> None:
+    # Two ESPN players of one name, and Sleeper's list knows one: matched by name, both
+    # would be him, and the other man would be left among those to suggest.
+    league = EspnLeague.model_validate(espn_league())
+    context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2026")
+    named = {"fullName": "Sam Twin", "defaultPositionId": 2, "proTeamId": 8}
+    catalog = catalog_from(
+        EspnPlayer.model_validate({"id": number, **named}) for number in (901, 902)
+    )
+    tracker = PickTracker(context, PlayerResolver(None, catalog))
+    now = datetime(2026, 8, 20, tzinfo=UTC)
+    for line in ("SELECTED 1 901 1", "SELECTED 2 902 1"):
+        tracker.apply(parse_line(line, league_id=None), now)
+    index = SleeperIndex.from_payload(
+        {"7": {"full_name": "Sam Twin", "position": "RB", "team": "DET"}}
+    )
+    tracker.rematch(index, now)
+    keys = sorted(pick.player.player_key for pick in tracker.picks.values())
+    assert [key.partition(":")[0] for key in keys] == ["espn", "sleeper"]
+
+
 def test_an_unmatched_pick_takes_his_namesake_at_his_position_off_the_pool() -> None:
     league = EspnLeague.model_validate(espn_league())
     context, _ = build_context(league, draft_id="espn-x", league_id="1", season="2026")
