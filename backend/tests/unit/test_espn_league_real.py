@@ -209,7 +209,9 @@ def test_the_real_league_gets_the_trade_analyzer(api: TestClient) -> None:
         mine["lineupDelta"] + result["sumWeight"] * mine["pointsDelta"], abs=0.11
     )
     assert result["confidence"]["favoured"] in {a, b}
-    assert 0.5 <= result["confidence"]["rate"] <= 0.75
+    # PR 469's formula, capped at 95%: this lopsided trade (two starters for one, over
+    # three weeks left) comes out near 81%.
+    assert 0.5 <= result["confidence"]["rate"] <= 0.95
     assert len(theirs["gets"]) == 2  # a two-for-one: the receiver may have to drop someone
     assert all(not p["name"].lstrip("-").isdigit() for p in theirs["dropped"])
     # Names, never bare ESPN ids (D/ST ids are negative).
