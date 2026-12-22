@@ -16,7 +16,7 @@ few injuries and too few players to settle it, and #426 says that in that case t
 is the main one. The preseason files still can't be made later, so every step below matters.
 
 Nothing here changes live advice before the results are in. A change with its own evidence
-(#634, for example) doesn't have to wait for this test.
+(the ranks mix of #670, for example) doesn't have to wait for this test.
 
 ## Still open
 
@@ -26,8 +26,6 @@ correct a date the NFL moves.
 | What | From | Until then |
 | --- | --- | --- |
 | Size of the news effect on 2026 | #429, January 2027 | not known |
-| Same on 2021 to 2024, by kind of news | #642 | not known |
-| Weight of the expert ranks | #634 | 75% Sleeper, 25% ranks |
 | Prompt version that passed the audit | #425 | `extract_v1` |
 | Are Sleeper's saved weekly numbers free of later news? | the leak check, #337 | the weekly odds are provisional |
 | First kickoff of 2027 | the NFL schedule, in May | assumed 8 September or later |
@@ -35,7 +33,7 @@ correct a date the NFL moves.
 
 **What an answer may change, fixed now:**
 
-- #634 finds that ranks don't help: `sleeper-news` becomes the preseason main version.
+- #634 finds that ranks don't help (it didn't, see amendment 1): `sleeper-news` becomes the preseason main version.
 - #429 finds that the news points the wrong way: `sleeper-ranks` becomes the main version.
 - Both: there is no preseason main test. All four versions are still sealed and reported.
 - #634 finds a better weight: it replaces 75/25 in both tests, and the power table is redone.
@@ -367,4 +365,35 @@ News data: [GDELT Project](https://www.gdeltproject.org/).
 
 ## Amendments
 
-None yet.
+**1. 22 December 2026: the results of #634 and #642.** No 2027 data existed. Nothing in the four
+versions, the measures or the pass rules changes.
+
+- **Weight of the ranks (#634): stays 75/25.** In a draft replay on August projections of 2019, 2020,
+  2021 and 2024, the mix gained 25 points a season on NFL.com's numbers [+6, +43], 20 on CBS's
+  [-1, +41] and 2 on ESPN's [-19, +22]. It passed narrowly, and Sleeper's own numbers of those years
+  don't exist. So the preseason main version stays `sleeper-news-ranks`.
+- **Kinds of news (#642, 2021 to 2024): none is dropped and none is added.**
+  - Players reported out for games scored 43 points less than their expert rank is worth [22, 63].
+    They kept about 68% of the points expected before the news. Our price for a short absence is 66%.
+  - Suspensions: 6 players, too few to judge. They stay priced.
+  - Lost roles: -29 [-72, +8]. They stay unpriced and are reported as a side result.
+- **Whether news adds to a projection is still open.** Against ESPN's dated projections the same
+  injuries gave -19 [-59, +22], with 18 players. So the power table keeps all its rows. #642's own
+  chances (51% in one season, 80% in two) are for news against the ranks, not against Sleeper.
+- **Considered and not done: a cap.** #642 shows that ranks react slowly to injuries, so the mix gives
+  an injured player some points back. A version in which ranks can't raise a player the news has cut
+  was simulated on 800 made-up seasons for each case. Its error is lower, but it finds the gain no
+  more often (for example 47% against 52% where ranks help fully and 1 in 4 news items is unpriced).
+  The plain mix stays.
+- **If the ranks mix is on in live advice by then (#670):**
+  - The test still starts from Sleeper's raw copies, and the draft replay runs with the switch off.
+  - The live mix never raises a player Sleeper lists as unavailable. `sleeper-ranks` has no such cap, so
+    the test judges a slightly different mix, on the injured players above all. The capped one can be
+    worked out later from the sealed files, as a side result.
+  - "Stays off" under "Decisions for 2028" is about the whole version. The switch of #670 is turned
+    off in two cases. First, if `sleeper-ranks` alone makes the error bigger than Sleeper's in 2027.
+    Second, if a version with ranks is sealed again in 2028 and that look, pooled or 2028 alone as
+    laid down there, doesn't show a gain. Without such a look only the first case counts.
+  - One season judges the ranks alone poorly. In 4,000 made-up seasons a case, the first rule turns
+    them off 34% of the time if they help half as much as on ESPN, 4% if as much, and 69% if they
+    are worth nothing. A wrong "off" costs little, so the rule stays.

@@ -976,20 +976,20 @@ def test_a_move_is_claimed_only_when_its_gain_clears_the_floor() -> None:
 
 
 def test_the_default_floor_is_the_tuned_one() -> None:
-    """10 points over the horizon: tuned on the first crawl (docs/WAIVERS.md, "Tuning");
-    change the docs with it."""
-    assert Helper().min_gain == 10.0
+    """6 points over the horizon (docs/WAIVERS.md, "The floor's level"); change the docs
+    with it."""
+    assert Helper().min_gain == 6.0
 
 
 @pytest.mark.parametrize(
     ("left", "floor"),
     [
-        (0, 10.0),  # no week to play: nothing may clear it at a gain of 0
-        (1, 10 * 1 / 3.186625),
-        (2, 10 * 1.85 / 3.186625),
-        (3, 10 * 2.5725 / 3.186625),
-        (4, 10.0),
-        (9, 10.0),
+        (0, 6.0),  # no week to play: nothing may clear it at a gain of 0
+        (1, 6 * 1 / 3.186625),
+        (2, 6 * 1.85 / 3.186625),
+        (3, 6 * 2.5725 / 3.186625),
+        (4, 6.0),
+        (9, 6.0),
     ],
 )
 def test_the_floor_shrinks_with_the_weeks_left(left: int, floor: float) -> None:
@@ -1000,7 +1000,7 @@ def test_the_floor_shrinks_with_the_weeks_left(left: int, floor: float) -> None:
         Knowledge(league.stats),
     )  # fmt: skip
     assert Helper().floor(view, "back") == Helper().floor(view, "kicker") == pytest.approx(floor)
-    assert Helper().floor(view, "KC") == 10.0  # the betting-line pick's question
+    assert Helper().floor(view, "KC") == 6.0  # the betting-line pick's question
     assert Helper(min_gain=0.0).floor(view, "back") == 0.0
 
 
