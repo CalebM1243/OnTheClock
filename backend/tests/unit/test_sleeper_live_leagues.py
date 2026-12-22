@@ -274,3 +274,14 @@ def test_a_guillotine_league_says_which_fields_it_has() -> None:
     assert "(weeks 8-8, 1 different); 1 teams have no players" in note
     assert "eliminated" in note.split("roster settings: ")[1]
     _assert_private(report.text())
+
+
+def test_totals_sleepers_own_matchups_never_add_up_to_are_a_note_not_a_failure() -> None:
+    off = _changed("/rosters", lambda rosters: [
+        {**r, "settings": {**r["settings"], "fpts": r["settings"]["fpts"] + 6 + r["roster_id"]}}
+        for r in rosters
+    ])  # fmt: skip
+    report = _run(off)
+    assert report.problems == []
+    assert "L1 [transactions] points-differ: 8 of 8 teams" in report.notes
+    assert report.text().endswith("result: ok")

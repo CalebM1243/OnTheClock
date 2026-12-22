@@ -538,12 +538,17 @@ class Context:
             records += any(row.get(k) != _int(settings.get(k)) for k in ("wins", "losses", "ties"))
             sleeper = _int(settings.get("fpts")) + _int(settings.get("fpts_decimal")) / 100
             points += abs(row.get("pointsFor", 0) - sleeper) > 1.0
-        if records:
-            self.bad("records-differ", "transactions", f"{records} of {len(self.rosters)} teams")
-        if points:
-            self.bad("points-differ", "transactions", f"{points} of {len(self.rosters)} teams")
-        if records or points:
-            self.explain_differences(_ints(luck.get("weeks")), bool(luck.get("medianGame")))
+        if not (records or points):
+            return
+        ours = self.explain_differences(_ints(luck.get("weeks")), bool(luck.get("medianGame")))
+        for code, count in (("records-differ", records), ("points-differ", points)):
+            if not count:
+                continue
+            detail = f"{count} of {len(self.rosters)} teams"
+            if ours:
+                self.bad(code, "transactions", detail)
+            else:
+                self.report.note(code, league=self.label, route="transactions", detail=detail)
 
     def games(self) -> str:
         played = [
@@ -552,9 +557,13 @@ class Context:
         ]
         return f"{min(played)}-{max(played)}" if played else "no"
 
-    def explain_differences(self, weeks: Sequence[int], median: bool) -> None:
+    def explain_differences(self, weeks: Sequence[int], median: bool) -> bool:
         """Numbers only: the weeks our table counted, what the league's settings say,
-        and the run of weeks whose matchup points add up to Sleeper's totals."""
+        and the run of weeks whose matchup points add up to Sleeper's totals.
+
+        ``False``: the difference is between Sleeper's own numbers. Every scored week
+        was read, and no run of them adds up to its season totals for even half the
+        teams, so no table made from its matchups could."""
         settings = _dict(self.league.raw.get("settings"))
         said = ", ".join(
             f"{name} {_int(settings.get(name))}"
@@ -594,6 +603,9 @@ class Context:
             detail=f"ours {ours}, median {'yes' if median else 'no'}; {said}; matchup points "
             f"of weeks {best[1]}-{best[2]} give Sleeper's total for {best[0]} teams",
         )
+        scored = _int(settings.get("last_scored_leg"))
+        read_all = scored > 0 and set(range(1, scored + 1)) <= set(self.scores)
+        return not read_all or 2 * best[0] >= len(totals)
 
     def playoff_odds(self, body: dict[str, Any]) -> None:
         teams = _dicts(body.get("teams"))

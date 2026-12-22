@@ -107,7 +107,9 @@ once a day from September to January, and on a pull request that touches it, it 
 3. checks the answers: the week, unknown or taken players, healthy starters with no
    points, records and points against Sleeper's own roster numbers, this season's weekly
    stats, roster slots we don't know, and fields our models read that Sleeper no longer
-   sends.
+   sends. Where records or points differ but no run of Sleeper's own weekly matchup
+   scores adds up to its season totals either (one real league in December 2026), it is
+   a note, not a failure.
 
 Outside weeks 1 to 17 it ends green with "no season". It only reads, needs no account,
 and reads each Sleeper address once a run, at most 450 calls.
