@@ -17,6 +17,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.form import (
     CHANCE_FIRST,
     FORM_WEIGHTS,
+    NO_PROJECTION_SHARE,
     OPPORTUNITY_RECEPTIONS,
     OPPORTUNITY_STANDARD,
     OTHER_WEIGHTS,
@@ -391,3 +392,55 @@ def test_opportunity_points_outside_the_season_are_none() -> None:
     assert stats.opportunity_points("r1", 0) is None  # never wraps to the last week
     assert stats.opportunity_points("r1", -1) is None
     assert stats.opportunity_points("r1", 3) is None
+
+
+# ------------------------------------------------------- no preseason projection
+
+
+def _level(position: Position) -> float:
+    level = make_stats().position_level(position)
+    assert level is not None
+    return level
+
+
+def test_one_big_game_without_a_projection_is_not_taken_at_face_value() -> None:
+    k = Knowledge(make_stats())  # "star" has no projection; 50 points from week 2
+    w = FORM_WEIGHTS[Position.RB]
+    prior = NO_PROJECTION_SHARE[Position.RB] * _level(Position.RB)
+    assert k.per_game("star", 3) == pytest.approx(
+        (w.prior_games * prior + 50.0) / (w.prior_games + 1)
+    )
+    assert prior < k.per_game("star", 3) < k.per_game("star", 4) < 50.0
+
+
+def test_without_a_projection_or_a_game_a_player_is_worth_nothing() -> None:
+    assert Knowledge(make_stats()).per_game("star", 2) == 0.0
+
+
+def test_a_position_nobody_is_projected_at_counts_games_in_full() -> None:
+    stats = make_stats(preseason={"q1": 18.0})
+    assert stats.position_level(Position.RB) is None
+    assert Knowledge(stats).per_game("star", 3) == pytest.approx(50.0)
+
+
+def test_kickers_and_defenses_without_a_projection_count_their_games() -> None:
+    stats = make_stats()
+    kickers = replace(stats, positions={**stats.positions, "star": Position.K})
+    assert Knowledge(kickers).per_game("star", 3) == pytest.approx(50.0)
+
+
+def test_a_positions_level_is_its_two_dozen_best_projections() -> None:
+    ids = [f"p{i}" for i in range(30)]
+    stats = replace(
+        make_stats(),
+        positions={p: Position.WR for p in ids},
+        preseason={p: float(i) for i, p in enumerate(ids)},
+    )
+    assert stats.position_level(Position.WR) == pytest.approx(sum(range(6, 30)) / 24)
+    assert stats.position_level(Position.TE) is None
+
+
+def test_a_quiet_game_without_a_projection_is_not_raised_to_the_prior() -> None:
+    stats = make_stats()
+    quiet = replace(stats, points=tuple({**week, "star": 0.2} for week in stats.points))
+    assert Knowledge(quiet).per_game("star", 3) == pytest.approx(0.2)

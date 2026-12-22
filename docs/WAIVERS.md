@@ -371,7 +371,8 @@ resampling players.
   preseason projection per game is scaled up (projections spread a season over more
   games than are played). Weights per position (`FORM_WEIGHTS`): QB 2 games for the
   projection / 0.8 per week of age / 25% real points / x1.1; RB 1.5 / 0.8 / 25% / x1.2;
-  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate.
+  WR 4 / 0.9 / 50% / x1.05; TE 6 / 1.0 / 25% / x1.1. K and DEF keep the old estimate. A player without a
+  projection gets a low prior ("Players without a projection" below).
 * *Tried and dropped*: the opponent's points allowed to the position so far (every
   weight tried raised the error in both seasons: early-season defence numbers are
   noise).
@@ -452,6 +453,46 @@ such players who really did (issue #459; ESPN leagues too):
 Suspended and not-active players weren't measured and use the second row. Against the
 earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
 by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+
+### Players without a projection
+
+A player the season projections don't list used to be taken at face value: one game of
+18.8 points made him an 18.8-point player (issue #605). Now his games are blended with a
+low prior that counts for the position's `prior_games`: a share of the mean of the
+position's 24 best preseason projections (`NO_PROJECTION_SHARE`: QB 0.4, RB, WR and TE
+0.15), so it follows the league's scoring (in PPR about 7 points for a quarterback and 2
+for the others). The prior only takes away: a quiet game is not raised to it. With no
+game either he is still worth 0. K and DEF are unchanged, and so is every player with a
+projection (checked: 73,008 estimates on 2020-2025, none differ).
+
+Squared error of the points per game over the next four weeks, PPR, 2020-2025, among
+players with no projection and a game (all of them, and those the old estimate ranked
+near the top of their position):
+
+| | QB | RB | WR | TE |
+|---|---|---|---|---|
+| All: before | 9.6 | 5.5 | 4.7 | 0.8 |
+| All: after | 8.3 | 3.6 | 3.3 | 0.5 |
+| Near the top: before | 31.2 | 30.5 | 33.9 | 20.4 |
+| Near the top: after | 24.3 | 15.8 | 16.2 | 3.0 |
+
+The shares were picked on these seasons. Leaving each season out in turn they held for
+RB, WR and TE; for QB the evidence is thin (5 players near the top, and there the
+left-out error did not fall).
+
+Suggested QB, RB, WR and TE moves in made-up leagues, 2020-2025, points over four weeks:
+
+| Player added | Moves before | Promised | Brought | Moves after | Promised | Brought |
+|---|---|---|---|---|---|---|
+| Has a projection | 6,051 | 6.6 | 6.5 | 6,108 | 6.6 | 6.1 |
+| Has none | 350 (15 players) | 7.3 | -3.7 | 32 (3 players) | 6.0 | -0.9 |
+
+The few that are left still promise too much; three players are too few to say by how much.
+
+Waiver replay on the 2025 tune part (194 leagues, 388 seats, injury reports and second
+look), points a week, new minus old: +0.10 [0.02, 0.19] at a floor of 10 and +0.21
+[0.08, 0.39] at a floor of 6 (ranges resample leagues only). The held-out part was not
+opened.
 
 ## Streaming a defense
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.backtest.scoring import points_by_player, week_points
@@ -21,6 +22,8 @@ from ontheclock.domain.nfl import normalize_position, normalize_team
 from ontheclock.waivers.form import opportunity_points
 
 GAMES_PER_SEASON = 17
+LEVEL_PLAYERS = 24
+"""How many of a position's best preseason projections make up its level."""
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,20 @@ class SeasonStats:
     @property
     def weeks(self) -> int:
         return len(self.points)
+
+    def position_level(self, position: Position) -> float | None:
+        """Mean preseason points per game of the position's :data:`LEVEL_PLAYERS` best
+        projections; ``None`` when nobody at the position has one."""
+        return self._levels.get(position)
+
+    @cached_property
+    def _levels(self) -> Mapping[Position, float]:
+        found: dict[Position, list[float]] = {}
+        for player_id, per_game in self.preseason.items():
+            if (position := self.positions.get(player_id)) is not None:
+                found.setdefault(position, []).append(per_game)
+        best = {p: sorted(v, reverse=True)[:LEVEL_PLAYERS] for p, v in found.items()}
+        return {p: sum(v) / len(v) for p, v in best.items()}
 
     def week_points(self, week: int) -> Mapping[str, float]:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}

@@ -47,6 +47,19 @@ both seasons a lower error than the simple estimate). Other positions (K, DEF) k
 simple estimate: four games for the projection, real points, no recency."""
 OTHER_WEIGHTS = FormWeights(prior_games=4.0, recency=1.0, result_share=1.0, prior_scale=1.0)
 
+NO_PROJECTION_SHARE: Mapping[Position, float] = {
+    Position.QB: 0.4,
+    Position.RB: 0.15,
+    Position.WR: 0.15,
+    Position.TE: 0.15,
+}
+"""The prior for a player with no preseason projection, as a share of his position's
+level (:meth:`~ontheclock.waivers.stats.SeasonStats.position_level`), so it follows the
+league's scoring: in PPR about 2 points a game for RB, WR and TE and 7 for QB. It
+counts for the position's ``prior_games``, without ``prior_scale``. Fitted on the next
+four weeks of 2020-2025, each season left out in turn (docs/WAIVERS.md, "Players
+without a projection"). K and DEF are not listed: their games count in full."""
+
 OPPORTUNITY_STATS: Mapping[Position, tuple[str, ...]] = {
     Position.QB: ("pass_att", "pass_rz_att", "rush_att", "rush_rz_att"),
     Position.RB: ("rush_att", "rush_rz_att", "rec_tgt", "rec_rz_tgt"),
