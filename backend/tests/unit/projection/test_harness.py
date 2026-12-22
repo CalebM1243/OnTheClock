@@ -738,5 +738,7 @@ def test_compare_can_keep_rookies_or_veterans_only() -> None:
     assert compare(bt, "m", "b", resamples=20).diff.mean == pytest.approx((1 + 4) / 2)
     vets = compare(bt, "m", "b", rookie=False, resamples=20)
     rooks = compare(bt, "m", "b", rookie=True, resamples=20)
-    assert (vets.diff.mean, vets.rookie) == (pytest.approx(1.0), False)
-    assert (rooks.diff.mean, rooks.rookie) == (pytest.approx(4.0), True)
+    assert vets.diff.mean == pytest.approx(1.0)
+    assert vets.rookie is False
+    assert rooks.diff.mean == pytest.approx(4.0)
+    assert rooks.rookie is True
