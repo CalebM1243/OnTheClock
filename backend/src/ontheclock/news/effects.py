@@ -7,8 +7,8 @@ matters, and nothing an agent writes can change that. An effect is one of:
   retirement leaves no games; a suspension of N games leaves (17 - N) / 17 of them;
 * **fitted**, read from an effect map (a JSON file written by a fit on nflverse history,
   :mod:`ontheclock.news.fit`, with what it was fitted on written into it): the share of
-  his games a player plays after an injury of a given length, or the factor on his volume
-  after a role change;
+  his expected points a player keeps after an injury of a given length, or the factor on
+  his volume after a role change;
 * **unpriced**, the rest: the event is kept and reported but moves nothing. A class gets a
   price only when history can give one; the prospective test can then say whether the
   unpriced classes mattered.
@@ -20,7 +20,7 @@ down to that target, and left alone if Sleeper has already cut as far (see
 :func:`adjust`). Only a season with no games left (the structural zeros) needs no
 snapshot.
 
-Every effect is bounded however it was set: a games share lies in [0, 1], a volume factor
+Every effect is bounded however it was set: a points share lies in [0, 1], a volume factor
 within 0.5 to 1.5 (and within the cap written beside it), and the total change to a stat
 line is at most 1.5 times. Conflicting reports of one class for one player (an injury
 said to be season-ending and to be over by week 1) price nothing: the conflict is
@@ -44,6 +44,9 @@ VOLUME_LOW, VOLUME_HIGH = 0.5, 1.5
 MAX_EFFECT_FILE_BYTES = 1_000_000
 PACKAGED_EFFECTS = "effects.json"
 REFERENCE_WINDOW = timedelta(days=14)
+# the collector reads once a day, so news fetched now may be up to a day old, and a
+# snapshot from that day may already hold Sleeper's cut
+REFERENCE_LAG = timedelta(days=1)
 NO_REFERENCE = "no projection from before the news"
 ALREADY_PRICED = "already in the projection"
 # stat keys that are not season counts: never scaled
@@ -57,8 +60,8 @@ class EffectError(ValueError):
 
 @dataclass(frozen=True)
 class Effect:
-    games_share: float | None = None
-    """The share of his projected games he plays (0 to 1), or None for no games effect."""
+    points_share: float | None = None
+    """The share of his expected points he keeps (0 to 1), or None for no such effect."""
     volume: float | None = None
     """A factor on every counting stat (0.5 to 1.5), or None."""
     cap: float = 0.5
@@ -80,8 +83,8 @@ def valid_keys() -> frozenset[str]:
 
 # true by definition, not fitted
 STRUCTURAL: dict[str, Effect] = {
-    _key(EventClass.INJURY, "out_for_season"): Effect(games_share=0.0),
-    _key(EventClass.RETIREMENT): Effect(games_share=0.0),
+    _key(EventClass.INJURY, "out_for_season"): Effect(points_share=0.0),
+    _key(EventClass.RETIREMENT): Effect(points_share=0.0),
 }
 
 
@@ -108,15 +111,15 @@ def _number(value: object, name: str, low: float, high: float) -> float:
 
 
 def _effect(key: str, raw: object) -> Effect:
-    if not isinstance(raw, dict) or not set(raw) <= {"games_share", "volume", "cap"}:
-        raise EffectError(f"{key}: an effect has games_share, volume and cap only")
+    if not isinstance(raw, dict) or not set(raw) <= {"points_share", "volume", "cap"}:
+        raise EffectError(f"{key}: an effect has points_share, volume and cap only")
     if key in STRUCTURAL:
         raise EffectError(f"{key} is structural and cannot be set")
     cap = _number(raw.get("cap", 0.5), f"{key} cap", 0.0, 0.5)
-    games = raw.get("games_share")
+    games = raw.get("points_share")
     volume = raw.get("volume")
     return Effect(
-        None if games is None else _number(games, f"{key} games_share", 0.0, 1.0),
+        None if games is None else _number(games, f"{key} points_share", 0.0, 1.0),
         None if volume is None else _number(volume, f"{key} volume", VOLUME_LOW, VOLUME_HIGH),
         cap,
     )
@@ -173,8 +176,8 @@ class Snapshot:
 class Applied:
     event_id: str
     key: str
-    games: float | None
-    """The share of his games the event leaves him, if it says."""
+    share: float | None
+    """The share of his points the event leaves him, if it says."""
     volume: float | None
 
 
@@ -242,16 +245,16 @@ def _unconflicted(events: list[Event]) -> tuple[list[Event], list[Skipped]]:
 def _priced(event: Event, effects: EffectMap) -> Effect | None:
     """What the event is worth, or None when it has no price."""
     if event.event_class is EventClass.SUSPENSION:
-        return Effect(games_share=(SEASON_GAMES - (event.games or 0)) / SEASON_GAMES)
+        return Effect(points_share=(SEASON_GAMES - (event.games or 0)) / SEASON_GAMES)
     effect = effects.effect_for(event)
-    if effect is None or (effect.games_share is None and effect.volume is None):
+    if effect is None or (effect.points_share is None and effect.volume is None):
         return None
     return effect
 
 
 def _record(event: Event, effect: Effect) -> Applied:
     detail = None if event.event_class is EventClass.SUSPENSION else event.detail
-    return Applied(event.id, _key(event.event_class, detail), effect.games_share, effect.volume)
+    return Applied(event.id, _key(event.event_class, detail), effect.points_share, effect.volume)
 
 
 def _total(priced: Sequence[tuple[Event, Effect]]) -> float:
@@ -266,11 +269,14 @@ def _reference_factor(
     current: float, total: float, when: datetime, history: Sequence[Snapshot]
 ) -> float | None:
     """The factor that takes ``current`` points to the reference times ``total``, never
-    past it in the other direction; None with no snapshot from the window before
-    ``when``. The reference is the highest points of the window for a cut (the lowest for
-    a raise), so a number Sleeper was already moving does not count the news twice."""
+    past it in the other direction; None with no snapshot in the window, which ends
+    :data:`REFERENCE_LAG` before ``when``. The reference is the highest points of the
+    window for a cut (the lowest for a raise), so a number Sleeper was already moving
+    does not count the news twice."""
     seen = [
-        s.points for s in history if when - REFERENCE_WINDOW <= s.taken_at < when and s.points > 0
+        s.points
+        for s in history
+        if when - REFERENCE_WINDOW <= s.taken_at <= when - REFERENCE_LAG and s.points > 0
     ]
     if not seen:
         return None
@@ -296,7 +302,8 @@ def adjust(
 
     ``known`` maps an event's id to when it could first have been known
     (:func:`ontheclock.news.events.known_by`) and ``history`` holds the player's earlier
-    snapshots. The reference is taken from the 14 days before the earliest priced event.
+    snapshots. The reference is taken from the 14 days before the earliest priced event,
+    less the last day.
     A season-ending injury or a retirement needs neither. ``effects`` defaults to the
     fitted map in the package. ``gp`` is left as it came: Sleeper writes a constant there.
     Nothing here reads a number from an event except a suspension's announced games."""
@@ -334,8 +341,8 @@ def adjust(
 
 
 def _combine(share: float, volume: float, effect: Effect) -> tuple[float, float]:
-    if effect.games_share is not None:
-        share *= effect.games_share
+    if effect.points_share is not None:
+        share *= effect.points_share
     if effect.volume is not None:
         low, high = max(VOLUME_LOW, 1 - effect.cap), min(VOLUME_HIGH, 1 + effect.cap)
         volume *= min(high, max(low, effect.volume))

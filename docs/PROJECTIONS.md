@@ -701,30 +701,39 @@ from an effect map, a JSON file with what it was fitted on written into it) or *
 (the event is kept and reported but moves nothing). A class is priced only when history can
 price it; the prospective 2027 test then says whether the unpriced classes mattered. An
 effect map is `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long":
-{"games_share": 0.4}, "role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share
-(0 to 1) is the share of his projected games he plays, a volume factor (0.5 to 1.5, and
+{"points_share": 0.4}, "role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a points share
+(0 to 1) is the share of the reference points he keeps, a volume factor (0.5 to 1.5, and
 within `cap` of 1, which is at most 0.5) multiplies every counting stat. A map with an
 unknown key, a structural key, a value out of range or an extra field is refused whole.
 
 **The fitted injury shares** (`news/effects.json`, shipped with the package; rebuild with
 `ontheclock news fit-effects --data data/nflverse --out FILE` after fetching
 `weekly_rosters` 2016-2025 and `player_stats` 2015-2025). Players: QB, RB, WR and TE on a
-week-1 roster who averaged 8+ PPR points a game the season before. Share: games with a stat
-line over the season's games (16 before 2021, 17 from 2021), relative to players active in
-week 1. Each is shrunk toward 1 with the weight of 10 players (fixed in advance), and a
-class with fewer than 15 player-seasons or a 95% interval (4,000 bootstrap resamples of
-players) that reaches 1 is not priced. Seasons before 2016 are refused: their week-1 status
-was written back from what happened later.
+week-1 roster who averaged 8+ PPR points a game the season before. Share: the season's PPR
+points over that average times the season's games (16 before 2021, 17 from 2021), relative
+to players active in week 1. It is a share of points, not of games, because it multiplies
+points, and players who return also score less per game. Each is shrunk toward 1 with the
+weight of 10 players (fixed in advance), and a class with fewer than 15 player-seasons or a
+95% interval (4,000 bootstrap resamples of players) that reaches 1 is not priced. Seasons
+before 2016 are refused: their week-1 status was written back from what happened later.
 
-| Class | Week-1 status | n | Share of games vs active | 95% interval | Priced at |
-| --- | --- | --- | --- | --- | --- |
-| `injury:out_short` | inactive (`INA`, recorded from 2020) | 56 | 0.60 | 0.49 to 0.70 | 0.659 |
-| `injury:out_long` | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 20 | 0.41 | 0.25 to 0.58 | 0.610 |
+| Class | Week-1 status | Seasons | n | Points kept vs active | 95% interval | Games vs active | Priced at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `injury:out_short` | inactive (`INA`, recorded from 2020) | 2020-2025 | 56 | 0.47 | 0.36 to 0.59 | 0.60 | 0.554 |
+| `injury:out_long` | reserve he can return from (`PUP`, `R04`, `R48`, `P04`) | 2016-2025 | 20 | 0.29 | 0.16 to 0.44 | 0.41 | 0.528 |
 
-**2025 outcomes are in this fit**, so these effects must not be scored on 2025 as if it were
-unseen. Anything that needs 2025 held out refits with `--last-season 2024`; that fit gives
-`out_short` n=50, 0.58 [0.46, 0.69], priced 0.648, and leaves `out_long` unpriced (n=14,
-under the floor of 15).
+Read these with care:
+
+- The eras differ: `out_short` players kept 0.31 in 2020 (n=9) and 0.51 from 2021 (n=47).
+- The population counts anyone who played at all the season before. Asking for 8 or more
+  games that season gives `out_short` n=43, 0.52 (priced 0.611) and `out_long` n=13, 0.37,
+  which the floor of 15 would leave unpriced.
+- Rookies and players with no stat line the season before are not in the fit. `adjust` does
+  not know who they are and prices their news with the same shares.
+- **2025 outcomes are in this fit**, so these effects must not be scored on 2025 as if it
+  were unseen. Anything that needs 2025 held out refits with `--last-season 2024`; that fit
+  gives `out_short` n=50, 0.48 [0.36, 0.62], priced 0.570, and leaves `out_long` unpriced
+  (n=14, under the floor of 15).
 
 These are week-1 statuses standing in for "out for 1-7 games" and "out for 8+ games": the
 news is read before the draft and the status after it, so the match is approximate, and only
@@ -736,6 +745,8 @@ already prices much of the news, so an effect is never multiplied onto its curre
 1. The **reference** is the player's highest `pts_ppr` among the Sleeper snapshots
    ([SNAPSHOTS.md](SNAPSHOTS.md), read by `news.reference.snapshot_history`) taken in the
    14 days before the news was known (`known_by`); with several events, before the earliest.
+   Snapshots from the last day before it are skipped: the sources are read once a day, so
+   Sleeper may already have cut by then.
 2. The **target** is the reference times the effects multiplied together.
 3. The current line is scaled by `min(1, target / current points)`: cut to the target, or
    left alone if Sleeper has already cut as far ("already in the projection").
@@ -750,8 +761,8 @@ times. Events below the minimum confidence (medium, to be pre-registered with th
 are reported and move nothing; two different reports of one class for one player (an injury
 said to be season-ending and also to be over by week 1) price nothing; the same report twice
 counts once; other players' events never count. An effect map is
-`{"version": 1, "fitted_on": "...", "effects": {"injury:out_long": {"games_share": 0.4},
-"role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share (0 to 1) is the share of the
+`{"version": 1, "fitted_on": "...", "effects": {"injury:out_long": {"points_share": 0.4},
+"role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a points share (0 to 1) is the share of the
 reference he keeps, a volume factor (0.5 to 1.5, and within `cap` of 1, which is at most
 0.5) multiplies it too. A map with an unknown key, a structural key, a value out of range or
 an extra field is refused whole.

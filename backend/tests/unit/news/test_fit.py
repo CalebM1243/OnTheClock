@@ -97,7 +97,7 @@ def test_the_population_and_each_players_share_of_games() -> None:
         "late": ft.SeasonLine(200.0, 10),
         "kicker": ft.SeasonLine(200.0, 10),
     }
-    current = {"star": ft.SeasonLine(1.0, 8)}
+    current = {"star": ft.SeasonLine(32.0, 8)}
     rows = [
         roster("star", "INA"),
         roster("star", "ACT"),  # listed twice: the first counts
@@ -110,12 +110,14 @@ def test_the_population_and_each_players_share_of_games() -> None:
     ]
     found = {s.player_id: s for s in samples(rows, previous, current, 2020)}
     assert set(found) == {"star", "gone"}
-    assert found["star"].share == 0.5  # 8 of 16
+    assert found["star"].games == 0.5  # 8 of 16
+    assert found["star"].points == 0.25  # 32 of the 128 that 8 a game would give
     assert found["star"].classes == ("injury:out_short",)
-    assert found["gone"].share == 0.0  # no stat line
+    assert (found["gone"].games, found["gone"].points) == (0.0, 0.0)  # no stat line
     assert found["gone"].classes == ("injury:out_long",)
     later = samples(rows, previous, current, 2021)
-    assert {s.player_id: s.share for s in later}["star"] == pytest.approx(8 / 17)
+    star = next(s for s in later if s.player_id == "star")
+    assert (star.games, star.points) == pytest.approx((8 / 17, 32 / 136))
 
 
 @pytest.mark.parametrize(
@@ -139,7 +141,7 @@ def test_which_statuses_fall_in_which_class(
 
 def people(count: int, share: float, status: str, key: str | None, tag: str) -> list[Sample]:
     classes = () if key is None else (key,)
-    return [Sample(f"{tag}{i}", 2020, share, status, classes) for i in range(count)]
+    return [Sample(f"{tag}{i}", 2020, share, share, status, classes) for i in range(count)]
 
 
 def test_a_known_share_relative_to_active_players_shrunk_toward_one() -> None:
@@ -187,10 +189,22 @@ def test_an_interval_that_includes_one_is_not_priced() -> None:
 
 
 def test_a_players_seasons_are_resampled_together() -> None:
-    one = [Sample("p", y, 0.2, "INA", ("injury:out_short",)) for y in range(10)]
-    two = [Sample("q", y, 0.6, "INA", ("injury:out_short",)) for y in range(10)]
+    one = [Sample("p", y, 0.2, 0.2, "INA", ("injury:out_short",)) for y in range(10)]
+    two = [Sample("q", y, 0.6, 0.6, "INA", ("injury:out_short",)) for y in range(10)]
     short = fit([*people(5, 1.0, "ACT", None, "a"), *one, *two])[0]
     assert (short.low, short.high) == pytest.approx((0.2, 0.6))
+
+
+def test_points_not_games_are_priced() -> None:
+    hurt = [
+        Sample(f"h{i}", 2020 + i % 2, 0.6, 0.3, "INA", ("injury:out_short",)) for i in range(20)
+    ]
+    healthy = [Sample(f"a{i}", 2020, 0.8, 1.0, "ACT", ()) for i in range(5)]
+    short = fit([*healthy, *hurt])[0]
+    assert short.mean == pytest.approx(0.3)
+    assert short.games_mean == pytest.approx(0.75)
+    assert short.share == pytest.approx((20 * 0.3 + 10) / 30)
+    assert short.seasons == "2020-2021"
 
 
 def test_no_active_players_is_refused() -> None:
@@ -205,8 +219,8 @@ def test_only_priced_classes_reach_the_map() -> None:
     ]
     mapped = parse_effects(effect_map_text(fit(population), 2016, 2025))
     assert list(mapped.effects) == ["injury:out_long"]
-    assert mapped.effects["injury:out_long"].games_share == 0.667
-    assert "injury:out_long n=20 0.50 [0.50,0.50]" in mapped.fitted_on
+    assert mapped.effects["injury:out_long"].points_share == 0.667
+    assert "injury:out_long 2020-2020 n=20 0.50 [0.50,0.50]" in mapped.fitted_on
     assert "2016-2025" in mapped.fitted_on
     assert "do not score these on 2025 as unseen" in mapped.fitted_on
     empty = parse_effects(effect_map_text(fit(people(3, 0.8, "ACT", None, "a")), 2016, 2025))
@@ -234,7 +248,8 @@ def test_each_season_is_judged_by_the_one_before_it() -> None:
         }
     )
     found = load_samples(cache, 2016, 2017)
-    assert [(s.season, s.share) for s in found] == [(2016, 2 / 16)]  # 1 a game in 2016
+    # 1 point a game in 2016, so 2017 has no player
+    assert [(s.season, s.games, s.points) for s in found] == [(2016, 2 / 16, 2 / 160)]
 
 
 def test_seasons_the_status_cannot_be_trusted_for_are_refused() -> None:
@@ -263,7 +278,10 @@ def test_the_command_writes_a_map_the_loader_accepts(
     assert main(["news", "fit-effects", "--data", str(tmp_path), "--out", str(out)]) == 0
     assert seen == [(2016, 2025)]
     text = capsys.readouterr().out
-    assert "injury:out_long: n=20 mean 0.50 [0.50, 0.50]; share 0.667" in text
+    assert (
+        "injury:out_long: n=20 (2020-2020) points 0.50 [0.50, 0.50], games 0.50; share 0.667"
+        in text
+    )
     assert "injury:out_short: n=0; not priced: no players" in text
     assert list(parse_effects(out.read_text()).effects) == ["injury:out_long"]
 

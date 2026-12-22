@@ -57,8 +57,8 @@ def event(kind: str, detail: str | None = None, confidence: str = "high", **extr
 FITTED = EffectMap(
     "test fit",
     {
-        "injury:out_long": Effect(games_share=0.4),
-        "injury:out_short": Effect(games_share=0.85),
+        "injury:out_long": Effect(points_share=0.4),
+        "injury:out_short": Effect(points_share=0.85),
         "role_change:up": Effect(volume=1.2),
         "role_change:down": Effect(volume=0.8, cap=0.1),
     },
@@ -115,7 +115,7 @@ def test_a_season_ending_event_covers_the_others() -> None:
 
 
 def test_structural_effects_cannot_be_overridden_by_a_map() -> None:
-    mapped = EffectMap("x", {"injury:out_for_season": Effect(games_share=1.0)})
+    mapped = EffectMap("x", {"injury:out_for_season": Effect(points_share=1.0)})
     assert run(STATS, [event("injury", "out_for_season")], mapped).stats["pts_ppr"] == 0.0
     assert set(STRUCTURAL) == {"injury:out_for_season", "retirement"}
 
@@ -126,7 +126,7 @@ def test_sleeper_has_not_moved_so_the_full_cut_applies() -> None:
     assert out.stats["pts_ppr"] == pytest.approx(88.0)
     assert out.stats["rec_tgt"] == pytest.approx(48.0)
     assert out.stats["rec_pct"] == 0.66
-    assert out.applied[0].games == 0.4
+    assert out.applied[0].share == 0.4
     assert STATS["pts_ppr"] == 220.0  # the input is not changed
 
 
@@ -153,6 +153,7 @@ def test_sleeper_cut_as_far_or_further_so_nothing_changes(current: float) -> Non
     [
         [],
         [Snapshot(WHEN, 220.0)],  # taken when the news was fetched: not "before"
+        [Snapshot(WHEN - timedelta(hours=23), 220.0)],  # within a day: may hold the cut
         [Snapshot(WHEN + timedelta(days=1), 220.0)],
         [Snapshot(WHEN - timedelta(days=14, seconds=1), 220.0)],
         [Snapshot(WHEN - timedelta(days=1), 0.0)],
@@ -166,6 +167,11 @@ def test_no_snapshot_from_before_the_news_moves_nothing(history: list[Snapshot])
 
 def test_the_window_reaches_back_fourteen_days_exactly() -> None:
     edge = [Snapshot(WHEN - timedelta(days=14), 220.0)]
+    assert run(STATS, [event("injury", "out_long")], history=edge).changed
+
+
+def test_the_window_ends_a_day_before_the_news_exactly() -> None:
+    edge = [Snapshot(WHEN - timedelta(days=1), 220.0)]
     assert run(STATS, [event("injury", "out_long")], history=edge).changed
 
 
@@ -210,7 +216,7 @@ def test_a_six_game_suspension_on_an_unmoved_170_point_line_gives_110() -> None:
     stats = STATS | {"pts_ppr": 170.0}
     out = run(stats, [event("suspension", games=6)], history=[Snapshot(BEFORE[0].taken_at, 170.0)])
     assert out.stats["pts_ppr"] == pytest.approx(110.0)
-    assert out.applied[0].games == pytest.approx(11 / 17)
+    assert out.applied[0].share == pytest.approx(11 / 17)
     assert out.stats["gp"] == 16.0
 
 
@@ -230,7 +236,7 @@ def test_a_fitted_volume_factor_moves_toward_the_lowest_earlier_points() -> None
     assert reasons(moved) == [ALREADY_PRICED]  # Sleeper raised him past the target
 
 
-def test_a_games_share_and_a_volume_factor_multiply() -> None:
+def test_a_points_share_and_a_volume_factor_multiply() -> None:
     out = run(STATS, [event("injury", "out_short"), event("role_change", "up")])
     assert out.stats["pts_ppr"] == pytest.approx(220 * 0.85 * 1.2)
 
@@ -270,12 +276,12 @@ def test_unpriced_classes_move_nothing_and_say_so() -> None:
 def test_the_packaged_fit_is_used_when_no_map_is_given() -> None:
     mapped = default_effects()
     assert set(mapped.effects) == {"injury:out_short", "injury:out_long"}
-    assert mapped.effects["injury:out_short"] == Effect(games_share=0.659)
-    assert mapped.effects["injury:out_long"] == Effect(games_share=0.61)
+    assert mapped.effects["injury:out_short"] == Effect(points_share=0.554)
+    assert mapped.effects["injury:out_long"] == Effect(points_share=0.528)
     assert "n=56" in mapped.fitted_on
     assert "n=20" in mapped.fitted_on
     out = run(STATS, [event("injury", "out_long")], None)
-    assert out.factor == pytest.approx(0.61)
+    assert out.factor == pytest.approx(0.528)
     back = run(STATS, [event("injury", "back_by_week_1")], None)
     assert not back.changed
 
@@ -331,13 +337,13 @@ def doc(**changes: Any) -> str:
 def test_a_map_is_read_with_its_provenance() -> None:
     text = doc(
         effects={
-            "injury:out_long": {"games_share": 0.4},
+            "injury:out_long": {"points_share": 0.4},
             "role_change": {"volume": 1.1, "cap": 0.2},
         }
     )
     mapped = parse_effects(text)
     assert mapped.fitted_on == "2015-2025 nflverse injuries"
-    assert mapped.effects["injury:out_long"] == Effect(games_share=0.4)
+    assert mapped.effects["injury:out_long"] == Effect(points_share=0.4)
     assert mapped.effects["role_change"] == Effect(volume=1.1, cap=0.2)
     assert parse_effects(doc()).effects == {}
 
@@ -353,11 +359,11 @@ def test_a_map_is_read_with_its_provenance() -> None:
         doc(fitted_on=3),
         doc(fitted_on="x" * 401),
         doc(effects=[]),
-        doc(effects={"injury:maybe": {"games_share": 0.5}}),
-        doc(effects={"injury:out_for_season": {"games_share": 1.0}}),
-        doc(effects={"retirement": {"games_share": 1.0}}),
-        doc(effects={"injury:out_long": {"games_share": 1.5}}),
-        doc(effects={"injury:out_long": {"games_share": -0.1}}),
+        doc(effects={"injury:maybe": {"points_share": 0.5}}),
+        doc(effects={"injury:out_for_season": {"points_share": 1.0}}),
+        doc(effects={"retirement": {"points_share": 1.0}}),
+        doc(effects={"injury:out_long": {"points_share": 1.5}}),
+        doc(effects={"injury:out_long": {"points_share": -0.1}}),
         doc(effects={"role_change:up": {"volume": 1.6}}),
         doc(effects={"role_change:up": {"volume": 0.4}}),
         doc(effects={"role_change:up": {"volume": 1.1, "cap": 0.6}}),
@@ -378,8 +384,8 @@ def test_the_hard_bounds_are_inclusive() -> None:
     entries = {
         "role_change:up": {"volume": 1.5, "cap": 0.5},
         "role_change:down": {"volume": 0.5},
-        "injury:out_long": {"games_share": 1.0},
-        "injury:out_short": {"games_share": 0.0},
+        "injury:out_long": {"points_share": 1.0},
+        "injury:out_short": {"points_share": 0.0},
     }
     edge = doc(effects=entries)
     assert len(parse_effects(edge).effects) == 4
@@ -432,7 +438,7 @@ def test_the_whole_path_from_an_agent_s_text_to_an_adjusted_line() -> None:
     mapped = parse_effects(
         doc(
             effects={
-                "injury:out_long": {"games_share": 0.375},
+                "injury:out_long": {"points_share": 0.375},
                 "role_change:up": {"volume": 1.2},
             }
         )

@@ -1,12 +1,15 @@
 """Fit what an injury costs from nflverse history (#422 part B).
 
-The question for each class of injury news: of a season's games, what share does a player
-with that week-1 status go on to play, compared with players who were active in week 1?
+The question for each class of injury news: of the points he would have been expected to
+score, what share does a player with that week-1 status go on to score, compared with
+players who were active in week 1?
 
 * **Population:** QB, RB, WR and TE on a week-1 roster who averaged :data:`MIN_PPG` PPR
   points a game the season before.
-* **Share:** weeks with a stat line over the season's games (16 before 2021, 17 from
-  2021). No stat line in the season is no games.
+* **Share:** the season's PPR points over that average times the season's games (16 before
+  2021, 17 from 2021). No stat line in the season is no points. It counts both the games
+  missed and the weaker games after a return, because the effect multiplies points. The
+  share of games played is printed beside it.
 * **Classes:** ``injury:out_short`` is week-1 inactive (``INA``, recorded from 2020);
   ``injury:out_long`` is on a reserve list he can return from (``PUP``, or description
   ``R04``, ``R48``, ``P04``).
@@ -103,7 +106,10 @@ class Sample:
 
     player_id: str
     season: int
-    share: float
+    games: float
+    """Games with a stat line over the season's games."""
+    points: float
+    """PPR points over last season's points a game times the season's games."""
     status: str
     classes: tuple[str, ...]
 
@@ -130,8 +136,10 @@ def samples(
         if before.points / before.games < MIN_PPG:
             continue
         line = current.get(player)
-        share = (line.games if line else 0) / season_games(season)
-        found[player] = Sample(player, season, share, status, classes)
+        full = season_games(season)
+        games = (line.games if line else 0) / full
+        points = (line.points if line else 0.0) / (before.points / before.games * full)
+        found[player] = Sample(player, season, games, points, status, classes)
     return list(found.values())
 
 
@@ -156,12 +164,16 @@ class ClassFit:
     key: str
     n: int
     mean: float | None
-    """Share of games relative to players active in week 1, before shrinkage."""
+    """Share of expected points relative to players active in week 1, before shrinkage."""
     low: float | None
     high: float | None
     share: float | None
     """The priced share, or None."""
     refused: str | None
+    games_mean: float | None = None
+    """The same ratio for games played, for information: it is not what is priced."""
+    seasons: str = ""
+    """The first and last season the class's players come from."""
 
 
 def shrink(mean: float, n: int) -> float:
@@ -180,14 +192,17 @@ def interval(values: Mapping[str, list[float]]) -> tuple[float, float]:
     return float(low), float(high)
 
 
-def fit_class(key: str, chosen: list[Sample], active_share: float) -> ClassFit:
+def fit_class(key: str, chosen: list[Sample], active: tuple[float, float]) -> ClassFit:
+    """``active`` is the active players' mean (points, games) share."""
     n = len(chosen)
     if n == 0:
         return ClassFit(key, 0, None, None, None, None, "no players")
     by_player: dict[str, list[float]] = {}
     for sample in chosen:
-        by_player.setdefault(sample.player_id, []).append(sample.share / active_share)
-    mean = sum(s.share for s in chosen) / n / active_share
+        by_player.setdefault(sample.player_id, []).append(sample.points / active[0])
+    mean = sum(s.points for s in chosen) / n / active[0]
+    games_mean = sum(s.games for s in chosen) / n / active[1]
+    years = [s.season for s in chosen]
     low, high = interval(by_player)
     refused = None
     if n < MIN_N:
@@ -195,27 +210,31 @@ def fit_class(key: str, chosen: list[Sample], active_share: float) -> ClassFit:
     elif high >= 1.0:
         refused = "the interval reaches 1"
     share = None if refused else shrink(mean, n)
-    return ClassFit(key, n, mean, low, high, share, refused)
+    seasons = f"{min(years)}-{max(years)}"
+    return ClassFit(key, n, mean, low, high, share, refused, games_mean, seasons)
 
 
 def fit(population: list[Sample]) -> list[ClassFit]:
-    active = [s.share for s in population if s.status == "ACT"]
-    if not active or not sum(active):
+    active = [s for s in population if s.status == "ACT"]
+    points = sum(s.points for s in active)
+    games = sum(s.games for s in active)
+    if points <= 0 or games <= 0:
         raise FitError("no active week-1 players to compare with")
-    active_share = sum(active) / len(active)
+    means = (points / len(active), games / len(active))
     return [
-        fit_class(key, [s for s in population if key in s.classes], active_share)
-        for key in CLASS_ROWS
+        fit_class(key, [s for s in population if key in s.classes], means) for key in CLASS_ROWS
     ]
 
 
 def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
     """The effect map JSON of the priced classes, with what it was fitted on."""
     priced = [f for f in fits if f.share is not None]
-    notes = "; ".join(f"{f.key} n={f.n} {f.mean:.2f} [{f.low:.2f},{f.high:.2f}]" for f in priced)
+    notes = "; ".join(
+        f"{f.key} {f.seasons} n={f.n} {f.mean:.2f} [{f.low:.2f},{f.high:.2f}]" for f in priced
+    )
     fitted_on = (
         f"nflverse week-1 status {first}-{last}, {MIN_PPG:g}+ PPR/game the season before; "
-        f"games share vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
+        f"points kept vs active, shrunk to 1 with weight {PRIOR_N}: {notes or 'none priced'}. "
         f"Uses {last} outcomes: do not score these on {last} as unseen."
     )
     text = (
@@ -223,7 +242,7 @@ def effect_map_text(fits: list[ClassFit], first: int, last: int) -> str:
             {
                 "version": 1,
                 "fitted_on": fitted_on,
-                "effects": {f.key: {"games_share": round(f.share or 0.0, 3)} for f in priced},
+                "effects": {f.key: {"points_share": round(f.share or 0.0, 3)} for f in priced},
             },
             indent=2,
         )
