@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -64,7 +65,8 @@ class LineupSwapOut(DomainModel):
     sit: LineupPlayerOut | None
     points_change: float
     odds_change: float | None
-    """Change in the chance to win (0.01 is one point); ``None`` without odds."""
+    """Change in the chance to win (in a guillotine league, to survive the week);
+    0.01 is one point. ``None`` without odds."""
     moves: list[LineupMoveOut]
     """Starters who must change slot to make room."""
 
@@ -84,6 +86,30 @@ class LineupUpsideOut(DomainModel):
 class LineupSeatOut(DomainModel):
     slot: str
     player: LineupPlayerOut | None
+
+
+class LineupRiskOut(DomainModel):
+    team: str
+    chance_out: float
+    """Chance this team has the week's lowest score."""
+    mine: bool
+
+
+class LineupSurviveOut(DomainModel):
+    """A guillotine league: the week's lowest score is out."""
+
+    teams_left: int
+    out: bool
+    """Whether my team is already out (then there is no advice)."""
+    out_in_week: int | None
+    chance_set: float | None
+    """Chance to survive with the lineup as set now."""
+    chance_best: float | None
+    """Chance to survive with the lineup below."""
+    chance_if_they_fix: float | None
+    """Chance with the lineup below if the other teams fill their holes."""
+    teams: list[LineupRiskOut]
+    """Every living team, highest risk first."""
 
 
 class LineupOut(DomainModel):
@@ -108,6 +134,8 @@ class LineupOut(DomainModel):
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
     projections_at: datetime | None
+    survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
+    """Guillotine leagues only; left out of every other league's answer."""
 
 
 def lineup_out(week: LineupWeek) -> LineupOut:
@@ -157,7 +185,23 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             "safer" if advice.upside.kind == "safer" else "more upside"
         )
         upside = LineupUpsideOut(swap=swap(advice.upside.swap), kind=kind)
+    survive = None
+    if advice.survive is not None:
+        found = advice.survive
+        survive = LineupSurviveOut(
+            teams_left=found.teams_left,
+            out=found.out,
+            out_in_week=found.out_in_week,
+            chance_set=odds(found.chance_set),
+            chance_best=odds(found.chance_best),
+            chance_if_they_fix=odds(found.chance_if_they_fix),
+            teams=[
+                LineupRiskOut(team=r.team, chance_out=round(r.chance_out, 4), mine=r.mine)
+                for r in found.teams
+            ],
+        )
     return LineupOut(
+        survive=survive,
         week=week.week,
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,

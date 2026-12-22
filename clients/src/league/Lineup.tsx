@@ -1,13 +1,20 @@
 /**
  * The Lineup tab: the chance to beat this week's opponent, empty or injured starters,
  * the changes to make, a riskier or safer player when that really raises the chance,
- * close calls and the best lineup (docs/LINEUP.md). The odds are estimates from
+ * close calls and the best lineup (docs/LINEUP.md). A guillotine league shows the chance to
+ * survive the week instead, and every living team's risk. The odds are estimates from
  * projections, and nothing here ever changes a lineup on the platform.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { LineupHoleOut, LineupOut, LineupPlayerOut, LineupSwapOut } from "../core/api.gen";
+import type {
+  LineupHoleOut,
+  LineupOut,
+  LineupPlayerOut,
+  LineupSurviveOut,
+  LineupSwapOut,
+} from "../core/api.gen";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { ageText, loadChoice, type LeagueFetch, type Platform } from "./load";
@@ -64,12 +71,14 @@ export function chance(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-/** A change in the chance to win, in percentage points: "win chance +4%". */
-export function chanceChange(value: number): string {
+type Goal = "win" | "survival";
+
+/** A change in the chance to win (or survive), in percentage points: "win chance +4%". */
+export function chanceChange(value: number, goal: Goal = "win"): string {
   const percent = value * 100;
-  if (Math.abs(percent) < 0.05) return "win chance unchanged";
+  if (Math.abs(percent) < 0.05) return `${goal} chance unchanged`;
   const digits = Math.abs(percent) < 1 ? 1 : 0;
-  return `win chance ${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(digits)}%`;
+  return `${goal} chance ${percent > 0 ? "+" : "−"}${Math.abs(percent).toFixed(digits)}%`;
 }
 
 function pointsChange(value: number): string {
@@ -81,8 +90,12 @@ function who(player: LineupPlayerOut): string {
   return about === "" ? player.name : `${player.name} (${about})`;
 }
 
-function Swap(props: { readonly swap: LineupSwapOut; readonly ranges?: boolean }): JSX.Element {
-  const { swap } = props;
+function Swap(props: {
+  readonly swap: LineupSwapOut;
+  readonly goal: Goal;
+  readonly ranges?: boolean;
+}): JSX.Element {
+  const { swap, goal } = props;
   const line = (label: string, player: LineupPlayerOut): JSX.Element => (
     <p class="otl-line">
       <span class="otl-verb">{label}</span> <strong>{who(player)}</strong>{" "}
@@ -105,13 +118,13 @@ function Swap(props: { readonly swap: LineupSwapOut; readonly ranges?: boolean }
       ))}
       <p class="otl-effect">
         {pointsChange(swap.pointsChange)}
-        {swap.oddsChange !== null && ` · ${chanceChange(swap.oddsChange)}`}
+        {swap.oddsChange !== null && ` · ${chanceChange(swap.oddsChange, goal)}`}
       </p>
     </>
   );
 }
 
-function HoleItem(props: { readonly hole: LineupHoleOut }): JSX.Element {
+function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }): JSX.Element {
   const { hole } = props;
   const what =
     hole.player === null
@@ -125,7 +138,7 @@ function HoleItem(props: { readonly hole: LineupHoleOut }): JSX.Element {
       {hole.fix === null ? (
         <p class="otl-effect">No one on your bench to start there.</p>
       ) : (
-        <Swap swap={{ ...hole.fix, sit: null }} />
+        <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
       )}
     </li>
   );
@@ -142,7 +155,9 @@ function Summary(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
-      {lineup.oddsSet !== null && lineup.oddsBest !== null ? (
+      {lineup.survive ? (
+        <SurvivalSummary lineup={lineup} survive={lineup.survive} todo={todo} />
+      ) : lineup.oddsSet !== null && lineup.oddsBest !== null ? (
         <>
           <p class="otl-odds">
             <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
@@ -184,16 +199,108 @@ function Summary(props: {
   );
 }
 
+function goalOf(lineup: LineupOut): Goal {
+  return lineup.survive ? "survival" : "win";
+}
+
+function SurvivalSummary(props: {
+  readonly lineup: LineupOut;
+  readonly survive: LineupSurviveOut;
+  readonly todo: boolean;
+}): JSX.Element {
+  const { lineup, survive, todo } = props;
+  if (survive.chanceSet === null || survive.chanceBest === null) return <></>;
+  if (survive.teamsLeft < 2) return <p>You're the last team standing.</p>;
+  return (
+    <>
+      <p class="otl-odds">
+        <span class="otl-odds-number">{chance(survive.chanceSet)}</span> to survive the week
+      </p>
+      {todo && (
+        <p class="otl-odds-after">
+          <strong>{chance(survive.chanceBest)}</strong> with the changes below
+        </p>
+      )}
+      {survive.chanceIfTheyFix !== null && (
+        <p class="otl-note">
+          Some teams have gaps in their lineups. If they fill them, your chance with{" "}
+          {todo ? "these changes" : "this lineup"} is {chance(survive.chanceIfTheyFix)}.
+        </p>
+      )}
+      <p class="otl-note">
+        No opponent: the lowest of {survive.teamsLeft} scores is out. Your lineup as set projects{" "}
+        {lineup.pointsSet.toFixed(1)}.
+      </p>
+    </>
+  );
+}
+
+function AtRisk(props: { readonly survive: LineupSurviveOut }): JSX.Element {
+  return (
+    <section class="ots-card" aria-labelledby="otl-lineup-risk">
+      <h2 id="otl-lineup-risk">Who could go out</h2>
+      <p class="otl-note">
+        Each team's chance of the lowest score this week, with lineups as set now.
+      </p>
+      <table class="otl-table">
+        <thead>
+          <tr>
+            <th scope="col">Team</th>
+            <th scope="col">Chance out</th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.survive.teams.map((team, i) => (
+            <tr key={`${team.team}-${i}`} class={team.mine ? "otl-mine" : undefined}>
+              <td>
+                {team.team}
+                {team.mine && " (you)"}
+              </td>
+              <td class="num">{chance(team.chanceOut)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** A team that is out: that, and no advice. */
+function Eliminated(props: {
+  readonly lineup: LineupOut;
+  readonly week: number | null;
+}): JSX.Element {
+  return (
+    <div class="otl-lineup">
+      <section class="ots-card" aria-labelledby="otl-lineup-title">
+        <h2 id="otl-lineup-title">Week {props.lineup.week} lineup</h2>
+        <p>
+          <strong>Your team is out</strong>
+          {props.week !== null && ` (it went out in week ${props.week})`}. There is no lineup to
+          set.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
   const { holes, changes, startersKnown } = props.lineup;
+  const goal = goalOf(props.lineup);
   return (
     <>
       {holes.length > 0 && (
-        <section class="ots-card" aria-labelledby="otl-lineup-holes">
+        <section
+          class={goal === "survival" ? "ots-card otl-danger" : "ots-card"}
+          aria-labelledby="otl-lineup-holes"
+        >
           <h2 id="otl-lineup-holes">Fix first</h2>
+          {goal === "survival" && (
+            <p class="otl-warning">A starter who can't score can end your season.</p>
+          )}
           <ul class="otl-swaps">
             {holes.map((hole, i) => (
-              <HoleItem key={`${hole.slot}-${i}`} hole={hole} />
+              <HoleItem key={`${hole.slot}-${i}`} hole={hole} goal={goal} />
             ))}
           </ul>
         </section>
@@ -209,7 +316,7 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
           <ul class="otl-swaps">
             {changes.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <Swap swap={swap} />
+                <Swap swap={swap} goal={goal} />
               </li>
             ))}
           </ul>
@@ -223,12 +330,15 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
 }
 
 function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
-  const { upside, oddsBest } = props.lineup;
-  if (oddsBest === null) return null;
+  const { upside, oddsBest, survive } = props.lineup;
+  const goal = goalOf(props.lineup);
+  const alone = survive ? survive.teamsLeft < 2 : false;
+  if ((survive ? survive.chanceBest : oddsBest) === null || alone) return null;
   if (upside === null) {
     return (
       <p class="ots-card">
-        No riskier pick helps this week: the best projected lineup is also your best chance to win.
+        No riskier pick helps this week: the best projected lineup is also your best chance to{" "}
+        {goal === "survival" ? "survive" : "win"}.
       </p>
     );
   }
@@ -238,12 +348,16 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
         {upside.kind === "safer" ? "Play it safer" : "Take more upside"}
       </h2>
       <p>
-        {upside.kind === "safer"
-          ? "You're ahead on projection, so the steadier player wins more often."
-          : "You're behind on projection, so the player with the bigger range wins more often."}
+        {goal === "survival"
+          ? upside.kind === "safer"
+            ? "The steadier player makes the lowest score less likely."
+            : "The player with the bigger range makes the lowest score less likely."
+          : upside.kind === "safer"
+            ? "You're ahead on projection, so the steadier player wins more often."
+            : "You're behind on projection, so the player with the bigger range wins more often."}
       </p>
       <div class="otl-swap">
-        <Swap swap={upside.swap} ranges />
+        <Swap swap={upside.swap} goal={goal} ranges />
       </div>
     </section>
   );
@@ -255,6 +369,8 @@ export function LineupView(props: {
   readonly onRefresh: () => void;
 }): JSX.Element {
   const { lineup } = props;
+  const { survive } = lineup;
+  if (survive?.out === true) return <Eliminated lineup={lineup} week={survive.outInWeek} />;
   return (
     <div class="otl-lineup">
       <Summary {...props} />
@@ -267,12 +383,13 @@ export function LineupView(props: {
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
-                <Swap swap={swap} ranges />
+                <Swap swap={swap} goal={goalOf(lineup)} ranges />
               </li>
             ))}
           </ul>
         </section>
       )}
+      {survive && survive.teamsLeft > 1 && <AtRisk survive={survive} />}
       <section class="ots-card" aria-labelledby="otl-lineup-best">
         <h2 id="otl-lineup-best">Best lineup</h2>
         <table class="otl-table">

@@ -1,14 +1,14 @@
 """This week's lineup advice for one team (docs/LINEUP.md). Pure: no I/O.
 
 Start from the lineup with the most projected points, show the chance it beats the
-opponent's set lineup, lead with holes in the set lineup, and suggest a riskier (or
-safer) player only when that really raises the chance. The search is bounded: at most
-starters x bench single swaps.
+opponent's set lineup (in a guillotine league: the chance it isn't the week's lowest), lead
+with holes in the set lineup, and suggest a riskier (or safer) player only when that really
+raises the chance. The search is bounded: at most starters x bench single swaps.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -17,6 +17,7 @@ from scipy.optimize import linear_sum_assignment
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
 from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
+from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import best_lineup
 
@@ -56,6 +57,30 @@ class Upside:
 
 
 @dataclass(frozen=True)
+class Risk:
+    """A living team's chance of going out this week."""
+
+    team: str
+    chance_out: float
+    mine: bool
+
+
+@dataclass(frozen=True)
+class Survive:
+    """A guillotine league's week. The chances are ``None`` once my team is out."""
+
+    teams_left: int
+    out: bool
+    out_in_week: int | None
+    chance_set: float | None = None
+    chance_best: float | None = None
+    chance_if_they_fix: float | None = None
+    """With the suggested lineup, if every rival with a hole fills it."""
+    teams: tuple[Risk, ...] = ()
+    """Highest risk first, mine with its set lineup."""
+
+
+@dataclass(frozen=True)
 class Advice:
     starters_known: bool
     best: tuple[tuple[str, str | None], ...]
@@ -71,6 +96,9 @@ class Advice:
     upside: Upside | None = None
     close_calls: tuple[Swap, ...] = ()
     notes: tuple[str, ...] = field(default=())
+    survive: Survive | None = None
+    """Guillotine leagues only. There a swap's ``odds`` is the change in the chance to
+    survive, and the win odds above are ``None``."""
 
 
 class _Roster:
@@ -89,7 +117,10 @@ class _Roster:
         return max(player.this_week, 0.0)
 
     def spread(self, lineup: Collection[str]) -> Spread:
-        return total(player_spread(self.positions.get(p), self.points(p)) for p in lineup)
+        players = (player_spread(self.positions.get(p), self.points(p)) for p in lineup)
+        if self.week.knockout is not None:
+            players = (capped(s) for s in players)
+        return total(players)
 
     def best(self, active: Sequence[str]) -> set[str]:
         worth = {p: self.points(p) for p in active}
@@ -210,15 +241,18 @@ def _reason(player: LivePlayer | None) -> str:
 class _Planner:
     """Turns the set lineup and the best one into holes and start/sit pairs."""
 
-    def __init__(self, roster: _Roster, current: list[str], theirs: Spread | None) -> None:
+    def __init__(
+        self, roster: _Roster, current: list[str], chance: Callable[[Spread], float] | None
+    ) -> None:
         self.roster = roster
         self.current = current
-        self.theirs = theirs
+        self.chance = chance
+        """A lineup's chance to win the matchup or survive the week; ``None``: no odds."""
 
     def odds(self, lineup: Collection[str]) -> float | None:
-        if self.theirs is None:
+        if self.chance is None:
             return None
-        return win_chance(self.roster.spread(lineup), self.theirs)
+        return self.chance(self.roster.spread(lineup))
 
     def swap(self, lineup: Collection[str], start: str | None, sit: str | None) -> Swap:
         after = {p for p in lineup if p != sit} | ({start} if start else set())
@@ -385,6 +419,10 @@ def advise(week: LineupWeek) -> Advice:
     roster = _Roster(week)
     notes: list[str] = []
     mine = week.mine
+    knockout = week.knockout
+    if knockout is not None and knockout.out:
+        gone = Survive(len(knockout.rivals), True, knockout.out_in_week)
+        return Advice(False, (), 0.0, 0.0, None, None, None, None, survive=gone)
     active = sorted(dict.fromkeys(mine.active))[:MAX_PLAYERS_SHOWN]
     best = roster.best(active)
     holes: list[tuple[int, str]] = []
@@ -398,7 +436,20 @@ def advise(week: LineupWeek) -> Advice:
             "Update the extension to compare them."
         )
     theirs, theirs_best = _opponent(week, roster, notes)
-    planner = _Planner(roster, current, theirs)
+    survival: Survival | None = None
+    rivals: list[tuple[str, Spread, Spread]] = []
+    chance: Callable[[Spread], float] | None = None
+    if knockout is not None:
+        rivals = _rivals(roster, knockout.rivals, notes)
+        survival = Survival([now for _, now, _ in rivals])
+        chance = survival.chance
+    elif theirs is not None:
+        opponent = theirs
+
+        def chance(lineup: Spread) -> float:
+            return win_chance(lineup, opponent)
+
+    planner = _Planner(roster, current, chance)
     found, changes, lineup = _plan(planner, by_seat, holes, best)
     swaps = _single_swaps(planner, lineup, active)
     upside = _upside(planner, swaps, lineup)
@@ -410,14 +461,18 @@ def advise(week: LineupWeek) -> Advice:
     calls = _close_calls(planner, swaps, lineup, upside)
     if upside is not None:
         upside = replace(upside, swap=shown(upside.swap))
+    survive = None
+    if survival is not None:
+        survive = _survive(roster, survival, rivals, roster.spread(current), roster.spread(lineup))
+    wins = None if knockout is not None else planner
     return Advice(
         starters_known=mine.starters is not None,
         best=tuple(roster.seating(lineup)),
         points_set=roster.spread(current).mean,
         points_best=roster.spread(lineup).mean,
         opponent_points=None if theirs is None else theirs.mean,
-        odds_set=planner.odds(current),
-        odds_best=planner.odds(lineup),
+        odds_set=None if wins is None else wins.odds(current),
+        odds_best=None if wins is None else wins.odds(lineup),
         odds_if_they_fix=(
             None if theirs_best is None else win_chance(roster.spread(lineup), theirs_best)
         ),
@@ -426,6 +481,60 @@ def advise(week: LineupWeek) -> Advice:
         upside=upside,
         close_calls=tuple(shown(c) for c in calls),
         notes=tuple(notes),
+        survive=survive,
+    )
+
+
+def _rivals(
+    roster: _Roster, teams: Sequence[LineupTeam], notes: list[str]
+) -> list[tuple[str, Spread, Spread]]:
+    """Each rival's name, its score as set (its best lineup when not sent), and its
+    score once it fills any hole."""
+    out: list[tuple[str, Spread, Spread]] = []
+    unsent = 0
+    for team in teams:
+        active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+        best = roster.spread(roster.best(active))
+        if team.starters is None:
+            unsent += 1
+            out.append((team.label, best, best))
+            continue
+        current, _, holes = _set_lineup(roster, team, team.starters)
+        spread = roster.spread(current)
+        fixes = bool(holes) and best.mean - spread.mean >= MIN_POINTS
+        out.append((team.label, spread, best if fixes else spread))
+    if unsent:
+        who = "1 team's set lineup" if unsent == 1 else f"{unsent} teams' set lineups"
+        notes.append(f"{who} wasn't sent: the best lineup is assumed.")
+    return out
+
+
+def _survive(
+    roster: _Roster,
+    survival: Survival,
+    rivals: Sequence[tuple[str, Spread, Spread]],
+    set_to: Spread,
+    suggested: Spread,
+) -> Survive:
+    names = [roster.week.mine.label, *(name for name, _, _ in rivals)]
+    spreads = [set_to, *(now for _, now, _ in rivals)]
+    mine = survival.chance(set_to)
+    chances = [1.0 - mine, *out_chances(spreads)[1:]]
+    teams = sorted(
+        (Risk(name, c, i == 0) for i, (name, c) in enumerate(zip(names, chances, strict=True))),
+        key=lambda r: (-r.chance_out, not r.mine, r.team),
+    )
+    fixed = None
+    if any(now != later for _, now, later in rivals):
+        fixed = Survival([later for _, _, later in rivals]).chance(suggested)
+    return Survive(
+        teams_left=len(names),
+        out=False,
+        out_in_week=None,
+        chance_set=mine,
+        chance_best=survival.chance(suggested),
+        chance_if_they_fix=fixed,
+        teams=tuple(teams),
     )
 
 
@@ -449,4 +558,4 @@ def _opponent(
     return spread, None
 
 
-__all__: Sequence[str] = ["Advice", "Hole", "Swap", "Upside", "advise"]
+__all__: Sequence[str] = ["Advice", "Hole", "Risk", "Survive", "Swap", "Upside", "advise"]

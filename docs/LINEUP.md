@@ -20,6 +20,27 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 
 Games already started are not counted yet.
 
+## Guillotine leagues
+
+A guillotine (ESPN Knockout) league has no opponent: the week's lowest score is out. There
+the tab shows the chance to **survive the week** where the win chance goes, empty or injured
+starters first, the changes (each with its change in survival chance), a riskier or safer
+player by the same 0.5-point floor, and every living team's chance of going out. A team
+that is already out is told so and gets no advice. Which league is a guillotine league, and
+who is still in, comes from `waivers/elimination.py`.
+
+* Each rival plays its set starters (its best lineup when they weren't sent). If one has a
+  hole, a second number says what my chance is once they fill it.
+* A team is lowest with the chance that every other living team beats its score, averaged
+  over 4,000 evenly spaced points of its own bell curve (`lineups/survive.py`). Nothing is
+  random, and two teams give the ordinary win chance.
+* A player's variance is held to at most 10 times his projection here. Otherwise somebody
+  projected under a point could read as worse than an empty seat.
+* The scores are the same model as the win odds below. The survival odds themselves have
+  **not** been checked against real guillotine seasons.
+
+Sleeper's guillotine leagues are not read yet.
+
 ## Method
 
 Code: `backend/src/ontheclock/lineups/` and `backend/src/ontheclock/api/lineup.py`.

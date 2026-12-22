@@ -746,6 +746,7 @@ export interface LineupOut {
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
   readonly startersKnown: boolean;
+  readonly survive: LineupSurviveOut | null;
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
@@ -762,9 +763,28 @@ export interface LineupPlayerOut {
   readonly team: string | null;
 }
 
+export interface LineupRiskOut {
+  readonly chanceOut: number;
+  readonly mine: boolean;
+  readonly team: string;
+}
+
 export interface LineupSeatOut {
   readonly player: LineupPlayerOut | null;
   readonly slot: string;
+}
+
+/**
+ * A guillotine league: the week's lowest score is out.
+ */
+export interface LineupSurviveOut {
+  readonly chanceBest: number | null;
+  readonly chanceIfTheyFix: number | null;
+  readonly chanceSet: number | null;
+  readonly out: boolean;
+  readonly outInWeek: number | null;
+  readonly teams: readonly LineupRiskOut[];
+  readonly teamsLeft: number;
 }
 
 export interface LineupSwapOut {

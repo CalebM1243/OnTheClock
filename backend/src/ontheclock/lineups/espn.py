@@ -8,8 +8,9 @@ from datetime import datetime
 
 from fastapi import FastAPI
 
-from ontheclock.lineups.league import LineupTeam, LineupWeek
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
+from ontheclock.waivers.elimination import elimination_state
 from ontheclock.waivers.espn import (
     EspnSnapshotTeam,
     EspnWaiverSnapshot,
@@ -82,6 +83,22 @@ def espn_week(snapshot: EspnWaiverSnapshot, read_at: datetime) -> LineupWeek:
         )
 
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+    state = elimination_state(snapshot)
+    if state is not None:
+        alive = {t.team_id for t in state.alive}
+        return LineupWeek(
+            week=snapshot.period,
+            seats=seats,
+            players=players,
+            mine=team(mine),
+            opponent=None,
+            projections_at=read_at,
+            knockout=Knockout(
+                rivals=tuple(team(t) for t in snapshot.teams if t.id in alive and t.id != mine.id),
+                out=mine.id not in alive,
+                out_in_week=state.out.get(mine.id),
+            ),
+        )
     other = next(
         (
             t

@@ -28,6 +28,18 @@ class LineupTeam:
 
 
 @dataclass(frozen=True)
+class Knockout:
+    """A guillotine league: no opponent, the week's lowest score is out."""
+
+    rivals: tuple[LineupTeam, ...]
+    """The other teams still in."""
+    out: bool = False
+    """Whether my team is already out."""
+    out_in_week: int | None = None
+    """The week it went out (``None``: not said, or still in)."""
+
+
+@dataclass(frozen=True)
 class LineupWeek:
     week: int
     seats: tuple[RosterSlot, ...]
@@ -37,3 +49,4 @@ class LineupWeek:
     no_odds: str | None = None
     """Why there are no win odds (no opponent, a two-week matchup), else ``None``."""
     projections_at: datetime | None = None
+    knockout: Knockout | None = None

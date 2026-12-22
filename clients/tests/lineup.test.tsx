@@ -65,6 +65,7 @@ const LINEUP: LineupOut = {
     { slot: "K", player: null },
   ],
   projectionsAt: "2026-12-15T12:00:00Z",
+  survive: null,
 };
 
 const QUIET: LineupOut = { ...LINEUP, holes: [], changes: [], upside: null, closeCalls: [] };
@@ -158,6 +159,99 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("No opponent this week.");
     expect(text).toContain("Your set lineup wasn't sent.");
     expect(text).not.toContain("to win against");
+    expect(text).not.toContain("No riskier pick");
+  });
+});
+
+const SURVIVING: LineupOut = {
+  ...LINEUP,
+  opponent: null,
+  opponentPoints: null,
+  oddsSet: null,
+  oddsBest: null,
+  survive: {
+    teamsLeft: 3,
+    out: false,
+    outInWeek: null,
+    chanceSet: 0.93,
+    chanceBest: 0.97,
+    chanceIfTheyFix: null,
+    teams: [
+      { team: "Rams", chanceOut: 0.64, mine: false },
+      { team: "Bears", chanceOut: 0.29, mine: false },
+      { team: "Little Lambs", chanceOut: 0.07, mine: true },
+    ],
+  },
+};
+
+describe("a guillotine league", () => {
+  it("leads with survival, then holes, changes and who could go out", () => {
+    const text = view(SURVIVING);
+    const order = [
+      "93% to survive the week",
+      "97% with the changes below",
+      "Fix first",
+      "can end your season",
+      "survival chance +8%",
+      "Changes to make",
+      "survival chance +3%",
+      "Take more upside",
+      "Close calls",
+      "Who could go out",
+      "Rams",
+      "Bears",
+      "Little Lambs (you)",
+      "Best lineup",
+    ].map((part) => text.indexOf(part));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(text).not.toContain("to win");
+    expect(text).not.toContain("win chance");
+    expect(document.querySelector(".otl-danger")).toBeTruthy();
+  });
+
+  it("words the safer swap and the no-swap line for survival", () => {
+    const upside = { ...LINEUP.upside!, kind: "safer" as const };
+    expect(view({ ...SURVIVING, upside })).toContain(
+      "steadier player makes the lowest score less likely",
+    );
+    cleanup();
+    expect(view({ ...SURVIVING, upside: null })).toContain("also your best chance to survive");
+  });
+
+  it("adds what happens if rivals fill their gaps", () => {
+    const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
+    expect(view({ ...SURVIVING, survive })).toContain("chance with these changes is 90%");
+    cleanup();
+    expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
+      "chance with this lineup is 90%",
+    );
+  });
+
+  it("tells a team that is out, and advises nothing", () => {
+    const survive = {
+      ...SURVIVING.survive!,
+      out: true,
+      outInWeek: 7,
+      chanceSet: null,
+      chanceBest: null,
+      teams: [],
+    };
+    const text = view({ ...SURVIVING, survive });
+    expect(text).toContain("Your team is out (it went out in week 7)");
+    expect(text).not.toContain("Best lineup");
+    expect(text).not.toContain("Fix first");
+    cleanup();
+    expect(view({ ...SURVIVING, survive: { ...survive, outInWeek: null } })).toContain(
+      "Your team is out. There is no lineup",
+    );
+  });
+
+  it("says so when only my team is left", () => {
+    const survive = { ...SURVIVING.survive!, teamsLeft: 1 };
+    const text = view({ ...SURVIVING, survive });
+    expect(text).toContain("last team standing");
+    expect(text).not.toContain("Who could go out");
     expect(text).not.toContain("No riskier pick");
   });
 });

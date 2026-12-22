@@ -569,7 +569,7 @@ export function tradeLeague() {
         teams: NAMES.map((label, i) => ({
             teamId: String(i + 1),
             label,
-            mine: i === 0,
+            mine: i === 2,
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],
             players: Array.from({ length: 12 }, (_, k) => p(i + 1, k)),
@@ -609,7 +609,7 @@ export function tradeAnalysis(extremes = false) {
 
 /** The Lineup tab: a hole, a change, an upside swap and close calls (made-up players).
  * `extremes`: very long names, certain odds, and nothing to change. */
-export function lineupAdvice(extremes = false) {
+export function lineupAdvice(extremes = false, guillotine = false) {
     const player = (name, position, projected, injury = null) => ({
         playerId: name,
         name: extremes ? `${name} Featherstonehaugh-Worthington III` : name,
@@ -627,7 +627,7 @@ export function lineupAdvice(extremes = false) {
         oddsChange,
         moves: [],
     });
-    return {
+    const advice = {
         week: 9,
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
@@ -669,5 +669,28 @@ export function lineupAdvice(extremes = false) {
             player: slot === "DEF" ? null : player(`Player ${i + 1}`, "WR", 18 - i),
         })),
         projectionsAt: "2026-12-15T12:00:00Z",
+    };
+    if (!guillotine) return advice;
+    const names = ["Gridiron Gurus", "Fourth and Long", "Your team", "Waiver Wire Wizards"];
+    return {
+        ...advice,
+        opponent: null,
+        opponentPoints: null,
+        oddsSet: null,
+        oddsBest: null,
+        oddsIfTheyFix: null,
+        survive: {
+            teamsLeft: names.length,
+            out: false,
+            outInWeek: null,
+            chanceSet: extremes ? 0.001 : 0.82,
+            chanceBest: extremes ? 0.999 : 0.93,
+            chanceIfTheyFix: 0.91,
+            teams: names.map((name, i) => ({
+                team: extremes ? `The Extraordinarily Long Team Name Number ${i}` : name,
+                chanceOut: [0.41, 0.29, 0.18, 0.12][i],
+                mine: i === 2,
+            })),
+        },
     };
 }
