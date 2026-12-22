@@ -11,6 +11,7 @@ from ontheclock.domain.enums import DraftType, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, PlayerRef
 from ontheclock.engine import DraftEngine
+from ontheclock.recommend import auction_plan
 from ontheclock.sanity import auction as auction_module
 from ontheclock.sanity.auction import _Sale, fits, hammer, room_prices, run_auction, sale_event
 from ontheclock.sanity.checks import judge
@@ -21,6 +22,15 @@ from ontheclock.sanity.synthetic import synthetic_rows
 
 SMALL = League(teams=4, lineup="1qb", scoring="ppr", bench=2, auction=True)
 ORDER = ["m1", "m2", "m3", "m4"]
+
+
+@pytest.fixture(autouse=True)
+def two_price_draws(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests run whole auctions, a sheet before every sale: two price draws for each
+    bid instead of eight, and half the money steps, keep them inside the test timeout. The draws have their own
+    tests, and the sanity job in CI runs auctions with all of them."""
+    monkeypatch.setattr(auction_plan, "DRAWS", 2)
+    monkeypatch.setattr(auction_plan, "GRID", 60)
 
 
 @pytest.fixture(scope="module")

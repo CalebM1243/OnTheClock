@@ -479,6 +479,11 @@ class TeamModel:
         level = self.levels.of(position)
         return score if kept == 1.0 or score <= level else level + kept * (score - level)
 
+    def expected_out(self, position: Position) -> float:
+        """How many of the starters a backup at ``position`` could stand in for are out
+        in an average week."""
+        return self._expected_out.get(position, 0.0)
+
     def scarce(self, position: Position) -> float:
         """The share of a position's surprise starters that the wire will not hold
         (1 when the levels say nothing about the wire)."""
