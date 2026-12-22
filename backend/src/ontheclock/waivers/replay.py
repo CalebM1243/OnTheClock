@@ -62,6 +62,8 @@ class Claim:
     bid: int = 0
     gain: float = 0.0
     """What the strategy expects the move to add (its own units; shown, not used)."""
+    to_ir: str | None = None
+    """A player to move to an open IR slot, which makes the room instead of a drop."""
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,9 @@ class SeatView:
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
     knowledge: Outlook
+    stash: tuple[str, ...] = ()
+    """Players of ``roster`` who may move to an open IR slot now, one for each open
+    slot at most, in the order to move them (the backtest knows of none)."""
 
 
 class Strategy(Protocol):
