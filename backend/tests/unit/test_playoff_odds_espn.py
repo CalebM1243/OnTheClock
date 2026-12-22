@@ -218,7 +218,8 @@ def test_pairings_never_change_a_finished_week_or_add_points() -> None:
         finished=4,
         regular_weeks=6,
         playoff_teams=4,
-        pairings=[*_ahead(1), *_ahead(5), *_ahead(9)],
+        # Weeks 1 and 4 (the last finished one) were played differently: the games win.
+        pairings=[*_ahead(1), *_ahead(4), *_ahead(5), *_ahead(9)],
     )
     assert done == 4
     np.testing.assert_array_equal(season.points, plain.points)
