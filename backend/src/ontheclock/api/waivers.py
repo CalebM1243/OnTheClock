@@ -25,6 +25,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
+from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.enums import RosterSlot
@@ -39,6 +40,7 @@ from ontheclock.waivers.elimination import (
     is_guillotine,
     league_advice,
 )
+from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -201,7 +203,7 @@ class WaiverAdvice(DomainModel):
     """When the betting lines (from nflverse) were read; ``None`` when there are none
     to go by, or the league starts no DEF."""
     guillotine: Guillotine | None = None
-    """Set for an ESPN guillotine league only."""
+    """Set for a guillotine league only."""
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -337,7 +339,7 @@ async def league_waivers(
 ) -> WaiverAdvice:
     try:
         advice = await service.advice(league_id, user, refresh=refresh)
-        return await _streamed(advice, lines)
+        return await _streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -346,6 +348,28 @@ async def league_waivers(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+
+
+class SleeperLeagueFormat(DomainModel):
+    guillotine: bool
+    """A guillotine ("Chopped") league: no head-to-head games."""
+
+
+@router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
+async def sleeper_league_format(
+    league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
+    service: Annotated[WaiverService, Depends(get_waivers)],
+) -> SleeperLeagueFormat:
+    """What kind of league this is, for the League page's tabs."""
+    try:
+        league = obj(await service.client.get_raw(f"/league/{league_id}"))
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UnexpectedPayloadError as exc:
+        raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
+    except PlatformUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
+    return SleeperLeagueFormat(guillotine=is_sleeper_guillotine(league))
 
 
 # ---------------------------------------------------------------------------- ESPN

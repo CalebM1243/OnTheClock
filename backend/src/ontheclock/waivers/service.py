@@ -23,10 +23,16 @@ from typing import Any
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
-from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.waivers.elimination_sleeper import (
+    SleeperElimination,
+    elimination_state,
+    guillotine_view,
+    is_guillotine,
+)
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
@@ -168,8 +174,21 @@ class WaiverService:
         )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         outlook = await self._outlook(season, week, players, this_week, season_rows, table)
-        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
+        budget_left = _budget_left(settings, obj(team.get("settings")))
         regular, _, playoffs = sleeper_season(settings, len(rosters))
+        last_week, season_end = last_regular_week(settings), final_week(regular, playoffs)
+        chop: SleeperElimination | None = None
+        if is_guillotine(league):
+            log_guillotine_shape(league, rosters)
+            chop = elimination_state(league, rosters, week=week)
+        if chop is not None:
+            # No playoffs: moves count weeks to the last one the league scores, and a
+            # chopped team's players are free even where Sleeper still lists them.
+            last_week = season_end = chop.final_week
+            rostered = frozenset(p for t in chop.alive for p in t.players)
+            mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
+            budget_left = None if mine is None else mine.budget_left
+        # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
             week=week,
@@ -177,18 +196,54 @@ class WaiverService:
             roster=_active(team),
             rostered=rostered,
             players=players,
-            budget_left=_budget_left(settings, obj(team.get("settings"))),
+            budget_left=budget_left,
             budget_total=_budget_total(settings),
             projections_at=this_week.read_at,
             trending=await self._trending_adds(),
-            last_week=last_regular_week(settings),
+            last_week=last_week,
             season=int(season),
             unlisted=live_players(season_rows.rows, None, [], table),
             knowledge=outlook,
-            season_end=final_week(regular, playoffs),
+            season_end=season_end,
         )
+        if chop is not None:
+            advice = await self._chopped(advice, chop, league_id, league, rosters, team)
         return replace(
             advice, news_window=None if window is None else window.value, refresh_seconds=fresh
+        )
+
+    async def _chopped(
+        self,
+        advice: LiveAdvice,
+        chop: SleeperElimination,
+        league_id: str,
+        league: Mapping[str, Any],
+        rosters: Sequence[Any],
+        team: Mapping[str, Any],
+    ) -> LiveAdvice:
+        """The guillotine card's facts, and no advice to a team that is out or once
+        the season is decided."""
+        try:
+            users: object = await self._client.get_raw(f"/league/{league_id}/users")
+        except AdapterError:
+            users = None  # only the team names: never worth failing the page for
+        my_team = team.get("roster_id")
+        view = guillotine_view(
+            chop, league, rosters, users, my_team if isinstance(my_team, int) else 0
+        )
+        advice = replace(advice, guillotine=view)
+        if not view.over and my_team not in chop.gone:
+            return advice
+        return replace(
+            advice,
+            starters=(),
+            roster=(),
+            moves=(),
+            alerts=(),
+            trending=(),
+            trending_at=None,
+            budget_left=None,
+            stream_pool=None,
         )
 
     async def _outlook(

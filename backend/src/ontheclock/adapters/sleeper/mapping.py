@@ -72,7 +72,12 @@ _PLAYER_POOLS = {1: PlayerPool.ROOKIES, 2: PlayerPool.VETERANS}
 """Sleeper's draft setting ``player_type``: 0 every player, 1 rookies only, 2 veterans
 only. Read off 23,000 dynasty drafts crawled on 2026-12-14: of those with 1, 5,165 were
 short boards (rookie drafts) and 38 full; of those with 2, 770 were full startups."""
-_LEAGUE_KINDS = {0: LeagueKind.REDRAFT, 1: LeagueKind.KEEPER, 2: LeagueKind.DYNASTY}
+_LEAGUE_KINDS = {
+    0: LeagueKind.REDRAFT,
+    1: LeagueKind.KEEPER,
+    2: LeagueKind.DYNASTY,
+    3: LeagueKind.GUILLOTINE,
+}
 
 # Sleeper roster_positions entries that are not draft slots (filled outside the draft).
 _NON_DRAFT_SLOTS = frozenset({"IR", "TAXI"})

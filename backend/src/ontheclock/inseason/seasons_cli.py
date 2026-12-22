@@ -65,6 +65,13 @@ def add_parser(
     seasons.add_argument("--min-teams", type=int, default=8)
     seasons.add_argument("--max-teams", type=int, default=16)
     seasons.add_argument("--max-week", type=int, default=18, help="last week to read (1-18)")
+    seasons.add_argument(
+        "--kinds",
+        nargs="+",
+        choices=[k.value for k in LeagueKindCode],
+        default=[LeagueKindCode.REDRAFT.value, LeagueKindCode.KEEPER.value],
+        help="league kinds to keep (default: redraft keeper)",
+    )
     seasons.add_argument("--include-dynasty", action="store_true")
     seasons.add_argument("--include-best-ball", action="store_true")
     seasons.add_argument("--salt-file", type=Path, default=default_salt)
@@ -72,7 +79,7 @@ def add_parser(
 
 
 def _filter(args: argparse.Namespace) -> SeasonCrawlFilter:
-    kinds = {LeagueKindCode.REDRAFT, LeagueKindCode.KEEPER}
+    kinds = {LeagueKindCode(k) for k in getattr(args, "kinds", ("redraft", "keeper"))}
     if args.include_dynasty:
         kinds.add(LeagueKindCode.DYNASTY)
     try:

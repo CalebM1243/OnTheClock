@@ -189,7 +189,8 @@ async def _crawl(args: argparse.Namespace) -> CrawlStats:
         done = read_draft_hashes(args.out)
         if done:
             print(f"resuming: {len(done)} drafts already in {args.out}", file=sys.stderr)
-        kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.MOCK}
+        # Guillotine drafts are kept and labelled; training leaves them out.
+        kinds = {LeagueKind.REDRAFT, LeagueKind.KEEPER, LeagueKind.GUILLOTINE, LeagueKind.MOCK}
         if args.include_dynasty or args.only_dynasty:
             kinds.add(LeagueKind.DYNASTY)
         crawler = SleeperCrawler(
