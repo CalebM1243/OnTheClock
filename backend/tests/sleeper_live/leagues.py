@@ -408,6 +408,8 @@ class Context:
     """Week -> roster number -> points, as Sleeper's matchups give them."""
     custom_scores: int = 0
     """Matchup rows where the commissioner set the score (``custom_points``)."""
+    uneven_rows: int = 0
+    """Matchup rows whose points are not the sum of their starters' points."""
     trade: dict[str, Any] = field(default_factory=dict)
     analysis: dict[str, Any] | None = None
 
@@ -543,6 +545,13 @@ class Context:
         if records or points:
             self.explain_differences(_ints(luck.get("weeks")), bool(luck.get("medianGame")))
 
+    def games(self) -> str:
+        played = [
+            sum(_int(_dict(r.get("settings")).get(k)) for k in ("wins", "losses", "ties"))
+            for r in self.rosters
+        ]
+        return f"{min(played)}-{max(played)}" if played else "no"
+
     def explain_differences(self, weeks: Sequence[int], median: bool) -> None:
         """Numbers only: the weeks our table counted, what the league's settings say,
         and the run of weeks whose matchup points add up to Sleeper's totals."""
@@ -575,6 +584,8 @@ class Context:
             said += (
                 f"; Sleeper's total less ours is {min(gaps):.0f} to {max(gaps):.0f}"
                 f"; {self.custom_scores} scores set by hand"
+                f"; {self.uneven_rows} matchup rows are not their starters' sum"
+                f"; Sleeper counts {self.games()} games a team"
             )
         self.report.note(
             "records",
@@ -625,6 +636,13 @@ def weekly_scores(recorder: Recorder, league_id: str) -> dict[int, dict[int, flo
             if isinstance(m.get("points"), int | float)
         }
     return scores
+
+
+def uneven(row: Mapping[str, Any]) -> bool:
+    parts = row.get("starters_points")
+    if not isinstance(parts, list) or not isinstance(row.get("points"), int | float):
+        return False
+    return abs(sum(p for p in parts if isinstance(p, int | float)) - row["points"]) > 0.05
 
 
 def _number(value: float) -> str:
@@ -919,11 +937,13 @@ async def check_league(
         before = len(report.problems)
         if name == "transactions":
             context.scores = weekly_scores(recorder, context.league.league_id)
-            context.custom_scores = sum(
-                m.get("custom_points") is not None
+            rows = [
+                m
                 for _, data in recorder.seen(rf"/league/{context.league.league_id}/matchups/\d+")
                 for m in _dicts(data)
-            )
+            ]
+            context.custom_scores = sum(m.get("custom_points") is not None for m in rows)
+            context.uneven_rows = sum(map(uneven, rows))
         checker = getattr(context, name.replace("-", "_"), None)
         try:
             answer = response.json()
