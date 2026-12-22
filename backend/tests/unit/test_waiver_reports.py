@@ -569,6 +569,96 @@ def test_each_starters_points_add_up_to_the_total() -> None:
         assert sum(season.started.values()) == pytest.approx(season.total)
 
 
+# -------------------------------------------------------------- known answers
+
+
+def test_the_lineup_sits_a_player_ruled_out_this_week() -> None:
+    stats = make_stats()
+    league = ReplayLeague.build(make_season(stats), stats)
+    known = knowing(stats, make_reports([injury("r1", 2, "Out")]))
+    played = replay(league, 1, DoNothing(), known)
+    # q1 19, r1 13, r2 12, w1 11, w2 10: in week 2 w2 takes r1's place
+    assert played.points[:2] == (55.0, 52.0)
+
+
+def test_wednesday_reads_last_weeks_report() -> None:
+    stats = make_stats()
+    known = knowing(stats, make_reports([injury("r1", 2, "Out")]))
+    out = rp.State("out", "0", 1.0)
+    expected = rp.chance(rp.AHEAD_WEDNESDAY, rp.ahead_features(out, 1))
+    assert known.plays("r1", 3) == pytest.approx(expected)
+    later = rp.chance(rp.AHEAD_WEDNESDAY, rp.ahead_features(out, 2))
+    assert known.outlook("r1", 4, 3) == pytest.approx(later * known.per_game("r1", 3, later=True))
+
+
+def test_wednesday_takes_the_bye_from_last_weeks_team() -> None:
+    games = [game(1), game(1, "CCC", "DDD"), game(2), game(3), game(4)]
+    rosters = [row("r1", 1), row("r1", 2, team="CCC")]  # to a team off in week 2
+    known = knowing(make_stats(), make_reports(rosters=rosters, games=games))
+    assert known.plays("r1", 2) > 0.0
+    assert known.before_sunday().plays("r1", 2) == 0.0
+
+
+def test_missed_games_are_counted_once_each() -> None:
+    stats = make_stats(missing={2: {"r1"}, 3: {"r1"}})
+    missed, share = make_reports().history(stats, "r1", 4)
+    assert missed == 2
+    assert share == pytest.approx(1 / 3)
+
+
+@pytest.mark.parametrize("missed", [1, 2, 3, 7])
+def test_the_streak_of_missed_games_is_a_feature_up_to_three(missed: int) -> None:
+    streak = str(min(missed, 3))
+    assert rp.this_week_features(make_reports(), "r1", 4, missed, 0.3) == {
+        "none_missed": 1.0,
+        f"streak_{streak}": 1.0,
+        "share": 0.3,
+    }
+    assert rp.state(make_reports(), "r1", 3, missed, 0.3).streak == streak
+    assert f"streak_{streak}" in rp.THIS_WEEK
+
+
+def test_only_the_seasons_own_schedule_is_read(tmp_path: Path) -> None:
+    other = {**game(1, "SEA", "SF"), "season": "2024"}
+    _write_cache(
+        tmp_path,
+        {
+            ("schedules", None): [game(1, "KC", "BUF"), other],
+            ("weekly_rosters", 2025): [row("r1", 1, team="KC")],
+            ("injuries", 2025): [injury("r1", 1, "Out")],
+        },
+    )
+    assert rp.SeasonReports.load(tmp_path, 2025).playing == (frozenset({"KC", "BUF"}),)
+
+
+def test_each_season_is_predicted_without_itself() -> None:
+    rows = [
+        reports_fit.Row({"a": 1.0}, season == 2020, 0.5, season)
+        for season in (2020, 2021)
+        for _ in range(20)
+    ]
+    found = reports_fit.fit(rows)
+    assert found.brier > 0.7  # each season says the opposite of the other
+    assert (found.baseline, found.seasons_better, found.seasons) == (0.25, 0, 2)
+
+
+def test_the_fit_is_ridge_penalised() -> None:
+    found = reports_fit.fit([reports_fit.Row({"a": 1.0}, True, 0.5, 2020) for _ in range(10)])
+    weight = found.weights["a"]  # where 10 x (1 - p) = weight
+    assert weight == pytest.approx(10 / (1 + math.exp(weight)))
+
+
+def test_a_draw_is_divided_by_its_own_leagues_seats() -> None:
+    def seat(league: str, number: int) -> SeatResult:
+        first = SeatSeason("a", (1.0,), 0, 0, False, started={"star": 10.0})
+        second = SeatSeason("b", (1.0,), 0, 0, False)
+        return SeatResult(league, number, {"a": first, "b": second})
+
+    results = [seat("small", 1), *[seat("big", n) for n in range(9)]]
+    report = WaiverReport(WaiverBacktestConfig(), ("a", "b"), results)
+    assert report.points_difference("a", "b") == pytest.approx((10.0, 10.0, 10.0))
+
+
 # ------------------------------------------------------------------------ CLI
 
 

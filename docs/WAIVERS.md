@@ -137,9 +137,15 @@ games plus real points, 0.92 / 0.25 to play by his last game). Three news modes:
   `results` news, better in 5 of 5 seasons; weeks ahead 0.095 against 0.126 (Wednesday)
   and 0.099 against 0.147 (before kickoff).
 
-One limit of `reports`: nflverse's roster status is the week's final one, so a Saturday
-move (a reserve placement or a practice-squad call-up) is known to the Friday look a day
-early.
+Two limits of `reports`, each measured by taking the liberty away (2025 tune part below,
+with the second look, helper minus real managers, all / active: -0.47 / -4.80 as shipped):
+
+* nflverse's roster status is the week's final one, so a Saturday move (a reserve
+  placement or a practice-squad call-up) is known to the Friday look a day early. Hidden
+  from it: -0.51 / -4.83.
+* The second look and the lineup decide about Thursday's to Saturday's players with
+  Friday's reports already in hand (a drop or a bench swap after that player's game).
+  Those players locked first: -0.58 / -4.90.
 
 **Second look** (`--second-look`, `reports` news only). After Wednesday's claims the
 strategy runs again, on what is known before Sunday, over players no team held at the end
