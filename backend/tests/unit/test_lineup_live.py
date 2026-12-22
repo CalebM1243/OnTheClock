@@ -7,13 +7,23 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pytest
+from scipy import stats
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.espn import espn_week
 from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
-from ontheclock.lineups.live import NO_SCHEDULE, NO_SCORES, live_week, share_left
+from ontheclock.lineups.live import (
+    NO_SCHEDULE,
+    NO_SCORES,
+    STILL_LEFT,
+    Remaining,
+    live_week,
+    share_left,
+)
+from ontheclock.lineups.odds import Spread
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -73,7 +83,10 @@ def test_share_of_a_game_left() -> None:
     assert share_left(SUNDAY_1, SUNDAY_1 - timedelta(hours=1)) == 1.0
     assert share_left(SUNDAY_1, SUNDAY_1) == 1.0
     assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=97.5)) == 0.5
-    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=195)) == 0.0
+    # A game running long is still being played until four hours after kickoff.
+    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=196)) == STILL_LEFT
+    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=239)) == STILL_LEFT
+    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=240)) == 0.0
     assert share_left(SUNDAY_1, AFTER) == 0.0
 
 
@@ -318,3 +331,80 @@ def test_a_sleeper_matchup_without_player_points_has_no_scores(
     body = response.json()
     assert NO_SCORES in body["notes"]
     assert "live" not in body
+
+
+def test_a_game_running_long_is_not_settled() -> None:
+    week = _week(
+        [_player("a", "EAR", 12.0), _player("z", "THU", 10.0)],
+        ("a",),
+        ("z",),
+        scored={"a": 9.5, "z": 10.0},
+    )
+    advice = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(minutes=196)))
+    assert advice.odds_set is not None
+    assert 0.0 < advice.odds_set < 1.0
+    assert advice.scoreboard is not None
+    assert (advice.scoreboard.left, advice.scoreboard.rough) == (1, True)
+
+
+@pytest.mark.parametrize("position", [Position.WR, Position.RB, Position.QB])
+@pytest.mark.parametrize("trail", [5.0, 10.0, 15.0])
+def test_identical_players_are_never_suggested(position: Position, trail: float) -> None:
+    for n in range(40):
+        ids = [f"p{n}-{i}" for i in range(4)]
+        players = [_player(p, "MNF", 9.0, position) for p in ids]
+        players.append(_player("z", "THU", 10.0))
+        week = _week(
+            players,
+            (ids[0],),
+            ("z",),
+            bench=tuple(ids[1:]),
+            seats=(RosterSlot.SUPER_FLEX,),
+            scored={"z": trail},
+        )
+        advice = advise(live_week(week, _flex(), MONDAY))
+        assert advice.upside is None
+        assert advice.changes == ()
+        assert {c.odds for c in advice.close_calls} == {0.0}
+
+
+@pytest.mark.parametrize(
+    ("position", "exact"),
+    [
+        (Position.TE, float(stats.gamma.sf(14.0, 9.0**2 / 40.5, scale=40.5 / 9.0))),
+        (Position.QB, float(stats.norm.sf(14.0, 9.0, 55.4**0.5))),
+    ],
+)
+def test_one_player_left_matches_his_own_curve(position: Position, exact: float) -> None:
+    players = [_player("a", "MNF", 9.0, position), _player("z", "THU", 10.0)]
+    week = _week(players, ("a",), ("z",), seats=(RosterSlot.SUPER_FLEX,), scored={"z": 14.0})
+    advice = advise(live_week(week, _flex(), MONDAY))
+    assert advice.odds_set == pytest.approx(exact, abs=5e-4)
+
+
+def test_two_sides_left_match_many_draws() -> None:
+    left = Spread(12.0, 50.0)
+    other = Spread(10.0, 45.0)
+    exact = Remaining().chance([(Position.WR, left)], [(Position.WR, other)], -3.0)
+    rng = np.random.default_rng(1)
+    mine = rng.gamma(12.0**2 / 50.0, 50.0 / 12.0, 4_000_000)
+    theirs = rng.gamma(10.0**2 / 45.0, 45.0 / 10.0, 4_000_000)
+    assert exact == pytest.approx(float((mine - 3.0 > theirs).mean()), abs=1e-3)
+
+
+@pytest.mark.parametrize("guillotine", [False, True])
+def test_an_unsent_lineup_gives_no_odds_once_games_start(guillotine: bool) -> None:
+    week = _full_week()
+    rival = week.opponent
+    assert rival is not None
+    unsent = LineupTeam(rival.team_id, rival.label, rival.active, None)
+    change: dict[str, Any] = (
+        {"opponent": None, "knockout": Knockout((unsent,))} if guillotine else {"opponent": unsent}
+    )
+    changed = LineupWeek(**{**week.__dict__, **change})
+    advice = advise(live_week(changed, GAMES, AFTER))
+    assert (advice.odds_set, advice.odds_best, advice.survive) == (None, None, None)
+    assert any("wasn't sent, so there are no odds" in note for note in advice.notes)
+    # Before the games their best lineup is still assumed.
+    before = advise(live_week(changed, GAMES, THURSDAY - timedelta(hours=1)))
+    assert (before.odds_set is None) is guillotine

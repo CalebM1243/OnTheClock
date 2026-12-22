@@ -8,13 +8,14 @@ estimated from the kickoff time.
 from __future__ import annotations
 
 import math
-import zlib
-from collections.abc import Collection
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.signal import fftconvolve
+from scipy.special import gammainc, ndtr
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Live
@@ -23,10 +24,15 @@ from ontheclock.waivers.matchup import WeekLines
 
 GAME = timedelta(minutes=195)
 """How long a game is taken to last, from kickoff."""
+OVER = timedelta(minutes=240)
+"""Overtime and delays run long, so a game isn't taken as finished before this."""
+STILL_LEFT = 0.03
+"""The share still to come of a game past :data:`GAME` but not yet :data:`OVER`."""
 FEW_LEFT = 6
 """With fewer players than this left on both sides, a bell curve is poor, so the matchup
-is simulated instead."""
-DRAWS = 4000
+is worked out from each player's own curve."""
+STEP = 0.05
+"""The grid, in points, the few scores left are worked out on."""
 
 NO_SCHEDULE = (
     "The NFL schedule couldn't be read, so games already played aren't taken into account."
@@ -36,7 +42,9 @@ NO_SCORES = "Some games have started, but their scores aren't here, so they aren
 
 def share_left(kickoff: datetime, at: datetime) -> float:
     """How much of a game is still to be played at ``at``."""
-    return min(1.0, max(0.0, 1.0 - (at - kickoff) / GAME))
+    if at - kickoff >= OVER:
+        return 0.0
+    return min(1.0, max(STILL_LEFT, 1.0 - (at - kickoff) / GAME))
 
 
 def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> LineupWeek:
@@ -74,39 +82,54 @@ def _starters(week: LineupWeek) -> set[str]:
     return {p for t in teams for p in t.starters or ()}
 
 
-class Simulation:
-    """Seeded draws of what each player has left, the same for the same player and week,
-    so two lineups are compared on the same games."""
+class Remaining:
+    """The chance one lineup outscores another from what each player has left, worked out
+    over their score curves on a fine grid rather than drawn at random: a swap between two
+    players must differ by the curves, not by luck."""
 
-    def __init__(self, week: int) -> None:
-        self._week = week
-        self._drawn: dict[tuple[str, Spread], NDArray[np.float64]] = {}
+    def __init__(self) -> None:
+        self._curves: dict[tuple[bool, Spread], tuple[int, NDArray[np.float64]]] = {}
 
-    def draws(self, player_id: str, position: Position | None, left: Spread) -> NDArray[np.float64]:
-        key = (player_id, left)
-        found = self._drawn.get(key)
+    def _curve(self, position: Position | None, left: Spread) -> tuple[int, NDArray[np.float64]]:
+        """(first grid step, chance of each step) of a score."""
+        symmetric = position in SYMMETRIC
+        found = self._curves.get((symmetric, left))
         if found is None:
-            rng = np.random.default_rng([self._week, zlib.crc32(player_id.encode())])
-            mean, variance = left.mean, left.variance
-            if mean <= 0.0 or variance <= 0.0:
-                found = np.full(DRAWS, max(mean, 0.0))
-            elif position in SYMMETRIC:
-                found = rng.normal(mean, math.sqrt(variance), DRAWS)
+            mean, sd = left.mean, math.sqrt(left.variance)
+            low = math.floor((mean - 6.0 * sd) / STEP) if symmetric else 0
+            high = math.ceil((mean + 10.0 * sd + 10.0) / STEP)
+            edges = (np.arange(low, high) + 0.5) * STEP
+            if symmetric:
+                below = ndtr((edges - mean) / sd)
             else:
-                shape = max(mean * mean / variance, MIN_SHAPE)
-                found = rng.gamma(shape, mean / shape, DRAWS)
-            self._drawn[key] = found
+                shape = max(mean * mean / left.variance, MIN_SHAPE)
+                below = gammainc(shape, edges * shape / mean)
+            chances = np.diff(below, prepend=0.0, append=1.0)
+            found = self._curves[(symmetric, left)] = (low, chances)
         return found
 
+    def chance(
+        self,
+        mine: Sequence[tuple[Position | None, Spread]],
+        theirs: Sequence[tuple[Position | None, Spread]],
+        ahead: float,
+    ) -> float:
+        """My chance to finish in front, ``ahead`` points up so far; a tie is half."""
+        curves = [(*self._curve(p, s), False) for p, s in mine if _varies(s)]
+        curves += [(*self._curve(p, s), True) for p, s in theirs if _varies(s)]
+        if not curves:
+            margin = round(ahead, 6)
+            return 0.5 if margin == 0.0 else float(margin > 0.0)
+        first, margin_curve = 0, np.ones(1)
+        for low, chances, against in curves:
+            if against:  # their points count against the margin
+                low, chances = -(low + len(chances) - 1), chances[::-1]
+            first += low
+            margin_curve = fftconvolve(margin_curve, chances)
+        edges = (first + np.arange(len(margin_curve)) + 0.5) * STEP
+        below = np.interp(-ahead, edges, np.cumsum(margin_curve), left=0.0, right=1.0)
+        return float(min(1.0, max(0.0, 1.0 - below)))
 
-def beats(mine: NDArray[np.float64], theirs: NDArray[np.float64]) -> float:
-    """The chance ``mine`` outscores ``theirs``; a tie is half."""
-    margin = np.round(mine - theirs, 6)
-    return float((margin > 0).mean() + 0.5 * (margin == 0).mean())
 
-
-def total_draws(draws: Collection[NDArray[np.float64]], banked: float) -> NDArray[np.float64]:
-    out = np.full(DRAWS, banked)
-    for one in draws:
-        out = out + one
-    return out
+def _varies(left: Spread) -> bool:
+    return left.mean > 0.0 and left.variance > 0.0

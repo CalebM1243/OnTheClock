@@ -72,8 +72,11 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 * Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
   extension's read, so they are as old as that read (open the league page on ESPN for newer
   ones). Without them, started players stay locked and the page says scores aren't included.
-* With fewer than 6 players left on both sides together, the matchup is simulated (4,000
-  draws, seeded by player and week, so the same input gives the same answer).
+* With fewer than 6 players left on both sides together, a bell curve is poor, so the
+  matchup is worked out from each player's own score curve on a fine grid. Nothing is
+  drawn at random: equal players give equal odds, so luck can't suggest a swap.
+* A game isn't taken as finished until 4 hours after kickoff (overtime).
+* Once games have started, a team whose lineup wasn't sent means no odds.
 * A change that would add projected points and lower the chance is not suggested. A late
   swap needs the same 0.5-point gain as before kickoff.
 * Without the schedule the answer is the one from before the games, and the page says so.

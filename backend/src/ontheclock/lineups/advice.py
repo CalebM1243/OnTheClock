@@ -8,7 +8,7 @@ raises the chance. The search is bounded: at most starters x bench single swaps.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 import numpy as np
@@ -16,7 +16,7 @@ from scipy.optimize import linear_sum_assignment
 
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import EMPTY, MAX_PLAYERS_SHOWN, LineupTeam, LineupWeek
-from ontheclock.lineups.live import FEW_LEFT, Simulation, beats, total_draws
+from ontheclock.lineups.live import FEW_LEFT, Remaining
 from ontheclock.lineups.odds import Spread, player_spread, total, win_chance
 from ontheclock.lineups.survive import Survival, capped, out_chances
 from ontheclock.waivers.live import LivePlayer
@@ -442,7 +442,7 @@ def _upside(planner: _Planner, swaps: Sequence[tuple[str, str]], lineup: set[str
             best = swap
     if best is None or best.start is None or best.sit is None:
         return None
-    if roster.week.live is None:
+    if roster.week.live is None or not roster.week.live.scores:
         more = roster.spread([best.start]).variance > roster.spread([best.sit]).variance
     else:
         # With so little left, the shape of a score matters more than its variance: a
@@ -468,22 +468,119 @@ def _close_calls(
 def _matchup_chance(
     full: _Roster, locked: Sequence[str], current: Sequence[str], theirs: Sequence[str]
 ) -> Chance:
-    """My chance to outscore ``theirs``: a bell curve, or simulated when few are left."""
+    """My chance to outscore ``theirs``: a bell curve, or each player's own curve when
+    few are left."""
     live = full.week.live
     left = sum(full.left(p).mean > 0.0 for p in (*locked, *current, *theirs))
     if live is None or not live.scores or left >= FEW_LEFT:
         opponent = full.spread(theirs)
         return lambda lineup: win_chance(full.spread([*locked, *lineup]), opponent)
-    games = Simulation(full.week.week)
+    exact = Remaining()
 
-    def draws(lineup: Collection[str]) -> np.ndarray:
-        return total_draws(
-            [games.draws(p, full.positions.get(p), full.left(p)) for p in sorted(lineup)],
-            sum(full.banked(p) for p in sorted(lineup)),
+    def curves(lineup: Collection[str]) -> list[tuple[Position | None, Spread]]:
+        return [(full.positions.get(p), full.left(p)) for p in sorted(lineup)]
+
+    def banked(lineup: Collection[str]) -> float:
+        return sum(full.banked(p) for p in sorted(lineup))
+
+    against, their_points = curves(theirs), banked(theirs)
+
+    def chance(lineup: Collection[str]) -> float:
+        mine = [*locked, *lineup]
+        return exact.chance(curves(mine), against, banked(mine) - their_points)
+
+    return chance
+
+
+@dataclass(frozen=True)
+class _Mine:
+    """My side of the week: what can still be changed, and who is locked in."""
+
+    roster: _Roster
+    """The seats and rules for the players still movable."""
+    current: list[str]
+    by_seat: list[str]
+    holes: list[tuple[int, str]]
+    active: list[str]
+    best: set[str]
+    locked: Mapping[int, str]
+    """Seat -> the starter whose game has started."""
+
+
+def _mine(full: _Roster, notes: list[str]) -> _Mine:
+    week, started = full.week, full.started()
+    team = week.mine
+    active = sorted(dict.fromkeys(team.active))[:MAX_PLAYERS_SHOWN]
+    locked: dict[int, str] = {}
+    roster = full
+    if started:
+        if team.starters is not None:
+            _, placed, _ = _set_lineup(full, team, team.starters)
+            locked = {i: p for i, p in enumerate(placed) if p in started}
+            seats = tuple(s for i, s in enumerate(week.seats) if i not in locked)
+            roster = _Roster(replace(week, seats=seats))
+            still = tuple(p for i, p in enumerate(placed) if i not in locked)
+            team = replace(team, starters=still, in_slot_order=True)
+        active = [p for p in active if p not in started]
+    best = roster.best(active)
+    if team.starters is not None:
+        current, by_seat, holes = _set_lineup(
+            roster, replace(team, active=tuple(active)), team.starters
         )
+        return _Mine(roster, current, by_seat, holes, active, best, locked)
+    notes.append(
+        "Your set lineup wasn't sent, so only the best lineup is shown. "
+        "Update the extension to compare them."
+    )
+    by_seat = [p or EMPTY for _, p in roster.seating(best)]
+    return _Mine(roster, sorted(best), by_seat, [], active, best, locked)
 
-    fixed = draws(theirs)
-    return lambda lineup: beats(draws([*locked, *lineup]), fixed)
+
+def _unknown_score(full: _Roster, team: LineupTeam) -> bool:
+    """Whether a team's score can't be told: games of theirs have started and which of
+    them it is playing wasn't sent."""
+    return team.starters is None and not full.started().isdisjoint(team.active)
+
+
+@dataclass(frozen=True)
+class _Against:
+    """Whom the week is played against, and the odds that gives."""
+
+    chance: Chance | None = None
+    theirs: list[str] | None = None
+    theirs_best: list[str] | None = None
+    survival: Survival | None = None
+    rivals: tuple[tuple[str, Spread, Spread], ...] = ()
+
+
+def _against(full: _Roster, mine: _Mine, notes: list[str]) -> _Against:
+    week = full.week
+    kept = list(mine.locked.values())
+    if full.started() and week.mine.starters is None:
+        # Who of mine is already playing isn't known, so neither is my score.
+        notes.append("Some games have started, so there are no odds without your lineup.")
+        return _Against()
+    teams = week.knockout.rivals if week.knockout is not None else ()
+    if week.opponent is not None and week.no_odds is None:
+        teams = (week.opponent,)
+    if any(_unknown_score(full, t) for t in teams):
+        notes.append(
+            "Some games have started and another team's lineup wasn't sent, so there are no odds."
+        )
+        return _Against()
+    if week.knockout is not None:
+        rivals = _rivals(full, week.knockout.rivals, notes)
+        survival = Survival([now for _, now, _ in rivals])
+
+        def survive(lineup: Collection[str]) -> float:
+            return survival.chance(full.spread([*kept, *lineup]))
+
+        return _Against(survive, survival=survival, rivals=tuple(rivals))
+    theirs, theirs_best = _opponent(week, full, notes)
+    if theirs is None:
+        return _Against()
+    chance = _matchup_chance(full, kept, mine.current, theirs)
+    return _Against(chance, theirs, theirs_best)
 
 
 def advise(week: LineupWeek) -> Advice:
@@ -493,58 +590,12 @@ def advise(week: LineupWeek) -> Advice:
     notes: list[str] = []
     if week.live is not None and week.live.note is not None:
         notes.append(week.live.note)
-    mine = week.mine
-    knockout = week.knockout
-    started = full.started()
-    active = sorted(dict.fromkeys(mine.active))[:MAX_PLAYERS_SHOWN]
-    known = mine.starters is not None
-    locked: dict[int, str] = {}
-    roster = full
-    if started:
-        if mine.starters is not None:
-            _, placed, _ = _set_lineup(full, mine, mine.starters)
-            locked = {i: p for i, p in enumerate(placed) if p in started}
-            seats = tuple(s for i, s in enumerate(week.seats) if i not in locked)
-            roster = _Roster(replace(week, seats=seats))
-            still = tuple(p for i, p in enumerate(placed) if i not in locked)
-            mine = replace(mine, starters=still, in_slot_order=True)
-        active = [p for p in active if p not in started]
-    best = roster.best(active)
-    holes: list[tuple[int, str]] = []
-    if mine.starters is not None:
-        current, by_seat, holes = _set_lineup(
-            roster, replace(mine, active=tuple(active)), mine.starters
-        )
-    else:
-        current = sorted(best)
-        by_seat = [p or EMPTY for _, p in roster.seating(best)]
-        notes.append(
-            "Your set lineup wasn't sent, so only the best lineup is shown. "
-            "Update the extension to compare them."
-        )
-    kept = list(locked.values())
-    theirs, theirs_best = _opponent(week, full, notes)
-    survival: Survival | None = None
-    rivals: list[tuple[str, Spread, Spread]] = []
-    chance: Chance | None = None
-    if started and not known:
-        # Who of mine is already playing isn't known, so neither is my score.
-        theirs, theirs_best = None, None
-        notes.append("Some games have started, so there are no odds without your lineup.")
-    elif knockout is not None:
-        rivals = _rivals(full, knockout.rivals, notes)
-        survival = Survival([now for _, now, _ in rivals])
-        alive = survival
-
-        def chance(lineup: Collection[str]) -> float:
-            return alive.chance(full.spread([*kept, *lineup]))
-
-    elif theirs is not None:
-        chance = _matchup_chance(full, kept, current, theirs)
-
-    planner = _Planner(roster, current, chance)
-    found, changes, lineup = _plan(planner, by_seat, holes, best)
-    swaps = _single_swaps(planner, lineup, active)
+    mine = _mine(full, notes)
+    against = _against(full, mine, notes)
+    roster, current, locked = mine.roster, mine.current, mine.locked
+    planner = _Planner(roster, current, against.chance)
+    found, changes, lineup = _plan(planner, mine.by_seat, mine.holes, mine.best)
+    swaps = _single_swaps(planner, lineup, mine.active)
     upside = _upside(planner, swaps, lineup)
     seating = [p for _, p in roster.seating(lineup)]
 
@@ -554,11 +605,14 @@ def advise(week: LineupWeek) -> Advice:
     calls = _close_calls(planner, swaps, lineup, upside)
     if upside is not None:
         upside = replace(upside, swap=shown(upside.swap))
-    now_in, then_in = [*kept, *current], [*kept, *lineup]
+    now_in, then_in = [*locked.values(), *current], [*locked.values(), *lineup]
     survive = None
-    if survival is not None:
-        survive = _survive(full, survival, rivals, full.spread(now_in), full.spread(then_in))
-    wins = None if knockout is not None else planner
+    if against.survival is not None:
+        survive = _survive(
+            full, against.survival, against.rivals, full.spread(now_in), full.spread(then_in)
+        )
+    wins = None if week.knockout is not None else planner
+    theirs, known = against.theirs, week.mine.starters is not None
     open_seats = iter(roster.seating(lineup))
     return Advice(
         starters_known=known,
@@ -573,8 +627,8 @@ def advise(week: LineupWeek) -> Advice:
         odds_best=None if wins is None else wins.odds(lineup),
         odds_if_they_fix=(
             None
-            if theirs_best is None or chance is None
-            else win_chance(full.spread(then_in), full.spread(theirs_best))
+            if against.theirs_best is None
+            else win_chance(full.spread(then_in), full.spread(against.theirs_best))
         ),
         holes=tuple(found),
         changes=tuple(changes),
