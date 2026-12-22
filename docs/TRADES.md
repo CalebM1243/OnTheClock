@@ -2,7 +2,7 @@
 
 The League page's **Trade analyzer** tab (`/app/league/`) tests a proposed trade before
 anyone sends it: pick the players each of two teams would give, and see for both teams
-one number over the rest of the regular season, the trade's **value** to that team:
+one number over the weeks left in the season (fantasy playoffs included), the trade's **value** to that team:
 
 **value = change in best starting-lineup points + 0.25 x players' points added up**
 (gets minus gives),
@@ -42,8 +42,8 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 
 ## How the numbers are made
 
-**Players' points** (`trades/points.py`). For each week from now to the end of the
-regular season (the playoff weeks when it is over), each player's expected points that
+**Players' points** (`trades/points.py`). For each week from now to the fantasy
+playoffs' final, each player's expected points that
 week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
 injury status, next week's schedule, then the season projection per game with a
 recovering chance to play; on ESPN, per game is ESPN's average over the games still to
