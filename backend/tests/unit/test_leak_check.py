@@ -94,6 +94,48 @@ def test_players_who_sat_are_counted_apart(tmp_path: Path) -> None:
     assert (report.played.players, report.played.added) == (149, 1)
 
 
+def test_projections_erased_from_those_who_sat_are_not_overlooked(tmp_path: Path) -> None:
+    sat = tuple(range(100, 140))
+    after = [r for r in week() if int(r["player_id"]) not in sat]
+    report = check(store_with(tmp_path, (MONDAY_CAPTURE, week())), after, stats(sat=sat))
+    assert (report.sat.players, report.sat.gone) == (40, 40)
+    assert report.verdict == "time-safe for players who played only"
+
+
+def test_a_few_late_scratches_do_not_change_the_verdict(tmp_path: Path) -> None:
+    after = [r for r in week() if int(r["player_id"]) not in (100, 101)]
+    report = check(store_with(tmp_path, (MONDAY_CAPTURE, week())), after, stats(sat=(100, 101)))
+    assert report.verdict == "time-safe"
+
+
+def test_a_game_moved_up_does_not_let_a_capture_after_it_count(tmp_path: Path) -> None:
+    # Captured rows say Sunday; the games were in fact on Saturday, and Sunday morning's
+    # capture already holds the results.
+    final = [row(i, 30.0) for i in range(150)]
+    moved = [row(i, 30.0, "2026-12-19") for i in range(150)]
+    sunday_morning = datetime(2026, 12, 20, 9, tzinfo=UTC)
+    store = store_with(tmp_path, (MONDAY_CAPTURE, week()), (sunday_morning, final))
+    report = check(store, moved, stats())
+    assert report.verdict == "not time-safe"
+    assert report.played.changed == 150
+
+
+def test_a_player_dropped_before_kickoff_had_no_projection(tmp_path: Path) -> None:
+    dropped = [r for r in week() if int(r["player_id"]) not in range(20, 30)]
+    store = store_with(tmp_path, (MONDAY_CAPTURE, week()), (FRIDAY, dropped))
+    report = check(store, dropped, stats())
+    assert (report.played.players, report.played.gone) == (140, 0)
+    assert report.verdict == "time-safe"
+    # The ten are ordinary movement. Friday's capture is after the Thursday games.
+    assert (report.ordinary_of, report.ordinary_moved) == (140, 10)
+
+
+def test_the_report_says_what_it_covers(tmp_path: Path) -> None:
+    lines = "\n".join(check(store_with(tmp_path, (FRIDAY, week())), week(), stats()).lines())
+    assert "left out, no capture from before their game: 10" in lines
+    assert "days from the last game to this check: 1;" in lines
+
+
 def test_draft_positions_moving_is_not_a_change(tmp_path: Path) -> None:
     before = [row(i, 10.0, adp_ppr=50.0) for i in range(120)]
     after = [row(i, 10.0, adp_ppr=70.0) for i in range(120)]

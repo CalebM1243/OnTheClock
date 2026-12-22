@@ -7,9 +7,15 @@ answers for the same week after the games. If the values of the players who play
 the same, a past week fetched today can stand for what was shown at the time.
 
 "Before kickoff" is the newest capture taken before :data:`CUTOFF_HOUR` UTC on the day
-of the player's game (early enough for every kickoff). Sleeper may rightly move a
-projection between that capture and kickoff, so the share that moved between the two
-newest pre-game captures is reported beside the result, as the ordinary movement.
+of the player's game (early enough for every kickoff); a player missing from it had no
+projection then. The day is the earlier of the one the captures named and the one Sleeper
+names now, so a game moved up never lets a capture from after it count. Sleeper may
+rightly move a projection between that capture and kickoff, so the share that moved
+between the two newest differing pre-game captures is reported beside the result, as
+the ordinary movement.
+
+A projection removed afterwards from players who did not play would tell a backtest who
+sat, even with every other value untouched, so those players are judged too.
 """
 
 from __future__ import annotations
@@ -27,6 +33,10 @@ SAME = 0.01
 MIN_PLAYERS = 100
 """With fewer players who both played and were projected, there is no verdict."""
 SAFE_SHARE = 0.99
+SAT_MARGIN = 0.05
+SAT_MIN_MOVED = 5
+"""The players who did not play count as rewritten when more of them moved than the
+ordinary movement by this margin, and at least this many of them."""
 
 
 class LeakCheckError(Exception):
@@ -66,27 +76,47 @@ class Report:
     week: int
     played: Group = field(default_factory=Group)
     sat: Group = field(default_factory=Group)
-    """Players with no snap in the week."""
+    """Players who neither played nor were on the gameday active list."""
     ordinary_moved: int = 0
     ordinary_of: int = 0
     """Of the players in two pre-game captures, how many moved between the newest two."""
     captures_used: int = 0
+    left_out: int = 0
+    """Projected players with no capture from before their game."""
+    days_after: int = 0
+    """Full days from the last game's day to the check."""
 
     @property
     def verdict(self) -> str:
         if self.played.players < MIN_PLAYERS:
             return "cannot tell"
-        return "time-safe" if self.played.share_same >= SAFE_SHARE else "not time-safe"
+        if self.played.share_same < SAFE_SHARE:
+            return "not time-safe"
+        return "time-safe for players who played only" if self.sat_rewritten else "time-safe"
+
+    @property
+    def ordinary_share(self) -> float:
+        return self.ordinary_moved / self.ordinary_of if self.ordinary_of else 0.0
+
+    @property
+    def sat_rewritten(self) -> bool:
+        moved = self.sat.players - self.sat.same
+        return moved >= SAT_MIN_MOVED and moved / self.sat.players > (
+            self.ordinary_share + SAT_MARGIN
+        )
 
     def lines(self) -> list[str]:
-        ordinary = self.ordinary_moved / self.ordinary_of if self.ordinary_of else 0.0
         return [
             f"{self.season} week {self.week}: {self.captures_used} captures before kickoff",
             self.played.line("played"),
             self.sat.line("did not play"),
-            f"ordinary movement between the two newest pre-game captures: {ordinary:.1%} of "
+            f"ordinary movement between pre-game captures: {self.ordinary_share:.1%} of "
             f"{self.ordinary_of} players",
+            f"left out, no capture from before their game: {self.left_out}",
             f"verdict: {self.verdict}",
+            f"covers: projected stats only (a row's injury status is as of when it is read), "
+            f"days from the last game to this check: {self.days_after}; repeat some weeks "
+            "later before trusting old weeks",
         ]
 
 
@@ -130,26 +160,45 @@ def _cutoff(row: Mapping[str, Any]) -> datetime | None:
     return datetime.combine(day, time(CUTOFF_HOUR), UTC)
 
 
-def _pre_game(
-    store: CaptureStore, captures: Sequence[Capture]
-) -> tuple[dict[str, list[dict[str, Any]]], int]:
-    """Each player's pre-game rows, oldest first, one per payload that differed; and
-    how many different captures gave one."""
-    before: dict[str, list[dict[str, Any]]] = {}
-    used: set[str] = set()
-    loaded: dict[str, dict[str, dict[str, Any]]] = {}
+Payload = dict[str, dict[str, Any]]
+"""One capture's rows by player id."""
+
+
+def _load(store: CaptureStore, captures: Sequence[Capture]) -> list[tuple[Capture, Payload]]:
+    loaded: dict[str, Payload] = {}
     for capture in captures:
         if capture.file not in loaded:
             loaded[capture.file] = _rows(store.load(capture), capture.file)
-        for pid, row in loaded[capture.file].items():
-            cutoff = _cutoff(row)
-            if cutoff is None or capture.taken_at >= cutoff:
-                continue
-            used.add(capture.sha256)
-            history = before.setdefault(pid, [])
-            if capture.status == "saved" or not history:
-                history.append(row)
-    return before, len(used)
+    return [(capture, loaded[capture.file]) for capture in captures]
+
+
+def _earliest(*cutoffs: datetime | None) -> datetime | None:
+    return min((cutoff for cutoff in cutoffs if cutoff is not None), default=None)
+
+
+def _team_cutoffs(rows: Payload) -> dict[str, datetime]:
+    """Each team's cutoff as Sleeper has it now, for players it no longer lists."""
+    found: dict[str, datetime] = {}
+    for row in rows.values():
+        team, cutoff = row.get("team"), _cutoff(row)
+        if isinstance(team, str) and cutoff is not None:
+            found[team] = min(cutoff, found.get(team, cutoff))
+    return found
+
+
+def _player_cutoff(
+    pid: str,
+    captured: Sequence[tuple[Capture, Payload]],
+    after: Payload,
+    teams: Mapping[str, datetime],
+) -> datetime | None:
+    """The earlier of the cutoff now and the one in the newest capture naming him."""
+    then = next((rows[pid] for _, rows in reversed(captured) if pid in rows), None)
+    row = after.get(pid) or then
+    if row is None:
+        return None
+    now = _cutoff(after[pid]) if pid in after else teams.get(str(row.get("team")))
+    return _earliest(now, _cutoff(then) if then is not None else None)
 
 
 def _count(group: Group, then: Mapping[str, Any] | None, later: Mapping[str, Any] | None) -> None:
@@ -197,21 +246,37 @@ def compare(
     if not kickoffs or now < max(kickoffs) + timedelta(days=1):
         raise LeakCheckError("the week's games are not all over; run it again later")
 
-    before, used = _pre_game(store, captures)
-    if not before:
-        raise LeakCheckError("no capture was taken before the week's games")
-
-    report = Report(season, week, captures_used=used)
-    for pid in before.keys() | after.keys():
-        then = _projected(before[pid][-1] if pid in before else None)
-        later = _projected(after.get(pid))
-        if then is None and later is None:
+    captured = _load(store, captures)
+    days_after = (now - max(kickoffs)).days
+    report = Report(season, week, days_after=days_after)
+    teams = _team_cutoffs(after)
+    used: set[str] = set()
+    for pid in set(after).union(*(rows for _, rows in captured)):
+        cutoff = _player_cutoff(pid, captured, after, teams)
+        pre = [
+            (capture, rows)
+            for capture, rows in captured
+            if cutoff is not None and capture.taken_at < cutoff
+        ]
+        if not pre:
+            later = _projected(after.get(pid))
+            report.left_out += later is not None or any(pid in rows for _, rows in captured)
             continue
-        cutoff = _cutoff(after[pid]) if pid in after else None
-        if pid not in before and cutoff is not None and cutoff <= captures[0].taken_at:
-            continue  # no capture from before this game, so nothing to compare
-        _count(report.played if pid in played else report.sat, then, later)
-    pairs = [rows for rows in before.values() if len(rows) > 1]
-    report.ordinary_of = len(pairs)
-    report.ordinary_moved = sum(not _same(rows[-2], rows[-1]) for rows in pairs)
+        used.update(capture.sha256 for capture, _ in pre)
+        newest, rows = pre[-1]
+        then = _projected(rows.get(pid))
+        later = _projected(after.get(pid))
+        earlier = next(
+            (old for capture, old in reversed(pre) if capture.sha256 != newest.sha256), None
+        )
+        if earlier is not None:
+            old = _projected(earlier.get(pid))
+            if old is not None or then is not None:
+                report.ordinary_of += 1
+                report.ordinary_moved += old is None or then is None or not _same(old, then)
+        if then is not None or later is not None:
+            _count(report.played if pid in played else report.sat, then, later)
+    if not used:
+        raise LeakCheckError("no capture was taken before the week's games")
+    report.captures_used = len(used)
     return report

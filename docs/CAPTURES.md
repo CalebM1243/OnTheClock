@@ -146,10 +146,21 @@ kickoff with what Sleeper answers for that week now:
 ontheclock sleeper leak-check --captures data/server-captures --season 2026 --week 15
 ```
 
-A player's "before" is the newest capture from before 13:00 UTC on their game day.
-`--week` repeats. The verdict is `time-safe` when at least 99% of the players who played
-have the same projected stats (draft positions aside), `not time-safe` below that, and
-`cannot tell` with under 100 such players. It also reports the players who did not play
-(a backtest must not learn who sat from a projection removed afterwards) and how much
-projections ordinarily move between two pre-game captures. The PC job queue runs it as
-`sleeper leak-check`, with paths inside `data`.
+A player's "before" is the newest capture from before 13:00 UTC on their game day (the
+earlier of the day captured and the day Sleeper names now); a player missing from it had
+no projection. `--week` repeats. The verdict is:
+
+* `time-safe`: at least 99% of the players who played have the same projected stats
+  (draft positions aside), and those who did not play were not rewritten;
+* `time-safe for players who played only`: the players who did not play moved clearly
+  more than projections ordinarily do (by 5 points of share, at least 5 players), so a
+  past week fetched now may tell who sat. A backtest must then leave out, or handle,
+  players it has no pre-game capture for;
+* `not time-safe`: under 99%;
+* `cannot tell`: under 100 players who played.
+
+It covers projected stats only: each row's injury status is the one at the time of
+reading, so a backtest must not use it. Unchanged two days after the games does not show
+that a season read a year later is unchanged: run it on the same week again some weeks
+later before trusting old weeks. The PC job queue runs it as `sleeper leak-check`, with
+paths inside `data`.
