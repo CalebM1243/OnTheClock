@@ -415,13 +415,19 @@ class LivePredictor:
         and every player's ADP moves towards the list's order, all the way for a
         stand-in table from an earlier season than the draft's ``season``
         (:data:`REFRESH_STAND_IN`), part of the way for the season's own
-        (:data:`REFRESH_SAME_SEASON`). Only a :class:`RoomList` names its players; with
-        anything else, the table as it is."""
+        (:data:`REFRESH_SAME_SEASON`). With a stand-in table, players the list doesn't
+        place also move behind the ones it does. Only a :class:`RoomList` names its
+        players; with anything else, the table as it is."""
         if not isinstance(room_list, RoomList) or not room_list.players:
             return self.adp
-        refresh = REFRESH_STAND_IN if _is_stand_in(self.adp, season) else REFRESH_SAME_SEASON
-        # Worked out at every prediction: under a millisecond on a 1,500-player table.
-        return fill_from_list(self.adp, room_list.players, refresh=refresh)
+        stand_in = _is_stand_in(self.adp, season)
+        # Worked out at every prediction: a few milliseconds at most on 1,500 players.
+        return fill_from_list(
+            self.adp,
+            room_list.players,
+            refresh=REFRESH_STAND_IN if stand_in else REFRESH_SAME_SEASON,
+            unlisted_last=stand_in,
+        )
 
     def _universe(
         self, context: DraftContext, room_list: Mapping[str, float] | None = None
