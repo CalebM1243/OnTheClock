@@ -204,6 +204,7 @@ class Overdue(unittest.TestCase):
                 started("schedule", datetime(2026, 12, 16, 14, 30, tzinfo=UTC))
             ],
             "audit.yml": [started("schedule", datetime(2026, 12, 14, 13, 20, tzinfo=UTC))],
+            "sleeper-mock.yml": [started("schedule", datetime(2026, 12, 16, 9, 50, tzinfo=UTC))],
         }
         calls: list[tuple[str, str]] = []
 

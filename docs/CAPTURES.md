@@ -117,3 +117,22 @@ repository's owner.
 health and whether the chain is whole; `GET /api/v1/admin/captures/file?path=<file>`
 downloads one file as stored. Both need the admin token or the models token (the PC
 has the latter), and only read.
+
+To copy them to a computer, with `ONTHECLOCK_MODELS_TOKEN` (or the admin token) set:
+
+```
+ontheclock admin captures pull --out data/server-captures --server https://<the server>
+```
+
+It fetches only what is new, and the folder opens directly as a `CaptureStore` (`as_of`,
+`load`, `verify`), with the server's manifest and head. Before keeping anything it checks
+that the new lines continue the chain already held; a record that was rebuilt or cut on
+the server is refused and the copy left alone. Each file is checked against its hash and
+a line is added only once its file is in place, so a stopped run goes on where it was.
+Exit 3 means the server's rate limit kept refusing (run it again later), 1 any other
+stop. Don't point `--out` at a folder `sleeper captures` writes: that is its own record,
+with its own chain.
+
+On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 -Action
+Register` after the model promote task has made the token) does this every day into
+`data\server-captures`; output goes to `task.log` there.

@@ -27,8 +27,16 @@ export const LEAGUE_CSS = `
 .ots-frame .otl-table th:not(:first-child), .ots-frame .otl-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
   .otl-table { font-size: 13px; }
-  .ots-frame .otl-table th, .ots-frame .otl-table td { padding: 6px 4px; overflow-wrap: anywhere; }
+  .ots-frame .otl-table th, .ots-frame .otl-table td { padding: 6px 4px; overflow-wrap: break-word; }
+  /* Words stay whole, apart from a long name in the first column: "anywhere" on every
+     cell let a column shrink until "Grade" read one letter per line. Small plain
+     headings leave the columns room for that. */
+  .ots-frame .otl-table th { letter-spacing: 0; text-transform: none; }
+  .ots-frame .otl-table td:first-child { overflow-wrap: anywhere; }
   .ots-frame .otl-table td.num { overflow-wrap: normal; white-space: nowrap; }
+  /* A table too wide even so sits in .otl-scroll and keeps every word whole. */
+  .ots-frame .otl-scroll { overflow-x: auto; }
+  .ots-frame .otl-scroll .otl-table td:first-child { overflow-wrap: break-word; }
 }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }

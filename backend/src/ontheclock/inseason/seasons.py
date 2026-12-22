@@ -233,7 +233,10 @@ def finite_numbers(raw: object) -> dict[str, float]:
     numbers: dict[str, float] = {}
     for key, value in raw.items():
         if isinstance(key, str) and isinstance(value, int | float) and not isinstance(value, bool):
-            number = float(value)
+            try:
+                number = float(value)
+            except OverflowError:  # an integer too big for a float
+                continue
             if math.isfinite(number):
                 numbers[key] = number
     return numbers
