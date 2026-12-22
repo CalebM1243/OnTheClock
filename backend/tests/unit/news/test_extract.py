@@ -686,3 +686,22 @@ def test_a_kill_that_leaves_the_pipes_held_still_returns(
     reply = agent.call(str(script), "claude-x-1", script, "", 0.2)
     assert reply.status is agent.Status.TIMEOUT
     assert time.monotonic() - began < 2.5
+
+
+def test_a_corrected_event_replaces_the_earlier_version(out: Path, fake: Fake) -> None:
+    bad = injury("101", "Jordan Example", "words that are not in any item")
+    fixed = injury("101", "Jordan Example", JORDAN, detail="out_long")
+    fake.set(teams={"KC": [say(GOOD_KC, bad), say(fixed)]})
+    extract.extract(request(out, fake, teams=frozenset({"KC"})))
+    written = json.loads((folder(out) / "events.json").read_text())
+    assert [e["detail"] for e in written] == ["out_long"]
+
+
+def test_a_page_with_new_words_at_the_same_address_is_read_again(out: Path, fake: Fake) -> None:
+    extract.extract(request(out, fake))
+    body = json.dumps(news(1, "Jordan Example is out for the season", "00-1")) + "\n"
+    EvidenceStore(out).append(
+        "gdelt.gal", DAY_URL.replace("14", "15"), body.encode(), datetime.now(UTC)
+    )
+    later = extract.dry_run(request(out, fake, cutoff=CUTOFF + timedelta(days=1)))
+    assert [line.split(", ")[0] for line in later.lines if "items," in line] == ["KC-1: 1 items"]

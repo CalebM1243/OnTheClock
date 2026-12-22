@@ -9,6 +9,7 @@ by player.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -47,8 +48,10 @@ class Item:
 
     @property
     def key(self) -> str:
-        """The same article in every copy of its day."""
-        return self.article or f"{self.seq}:{self.item}"
+        """The same article with the same words in every copy of its day: a page that
+        comes back with new text is news again."""
+        words = hashlib.sha256(f"{self.title}\n{self.desc}".encode()).hexdigest()[:12]
+        return f"{self.article or f'{self.seq}:{self.item}'}#{words}"
 
     @property
     def ref(self) -> Ref:

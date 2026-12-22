@@ -371,8 +371,12 @@ class Run:
                 }
             )
             if not isinstance(verdict, str):
-                # a later answer may leave out what an earlier one got right: keep both
-                accepted.update({e.id: e for e in verdict[0]})
+                # A later answer may leave out what an earlier one got right, so that stays;
+                # what it says again about the same subject replaces the earlier version.
+                again = {(e.event_class, e.key) for e in verdict[0]}
+                accepted = {
+                    i: e for i, e in accepted.items() if (e.event_class, e.key) not in again
+                } | {e.id: e for e in verdict[0]}
                 rejected = reasons
                 if not reasons:
                     break
