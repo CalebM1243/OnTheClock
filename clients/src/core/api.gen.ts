@@ -212,7 +212,8 @@ export interface ClockOut {
 }
 
 /**
- * How often real trades this lopsided went the way the number says.
+ * How often real trades like this one (gap, weeks left, players moved) went the way
+ * the number says.
  */
 export interface ConfidenceOut {
   readonly favoured: string;

@@ -110,7 +110,8 @@ class TradeSideOut(DomainModel):
 
 
 class ConfidenceOut(DomainModel):
-    """How often real trades this lopsided went the way the number says."""
+    """How often real trades like this one (gap, weeks left, players moved) went the way
+    the number says."""
 
     favoured: str
     """Team id of the side ahead on ``value`` (the first side on an exact tie)."""

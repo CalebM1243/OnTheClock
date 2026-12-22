@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ontheclock.domain.enums import Position, RosterSlot
@@ -252,8 +254,8 @@ def test_the_draws_are_the_same_every_time() -> None:
         (-75.0, 6, 2, 0.785),  # which side is ahead makes no difference
         (75.0, 12, 2, 0.657),  # twice the weeks
         (75.0, 6, 8, 0.657),  # four times the players
-        (75.0, 1, 2, confidence(75.0, 2, 2)),  # one week was never checked: as two
-        (30.0, 6, 0, confidence(30.0, 6, 1)),
+        (20.0, 1, 2, 0.738),  # one week was never checked: read as two
+        (30.0, 6, 0, 0.675),  # no players reads as one
         (5000.0, 2, 2, CONFIDENCE_MAX),
     ],
 )
@@ -271,6 +273,14 @@ def test_a_result_names_the_favoured_side_and_its_confidence() -> None:
     assert bigger.confidence == confidence(bigger.gap, bigger.weeks_counted, 3)
 
 
+def test_the_first_side_is_favoured_on_an_exact_tie() -> None:
+    a, b = _trade(make_league(), ["star"], ["spare"]).sides
+    tie = TradeResult(9, 6, (a, replace(a, team_id=b.team_id)))
+    assert tie.gap == 0.0
+    assert tie.favoured is tie.sides[0]
+    assert tie.confidence == 0.5
+
+
 def test_the_backtest_checks_the_confidence_shown() -> None:
     def trade(blend_gap: float, real_gap: float) -> TradeCheck:
         return TradeCheck((_check(blend_gap, real_gap), _check(0.0, 0.0)))
@@ -285,6 +295,8 @@ def test_the_backtest_checks_the_confidence_shown() -> None:
     assert groups[0.55][1] == pytest.approx(2 / 3)
     assert groups[0.8] == (1, 1.0)  # the 2-point real gap is no clear winner
     assert groups[0.6] == (0, 0.0)
+    # An exact tie shows 50%, the first group's own floor, and names no winner.
+    assert calibration([trade(0, 10), trade(0, -10)])[0] == (0.5, 2, 0.0)
     summary = TradeBacktest(trades).summary()
     assert "blend favoured side right, by confidence shown: 50%+: 50% of 2" in summary
 
