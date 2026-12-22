@@ -1,6 +1,9 @@
 {
   "platform": "sleeper",
-  "seasonsRead": ["2026", "2025"],
+  "seasonsRead": [
+    "2026",
+    "2025"
+  ],
   "teams": 12,
   "leaguemates": [
     {
