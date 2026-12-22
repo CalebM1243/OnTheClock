@@ -5,10 +5,12 @@ for research, never republished); the line says what they say and when it was ch
 Sleeper's payload is not here: it is licensed news and is not copied out. A site whose
 terms were not checked, or forbid fetching by a script, is not added.
 
-All the sources so far are nflverse tables: free, openly licensed, and structured, which
+The tables are all from nflverse: free, openly licensed, and structured, which
 makes them the part of the news layer that can be audited (a depth chart, a trade, a
-signing and a draft pick are facts with a date). Free text from team and league sites is
-added the same way once its terms are read.
+signing and a draft pick are facts with a date). Free text comes from one feed,
+:data:`GDELT` (headlines and one-sentence summaries, read by :mod:`ontheclock.news.gdelt`),
+which is not a table and so is listed on its own. Text from team and league sites would be
+added only once its terms are read.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from ontheclock.news.gdelt import HOST as GDELT_HOST
 from ontheclock.nflverse.tables import TABLES, Table
 
 GITHUB_HOSTS = frozenset({"github.com", "release-assets.githubusercontent.com"})
@@ -85,6 +88,30 @@ def _nflverse(
         season_column=season_column,
         in_season_only=in_season_only,
     )
+
+
+@dataclass(frozen=True)
+class Feed:
+    """A source that is not a table: what :func:`pick` does not return, ``collect`` reads
+    by the day."""
+
+    id: str
+    title: str
+    hosts: frozenset[str]
+    terms: str
+    terms_checked: date | None
+
+
+GDELT = Feed(
+    id="gdelt.gal",
+    title="GDELT Article List: news headlines and summaries that name an NFL player",
+    hosts=frozenset({GDELT_HOST}),
+    terms=(
+        "The GDELT Project (https://www.gdeltproject.org/about.html) allows unlimited and "
+        "unrestricted use and redistribution of its datasets with a citation and a link."
+    ),
+    terms_checked=date(2026, 12, 22),
+)
 
 
 SOURCES: dict[str, Source] = {

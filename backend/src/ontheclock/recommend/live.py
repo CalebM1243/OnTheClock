@@ -292,8 +292,14 @@ def advise_draft(
 
     mine: list[Asset] = []
     unknown: list[str] = []
+    held: set[str] = set()
     for entry in me.entries:
         player = entry.player
+        if player.player_key in held:
+            # The source listed one player twice for this team (the engine notes it as
+            # an anomaly). He is one player on the roster: count him once.
+            continue
+        held.add(player.player_key)
         known = everyone.get(player.player_key)
         if known is not None:
             mine.append(_asset(player.player_key, known, fallback=player.position))

@@ -41,9 +41,11 @@ export function namesMatch(espnName, ourName, ourPosition = null) {
  * ESPN's board against ours, pick by pick.
  * @param {{pickNo: number, name: string}[]} espn picks ESPN's page shows
  * @param {{pickNo: number, name: string, position?: string | null}[]} ours our server's
+ * @param {number} [limit]
+ * @param {string} [platform] the platform's name in the problem lines
  * @returns {string[]} problems, at most `limit` (and a line saying how many more)
  */
-export function compareBoards(espn, ours, limit = 6) {
+export function compareBoards(espn, ours, limit = 6, platform = "ESPN") {
     const problems = [];
     const byNo = new Map(ours.map((pick) => [pick.pickNo, pick]));
     const espnNos = new Set(espn.map((pick) => pick.pickNo));
@@ -51,18 +53,18 @@ export function compareBoards(espn, ours, limit = 6) {
         const mine = byNo.get(pick.pickNo);
         if (mine === undefined) {
             problems.push(
-                `Board: pick ${pick.pickNo} (${pick.name}) is on ESPN's page but not on our board.`,
+                `Board: pick ${pick.pickNo} (${pick.name}) is on ${platform}'s page but not on our board.`,
             );
         } else if (!namesMatch(pick.name, mine.name, mine.position ?? null)) {
             problems.push(
-                `Board: pick ${pick.pickNo} is ${pick.name} on ESPN but ${mine.name} on our board.`,
+                `Board: pick ${pick.pickNo} is ${pick.name} on ${platform} but ${mine.name} on our board.`,
             );
         }
     }
     for (const mine of ours) {
         if (!espnNos.has(mine.pickNo) && mine.pickNo <= Math.max(0, ...espnNos)) {
             problems.push(
-                `Board: our board has pick ${mine.pickNo} (${mine.name}), which ESPN's page doesn't.`,
+                `Board: our board has pick ${mine.pickNo} (${mine.name}), which ${platform}'s page doesn't.`,
             );
         }
     }
@@ -82,7 +84,13 @@ export function compareBoards(espn, ours, limit = 6) {
  * @param {number} endMs when watching stopped
  * @returns {{problems: string[], worstSeconds: number, medianSeconds: number}}
  */
-export function lagReport(espnSeen, oursSeen, endMs, limitSeconds = LAG_LIMIT_SECONDS) {
+export function lagReport(
+    espnSeen,
+    oursSeen,
+    endMs,
+    limitSeconds = LAG_LIMIT_SECONDS,
+    platform = "ESPN",
+) {
     const lags = [];
     const late = [];
     for (const [pickNo, shown] of espnSeen) {
@@ -99,7 +107,7 @@ export function lagReport(espnSeen, oursSeen, endMs, limitSeconds = LAG_LIMIT_SE
         problems.push(
             never
                 ? `Lag: pick ${pickNo} never reached our server (${late.length} picks late or missing).`
-                : `Lag: pick ${pickNo} reached our server ${seconds.toFixed(0)} s after ESPN showed it (limit ${limitSeconds} s; ${late.length} picks over).`,
+                : `Lag: pick ${pickNo} reached our server ${seconds.toFixed(0)} s after ${platform} showed it (limit ${limitSeconds} s; ${late.length} picks over).`,
         );
     }
     return {
