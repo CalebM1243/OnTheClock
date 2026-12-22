@@ -996,10 +996,12 @@ def test_the_floor_shrinks_with_the_weeks_left(left: int, floor: float) -> None:
     league = _league()
     view = SeatView(
         1, tuple(range(1, left + 1)), league.initial[1], frozenset(), None, league.roster_cap,
-        league.seats, league.stats.positions, Knowledge(league.stats),
+        league.seats, {"back": Position.RB, "kicker": Position.K, "KC": Position.DEF},
+        Knowledge(league.stats),
     )  # fmt: skip
-    assert Helper().floor(view) == pytest.approx(floor)
-    assert Helper(min_gain=0.0).floor(view) == 0.0
+    assert Helper().floor(view, "back") == Helper().floor(view, "kicker") == pytest.approx(floor)
+    assert Helper().floor(view, "KC") == 10.0  # the betting-line pick's question
+    assert Helper(min_gain=0.0).floor(view, "back") == 0.0
 
 
 def test_helper_bids() -> None:

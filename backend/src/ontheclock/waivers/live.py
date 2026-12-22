@@ -490,7 +490,7 @@ def _trends(
                 trending.adds[player],
                 gain,
                 _known(players, drop) if drop else None,
-                worth_claim=gain >= helper.floor(view),
+                worth_claim=gain >= helper.floor(view, player),
                 over_limit=over_limit(view, view.roster - {to_ir or ""}, player, drop),
                 to_ir=_known(players, to_ir) if to_ir else None,
             )

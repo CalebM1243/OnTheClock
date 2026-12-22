@@ -17,7 +17,7 @@ from ontheclock.adapters.sleeper.client import (
 )
 from ontheclock.api.waivers import _streamed
 from ontheclock.domain.enums import Position
-from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool
+from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool, Trending, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
@@ -46,8 +46,8 @@ WEEK = WeekLines(
 )
 
 
-def _defense(team: str, points: float = 7) -> dict[str, Any]:
-    return {**_row(team, "DEF", points), "player": {"position": "DEF", "team": team}}
+def _defense(team: str) -> dict[str, Any]:
+    return {**_row(team, "DEF", 7), "player": {"position": "DEF", "team": team}}
 
 
 def _with_defenses(sleeper: FakeSleeperAPI, mine: list[str]) -> None:
@@ -136,11 +136,10 @@ def test_an_espn_league_gets_it_when_sent_and_when_shown() -> None:
 def test_a_sleeper_defense_on_bye_is_still_known(league: FakeSleeperAPI) -> None:  # noqa: F811
     _with_defenses(league, ["NYG"])
     # NYG has no row this week (its bye); only the season projections list it.
-    # No free running back, and free defenses projected for little, so no move of the
-    # helper's drops the defense first (his floor is lower in the last weeks).
+    # No free running back, so no move of the helper's drops the defense first.
     others = [r for r in PROJECTED if r["player_id"] != "fa"]
-    this_week = [*others, _defense("KC", 2), _defense("BUF", 2)]
-    season = [*this_week, _defense("NYG", 2)]
+    this_week = [*others, _defense("KC"), _defense("BUF")]
+    season = [*this_week, _defense("NYG")]
 
     def answer(request: httpx.Request) -> httpx.Response:
         weekly = request.url.path.endswith("/15") or request.url.path.endswith("/16")
@@ -161,6 +160,33 @@ def _player(pid: str) -> LivePlayer:
 def _advice(*moves: LiveMove, season: int | None = 2026, full: bool = True) -> LiveAdvice:
     pool = StreamPool(1, full, (_player("KC"),), (_player("BUF"),))
     return LiveAdvice(15, (), (), moves, None, None, season=season, stream_pool=pool)
+
+
+def test_in_the_final_week_the_betting_line_still_picks_the_defense() -> None:
+    """MIA is projected 3.5 points above the team's KC, over the final week's floor for
+    any other position; the line prefers BUF, and that is the one shown."""
+    sides = {"KC": (-10, 4.0), "BUF": (10, 4.0), "MIA": (0, 7.5)}
+    players = {
+        "q1": LivePlayer("q1", "q1", Position.QB, "KC", None, 20.0, 20.0),
+        **{t: LivePlayer(t, t, Position.DEF, t, None, p, p) for t, (_, p) in sides.items()},
+    }
+    week = WeekLines(
+        {t: Game(line, 44, True, SUNDAY) for t, (line, _) in sides.items()},
+        SUNDAY - timedelta(days=3),
+    )
+    advice = advise(
+        week=17, roster_positions=["QB", "DEF"], roster=["q1", "KC"],
+        rostered=frozenset(["q1", "KC"]), players=players, budget_left=None,
+        projections_at=None, season=2026, season_end=17,
+        trending=Trending({"MIA": 9}, None),
+    )  # fmt: skip
+    assert advice.moves == ()
+    assert advice.trending[0].gain == 3.5
+    assert not advice.trending[0].worth_claim
+    [stream] = asyncio.run(_streamed(advice, Lines(week))).streams  # type: ignore[arg-type]
+    assert stream.add.player_id == "BUF"
+    assert stream.drop is not None
+    assert stream.drop.player_id == "KC"
 
 
 def _answer(advice: LiveAdvice) -> Any:

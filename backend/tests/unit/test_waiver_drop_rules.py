@@ -370,7 +370,7 @@ def test_a_player_already_in_ir_neither_counts_nor_is_paired(limit: int, drop: s
                     LiveKnowledge(2, players), position_limits={Position.QB: limit})  # fmt: skip
     helper = Helper()
     best = helper._best_move(
-        view, roster, {"q9"}, _Worth(view, (2,), 1.0), _Hold(view), 10.0, {"q1"}
+        view, roster, {"q9"}, _Worth(view, (2,), 1.0), _Hold(view), {"q9": 10.0}, {"q1"}
     )
     assert best is not None
     assert best[1:] == ("q9", drop)
@@ -410,10 +410,10 @@ def test_equal_same_position_drops_go_by_what_each_is_worth_to_hold() -> None:
                     {p: pl.position for p, pl in players.items() if pl.position},
                     LiveKnowledge(2, players), position_limits={Position.QB: 3})  # fmt: skip
     worth, hold = _Worth(view, (2,), 1.0), _Hold(view)
-    best = Helper()._best_move(view, roster, {"q9"}, worth, hold, 10.0, set())
+    best = Helper()._best_move(view, roster, {"q9"}, worth, hold, {"q9": 10.0}, set())
     assert best is not None
     assert best[1:] == ("q9", "q2")
     unlimited = replace(view, position_limits={})
-    first = Helper()._best_move(unlimited, roster, {"q9"}, worth, hold, 10.0, set())
+    first = Helper()._best_move(unlimited, roster, {"q9"}, worth, hold, {"q9": 10.0}, set())
     assert first is not None
     assert first[1:] == ("q9", "r2")

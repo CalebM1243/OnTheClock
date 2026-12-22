@@ -1,7 +1,7 @@
 """Which defense to stream this week, from the betting line.
 
 A one-week swap of a defense is worth a few points, far under the helper's claim floor
-(10 points over four weeks; about 3 in the league's final week), so the helper rarely
+(10 points, which for a defense doesn't shrink near the season's end), so the helper never
 suggests one. This picks it apart from the helper's moves (docs/WAIVERS.md, "Streaming a
 defense"): each starting DEF spot is compared, this week only, with the best free one.
 Kickers are left alone: the same swap has not been shown to help them.

@@ -81,12 +81,9 @@ def test_the_real_league_counts_only_weeks_it_still_plays() -> None:
     assert sent["finalScoringPeriod"] == 17  # the extension sends ESPN's own number
     assert _real(15) == [(3, "AJ Barner", 19.7)]  # 24.1 when weeks 18 was counted too
     # Week 17 alone counts, and a move then needs 3.1 points, not 10 (Helper.floor).
-    assert _real(17) == [
-        (3, "Tyler Higbee", 8.3),
-        (6, "Chiefs D/ST", 3.5),
-        (9, "Chiefs D/ST", 3.5),
-        (12, "Chiefs D/ST", 3.3),
-    ]
+    # The Chiefs D/ST would add 3.3 to 3.5 for three more teams, but a defense still
+    # needs all 10: the betting-line pick says which one to play this week.
+    assert _real(17) == [(3, "Tyler Higbee", 8.3)]
     assert _real(18) == []
 
 
