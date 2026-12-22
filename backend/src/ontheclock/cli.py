@@ -25,6 +25,15 @@
     ontheclock dynasty curves --stats data/stats-history --players players.json --until 2022
                                                    fit age curves, check them on later seasons
     ontheclock jobs run --data data                 run queued jobs (data/jobs/queue) one at a time
+    ontheclock nflverse fetch|check --out data/nflverse --seasons 2015-2025
+                                                   download and check free nflverse tables
+    ontheclock news collect|verify|list|coverage --out data/news
+                                                   the news layer's evidence log (dated copies)
+    ontheclock projection teams --data data/nflverse --seasons 2016-2025
+                                                   compare the as-of team-assignment rules
+    ontheclock fantasypros capture|plan|list --out data/fantasypros --season 2027
+                                                   dated private copies of FantasyPros data
+                                                   (your own API key; run by hand)
     ontheclock admin accounts create <name> --server https://...
                                                    give someone a key to a deployed server
 
@@ -40,8 +49,12 @@ import sys
 from ontheclock import admin_cli, sleeper_cli
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.dynasty import cli as dynasty_cli
+from ontheclock.fantasypros import cli as fantasypros_cli
 from ontheclock.jobs import cli as jobs_cli
+from ontheclock.news import cli as news_cli
+from ontheclock.nflverse import cli as nflverse_cli
 from ontheclock.prediction import cli as predict_cli
+from ontheclock.projection import cli as projection_cli
 from ontheclock.recommend import keepers_cli
 from ontheclock.research import cli as research_cli
 from ontheclock.sanity import cli as sanity_cli
@@ -61,6 +74,10 @@ def main(argv: list[str] | None = None) -> int:
     jobs_cli.add_parser(platforms)
     dynasty_cli.add_parser(platforms)
     keepers_cli.add_parser(platforms)
+    nflverse_cli.add_parser(platforms)
+    projection_cli.add_parser(platforms)
+    news_cli.add_parser(platforms)
+    fantasypros_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -78,6 +95,10 @@ def main(argv: list[str] | None = None) -> int:
         "jobs": jobs_cli.run,
         "dynasty": dynasty_cli.run,
         "keepers": keepers_cli.run,
+        "nflverse": nflverse_cli.run,
+        "projection": projection_cli.run,
+        "news": news_cli.run,
+        "fantasypros": fantasypros_cli.run,
     }
     try:
         return runs[args.platform](args)

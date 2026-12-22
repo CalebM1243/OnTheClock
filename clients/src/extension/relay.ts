@@ -7,11 +7,12 @@
  * The person's word on who makes a team's picks goes to the server from here too,
  * so the token never reaches the page.
  */
-import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
 import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
+import { fetchTags, type TagsFetch } from "../core/tags";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -39,6 +40,8 @@ export interface RelayDeps {
   /** For handing a Sleeper draft's picks to the server (see `sleeper-feed.ts`): reads
    * them from Sleeper in this browser. Without it the server reads Sleeper itself. */
   readonly feed?: Pick<FeedDeps, "fetch" | "setTimeout" | "clearTimeout" | "now">;
+  /** For the person's prep-board tags (badges in the panel); without it, none. */
+  readonly fetchTags?: TagsFetch;
 }
 
 /** How long the panel's channel waits for the first hand-over to the server, so the
@@ -54,6 +57,9 @@ export const OPTIONS_PER_ADVICE = 40;
 interface Served {
   client: ClientLike | null;
   feeder: SleeperFeeder | null;
+  /** Makes (and starts) a new feeder for the draft being watched, when it is one the
+   * extension feeds: the feeder lives as long as the channel does (see `follow`). */
+  refeed: (() => SleeperFeeder) | null;
   watching: { draftId: string; slot: number | null } | null;
   /** Counts `watch` requests, so a slow settings read for an old one is dropped. */
   generation: number;
@@ -74,7 +80,13 @@ export class DraftRelay {
       port.disconnect();
       return;
     }
-    this.pages.set(port, { client: null, feeder: null, watching: null, generation: 0 });
+    this.pages.set(port, {
+      client: null,
+      feeder: null,
+      refeed: null,
+      watching: null,
+      generation: 0,
+    });
   }
 
   /** A draft page went away (closed, navigated, or the extension reloaded). */
@@ -123,6 +135,21 @@ export class DraftRelay {
     }
   }
 
+  /** Read the person's tags once per watch and pass them on; nothing on a failure. */
+  private async tags(
+    port: PagePort,
+    served: Served,
+    generation: number,
+    baseUrl: string,
+    token: string,
+  ): Promise<void> {
+    if (this.deps.fetchTags === undefined) return;
+    const tags = await fetchTags(this.deps.fetchTags, baseUrl, token);
+    if (tags === null || this.pages.get(port) !== served || served.generation !== generation)
+      return;
+    this.send(port, { kind: "tags", tags });
+  }
+
   private watchAsked(
     port: PagePort,
     served: Served,
@@ -141,18 +168,23 @@ export class DraftRelay {
     served: Served,
     watching: { draftId: string; slot: number | null },
   ): Promise<void> {
+    // A new generation first: the old channel's last word as it stops ("stopped") is
+    // about the draft or team the page has left, and must not reach it.
+    served.generation += 1;
+    const generation = served.generation;
     served.client?.stop();
     served.client = null;
     served.feeder?.stop();
     served.feeder = null;
+    served.refeed = null;
     served.watching = watching;
-    served.generation += 1;
-    const generation = served.generation;
     let settings: ServerSettings;
     try {
       settings = await this.deps.loadSettings();
     } catch {
-      this.unconfigured(port, "The saved settings could not be read.");
+      // Unless the page has moved on meanwhile: a newer request speaks for it.
+      if (this.pages.get(port) === served && served.generation === generation)
+        this.unconfigured(port, "The saved settings could not be read.");
       return;
     }
     // The page may have gone, or asked for something else, while we were reading.
@@ -162,6 +194,7 @@ export class DraftRelay {
       this.unconfigured(port, checked.problem);
       return;
     }
+    void this.tags(port, served, generation, checked.url, settings.token);
     const tell = (feed: string): void => {
       if (this.pages.get(port) === served && served.generation === generation)
         this.send(port, { kind: "facts", facts: { server: originOf(checked.url), feed } });
@@ -173,23 +206,29 @@ export class DraftRelay {
       return;
     }
     served.feeder = feeder;
-    const hello: Hello =
-      watching.slot === null
-        ? { token: settings.token, report: true }
-        : {
-            token: settings.token,
-            slot: watching.slot,
-            top: PLAYERS_PER_REPORT,
-            advice: true,
-            adviceTop: OPTIONS_PER_ADVICE,
-            report: true,
-          };
-    const options: ChannelOptions = {
+    if (feeder !== null) served.refeed = this.refeeder(settings, checked.url, feeder.draftId, tell);
+    const opened = this.open(port, served, generation, {
       baseUrl: checked.url,
       draftId: watching.draftId,
-      hello,
+      hello: helloFor(settings.token, watching.slot),
+    });
+    if (opened) tell(feeder === null ? "not used" : feeder.state);
+  }
+
+  /** Open the page's channel (generation `generation`), passing on what it says.
+   * False (and the page told why) when it could not be set up. */
+  private open(
+    port: PagePort,
+    served: Served,
+    generation: number,
+    where: Pick<ChannelOptions, "baseUrl" | "draftId" | "hello">,
+  ): boolean {
+    const options: ChannelOptions = {
+      ...where,
       onStatus: (status) => {
-        if (served.generation === generation) this.send(port, { kind: "status", status });
+        if (served.generation !== generation) return;
+        this.follow(port, served, status);
+        this.send(port, { kind: "status", status });
       },
       onMessage: (message) => {
         if (served.generation === generation) this.send(port, { kind: "message", message });
@@ -200,12 +239,54 @@ export class DraftRelay {
       const create = this.deps.createClient ?? ((o: ChannelOptions) => new ChannelClient(o));
       served.client = create(options);
       served.client.start();
-      tell(feeder === null ? "not used" : feeder.state);
+      return true;
     } catch (error) {
       served.client = null;
       const why = error instanceof Error ? error.message : "The connection could not be set up.";
       this.unconfigured(port, why);
+      return false;
     }
+  }
+
+  /** Keep the Sleeper feeder in step with the channel. A channel that stopped (the
+   * draft is over, the key was refused, it gave up) is the panel's end for this draft
+   * until the person asks again, so the feeder stops too: left running, it read Sleeper
+   * and posted to the server every few seconds for as long as the tab stayed open. When
+   * the channel starts again (Retry, the network back), so does a new feeder. */
+  private follow(port: PagePort, served: Served, status: ChannelStatus): void {
+    if (status.phase === "stopped") {
+      served.feeder?.stop();
+      served.feeder = null;
+    } else if (
+      status.phase === "connecting" &&
+      served.feeder === null &&
+      served.refeed !== null &&
+      this.pages.get(port) === served
+    ) {
+      served.feeder = served.refeed();
+    }
+  }
+
+  /** Makes a new, started feeder for a draft the extension feeds (see `follow`). */
+  private refeeder(
+    settings: ServerSettings,
+    baseUrl: string,
+    draftId: string,
+    tell: (feed: string) => void,
+  ): (() => SleeperFeeder) | null {
+    const feed = this.feedDeps(settings, baseUrl);
+    if (feed === null) return null;
+    return () => {
+      const feeder = new SleeperFeeder(feed, draftId, tell);
+      void feeder.prime();
+      feeder.start();
+      return feeder;
+    };
+  }
+
+  private feedDeps(settings: ServerSettings, baseUrl: string): FeedDeps | null {
+    const feed = this.deps.feed;
+    return feed === undefined ? null : { ...feed, baseUrl, token: settings.token };
   }
 
   /** Start handing the draft's picks to the server, and wait (a moment) for the first
@@ -217,9 +298,9 @@ export class DraftRelay {
     baseUrl: string,
     tell: (feed: string) => void,
   ): Promise<SleeperFeeder | null> {
-    const feed = this.deps.feed;
-    if (feed === undefined || !/^\d{1,25}$/.test(draftId)) return null;
-    const feeder = new SleeperFeeder({ ...feed, baseUrl, token: settings.token }, draftId, tell);
+    const feed = this.feedDeps(settings, baseUrl);
+    if (feed === null || !/^\d{1,25}$/.test(draftId)) return null;
+    const feeder = new SleeperFeeder(feed, draftId, tell);
     let timer: unknown;
     const late = new Promise<void>((resolve) => {
       timer = feed.setTimeout(resolve, PRIME_WAIT_MS);
@@ -290,4 +371,19 @@ export class DraftRelay {
       this.disconnected(port);
     }
   }
+}
+
+/** What the channel says first: the board for anyone, the team's report and advice
+ * once the person has said which team is theirs. */
+function helloFor(token: string, slot: number | null): Hello {
+  return slot === null
+    ? { token, report: true }
+    : {
+        token,
+        slot,
+        top: PLAYERS_PER_REPORT,
+        advice: true,
+        adviceTop: OPTIONS_PER_ADVICE,
+        report: true,
+      };
 }

@@ -82,6 +82,11 @@ class Helper:
             return 0.0, None
         return best[0], best[2]
 
+    def roster_value(self, view: SeatView, roster: Iterable[str]) -> float:
+        """The expected points of the best lineup this roster can field, summed over
+        the helper's horizon and discounted as for a move."""
+        return _Worth(view, view.remaining[: self.horizon], self.discount).value(roster)
+
     def _best_move(
         self, view: SeatView, roster: set[str], free: set[str], worth: _Worth, min_gain: float
     ) -> tuple[float, str, str | None] | None:

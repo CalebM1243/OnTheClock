@@ -53,6 +53,7 @@ from ontheclock.prediction.features import (
     logsumexp,
     utilities,
 )
+from ontheclock.prediction.stacks import Stacks, stack_utility
 from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.switching import ACCOUNT, NO_ACCOUNT, Switching
 from ontheclock.prediction.switching import held as switching_held
@@ -139,6 +140,9 @@ class LogitMixture:
     switching: Switching | None = None
     """Fitted rates of leaving for autopick and coming back, pick by pick. ``None``: a
     manager keeps one style (autopick included) for the whole draft."""
+    stacks: Stacks | None = None
+    """Fitted same-team stack offsets for the learned styles (see
+    :mod:`ontheclock.prediction.stacks`). ``None``: none (files from before them)."""
     empty_seat_autopick: float | None = None
     """Fitted share of seats no account holds that are on autopick for the whole draft
     (the platform fills an empty team, a mock's CPU seats). Such a seat starts from
@@ -195,6 +199,10 @@ class LogitMixture:
             utilities(w, raw, group_f, ranks, universe.group, allowed, progress)
             for w in self.components
         ]
+        stack_u = stack_utility(self.stacks, universe, state, team)
+        if stack_u is not None:
+            # Unavailable players stay at -inf; the autopick style gets no offset.
+            by_style = [u + stack_u for u in by_style]
         if self.autopick is not None:
             if universe.list_order is not None:
                 # Autopick drafts from the room's own list, where that is known.
@@ -318,6 +326,7 @@ class LogitMixture:
             "meta": self.meta,
             "switching": None if self.switching is None else self.switching.to_dict(),
             "empty_seat_autopick": self.empty_seat_autopick,
+            "stacks": None if self.stacks is None else self.stacks.to_dict(),
             "availability_calibration": (
                 None
                 if self.availability_calibration is None
@@ -346,6 +355,7 @@ class LogitMixture:
             empty_seat_autopick=(
                 None if (share := data.get("empty_seat_autopick")) is None else float(share)
             ),
+            stacks=None if (stacks := data.get("stacks")) is None else Stacks.from_dict(stacks),
         )
 
 

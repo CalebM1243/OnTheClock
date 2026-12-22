@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from ontheclock.transactions.grade import Move, MoveKind, Side
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.whatif import (
     MAX_TRADES_PER_WEEK,
     Game,
@@ -164,3 +165,115 @@ def test_a_three_team_trade_is_left_out() -> None:
     result = whatif_of(three_for_one(), [three, trade(1)], games, {})
     assert result is not None
     assert len(result.trades) == 1
+
+
+def _bought(players: list[str], points: list[float]) -> tuple[SeasonData, list[Move]]:
+    """Team 1 buys each player from team 2 in its own week-1 trade; it starts everyone
+    it holds (one RB seat per player) and replacement is 0, so undoing a trade costs
+    exactly that player's points."""
+    rosters = {
+        1: {1: frozenset(), 2: frozenset(players)},
+        2: {1: frozenset(players), 2: frozenset()},
+    }
+    data = SeasonData(
+        (RosterSlot.RB,) * len(players),
+        {p: Position.RB for p in players},
+        rosters,
+        {w: dict(zip(players, points, strict=True)) for w in (1, 2)},
+        {w: {Position.RB: 0.0} for w in (1, 2)},
+    )
+    moves = [
+        Move(
+            MoveKind.TRADE,
+            1,
+            (Side(1, frozenset({p}), frozenset()), Side(2, frozenset(), frozenset({p}))),
+        )
+        for p in players
+    ]
+    return data, moves
+
+
+def test_six_trades_in_play_put_the_five_that_matter_most_in_the_exact_table() -> None:
+    players = [f"p{i}" for i in range(7)]
+    data, moves = _bought(players, [1.0, 10.0, 2.0, 9.0, 8.0, 7.0, 6.0])
+    result = whatif_of(data, moves, schedule(Game(2, 1, 2, 42.0, 0.5)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if (c.team, c.week) == (1, 2))
+    assert MAX_TRADES_PER_WEEK == 5
+    assert cell.trades == (1, 3, 4, 5, 6)  # the five biggest effects, in trade order
+    assert len(cell.effects) == 32
+    assert cell.effects[0b00001] == -10.0
+    assert cell.effects[0b11111] == -40.0  # 10 + 9 + 8 + 7 + 6
+    # The two smallest are switched on their own, with their own effect.
+    assert cell.extra_trades == (0, 2)
+    assert cell.extra_effects == (-1.0, -2.0)
+
+
+def test_five_trades_in_play_need_no_extras() -> None:
+    players = [f"p{i}" for i in range(5)]
+    data, moves = _bought(players, [1.0, 2.0, 3.0, 4.0, 5.0])
+    result = whatif_of(data, moves, schedule(Game(2, 1, 2, 15.0, 0.5)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if (c.team, c.week) == (1, 2))
+    assert cell.trades == (0, 1, 2, 3, 4)
+    assert cell.extra_trades == ()
+    assert cell.effects[-1] == -15.0
+
+
+def test_equal_effects_put_the_newest_trades_in_the_exact_table() -> None:
+    players = [f"p{i}" for i in range(6)]
+    data, moves = _bought(players, [3.0] * 6)
+    result = whatif_of(data, moves, schedule(Game(2, 1, 2, 18.0, 0.5)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if (c.team, c.week) == (1, 2))
+    assert cell.trades == (1, 2, 3, 4, 5)
+    assert (cell.extra_trades, cell.extra_effects) == ((0,), (-3.0,))
+
+
+def test_a_team_outside_the_trade_gets_no_cell() -> None:
+    pts = {"star": 20.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0, "mid": 7.0}
+    d = data(
+        {
+            1: {1: {"bad1", "bad2", "bad3", "other"}, 2: {"star"}, 3: {"mid"}, 4: set()},
+            2: {1: {"star", "other"}, 2: {"bad1", "bad2", "bad3"}, 3: {"mid"}, 4: set()},
+        },
+        {w: dict(pts) for w in (1, 2)},
+    )
+    games = schedule(Game(2, 1, 2, 28.0, 11.0), Game(2, 3, 4, 11.0, 8.0))
+    result = whatif_of(d, [trade(1)], games, {})
+    assert result is not None
+    assert result.teams == (1, 2, 3, 4)
+    assert {(c.team, c.week) for c in result.cells} == {(1, 2), (2, 2)}
+
+
+def test_effects_are_rounded_to_hundredths() -> None:
+    pts = {"star": 20.004, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "other": 8.0}
+    d = data(
+        {
+            1: {1: {"bad1", "bad2", "bad3", "other"}, 2: {"star", "other"}},
+            2: {1: {"star", "other"}, 2: {"bad1", "bad2", "bad3", "other"}},
+        },
+        {w: dict(pts) for w in (1, 2)},
+    )
+    result = whatif_of(d, [trade(1)], schedule(Game(2, 1, 2, 28.0, 14.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.effects == (0.0, -14.0)  # 14.004 shown to the hundredth
+
+
+def test_a_trade_lists_at_most_twelve_names_a_side() -> None:
+    many = [f"p{i:02}" for i in range(13)]
+    big = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset(many), frozenset({"star"})),
+            Side(2, frozenset({"star"}), frozenset(many)),
+        ),
+    )
+    names = {p: f"Player {p}" for p in many}
+    result = whatif_of(three_for_one(), [big, trade(1)], schedule(Game(2, 1, 2, 28.0, 14.0)), names)
+    assert result is not None
+    one, two = result.trades[0].sides
+    assert one.gets == tuple(f"Player {p}" for p in many[:12])
+    assert two.gives == one.gets

@@ -2,15 +2,27 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from ontheclock.adapters.errors import (
+    NotFoundError,
+    PlatformUnavailableError,
+    UnexpectedPayloadError,
+)
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
+from ontheclock.api.transactions import TransactionCard
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.transactions.grade import TeamTotal
+from ontheclock.transactions.profiles import Profile
+from ontheclock.transactions.regret import RegretCard, TeamRegret, WeekRegret
+from ontheclock.transactions.report import Card
+from ontheclock.transactions.service import TransactionsNotReadyError
 from tests.conftest import FakeSleeperAPI
 
 LEAGUE = "1180000000000000777"
@@ -190,6 +202,28 @@ def test_an_unusable_schedule_is_refused(change: dict[str, Any]) -> None:
         assert response.status_code == 422
 
 
+def test_the_espn_history_carries_schedule_luck() -> None:
+    history = _history() | {
+        "games": [
+            {"week": 1, "home": 1, "away": 2, "homeScore": 30, "awayScore": 20},
+            {"week": 2, "home": 1, "away": 2, "homeScore": 10, "awayScore": 15},
+            {"week": 3, "home": 1, "away": 2, "homeScore": 99, "awayScore": 1},
+        ],
+        "regularWeeks": 2,
+    }
+    with _api() as api:
+        url = "/api/v1/espn/leagues/555/transactions"
+        assert api.post(url, json=history).status_code == 200
+        luck = api.get(url).json()["luck"]
+        assert luck["weeks"] == [1, 2]  # the playoff week 3 is left out
+        assert {t["team"]: (t["wins"], t["expectedWins"], t["luck"]) for t in luck["teams"]} == {
+            1: (1, 1.0, 0.0),
+            2: (1, 1.0, 0.0),
+        }
+        assert luck["teams"][0]["byWeek"] == [0.0, 0.0]
+        assert api.post(url, json=_history()).json()["luck"] is None  # no schedule sent
+
+
 def test_espn_team_names_come_back_on_the_card() -> None:
     history = _history() | {"teams": [{"id": 1, "name": " Little Lambs "}, {"id": 2, "name": ""}]}
     with _api() as api:
@@ -322,3 +356,80 @@ def test_a_history_from_a_newer_extension_is_graded_the_same() -> None:
         assert response.status_code == 200, response.text
         assert response.json()["moves"] == known.json()["moves"]
         assert response.json()["profiles"] == known.json()["profiles"]
+
+
+def test_a_history_may_be_one_and_a_half_megabytes() -> None:
+    body = json.dumps(_history()).encode()
+    url = "/api/v1/espn/leagues/555/transactions"
+    headers = {"content-type": "application/json"}
+    with _api() as api:
+        whole = body + b" " * (1_500_000 - len(body))
+        assert api.post(url, content=whole, headers=headers).status_code == 200
+        assert api.post(url, content=whole + b" ", headers=headers).status_code == 413
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "detail"),
+    [
+        (NotFoundError("no such league"), 404, "no such league"),
+        (TransactionsNotReadyError("no week has been played yet"), 409,
+         "no week has been played yet"),
+        (UnexpectedPayloadError("odd"), 502, "Unexpected data from Sleeper"),
+        (PlatformUnavailableError("down"), 503, "Sleeper is unavailable"),
+    ],
+)  # fmt: skip
+def test_sleeper_failures_have_their_own_status(error: Exception, status: int, detail: str) -> None:
+    class Failing:
+        async def report(self, league_id: str) -> object:
+            raise error
+
+    with _api() as api:
+        api.app.state.transactions = Failing()  # type: ignore[attr-defined]
+        response = api.get(ROUTE)
+        assert response.status_code == status
+        assert response.json()["detail"] == detail
+
+
+def test_an_espn_history_with_no_played_week_is_not_ready() -> None:
+    history = _history()
+    for week in history["weeks"]:
+        for team in week["teams"]:
+            team["starters"] = []
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=history)
+        assert response.status_code == 409
+        assert response.json()["detail"] == "no week has been played yet"
+
+
+def test_an_espn_history_that_cannot_be_read_is_unusable(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.api import transactions as module
+
+    def broken(snapshot: object) -> object:
+        raise ValueError("bad")
+
+    monkeypatch.setattr(module, "espn_input", broken)
+    with _api() as api:
+        response = api.post("/api/v1/espn/leagues/555/transactions", json=_history())
+        assert response.status_code == 422
+        assert response.json()["detail"] == "unusable league history"
+
+
+def test_the_card_rounds_totals_to_tenths_and_rates_to_thousandths() -> None:
+    card = Card(
+        (),
+        (TeamTotal(1, trades=1.234, waivers=2.345, moves=3),),
+        1,
+        profiles=(Profile(1, 0, 0.0, 3, 1, None, 0.12345, 0.0, 1, ()),),
+        regret=RegretCard(
+            (TeamRegret(1, (WeekRegret(1, 10.04, 12.36, 2.32, None, False),)),), (), 1, False
+        ),
+    )
+    out = TransactionCard.of(card).model_dump(by_alias=True)
+    team = out["teams"][0]
+    assert (team["trades"], team["waivers"], team["total"]) == (1.2, 2.3, 3.6)
+    profile = out["profiles"][0]
+    assert (profile["hitRate"], profile["lineupEfficiency"]) == (0.333, 0.123)
+    regret = out["regret"]["teams"][0]
+    assert (regret["regret"], regret["actual"], regret["best"]) == (2.3, 10.0, 12.4)
+    week = regret["weeks"][0]
+    assert (week["regret"], week["actual"], week["best"]) == (2.3, 10.0, 12.4)

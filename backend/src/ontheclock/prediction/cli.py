@@ -42,6 +42,7 @@ from ontheclock.prediction.pipeline import (
     Split,
     corpus_source,
     run_pipeline,
+    trained_adp_decay,
     trained_max_rounds,
 )
 from ontheclock.prediction.priors import PriorConfig
@@ -154,6 +155,11 @@ def _add_pipeline_options(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="start seats no account holds like every other seat",
     )
+    parser.add_argument(
+        "--no-stacks",
+        action="store_true",
+        help="fit no same-team stack offsets (QB with his receivers, and so on)",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--workers",
@@ -215,6 +221,12 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         type=_positive,
         default=DatasetConfig().min_adp_drafts,
         help="drafts an ADP table needs; a draft with no table before its week is left out",
+    )
+    train.add_argument(
+        "--adp-week-decay",
+        type=float,
+        default=DatasetConfig().adp_week_decay,
+        help="weight of a week's ADP drafts per week of age (1: every draft of the season alike)",
     )
     train.add_argument(
         "--max-rounds",
@@ -289,6 +301,7 @@ def _config(args: argparse.Namespace, dataset: DatasetConfig) -> PipelineConfig:
         autopick=not args.no_autopick,
         switching=not args.no_switching,
         empty_seats=not args.no_empty_seats,
+        stacks=not getattr(args, "no_stacks", False),
         eval=EvalConfig(sim_runs=args.sim_runs, seed=args.seed),
         seed=args.seed,
         workers=args.workers,
@@ -431,6 +444,7 @@ def _history(args: argparse.Namespace) -> None:
             dataset=DatasetConfig(
                 include_mocks=args.include_mocks,
                 min_adp_drafts=args.min_adp_drafts,
+                adp_week_decay=trained_adp_decay(args.models),
                 # The same boards the model was fitted on.
                 max_rounds=trained_max_rounds(args.models),
             ),
@@ -482,6 +496,7 @@ def run(args: argparse.Namespace) -> int:
                 include_mocks=args.include_mocks,
                 min_adp_drafts=args.min_adp_drafts,
                 max_rounds=args.max_rounds or None,
+                adp_week_decay=args.adp_week_decay,
             )
             result = run_pipeline(corpus_source(args.corpus), _config(args, dataset))
         except ValueError as exc:

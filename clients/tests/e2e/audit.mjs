@@ -1,0 +1,220 @@
+// The checks every page and panel state gets in the accessibility e2e tests: axe-core's
+// WCAG 2.1 A and AA rules (and its best practices), the size of every control, that a
+// page fits its screen's width, and that no chart label is drawn over another or cut
+// off at the chart's edge. Shared by a11y.e2e.mjs and league-pages.e2e.mjs.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { extname, join, normalize } from "node:path";
+
+const axeSource = readFileSync(
+    createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+    "utf8",
+);
+export const WAIT = 15_000;
+const TYPES = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+};
+
+export const DESKTOP = { viewport: { width: 1440, height: 900 } };
+export const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+export const SMALL_PHONE = {
+    viewport: { width: 360, height: 780 },
+    hasTouch: true,
+    isMobile: true,
+};
+
+export function check(ok, what) {
+    if (!ok) throw new Error(`e2e: ${what}`);
+    console.log(`ok: ${what}`);
+}
+
+/** A folder served as it is, with index.html for any path that is no file. */
+export function serve(folder) {
+    const server = createServer((request, response) => {
+        const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+        let file = join(folder, path);
+        if (!file.startsWith(folder) || !existsSync(file) || !statSync(file).isFile())
+            file = join(folder, path.endsWith("/") ? path : "", "index.html");
+        if (!existsSync(file)) file = join(folder, "index.html");
+        response.setHeader("content-type", TYPES[extname(file)] ?? "application/octet-stream");
+        response.end(readFileSync(file));
+    });
+    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+/** Layout problems of the page as it is now, as lines. `width` is the screen's width in
+ * CSS pixels: a phone browser zooms a too-wide page out until it fits, which widens
+ * `innerWidth` too, so the page is measured against the screen and not the window. */
+export function layoutProblems(page, scope, width) {
+    return page.evaluate(
+        ({ scope, width }) => {
+            const lines = [];
+            const wide = Math.max(document.documentElement.scrollWidth, globalThis.innerWidth);
+            if (scope === null && wide > width + 1)
+                lines.push(`layout: the page is ${wide} px wide on a ${width} px screen`);
+            // Content pushed off the left edge can't be scrolled to at all.
+            if (scope === null)
+                lines.push(
+                    ...[...document.querySelectorAll("body *")]
+                        .filter((element) => element.getBoundingClientRect().left < -1)
+                        .filter(
+                            // Not inside a row that scrolls sideways (the League page's tabs): a
+                            // scrolled row hides its first items off the left, but they scroll back.
+                            (element) => {
+                                for (
+                                    let box = element.parentElement;
+                                    box !== null;
+                                    box = box.parentElement
+                                ) {
+                                    const overflow = globalThis.getComputedStyle(box).overflowX;
+                                    if (
+                                        box !== document.body &&
+                                        box !== document.documentElement &&
+                                        (overflow === "auto" || overflow === "scroll")
+                                    )
+                                        return false;
+                                }
+                                return true;
+                            },
+                        )
+                        .slice(0, 3)
+                        .map(
+                            (element) =>
+                                `layout: a ${element.tagName.toLowerCase()} starts ${Math.round(-element.getBoundingClientRect().left)} px off the left edge`,
+                        ),
+                );
+            lines.push(
+                ...[...document.querySelectorAll(".ota-facts dd")]
+                    .filter((dd) => dd.getBoundingClientRect().width < 120)
+                    .map(
+                        (dd) =>
+                            `layout: "${dd.textContent.slice(0, 20)}" is squeezed to ${Math.round(dd.getBoundingClientRect().width)} px`,
+                    ),
+            );
+            return lines;
+        },
+        { scope, width },
+    );
+}
+
+/** Chart labels drawn over one another, or past the edge of their chart (where an SVG
+ * cuts them off), as lines. Every visible <svg> on the page (or within `scope`). */
+export function chartProblems(page, scope) {
+    return page.evaluate((scope) => {
+        const lines = [];
+        const root = scope === null ? document : document.querySelector(scope);
+        for (const svg of root?.querySelectorAll("svg") ?? []) {
+            const frame = svg.getBoundingClientRect();
+            if (frame.width === 0 || frame.height === 0) continue;
+            const chart = svg.getAttribute("aria-label")?.slice(0, 40) ?? svg.id ?? "a chart";
+            // A label's words, without the <title> tooltip some carry inside them.
+            const words = (text) =>
+                [...text.childNodes]
+                    .filter((node) => node.nodeName.toLowerCase() !== "title")
+                    .map((node) => node.textContent ?? "")
+                    .join("")
+                    .trim();
+            const labels = [...svg.querySelectorAll("text")]
+                .filter((text) => words(text) !== "")
+                .map((text) => ({ text: words(text), box: text.getBoundingClientRect() }))
+                .filter(({ box }) => box.width > 0);
+            for (const { text, box } of labels) {
+                const out = Math.max(
+                    frame.left - box.left,
+                    box.right - frame.right,
+                    frame.top - box.top,
+                    box.bottom - frame.bottom,
+                );
+                if (out > 1)
+                    lines.push(`chart: "${text}" sticks ${Math.round(out)} px out of "${chart}"`);
+            }
+            for (let i = 0; i < labels.length; i += 1)
+                for (let j = i + 1; j < labels.length; j += 1) {
+                    const a = labels[i].box;
+                    const b = labels[j].box;
+                    const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                    const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                    // Glyph boxes include the line's leading: a little overlap is no clash.
+                    if (across > 2 && down > Math.min(a.height, b.height) * 0.35)
+                        lines.push(
+                            `chart: "${labels[i].text}" and "${labels[j].text}" overlap in "${chart}"`,
+                        );
+                }
+        }
+        return lines.slice(0, 12);
+    }, scope);
+}
+
+/** Every button, link and field too small to hit: 24 px, and 40 px high on a touch
+ * screen. */
+export function targetProblems(page, scope, touch) {
+    return page.evaluate(
+        ({ scope, touch }) =>
+            [
+                ...document.querySelectorAll(
+                    `${scope ?? "body"} :is(button, a, select, summary, input)`,
+                ),
+            ]
+                // A checkbox or radio inside its label is hit anywhere on the label.
+                .map((element) => [
+                    element,
+                    (element.matches("input[type=checkbox], input[type=radio]")
+                        ? (element.closest("label") ?? element)
+                        : element
+                    ).getBoundingClientRect(),
+                ])
+                .filter(([, box]) => box.width > 0)
+                .filter(([, box]) => box.width < 24 || box.height < (touch ? 40 : 24))
+                .map(
+                    ([element, box]) =>
+                        `target-size: ${element.tagName.toLowerCase()} "${(element.textContent ?? "").trim().slice(0, 24)}" is ${Math.round(box.width)}x${Math.round(box.height)}`,
+                ),
+        { scope, touch },
+    );
+}
+
+/** axe's findings on the page as it is now (within `scope`, or the whole page). */
+export async function axeProblems(page, scope) {
+    await page.addScriptTag({ content: axeSource });
+    const result = await page.evaluate(
+        (scope) =>
+            globalThis.axe.run(scope ? document.querySelector(scope) : document, {
+                runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+            }),
+        scope,
+    );
+    return result.violations.flatMap((violation) =>
+        violation.nodes.map((node) => `${violation.id} at ${node.target.join(" ")}`),
+    );
+}
+
+/** Every check on the page as it is now. */
+export async function pageProblems(page, scope, device) {
+    return [
+        ...(await layoutProblems(page, scope, device.viewport.width)),
+        ...(await chartProblems(page, scope)),
+        ...(await axeProblems(page, scope)),
+        ...(await targetProblems(page, scope, device.hasTouch === true)),
+    ];
+}
+
+/** The findings on `url` (within `selector`, or the whole page), as lines.
+ * `prepare(page)` runs before the page loads (to answer its API calls), `act(page)`
+ * after (to fill in a form). */
+export async function audit(browser, url, device, selector, prepare = null, act = null) {
+    const page = await browser.newPage(device);
+    page.setDefaultTimeout(WAIT);
+    try {
+        if (prepare !== null) await prepare(page);
+        await page.goto(url);
+        await page.waitForTimeout(250);
+        if (act !== null) await act(page);
+        return await pageProblems(page, selector, device);
+    } finally {
+        await page.close();
+    }
+}

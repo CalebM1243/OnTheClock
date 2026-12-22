@@ -45,7 +45,14 @@ from ontheclock.backtest.season import SCHEDULES
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig
 from ontheclock.prediction.models import load_model
-from ontheclock.prediction.pipeline import Split, trained_max_rounds, trained_team_range
+from ontheclock.prediction.pipeline import (
+    Split,
+    trained_adp_decay,
+    trained_max_rounds,
+    trained_team_range,
+)
+from ontheclock.rewind import cli as rewind_cli
+from ontheclock.trades import cli as trades_cli
 from ontheclock.waivers import cli as waivers_cli
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
@@ -182,7 +189,9 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     run.add_argument("--out", type=Path, help="write the whole report here as JSON")
 
     waivers_cli.add_parser(commands)
+    trades_cli.add_parser(commands)
     add_dynasty_parser(commands)
+    rewind_cli.add_pack_parser(commands)
 
     check = commands.add_parser("adp-check", help="was a projections payload preseason?")
     check.add_argument("--corpus", type=Path, required=True)
@@ -336,7 +345,8 @@ def _run(args: argparse.Namespace) -> int:
         raise SystemExit(str(exc)) from exc
     # Two passes over the files instead of a list: a crawled corpus takes about 250 kB
     # of memory per draft once read, and only one season's drafts are replayed.
-    book = AdpBook.build(read_drafts(args.corpus), DatasetConfig())
+    decay = 1.0 if args.models is None else trained_adp_decay(args.models)
+    book = AdpBook.build(read_drafts(args.corpus), DatasetConfig(adp_week_decay=decay))
     model = max_rounds = team_range = split = None
     if args.models is not None:
         model = load_model(args.models / "archetypes.json")
@@ -429,8 +439,12 @@ def run(args: argparse.Namespace) -> int:
         return _run(args)
     if args.command == "waivers":
         return waivers_cli.run(args)
+    if args.command == "trades":
+        return trades_cli.run(args)
     if args.command == "projections":
         return waivers_cli.run_projections(args)
     if args.command == "dynasty":
         return run_dynasty_command(args)
+    if args.command == "rewind-pack":
+        return rewind_cli.run_pack(args)
     return _adp_check(args)

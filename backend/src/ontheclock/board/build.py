@@ -1,0 +1,98 @@
+"""The prep board from one season's projections (what ``GET /api/v1/board`` serves)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places
+from ontheclock.board.adp_history import AdpHistory, Move
+from ontheclock.board.tiers import Row, build_rows
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.domain.models import RosterRequirements, ScoringSettings
+from ontheclock.prediction.corpus import scoring_bucket
+from ontheclock.sessions.advice import Inputs
+from ontheclock.valuation.replacement import Demand
+from ontheclock.valuation.value import value_board
+
+LINEUP = [
+    RosterSlot.QB,
+    RosterSlot.RB,
+    RosterSlot.RB,
+    RosterSlot.WR,
+    RosterSlot.WR,
+    RosterSlot.TE,
+    RosterSlot.FLEX,
+    RosterSlot.K,
+    RosterSlot.DEF,
+]
+"""The usual redraft lineup; a bench of ``BENCH`` spots follows."""
+BENCH = 6
+
+
+def roster_for(superflex: bool) -> RosterRequirements:
+    slots = list(LINEUP)
+    if superflex:
+        slots.append(RosterSlot.SUPER_FLEX)
+    slots += [RosterSlot.BENCH] * BENCH
+    return RosterRequirements.from_slot_list(slots)
+
+
+def scoring_for(ppr: float, pass_td: int) -> ScoringSettings:
+    return ScoringSettings(points_per_reception=ppr, passing_td_points=float(pass_td))
+
+
+@dataclass(frozen=True)
+class Board:
+    rows: list[Row]
+    moves: dict[str, Move]
+    history_days: int
+    list_field: str
+    season: str | None
+    stands_in_for: str | None
+    source: str | None
+    research_used: bool
+    replacement: dict[str, float]
+
+
+def make_board(
+    inputs: Inputs,
+    *,
+    season: str,
+    ppr: float,
+    pass_td: int,
+    superflex: bool,
+    teams: int,
+    history: AdpHistory,
+    today: date,
+) -> Board:
+    """Value every projected player in the format and tier the list. The format's own
+    draft list gives each player's ADP; ``history`` gives how it has moved."""
+    scoring = scoring_for(ppr, pass_td)
+    projected = inputs.store.board(inputs.payload, scoring)
+    roster = roster_for(superflex)
+    findings = inputs.researched.findings if inputs.researched is not None else ()
+    valued = value_board(
+        list(projected.baselines), findings, Demand.before_the_draft(roster, teams)
+    )
+    field = LIST_FIELDS[scoring_bucket(ppr, superflex)]
+    adp = {
+        f"sleeper:{pid}": place for pid, place in listed_places(inputs.payload.rows, field).items()
+    }
+    team_of = {b.player_id: b.nfl_team for b in projected.baselines}
+    injuries = {b.player_id: b.injury for b in projected.baselines}
+    # Statuses of a season standing in for the drafted one are about a season that is
+    # over (a star on injured reserve in December may be back in August): badge only.
+    stands_in = inputs.payload.season != season
+    rows = build_rows(valued.players, adp, team_of, injuries=injuries, demote=not stands_in)
+    return Board(
+        rows=rows,
+        moves=history.moves(inputs.payload.season, field, today),
+        history_days=history.days_kept(inputs.payload.season),
+        list_field=field,
+        season=projected.season,
+        stands_in_for=season if stands_in else None,
+        source=projected.source,
+        research_used=bool(findings),
+        replacement={p.value: v for p, v in valued.replacement.items()},
+    )

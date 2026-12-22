@@ -31,6 +31,7 @@ from ontheclock.prediction.pipeline import (
     PipelineResult,
     Split,
     run_pipeline,
+    trained_adp_decay,
     trained_max_rounds,
     trained_team_range,
 )
@@ -574,3 +575,52 @@ def test_reports_say_whether_the_seal_was_kept() -> None:
     with pytest.raises(ValueError, match="does not say which drafts were held out"):
         Split.from_info({"split_plan": {**new.to_dict(), "sealed_out": "yes"}})
     assert pipeline_module.plan_split(Counter({"2025": 3, "2026": 3}), PipelineConfig()).sealed_out
+
+
+def test_stacks_are_fitted_on_the_set_aside_drafts_and_reported(
+    corrected: PipelineResult,
+) -> None:
+    # Synthetic drafts carry no NFL teams: nothing is a stack, so nothing is adopted.
+    stacks = corrected.info["stacks"]
+    assert stacks["adopted"] is False
+    assert stacks["drafts"] == 3
+    assert stacks["stack_picks"] == 0
+    archetypes = corrected.models["archetypes"]
+    assert isinstance(archetypes, LogitMixture)
+    assert archetypes.stacks is None
+    assert "same-team stacks: not adopted" in corrected.report()
+
+
+def test_no_stacks_without_set_aside_drafts_or_when_turned_off() -> None:
+    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+    assert without.info["stacks"] is None
+    assert "same-team stacks" not in without.report()
+    off = run_pipeline(lambda: small_drafts(), _config(stacks=False))
+    assert off.info["stacks"] is None
+
+
+@pytest.mark.parametrize(
+    ("info", "want"),
+    [
+        ({"adp_week_decay": 0.7}, 0.7),
+        ({"adp_week_decay": 1}, 1.0),
+        ({}, 1.0),
+        ({"adp_week_decay": 0}, 1.0),
+        ({"adp_week_decay": 2.0}, 1.0),
+        ({"adp_week_decay": True}, 1.0),
+        ({"adp_week_decay": "x"}, 1.0),
+    ],
+)
+def test_the_trained_adp_decay_is_read_back_and_defaults_to_cumulative(
+    tmp_path: Path, info: dict[str, object], want: float
+) -> None:
+    (tmp_path / "report.json").write_text(json.dumps({"info": info}))
+    assert trained_adp_decay(tmp_path) == want
+
+
+def test_a_folder_without_a_report_was_trained_on_cumulative_tables(tmp_path: Path) -> None:
+    assert trained_adp_decay(tmp_path) == 1.0
+
+
+def test_the_report_records_the_adp_decay_the_run_used(result: PipelineResult) -> None:
+    assert result.info["adp_week_decay"] == 1.0

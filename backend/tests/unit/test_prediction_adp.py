@@ -136,3 +136,99 @@ def test_absorbing_another_accumulator_is_the_same_as_seeing_its_drafts() -> Non
     assert a.drafts == 3
     assert a.table() == everything.table()
     assert b.table() == before  # the absorbed one is unchanged
+
+
+def test_a_decayed_draft_counts_less_and_one_means_no_change() -> None:
+    early = make_draft(_players("x", "y"), teams=12, rounds=1, draft_hash="a")
+    late = make_draft(_players("y", "x"), teams=12, rounds=1, draft_hash="b")
+    acc = AdpAccumulator()
+    acc.add(early)
+    acc.decay(1.0)
+    acc.decay(0.5)
+    acc.add(late)
+    table = acc.table()
+    assert table.drafts == 2  # real drafts, whatever their weight
+    # x: pick 1 at weight 0.5, pick 2 at weight 1.
+    assert _entry(table, "x")[0] == pytest.approx((0.5 * 1 + 2) / 1.5, abs=1e-3)
+    assert _entry(table, "y")[0] == pytest.approx((0.5 * 2 + 1) / 1.5, abs=1e-3)
+    plain = AdpAccumulator()
+    plain.add(early)
+    plain.decay(1.0)
+    plain.add(late)
+    assert _entry(plain.table(), "x")[0] == pytest.approx(1.5)
+
+
+def test_decay_keeps_undrafted_censoring_and_keepers_in_step() -> None:
+    # z is drafted in the old draft only; in the new one it counts at that draft's end
+    # (pick 13 of a one-round, 12-team draft).
+    old = make_draft(_players("x", "z"), teams=12, rounds=1, draft_hash="a")
+    new = make_draft(_players("x", "y"), teams=12, rounds=1, draft_hash="b")
+    acc = AdpAccumulator()
+    acc.add(old)
+    acc.decay(0.25)
+    acc.add(new)
+    z = _entry(acc.table(min_share=0.0), "z")
+    assert z[0] == pytest.approx((0.25 * 2 + 1.0 * 13) / 1.25, abs=1e-3)
+    assert z[2] == pytest.approx(0.25 / 1.25, abs=1e-3)
+
+
+@pytest.mark.parametrize("factor", [0.0, -0.5, 1.5])
+def test_a_decay_factor_must_be_in_range(factor: float) -> None:
+    with pytest.raises(ValueError, match="decay factor"):
+        AdpAccumulator().decay(factor)
+
+
+def test_a_decayed_table_equals_the_weighted_formulas_for_mean_spread_keepers_and_censoring() -> (
+    None
+):
+    """Three 12-team one-round drafts, the first two weighed 0.25 and 0.5 (decayed once
+    and twice as later drafts came in): mean, spread, drafted share and the censoring of
+    an undrafted player all use the same weights."""
+    old = make_draft(_players("x", "y", "z"), teams=12, rounds=1, draft_hash="a")
+    mid = make_draft(_players("y", "x", "q"), teams=12, rounds=1, draft_hash="b")
+    new = make_draft(_players("x", "q", "y"), teams=12, rounds=1, draft_hash="c")
+    kept = make_draft(
+        _players("x", "y", "z"), teams=12, rounds=1, draft_hash="d", keepers=frozenset({3})
+    )
+    acc = AdpAccumulator()
+    acc.add(old)
+    acc.decay(0.5)
+    acc.add(mid)
+    acc.decay(0.5)
+    acc.add(new)
+    acc.add(kept)
+    weights = {"a": 0.25, "b": 0.5, "c": 1.0, "d": 1.0}
+    table = acc.table(min_share=0.0)
+    end = 13.0  # a one-round 12-team draft ends at pick 13
+    picks: dict[str, list[tuple[str, int | None]]] = {
+        "x": [("a", 1), ("b", 2), ("c", 1), ("d", 1)],
+        "y": [("a", 2), ("b", 1), ("c", 3), ("d", 2)],
+        "z": [("a", 3), ("d", None)],  # kept in draft d
+        "q": [("b", 3), ("c", 2)],
+    }
+    total = sum(weights.values())
+    for pid, rows in picks.items():
+        drafted = {d: p for d, p in rows if p is not None}
+        kept_w = sum(weights[d] for d, p in rows if p is None)
+        could = total - kept_w
+        # Every draft that did not draft him counts at its own end (13), kept ones aside.
+        undrafted = could - sum(weights[d] for d in drafted)
+        mean = (sum(weights[d] * p for d, p in drafted.items()) + undrafted * end) / could
+        sq = sum(weights[d] * p * p for d, p in drafted.items()) + undrafted * end * end
+        sd = max((sq / could - mean * mean) ** 0.5, MIN_SD)
+        adp, spread, share = _entry(table, pid)
+        assert adp == pytest.approx(mean, abs=1e-3), pid
+        assert spread == pytest.approx(sd, abs=2e-3), pid
+        assert share == pytest.approx(sum(weights[d] for d in drafted) / could, abs=1e-3), pid
+    assert table.drafts == 4
+
+
+def test_a_player_undrafted_only_by_rounding_error_is_not_treated_as_undrafted() -> None:
+    drafts = [make_draft(_players("x"), teams=12, rounds=1, draft_hash=h) for h in "abc"]
+    acc = AdpAccumulator()
+    for d in drafts:
+        acc.add(d)
+        acc.decay(0.7)
+    x = _entry(acc.table(), "x")
+    assert x[0] == pytest.approx(1.0)
+    assert x[2] == pytest.approx(1.0)

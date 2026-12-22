@@ -23,10 +23,12 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.api.espn import _body, _parse
+from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key
 from ontheclock.domain.models import DomainModel
+from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.transactions.draft import grade_draft
 from ontheclock.transactions.espn import (
@@ -164,6 +166,47 @@ class WhatIfOut(DomainModel):
         )  # fmt: skip
 
 
+class LuckTeamOut(DomainModel):
+    team: int
+    wins: int
+    losses: int
+    ties: int
+    all_play_wins: int
+    all_play_losses: int
+    all_play_ties: int
+    expected_wins: float
+    luck: float
+    """Real wins (a tie is half) minus expected wins; luckiest team first in the list."""
+    points_for: float
+    points_against: float
+    by_week: list[float]
+    """Cumulative luck after each week in :attr:`LuckOut.weeks`."""
+
+
+class LuckOut(DomainModel):
+    """Schedule luck: each team's real record against what its scores earn against every
+    team every week (docs/LUCK.md)."""
+
+    weeks: list[int]
+    teams: list[LuckTeamOut]
+
+    @classmethod
+    def of(cls, table: LuckTable) -> LuckOut:
+        return cls(
+            weeks=list(table.weeks),
+            teams=[
+                LuckTeamOut(
+                    team=t.team, wins=t.wins, losses=t.losses, ties=t.ties,
+                    all_play_wins=t.all_play_wins, all_play_losses=t.all_play_losses,
+                    all_play_ties=t.all_play_ties, expected_wins=t.expected_wins,
+                    luck=t.luck, points_for=t.points_for, points_against=t.points_against,
+                    by_week=list(t.by_week),
+                )
+                for t in table.teams
+            ],
+        )  # fmt: skip
+
+
 class DropRegretOut(DomainModel):
     player: str
     points: float
@@ -269,6 +312,8 @@ class TransactionCard(DomainModel):
     team_names: dict[str, str] = Field(default_factory=dict)
     """Team number (as text) to the name the platform shows; missing = "Team N"."""
     read_at: datetime | None = None
+    luck: LuckOut | None = None
+    """Schedule luck of the regular season; absent when the schedule is not known."""
     whatif: WhatIfOut | None = None
     """The standings with and without each trade; absent when the league has no trades
     or its schedule is not known."""
@@ -317,6 +362,7 @@ class TransactionCard(DomainModel):
             ],
             team_names={str(k): v for k, v in card.team_names.items()},
             read_at=read_at,
+            luck=None if card.luck is None else LuckOut.of(card.luck),
             whatif=None if card.whatif is None else WhatIfOut.of(card.whatif),
             regret=None if card.regret is None else RegretOut.of(card.regret),
         )  # fmt: skip
@@ -421,6 +467,7 @@ async def espn_transactions_from_history(
         data,
         espn_photo,
         whatif=whatif,
+        luck=luck_of(schedule),
         regret=regret,
     )
     store.put(_caller_key(request), league_id, snapshot.season, card, read_at, drafted)
@@ -428,6 +475,8 @@ async def espn_transactions_from_history(
     get_power_store_of(request.app).put(
         _caller_key(request), league_id, snapshot.season, weeks_from_espn(snapshot), read_at
     )
+    odds = await asyncio.to_thread(espn_report, snapshot, read_at)
+    keep_espn_odds(request.app, _caller_key(request), league_id, snapshot.season, odds)
     await forget_if_deleted(request.app, _caller_account(request))
     return TransactionCard.of(card, read_at)
 

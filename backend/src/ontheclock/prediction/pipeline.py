@@ -73,6 +73,7 @@ from ontheclock.prediction.seats import (
     unit_log_likelihood,
     unit_priors,
 )
+from ontheclock.prediction.stacks import fit_stacks
 from ontheclock.prediction.switching import (
     FIXED,
     Sequences,
@@ -137,6 +138,10 @@ class PipelineConfig:
     """Fit where seats no account holds start (their share on autopick for the whole
     draft), and use it if it predicts the validation picks better (needs
     ``autopick``)."""
+    stacks: bool = True
+    """Fit same-team stack offsets for the styles on the set-aside drafts, and use them
+    if a cross-fit on those drafts shows a gain (see
+    :mod:`ontheclock.prediction.stacks`; needs ``calibration_drafts``)."""
     baseline_picks: int = 600
     baseline_sim_drafts: int = 20
     """Training drafts used to fit the baseline's simulation spread."""
@@ -192,6 +197,15 @@ class PipelineResult:
             self.corrections,
             late_bands=self.info.get("availability_late_bands") or {},
         )
+        stacks = self.info.get("stacks")
+        if isinstance(stacks, Mapping):
+            low, high = stacks.get("cross_fit_interval", (0.0, 0.0))
+            table += (
+                f"\nsame-team stacks: {'ADOPTED' if stacks.get('adopted') else 'not adopted'}, "
+                f"cross-fit log-loss change per pick {stacks.get('cross_fit_change_per_pick'):+.4f}"
+                f" [{low:+.4f}, {high:+.4f}] on {stacks.get('drafts')} set-aside drafts, "
+                f"offsets {stacks.get('fitted')}"
+            )
         sealed = self.info.get("sealed_drafts_left_out")
         if not isinstance(sealed, Mapping):
             return table
@@ -486,6 +500,10 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         archetypes, fitted_on_fit[best_k], examples, (fit_ex, val_ex), config
     )
 
+    # 3c. Same-team stacks, on the drafts set aside (the styles held as they are).
+    # Before the availability correction, which must see the odds as they will run.
+    stacks_info = _fit_stacks_step(config, archetypes, fixed, calibration_prep)
+
     # 4. The availability correction, on the drafts set aside for it.
     mixtures = {"choice": choice, "archetypes": archetypes}
     if fixed is not None:
@@ -538,6 +556,7 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "split": split.description,
         "split_plan": split.to_dict(),
         "max_rounds": ds.max_rounds,
+        "adp_week_decay": ds.adp_week_decay,
         "min_teams": ds.min_teams,
         "max_teams": ds.max_teams,
         "model_half_drafts_by_season": dict(sorted(seasons.items())),
@@ -579,9 +598,29 @@ def run_pipeline(source: Source, config: PipelineConfig | None = None) -> Pipeli
         "autopick_share": float(archetypes.shares[-1]) if config.autopick else None,
         "empty_seats": seats_info,
         "switching": switching_info,
+        "stacks": stacks_info,
         "seconds": round(time.monotonic() - started, 1),
     }
     return PipelineResult(models, scores, comparisons, book, info, corrections)
+
+
+def _fit_stacks_step(
+    config: PipelineConfig,
+    archetypes: LogitMixture,
+    fixed: LogitMixture | None,
+    calibration_prep: list[Prepared],
+) -> dict[str, Any] | None:
+    """Fit the same-team stack offsets on the set-aside drafts and give them to the
+    archetype models (``None``: not asked for, or no drafts set aside)."""
+    if not (config.stacks and calibration_prep):
+        return None
+    fit = fit_stacks(archetypes, calibration_prep, seed=config.seed)
+    info = fit.to_dict()
+    log.info("stacks: %s", info)
+    archetypes.stacks = fit.stacks
+    if fixed is not None:
+        fixed.stacks = fit.stacks
+    return info
 
 
 def _autopick_extras(
@@ -785,6 +824,17 @@ def trained_max_rounds(models_dir: Path) -> int | None:
     )
 
 
+def trained_adp_decay(models_dir: Path) -> float:
+    """The weekly ADP decay the training run in ``models_dir`` used (a folder that
+    doesn't say was trained on cumulative tables: 1.0)."""
+    try:
+        value = json.loads((models_dir / "report.json").read_text())["info"]["adp_week_decay"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return 1.0
+    ok = isinstance(value, int | float) and not isinstance(value, bool) and 0 < value <= 1
+    return float(value) if ok else 1.0
+
+
 def trained_team_range(models_dir: Path) -> tuple[int, int]:
     """The smallest and largest league the training run in ``models_dir`` used. A folder
     that doesn't say (or says something that is not a range) gets the default."""
@@ -809,6 +859,7 @@ __all__ = [
     "PipelineResult",
     "corpus_source",
     "run_pipeline",
+    "trained_adp_decay",
     "trained_max_rounds",
     "trained_team_range",
 ]

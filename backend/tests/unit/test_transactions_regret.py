@@ -182,6 +182,7 @@ def test_a_gap_just_over_the_noise_floor_is_regret_and_a_blunder() -> None:
     assert team.weeks[0].regret == pytest.approx(0.06)
     assert team.weeks[0].lost_win is True
     (blunder,) = card.blunders
+    assert blunder.regret == 0.1  # shown to a tenth
     assert blunder.benched == ("Ray Back 7.1",)
     assert blunder.started == ("Rex Back 7.0",)
 
@@ -192,3 +193,44 @@ def test_the_rival_with_no_regret_has_no_lost_win_or_blunder() -> None:
     rival = next(t for t in card.teams if t.team == 2)
     assert (rival.regret, rival.wins_lost) == (0.0, 0)
     assert all(b.team == 1 for b in card.blunders)
+
+
+def test_a_gap_of_exactly_the_noise_floor_is_regret() -> None:
+    mine = {"rb1": 0.0, "rb2": 0.05, "wr1": 0.0, "wr2": 0.0}  # 0.05 - 0 is exact
+    data, _ = two_teams(mine, {"rb1", "wr1"}, 1.0)
+    team = next(t for t in lineup_regret(data, NAMES).teams if t.team == 1)
+    assert team.weeks[0].regret == 0.05
+
+
+def test_a_blunder_names_at_most_four_players_a_side() -> None:
+    seats = (RosterSlot.RB,) * 5
+    benched = {f"good{i}": 10.0 + i for i in range(5)}
+    started = {f"poor{i}": float(i) for i in range(5)}
+    data = SeasonData(
+        seats,
+        {p: Position.RB for p in benched | started},
+        {1: {1: frozenset(benched | started)}},
+        {1: benched | started},
+        {},
+        {1: {1: frozenset(started)}},
+    )
+    (blunder,) = lineup_regret(data, {}).blunders
+    assert blunder.benched == tuple(f"Unknown player {v:.1f}" for v in (14, 13, 12, 11))
+    assert blunder.started == tuple(f"Unknown player {v:.1f}" for v in (0, 1, 2, 3))
+
+
+def test_the_card_lists_the_eight_biggest_blunders() -> None:
+    # Ten teams each bench a better RB by 1 to 10 points.
+    teams = range(1, 11)
+    points = {f"b{t}": float(t) for t in teams} | {f"s{t}": 0.0 for t in teams}
+    data = SeasonData(
+        (RosterSlot.RB,),
+        {p: Position.RB for p in points},
+        {1: {t: frozenset({f"b{t}", f"s{t}"}) for t in teams}},
+        {1: points},
+        {},
+        {1: {t: frozenset({f"s{t}"}) for t in teams}},
+    )
+    card = lineup_regret(data, {})
+    assert [b.team for b in card.blunders] == [10, 9, 8, 7, 6, 5, 4, 3]
+    assert [t.team for t in card.teams][:3] == [10, 9, 8]

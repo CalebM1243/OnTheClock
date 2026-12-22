@@ -17,6 +17,7 @@ const CARD: TransactionCard = {
   weeksGraded: 9,
   teamNames: {},
   readAt: null,
+  luck: null,
   regret: null,
   profiles: [
     {
@@ -184,7 +185,7 @@ describe("transactions", () => {
     expect(screen.getByText("League leaderboard")).toBeTruthy();
     expect(screen.getByText("Best trader")).toBeTruthy();
     expect(screen.getByText(/Ranked by points above replacement/)).toBeTruthy();
-    expect(screen.getAllByRole("img", { name: /Net starting/ }).length).toBe(1);
+    expect(screen.getAllByRole("list", { name: /Net starting/ }).length).toBe(1);
   });
 
   it("shows a picture when there is one and letters when it fails", async () => {

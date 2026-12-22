@@ -1,0 +1,731 @@
+# In-house projection system
+
+Tracked in issue #412. Three parts, each built so it can be tested on its own:
+
+1. **Stat model** (free nflverse data): team plays and pass/run split, player shares,
+   efficiency, games played, scored per league. Rebuilt as of any past preseason so it can
+   be backtested over 10+ seasons.
+2. **News layer** (agents): depth charts, coaching and scheme, free agency, rookie draft
+   capital, camp reports become usage adjustments. Agents classify events and the stat
+   model prices them. It can't be fairly backtested on past seasons (models know the
+   outcomes), so it is tested with a frozen 2027 preseason snapshot.
+3. **Blend** with Sleeper projections, weighted by what tests best.
+
+Nothing here changes live advice until a fair backtest shows a gain on both clean
+seasons (2025 and 2026 Sleeper payloads are the only leak-free ones).
+
+## nflverse data (`ontheclock nflverse`)
+
+Free public tables from the [nflverse data releases](https://github.com/nflverse/nflverse-data).
+`ontheclock nflverse fetch --out data/nflverse --seasons 2015-2025` downloads them into a
+cache with a manifest (`manifest.json`: URL, fetch time, sha256, size, row count per file);
+`ontheclock nflverse check --out data/nflverse --seasons 2015-2025` fails when a table was
+not fetched, a file is missing or not the size the manifest says, a file has fewer rows
+than a normal season (the in-progress season will be flagged), or the schedule lost games
+(`--deep` also re-hashes every file). Reading a cached file re-checks its hash, so a
+backtest can always say which copy of the data it used. Run one fetch at a time per cache
+directory. A damaged download (truncated, bad gzip, not UTF-8) is retried, then reported;
+one bad table never stops the rest, and the exit status is 1 if any failed. Each file has
+a 20-minute total limit, 600 MB compressed and 4 GiB of text. The code is in
+`backend/src/ontheclock/nflverse/`.
+
+| Table | Since | Notes (checked 2026-12-21) |
+|---|---|---|
+| `player_stats` | 1999 | weekly stat lines, release `stats_player`. The older `player_stats` release stops at 2024 (its 2025 file is 404), so only the new one has the 2025 test season |
+| `pbp` | 1999 | play by play, about 50 MB gzipped a season |
+| `snap_counts` | 2013 | offense, defense and special-teams snaps per player-game |
+| `rosters`, `weekly_rosters` | 1999, 2002 | include Sleeper, ESPN and GSIS ids |
+| `depth_charts` | 2001 | 2001-2024 weekly, week 1 on, regular season only. 2025 is a different layout: a timestamped scrape from August 2025 (about 220 snapshots), which does allow preseason as-of use |
+| `injuries` | 2009 | weekly report, week 1 on, no preseason weeks. `date_modified` is filled 2012-2024 only |
+| `draft_picks` | all | one file for every season |
+| `schedules` | all | games with dates and lines |
+
+### What this means for injury work (#408)
+
+nflverse has the actual weekly injury statuses and the depth charts back to 2009, which is
+enough to fit expected games missed from a status and a body part. It does **not** carry
+preseason statuses or depth charts for past seasons (reports start in week 1, which is
+after the draft), so the as-of-draft status for advice has to come from dated Sleeper
+snapshots (`ontheclock sleeper snapshot`), which exist for 2025 on. Nothing here needs a
+paid source for the fit; the as-of status test is limited to the seasons with snapshots.
+
+### Licences
+
+The nflverse-data repository is under CC BY 4.0 (its `LICENSE.md`, read 2026-12-22): a
+dated private copy for research, never republished, is covered, with attribution to nflverse
+for anything derived and published. That check is of nflverse's own licence only; it did not
+look upstream of nflverse (the trades file carries Pro Football Reference ids), so check a
+table's own page before publishing anything derived from it (#222 covers the legal pass).
+
+## The as-of dataset (`ontheclock/projection/asof.py`)
+
+Every projection model and backtest reads past data only through `build_asof(cache,
+season)`. It returns what was knowable at the cutoff, defined once for every season as
+the last Friday before ISO week 35 (2025-08-22, 2026-08-21):
+
+- weekly stats, played games and other tables: seasons **before** the projected season;
+- the projected season's own schedule: dates and teams only, no scores, results or lines;
+- draft picks up to and including the projected season (the draft is in April);
+- ids (GSIS, Sleeper, ESPN, birth date) from rosters up to that season; a roster's team
+  is never read from there;
+- a team per player under one of two rules, and the rule that gave each one.
+
+`assert_no_future` re-checks the finished dataset on every build (history, games,
+schedule, draft, the cutoff, the team rule), so a later change that lets the future in
+fails a test. It also checks `provenance`, which holds the sha256 and fetch time of each
+file read, against an allowlist per team rule. In `prior_team` mode a build may read only
+`player_stats` for seasons before the projected one, `rosters` up to it, and the whole
+files `schedules` and `draft_picks` (those two are filtered by content, so their checks
+are on the rows); `week1_roster` adds `weekly_rosters` for the projected season and
+nothing else. Any other table or season (play by play, injuries, snap counts, a later
+roster) raises `LeakError`, so a new input has to be added to the allowlist on purpose.
+
+### The two team rules
+
+| Rule | What it knows | Leak |
+|---|---|---|
+| `prior_team` (default) | last team played for, plus this year's draft team for rookies | none, but misses free agency and trades |
+| `week1_roster` | the week-1 roster, which includes offseason moves | final roster cuts (after the cutoff) |
+
+`ontheclock projection teams --data data/nflverse --seasons 2016-2025` measures the
+difference on players who played the year before. Over 2016-2025 about 60% are on the
+same team at week 1, about 22% have a different team (the moves the news layer has to
+find) and about 16% are not on a week-1 roster at all (cut, retired, reserve lists). The
+per-season table (2025: 1,996 played in 2024; 1,219 same team; 432 moved; 345 missing;
+589 on a week-1 roster with no 2024 stats) is the size of what `week1_roster` knows that
+`prior_team` doesn't, and a backtest must report results under both rules.
+
+### Known residual leaks
+
+- nflverse files are current copies, not snapshots: stat corrections made after a season
+  ended are in the numbers (small; no known bias towards outcomes of the next season).
+- Week-1 rosters know final cuts (above). `prior_team` has no such leak.
+- Draft-day team for rookies is exact; trades of drafted players before the cutoff are
+  not seen under `prior_team`.
+- Player ids are matched on GSIS; a player whose id changed would look like a new player.
+- Ids and birth dates come from `rosters/S`, a current copy of that season's roster, so a
+  player first signed after the cutoff has an id there (no team, no outcome). "Has an id"
+  never means "was on a roster at the cutoff".
+
+## The evaluation harness (`ontheclock projection backtest`)
+
+`run_backtest` scores projectors on rolling test seasons. For each test season `Y` it builds
+the as-of dataset for `Y`, picks the population from that dataset alone, gives every
+projector the same dataset and candidates, and only then reads the real season. The
+population is, per position, the top K veterans by `0.6 x last season's points + 0.4 x the
+season before` (QB 24, RB 60, WR 72, TE 24) plus every rookie drafted in rounds 1-3.
+
+- **Baselines** every model must beat: `last_year` (last season's points per game times
+  the usual share of games), `shrunk` (`last_year` times a fitted regression-to-the-mean
+  factor, below), `three_year` (3-2-1 weighted rate) and `age_curve` (the
+  three-year rate times an age factor fitted on earlier seasons). Rookies use the mean
+  first-year points of earlier classes by position and round.
+- **Metrics** per position: MSE, MAE, Spearman rank correlation, and the share of the
+  predicted top tier (QB/TE 12, RB/WR 24) that finished in it.
+- **Comparison**: paired by player-season (squared error of the model minus that of the
+  baseline, negative = better), a bootstrap that resamples whole (season, team) clusters,
+  and the number of test seasons won.
+- **Pass rule** (written before any model): the pooled interval is entirely below 0 and
+  the model is better in at least 8 of 11 test seasons (scaled for fewer seasons).
+- **Placebo** (`--placebo`): each projector sees history shuffled between players of the
+  same position. It must score far worse than on real history, or something leaks.
+- A projector gets only the as-of dataset; a projector that skips a candidate is refused.
+
+Results on real nflverse data, test seasons 2015-2025 (history from 2012), PPR, prior-team
+rule (raw files in the project files under `projection-research/stat-model/`):
+
+| Model | MSE (all) | Spearman | Top-tier hit | MSE on shuffled history |
+|---|---|---|---|---|
+| last_year | 7,875 | 0.56 | 0.62 | 16,296 |
+| shrunk | 6,323 | 0.57 | 0.62 | 16,187 |
+| three_year | 8,152 | 0.52 | 0.60 | 15,493 |
+| age_curve | 7,705 | 0.55 | 0.61 | 15,581 |
+
+`shrunk` is `last_year` times a per-position factor fitted from earlier seasons only:
+for each of the three seasons before `S`, the population is picked from history cut before
+that season and the factor is real over projected points of those veterans, pooled. The
+population is picked on last year's points, so plain `last_year` over-shoots veterans by
+about 30%; a flat 0.8 on veterans already cuts MSE by 20% and wins in every season, so a
+model could "beat" `last_year` or `age_curve` just by regressing to the mean. `shrunk`
+collects that: its veteran bias is within +/-5 points. It beats `last_year` by -1,552
+[-1,862, -1,234] (11 of 11 seasons) and `age_curve` beats `three_year` (-447 [-605, -291],
+11 of 11) but loses to `shrunk` (+1,382 [+1,046, +1,725], 0 of 11).
+
+**The bar for a real model is the strongest baseline**: the baseline with the lowest pooled
+MSE on the first half of the test seasons (printed by the run, `strongest_baseline` in the
+JSON; `shrunk` today), chosen before the rest are looked at. The pick is made on test seasons (the first half), which can only favour the baseline.
+A model's verdict is `passes_against_strongest`: the pass rule above on the pooled row
+against the strongest of the other models, so nobody picks the baseline after seeing the
+result. A season's error is about 80 points, mostly games
+missed. `three_year` is worse than `last_year` (+277 [+42, +520], 4 of 11): more years of
+rate do not help while games missed dominate.
+
+Guards added after review (PR 439):
+
+- **Rookie level.** Rookie means use only draft classes inside the history. Counting
+  earlier classes as zero points once made every rookie projection about a fifth of the
+  real level and the baselines look 14% worse than they are. The run now prints mean error
+  by position and rookie/veteran and fails when a baseline's rookie level is off by more
+  than 25% of the mean actual points (n >= 30). Veterans are printed but not gated: the
+  population is picked by last year's points, so projecting from last year over-projects
+  them by construction (about +30%).
+- **Reads are recorded.** The build helpers get the cache only through a recording
+  wrapper, `provenance` lists the files actually read, and `assert_no_future` rejects any
+  not on the allowlist, so a helper that reads the projected season raises `LeakError`.
+- **The real season is read after every projector has run**, and each projector gets its
+  own copy of the mutable mappings. A projector's output is checked (all scorings present,
+  finite points, games at least 0) with the model and player named in the error.
+- **PASS is printed on the pooled row only**: the rule is written for the pooled
+  difference, and 5 rows x 3 pairs would pass one by chance.
+- **Placebo.** History is rotated within each position among players who played in the
+  last three seasons (plus the candidates), a derangement, so nobody keeps their own past.
+  It breaks the link between a player and their stat history only; teams, ages and the
+  draft are left alone, so a model that gains from those channels still shows it under the
+  placebo. Real history scores 6.3-8.2k MSE, shuffled 15.5-16.3k with rank correlation
+  about 0.1: the harness is not leaking.
+- **Command input**: `--resamples` is 1 to 100,000 (the draw is chunked), the output
+  folder is checked before the run, `projection teams` fails cleanly on a bad
+  `--first-season`, and the JSON has `null` instead of `NaN`.
+
+Known limits: `cutoff_date` is documentation only (stats are cut at the season boundary,
+the draft is in April); `team_games` counts 16 vs 17 only and ignores the 2022 cancelled
+game and strike years.
+
+The baselines are weak by design (a season's error is about 95 points, mostly games
+missed). `age_curve` beats `three_year` pooled (-447 [-605, -291], better in 11 of 11
+seasons) and on RB and WR; `three_year` does not beat `last_year` (more years of rate do
+not help while games missed dominate). The placebo more than doubles the error and drops
+the rank correlation to about zero, so the harness is not leaking. The first real model
+(team layer, shares, games) has to beat `age_curve`, the strongest of the three.
+
+## The team layer (`ontheclock projection team-layer`)
+
+The first piece of the stat model predicts each team's pass attempts and carries per game
+from its own last two seasons (ridge regression, ridge 1.0, intercept unshrunk). Run it
+with `ontheclock projection team-layer --data data/nflverse --seasons 2015-2025`
+(`--placebo` shuffles which team owns which history).
+
+Two models, one decision made before looking at the test seasons: `ridge` (above) and
+`ridge_level`, which predicts the deviation from last season's league mean from the
+teams' deviations in the last two seasons, so a league-wide shift moves the forecast.
+Test seasons 2015-2025, history from 2012, paired and clustered by team (MSE differences,
+negative is better):
+
+| Target | ridge vs last year | ridge vs league mean | ridge_level vs league mean | ridge_level vs ridge |
+| --- | --- | --- | --- | --- |
+| pass attempts | -4.2 [-5.9, -2.7], 10/11 | -1.2 [-2.4, -0.1], 9/11 | -1.6 [-2.9, -0.6], 11/11 | -0.39 [-0.70, -0.10], 7/11 |
+| carries | -3.2 [-4.8, -1.8], 11/11 | -1.4 [-2.5, -0.5], 10/11 | -1.3 [-2.4, -0.5], 9/11 | +0.08 [-0.05, +0.22], 6/11 |
+
+**Bias.** The run prints mean predicted minus actual per game, pooled and by season.
+`ridge` runs high on pass attempts (+0.63 pooled; +1.4 to +1.7 in 2022 and 2024-2025,
++0.5 in 2023): league pass volume rose over those years while the fitted intercept is an
+average over earlier years. Last year's rate and the league mean sit at +0.26 pooled
+(+0.7 to +1.6 in 2017, 2021-2022, 2024-2025). `ridge_level` removes the extra drift
+(+0.26 pooled, the same level as last year's league mean, since the deviations sum to
+zero); what is left is the league-wide rise itself, which no history-only level model
+sees coming. Carries are flat (-0.08 and -0.01). `ridge_level` is the team layer used
+downstream: better than `ridge` on pass attempts (CI below 0, 7 of 11 seasons), level on
+carries.
+
+**Placebo** (team histories rotated between teams, no team keeps its own): `ridge` loses
+to the league mean on both targets (pass attempts +3.0 [+1.9, +3.9], 0 of 11 seasons;
+carries +1.7 [+1.1, +2.3], 1 of 11), as it must. Raw output is in the project files under
+`projection-research/stat-model/`.
+
+A head-coach-change term got a coefficient of -0.10 attempts per game and no MSE change,
+so it was dropped. Old team codes (OAK, SD, STL) are mapped to LV, LAC and LA.
+
+## The usage layer (`ontheclock projection usage`)
+
+Turns team volume into a player's stats **per game played** (games played are a separate
+layer): per-game opportunities are the player's predicted share of the team's attempts,
+carries or targets times the team layer's `ridge_level` volume, and each stat is
+opportunities times an efficiency rate (completions, yards and touchdowns per attempt;
+yards and touchdowns per carry; catches, yards and touchdowns per target).
+
+- **Shares**: a ridge per position and opportunity on the player's share (per game played)
+  in each of the last two seasons, fitted on earlier seasons only. Shares are not
+  constrained to add up to the team total: per-game-played shares are not additive (they
+  would have to be weighted by the games each player is expected to play), so the
+  constraint belongs to the assembly item (#420), where the games distribution lives.
+- **Efficiency**: the player's pooled last-two-season rate shrunk toward the position's
+  last-three-season rate, `(n r + k r0) / (n + k)`, with `k` picked per position and rate
+  from earlier transitions (grid 0 to 1,600 opportunities).
+- **Population**: players with at least 8 games last season (position as of last season)
+  who played at least 4 games in the test season; the stat is per game played. This drops
+  exactly the players whose role vanished in camp or who were hurt early, so these are
+  conditional errors, not draft-time errors; games played are scored in their own layer.
+  The score mixes stayers with players who changed teams in the test season (scored with
+  their prior team's volume); the table below is also split into the two.
+- **Baselines** (all fitted from earlier seasons only): `last_year` (the player's own
+  last-season rate per game), `position_mean` (the position's mean per game), and
+  `shrunk_last_year`, `w * last_year + (1 - w) * position_mean` with one least-squares
+  weight `w` per position and stat fitted on earlier transitions (clipped to 0..1). The
+  last is the strongest bar, the same lesson as the harness (`shrunk` there): a one-
+  parameter regression to the mean already beats raw last year on most stats (the review
+  that asked for it counted 20 of 23).
+- **Acceptance rule** (the harness's pass rule): the model is used for a stat only when
+  its paired, team-clustered MSE difference against `shrunk_last_year` has an interval
+  entirely below 0 **and** it is better in at least 8 of 11 test seasons; otherwise the
+  layer uses `shrunk_last_year` for that stat. About 20 stats are judged at 95% each, so
+  expect about one false win in 20 without correction; the wins below are large.
+
+Test seasons 2015-2025, history from 2012 (raw JSON and text in the project files under
+`projection-research/stat-model/`). `full` against `shrunk_last_year`, MSE per game:
+
+| Stat | full minus blend, all [interval], seasons better | Layer uses |
+|---|---|---|
+| RB rushing TDs | -0.0042 [-0.0071, -0.0013], 9/11 | **full** |
+| WR receiving TDs | -0.0037 [-0.0051, -0.0024], 11/11 | **full** |
+| TE receiving TDs | -0.0021 [-0.0036, -0.0006], 10/11 | **full** |
+| RB receiving TDs | -0.0005 [-0.0009, -0.0001], 7/11 | blend (7 of 11) |
+| QB interceptions | -0.0053 [-0.0109, +0.0004], 7/11 | blend |
+| RB rushing yards | +14.6 [+0.5, +29.2], 5/11 | blend (full is worse) |
+| the other 16 stats | intervals include 0 | blend |
+
+So the touchdown rates are the one thing the layer adds; shares, the team layer and the age
+term add nothing measurable per game over a one-parameter shrink. Against raw `last_year`
+(the weaker bar of an earlier draft of this layer) `full` looked better on 16 of 23 stats;
+that was mostly the regression to the mean that the blend gives with one parameter.
+Stayers and movers (by stat, full minus blend): the TD gains hold for both; for movers the
+model is ahead of the blend on several volume stats (for example QB attempts -11.4,
+RB rushing yards -13.8, TE receiving yards -4.9, n = 68 to 350 rows, not significant),
+while for stayers it is level or behind (RB rushing yards +23.9). Movers are the players
+who most need a layer that knows the new team: see the next paragraph.
+
+**Does knowing the new team help?** `projection usage --team-mode week1_roster` assigns each
+player the team on the week-1 roster instead of last season's, so the layer prices a mover
+at his new team's volume. That roster is known only in September and leaks late cuts, so
+it is an upper bound on what a dated preseason roster could give. A mover is a player whose
+team changed since last season (66 to 354 per position and stat, 2015-2025). Full minus
+blend for movers (intervals below 0 as printed, 1,000 resamples): with last year's team,
+RB rushing TDs -0.006 [-0.012, -0.002] 10/11 (the one win by the 8-of-11 rule), QB carries
+-0.24 [-0.47, -0.04] 6/11 and RB receiving TDs -0.0007 [-0.0013, -0.0001] 6/11 (below zero,
+not enough seasons); with the new team known, RB rushing TDs -0.007 [-0.012, -0.002] 9/11 and
+WR receiving TDs -0.002 [-0.004, -0.000] 9/11 are wins and RB receiving TDs is again below
+zero in 6/11. About two of the 46 intervals would fall below 0 by chance, which is what the
+non-TD ones look like; a rerun with another resampling seed moves edge cases (TE receptions
+is on the edge in some runs). Volume stats stay inside noise: QB attempts -9.0 [-26.4, +5.9]
+against -11.3 [-25.4, +0.5]; RB carries +0.2 against -0.3; WR targets +0.01 against -0.00;
+TE receiving yards -8.3 against -4.8. The mover flag is read from the test season's team (the team he
+played most weeks for), so it includes in-season trades and players who signed elsewhere after
+the cutoff: it only labels the rows, the model never sees it, and under `prior_team` the movers
+are the ones the model could not have known, and the blend baseline is the same in
+both modes. The only difference between the modes is WR receiving TDs crossing the line when
+the new team is known (an edge, from -0.0020 [-0.004, 0.000] to -0.0022 [-0.004, -0.000]). So
+the new team does not help volume per game over a one-parameter shrink, and the movers part
+of #419 closes with no gain; the rookie layer
+is where team context was tried (and added nothing either). Raw output:
+`/mnt/project-files/projection-research/stat-model/movers/`.
+
+**Ablation** against `full` (positive = removing the piece hurts): the share ridge matters
+only against *unshrunk* last year; the touchdown shrinkage is what the wins above come
+from (removing it costs +0.006 to +0.008 on RB rushing and WR receiving TDs); the team layer
+and age change almost nothing per game. The full table is in the JSON.
+
+**Placebo** (player histories shuffled within position): `full` beats `position_mean`
+on none of the 23 stats, as it must. The blend baseline is not meaningful under the
+placebo (its weights are fitted on real history and applied to shuffled rates), so only
+the comparison with the position mean is read.
+
+Not in this layer: rookies and players who changed teams (see "The rookie layer"), games played (see the next section) and
+the conversion to fantasy points (#420).
+
+## The games-played layer (`ontheclock projection games`)
+
+Games missed are most of a season's error and repeat only weakly, so this layer predicts a
+**distribution** over the share of the team's games a player plays (six bins: under 20%,
+20-45%, 45-70%, 70-90%, 90-100%, every game), not a point. A multinomial logistic fit on
+position, age (and its square), the last two seasons' share of team games and whether last
+season was lost (share under 50%), trained on earlier seasons' veterans of the harness
+population. It is scored by log score and CRPS (ranked probability score over the ordered
+bins), paired and clustered by team, against:
+
+- `flat`: the position's pooled distribution over earlier seasons;
+- `history`: the player's own last three seasons' bins, mixed with the flat distribution
+  (a weak baseline: three observations against two pseudo-seasons of flat, untuned, so the
+  +0.207 below says how bad raw history is, not how good the model is);
+- `lastbin`: the empirical distribution of this season's bin given the position and last
+  season's bin (add-one smoothed), fitted on the same earlier seasons.
+
+Test seasons 2015-2025, veterans only (rookies are #419). Positive = model better:
+
+| vs | metric | all | QB | RB | WR | TE |
+|---|---|---|---|---|---|---|
+| flat | log score | +0.026 [+0.015, +0.038], 9/11 | +0.038* | +0.025* | +0.032* | +0.002 |
+| flat | CRPS | +0.030 [+0.020, +0.042], 10/11 | +0.034* | +0.036* | +0.032* | +0.010 |
+| history | log score | +0.207 [+0.178, +0.236], 11/11 | +0.18* | +0.20* | +0.23* | +0.18* |
+| history | CRPS | +0.072 [+0.054, +0.089], 11/11 | +0.06* | +0.07* | +0.08* | +0.04* |
+| lastbin | log score | +0.042 [+0.027, +0.056], 10/11 | +0.08* | +0.03* | +0.03* | +0.06* |
+| lastbin | CRPS | +0.024 [+0.014, +0.034], 11/11 | +0.03 | +0.03* | +0.02* | +0.02 |
+
+(`*` = interval above 0.) The gain over a flat position distribution is small, which is the
+finding: last season's games repeat weakly, and a player's own history alone is *worse*
+than flat (pooled log score -1.89 against -1.71; model -1.68; `lastbin` -1.72, its cells
+are too thin to beat flat). The acceptance rule is the interval above 0 pooled and better
+in at least 8 of 11 seasons against the best baseline by pooled score (flat: 9/11 and
+10/11). TE shows no gain over flat. Placebo
+(histories rotated between players of a position and season): the model loses to flat
+(-0.009 [-0.015, -0.003], 3/11 seasons), as it must. The printed reliability table
+compares the mean predicted probability of each bin with its observed frequency; the
+model is a little low on the 70-90% bin (0.20 against 0.25) and high on full seasons
+(0.31 against 0.27), which is the drift between seasons that a fit on earlier ones cannot
+see.
+
+`EDGES` and `RIDGE` were set by hand and not searched over or tuned, but the 2015-2025
+scores were seen while the layer was built, so they are exploratory: the held-out check is
+2026, scored once its games are in. The model's weaker year pairs (RB 6/11, QB 7/11 against
+flat) are why the layer is a spread input, not a point forecast.
+
+It changes no point projection. The acceptance rule of #418 is met (pooled interval above
+0 against both baselines), so the only consumer is the Monte Carlo spread of the assembly
+item (#420). A preseason injury-status feature (#408) would be one more column of the same
+fit; free data has no preseason status (see "nflverse data"), so it waits for the dated
+Sleeper snapshots and is scored on 2025 and 2026 only.
+
+## The rookie layer (`ontheclock projection rookies`)
+
+A rookie has no history, so the priors are what is known in April: the draft round and
+pick, plus three team features: how much of the team's last-season volume one incumbent at
+his position held (`incumbent_share`), the team's per-game volume of the position's
+opportunity (`group_volume`) and how many players of his position the team took earlier in
+the same draft (`ahead`). Per position and stat, a ridge on standardised features
+(`RIDGE` 3.0, set by hand, not searched) predicts first-year stats **per game played**, for
+rookies who played at least 4 games; it is fitted on earlier classes of rounds 1-7 and
+scored on rounds 1-3 (the harness population), paired and clustered by team within season,
+as squared error per game. Compared:
+
+- `model`: the pick curve, a ridge on log pick and its square (a rank-implied rookie);
+- `position_mean` and `round_mean`: means over earlier rookies by position, and by position
+  and round (rounds 1-3, the rest pooled);
+- `team_features`: the ablation, the pick curve plus the three team features.
+
+Test classes 2015-2025 with history from 2002 (fetch 1999-2011 first: `ontheclock nflverse
+fetch --seasons 1999-2011 --tables player_stats rosters`; classes 2003 on train, so the
+early test years have 150+ rookies, not a handful). Counting stats where the challenger
+wins (interval below 0 and better in at least 8 of 11 classes):
+
+| comparison | wins (23 stats) |
+|---|---|
+| `model` vs `position_mean` | 18: every stat except QB interceptions, carries, rushing yards and rushing TDs, and TE receiving TDs |
+| `model` vs `round_mean` | 3: QB attempts, TE targets, TE receiving yards |
+| `team_features` vs `model` | 1: WR targets (-0.71 [-1.33, -0.10], 9/11) |
+
+So the draft slot carries the signal, a smooth pick curve beats the round means on a few
+stats, and the team features add nothing reliable. The one team-feature win is about what
+chance gives across 23 stats (one expected at the 5% level) and it does not replicate:
+with the classes fitted the other way round the same comparison is worse, +0.15 [+0.003,
++0.304], 1 of 10 classes better. They stay only as the ablation row. QBs have 44 scored
+rookies. Placebo (draft slots and team features rotated between rookies of a position):
+`model` beats `position_mean` on none of 23 stats, as it must (it does beat `round_mean`
+on two QB rushing stats, which are noise: a pick-rotated QB has no rushing signal either way). The reverse check (fit later
+classes, test earlier ones; not causal, it is the both-direction check #419 asks for)
+agrees: `model` beats `position_mean` on 8 of 23 stats, all RB or WR.
+
+Sensitivity to the history window: with history from 2012 only (classes 2013 on) the model
+beat `position_mean` on 12 of 23 stats, `round_mean` on 1 (WR targets; WR receptions at
+-0.15 [-0.32, +0.00] is a knife edge, not a win) and `team_features` beat it on none. The
+shorter window is a power artifact: early test years fit on a handful of rookies per
+position. Raw output for both windows, the placebo and the reverse run is in
+`/mnt/project-files/projection-research/stat-model/rookies/` (`*-2002.txt` is the headline).
+
+**Vacated share.** The issue asks for the opportunity of players who left the team. Free
+agency exits are not in free data before the cutoff, but trades are: nflverse
+`trades/trades.csv` has `trade_date` and a PFR id per player (about 300 trades a season,
+roughly half with player ids), so trade departures before the cutoff are knowable. A
+trade-departure term is the next step for this layer and is not built here; the incumbent
+share (a proxy that ignores departures) adds nothing. Free-agent departures would come
+from the dated Sleeper snapshots (#427), scored on 2025 and 2026 only. The 2015-2025
+scores were seen while the layer was built, so the held-out check is 2026 once its games
+are in. Veterans who changed team are measured separately.
+
+## The stat model (`ontheclock projection backtest --stat-model`)
+
+The layers assembled into a season points projection for the harness population
+(`projection/statmodel.py`), as of the preseason and from earlier seasons only:
+
+- **stats per game**: veterans get the usage layer where it beat the one-parameter blend
+  (RB rushing TDs, WR and TE receiving TDs) and the blend of last season's rate and the
+  position mean on every other stat; rookies get the pick curve of the rookie layer;
+- **games**: veterans the expected share of team games from the games distribution (the
+  mean share of each bin, from earlier seasons), rookies the mean first-year share of earlier
+  classes by round (all picks of rounds 1-3, so players who never play count as zero);
+- **points**: the stat line times nflverse's scoring (the answer key's weights; receptions
+  add 1, 0.5 or 0) plus a position constant for what no layer models (fumbles lost,
+  two-point conversions, a receiver's carries), fitted on the last three seasons, times
+  expected games;
+- a player a layer cannot price falls back to the `shrunk` baseline (`provenance` says
+  which: `veteran` for every veteran the model priced, though only three of its stats come
+  from the usage layer, `rookie`, or `shrunk`).
+
+The run flags a biased rookie group of the stat model itself (`<-- BIASED`) without failing,
+and prints a one-line count of them at the end; a biased baseline still fails it.
+
+Scored on 2015-2025 with history from 2002 (fetch 1999-2011 first, see the rookie layer),
+PPR points, the same population and answer key as the baselines:
+
+| model | MSE all | QB | RB | WR | TE | Spearman | top-tier hit |
+|---|---|---|---|---|---|---|---|
+| last_year | 7,895 | 11,554 | 8,476 | 7,267 | 4,734 | 0.545 | 0.610 |
+| position_mean (no player history) | 8,600 | | | | | 0.267 | 0.588 |
+| shrunk (strongest) | 6,332 | 9,542 | 6,808 | 5,801 | 3,576 | 0.564 | 0.616 |
+| stat_model | 6,214 | 9,343 | 6,772 | 5,621 | 3,538 | 0.592 | 0.613 |
+
+Paired, team-clustered squared-error difference, negative = the stat model is better:
+against `last_year` -1,681 [-2,092, -1,302] (11/11 seasons) and against `age_curve`
+-1,398 [-1,806, -965] (11/11), both pass; against **`shrunk`, the strongest baseline, -118
+[-299, +66], better in 8 of 11 seasons: no significant gain**. By position: WR -180
+[-384, +17] (7/11), QB -199 [-1,030, +589], RB -36, TE -38 (all inside noise). The model
+ranks a little better (Spearman +0.03) and picks no more of the top tier. So as a season
+points projector alone, the stat model equals the best one-parameter baseline. **No single
+piece is credited with the small gap**: no ablation (each piece swapped back to its
+`shrunk` equivalent) was run, and the split below and the placebo say the gap is not
+evidence about player history.
+
+Split against `shrunk`, all 11 seasons (the run prints it, `veterans` and `rookies` rows):
+
+| | veterans | rookies |
+|---|---|---|
+| all | -117 [-321, +89] (9/11) | -123 [-409, +162] (6/11) |
+| QB | -71 | -761 [-1,772, +252] (8/11) |
+| RB | -46 | **+53** (5/11, worse) |
+| WR | -235 [-465, -6] (8/11) | **+111** (4/11, worse) |
+| TE | +18 | -296 [-539, -90] (9/11) |
+
+Of the 8 position cells about one interval is expected to clear zero by chance; the two
+that do (WR veterans, TE rookies) show gains of the same size on shuffled history below
+(-135 and -199), so they are not evidence about player history. The rookie pick curve, in particular, is better than
+a position mean (rookie layer) but not better than the `shrunk` baseline's rookie mean for
+running backs and receivers.
+
+**Placebo** (each player's history rotated to another player of the position, drafts, teams
+and ages untouched; 500 resamples): the stat model scores 16,593 MSE (real 6,214), `shrunk`
+16,743, and a `position_mean` reference that uses no player history at all, 9,081. Two
+checks follow:
+
+- the stat model loses to the `position_mean` reference by +7,511 [+6,761, +8,279] (0 of 11
+  seasons better), as a model built on history must when the history belongs to someone
+  else. This catches a gross leak (a model reading its own season would beat the reference);
+  it is insensitive to a small one, since a leak would have to be as large as most of the
+  signal to show;
+- the sharper number is the stat model against `shrunk` on the shuffled history: **-151
+  [-282, -34], better in 9 of 11 seasons, which the pass rule would call a pass**: veterans
+  -207 [-338, -89] (8/11), rookies +173 [-108, +445] (4/11) over all 11 seasons; by position
+  QB -776, RB -98, WR +1, TE -85. That gap is as large as the real-history gap (-118). A
+  shuffled player's history cannot carry information about him, so this gain comes from the
+  parts that do not read the player (the games share by position, the constants, position
+  means), not from anything learned from a player's own history, and the same parts are
+  likely behind much of the real gap. A gain over `shrunk` on real history is only
+  credible once it is clearly larger than this placebo gap; it is not.
+
+Known weakness, left as measured: **rookies are projected low** (RB -40, WR -21 points a
+season; the `shrunk` baseline's own rookie means are low too, -26 and -13) and the
+harness's bias gate flags RB rookies. Rookies now play more and score more than the
+average of all earlier classes since 2002 that the curve and the games share are fitted on
+(a drift), so a recency window is the obvious variant; it was not tried here because the
+2015-2025 numbers have been seen, and it would have to be fixed first and scored on 2026.
+For the same reason the model does not fall back to `shrunk` for running back and receiver
+rookies: that choice would be made on seen data, so it is left for the 2026 held-out check.
+Veterans are about 5-10 points low, within the baseline's own bias.
+
+### Against Sleeper's projections (#421)
+
+On the two seasons with clean Sleeper preseason payloads (2025 and 2026), for the 414
+players the harness population shares with Sleeper's file (2026 is a part season, weeks 1-15,
+so every projection is scaled by 14/17 the same way), PPR season points:
+
+| | MSE |
+|---|---|
+| Sleeper | 4,527 |
+| stat model | 5,110 |
+| best baseline (`shrunk`) | 5,010 |
+| 25% stat model, 75% Sleeper | 4,150 |
+| 50% stat model, 50% Sleeper | 4,122 |
+
+Alone, the stat model is worse than Sleeper (+583 [-314, +1,472]). The 25% blend is better
+(-377 [-607, -159], both seasons), but on 2026 alone, the only season outside the model's
+development window, it is -133 [-358, +108] and the 50% blend -11 [-464, +479].
+
+The advice backtest decides, as it did for the consensus-rank blend. With every counting stat
+of a blended player scaled to the blended points, the tune part of the paired backtest (2025:
+50 drafts, 2026: 45 drafts, weeks 1-13; 25% and 22% of the tune set) gives blend minus live
+advice on the wire measure of -6 [-35, +24] in 2025 and -2 [-35, +34] in 2026; projected
+lineups +13 and -32, best ball +27 and -21. Nothing is clear and the signs flip. At this
+power (about +-30 points a team) the backtest is inconclusive, not a proof of no effect: it
+cannot exclude an effect of up to about 30 points either way. The blend is not built, and the
+test part was not run.
+
+Caveats: 2025 lies inside the stat model's development window, so the whole 2025 comparison
+is exploratory and 2026 is the only held-out season; the blend weights (25% and 50%) were
+fixed before looking and not tuned; the 2026 advice run was cut at 9 of 40 shards by an
+environment restart; 2026 is a part season scaled by 14/17. What would reopen it: a season
+or more of clean preseason payloads (2027), a stat model change that first wins against
+`shrunk` beyond the placebo gap, or the full tune set run on both seasons with a result
+that agrees in sign. The news layer does not depend on this (it needs a way to price an
+event, which can start from Sleeper's own projection). Scripts and raw
+results: `projection-research/stat-model/score421/` in the project files.
+
+
+## The news layer's evidence (`ontheclock news`)
+
+The news layer is only worth testing prospectively (the 2027 season) if nothing that
+explains a result could have been added afterwards. This is the part that collects the
+evidence and records when it was collected (#423); it scores nothing.
+
+```
+ontheclock news collect --out data/news        # read each free source, append to the log
+ontheclock news verify  --out data/news --expect SEQ:HASH --recent 10
+ontheclock news list                           # the sources and their terms
+ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
+```
+
+**The log** (`data/news/`, git-ignored): `evidence.jsonl` has one line per fetch: source,
+URL, the time the body arrived (UTC), the sha256 and size of the body, the file that holds
+it, and `prev`, the hash of the line before. A line's own `hash` covers all its other
+fields, so changing, removing or reordering any earlier line breaks every hash after it.
+Bodies are kept gzipped as received under `raw/<two hex>/<sha256>.gz`, named by content: a
+body identical to the source's last one is not stored again, and its line says
+`unchanged`, so the log still shows the source had not moved that day. `digests.jsonl` adds
+a checkpoint at every run: the head of the chain at that moment.
+
+**What `verify` can and cannot prove.** On its own it proves the store is consistent: every
+line is exactly what the store writes (an added key or a number turned into text is
+reported), the chain links, every body matches its hash, every checkpoint matches the log,
+and it says so when the last line was cut off by a crash or there are no checkpoints. It
+cannot prove the log was not rewritten from the start by someone who recomputes every hash.
+Two things do, and `collect` does the first by itself:
+
+- **Timestamp anchors.** After the day's checkpoint, `collect` asks two free public
+  timestamp authorities (RFC 3161: DigiCert and FreeTSA, no account, no payment) to sign
+  `SEQ:HASH`, the head of the chain. Each signed answer is kept as `anchors/SEQ-NAME.tsr`
+  and named in `anchors.jsonl`. From then on the log cannot be rewritten up to that line
+  without the authority's signature and time showing it. `verify` checks every anchor
+  itself, with no network and no OpenSSL: the answer is for exactly that digest; its
+  signature verifies (the signed content's hash, the signature over the signed attributes,
+  the signer certificate allowed to sign timestamps); the certificate chain leads to a
+  **pinned root** and every certificate was valid at the time stamped (not today, so an honest
+  stamp stays good after the authority replaces its certificate); the time is not before
+  the line it covers (a minute of clock difference allowed), not in the future, and not
+  before an earlier line's stamp. An answer with a bad signature is never kept by `collect`.
+  `verify` counts only anchors whose signature it checked (`N signature-checked timestamp anchor(s); latest covers seq ...`); when none was, for example before the FreeTSA root has been fetched, it says `no timestamp anchor is signature-checked: nothing here proves the log was not rewritten`. Not checked: revocation. A stamp that fails (no network, an authority down) is printed
+  and never fails the run; the next run stamps the head again. `--no-anchor` skips it.
+  - Pinned roots are known by the sha256 of their PEM file (`news/roots.py`). DigiCert's
+    (Trusted Root G4, fingerprint `55:2F:7B:DC:...:C8:99:88`, valid to 2038) ships in the
+    package. FreeTSA's is in no operating system's store: `collect` fetches
+    `https://freetsa.org/files/cacert.pem` once into `roots/` and keeps it only if it has the
+    pinned hash (`2151b611...`, taken from the PR 451 review, not re-checked from here as
+    freetsa.org is not reachable from the build container: a wrong value fails closed and
+    `verify` then says the FreeTSA anchors were NOT signature-checked).
+  - Terms (read 2026-12-22): FreeTSA's policy page allows commercial use, at most one
+    request a second per IP, best effort, no uptime guarantee. DigiCert's page only says it
+    offers an RFC 3161 server; it states nothing on who may use it or on limits. One request
+    a day is made to each, nothing is redistributed. The authorities are listed in
+    `news/anchor.py` with these notes; dropping DigiCert is deleting its entry.
+  - Not verified against the real services yet: they were not reachable from the build
+    container. The request is accepted by `openssl ts -reply` and the OpenSSL answer is a test
+    fixture, and a signing authority built for the tests covers the failure cases. After the
+    first live run on the PC, look for `anchor digicert: stamped ... signature checked` in
+    `task.log`; the first real `.tsr` files should then be committed as fixtures.
+- **A checkpoint copied out**, as a second, independent check: `collect` also prints
+  `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
+  longer holds that line. It is optional now (a note on issue #412 once in a while is
+  enough).
+
+`--recent N` re-reads only the bodies of the last N lines (the chain, the checkpoints and
+the anchors are always checked in full), so a year-old log does not need a long run every
+time.
+
+**The guards**, because the collector runs unattended on Caleb's PC: only `https`, only the
+hosts a source names (GitHub's release files redirect to one more GitHub host, listed; any
+other redirect is refused), at most 5 redirects, a size cap per source, one deadline for the
+body (a server dripping its response headers is held by httpx's per-read timeout only; the
+hosts are GitHub's, so that is accepted), one second between two fetches to a host, a source
+read at most once per 20 hours (depth charts once a week), a body that is empty, not text
+or missing the table's columns is refused (an error page is never evidence), one source
+failing does not stop the next, one run, checkpoint included, at a time (a lock), and a
+crash mid-append leaves a cut-off last line that is ignored and cut before the next line.
+
+**The sources** are all nflverse tables so far: trades, draft picks, depth charts, injury
+reports and rosters. Terms: see Licences above (nflverse's own CC BY 4.0, a private dated
+copy for research; Sleeper's payload is not copied out, it carries licensed news). A source
+is listed only after its terms were read, and `collect` refuses one without a check on record.
+Free text from team and league sites is added the same way once its terms are read.
+
+**Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
+MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a
+week is about 18 MB gzipped, about 1 GB a year; trades (0.3 MB), draft picks, rosters and injury
+reports together are a few MB a year. `collect` prints the store size. The cap for depth
+charts is 250 MB; the other sources' is 60 MB.
+
+**Coverage** (a dry run on a past offseason, no scoring): for 1 March to 20 August 2025,
+trades name 29 of 32 teams (215 rows; Cincinnati, Green Bay and Tampa Bay have none),
+depth charts 32 of 32 (the daily scrape starts in August), draft picks and rosters 32 of 32
+(undated for a window). Injury reports are in-season only (rows from week 1), so they are
+not counted for an offseason window. The structured sources say little about the offseason
+beyond trades, picks and depth charts, which is the case for adding free text sources before
+the 2027 offseason does its work.
+
+**Running it daily**: `deploy/news-task.ps1` registers a daily Windows task (10:30 by
+default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it would do,
+`-Action RunNow` runs once, `-Action Register` registers it, `-Action Unregister` removes it.
+
+## The news layer's events and effects (`ontheclock news check-events`)
+
+Agents read the evidence log and say *what happened*, from a closed list. They never say
+how much it matters: that is read from a table of effects that an agent cannot edit, and
+every effect is bounded (#422). The schema is `news/events.py`, the pricing `news/effects.py`.
+
+**An event** has a class, a detail from that class's closed list, the player's id (a Sleeper
+id of digits) or a team, a confidence (`low`, `medium`, `high`) and one to five pieces of
+evidence. A piece of evidence is the number of a line in the evidence log, its URL and a
+quote of 8 to 400 characters. Anything else (an unknown key, class, detail, team or id, a
+number where a word belongs, a missing quote, a non-https URL) rejects the event, and the
+rejection is listed, not dropped silently. Suspensions alone carry a number, the games
+announced (1 to 17), which is a fact quoted from the source, not an estimate.
+
+| Class | About | Details (closed) | Priced how |
+| --- | --- | --- | --- |
+| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); the others need a fit |
+| `suspension` | player | none, with `games` | structural (those games are removed) |
+| `retirement` | player | none | structural (no games) |
+| `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
+| `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
+| `role_change` | player | `up`, `down` | needs a fit |
+| `rookie_role` | player | `expected_starter`, `rotation`, `depth` | needs a fit |
+| `qb_change` | team | `new_starter`, `starter_hurt`, `competition` | unpriced: it moves a whole team |
+| `coaching_change` | team | `head_coach`, `play_caller`, `coordinator` | unpriced: the earlier team layer found no gain |
+| `camp_report` | player | `positive`, `negative` | unpriced: no history to fit it on |
+
+**Pricing.** An effect is *structural* (true by definition, typed in code), *fitted* (read
+from an effect map, a JSON file with what it was fitted on written into it) or *unpriced*
+(the event is kept and reported but moves nothing). A class is priced only when history can
+price it; the prospective 2027 test then says whether the unpriced classes mattered. An
+effect map is `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long":
+{"games_share": 0.4}, "role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share
+(0 to 1) is the share of his projected games he plays, a volume factor (0.5 to 1.5, and
+within `cap` of 1, which is at most 0.5) multiplies every counting stat. A map with an
+unknown key, a structural key, a value out of range or an extra field is refused whole.
+
+**Applying** (`adjust(stats, player_id, events, effects)`): a stat line is a season's
+counting stats with `gp`. The games share and any suspension set the games he plays; the
+line is scaled by games played over projected games and by the volume factor; rates,
+`gp`, `gs` and ADP are left alone. Because points are linear in counts, `pts_*` scale too.
+Events below the minimum confidence (medium, to be pre-registered with the 2027 test) are
+reported and move nothing; two different reports of one class for one player (an injury said
+to be season-ending and also to be over by week 1) price nothing; the same report twice counts
+once; other players' events never count.
+
+**Evidence and leaks.** `ontheclock news check-events events.json --out data/news --cutoff
+2027-08-20T00:00:00+00:00` checks an agent's file: the schema, that each cited line is in
+the log with that URL, and that each quote appears in the stored body (spacing and case
+ignored) and mentions the player's surname (or the team code for a team event). The code
+that feeds the advice (`usable`) applies the same check and also requires every cited line
+to have been *fetched* by the cutoff, read from the log, never from anything the agent
+says. This proves the text exists and is about the right name; it does not prove the text
+says what the event claims. That is the faithfulness audit (#425).
+
+**What this does not do yet.** Part B of #422 fits the effects on nflverse history (injury
+report status at week 1 against games then played; depth chart and rookie draft capital
+against usage) and prices the classes that history supports; the others stay unpriced and
+the 2027 test measures them. The design leaves teammate effects (`departure`, `qb_change`)
+for a later piece: they need the whole team's stat lines, not one player's.

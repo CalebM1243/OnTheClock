@@ -16,8 +16,6 @@ import type {
 import { loadEspnLeagues } from "../league/load";
 import { draftIdFromInput } from "../core/sleeper";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import { Logo } from "../ui/Panel";
-import { SiteNav } from "../ui/SiteNav";
 import {
   loadBoard,
   loadSheetFromSettings,
@@ -37,6 +35,7 @@ import {
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
 import { loadSettings, saveSettings } from "./settings";
+import { PageHeader } from "../site/PageHeader";
 
 export interface CheatSheetProps {
   readonly serverUrl: string;
@@ -114,12 +113,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   };
   return (
     <div class="ots-frame cs-frame">
-      <header class="ots-header cs-noprint">
-        <h1>
-          <Logo size={26} /> OnTheClock <span>cheat sheet</span>
-        </h1>
-        <SiteNav current="cheatsheet" />
-      </header>
+      <PageHeader page="cheatsheet" title="cheat sheet" class="cs-noprint" />
       <StepView
         step={step}
         text={text}
@@ -179,17 +173,12 @@ interface StepProps {
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
   const button = (mode: Mode, text: string): JSX.Element => (
-    <button
-      type="button"
-      aria-pressed={props.mode === mode}
-      class={props.mode === mode ? "cs-on" : ""}
-      onClick={() => props.onMode(mode)}
-    >
+    <button type="button" aria-pressed={props.mode === mode} onClick={() => props.onMode(mode)}>
       {text}
     </button>
   );
   return (
-    <div class="cs-modes" role="group" aria-label="Make the sheet from">
+    <div class="ot-seg cs-modes" role="group" aria-label="Make the sheet from">
       {button("settings", "League settings (ESPN or any league)")}
       {button("sleeper", "A Sleeper draft")}
     </div>
@@ -347,6 +336,9 @@ function PlayerName(props: { readonly row: Row; readonly auction: boolean }): JS
     <span class="cs-player">
       {row.name}
       {row.team !== null && <small> {row.team}</small>}
+      {row.injury !== undefined && row.injury !== null && (
+        <small class="cs-injury"> ({row.injury})</small>
+      )}
       {props.auction && row.price !== null && (
         <small class="cs-price">
           {" "}
@@ -373,6 +365,14 @@ function PositionCard(props: {
           ))}
         </p>
       ))}
+      {props.group.out.length > 0 && (
+        <p class="cs-tier cs-out">
+          <b>Injured</b>
+          {props.group.out.map((row) => (
+            <PlayerName key={row.id} row={row} auction={props.auction} />
+          ))}
+        </p>
+      )}
     </section>
   );
 }
@@ -404,7 +404,7 @@ export function Sheet(props: { readonly made: Made; readonly onBack?: () => void
   const context = snapshot.context;
   const rows = rowsOf(served, board);
   const auction = served.advice.auction;
-  const groups = tiersByPosition(rows, context);
+  const groups = tiersByPosition(rows, context, served.projections.standsInFor !== null);
   const upcoming = myPickNumbers(context, slot).filter((p) => p.pickNo > snapshot.picksMade);
   const windows = windowsOf(upcoming, rows, report);
   return (

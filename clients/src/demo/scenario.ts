@@ -709,7 +709,12 @@ export function demoNews(advice: AdviceMessage): NewsMessage {
 /** The demo draft as a $200 auction after `picksMade` sales, for the demo page's
  * `?state=auction`: the board, and the value sheet for the person's team. Prices
  * and worth are invented from the list order and the made-up points. */
-export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceMessage] {
+/** `late`: the rivals are short of money, so nothing drains them and the panel
+ * suggests players to put up and buy instead (`?state=auctionbuy`). */
+export function demoAuctionMessages(
+  options: DemoOptions,
+  late = false,
+): [LiveMessage, AdviceMessage] {
   const [live, , advice] = demoMessages(options);
   const prices = [52, 47, 44, 40, 37, 33, 30, 28, 26, 24];
   const snapshot = structuredClone(live.snapshot) as {
@@ -752,6 +757,8 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
       worth,
       price,
       bidUpTo: Math.min(worth, me?.maxBid ?? worth),
+      priceLow: price >= 3 ? Math.max(1, Math.round(price * 0.6)) : null,
+      priceHigh: price >= 3 ? Math.round(price * 1.6) : null,
     };
   });
   const served = advice.advice;
@@ -778,7 +785,7 @@ export function demoAuctionMessages(options: DemoOptions): [LiveMessage, AdviceM
           roomHeat: 1.2,
           pricesMissing: 0,
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
-          nominate: sheet.filter((row) => row.price > row.worth).slice(0, 3),
+          nominate: late ? [] : sheet.filter((row) => row.price > row.worth).slice(0, 3),
         },
       },
     },

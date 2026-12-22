@@ -1,4 +1,4 @@
-"""A ceiling on every request body, applied before anything reads it.
+"""A ceiling and a deadline on every request body, applied before anything reads it.
 
 FastAPI reads a route's whole JSON body (``request.json()``) *before* it runs the
 route's dependencies, so a route with a body parameter (``body: Model``) buffers what
@@ -10,17 +10,26 @@ only after authentication and only for those routes.
 This middleware sits in front of every route: a body over :data:`DEFAULT_LIMIT`
 (the largest any route takes) is refused with 413, by its ``Content-Length`` when it
 declares one, else as it streams in, before the app sees more of it. Routes keep their
-own, smaller caps. The one bigger allowance is the operator's model upload
-(:data:`LARGER`), which checks its own token and size as it streams.
+own, smaller caps. The bigger allowances are the operator's model and rewind-pack uploads
+(:data:`LARGER`), which check their own token, size and time as the body streams.
+
+Two more bounds, for the same reason (the app holds a body before it knows whose it is):
+
+* a body must be complete within :data:`BODY_SECONDS`, or the request ends with 408;
+* without a key or session that lets someone in, only :data:`UNKNOWN_LIMIT` is held. The
+  rest is read and thrown away, and the answer is the 401 the route would have given, so
+  a client whose key has ended still learns why.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
 from ontheclock.model_upload import MAX_UPLOAD_BYTES
+from ontheclock.rewind.data import MAX_PACK_BYTES
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -31,7 +40,18 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 DEFAULT_LIMIT = 2_000_000
 """The largest body any route takes (an ESPN draft start, ``espn.MAX_START_BYTES``)."""
 
-LARGER: tuple[tuple[str, int], ...] = (("/api/v1/admin/models", MAX_UPLOAD_BYTES),)
+UNKNOWN_LIMIT = 16 * 1024
+"""What is held of a body sent without a right key. The public routes (sign-in's code,
+signing out) and the operator's forms and commands send well under this."""
+
+BODY_SECONDS = 60.0
+"""How long a whole body may take to arrive: 2 MB over a slow phone connection is well
+under this. The operator's uploads (:data:`LARGER`) have their own, longer deadlines."""
+
+LARGER: tuple[tuple[str, int], ...] = (
+    ("/api/v1/admin/models", MAX_UPLOAD_BYTES),
+    ("/api/v1/admin/rewind", MAX_PACK_BYTES),
+)
 """Path prefixes allowed more than :data:`DEFAULT_LIMIT` (they cap the body themselves)."""
 
 _MAX_LENGTH_DIGITS = 18
@@ -57,10 +77,13 @@ def _declared(scope: Scope) -> int | bool | None:
 
 
 class BodyLimit:
-    """Pure ASGI middleware (no buffering): see the module's docstring."""
+    """Pure ASGI middleware (no buffering): see the module's docstring. ``known``: whether
+    a request carries a key that lets someone in (asked only once its body has passed
+    :data:`UNKNOWN_LIMIT`)."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, known: Callable[[Scope], bool] = lambda scope: True) -> None:
         self.app = app
+        self.known = known
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -69,55 +92,106 @@ class BodyLimit:
         limit = limit_for(scope.get("path", ""))
         declared = _declared(scope)
         if declared is False or (isinstance(declared, int) and declared > limit):
-            await _refuse(send, limit)
+            await _answer(send, 413, _too_large(limit))
             return
-
-        seen = 0
-        refused = False
-        started = False
-
-        async def limited_receive() -> Message:
-            nonlocal seen, refused
-            if refused:
-                return {"type": "http.disconnect"}
-            message = await receive()
-            if message["type"] == "http.request":
-                seen += len(message.get("body", b""))
-                if seen > limit:
-                    refused = True
-                    if not started:
-                        await _refuse(send, limit)
-                    # The app stops reading: to it the client has gone.
-                    return {"type": "http.disconnect"}
-            return message
-
-        async def guarded_send(message: Message) -> None:
-            nonlocal started
-            if refused:
-                return  # the 413 has been sent; the app's own answer is dropped
-            if message["type"] == "http.response.start":
-                started = True
-            await send(message)
-
+        body = _Body(scope, receive, send, limit, self.known)
         try:
-            await self.app(scope, limited_receive, guarded_send)
+            await self.app(scope, body.receive, body.send)
         except Exception:
-            if not refused:
+            if not body.refused:
                 raise
-            # The app failed on the body it was cut off from: the 413 is the answer.
+            # The app failed on the body it was cut off from: the refusal is the answer.
 
 
-async def _refuse(send: Send, limit: int) -> None:
-    body = json.dumps({"detail": f"the body may be at most {limit} bytes"}).encode()
-    await send(
-        {
-            "type": "http.response.start",
-            "status": 413,
-            "headers": [
-                (b"content-type", b"application/json"),
-                (b"content-length", str(len(body)).encode()),
-                (b"connection", b"close"),
-            ],
-        }
-    )
+class _Body:
+    """One request's body on its way to the app."""
+
+    def __init__(
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+        limit: int,
+        known: Callable[[Scope], bool],
+    ) -> None:
+        self._scope, self._receive, self._send = scope, receive, send
+        self._limit = limit
+        self._known = known
+        own_bounds = limit > DEFAULT_LIMIT  # LARGER: the route checks token and time itself
+        self._checked = own_bounds
+        self._deadline = None if own_bounds else asyncio.get_running_loop().time() + BODY_SECONDS
+        self._seen = 0
+        self._complete = False
+        self._started = False
+        self.refused = False
+
+    async def receive(self) -> Message:
+        if self.refused:
+            return {"type": "http.disconnect"}
+        if self._complete:
+            # The body is in: what is left to hear is the client leaving, at any time.
+            return await self._receive()
+        try:
+            async with asyncio.timeout_at(self._deadline):
+                message = await self._next()
+                if not self._checked and self._seen > UNKNOWN_LIMIT:
+                    self._checked = True
+                    if not self._known(self._scope):
+                        return await self._turn_away(message)
+        except TimeoutError:
+            return await self._refuse(408, "the body took too long to arrive")
+        if self._seen > self._limit:
+            return await self._refuse(413, _too_large(self._limit))
+        return message
+
+    async def send(self, message: Message) -> None:
+        if self.refused:
+            return  # the refusal has been sent; the app's own answer is dropped
+        if message["type"] == "http.response.start":
+            self._started = True
+        await self._send(message)
+
+    async def _next(self) -> Message:
+        message = await self._receive()
+        if message["type"] == "http.request":
+            self._seen += len(message.get("body", b""))
+            self._complete = not message.get("more_body", False)
+        else:
+            self._complete = True
+        return message
+
+    async def _turn_away(self, message: Message) -> Message:
+        """Read the rest without keeping it (a client still sending may never see an
+        answer that comes before it is done), then say 401."""
+        while not self._complete and self._seen <= self._limit:
+            message["body"] = b""  # not even this piece, while waiting for the next
+            message = await self._next()
+        if message["type"] == "http.disconnect":
+            return message
+        if self._seen > self._limit:
+            return await self._refuse(413, _too_large(self._limit))
+        return await self._refuse(401, "Missing or wrong API key.")
+
+    async def _refuse(self, status: int, detail: str) -> Message:
+        """Answer for the app, unless it has begun to; to the app the client has gone."""
+        self.refused = True
+        if not self._started:
+            await _answer(self._send, status, detail)
+        return {"type": "http.disconnect"}
+
+
+def _too_large(limit: int) -> str:
+    return f"the body may be at most {limit} bytes"
+
+
+async def _answer(send: Send, status: int, detail: str) -> None:
+    body = json.dumps({"detail": detail}).encode()
+    headers = [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode()),
+        (b"connection", b"close"),
+    ]
+    if status == 401:
+        headers.append((b"www-authenticate", b"Bearer"))
+    await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": body})

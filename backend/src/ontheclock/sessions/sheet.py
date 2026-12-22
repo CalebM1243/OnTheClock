@@ -277,6 +277,9 @@ class SheetPlayer(DomainModel):
     """Points over his position's replacement level on the board as it stands."""
     adp: float | None = None
     """His place on the list the platform's draft room shows for the league's format."""
+    injury: str | None = None
+    """His injury status as the projections list it (``IR``, ``Out``, ``Questionable``
+    ...); ``None``: healthy or not given."""
     price: int | None = None
     """In an auction: what the room is likely to pay for him, in dollars."""
     bid_up_to: int | None = None
@@ -312,6 +315,7 @@ def sheet_board(
             points=round(b.points, 1),
             value=round(b.points - replacement.get(b.position, 0.0), 1),
             adp=places.get(b.player_id),
+            injury=b.injury,
         )
         for b in baselines
         if b.player_id not in taken and b.position in POSITIONS_SHOWN

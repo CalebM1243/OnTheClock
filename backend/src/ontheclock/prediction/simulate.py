@@ -33,6 +33,7 @@ from ontheclock.prediction.features import (
     rank_features,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
+from ontheclock.prediction.stacks import stack_utility
 from ontheclock.prediction.state import BatchState, ranks_among
 from ontheclock.prediction.universe import OTHER, Universe
 
@@ -219,6 +220,11 @@ def _run_mixture(
             if auto.any():
                 ranks[auto] = ranks_among(allowed[auto], listed)
         u += rank_table[arch[:, None], ranks]
+        stack_u = stack_utility(model.stacks, universe, batch, team)
+        if stack_u is not None:
+            # Same-team stacks lean the learned styles only, not autopick.
+            learned = arch < len(model.components)
+            u += np.where(learned[:, None], stack_u, np.float32(0.0))
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.
         noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
         u -= np.log(np.maximum(noise, _TINY))

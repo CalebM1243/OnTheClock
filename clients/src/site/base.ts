@@ -1,0 +1,111 @@
+/**
+ * The shared look of every dashboard page (everything under /app/ except the draft
+ * panel itself): the page frame and header, cards, buttons, form fields, tables, the
+ * segmented control and the tab bar. Built only from the tokens in tokens.ts.
+ *
+ * Element rules are wrapped in `:where()` so they weigh nothing: a page's own rule
+ * always wins over them without `!important`. Class names keep the `ots-` prefix the
+ * pages already use for the frame, header and card.
+ */
+import { SITE_NAV_CSS } from "../ui/SiteNav";
+import { TOKENS_CSS } from "./tokens";
+
+const SHELL = `
+html, body { margin: 0; min-height: 100%; background: var(--ot-bg); color: var(--ot-text); font: 400 var(--ot-text-base)/1.5 var(--ot-font); -webkit-font-smoothing: antialiased; }
+:where(a) { color: var(--ot-link); text-underline-offset: 2px; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+:where(h1, h2, h3, h4) { line-height: 1.25; text-wrap: balance; }
+:where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ot-accent); width: 18px; height: 18px; }
+.ot-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.num { font-variant-numeric: tabular-nums; }
+
+#app:has(> .ots-frame) { display: block; height: auto; }
+.ots-frame { width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; padding: var(--ot-space-5) var(--ot-space-5) var(--ot-space-8); box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.ots-header { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2) var(--ot-space-4); flex-wrap: wrap; padding-bottom: var(--ot-space-3); margin-bottom: var(--ot-space-1); border-bottom: 1px solid var(--ot-line); }
+.ots-header h1 { margin: 0; font-size: var(--ot-text-lg); font-weight: 700; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
+.ots-header h1 svg { color: var(--ot-accent); flex: none; }
+.ots-header h1 span { color: var(--ot-muted); font-weight: 500; }
+.ots-header h1 span::before { content: "/" / ""; margin-right: 10px; color: var(--ot-line-strong); }
+.ots-header > a { font-size: var(--ot-text-sm); display: inline-flex; align-items: center; min-height: var(--ot-control); }
+.ots-page { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+
+.ots-card { background: var(--ot-surface); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); padding: var(--ot-space-5); min-width: 0; box-sizing: border-box; }
+.ots-card :where(h2) { margin: 0 0 var(--ot-space-3); font-size: var(--ot-text-md); font-weight: 650; }
+.ots-card :where(h3) { margin: 0 0 var(--ot-space-2); font-size: var(--ot-text-md); font-weight: 650; }
+.ots-card :where(h4) { margin: var(--ot-space-4) 0 var(--ot-space-1); font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
+.ots-card :where(p) { margin: 0 0 var(--ot-space-3); }
+.ots-card :where(p:last-child) { margin-bottom: 0; }
+.ots-meaning { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); max-width: 75ch; }
+.ots-kicker { margin: 0; color: var(--ot-accent); font-weight: 700; font-size: var(--ot-text-xs); letter-spacing: .08em; text-transform: uppercase; }
+.ots-footer { color: var(--ot-faint); font-size: var(--ot-text-sm); margin-top: var(--ot-space-2); }
+.ots-status { text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
+
+:where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
+:where(.ots-frame) :where(summary) { cursor: pointer; color: var(--ot-text-2); min-height: 32px; display: list-item; line-height: 32px; }
+:where(.ots-frame) :where(table) { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
+:where(.ots-frame) :where(th, td) { text-align: left; padding: var(--ot-space-2) var(--ot-space-3) var(--ot-space-2) 0; border-bottom: 1px solid var(--ot-line); vertical-align: top; }
+:where(.ots-frame) :where(thead th, th[scope="col"]) { color: var(--ot-muted); font-weight: 600; font-size: var(--ot-text-xs); text-transform: uppercase; letter-spacing: .05em; vertical-align: bottom; }
+:where(.ots-frame) :where(td.num, th.num) { text-align: right; }
+`;
+
+/** Buttons: `.ot-btn` is the plain one, `data-kind="primary"` the one amber action on a
+ * screen, `data-kind="quiet"` a text-like button. Bare buttons in a card get the plain
+ * look too, so a page that forgot a class still fits. */
+const BUTTONS = `
+:where(.ots-frame) :where(button) { font: inherit; color: inherit; cursor: pointer; }
+:where(.ots-frame) :where(button:disabled) { cursor: not-allowed; }
+.ot-btn, :where(.ots-card) :where(button:not([class])) { display: inline-flex; align-items: center; justify-content: center; gap: var(--ot-space-2); min-height: var(--ot-control); padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ot-btn:hover:not(:disabled), :where(.ots-card) :where(button:not([class]):hover:not(:disabled)) { border-color: var(--ot-muted); }
+.ot-btn[data-kind="primary"] { background: var(--ot-accent); border-color: var(--ot-accent); color: var(--ot-accent-ink); font-weight: 700; }
+.ot-btn[data-kind="primary"]:hover:not(:disabled) { background: #ffc14d; border-color: #ffc14d; }
+.ot-btn[data-kind="quiet"] { background: transparent; border-color: transparent; color: var(--ot-link); padding: 0 var(--ot-space-2); }
+.ot-btn:disabled { background: var(--ot-raised); border-color: var(--ot-line); color: var(--ot-muted); }
+`;
+
+/** Form fields: a label above its input or select, all 44 px high. */
+const FIELDS = `
+:where(.ots-frame) :where(label) { color: var(--ot-text-2); font-size: var(--ot-text-sm); }
+:where(.ots-frame) :where(input:not([type="checkbox"], [type="radio"]), select, textarea) { box-sizing: border-box; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-inset); color: var(--ot-text); font: inherit; font-size: var(--ot-text-base); min-width: 0; }
+:where(.ots-frame) :where(input::placeholder) { color: var(--ot-faint); }
+:where(.ots-frame) :where(input:hover, select:hover) { border-color: var(--ot-muted); }
+:where(.ots-frame) :where(input[aria-invalid="true"]) { border-color: var(--ot-bad); }
+`;
+
+/** Two ways to switch views. `.ot-seg` is a segmented control for 2-4 short choices
+ * (Sleeper / ESPN); `.ot-tabbar` is a row of tabs that scrolls sideways on a phone
+ * instead of wrapping (the League page's sections). Both mark the chosen button with
+ * `aria-pressed="true"` (or `aria-selected` on a real tab). */
+const SWITCHES = `
+.ot-seg, .otl-platforms { display: inline-flex; gap: var(--ot-space-1); padding: var(--ot-space-1); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); align-self: flex-start; max-width: 100%; box-sizing: border-box; flex-wrap: wrap; }
+.ot-seg button, .otl-platforms button { min-height: 36px; min-width: 72px; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-sm); border: 0; background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ot-seg button:hover:not([aria-pressed="true"]), .otl-platforms button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
+.ot-seg button[aria-pressed="true"], .otl-platforms button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
+@media (pointer: coarse) { .ot-seg button, .otl-platforms button { min-height: 40px; } }
+
+.ot-tabbar { display: flex; gap: var(--ot-space-1); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--ot-line); margin: 0 calc(-1 * var(--ot-space-1)); padding: 0 var(--ot-space-1); max-width: 100vw; box-sizing: border-box; }
+.ot-tabbar::-webkit-scrollbar { display: none; }
+.ot-tabbar button { flex: none; min-height: var(--ot-control); padding: 0 var(--ot-space-3); border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ot-tabbar button:hover { color: var(--ot-text); }
+.ot-tabbar button[aria-pressed="true"], .ot-tabbar button[aria-selected="true"] { color: var(--ot-text); border-bottom-color: var(--ot-accent); }
+.ot-tabbar button:focus-visible { outline-offset: -2px; }
+`;
+
+/** Small shared pieces: badges, positive/negative numbers, empty states. */
+const BITS = `
+.ot-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: var(--ot-radius-pill); font-size: var(--ot-text-xs); font-weight: 650; background: var(--ot-raised); border: 1px solid var(--ot-line-strong); color: var(--ot-text-2); white-space: nowrap; }
+.ot-badge[data-tone="accent"] { background: var(--ot-accent-bg); border-color: var(--ot-accent-line); color: var(--ot-accent-text); }
+.ot-badge[data-tone="good"] { background: var(--ot-good-bg); border-color: var(--ot-good-line); color: var(--ot-good); }
+.ot-badge[data-tone="bad"] { background: var(--ot-bad-bg); border-color: var(--ot-bad-line); color: var(--ot-bad); }
+.ot-up { color: var(--ot-good); }
+.ot-down { color: var(--ot-bad); }
+.ot-flat { color: var(--ot-muted); }
+.ot-empty { padding: var(--ot-space-7) var(--ot-space-4); text-align: center; color: var(--ot-muted); border: 1px dashed var(--ot-line-strong); border-radius: var(--ot-radius-lg); }
+
+@media (max-width: 520px) {
+  .ots-frame { padding: var(--ot-space-3) var(--ot-space-3) var(--ot-space-7); gap: var(--ot-space-3); }
+  .ots-card { padding: var(--ot-space-4); }
+}
+`;
+
+/** The tokens and the shared look, for the top of every dashboard page's styles. */
+export const SITE_CSS = TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + SITE_NAV_CSS;

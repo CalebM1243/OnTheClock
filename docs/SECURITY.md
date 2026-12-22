@@ -31,7 +31,9 @@ else access, and whenever someone asks to be removed.
 Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS_TOKEN`,
 `ONTHECLOCK_DATA_KEY`, `ONTHECLOCK_IMPORT_SALT`, and on GitHub `RAILWAY_TOKEN` and
 `OTC_STATUS_TOKEN`, live only in Railway's variables or GitHub's secrets; the PC keeps the models token DPAPI-encrypted. None is in the repository
-(the git history was scanned in December 2026) or printed by any command.
+(the git history was scanned in December 2026; since then `secret-scan.yml` runs `deploy/secret_scan.py` on every
+pull request and push, plus every commit a pull request adds; a fake in a test goes in `KNOWN_FAKES` by exact
+text and file, and is allowed nowhere else) or printed by any command.
 
 ## Removing someone, on request
 
@@ -124,6 +126,19 @@ smaller caps after authentication (the ESPN history 1.5 MB, waivers 1 MB, and so
 The operator's model upload (`/api/v1/admin/models`) is the one larger allowance
 (`LARGER`); it checks its token and size as it streams. A route that needs more than
 2 MB must be added to `LARGER`: `test_body_limit.py` fails otherwise.
+
+Two more bounds sit in the same place. A body must be complete within 60 seconds
+(`BODY_SECONDS`), or the request ends with 408. And without a key or session that lets
+someone in, at most 16 KB is held (`UNKNOWN_LIMIT`); the rest is read and thrown away and
+the answer is the route's own 401. Asking whether a key is good for this never replaces
+the route's check (`Gate.knows` counts and records nothing).
+
+## Install scripts (npm)
+
+No npm package may run a script of its own while it is installed: `clients/.npmrc` and
+`.railway/.npmrc` say `ignore-scripts=true`, which covers CI, the image and the PC that
+rebuilds the extension. Nothing we install needs one. The one exception is the Railway
+CLI in `deploy.yml`, whose install script downloads its program; its version is pinned.
 
 ## The League page features (review, December 2026)
 

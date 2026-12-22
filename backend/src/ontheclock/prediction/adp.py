@@ -76,9 +76,10 @@ class _Acc:
     nfl_team: str | None = None
     total: float = 0.0
     total_sq: float = 0.0
-    drafted: int = 0
-    kept: int = 0
-    """Drafts in which the player was a keeper (not part of their average)."""
+    drafted: float = 0.0
+    kept: float = 0.0
+    """Drafts in which the player was a keeper (not part of their average). Like every
+    sum here, a weighted count once older weeks are decayed (:meth:`AdpAccumulator.decay`)."""
     end_seen: float = 0.0
     """Sum of the censoring points of the drafts where the player was drafted or kept;
     the drafts that left them undrafted are all the others."""
@@ -91,18 +92,40 @@ class AdpAccumulator:
     def __init__(self, key: str = "") -> None:
         self.key = key
         self._acc: dict[str, _Acc] = defaultdict(_Acc)
-        self._n = 0
+        self._drafts = 0
+        self._n = 0.0
+        """Weighted count of drafts (equal to :attr:`drafts` until :meth:`decay`)."""
         self._sum_end = 0.0
         self._sum_end_sq = 0.0
 
     @property
     def drafts(self) -> int:
-        return self._n
+        """Real drafts seen, whatever their weight."""
+        return self._drafts
+
+    def decay(self, factor: float) -> None:
+        """Weigh every draft seen so far ``factor`` times as much as before (0 < factor
+        <= 1), so drafts added after count more: fresher ADP where it moves late."""
+        if not 0.0 < factor <= 1.0:
+            raise ValueError("a decay factor must be in (0, 1]")
+        if factor == 1.0:
+            return
+        self._n *= factor
+        self._sum_end *= factor
+        self._sum_end_sq *= factor
+        for a in self._acc.values():
+            a.total *= factor
+            a.total_sq *= factor
+            a.drafted *= factor
+            a.kept *= factor
+            a.end_seen *= factor
+            a.end_sq_seen *= factor
 
     def add(self, draft: CorpusDraft) -> None:
         scale = REFERENCE_TEAMS / draft.teams
         end = (draft.total_picks + 1) * scale
-        self._n += 1
+        self._drafts += 1
+        self._n += 1.0
         self._sum_end += end
         self._sum_end_sq += end * end
         kept = {pick.player_id for pick in draft.picks if pick.is_keeper}
@@ -127,6 +150,7 @@ class AdpAccumulator:
 
     def absorb(self, other: AdpAccumulator) -> None:
         """Add every draft ``other`` has seen (``other`` is left unchanged)."""
+        self._drafts += other._drafts
         self._n += other._n
         self._sum_end += other._sum_end
         self._sum_end_sq += other._sum_end_sq
@@ -146,16 +170,16 @@ class AdpAccumulator:
         """Players taken in fewer than ``min_share`` of the drafts are left out (they
         are noise, and the censoring would dominate their mean)."""
         n = self._n
-        if n == 0:
+        if self._drafts == 0 or n <= 0.0:
             return AdpTable(key=self.key, drafts=0, entries=())
         entries: list[AdpEntry] = []
         for player_id, a in self._acc.items():
             could = n - a.kept  # drafts in which the player could be drafted
-            if a.drafted == 0 or a.drafted / could < min_share:
+            if a.drafted <= 0 or could <= 0 or a.drafted / could < min_share:
                 continue
             share = a.drafted / could
             # Each draft that left the player undrafted counts at its own end.
-            undrafted = could > a.drafted
+            undrafted = could > a.drafted + 1e-9
             late = max(self._sum_end - a.end_seen, 0.0) if undrafted else 0.0
             late_sq = max(self._sum_end_sq - a.end_sq_seen, 0.0) if undrafted else 0.0
             mean = (a.total + late) / could
@@ -172,7 +196,7 @@ class AdpAccumulator:
                 )
             )
         entries.sort(key=lambda e: (e.adp, e.player_id))
-        return AdpTable(key=self.key, drafts=n, entries=tuple(entries))
+        return AdpTable(key=self.key, drafts=self._drafts, entries=tuple(entries))
 
 
 def compute_adp(
