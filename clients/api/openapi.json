@@ -2876,6 +2876,109 @@
     "title": "GameOut",
     "type": "object"
    },
+   "Guillotine": {
+    "additionalProperties": false,
+    "description": "A guillotine league: who is still in and what each can bid.",
+    "properties": {
+     "finalWeek": {
+      "title": "Finalweek",
+      "type": "integer"
+     },
+     "outWeek": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outweek"
+     },
+     "over": {
+      "title": "Over",
+      "type": "boolean"
+     },
+     "teams": {
+      "items": {
+       "$ref": "#/components/schemas/GuillotineTeam"
+      },
+      "title": "Teams",
+      "type": "array"
+     },
+     "teamsOut": {
+      "title": "Teamsout",
+      "type": "integer"
+     },
+     "usesFaab": {
+      "title": "Usesfaab",
+      "type": "boolean"
+     },
+     "weeksLeft": {
+      "title": "Weeksleft",
+      "type": "integer"
+     },
+     "youAreOut": {
+      "title": "Youareout",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "weeksLeft",
+     "finalWeek",
+     "teams",
+     "teamsOut",
+     "youAreOut",
+     "outWeek",
+     "usesFaab",
+     "over"
+    ],
+    "title": "Guillotine",
+    "type": "object"
+   },
+   "GuillotineTeam": {
+    "additionalProperties": false,
+    "properties": {
+     "budgetLeft": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budgetleft"
+     },
+     "mine": {
+      "title": "Mine",
+      "type": "boolean"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "waiverRank": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Waiverrank"
+     }
+    },
+    "required": [
+     "name",
+     "mine",
+     "budgetLeft",
+     "waiverRank"
+    ],
+    "title": "GuillotineTeam",
+    "type": "object"
+   },
    "HTTPValidationError": {
     "properties": {
      "detail": {
@@ -4305,6 +4408,12 @@
     "additionalProperties": false,
     "description": "Schedule luck: each team's real record against what its scores earn against every\nteam every week (docs/LUCK.md).",
     "properties": {
+     "medianGame": {
+      "default": false,
+      "title": "Mediangame",
+      "type": "boolean",
+      "x-omitted": true
+     },
      "teams": {
       "items": {
        "$ref": "#/components/schemas/LuckTeamOut"
@@ -9191,6 +9300,16 @@
       ],
       "title": "Budgetleft"
      },
+     "guillotine": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Guillotine"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "irReturns": {
       "items": {
        "$ref": "#/components/schemas/WaiverIrReturn"
@@ -9660,6 +9779,30 @@
     "title": "WaiverTrend",
     "type": "object"
    },
+   "WhatIfByeOut": {
+    "additionalProperties": false,
+    "properties": {
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "team": {
+      "title": "Team",
+      "type": "integer"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "team",
+     "score"
+    ],
+    "title": "WhatIfByeOut",
+    "type": "object"
+   },
    "WhatIfCellOut": {
     "additionalProperties": false,
     "description": "One team's week touched by trades. ``effects[mask]``: points added to the team's\nreal score when the trades whose bit is set in ``mask`` (bit i is ``trades[i]``,\nan index into the what-if's trade list) are undone.",
@@ -9744,6 +9887,32 @@
     "title": "WhatIfGameOut",
     "type": "object"
    },
+   "WhatIfMedianOut": {
+    "additionalProperties": false,
+    "description": "The league also plays the weekly median: in each of ``weeks``, every team gets a\nsecond result against the median of all teams' scores that week (the games'\nand the ``byes``').",
+    "properties": {
+     "byes": {
+      "items": {
+       "$ref": "#/components/schemas/WhatIfByeOut"
+      },
+      "title": "Byes",
+      "type": "array"
+     },
+     "weeks": {
+      "items": {
+       "type": "integer"
+      },
+      "title": "Weeks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "weeks",
+     "byes"
+    ],
+    "title": "WhatIfMedianOut",
+    "type": "object"
+   },
    "WhatIfOut": {
     "additionalProperties": false,
     "description": "Everything the page needs to replay the head-to-head season with any set of the\nleague's trades switched off, without asking again (docs/TRANSACTIONS.md).",
@@ -9761,6 +9930,17 @@
       },
       "title": "Games",
       "type": "array"
+     },
+     "median": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/WhatIfMedianOut"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "x-omitted": true
      },
      "playoffTeams": {
       "anyOf": [
