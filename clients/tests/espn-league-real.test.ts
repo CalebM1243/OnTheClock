@@ -49,6 +49,11 @@ const BASE =
   "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/" +
   `${bundle.season}/segments/0/leagues/${bundle.leagueId}`;
 
+/** A free agents filter without how many it asks for. */
+function anyLimit(filter: string | null): string | null {
+  return filter?.replace(/("filterStatus".*?"limit":)\d+/, "$1N") ?? null;
+}
+
 /** Run the reader on the captured league; what it sent and any URL the capture lacks. */
 async function readLeague(): Promise<{
   sent: SnapshotMessage[];
@@ -66,7 +71,10 @@ async function readLeague(): Promise<{
     fetch: (url, init) => {
       const filter = init.headers["X-Fantasy-Filter"] ?? null;
       const path = url.startsWith(BASE) ? url.slice(BASE.length) : url;
-      const hit = bundle.requests.find((r) => r.path === path && r.filter === filter);
+      // The capture was made asking for 100 free agents: it answers a longer ask too.
+      const hit = bundle.requests.find(
+        (r) => r.path === path && anyLimit(r.filter) === anyLimit(filter),
+      );
       if (hit === undefined) missing.push(`${path}${filter === null ? "" : " (with a filter)"}`);
       return Promise.resolve({
         ok: hit !== undefined && hit.status === 200,
@@ -200,7 +208,7 @@ describe("the extension on a real ESPN league", () => {
     expect(waivers.teamId).toBeGreaterThan(0);
     expect(waivers.teams).toHaveLength(12);
     const rostered = waivers.teams.reduce((n, t) => n + t.players.length, 0);
-    // Rostered players plus ESPN's free agents (up to 100).
+    // Rostered players plus ESPN's free agents (the capture has 100).
     expect(waivers.players.length).toBeGreaterThan(rostered + 50);
     golden("waivers", waivers);
   });

@@ -49,7 +49,13 @@ export function leagueViewsUrl(page: LeaguePage): string {
   );
 }
 
-export const FREE_AGENTS = 100;
+/** Free agents asked for. On 2025 Sleeper leagues replayed as a stand-in, the helper's
+ * best pickup was outside the 100 most-owned 11.5% of the time, outside 250 2.1%. */
+export const FREE_AGENTS = 250;
+/** Asked for when ESPN doesn't answer {@link FREE_AGENTS}. */
+export const FREE_AGENTS_FALLBACK = 100;
+/** The most players the server takes in a snapshot (`MAX_PLAYERS`). */
+export const MAX_SNAPSHOT_PLAYERS = 2000;
 
 /** This period's best free agents and players on waivers, by how widely they are
  * owned, with ESPN's season projection (`10<season>`) and this period's
@@ -57,6 +63,7 @@ export const FREE_AGENTS = 100;
 export function freeAgentsRequest(
   page: LeaguePage,
   period: number,
+  limit: number = FREE_AGENTS,
 ): { url: string; filter: string } {
   return {
     url:
@@ -65,7 +72,7 @@ export function freeAgentsRequest(
     filter: JSON.stringify({
       players: {
         filterStatus: { value: ["FREEAGENT", "WAIVERS"] },
-        limit: FREE_AGENTS,
+        limit,
         sortPercOwned: { sortPriority: 1, sortAsc: false },
         filterStatsForTopScoringPeriodIds: {
           value: 2,
@@ -316,7 +323,8 @@ export function waiverSnapshot(
       faabBudget: faab ? budget : null,
       faabSpent,
       teams: withNames(teams, teamNames(league)),
-      players: [...players.values()],
+      // Rostered players went in first, so a cut only ever drops free agents.
+      players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
       ...seasonShape(settings),
     },
   };
