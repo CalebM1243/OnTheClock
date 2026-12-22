@@ -23,6 +23,8 @@ from ontheclock.news.fetch import Fetcher
 from ontheclock.news.ranks import RanksError, parse_ranks
 from ontheclock.news.reference import snapshot_history
 from ontheclock.nflverse.tables import BASE_URL
+from tests.unit.news.test_ranks import ids_csv, parquet
+from tests.unit.news.test_ranks import rows as ranking
 from tests.unit.news.test_seal import (  # noqa: F401 (pytest fixtures)
     Clock,
     Stamps,
@@ -170,9 +172,15 @@ def test_rehearsal_from_collect_to_a_verified_seal(
     capture(setup.captures, BEFORE, payload())
     capture(setup.captures, NEWEST, payload())
     events = setup.events(SUSPENDED)
-    ranked = setup.ranks({JORDAN: 2, SAM: 1})
+    scrape = setup.root / "r.parquet"
+    ids = setup.root / "ids.csv"
+    parquet(scrape, ranking("2027-08-27"))
+    ids_csv(ids)
 
     clock.now = CUTOFF + timedelta(hours=1)
+    ranked = setup.root / "ranks.json"
+    args = ["news", "ranks", "--cutoff", CUTOFF.isoformat(), "--out", str(ranked)]
+    assert main([*args, "--source", str(scrape), "--ids", str(ids)]) == 0
     capsys.readouterr()
     more = ("--deadline", DEADLINE.isoformat(), "--ranks", str(ranked))
     assert setup.run(events, more=more) == 0

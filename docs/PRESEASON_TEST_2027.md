@@ -49,8 +49,8 @@ All four start from the newest saved copy of Sleeper's season projections at the
 | --- | --- | --- |
 | `sleeper` | that copy, unchanged | `news arms` (#637) |
 | `sleeper-news` | the same, cut for priced news | `news arms` (#637) |
-| `sleeper-ranks` | 75% `sleeper`, 25% rank number | `news arms` with ranks (#652) |
-| `sleeper-news-ranks` | 75% `sleeper-news`, 25% rank number; a player the news leaves at 0 stays at 0 | `news arms` with ranks (#652) |
+| `sleeper-ranks` | 75% `sleeper`, 25% rank number | `news arms --ranks` |
+| `sleeper-news-ranks` | 75% `sleeper-news`, 25% rank number; a player the news leaves at 0 stays at 0 | `news arms --ranks` |
 
 **Rank number.** At each position, take the players who have both an expert rank and Sleeper
 points. The player ranked k-th gets the k-th highest of these players' Sleeper points. So the
@@ -314,9 +314,10 @@ CUTOFF and DEADLINE are the times of the table under "Dates", written like
    it again later. It goes on where it was.
 3. `ontheclock admin captures pull --out data/server-captures`, with `--server` and the server's
    address. The daily task does this too.
-4. `news ranks`, with the cutoff (#652)
-5. `news arms`, with the cutoff, the deadline, every `events.json` of the season, both folders of
-   Sleeper copies and the ranks (#637, #652). It prints the next command.
+4. `ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json`
+5. `ontheclock news arms --season 2027`, with `--cutoff`, `--deadline`, `--events` (every
+   `events.json` of the season), `--captures` and `--snapshots` (both folders of Sleeper copies),
+   `--ranks` and `--out`. It prints the next command.
 6. The printed `ontheclock news seal` command, before the deadline.
 7. Commit the block it prints to this repository in a small pull request, before the deadline. It
    holds hashes and no projections. Pushing the branch in time is enough.

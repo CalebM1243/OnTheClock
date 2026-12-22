@@ -13,6 +13,8 @@ ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--si
                         [--model ID] [--teams KC NONE] [--dry-run]
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
+ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FILE_OR_URL]
+    the newest whole expert ranking dated at the cutoff (FantasyPros, personal use only)
 ontheclock news arms --season 2027 --cutoff TIME --events FILE [FILE ...] --out DIR
                      [--snapshots DIR] [--captures DIR] [--evidence data/news] [--ranks FILE]
     write the 2027 test's forecast files and print the ``news seal`` command for them
@@ -40,9 +42,10 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ontheclock.adapters import consensus
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import arms, audit_run, seal_cli
+from ontheclock.news import arms, audit_run, ranks, seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.audit import SEED
@@ -61,7 +64,7 @@ from ontheclock.news.events import (
 )
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.extract import DEFAULT_MODEL, Request, dry_run, extract
-from ontheclock.news.fetch import Fetcher
+from ontheclock.news.fetch import Fetcher, FetchError
 from ontheclock.news.fit import (
     FIRST_SEASON,
     FitError,
@@ -152,6 +155,11 @@ def _season(text: str) -> str:
 
 
 def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    ranked = commands.add_parser("ranks", help="write the dated expert ranks")
+    ranked.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
+    ranked.add_argument("--out", type=Path, required=True, help="the file to write")
+    ranked.add_argument("--source", default=ranks.SOURCE_URL, help="db_fpecr.parquet")
+    ranked.add_argument("--ids", default=consensus.IDS_URL, help="db_playerids.csv")
     command = commands.add_parser("arms", help="write the 2027 test's forecast files")
     command.add_argument("--season", type=_season, required=True)
     command.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
@@ -264,6 +272,8 @@ def run(args: argparse.Namespace) -> int:
         return _leak_check(args)
     if args.command == "arms":
         return _arms(args)
+    if args.command == "ranks":
+        return _ranks(args)
     if args.command == "fit-effects":
         return _fit_effects(args)
     return _collect(args)
@@ -376,6 +386,20 @@ def _audit(args: argparse.Namespace) -> int:
     for line in outcome.lines:
         print(line)
     return outcome.code
+
+
+def _ranks(args: argparse.Namespace) -> int:
+    if args.cutoff > _now():
+        print("failed: the cutoff has not passed: run this after it", file=sys.stderr)
+        return 1
+    try:
+        done = ranks.build(args.cutoff, args.out, args.source, args.ids, Fetcher())
+    except (ranks.RanksError, FetchError, OSError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in done.lines:
+        print(line)
+    return 0
 
 
 def _arms(args: argparse.Namespace) -> int:
