@@ -28,7 +28,6 @@ from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnWaiverSnapshot,
     SleeperStatus,
-    Today,
     live_player,
 )
 from ontheclock.waivers.espn_news import (
@@ -336,7 +335,7 @@ def test_only_the_chance_to_play_changes(
         projected=projected,
         season_per_game=8.0,
     )
-    after = live_player(player, WEEK, Today(statuses={1: SleeperStatus(now, projected=True)}))
+    after = live_player(player, WEEK, SleeperStatus(now, projected=True))
     assert after.this_week == pytest.approx(points)
     assert after.status_changed is changed
 
@@ -345,12 +344,7 @@ def test_a_cleared_player_sleeper_does_not_project_stays_at_zero() -> None:
     player = EspnSnapshotPlayer(
         id=1, full_name="A B", default_position_id=3, injury_status="OUT", season_per_game=8.0
     )
-    assert (
-        live_player(
-            player, WEEK, Today(statuses={1: SleeperStatus(None, projected=False)})
-        ).this_week
-        == 0.0
-    )
+    assert live_player(player, WEEK, SleeperStatus(None, projected=False)).this_week == 0.0
 
 
 async def _newer(sleeper: Sleeper, status: str, after: timedelta, **player: Any) -> dict[int, Any]:
@@ -492,14 +486,14 @@ def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
         def now(self) -> datetime:
             return datetime.now(UTC)
 
+        async def byes(self, season: int) -> None:
+            return None
+
         async def week(self, season: int, week: int) -> WeekLines | None:
             at = datetime.now(UTC) + timedelta(hours=-1 if self.kicked_off else 24)
             teams = filter(None, map(nfl_team, PRO_TEAMS))
             games = {team: Game(None, None, True, at) for team in teams}
             return WeekLines(games, datetime.now(UTC))
-
-        async def byes(self, season: int) -> dict[str, int]:
-            return {}
 
     lines = Lines()
     league.client.app.state.game_lines = lines  # type: ignore[attr-defined]
@@ -513,3 +507,38 @@ def test_a_kickoff_keeps_the_newer_injury_news(league: League) -> None:
         assert _on_roster(body, KICKER)["injury"] == "Out"
         assert body["injuriesAt"] is not None
     assert late["moves"] != early["moves"], "the kickoff was applied"
+
+
+def test_a_news_refresh_keeps_the_byes(league: League, monkeypatch: pytest.MonkeyPatch) -> None:
+    byes = {"KC": 17}
+
+    class Lines:
+        def now(self) -> datetime:
+            return datetime.now(UTC)
+
+        async def byes(self, season: int) -> dict[str, int]:
+            return byes
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return None
+
+    given: list[tuple[str, object]] = []
+
+    def spy(name: str) -> None:
+        real = getattr(api_waivers, name)
+
+        def call(*args: Any, **kwargs: Any) -> Any:
+            given.append((name, args[-1]))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(api_waivers, name, call)
+
+    spy("league_advice")
+    spy("espn_trade_league")
+    league.client.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+    league.post()
+    given.clear()
+    league.sleeper.says(KICKER, "Out")
+    league.clock.now += 3600.0
+    assert _on_roster(league.get(), KICKER)["injury"] == "Out"
+    assert given == [("league_advice", byes), ("espn_trade_league", byes)]

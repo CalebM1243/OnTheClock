@@ -101,16 +101,33 @@ def _regular(
         if s.season_type == "regular"
     ]
     first = max(1, min(seen, default=week))
-    missed = [
-        w
-        for w in range(first, week)
-        if newest("week-projections", f"{state.season}/w{w:02d}") is None
-    ]
+    missed = [w for w in range(first, week) if not _kept_in_time(entries, states, state.season, w)]
     if missed:
         problems.append("missed week " + ", ".join(str(w) for w in missed))
     if problems:
         return Health("late", "; ".join(problems))
     return Health("ok", f"{state.season} week {week}")
+
+
+def _kept_in_time(
+    entries: Sequence[Capture], states: Sequence[Capture], season: str, week: int
+) -> bool:
+    """Was ``week`` saved while it was next week or this week? Copies taken further ahead
+    (the later weeks) don't count: they are not what was known when it was played."""
+    near = [
+        c.taken_at
+        for c in states
+        if (s := NflState.from_info(c.info)) and s.season == season
+        if (s.season_type == "regular" and s.week in (week - 1, week))
+        or (s.season_type == "pre" and week == 1)
+    ]
+    if not near:
+        return False
+    since = min(near)
+    key = f"{season}/w{week:02d}"
+    return any(
+        c.kind == "week-projections" and c.key == key and c.taken_at >= since for c in entries
+    )
 
 
 def _hours(gap: timedelta) -> int:

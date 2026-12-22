@@ -21,13 +21,12 @@ from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnWaiverSnapshot,
     SleeperStatus,
-    Today,
     espn_advice,
     espn_players,
     live_player,
 )
 from ontheclock.waivers.live import STATUS_CHANCE, LiveKnowledge, LivePlayer, live_players
-from ontheclock.waivers.matchup import parse_byes
+from ontheclock.waivers.matchup import Game, WeekLines
 
 SNAPSHOT = json.loads(
     (Path(__file__).parent.parent / "fixtures/espn/league/snapshots/waivers.json").read_text(
@@ -80,17 +79,19 @@ def test_the_doubt_is_gone_once_the_inactives_are_out(
 ) -> None:
     team = live_player(_player(), WEEK).team
     assert team is not None
-    today = Today(kickoffs={} if minutes_before is None else {team: KICKOFF})
+    games = WeekLines(
+        {} if minutes_before is None else {team: Game(None, None, True, KICKOFF)}, KICKOFF
+    )
     read_at = KICKOFF - timedelta(minutes=minutes_before or 0)
-    player = live_player(_player(), WEEK, today, read_at)
+    player = live_player(_player(), WEEK, games=games, read_at=read_at)
     assert player.share == share
     assert player.unmarked
 
 
 def test_a_status_from_sleeper_gets_the_factor_too() -> None:
-    news = Today(statuses={1: SleeperStatus("Questionable", projected=True)})
+    news = SleeperStatus("Questionable", projected=True)
     assert _expected(live_player(_player("ACTIVE"), WEEK, news)) == pytest.approx(8.82)
-    cleared = Today(statuses={1: SleeperStatus(None, projected=True)})
+    cleared = SleeperStatus(None, projected=True)
     assert _expected(live_player(_player(), WEEK, cleared)) == 14.0
 
 
@@ -99,15 +100,15 @@ def test_later_weeks_divide_by_the_games_left() -> None:
     assert live_player(_player(), WEEK).per_game == pytest.approx(40.0 / 4)
     team = live_player(_player(), WEEK).team
     assert team is not None
-    assert live_player(_player(), WEEK, Today(byes={team: 17})).per_game == pytest.approx(40.0 / 3)
-    assert live_player(_player(), WEEK, Today(byes={team: 3})).per_game == pytest.approx(10.0)
+    assert live_player(_player(), WEEK, byes={team: 17}).per_game == pytest.approx(40.0 / 3)
+    assert live_player(_player(), WEEK, byes={team: 3}).per_game == pytest.approx(10.0)
     assert live_player(_player(projected=0.0), WEEK).per_game == 20.0
     assert live_player(_player("ACTIVE"), WEEK).per_game == 20.0
 
 
 def test_on_the_real_league_later_weeks_match_this_week() -> None:
     snapshot = EspnWaiverSnapshot.model_validate(SNAPSHOT)
-    players = espn_players(snapshot, datetime(2026, 12, 16, tzinfo=UTC))
+    players = espn_players(snapshot, read_at=datetime(2026, 12, 16, tzinfo=UTC))
     ratios = [
         p.per_game / p.this_week
         for p in players.values()
@@ -119,7 +120,7 @@ def test_on_the_real_league_later_weeks_match_this_week() -> None:
 
 def test_everyone_healthy_is_as_before() -> None:
     snapshot = EspnWaiverSnapshot.model_validate(SNAPSHOT)
-    players = espn_players(snapshot, datetime(2026, 12, 16, tzinfo=UTC))
+    players = espn_players(snapshot, read_at=datetime(2026, 12, 16, tzinfo=UTC))
     for read in snapshot.players:
         if (read.injury_status or "ACTIVE") == "ACTIVE":
             player = players[str(read.id)]
@@ -158,32 +159,6 @@ def test_win_odds_count_the_chance_he_plays() -> None:
     assert doubt.variance == pytest.approx(0.72 * 54.475 + 0.72 * 0.28 * 12.25**2)
     assert doubt.variance > full.variance
     assert doubtful_spread(Position.WR, 8.82, 1.0) == full
-
-
-def test_byes_come_from_the_schedule() -> None:
-    teams = [
-        "ARI", "ATL", "BAL", "BUF", "CAR", "CHI", "CIN", "CLE", "DAL", "DEN", "DET", "GB",
-        "HOU", "IND", "JAX", "KC", "LV", "LAC", "LA", "MIA", "MIN", "NE", "NO", "NYG", "NYJ",
-        "PHI", "PIT", "SF", "SEA", "TB", "TEN", "WAS",
-    ]  # fmt: skip
-
-    def week(number: int, playing: list[str]) -> list[dict[str, str]]:
-        return [
-            {
-                "season": "2026",
-                "week": str(number),
-                "home_team": playing[i],
-                "away_team": playing[i + 1],
-                "gameday": "2026-12-20",
-                "gametime": "13:00",
-                "spread_line": "",
-                "total_line": "",
-            }
-            for i in range(0, len(playing), 2)
-        ]
-
-    byes = parse_byes(week(1, teams) + week(2, teams[2:]), 2026)
-    assert sorted(byes.values()) == [2, 2]
 
 
 def test_sleepers_own_numbers_are_as_before_but_for_doubtful() -> None:

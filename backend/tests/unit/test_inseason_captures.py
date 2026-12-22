@@ -29,6 +29,8 @@ from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.config import Settings
 from ontheclock.inseason import store as store_module
 from ontheclock.inseason.capture import (
+    LATER_WEEKS_PER_RUN,
+    LATER_WEEKS_THIN_SHARE,
     MIN_PLAYERS,
     MIN_PROJECTED_ROWS,
     PLAYER_FIELDS,
@@ -39,6 +41,7 @@ from ontheclock.inseason.capture import (
     check_projections,
     check_state,
     check_trending,
+    later_weeks,
 )
 from ontheclock.inseason.health import Health, health, judge
 from ontheclock.inseason.service import CaptureLoop, running
@@ -371,34 +374,46 @@ def test_a_regular_season_run_takes_this_week_next_week_and_the_rest(tmp_path: P
         f"players nfl: saved (600 rows, players/nfl/{stamp})",
         f"trending-add 24h: saved (1 rows, trending-add/24h/{stamp})",
         f"trending-drop 24h: saved (1 rows, trending-drop/24h/{stamp})",
+    ] + [
+        f"week-projections 2027/w{week:02d}: saved "
+        f"(150 rows, week-projections/2027/w{week:02d}/{stamp})"
+        for week in range(5, 11)
     ]
     assert store.verify() == []
     saved = store.last("players", "nfl")
     assert saved is not None
     assert "college" not in store.load(saved)["2000"]
 
-    # An hour later only the calendar is read: everything else is too soon.
+    # An hour later only the calendar and the next six later weeks are read.
     clock.now += HOUR
     reader.calls.clear()
     lines = run(reader, store, clock)
-    assert reader.calls == ["state"]
+    assert reader.calls == ["state", *(f"week{week}" for week in range(11, 17))]
     assert lines[0] == "state nfl: too soon (2027 regular 3)"
-    assert all("too soon" in line for line in lines)
+    assert all("too soon" in line for line in lines[:7])
 
     # Nine hours on: this week and trending again (unchanged: no new files); next week,
     # the season and the players wait for their day.
     clock.now += 8 * HOUR
     reader.calls.clear()
     lines = run(reader, store, clock)
-    assert reader.calls == ["state", "week3", "add", "drop"]
+    assert reader.calls == ["state", "week3", "add", "drop", "week17", "week18"]
     assert "week-projections 2027/w03: unchanged" in lines[1]
-    assert len(list(tmp_path.rglob("*.gz"))) == 7
+    assert len(list(tmp_path.rglob("*.gz"))) == 7 + 14
 
 
 def test_the_calendar_decides_what_is_fetched(tmp_path: Path) -> None:
     reader = Reader(state=state("pre", 0))
     run(reader, CaptureStore(tmp_path / "pre"), Clock(datetime(2027, 8, 20, tzinfo=UTC)))
-    assert reader.calls == ["state", "week1", "season", "players", "add", "drop"]
+    assert reader.calls == [
+        "state",
+        "week1",
+        "season",
+        "players",
+        "add",
+        "drop",
+        *(f"week{week}" for week in range(2, 8)),
+    ]
 
     reader = Reader(state=state("regular", 18))
     run(reader, CaptureStore(tmp_path / "last"), Clock(datetime(2028, 1, 6, tzinfo=UTC)))
@@ -534,7 +549,7 @@ def test_one_failure_does_not_stop_the_rest_and_is_retried_next_run(tmp_path: Pa
     reader.answers |= {"week3": week_rows(3), "players": players(), "add": []}
     clock.now += HOUR
     lines = run(reader, store, clock)
-    assert [line.split(":")[0] for line in lines if ": saved" in line] == [
+    assert [line.split(":")[0] for line in lines[:7] if ": saved" in line] == [
         "week-projections 2027/w03",
         "players nfl",
         "trending-add 24h",
@@ -557,9 +572,198 @@ def test_a_new_week_is_kept_at_once(tmp_path: Path) -> None:
     reader.answers["state"] = state(week=4)
     lines = run(reader, store, clock, gaps=Gaps())
     assert lines[0] == "state nfl: saved (2027 regular 4)"
-    # Week 4 was fetched as next week an hour ago; week 5 is new.
+    # Week 4 was fetched as next week an hour ago, week 5 as a later week.
     assert lines[1].startswith("week-projections 2027/w04: too soon")
-    assert lines[2].startswith("week-projections 2027/w05: saved")
+    assert lines[2].startswith("week-projections 2027/w05: too soon")
+
+
+# --------------------------------------------------------------------- later weeks
+
+
+@pytest.mark.parametrize(
+    ("season_type", "week", "due"),
+    [
+        ("pre", 0, range(2, 19)),
+        ("pre", 3, range(2, 19)),
+        ("regular", 1, range(3, 19)),
+        ("regular", 16, range(18, 19)),
+        ("regular", 17, range(0)),
+        ("regular", 18, range(0)),
+        ("post", 1, range(0)),
+        ("off", 0, range(0)),
+    ],
+)
+def test_which_later_weeks_are_read(season_type: str, week: int, due: range) -> None:
+    assert list(later_weeks(NflState("2027", season_type, week))) == list(due)
+
+
+def week_calls(reader: Reader, now: int = 1) -> list[int]:
+    """The later weeks read since the last clear."""
+    found = [int(c[4:]) for c in reader.calls if c.startswith("week")]
+    return [week for week in found if week > now + 1]
+
+
+def test_sixteen_later_weeks_are_read_six_a_run_oldest_first(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=1)), Clock()
+    seen = []
+    for _ in range(4):
+        reader.calls.clear()
+        run(reader, store, clock)
+        seen.append(week_calls(reader))
+        clock.now += HOUR
+    assert seen == [list(range(3, 9)), list(range(9, 15)), list(range(15, 19)), []]
+    assert LATER_WEEKS_PER_RUN == 6
+
+    # 47 hours after the first run its six are due again, and no others yet.
+    clock.now = WEEK3 + timedelta(hours=46)
+    reader.calls.clear()
+    run(reader, store, clock)
+    assert week_calls(reader) == []
+    clock.now = WEEK3 + timedelta(hours=47)
+    reader.calls.clear()
+    run(reader, store, clock)
+    assert week_calls(reader) == list(range(3, 9))
+
+
+def test_a_later_weeks_newest_copy_says_when_it_is_due(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=1)), Clock()
+    record(store, WEEK3 - timedelta(hours=100), key="2027/w03")
+    for week in range(4, 19):
+        record(store, WEEK3 - timedelta(hours=60), [{"w": week}], key=f"2027/w{week:02d}")
+    record(store, WEEK3 - timedelta(hours=10), [{"a": 2}], key="2027/w03")
+    run(reader, store, clock)
+    # Week 3 was saved 10 hours ago, so it takes none of the six places.
+    assert week_calls(reader) == list(range(4, 10))
+
+
+def test_the_oldest_later_copies_are_read_first(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=1)), Clock()
+    # The higher the week, the older its copy: the reverse of week order.
+    for age, week in zip(range(65, 49, -1), range(18, 2, -1), strict=True):
+        record(store, WEEK3 - timedelta(hours=age), [{"w": week}], key=f"2027/w{week:02d}")
+    run(reader, store, clock)
+    assert week_calls(reader) == [18, 17, 16, 15, 14, 13]
+
+
+def test_a_failed_later_week_does_not_block_the_others(tmp_path: Path) -> None:
+    store, clock = CaptureStore(tmp_path), Clock()
+    reader = Reader(state=state(week=1), week4=ConnectionError("down"))
+    lines = run(reader, store, clock)
+    assert any(line.startswith("week-projections 2027/w04: failed") for line in lines)
+    assert store.last("week-projections", "2027/w08") is not None
+    for _ in range(2):
+        clock.now += HOUR
+        run(reader, store, clock)
+    assert store.last("week-projections", "2027/w18") is not None
+    assert store.last("week-projections", "2027/w04") is None
+    del reader.answers["week4"]
+    clock.now += HOUR
+    reader.calls.clear()
+    run(reader, store, clock)
+    assert week_calls(reader) == [4]
+
+
+def test_a_filling_store_keeps_later_weeks_once_a_week(tmp_path: Path) -> None:
+    store, reader, clock = CaptureStore(tmp_path), Reader(state=state(week=13)), Clock()
+    run(reader, store, clock)  # weeks 15 to 18
+    store.max_bytes = int(store.stored_bytes() / LATER_WEEKS_THIN_SHARE)
+    clock.now += timedelta(hours=50)
+    reader.calls.clear()
+    lines = run(reader, store, clock)
+    assert week_calls(reader, 13) == []
+    assert any("one copy of each later week per NFL week" in line for line in lines)
+
+    reader.answers["state"] = state(week=14)
+    store.max_bytes = int(store.stored_bytes() / LATER_WEEKS_THIN_SHARE)
+    clock.now += timedelta(days=5)
+    reader.calls.clear()
+    run(reader, store, clock)
+    assert week_calls(reader, 14) == [16, 17, 18]
+
+
+def test_as_of_on_a_later_week_never_gives_a_later_capture(tmp_path: Path) -> None:
+    store, clock = CaptureStore(tmp_path), Clock()
+    reader = Reader(state=state(week=13), week17=week_rows(17))
+    run(reader, store, clock)
+    first = store.last("week-projections", "2027/w17")
+    clock.now += timedelta(hours=47)
+    reader.answers["week17"] = week_rows(17, bump=1.0)
+    run(reader, store, clock)
+    second = store.last("week-projections", "2027/w17")
+    assert first is not None
+    assert second is not None
+    assert first != second
+    key = "2027/w17"
+    assert store.as_of("week-projections", key, WEEK3 - HOUR) is None
+    assert store.as_of("week-projections", key, second.taken_at - HOUR) == first
+    assert store.as_of("week-projections", key, second.taken_at) == second
+
+
+GZIPPED_BYTES = {
+    "state": 300,
+    "week-projections": 77_000,
+    "season-projections": 92_000,
+    "players": 86_000,
+    "trending-add": 2_000,
+    "trending-drop": 2_000,
+}
+"""Trimmed and gzipped, measured on Sleeper's 2026 answers (December 2026)."""
+
+
+class SimulatedStore(CaptureStore):
+    """Keeps the manifest in memory and only counts bytes. Every read is taken to differ
+    from the last, the most the schedule could ever store."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__(root)
+        self.held: dict[tuple[str, str], list[Capture]] = {}
+        self.all: list[Capture] = []
+        self.total = 0
+
+    def entries(self, kind: Any = None, key: str | None = None) -> list[Capture]:
+        if kind is None:
+            return self.all
+        return self.held.get((kind, str(key)), [])
+
+    def stored_bytes(self) -> int:
+        return self.total
+
+    def record(self, kind: Any, key: str, payload: Any, taken_at: datetime, **kw: Any) -> Capture:
+        assert self.total < self.max_bytes, "the store filled up"
+        self.total += GZIPPED_BYTES[kind]
+        found = capture(kind, key, taken_at, kw.get("info", ""))
+        self.held.setdefault((kind, key), []).append(found)
+        self.all.append(found)
+        return found
+
+
+def test_a_full_season_fits_under_the_size_limit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store, clock = SimulatedStore(tmp_path), Clock(datetime(2027, 8, 1, tzinfo=UTC))
+    reader = Reader()
+    kickoff_week = datetime(2027, 9, 7, tzinfo=UTC)
+    most = 0
+    while clock.now < datetime(2028, 2, 16, tzinfo=UTC):
+        if clock.now < kickoff_week:
+            reader.answers["state"] = state("pre", 1)
+        else:
+            week = (clock.now - kickoff_week).days // 7 + 1
+            reader.answers["state"] = state() | {
+                "season_type": "regular" if week <= 18 else "post",
+                "week": min(week, 18),
+            }
+        reader.calls.clear()
+        asyncio.run(capture_once(reader, store, clock=clock))
+        most = max(most, sum(c.startswith("week") for c in reader.calls))
+        clock.now += HOUR
+    later = sum(c.kind == "week-projections" for c in store.all)
+    with capsys.disabled():
+        print(f"\n2027 season: {store.total / 1e6:.0f} MB, {later} weekly copies")
+    assert most <= LATER_WEEKS_PER_RUN + 2
+    assert store.total < 0.95 * store.max_bytes
+    # Every week has a copy from the preseason on.
+    assert all(store.entries("week-projections", f"2027/w{w:02d}") for w in range(1, 19))
 
 
 # -------------------------------------------------------------------------- health
@@ -614,6 +818,31 @@ def test_a_missed_week_or_a_stale_capture_is_late() -> None:
     assert found.note == "week 4 projections not saved in 30 h"
     found = judge([*entries, state_now], entries[-1].taken_at + timedelta(hours=51))
     assert "player status not saved in 50 h" in found.note
+
+
+def test_copies_taken_far_ahead_do_not_hide_a_missed_week() -> None:
+    entries = season_record(range(3, 8), skip=(5,))
+    ahead = capture("week-projections", "2027/w05", WEEK3)  # read during week 3
+    found = judge([ahead, *entries], entries[-1].taken_at + HOUR)
+    assert found.note == "missed week 5"
+    # Saved while it was next week: not missed.
+    near = capture("week-projections", "2027/w05", WEEK3 + timedelta(days=8))
+    assert judge([near, *entries], entries[-1].taken_at + HOUR).status == "ok"
+
+
+def test_a_preseason_copy_counts_for_week_one() -> None:
+    august = datetime(2027, 8, 20, tzinfo=UTC)
+    opening = datetime(2027, 9, 9, tzinfo=UTC)
+    second = opening + timedelta(days=7)
+    entries = [
+        capture("state", "nfl", august, "2027 pre 1"),
+        capture("week-projections", "2027/w01", august),
+        capture("state", "nfl", opening, "2027 regular 1"),
+        capture("state", "nfl", second, "2027 regular 2"),
+        capture("week-projections", "2027/w02", second),
+        capture("players", "nfl", second),
+    ]
+    assert judge(entries, second + HOUR) == Health("ok", "2027 week 2")
 
 
 def test_no_calendar_read_in_season_is_late_and_out_of_season_is_off() -> None:
@@ -850,7 +1079,7 @@ def test_the_server_runs_the_loop_and_reports_its_health(
     assert body["health"] == {"status": "ok", "note": "2027 week 3"}
     assert body["chainProblems"] == []
     assert body["head"] == loop.store.head()
-    assert body["total"] == 7
+    assert body["total"] == 13  # six later weeks after the rest
     assert body["lastRun"][0] == "state nfl: saved (2027 regular 3)"
     assert body["entries"][1]["kind"] == "week-projections"
     assert (
@@ -904,12 +1133,12 @@ def test_the_command_captures_and_lists(
     out = tmp_path / "captures"
     assert cli.main(["sleeper", "captures", "--out", str(out)]) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 7
+    assert len(lines) == 13
     assert all(": saved" in line for line in lines)
 
     assert cli.main(["sleeper", "captures", "--out", str(out), "--list"]) == 0
     listed = capsys.readouterr().out.splitlines()
     assert listed[0].startswith("2027-09-23 14:00 UTC  state")
-    assert listed[-2] == "7 captures; health: ok (2027 week 3)"
+    assert listed[-2] == "13 captures; health: ok (2027 week 3)"
     assert listed[-1] == "record: whole"
     assert DEFAULT_BASE_URL.startswith("https://api.sleeper.app")

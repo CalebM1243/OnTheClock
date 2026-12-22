@@ -286,6 +286,8 @@ COMMANDS: dict[str, CommandSpec] = {
             "min-teams": _int(2, 32),
             "max-teams": _int(2, 32),
             "max-rounds": _int(0, 60),
+            "from-day": Opt("text", pattern=r"[01]\d-[0-3]\d"),
+            "to-day": Opt("text", pattern=r"[01]\d-[0-3]\d"),
             "include-mocks": FLAG,
             "include-dynasty": FLAG,
             "only-dynasty": FLAG,

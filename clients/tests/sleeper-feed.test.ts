@@ -126,6 +126,28 @@ describe("handing a Sleeper draft's picks to the server", () => {
     expect(posts(calls)).toEqual([]);
   });
 
+  it("sends an auction's draft along with a sale, without waiting its turn", async () => {
+    const { feeder, timers, calls, state } = rig({ auction: true });
+    await feeder.prime();
+    state.picks = [{ pick_no: 1 }, { pick_no: 2 }];
+    feeder.start();
+    feeder.pickSeen();
+    timers.advance(1);
+    await settle();
+    const last = JSON.parse(posts(calls).at(-1)?.body ?? "{}") as {
+      picks: unknown[];
+      draft?: unknown;
+    };
+    expect(last.picks).toHaveLength(2);
+    expect(last.draft).toBeDefined();
+    // A hint with no sale in it (a bid) reads the picks only.
+    feeder.pickSeen();
+    timers.advance(1);
+    await settle();
+    expect(JSON.parse(posts(calls).at(-1)?.body ?? "{}")).not.toHaveProperty("draft");
+    feeder.stop();
+  });
+
   it("stops for good, and takes only a Sleeper draft's number", async () => {
     const { feeder, timers, calls } = rig();
     feeder.start();
