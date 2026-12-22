@@ -266,6 +266,19 @@ def test_no_advice_to_a_team_that_is_out(out_keeps: list[int]) -> None:
     assert advice.stream_pool is None
 
 
+@pytest.mark.parametrize(("mine", "told"), [(8, ["2"]), (9, [])])
+def test_only_a_living_team_is_told_to_empty_injured_reserve(mine: int, told: list[str]) -> None:
+    league = _league(mine, out_keeps=[4])
+    teams = [
+        t.model_copy(update={"reserve": [p for p in t.players if p in (2, 4)]})
+        for t in league.teams
+    ]
+    players = [p.model_copy(update={"injury_status": "ACTIVE"}) for p in league.players]
+    league = league.model_copy(update={"teams": teams, "players": players})
+    advice = league_advice(league, READ_AT)
+    assert [r.player.player_id for r in advice.ir_returns] == told
+
+
 def test_other_leagues_get_the_usual_advice() -> None:
     league = _league(9, out_keeps=[4]).model_copy(
         update={"league_type": 0, "scoring_type": "H2H_POINTS"}

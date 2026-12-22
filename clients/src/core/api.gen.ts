@@ -1702,6 +1702,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
+  readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
@@ -1729,11 +1730,21 @@ export interface WaiverAlert {
   readonly weeks: number;
 }
 
+/**
+ * A player in an IR slot who may no longer be there.
+ */
+export interface WaiverIrReturn {
+  readonly drop: WaiverPlayer | null;
+  readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
+}
+
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
+  readonly toIr: WaiverPlayer | null;
 }
 
 export interface WaiverPlayer {
@@ -1768,6 +1779,7 @@ export interface WaiverTrend {
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
   readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
 }
 

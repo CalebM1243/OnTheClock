@@ -72,6 +72,18 @@ class WaiverMove(DomainModel):
     gain: float
     """Expected points added over the next four weeks (this week counting most)."""
     bid: int | None
+    to_ir: WaiverPlayer | None
+    """Who to move to an open IR slot to make room, in place of a drop."""
+
+
+class WaiverIrReturn(DomainModel):
+    """A player in an IR slot who may no longer be there."""
+
+    player: WaiverPlayer
+    drop: WaiverPlayer | None
+    """Who to cut for him when the roster is full."""
+    to_ir: WaiverPlayer | None
+    """Or who takes the IR slot instead, so nobody is cut."""
 
 
 class WaiverTrend(DomainModel):
@@ -85,6 +97,7 @@ class WaiverTrend(DomainModel):
     drop: WaiverPlayer | None
     worth_claim: bool
     """Whether the gain clears the helper's floor for a move (the page says so)."""
+    to_ir: WaiverPlayer | None
 
 
 class WaiverAlert(DomainModel):
@@ -199,6 +212,8 @@ class WaiverAdvice(DomainModel):
     the page can ask again after this long. ``None`` for ESPN (the extension sends)."""
     alerts: list[WaiverAlert]
     """News that changes player value, biggest first."""
+    ir_returns: list[WaiverIrReturn]
+    """Players to take out of IR, before any move."""
     streams: list[WaiverStream] = Field(default_factory=list)
     """Defense swaps for this week (apart from ``moves``)."""
     lines_at: datetime | None = None
@@ -224,6 +239,7 @@ class WaiverAdvice(DomainModel):
                     gain=round(t.gain, 1),
                     drop=None if t.drop is None else _player(t.drop),
                     worth_claim=t.worth_claim,
+                    to_ir=None if t.to_ir is None else _player(t.to_ir),
                 )
                 for t in advice.trending
             ],
@@ -242,6 +258,14 @@ class WaiverAdvice(DomainModel):
                     adds=a.adds,
                 )
                 for a in advice.alerts
+            ],
+            ir_returns=[
+                WaiverIrReturn(
+                    player=_player(r.player),
+                    drop=None if r.drop is None else _player(r.drop),
+                    to_ir=None if r.to_ir is None else _player(r.to_ir),
+                )
+                for r in advice.ir_returns
             ],
         )
 
@@ -291,6 +315,7 @@ def _move(m: LiveMove) -> WaiverMove:
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         bid=m.bid,
+        to_ir=None if m.to_ir is None else _player(m.to_ir),
     )
 
 

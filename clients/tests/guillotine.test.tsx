@@ -71,14 +71,27 @@ describe("a knocked-out team", () => {
     alerts: [],
     linesAt: null,
     streams: [],
+    irReturns: [],
     guillotine: null,
   };
 
-  it("gets no moves card, while a team still in does", () => {
+  const hurt = {
+    playerId: "7",
+    name: "Back Seven",
+    position: "RB",
+    team: null,
+    injury: null,
+    projected: 0,
+    perGame: 0,
+    updatedAt: null,
+  };
+  const irReturns = [{ player: hurt, drop: null, toIr: null }];
+
+  it("gets no moves card or IR notice, while a team still in does", () => {
     const view = (youAreOut: boolean): void =>
       render(
         <AdviceView
-          advice={{ ...advice, guillotine: { ...league, youAreOut } }}
+          advice={{ ...advice, irReturns, guillotine: { ...league, youAreOut } }}
           now={0}
           onRefresh={() => undefined}
         />,
@@ -86,8 +99,10 @@ describe("a knocked-out team", () => {
       );
     view(false);
     expect(root.textContent).toContain("Week 16 waiver moves");
+    expect(root.textContent).toContain("Back Seven");
     view(true);
     expect(root.textContent).not.toContain("waiver moves");
+    expect(root.textContent).not.toContain("Back Seven");
     expect(root.textContent).toContain("Your team counts as out");
   });
 });
