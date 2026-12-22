@@ -56,10 +56,18 @@ Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.
 
-**What it can't see.** Sleeper keeps no old injury news and rewrites old projections,
-so replays of 2025 and 2026 see news only through what happened (who played, and how
-much). The server's in-season captures (docs/CAPTURES.md) keep real dated projections
-and injury status from December 2026 on, for later replays.
+**What it can't see.** Sleeper keeps no old injury news and rewrites old projections.
+nflverse does publish each week's official injury report (final status and practice level)
+and weekly roster (reserve, practice squad, with Sleeper ids), which the `reports` news
+mode below reads. What still can't be replayed: news that is not in those two tables (a
+role change, a coach's remark), and each week's projections as they stood. The server's
+in-season captures (docs/CAPTURES.md) keep real dated projections and injury status from
+December 2026 on, for later replays.
+
+The weekly stats payloads also name each player's team as of the download, not of the
+game, so `results` and `inactives` news count every team as playing every week: they
+don't see byes, and count a bye as a missed game. Only `reports` news takes byes from the
+schedule.
 
 ## The backtest
 
@@ -68,6 +76,11 @@ ontheclock backtest waivers --seasons data\sleeper-seasons --season 2025 `
     --weekly-stats weekly-stats --projections 4-com-projections-2025-season.body.json `
     --part tune [--news inactives] [--strategies nothing,simple] [--seats 4] [--out report.json] `
     [--exclude data\sleeper-seasons-test2]
+
+# With injury reports and a second look before Sunday:
+ontheclock nflverse fetch --out data\nflverse --seasons 2025 `
+    --tables injuries weekly_rosters schedules
+ontheclock backtest waivers ... --news reports --second-look [--nflverse data\nflverse]
 ```
 
 Each chosen seat of each league is played by every strategy and compared with what
@@ -93,10 +106,10 @@ really filed), which favours the seat. Which week's games a run comes before is 
 
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
-(which teams play). Its expected points for a player are his points per game times
+(which teams play), plus in `reports` news the reports named below. Its expected points for a player are his points per game times
 his chance to play, both from the fitted in-season estimate (`form`, see "In-season
 projections" below; `--estimate simple` replays the first one: the projection worth 4
-games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
+games plus real points, 0.92 / 0.25 to play by his last game). Three news modes:
 
 * `results` (default): the chance to play comes only from games (the run of team
   games he missed, the share he played, how far ahead; 0 on a bye).
@@ -110,6 +123,66 @@ games plus real points, 0.92 / 0.25 to play by his last game). Two news modes:
   12-15 sections below (40 test-crawl leagues) predate the fix and overstate the
   mode. Real news is noisier, so `inactives - results` is an upper bound on what
   reacting fast to news is worth.
+* `reports` (`ontheclock.waivers.reports`): the official injury report and weekly roster
+  status. Wednesday claims read them through last week only; the second look and the
+  lineup read this week's too. The roster file's active/inactive split is the game-day
+  inactive list, which nobody has at either time, so both are read as "on the roster".
+  Byes come from the schedule. The chance to play is logistic, fitted on 2020-2024
+  (`ontheclock backtest chance-fit`, which prints the constants): this week from status x
+  practice level, on the roster / reserve / other, games missed in a row and share of
+  games played; weeks ahead from the state (weeks on reserve, ruled out once or more,
+  questionable, listed, not listed) x log(weeks ahead), the streak, the share and the
+  four-game reserve minimum. Defences play whenever their team does. Brier score on the
+  season left out of each fit (byes excluded): this week 0.033 against 0.091 for
+  `results` news, better in 5 of 5 seasons; weeks ahead 0.095 against 0.126 (Wednesday)
+  and 0.099 against 0.147 (before kickoff).
+
+Two limits of `reports`, each measured by taking the liberty away (2025 tune part below,
+with the second look, helper minus real managers, all / active: -0.47 / -4.80 as shipped):
+
+* nflverse's roster status is the week's final one, so a Saturday move (a reserve
+  placement or a practice-squad call-up) is known to the Friday look a day early. Hidden
+  from it: -0.51 / -4.83.
+* The second look and the lineup decide about Thursday's to Saturday's players with
+  Friday's reports already in hand (a drop or a bench swap after that player's game).
+  Those players locked first: -0.58 / -4.90.
+
+**Second look** (`--second-look`, `reports` news only). After Wednesday's claims the
+strategy runs again, on what is known before Sunday, over players no team held at the end
+of last week or of this week (the seat's real manager included), nobody claimed in this
+week's run, and whose team plays Sunday or Monday. It bids nothing.
+
+**Active managers.** Every report repeats its table for seats whose real manager made 10
+or more adds and left at most 3 starting slots empty over the replayed weeks. The average
+over all managers includes the ones who stopped playing, so it flatters the helper.
+
+**Ranges.** The 95% intervals on points per week resample leagues and, separately,
+players: the same few hundred players decide every league, so resampling leagues alone
+gives ranges several times too narrow. Playoff and all-play intervals resample leagues
+only.
+
+**What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
+seats not used to choose any setting, helper with `--usage`, points a week:
+
+| Helper minus real managers | All managers | Active managers (396 seats) |
+|---|---|---|
+| `results` news | -11.64 [-17.47, -5.74] | -15.80 [-22.31, -9.57] |
+| `results` news, byes known (a diagnostic, not an option) | -6.68 [-13.06, -0.53] | -11.01 [-17.94, -3.98] |
+| `reports` | -1.46 [-7.93, +5.52] | -5.82 [-13.12, +1.77] |
+| `reports` + second look | -0.47 [-7.00, +6.64] | -4.80 [-12.52, +2.82] |
+
+| Step (same seats) | All managers | Active managers |
+|---|---|---|
+| Knowing byes | +4.95 [+3.46, +6.47] | +4.79 [+3.23, +6.41] |
+| Injury reports and roster status, on top of byes | +5.22 [+3.45, +7.24] | +5.19 [+3.13, +7.34] |
+| Second look | +0.99 [+0.07, +1.98] | +1.02 [-0.07, +2.10] |
+
+So about half of the gain over `results` news is only knowing byes. The reports are a
+clear gain; the second look is not proven for active managers. The gap to real managers
+is now too uncertain to say which side is ahead for all managers, and **the helper is
+still not ready to advise**: one season, tune part only, and the held-out part has not
+been read for this mode. The earlier verdicts below (`results` and `inactives` news) were
+measured without byes, which counts against the helper.
 
 **Scoring.** Every seat's lineup, the real manager's included, is scored from the
 same weekly stats in the league's own scoring table (`scoring:` line: how often that

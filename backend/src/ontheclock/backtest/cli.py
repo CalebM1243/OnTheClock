@@ -441,6 +441,8 @@ def run(args: argparse.Namespace) -> int:
         return waivers_cli.run(args)
     if args.command == "trades":
         return trades_cli.run(args)
+    if args.command == "chance-fit":
+        return waivers_cli.run_chance_fit(args)
     if args.command == "projections":
         return waivers_cli.run_projections(args)
     if args.command == "dynasty":
