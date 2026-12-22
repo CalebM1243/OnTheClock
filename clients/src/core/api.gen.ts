@@ -696,7 +696,7 @@ export interface LeagueFormat {
   readonly teams: number;
 }
 
-export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "mock"] as const;
+export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
 export interface LeagueReadOut {
@@ -1579,6 +1579,10 @@ export interface ShownHabit {
   readonly r: number;
   readonly text: string;
   readonly value: number;
+}
+
+export interface SleeperLeagueFormat {
+  readonly guillotine: boolean;
 }
 
 export interface SlotStrength {

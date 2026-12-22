@@ -100,6 +100,17 @@ def test_a_locked_player_is_not_offered_as_the_drop() -> None:
     assert claim.drop == "b"
 
 
+def test_a_position_limit_never_swaps_out_a_locked_starter() -> None:
+    view = _view({"l": 10.0, "w": 8.0, "fa": 20.0}, {"l": RB}, roster="l w", seats=(RB, FLEX))
+    view = replace(
+        view,
+        positions={"l": Position.RB, "w": Position.WR, "fa": Position.RB},
+        position_limits={Position.RB: 1},
+    )
+    (claim,) = HELPER.claims(view)
+    assert claim.drop == "w"  # over the limit and said so, not the locked running back
+
+
 @pytest.mark.parametrize(
     ("points", "locked", "starts"),
     [
