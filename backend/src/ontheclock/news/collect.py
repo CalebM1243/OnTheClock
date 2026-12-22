@@ -9,13 +9,17 @@ become evidence); one source failing does not stop the next; one run at a time.
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
+import httpx
+
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
+from ontheclock.news.anchor import ANCHOR_DIR, Anchor, AnchorError, imprint_of, request_stamp
 from ontheclock.news.evidence import Digest, EvidenceError, EvidenceStore
 from ontheclock.news.fetch import Fetcher, FetchError, NotPublishedError
 from ontheclock.news.sources import Source
@@ -57,6 +61,7 @@ def check_body(source: Source, body: bytes) -> None:
 class Run:
     results: list[Result]
     digest: Digest
+    anchors: list[str]
 
 
 def collect(
@@ -65,10 +70,13 @@ def collect(
     sources: Sequence[Source],
     seasons: Sequence[int],
     clock: Callable[[], datetime],
+    authorities: Mapping[str, str] | None = None,
+    http: httpx.Client | None = None,
 ) -> Run:
     """Read each source (``clock`` is read after each answer arrives, so a line is
     stamped with when the body was in hand, not when the run began) and add the day's
-    checkpoint, all under the one lock."""
+    checkpoint, all under the one lock. With ``authorities`` (name -> https URL) the
+    head is then stamped by each; a stamp that fails is reported and never fails the run."""
     work: list[tuple[Source, int | None]] = []
     for source in sources:
         if source.table.per_season:
@@ -82,7 +90,32 @@ def collect(
     with store.locked():
         results = [_one(store, fetcher, source, season, clock) for source, season in work]
         digest = store.checkpoint(_aware(clock()).date())
-    return Run(results, digest)
+        anchors = _stamp(store, digest, authorities or {}, http)
+    return Run(results, digest, anchors)
+
+
+def _stamp(
+    store: EvidenceStore, digest: Digest, authorities: Mapping[str, str], http: httpx.Client | None
+) -> list[str]:
+    seq, head = digest.through_seq, digest.head_hash
+    if seq == 0:
+        return []
+    done = {a.authority for a in store.anchors()[0] if (a.seq, a.head) == (seq, head)}
+    lines: list[str] = []
+    for name, url in authorities.items():
+        if name in done:
+            lines.append(f"anchor {name}: already stamped seq {seq}")
+            continue
+        try:
+            answer, stamp = request_stamp(url, imprint_of(seq, head), http)
+            file = f"{ANCHOR_DIR}/{seq}-{name}.tsr"
+            sha = hashlib.sha256(answer).hexdigest()
+            store.add_anchor(Anchor(seq, head, name, stamp.gen_time, file, sha), answer)
+        except (AnchorError, EvidenceError, OSError) as exc:
+            lines.append(f"anchor {name}: failed ({exc})")
+        else:
+            lines.append(f"anchor {name}: stamped seq {seq} at {stamp.gen_time:%Y-%m-%d %H:%M} UTC")
+    return lines
 
 
 def _aware(when: datetime) -> datetime:

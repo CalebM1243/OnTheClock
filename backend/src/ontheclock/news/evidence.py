@@ -36,6 +36,14 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError, exclusive_lock
+from ontheclock.news.anchor import (
+    ANCHOR_DIR,
+    ANCHORS,
+    Anchor,
+    AnchorError,
+    check_answer,
+    imprint_of,
+)
 
 GENESIS = "0" * 64
 LOG = "evidence.jsonl"
@@ -50,6 +58,16 @@ _SOURCE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,63}")
 
 class EvidenceError(Exception):
     """A log, file or fetch the store cannot use."""
+
+
+def _parse_anchor(line: str) -> Anchor:
+    try:
+        anchor = Anchor.from_json(line)
+    except AnchorError as exc:
+        raise EvidenceError(str(exc)) from None
+    if anchor.to_json() != line:
+        raise EvidenceError(f"anchor line is not exactly what the store writes: {line[:60]!r}")
+    return anchor
 
 
 def _utc(when: datetime) -> datetime:
@@ -308,6 +326,76 @@ class EvidenceStore:
         self._append_line(self.digests_file, digest.to_json(), Digest.from_json)
         return digest
 
+    # ------------------------------------------------------------------ anchors
+
+    def anchors(self) -> tuple[list[Anchor], bool]:
+        """The stamped heads, and whether a cut-off last line was ignored."""
+        out: list[Anchor] = []
+        cut_off = False
+        for line, cut in self._lines(self.root / ANCHORS):
+            try:
+                out.append(_parse_anchor(line))
+            except EvidenceError:
+                if not cut:
+                    raise
+                cut_off = True
+        return out, cut_off
+
+    def add_anchor(self, anchor: Anchor, answer: bytes) -> None:
+        """Keep a signed answer and the line that names it (the answer first, so a line
+        never points at a file that is not there)."""
+        target = self.root / anchor.file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_name(target.name + ".part")
+        try:
+            with part.open("wb") as handle:
+                handle.write(answer)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(part, target)
+        finally:
+            part.unlink(missing_ok=True)
+        self._append_line(self.root / ANCHORS, anchor.to_json(), _parse_anchor)
+
+    def _check_anchors(self, records: list[Record]) -> tuple[list[str], list[str]]:
+        problems: list[str] = []
+        notes: list[str] = []
+        try:
+            anchors, cut_off = self.anchors()
+        except EvidenceError as exc:
+            return [str(exc)], notes
+        if cut_off:
+            notes.append(f"the last line of {ANCHORS} is cut off and was ignored")
+        for anchor in anchors:
+            problems += self._check_anchor(anchor, records)
+        if records and not anchors:
+            notes.append("no timestamp anchors: only a checkpoint copied out proves anything")
+        elif anchors:
+            latest = max(anchors, key=lambda a: a.gen_time)
+            notes.append(
+                f"{len(anchors)} timestamp anchor(s); latest covers seq {latest.seq}, "
+                f"stamped {latest.gen_time:%Y-%m-%d %H:%M} UTC by {latest.authority}"
+            )
+        return problems, notes
+
+    def _check_anchor(self, anchor: Anchor, records: list[Record]) -> list[str]:
+        name = f"anchor {anchor.authority} for seq {anchor.seq}"
+        if not 1 <= anchor.seq <= len(records) or records[anchor.seq - 1].hash != anchor.head:
+            return [f"{name}: the log no longer holds that line"]
+        path = self.root / anchor.file
+        if anchor.file != f"{ANCHOR_DIR}/{anchor.seq}-{anchor.authority}.tsr" or not path.is_file():
+            return [f"{name}: the signed answer is missing"]
+        answer = path.read_bytes()
+        if hashlib.sha256(answer).hexdigest() != anchor.sha256:
+            return [f"{name}: the signed answer was changed"]
+        try:
+            stamp = check_answer(answer, imprint_of(anchor.seq, anchor.head))
+        except AnchorError as exc:
+            return [f"{name}: {exc}"]
+        if stamp.gen_time != anchor.gen_time:
+            return [f"{name}: the time on the line is not the time in the answer"]
+        return []
+
     def _write_body(self, target: Path, body: bytes) -> None:
         if target.exists():
             return  # the same bytes, kept for another source or an earlier day
@@ -371,6 +459,8 @@ class EvidenceStore:
                 except EvidenceError as exc:
                     problems.append(f"seq {record.seq}: {exc}")
         problems += self._check_digests(records, digest_lines)
+        anchor_problems, anchor_notes = self._check_anchors(records)
+        problems += anchor_problems
         if expect is not None:
             seq, digest = expect
             if not 1 <= seq <= len(records) or records[seq - 1].hash != digest:
@@ -383,7 +473,7 @@ class EvidenceStore:
             notes.append("no checkpoints: nothing here proves the log was not rewritten")
         if recent is not None and len(parsed) > recent:
             notes.append(f"bodies checked for the last {recent} of {len(parsed)} lines only")
-        return Report(problems, notes)
+        return Report(problems, notes + anchor_notes)
 
     @staticmethod
     def _check_record(record: Record, line: str, number: int, prev: str) -> list[str]:

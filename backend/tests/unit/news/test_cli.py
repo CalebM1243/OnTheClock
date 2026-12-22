@@ -25,6 +25,12 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(news_cli, "_now", lambda: NOW)
 
 
+@pytest.fixture(autouse=True)
+def no_timestamp_authorities(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never reach a real timestamp authority from a test."""
+    monkeypatch.setattr(news_cli, "AUTHORITIES", {})
+
+
 def fake_fetcher(files: dict[str, str]) -> Fetcher:
     def handler(request: httpx.Request) -> httpx.Response:
         body = files.get(request.url.path.rsplit("/", 1)[-1])
@@ -61,7 +67,7 @@ def test_collect_logs_checkpoints_and_verifies(
     # the line to keep outside the folder is printed whole, ready to paste
     assert f"keep outside this folder: 3:{head}" in text
     assert main(["news", "verify", "--out", out]) == 0
-    assert capsys.readouterr().out.strip() == "ok"
+    assert capsys.readouterr().out.strip().endswith("ok")
     assert main(["news", "verify", "--out", out, "--expect", f"3:{head}", "--recent", "1"]) == 0
     assert "bodies checked for the last 1 of 3 lines only" in capsys.readouterr().out
     assert main(["news", "verify", "--out", out, "--expect", f"3:{'0' * 64}"]) == 1
@@ -160,3 +166,36 @@ def test_coverage_counts_teams_in_a_past_window(
 def test_recent_must_be_one_or_more(bad: str) -> None:
     with pytest.raises(SystemExit):
         main(["news", "verify", "--recent", bad])
+
+
+def stamping_fixture(monkeypatch: pytest.MonkeyPatch, seen: list[str]) -> None:
+    from ontheclock.news.anchor import request_stamp
+    from tests.unit.news.test_anchor import authority_handler
+
+    monkeypatch.setattr(news_cli, "AUTHORITIES", {"a": "https://a.example/tsr"})
+    http = httpx.Client(transport=httpx.MockTransport(authority_handler(seen)))
+    monkeypatch.setattr(
+        "ontheclock.news.collect.request_stamp",
+        lambda url, imprint, client=None: request_stamp(url, imprint, http),
+    )
+
+
+def test_collect_stamps_the_head_unless_told_not_to(
+    tmp_path: Path,
+    clock: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    seen: list[str] = []
+    stamping_fixture(monkeypatch, seen)
+    monkeypatch.setattr(news_cli, "Fetcher", lambda: fake_fetcher({"trades.csv": TRADES}))
+    out = str(tmp_path / "n")
+    base = ["news", "collect", "--out", out, "--sources", "nflverse.trades", "--seasons", "2027"]
+    assert main([*base, "--no-anchor"]) == 0
+    assert seen == []
+    assert "anchor " not in capsys.readouterr().out
+    assert main(base) == 0
+    assert seen == ["a.example"]
+    assert "anchor a: stamped seq 1 at " in capsys.readouterr().out
+    assert main(["news", "verify", "--out", out]) == 0
+    assert "1 timestamp anchor(s); latest covers seq 1" in capsys.readouterr().out

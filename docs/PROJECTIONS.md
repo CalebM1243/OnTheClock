@@ -593,14 +593,32 @@ line is exactly what the store writes (an added key or a number turned into text
 reported), the chain links, every body matches its hash, every checkpoint matches the log,
 and it says so when the last line was cut off by a crash or there are no checkpoints. It
 cannot prove the log was not rewritten from the start by someone who recomputes every hash.
-That needs a checkpoint copied out of the store, once copied: `collect` prints it as one
-line (`keep outside this folder: SEQ:HASH`) and `verify --expect SEQ:HASH` then fails if the
-log no longer holds that line. Where to keep it: a comment on issue #412 (GitHub stamps the
-time; a hash reveals nothing), at least weekly through the 2027 offseason and once just
-before the 2027 draft. Stamping it automatically (OpenTimestamps, no account) is a
-separate backlog item (#450). `--recent N` re-reads only the bodies of the last N lines
-(the chain and the checkpoints are always checked in full), so a year-old log does not need
-a long run every time.
+Two things do, and `collect` does the first by itself:
+
+- **Timestamp anchors.** After the day's checkpoint, `collect` asks two free public
+  timestamp authorities (RFC 3161: DigiCert and FreeTSA, no account, no payment) to sign
+  `SEQ:HASH`, the head of the chain. Each signed answer is kept as `anchors/SEQ-NAME.tsr`
+  and named in `anchors.jsonl`. From then on the log cannot be rewritten up to that line
+  without the authority's signature and time showing it. A stamp that fails (no network, an
+  authority down) is printed and never fails the run; the next run stamps the head again.
+  `verify` checks that every anchor is for a line the log still holds, that the answer is
+  unchanged and is for exactly that digest, and that its time is the one on the line. It
+  does not check the authority's signature: do that once with OpenSSL, for example
+  `printf '%s' 'SEQ:HASH' > msg.txt` then
+  `openssl ts -verify -data msg.txt -in anchors/SEQ-digicert.tsr -CAfile /etc/ssl/certs/ca-certificates.crt`
+  (for FreeTSA, use the root certificate from freetsa.org as `-CAfile`). `--no-anchor`
+  skips the stamping.
+- **A checkpoint copied out**, as a second, independent check: `collect` also prints
+  `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
+  longer holds that line. It is optional now (a note on issue #412 once in a while is
+  enough).
+
+`--recent N` re-reads only the bodies of the last N lines (the chain, the checkpoints and
+the anchors are always checked in full), so a year-old log does not need a long run every
+time. Checked 2026-12-22: the request this code builds is accepted by `openssl ts -reply`
+and its answer verifies with `openssl ts -verify`; the two authorities themselves could not
+be reached from the build container, so the first live stamp is on the PC (the run prints
+`anchor digicert: stamped ...` or the reason it failed).
 
 **The guards**, because the collector runs unattended on Caleb's PC: only `https`, only the
 hosts a source names (GitHub's release files redirect to one more GitHub host, listed; any

@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
+from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.collect import collect
 from ontheclock.news.coverage import coverage
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
@@ -61,6 +62,11 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "--seasons",
         type=parse_seasons,
         help="seasons of the per-season tables (default: this and last year)",
+    )
+    collect_cmd.add_argument(
+        "--no-anchor",
+        action="store_true",
+        help="do not ask the free timestamp authorities to stamp the head (default: ask)",
     )
     verify = commands.add_parser("verify", help="re-hash the log and its files")
     verify.add_argument("--out", type=Path, default=DEFAULT_EVIDENCE)
@@ -124,7 +130,9 @@ def _collect(args: argparse.Namespace) -> int:
     try:
         sources = pick(args.sources)
         store = EvidenceStore(args.out)
-        run = collect(store, Fetcher(), sources, seasons, _now)
+        run = collect(
+            store, Fetcher(), sources, seasons, _now, None if args.no_anchor else AUTHORITIES
+        )
         size = _size_of(args.out)
     except (ValueError, EvidenceError, SnapshotError, OSError) as error:
         print(f"failed: {error}", file=sys.stderr)
@@ -134,6 +142,8 @@ def _collect(args: argparse.Namespace) -> int:
     digest = run.digest
     print(f"store size: {size / 1_000_000:.1f} MB")
     print(f"checkpoint {digest.day}: through seq {digest.through_seq}, head {digest.head_hash}")
+    for line in run.anchors:
+        print(line)
     print(f"keep outside this folder: {digest.through_seq}:{digest.head_hash}")
     return 1 if any(r.status == "failed" for r in run.results) else 0
 
