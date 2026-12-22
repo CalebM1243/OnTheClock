@@ -5,6 +5,8 @@ export const LINEUP_CSS = `
 .ots-card .otl-odds { margin: 0; font-size: var(--ot-text-md); }
 .otl-odds-number { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ot-accent); }
 .ots-card .otl-odds-after { margin: var(--ot-space-2) 0 0; color: var(--ot-good); }
+.ots-card .otl-score { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-md); font-variant-numeric: tabular-nums; }
+.otl-locked { color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otl-swaps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-swap { padding: var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; }
 .otl-hole { border-color: var(--ot-bad); }

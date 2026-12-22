@@ -1,0 +1,320 @@
+"""The Lineup tab once games have started (docs/LINEUP.md, "During the games")."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.lineups.advice import advise
+from ontheclock.lineups.espn import espn_week
+from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
+from ontheclock.lineups.live import NO_SCHEDULE, NO_SCORES, live_week, share_left
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.matchup import Game, WeekLines
+from tests.conftest import FakeSleeperAPI
+from tests.unit.test_lineup_api import AT, _api, _espn, _matchups
+from tests.unit.test_trades_api import LEAGUE, ROUTE, league
+from tests.unit.test_waiver_espn import LEAGUE as ESPN_LEAGUE
+
+__all__ = ["league"]  # the Sleeper fixture, used by name
+
+ET = ZoneInfo("America/New_York")
+THURSDAY = datetime(2026, 11, 5, 20, 15, tzinfo=ET)
+SUNDAY_1 = datetime(2026, 11, 8, 13, 0, tzinfo=ET)
+SUNDAY_4 = datetime(2026, 11, 8, 16, 25, tzinfo=ET)
+SUNDAY_NIGHT = datetime(2026, 11, 8, 20, 20, tzinfo=ET)
+MONDAY = datetime(2026, 11, 9, 20, 15, tzinfo=ET)
+AFTER = MONDAY + timedelta(hours=5)
+
+
+def _games(**kickoffs: datetime) -> WeekLines:
+    return WeekLines({t: Game(None, None, True, k) for t, k in kickoffs.items()}, THURSDAY)
+
+
+GAMES = _games(THU=THURSDAY, EAR=SUNDAY_1, LAT=SUNDAY_4, SNF=SUNDAY_NIGHT, MNF=MONDAY)
+
+
+def _player(pid: str, team: str, points: float, position: Position = Position.WR) -> LivePlayer:
+    return LivePlayer(
+        player_id=pid, name=pid, position=position, team=team, injury=None,
+        this_week=points, per_game=points,
+    )  # fmt: skip
+
+
+def _week(
+    players: list[LivePlayer],
+    mine: tuple[str, ...],
+    theirs: tuple[str, ...],
+    *,
+    bench: tuple[str, ...] = (),
+    scored: dict[str, float] | None = None,
+    seats: tuple[RosterSlot, ...] | None = None,
+    **extra: Any,
+) -> LineupWeek:
+    seats = seats or (RosterSlot.WR,) * len(mine)
+    return LineupWeek(
+        week=9,
+        seats=seats,
+        players={p.player_id: p for p in players},
+        mine=LineupTeam("1", "Mine", (*mine, *bench), mine, in_slot_order=True),
+        opponent=LineupTeam("2", "Them", theirs, theirs, in_slot_order=True),
+        scored={} if scored is None else scored,
+        **extra,
+    )
+
+
+def test_share_of_a_game_left() -> None:
+    assert share_left(SUNDAY_1, SUNDAY_1 - timedelta(hours=1)) == 1.0
+    assert share_left(SUNDAY_1, SUNDAY_1) == 1.0
+    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=97.5)) == 0.5
+    assert share_left(SUNDAY_1, SUNDAY_1 + timedelta(minutes=195)) == 0.0
+    assert share_left(SUNDAY_1, AFTER) == 0.0
+
+
+def _full_week() -> LineupWeek:
+    teams = ["THU", "EAR", "LAT", "SNF", "MNF"]
+    players = [_player(f"m{t}", t, 10.0) for t in teams]
+    players += [_player(f"o{t}", t, 10.0) for t in teams]
+    players += [_player(f"b{t}", t, 12.0) for t in teams]
+    return _week(
+        players,
+        tuple(f"m{t}" for t in teams),
+        tuple(f"o{t}" for t in teams),
+        bench=tuple(f"b{t}" for t in teams),
+        scored={f"m{t}": 11.0 for t in teams} | {f"o{t}": 9.0 for t in teams},
+    )
+
+
+def test_before_the_first_kickoff_the_week_is_untouched() -> None:
+    week = _full_week()
+    early = live_week(week, GAMES, THURSDAY - timedelta(minutes=1))
+    assert early is week
+    assert advise(early) == advise(week)
+
+
+@pytest.mark.parametrize(
+    ("now", "started"),
+    [
+        (THURSDAY, {"THU"}),
+        (SUNDAY_4, {"THU", "EAR", "LAT"}),
+        (SUNDAY_NIGHT, {"THU", "EAR", "LAT", "SNF"}),
+        (MONDAY, {"THU", "EAR", "LAT", "SNF", "MNF"}),
+        (AFTER, {"THU", "EAR", "LAT", "SNF", "MNF"}),
+    ],
+)
+def test_started_players_never_move(now: datetime, started: set[str]) -> None:
+    advice = advise(live_week(_full_week(), GAMES, now))
+    best = [p for _, p in advice.best]
+    for index, team in enumerate(["THU", "EAR", "LAT", "SNF", "MNF"]):
+        if team in started:
+            assert best[index] == f"m{team}"  # he keeps his seat
+    swaps = [*advice.changes, *advice.close_calls]
+    swaps += [advice.upside.swap] if advice.upside else []
+    swaps += [h.fix for h in advice.holes if h.fix]
+    for swap in swaps:
+        for player in (swap.start, swap.sit, *(p for p, _ in swap.moves)):
+            assert player is None or player[1:] not in started
+
+
+@pytest.mark.parametrize(
+    ("mine", "theirs", "odds"), [(12.0, 9.0, 1.0), (9.0, 12.0, 0.0), (10.0, 10.0, 0.5)]
+)
+def test_after_the_last_game_the_odds_are_settled(mine: float, theirs: float, odds: float) -> None:
+    week = _week(
+        [_player("a", "MNF", 10.0), _player("z", "THU", 10.0)],
+        ("a",),
+        ("z",),
+        scored={"a": mine, "z": theirs},
+    )
+    advice = advise(live_week(week, GAMES, AFTER))
+    assert (advice.odds_set, advice.odds_best) == (odds, odds)
+    board = advice.scoreboard
+    assert board is not None
+    assert (board.points, board.opponent_points, board.left, board.rough) == (
+        mine, theirs, 0, False,
+    )  # fmt: skip
+    assert advice.points_set == mine
+
+
+def test_a_game_in_progress_counts_what_is_left_and_is_marked_rough() -> None:
+    week = _week(
+        [_player("a", "EAR", 12.0), _player("z", "MNF", 10.0)],
+        ("a",),
+        ("z",),
+        scored={"a": 8.0},
+    )
+    advice = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(minutes=97.5)))
+    assert advice.points_set == pytest.approx(8.0 + 6.0)
+    assert advice.scoreboard is not None
+    assert advice.scoreboard.rough
+
+
+def _late_swap(trail: float, high: float, steady: float) -> LineupWeek:
+    """One seat left: the set quarterback against a tight end with a longer upside."""
+    players = [
+        _player("done", "THU", 10.0),
+        _player("steady", "MNF", steady, Position.QB),
+        _player("wild", "MNF", high, Position.TE),
+        _player("z", "THU", 10.0),
+    ]
+    return _week(
+        players,
+        ("done", "steady"),
+        ("z",),
+        bench=("wild",),
+        seats=(RosterSlot.WR, RosterSlot.SUPER_FLEX),
+        scored={"done": 0.0, "z": trail},
+    )
+
+
+def test_trailing_with_one_seat_left_takes_the_better_chance_though_he_projects_lower() -> None:
+    week = live_week(_late_swap(trail=24.0, high=9.5, steady=10.0), _flex(), MONDAY)
+    advice = advise(week)
+    assert advice.upside is not None
+    assert (advice.upside.swap.start, advice.upside.swap.sit) == ("wild", "steady")
+    assert advice.upside.kind == "more upside"
+    assert advice.upside.swap.odds is not None
+    assert advice.upside.swap.odds >= 0.005
+
+
+def test_nothing_is_suggested_when_the_chances_are_too_close() -> None:
+    # So far behind that neither can catch up.
+    week = live_week(_late_swap(trail=200.0, high=9.5, steady=10.0), _flex(), MONDAY)
+    advice = advise(week)
+    assert advice.upside is None
+    assert advice.changes == ()
+
+
+def test_more_projected_points_that_lower_the_chance_are_not_a_change() -> None:
+    week = _late_swap(trail=24.0, high=9.5, steady=10.0)
+    swapped = LineupTeam("1", "Mine", week.mine.active, ("done", "wild"), in_slot_order=True)
+    live = live_week(LineupWeek(**{**week.__dict__, "mine": swapped}), _flex(), MONDAY)
+    advice = advise(live)
+    assert advice.changes == ()
+    assert [p for _, p in advice.best] == ["done", "wild"]
+
+
+def _flex() -> WeekLines:
+    return _games(THU=THURSDAY, MNF=MONDAY + timedelta(minutes=1))
+
+
+def test_the_same_input_gives_the_same_answer() -> None:
+    week = live_week(_late_swap(24.0, 9.5, 10.0), _flex(), MONDAY)
+    assert advise(week) == advise(week)
+
+
+def test_no_schedule_keeps_the_plain_answer_and_says_so() -> None:
+    week = _full_week()
+    plain, told = advise(week), advise(live_week(week, None, MONDAY))
+    assert told.notes == (NO_SCHEDULE,)
+    assert (told.odds_best, told.best, told.changes) == (plain.odds_best, plain.best, plain.changes)
+    assert told.scoreboard is None
+
+
+def test_missing_scores_lock_but_are_not_counted() -> None:
+    week = _full_week()
+    unsent = LineupWeek(**{**week.__dict__, "scored": None})
+    advice = advise(live_week(unsent, GAMES, SUNDAY_4))
+    assert NO_SCORES in advice.notes
+    assert advice.scoreboard is None
+    assert advice.points_set == pytest.approx(50.0)
+    assert [p for _, p in advice.best][:3] == ["mTHU", "mEAR", "mLAT"]
+
+
+def test_an_espn_read_from_before_a_kickoff_needs_no_scores() -> None:
+    week = _full_week()
+    stale = LineupWeek(**{**week.__dict__, "scored": None, "scored_at": THURSDAY - timedelta(1)})
+    advice = advise(live_week(stale, GAMES, SUNDAY_4))
+    assert NO_SCORES not in advice.notes
+    assert advice.points_set == pytest.approx(50.0)
+    assert advice.best[0] == ("WR", "mTHU")
+
+
+def test_a_guillotine_week_counts_real_scores() -> None:
+    week = _full_week()
+    rival = week.opponent
+    assert rival is not None
+    knockout = LineupWeek(**{**week.__dict__, "opponent": None, "knockout": Knockout((rival,))})
+    advice = advise(live_week(knockout, GAMES, AFTER))
+    assert advice.survive is not None
+    assert advice.survive.chance_set == pytest.approx(1.0)
+    assert advice.scoreboard is not None
+    assert advice.scoreboard.opponent_points is None
+
+
+# ------------------------------------------------------------------------- the routes
+
+
+class _Lines:
+    def __init__(self, games: WeekLines, now: datetime) -> None:
+        self._games, self._now = games, now
+
+    def now(self) -> datetime:
+        return self._now
+
+    async def week(self, season: int, week: int) -> WeekLines:
+        return self._games
+
+
+def test_the_sleeper_route_shows_the_score_and_the_locks(league: FakeSleeperAPI) -> None:
+    teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}
+    matchups = _matchups(["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"])
+    matchups[0]["players_points"] = {"q1": 21.5, "r1": 3.0, "w1": 7.0}
+    matchups[1]["players_points"] = {"q2": 10.0, "r2": 1.0, "w2": "?"}
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
+    with _api() as api:
+        api.app.state.game_lines = _Lines(_games(**teams), AFTER)  # type: ignore[attr-defined]
+        response = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    locked = [s["player"] for s in body["best"] if s["player"] and s["player"].get("locked")]
+    assert locked, body
+    for player in locked:
+        assert player["projected"] == player["low"] == player["high"] == player["scored"]
+    assert body["live"]["points"] == pytest.approx(31.5)
+
+
+def test_an_espn_read_with_scores_is_counted() -> None:
+    raw = _espn(actuals=True)
+    mine = next(t for t in raw["teams"] if t["id"] == raw["teamId"])
+    first = mine["starters"][0]
+    for player in raw["players"]:
+        if player["id"] == first:
+            player["actual"] = 17.5
+    raw["lineup"] = [{"playerId": first, "slotId": 0, "locked": True}]
+    week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
+    assert week.scored is not None
+    assert week.scored[str(first)] == 17.5
+    assert week.locked == {str(first)}
+    assert week.mine.in_slot_order
+    assert week.mine.starters is not None
+    assert len(week.mine.starters) == len(week.seats)
+    older = espn_week(EspnWaiverSnapshot.model_validate(_espn()), AT)
+    assert older.scored is None
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(raw)).status_code == 200
+        assert api.get(f"{route}/lineup").status_code == 200
+
+
+@pytest.mark.parametrize("missing", [0, 1])
+def test_a_sleeper_matchup_without_player_points_has_no_scores(
+    league: FakeSleeperAPI, missing: int
+) -> None:
+    teams = {t: THURSDAY for t in ("KC", "BUF", "SF", "DAL", "PHI", "MIA")}
+    matchups = _matchups(["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"])
+    matchups[1 - missing]["players_points"] = {"q1": 21.5}
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = matchups
+    with _api() as api:
+        api.app.state.game_lines = _Lines(_games(**teams), AFTER)  # type: ignore[attr-defined]
+        response = api.get(f"{ROUTE}/lineup", params={"user": "me_user"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert NO_SCORES in body["notes"]
+    assert "live" not in body

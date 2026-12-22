@@ -18,7 +18,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 5. **Close calls**: up to four swaps that would cost the least, with each player's range.
 6. The best lineup.
 
-Games already started are not counted yet.
+Once games start, see "During the games" below.
 
 ## Guillotine leagues
 
@@ -61,6 +61,23 @@ range shown is the 10th to 90th percentile: a normal curve for QB and K, a gamma
 (which leans upward) for the rest.
 
 The search is bounded: at most starters times bench single swaps.
+
+## During the games
+
+Once a game has kicked off (nflverse's schedule), its players are locked: they keep their
+slot and are never suggested in or out. What they have scored counts as it stands. In a
+game still being played, the projection and variance are multiplied by the share of the game
+left, taken as 195 minutes from kickoff, and the page calls the odds rough.
+
+* Scores: Sleeper's `players_points` in the week's matchups; ESPN's actual stats in the
+  extension's read, so they are as old as that read (open the league page on ESPN for newer
+  ones). Without them, started players stay locked and the page says scores aren't included.
+* With fewer than 6 players left on both sides together, the matchup is simulated (4,000
+  draws, seeded by player and week, so the same input gives the same answer).
+* A change that would add projected points and lower the chance is not suggested. A late
+  swap needs the same 0.5-point gain as before kickoff.
+* Without the schedule the answer is the one from before the games, and the page says so.
+* Before the first kickoff nothing above applies.
 
 ## Data
 

@@ -341,7 +341,10 @@ describe("ESPN league pages", () => {
     });
     expect(snap.teams[1]).toEqual({ id: 5, players: [11], reserve: [], starters: [] });
     expect(snap.players.map((p) => p.id)).toEqual([1, 2, 6, 11, 10, 12]);
+    // The score so far is ESPN's actual stat for this period, never a projection.
+    expect(snap.actuals).toBe(true);
     expect(snap.players[0]).toEqual({
+      actual: 9,
       id: 1,
       fullName: "Player 1",
       defaultPositionId: 1,

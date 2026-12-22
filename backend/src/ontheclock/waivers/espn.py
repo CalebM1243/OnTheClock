@@ -117,6 +117,9 @@ class EspnSnapshotPlayer(ExtensionModel):
     injury_status: Annotated[str | None, Field(max_length=40)] = None
     projected: Points | None = None
     """ESPN's projection for this scoring period, in the league's scoring."""
+    actual: Points | None = None
+    """What he has scored this scoring period, in the league's scoring (the Lineup
+    tab); ``None``: nothing yet."""
     season_projected: Annotated[float, Field(ge=-1000, le=10_000, allow_inf_nan=False)] | None = (
         None
     )
@@ -167,6 +170,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     trade_deadline: Annotated[int, Field(ge=0, le=4_102_444_800_000)] | None = None
     """When the league's trades close, in epoch milliseconds; ``None``: no deadline, or
     an older extension."""
+    actuals: bool = False
+    """Whether the players' ``actual`` scores were read; ``False`` from older
+    extensions."""
     lineup: Annotated[list[EspnSnapshotSeat], Field(max_length=MAX_ROSTER)] | None = None
     """The person's own starting lineup as ESPN has it; ``None`` from older
     extensions."""
