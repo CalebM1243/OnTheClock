@@ -221,3 +221,21 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
     assert (shown["name"], shown["position"]) == ("Off Week", "WR")
     assert shown["rosPoints"] > 0
+
+
+@pytest.mark.parametrize(("status", "floor"), [("QUESTIONABLE", False), ("ACTIVE", True)])
+def test_a_questionable_espn_player_shows_espns_number_and_no_floor(
+    status: str, floor: bool
+) -> None:
+    snapshot = _espn()
+    mine = next(t for t in snapshot["teams"] if t["id"] == snapshot["teamId"])
+    best = next(p for p in snapshot["players"] if p["id"] == mine["players"][0])
+    best |= {"injuryStatus": status, "projected": 99.0}  # starts either way
+    route = f"/api/v1/espn/leagues/{ESPN_LEAGUE}"
+    with _api() as api:
+        assert api.post(f"{route}/waivers", content=json.dumps(snapshot)).status_code == 200
+        body = api.get(f"{route}/lineup").json()
+    seats = [s["player"] for s in body["best"] if s["player"] is not None]
+    shown = next(p for p in seats if p["playerId"] == str(best["id"]))
+    assert shown["projected"] == 99.0
+    assert (shown["low"] > 0.0) is floor

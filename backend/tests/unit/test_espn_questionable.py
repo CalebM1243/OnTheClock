@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position
 from ontheclock.lineups.odds import doubtful_spread, player_spread
 from ontheclock.trades.espn import espn_trade_league
@@ -24,7 +26,7 @@ from ontheclock.waivers.espn import (
     espn_players,
     live_player,
 )
-from ontheclock.waivers.live import STATUS_CHANCE, LiveKnowledge, LivePlayer
+from ontheclock.waivers.live import STATUS_CHANCE, LiveKnowledge, LivePlayer, live_players
 from ontheclock.waivers.matchup import parse_byes
 
 SNAPSHOT = json.loads(
@@ -152,6 +154,8 @@ def test_win_odds_count_the_chance_he_plays() -> None:
     full = player_spread(Position.WR, 8.82)
     doubt = doubtful_spread(Position.WR, 8.82, 0.72)
     assert doubt.mean == pytest.approx(8.82)
+    # 8.82 at 72% to play: 12.25 when active, variance 6.7 + 3.9 * 12.25 = 54.475.
+    assert doubt.variance == pytest.approx(0.72 * 54.475 + 0.72 * 0.28 * 12.25**2)
     assert doubt.variance > full.variance
     assert doubtful_spread(Position.WR, 8.82, 1.0) == full
 
@@ -180,3 +184,26 @@ def test_byes_come_from_the_schedule() -> None:
 
     byes = parse_byes(week(1, teams) + week(2, teams[2:]), 2026)
     assert sorted(byes.values()) == [2, 2]
+
+
+def test_sleepers_own_numbers_are_as_before_but_for_doubtful() -> None:
+    statuses = (None, "Questionable", "Doubtful", "Out", "IR")
+    rows = [
+        SleeperStatRow.model_validate(
+            {
+                "player_id": str(i),
+                "week": WEEK,
+                "stats": {"pts_std": 9.0},
+                "player": {"position": "WR", "team": "ATL", "injury_status": status},
+            }
+        )
+        for i, status in enumerate(statuses)
+    ]
+    players = live_players(rows, None, rows, league_scoring(0.0))
+    for player in players.values():
+        assert (player.share, player.plays, player.unmarked) == (1.0, 1.0, False)
+        assert player.counted == player.this_week == 9.0
+        assert player.per_game == pytest.approx(9.0 / 17)
+    knowledge = LiveKnowledge(WEEK, players)
+    counted = [knowledge.expected(str(i), WEEK) for i in range(len(statuses))]
+    assert counted == [9.0, 9.0, 0.0, 0.0, 0.0]  # Doubtful was 9.0 before #595
