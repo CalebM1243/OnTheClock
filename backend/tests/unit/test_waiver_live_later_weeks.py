@@ -232,6 +232,26 @@ def test_byes_are_counted_by_the_team_he_had_that_week() -> None:
     assert outlook.knowledge.stats.teams_playing == (frozenset({"KC"}),) * 3
 
 
+def test_a_bye_is_not_a_missed_game() -> None:
+    """His team had no game in week 3; his row's ``player.team`` (his team at download,
+    which did play) must not turn that bye into a miss."""
+
+    def row(pid: str, week: int, team: str, now: str) -> dict[str, Any]:
+        return {"player_id": pid, "week": week, "stats": {"pts_std": 9.0}, "team": team,
+                "player": {"position": "RB", "team": now}}  # fmt: skip
+
+    class Bye(_Client):
+        async def get_week_stats(self, season: str, week: int, *, fresh: bool = False) -> Any:
+            rows = [row("other", week, "BUF", "KC" if week == 3 else "BUF")]
+            if week < 3:
+                rows.append(row("hot", week, "KC", "KC"))
+            return STAT_ROWS.validate_python(rows)
+
+    outlook = _ask(WaiverService(Bye()))  # type: ignore[arg-type]
+    assert isinstance(outlook, LiveForm)
+    assert outlook.knowledge.history("hot", 4) == (0, 1.0)
+
+
 def test_a_week_read_again_or_new_projections_rebuild_the_kept_stats() -> None:
     client, now = _Client(), [0.0]
     service = WaiverService(client, monotonic=lambda: now[0])  # type: ignore[arg-type]
