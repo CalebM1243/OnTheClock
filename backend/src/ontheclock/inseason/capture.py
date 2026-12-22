@@ -9,16 +9,22 @@ keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
   week's (every :attr:`Gaps.next_week`), plus the rest as in preseason;
 * anything else (``post``, ``off``): only the calendar itself.
 
+**Spring** (1 April to 31 July, :data:`SPRING_WINDOW`): dynasty drafts are held then,
+so the coming season's projections are saved once a week, whatever Sleeper's calendar
+says (it may still name the season before). Nothing else is fetched.
+
 **Guards** (it runs unattended, on the live server):
 
-* outside the date window (default 1 August to 15 February) nothing is fetched;
+* outside the date window (default 1 August to 15 February) and the spring one nothing
+  is fetched;
 * each kind is fetched at most once per its gap, so a run that fires twice costs
   nothing; a failed fetch writes nothing, so the next run (an hour later on the server)
   tries again, on top of the client's own retries;
 * every fetch has a time limit, and one failing does not stop the others;
 * every payload is checked for its shape and a sane size, and trimmed to what a
   waiver backtest can use (projection rows with points; fantasy players' status
-  fields), before it is kept.
+  fields), before it is kept. In spring, rows with a place on a dynasty list are kept
+  too: the next season has lists before it has points.
 """
 
 from __future__ import annotations
@@ -36,6 +42,11 @@ from ontheclock.adapters.sleeper.snapshots import in_window
 from ontheclock.inseason.store import CaptureError, CaptureStore, Kind, utc
 
 DEFAULT_WINDOW = ("08-01", "02-15")
+SPRING_WINDOW = ("04-01", "07-31")
+"""When the coming season's projections are saved weekly, for dynasty drafts."""
+DYNASTY_LISTS = ("adp_dynasty_ppr", "adp_dynasty_2qb")
+UNLISTED = 999
+"""Sleeper's place for a player who is not on a draft list."""
 FETCH_TIMEOUT_SECONDS = 120.0
 MIN_PROJECTED_ROWS = 100
 """A week has about 500 players with projected points (fewer in bye weeks). Fewer than
@@ -95,6 +106,7 @@ class Gaps:
     players: timedelta = timedelta(hours=23)
     """Sleeper asks that its player list be read at most once a day."""
     trending: timedelta = timedelta(hours=8)
+    spring_season: timedelta = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -170,18 +182,31 @@ def _projected(row: dict[str, Any]) -> bool:
     return isinstance(points, int | float) and not isinstance(points, bool)
 
 
-def check_projections(raw: Any, season: str, week: int | None) -> Checked:
+def _listed(row: dict[str, Any]) -> bool:
+    return any(
+        isinstance(place := row["stats"].get(field), int | float)
+        and not isinstance(place, bool)
+        and 0 < place < UNLISTED
+        for field in DYNASTY_LISTS
+    )
+
+
+def check_projections(
+    raw: Any, season: str, week: int | None, *, keep_listed: bool = False
+) -> Checked:
     """Keep the rows with projected points (the rest are all zeros), as Sleeper sent
-    them: each row's ``player`` holds the injury status at the time, which is the point."""
+    them: each row's ``player`` holds the injury status at the time, which is the point.
+    ``keep_listed``: keep players with a place on a dynasty list too."""
     if not isinstance(raw, list):
         raise CaptureError(f"expected a list of rows, got {type(raw).__name__}")
     if len(raw) > MAX_ROWS:
         raise CaptureError(f"{len(raw)} rows (at most {MAX_ROWS})")
     if not all(_row_ok(row) for row in raw):
         raise CaptureError("not projection rows")
-    kept = [row for row in raw if _projected(row)]
+    kept = [row for row in raw if _projected(row) or (keep_listed and _listed(row))]
     if len(kept) < MIN_PROJECTED_ROWS:
-        raise CaptureError(f"only {len(kept)} rows with projected points")
+        what = "projected points or a dynasty place" if keep_listed else "projected points"
+        raise CaptureError(f"only {len(kept)} rows with {what}")
     if any(str(row.get("season", season)) != season for row in kept):
         raise CaptureError(f"rows for another season than {season}")
     if week is not None and any(row.get("week", week) != week for row in kept):
@@ -305,6 +330,16 @@ def _trending_job(reader: Reader, kind: Literal["add", "drop"], gap: timedelta) 
     )
 
 
+def _spring_job(reader: Reader, season: str, gap: timedelta) -> Job:
+    return Job(
+        "season-projections",
+        season,
+        gap,
+        partial(reader.get_raw_season_projections, season),
+        partial(check_projections, season=season, week=None, keep_listed=True),
+    )
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -318,13 +353,20 @@ async def capture_once(
     gaps: Gaps | None = None,
     timeout_seconds: float = FETCH_TIMEOUT_SECONDS,
 ) -> list[Outcome]:
-    """Fetch and keep whatever is due. ``window=None`` ignores the date window.
+    """Fetch and keep whatever is due. ``window=None`` ignores the date window. From
+    April to July only the coming season's projections are due (:data:`SPRING_WINDOW`).
     ``clock`` gives the time each answer arrived, which is what the manifest records."""
     gaps = gaps or Gaps()
     start = utc(clock())
-    if window is not None and not in_window(start.date(), window):
+    spring = in_window(start.date(), SPRING_WINDOW)
+    if not spring and window is not None and not in_window(start.date(), window):
         return [Outcome("all", "", "outside window", f"{window[0]} to {window[1]}")]
     with store.locked():
+        if spring:
+            # The season drafted for is this calendar year's, whatever Sleeper's
+            # calendar still says, so it is not asked.
+            job = _spring_job(reader, str(start.year), gaps.spring_season)
+            return [await _run(job, store, clock, timeout_seconds)]
         try:
             raw = await asyncio.wait_for(reader.get_raw_nfl_state(), timeout_seconds)
             state, checked = check_state(raw)

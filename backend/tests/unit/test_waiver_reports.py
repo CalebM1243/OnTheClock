@@ -249,7 +249,7 @@ def test_this_weeks_known_answers() -> None:
     did_not, limited, full_ = (this_week("Questionable", p) for p in ("Did", "Limited", "Full"))
     assert did_not < limited < full_
     assert this_week("Questionable") == limited  # no practice level: read as limited
-    assert this_week("", "Full") > this_week()  # listed and cleared
+    assert this_week("", "Full") > 0.98  # listed and cleared
     assert this_week(roster="DEV") < 0.05
     assert this_week(roster=None) < 0.05
     assert this_week(roster="RES") < 0.02
@@ -723,6 +723,16 @@ def test_the_chance_fit_command(tmp_path: Path, capsys: pytest.CaptureFixture[st
         cli.main([*args, "--projections", "nonsense"])
     with pytest.raises(SystemExit, match="no 2020-w01"):
         cli.main([*args[:3], str(tmp_path), *args[4:]])
+
+
+def test_a_player_no_roster_names_is_not_fitted_on() -> None:
+    stats = make_stats()
+    reports = make_reports(rosters=[r for r in full_rosters() if r["sleeper_id"] != "r1"])
+    assert not reports.listed("r1")
+    everyone = reports_fit.rows_for(2024, stats, make_reports())["THIS_WEEK"]
+    named = reports_fit.rows_for(2024, stats, reports)["THIS_WEEK"]
+    assert len(everyone) - len(named) == WEEKS
+    assert not any("roster_none" in r.features for r in named)
 
 
 def test_fitting_one_season_or_nothing() -> None:

@@ -255,6 +255,18 @@ COMMANDS: dict[str, CommandSpec] = {
             "out": Opt("path_dir"),
         },
     ),
+    "sleeper leak-check": CommandSpec(
+        argv=("sleeper", "leak-check"),
+        required=frozenset({"captures", "season", "week"}),
+        default_hours=0.5,
+        max_hours=1,
+        options={
+            "captures": PATH_IN,
+            "season": SEASON,
+            "week": Opt("int", 1, 18, repeat=True),
+            "out": PATH_OUT,
+        },
+    ),
     "sleeper crawl": CommandSpec(
         argv=("sleeper", "crawl"),
         required=frozenset({"seed", "season", "out", "max-hours"}),

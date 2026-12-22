@@ -323,8 +323,8 @@ class Overdue(unittest.TestCase):
         early = datetime(2026, 12, 16, 9, 40, tzinfo=UTC)
         self.assertEqual(hc.last_due(ESPN, early), datetime(2026, 12, 15, 9, 17, tzinfo=UTC))
         self.assertEqual(hc.last_due(AUDIT, wed), datetime(2026, 12, 14, 13, 17, tzinfo=UTC))
-        july = datetime(2027, 7, 1, 20, 0, tzinfo=UTC)
-        self.assertIsNone(hc.last_due(CAPTURES, july))
+        march = datetime(2027, 3, 1, 20, 0, tzinfo=UTC)
+        self.assertIsNone(hc.last_due(CAPTURES, march))
         self.assertEqual(
             hc.last_due(CAPTURES, datetime(2027, 1, 1, 20, 0, tzinfo=UTC)),
             datetime(2027, 1, 1, 14, 23, tzinfo=UTC),
@@ -346,7 +346,7 @@ class Overdue(unittest.TestCase):
             self.assertFalse(hc.is_overdue(ESPN, runs, now), event)
 
     def test_off_season_is_never_overdue(self) -> None:
-        self.assertFalse(hc.is_overdue(CAPTURES, [], datetime(2027, 6, 1, 20, tzinfo=UTC)))
+        self.assertFalse(hc.is_overdue(CAPTURES, [], datetime(2027, 3, 10, 20, tzinfo=UTC)))
 
     def test_start_overdue_dispatches_only_the_missed_ones(self) -> None:
         now = datetime(2026, 12, 16, 15, 30, tzinfo=UTC)

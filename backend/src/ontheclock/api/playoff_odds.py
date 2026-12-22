@@ -26,7 +26,7 @@ from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
 from ontheclock.playoffodds.convert import NotASeasonError
-from ontheclock.playoffodds.espn import EspnGame, espn_games
+from ontheclock.playoffodds.espn import EspnGame, EspnPairing, espn_games
 from ontheclock.playoffodds.service import (
     OddsNotReadyError,
     OddsReport,
@@ -138,11 +138,13 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
     """The weekly odds of an ESPN history snapshot, or ``None`` when it carries no games
     (an extension from before the schedule read) or can't make a season. ``snapshot``:
     the history the extension sent (``games``, ``weeks``, ``regular_weeks``,
-    ``playoff_teams``)."""
+    ``playoff_teams``, and ``pairings`` when the extension is new enough)."""
     raw_games: Sequence[Any] = getattr(snapshot, "games", None) or ()
     if not raw_games:
         return None
     games = [EspnGame(g.week, g.home, g.away, g.home_score, g.away_score) for g in raw_games]
+    ahead: Sequence[Any] = getattr(snapshot, "pairings", None) or ()
+    pairings = [EspnPairing(p.week, p.home, p.away) for p in ahead]
     finished = max((w.week for w in snapshot.weeks), default=0)
     teams = {t.id for w in snapshot.weeks for t in w.teams}
     regular = getattr(snapshot, "regular_weeks", None) or ESPN_DEFAULT_REGULAR_WEEKS
@@ -153,6 +155,7 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             finished=finished,
             regular_weeks=regular,
             playoff_teams=getattr(snapshot, "playoff_teams", None),
+            pairings=pairings,
         )
         return report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:

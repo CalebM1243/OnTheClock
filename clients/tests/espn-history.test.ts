@@ -8,6 +8,7 @@ import {
   teamNames,
   movesOf,
   parseGames,
+  parsePairings,
   scheduleUrl,
   parseActivity,
   parseTransactions,
@@ -1143,6 +1144,44 @@ describe("the schedule", () => {
       { week: 3, home: 1, away: 2, homeScore: 101.23, awayScore: 90 },
     ]);
     expect(parseGames(null)).toEqual([]);
+  });
+
+  it("lists the pairings of unplayed games without any score", () => {
+    const side = (teamId: number) => ({ teamId, totalPoints: 0 });
+    const payload = {
+      schedule: [
+        game({ matchupPeriodId: 5, home: side(1), away: side(2) }),
+        game({ matchupPeriodId: 99 }),
+        game({ home: { teamId: "1" } }),
+        game({ away: undefined }),
+        "nope",
+      ],
+    };
+    expect(parsePairings(payload)).toEqual([{ week: 5, home: 1, away: 2 }]);
+    expect(parsePairings(null)).toEqual([]);
+  });
+
+  it("sends only the pairings of unfinished regular-season weeks", () => {
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: { matchupPeriodCount: 3 },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const pairings = [1, 2, 3, 4].map((week) => ({ week, home: 1, away: 2 }));
+    const made = historySnapshot(
+      2026,
+      league,
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      pairings,
+    );
+    expect("snapshot" in made && made.snapshot.pairings).toEqual(pairings.slice(1, 3));
   });
 
   it("is read from one request and sent with the season split", () => {

@@ -44,10 +44,17 @@ got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsD
 
 **Players' points** (`trades/points.py`). For each week from now to the end of the
 regular season (the playoff weeks when it is over), each player's expected points that
-week: the waiver helper's numbers (`waivers/live.py`: this week's projection with the
-injury status, next week's schedule, then the season projection per game with a
-recovering chance to play; on ESPN, per game is ESPN's average over the games still to
-play, docs/WAIVERS.md "ESPN leagues"). Added up over the players a side gets, minus those it gives.
+week: the waiver helper's numbers (this week's projection with the injury status, next
+week's schedule, then points per game with a chance to play). For Sleeper the later weeks
+come from this season's games (docs/WAIVERS.md, "The form estimate on a live league"); for
+ESPN, per game is ESPN's average over the games still to play (docs/WAIVERS.md, "ESPN
+leagues"). Added up over the players a side gets, minus those it gives.
+
+On the 2025 league trades, form for later weeks named the winner more often than the
+preseason projection (by 0.6 points on the tune part [-2.8, +4.0] and 1.4 on test
+[-1.7, +5.0]) and correlated better with the result (0.37 against 0.32, and 0.30 against
+0.25): the direction favours form in both parts, but a gain in picking winners is not
+proven.
 
 **Lineup points** (`trades/lineup.py`). Each of those weeks, the best legal lineup the
 roster can field (flex and superflex slots included), from the same numbers, with two
@@ -106,7 +113,7 @@ Tune weights, winner rate over the sum (correlation): 0.1 +0.5 (0.354), 0.25 +1.
 (0.356), 0.5 +1.1 (0.347), 1.0 +0.9 (0.329). **0.25 was picked as the tune part's
 correlation maximum** (it was also the earlier small check's pick); by winner rate 0.5
 is 0.07 points higher on tune, within noise. Test was not used to choose. One gap: these use projections rebuilt from past
-games, while the live page uses Sleeper's weekly projections and injury tags.
+games, while the live page uses Sleeper's weekly projection for this week and its injury tags.
 
 First check, 2025 crawl of 40 leagues (`/mnt/project-files/waivers/backtest-1215/`), weekly stats
 2025, preseason projections 2025, 16 Dec 2026:
@@ -158,10 +165,11 @@ part and fixed before the test part was opened once (22 Dec 2026):
 | 80 to 90% | 84% (427) | 83% (700) |
 | 90 to 95% | 95% (202) | 93% (295) |
 
-These rates hold for gaps made with the form estimate. While the live page still uses the
-preseason projection for later weeks (until PR #467), rates shown from 65% up are 3 to 6
-points too sure: held out, 70 to 75% shown came true 66% of the time, 80 to 90% shown 81%
-and 90 to 95% shown 90%.
+These rates hold for gaps made with the form estimate. A Sleeper league whose weekly stats
+can't be read falls back to the preseason projection for later weeks, and there rates shown
+from 65% up are 3 to 6 points too sure: held out, 70 to 75% shown came true 66% of the time,
+80 to 90% shown 81% and 90 to 95% shown 90%. The rates are unchecked on ESPN leagues, whose
+later weeks don't use the form estimate.
 
 The table counts 13,399 clear test trades, the first table 13,403: the research script
 behind it seats lineups with a simpler rule, which moves 12 trades across the 5-point line
