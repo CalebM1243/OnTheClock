@@ -105,9 +105,13 @@ def report(
         )
         ok = False
     else:
-        ok = bool(judged) and hits >= PASS_ALL * len(judged) and not weak
+        # both: the sample as #425 words it, and every event, since small classes are
+        # over-sampled and could otherwise hide a weak large one
+        enough = bool(judged) and hits >= PASS_ALL * len(judged)
+        ok = enough and weighted >= PASS_ALL - 1e-9 and not weak
         text = (
-            f"{'PASS' if ok else 'FAIL'}: {_share(hits, len(judged))} of sampled events supported"
+            f"{'PASS' if ok else 'FAIL'}: {_share(hits, len(judged))} of sampled events "
+            f"supported, {weighted:.1%} weighted to every event (both need {PASS_ALL:.0%})"
         )
         if weak:
             text += f"; under {PASS_CLASS:.0%}, tighten or switch off: {', '.join(weak)}"
@@ -122,8 +126,7 @@ def report(
         f"Runs {', '.join(plan['runs'])}; extracted by {', '.join(plan['models'])}, "
         f"judged by {plan['judge']}; seed {plan['seed']}.",
         f"Judge check: caught {caught} of {len(asked)} planted mistakes.",
-        f"Precision over the sample: {_share(hits, len(judged))} "
-        f"(pass mark {PASS_ALL:.0%}, unclear counts against).",
+        f"Precision over the sample: {_share(hits, len(judged))} (unclear counts against).",
         f"Weighted to every event by class: {weighted:.1%}.",
         f"Items with a missed event: {_share(len(missed), len(read))}; {unsure} unclear.",
         "",

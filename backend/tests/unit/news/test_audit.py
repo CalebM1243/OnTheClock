@@ -4,6 +4,7 @@ import json
 import random
 import re
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,8 @@ import pytest
 from ontheclock.cli import main
 from ontheclock.news import audit, audit_run, extract
 from ontheclock.news.audit_report import report, wilson
-from ontheclock.news.events import CLASSES, EventClass, EventError, parse_event
+from ontheclock.news.batches import Item, Player
+from ontheclock.news.events import CLASSES, NICKNAMES, EventClass, EventError, parse_event
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.extract import Limits
 from tests.unit.news.fake_claude import (
@@ -125,7 +127,7 @@ def event(number: int, event_class: str = "injury", **changes: Any) -> Any:
     }
     if event_class == "injury":
         raw["detail"] = "out_short"
-    return parse_event(raw | changes)
+    return parse_event({k: v for k, v in (raw | changes).items() if v is not None})
 
 
 # ---------------------------------------------------------------- the draws
@@ -364,6 +366,7 @@ def plan(supported: dict[str, tuple[int, int]], caught: int) -> tuple[dict[str, 
         ({"a": (100, 100)}, 26, False, "DOES NOT COUNT"),
         ({"a": (180, 180), "b": (17, 20)}, 30, False, "tighten or switch off: b"),
         ({"a": (180, 180), "b": (18, 20)}, 30, True, "PASS"),
+        ({"a": (100, 100)}, 27, True, "PASS"),
     ],
 )
 def test_the_pass_marks(
@@ -401,3 +404,141 @@ def test_unfinished_batches_are_said_out_loud(tmp_path: Path, fake: Fake) -> Non
     assert data(out).unfinished == 1
     audit_run.run_audit(request(out, fake))
     assert "1 batch(es) of these runs are unfinished" in page(out)
+
+
+def test_a_weak_large_class_cannot_hide_behind_strong_small_ones() -> None:
+    saved, answers = plan({"a": (92, 100), "b": (100, 100)}, 30)
+    saved["population"] = {"a": 900, "b": 100}
+    verdict, _ = report(saved, answers)  # 96% of the sample, 92.8% of the events
+    assert not verdict.ok
+    assert verdict.text.startswith("FAIL")
+
+
+def test_one_planted_mistake_short_of_thirty_does_not_count() -> None:
+    saved, answers = plan({"a": (100, 100)}, 30)
+    saved["precision"].pop()
+    verdict, _ = report(saved, answers)
+    assert not verdict.ok
+    assert "caught 29 of 29" in verdict.text
+
+
+# ---------------------------------------------------------------- what is planted
+
+
+def made_up(*items: tuple[str, str], roster: tuple[tuple[str, str], ...]) -> audit.RunData:
+    """A run whose items are ``(title, desc)`` and whose roster is ``(name, team)``."""
+    stored = datetime(2026, 8, 14, tzinfo=UTC)
+    return audit.RunData(
+        [],
+        {
+            (2, n): Item(2, n, DAY_URL, stored, title, desc, ())
+            for n, (title, desc) in enumerate(items, 1)
+        },
+        {str(n): Player(str(n), name, "WR", team) for n, (name, team) in enumerate(roster, 1)},
+        {(2, n): "2026-08-21" for n in range(1, len(items) + 1)},
+        frozenset(),
+    )
+
+
+def team_event(team: str = "KC") -> Any:
+    return event(
+        1, "coaching_change", player_id=None, player_name=None, team=team, detail="head_coach"
+    )
+
+
+def test_a_planted_player_is_never_named_in_the_cited_text() -> None:
+    found = made_up(
+        ("Number1 hurt", "Titled Person and Alex Shared watch"),
+        roster=(
+            ("Player Number1", "KC"),
+            ("Titled Person", "KC"),  # named in full
+            ("Jamie Shared", "KC"),  # his surname is in the text
+            ("Far Away", "DEN"),
+            ("Near Enough", "KC"),
+        ),
+    )
+    for seed in range(20):
+        wrong = audit._wrong_subject(event(1), found, rng(seed))
+        assert wrong is not None
+        assert (wrong.player_id, wrong.player_name) == ("5", "Near Enough")
+
+
+def test_another_teams_player_is_taken_when_his_own_has_none() -> None:
+    found = made_up(("news", "more"), roster=(("Player Number1", "KC"), ("Far Away", "DEN")))
+    wrong = audit._wrong_subject(event(1), found, rng())
+    assert wrong is not None
+    assert wrong.player_name == "Far Away"
+    alone = made_up(("news", "more"), roster=(("Player Number1", "KC"),))
+    assert audit._wrong_subject(event(1), alone, rng()) is None
+
+
+def test_a_planted_team_is_one_the_text_does_not_name() -> None:
+    named = [nick for team, nick in NICKNAMES.items() if team not in ("KC", "DEN")]
+    found = made_up(("news", " ".join(named).title()), roster=())
+    for seed in range(10):
+        wrong = audit._wrong_subject(team_event(), found, rng(seed))
+        assert wrong is not None
+        assert wrong.team == "DEN"
+
+
+def test_planted_suspensions_and_games_are_really_wrong() -> None:
+    found = made_up(("a", "b"), roster=())
+    injured = audit._wrong_class(event(1), found, rng())
+    assert injured.event_class is EventClass.SUSPENSION
+    assert (injured.games, injured.detail) == (6, None)
+    for games in range(1, 18):
+        wrong = audit._wrong_detail(event(1, "suspension", games=games), found, rng())
+        assert wrong is not None
+        assert wrong.games == (games + 7) % 17 + 1
+        assert wrong.games is not None
+        assert abs(wrong.games - games) >= 8  # plainly another length
+
+
+def test_the_claim_shown_to_the_judge_has_every_part() -> None:
+    assert audit._claim(event(1, team="KC")) == {
+        "class": "injury",
+        "player": "Player Number1",
+        "team": "KC (Chiefs)",
+        "detail": "out_short",
+    }
+    assert audit._claim(event(1, "suspension", games=4)) == {
+        "class": "suspension",
+        "player": "Player Number1",
+        "games": 4,
+    }
+
+
+def test_recall_lists_exactly_the_events_about_its_players_and_teams() -> None:
+    found = made_up(("cited", ""), ("spare", ""), roster=(("Player Number1", "KC"),))
+    spare = replace(found.items[(2, 2)], players=("1",))
+    mine, theirs, team = event(1), event(2), team_event()
+    found = replace(
+        found,
+        events=[mine, theirs, team, team_event("DEN")],
+        items={(2, 1): found.items[(2, 1)], (2, 2): spare},
+    )
+    (case,) = audit.recall_cases(found, rng())
+    assert case["title"] == "spare"
+    assert case["already_recorded"] == [audit._claim(mine), audit._claim(team)]
+
+
+# ---------------------------------------------------------------- provenance
+
+
+def test_only_a_run_line_vouches_for_a_manifest(out: Path) -> None:
+    store = EvidenceStore(out)
+    manifest = out / "runs" / run_id(out) / "manifest.json"
+    manifest.write_text(manifest.read_text() + " ")
+    # the changed bytes under the run's address, but not logged by a run
+    later = store.records()[-1].fetched_at
+    store.append("elsewhere", extract.RUN_URL + run_id(out), manifest.read_bytes(), later)
+    with pytest.raises(EventError, match="not the one in the evidence log"):
+        data(out)
+
+
+def test_an_item_the_log_can_no_longer_give_stops_the_audit(
+    out: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(audit, "read_items", lambda *_: ([], 0))
+    with pytest.raises(EventError, match="3 item"):
+        data(out)

@@ -763,8 +763,10 @@ article and the class definitions, and nothing else.
 
 - **Precision:** 200 events, at least 15 of each class (all of a smaller one), drawn with a
   fixed seed. 30 planted mistakes (a real event with its class, detail or player changed)
-  are mixed in; if the judge catches fewer than 27, the result does not count. The pass mark
-  is 95% supported ("unclear" counts against), and no class under 90%.
+  are mixed in; if the judge catches fewer than 27, the result does not count.
+- **Pass mark:** 95% supported ("unclear" counts against), both of the sampled events and
+  weighted to every event by class size (small classes are over-sampled, so the plain sample
+  share alone could hide a weak large class), and no class under 90%.
 - **Recall:** 100 articles no event cites; the judge says whether an event of the list was
   missed. There is no pass mark.
 - The page is `data/news/audits/<id>/report.md`: the shares with intervals, and every case
