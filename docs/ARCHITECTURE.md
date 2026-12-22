@@ -1167,6 +1167,13 @@ games and no points. Both halves fall back, and both say so:
   own season, and the panel prints "Using 2026 projections: 2027 projections are not out
   yet." Research findings are read for the season whose projections are used. A draft
   of a season under way with no projections is refused.
+* **Injury statuses** come with the projections and are shown, never counted:
+  `injuries` in the advice (player key to the source's word) and `projections.read_at`.
+  The panel tags IR, PUP, Out, Doubtful, Suspended and, quietly, Questionable beside
+  the name (`clients/src/core/injury.ts`). None are sent while the season before stands
+  in. While a draft is being followed, projections an hour old are still served and
+  read again behind the answer (`projections_live_ttl_seconds`); with no draft open the
+  longer `advice_projections_hours` holds.
 * **The draft season** (`draft_season`: what the cheat sheet, prep board, keeper
   calculator, dynasty chart and practice drafts are made for) is this calendar year
   until October, then next year.

@@ -5512,6 +5512,18 @@
       "title": "Players",
       "type": "integer"
      },
+     "readAt": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Readat"
+     },
      "rulesNotApplied": {
       "additionalProperties": {
        "type": "number"
@@ -7214,6 +7226,13 @@
         "type": "null"
        }
       ]
+     },
+     "injuries": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "title": "Injuries",
+      "type": "object"
      },
      "noOddsBecause": {
       "anyOf": [
