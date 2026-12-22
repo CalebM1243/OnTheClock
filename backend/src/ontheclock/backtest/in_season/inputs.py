@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -62,6 +63,8 @@ def load(paths: Paths, year: str) -> Season:
     if not shard_files(paths.seasons):
         raise SystemExit(f"no league seasons in {paths.seasons}")
     weekly = _weekly(paths.weekly_stats, year)
+    for week, found in enumerate(weekly, start=1):
+        _check_rows(found, year, "stat", f"week {week} of --weekly-stats")
     if len(weekly) < WEEKS_NEEDED:
         raise SystemExit(
             f"{paths.weekly_stats} has weekly stats of {year} up to week {len(weekly)}; "
@@ -76,7 +79,26 @@ def load(paths: Paths, year: str) -> Season:
     preseason = _payload(paths.projections)
     if not preseason:
         raise SystemExit(f"{paths.projections} is empty")
+    _check_rows(preseason, year, "proj", "--projections")
+    if any(row.week is not None for row in preseason):
+        raise SystemExit("--projections: these are one week's numbers, not the preseason's")
     return Season(year, weekly, preseason, _reports(paths.nflverse, year), lines)
+
+
+def _check_rows(rows: list[SleeperStatRow], year: str, category: str, what: str) -> None:
+    """Every row is of ``year`` and of ``category``: ``proj`` or ``stat``."""
+    seasons = {row.season for row in rows}
+    kinds = {row.category for row in rows}
+    if seasons - {year} or kinds - {category}:
+        raise SystemExit(
+            f"{what}: expected {category!r} rows of {year}, found "
+            f"{sorted(map(str, kinds))} rows of {sorted(map(str, seasons))}"
+        )
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def leagues(paths: Paths, year: str, *, sealed: bool) -> Iterator[LeagueSeason]:
@@ -99,17 +121,13 @@ class _Key:
 
 
 def fingerprint(paths: Paths) -> dict[str, object]:
-    """Name and size of every input file, so a run is only resumed on the same ones."""
-    found: dict[str, object] = {
-        "seasons": [(p.name, p.stat().st_size) for p in shard_files(paths.seasons)],
-        "weekly_stats": sorted(
-            (p.name, p.stat().st_size) for p in paths.weekly_stats.glob("*.json")
-        ),
+    """Name and content hash of every input file, so a run is only gone on from over
+    the same ones."""
+    files = {
+        "seasons": shard_files(paths.seasons),
+        "weekly_stats": sorted(paths.weekly_stats.glob("*.json")),
+        "nflverse": sorted(paths.nflverse.glob("*/*.csv")),
+        "projections": [paths.projections],
+        "games": [paths.games],
     }
-    for name, path in (("projections", paths.projections), ("games", paths.games)):
-        found[name] = (path.name, path.stat().st_size)
-    found["nflverse"] = sorted(
-        (str(p.relative_to(paths.nflverse)), p.stat().st_size)
-        for p in paths.nflverse.glob("*/*.csv")
-    )
-    return found
+    return {name: [(p.name, sha256(p)) for p in found] for name, found in files.items()}

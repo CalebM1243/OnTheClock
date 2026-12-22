@@ -7,8 +7,9 @@ import json
 import math
 import shutil
 import subprocess
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -27,19 +28,25 @@ from ontheclock.inseason.seasons import (
 )
 from ontheclock.jobs.spec import COMMANDS
 from ontheclock.sealed import in_tune_part, is_left_out, is_sealed
-from ontheclock.trades.analysis import trade_sides
+from ontheclock.trades import finder
+from ontheclock.trades.analysis import CONFIDENCE_SLOPE, SHOWN_SCALE, trade_sides
+from ontheclock.trades.backtest import CLEAR_WINNER, TradeBacktest, check_season
 from ontheclock.trades.finder import Idea
 from ontheclock.trades.finder_backtest import decisions
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.lineup import Lineups
+from ontheclock.trades.lookalike import load_model
 from ontheclock.trades.points import PlayerPoints
+from ontheclock.transactions import season as transaction_season
+from ontheclock.waivers import helper as helper_module
 from ontheclock.waivers import reports as rp
-from ontheclock.waivers.checks import leg_offset_check
+from ontheclock.waivers.checks import LegCheck, ScoringCheck, leg_offset_check
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.knowledge import Knowledge, News
+from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swapped import SwappedKnowledge, swaps
-from tests.unit.test_trade_finder import made_season
+from tests.unit.test_trade_finder import made_season, season_league
 
 TEAMS_OF_A_WEEK = 14
 
@@ -154,6 +161,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Paths]:
         monkeypatch.setattr(module, "_StatsCache", lambda weekly, preseason: lambda s: stats)
     monkeypatch.setattr(run, "check_frozen", lambda freeze: freeze)
     monkeypatch.setattr(rg, "DRAWS", 50)
+    monkeypatch.setattr(run, "REHEARSAL_LEAGUES", 1)  # one has decision weeks
     # the finder takes seconds a team-week; its own tests cover it
     monkeypatch.setattr(jobs, "find_trades", lambda league, team: [_swap(league, team)])
     monkeypatch.setattr(jobs, "random_lookalike", lambda league, team, rng: _swap(league, team))
@@ -256,6 +264,9 @@ def test_the_dry_run_reads_the_tune_part_and_reports_all_five(
 def test_the_one_look_reads_the_sealed_leagues_and_no_open_one(
     world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # what is read is what is asked about: the waiver replay itself is slow
+    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
+    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
     seen = _read_by_jobs(monkeypatch)
     text = run.run(_opened(world, tmp_path / "out"))
     shut = {h for year, h in seen if year == "2026"}
@@ -266,6 +277,11 @@ def test_the_one_look_reads_the_sealed_leagues_and_no_open_one(
     assert f"code frozen at {'a' * 40}" in text
     assert "chance to pass" not in text
     assert not (tmp_path / "out" / "rehearsal").exists()
+    assert any(year == "2025" for year, _ in seen)  # the rehearsal did run
+    manifest = json.loads((tmp_path / "out" / "run.json").read_text())
+    assert manifest["commit"] == "a" * 40
+    assert manifest["open_seal"] is True
+    assert len(manifest["code"]) == 64
 
 
 def test_only_another_seasons_final_test_slice_is_left_out() -> None:
@@ -417,7 +433,7 @@ def _waivers(verdict_gain: float, page_gain: float) -> list[dict[str, Any]]:
     def seat(gain: float, league: int) -> dict[str, Any]:
         base = {f"p{league}-{i}": 10.0 for i in range(3)}
         better = {**base, f"q{league}": gain}
-        arms = dict.fromkeys(("real", "nothing", "simple", "nolook", "dummy"), base)
+        arms = dict.fromkeys(("real", "nothing", "simple", "nolook", "dummy", "nofix"), base)
         arms |= dict.fromkeys(("helper", "floor", "stream", "olddrop"), better)
         return {"seat": 1, "active": True, "arms": arms}
 
@@ -473,9 +489,9 @@ def _scaled(scale: float, count: int = 600) -> list[dict[str, Any]]:
 
 
 def test_question_3_passes_on_the_planned_scale_and_its_dummy_does_not() -> None:
-    three = report.question_3(_scaled(0.65))
+    three = report.question_3(_scaled(SHOWN_SCALE))
     assert three.passed
-    assert three.result.value == pytest.approx(0.65, abs=0.02)
+    assert three.result.value == pytest.approx(SHOWN_SCALE, abs=0.02)
     assert three.dummy is not None
     assert abs(three.dummy.value) < 0.2
     assert not three.dummy_passes
@@ -599,3 +615,429 @@ def test_the_weights_fitted_on_2025_are_the_plans() -> None:
     for position, w in inputs.FIT_2025_WEIGHTS.items():
         cells = [float(x) for x in text.split(f"| {position.value} |")[1].split("|")[:4]]
         assert cells == [w.prior_games, w.recency, w.result_share, w.prior_scale]
+
+
+# -------------------------------------------------------- a run that would say nothing
+
+
+def test_a_rehearsal_stage_with_nothing_in_it_opens_nothing(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: set[str] = set()
+
+    def empty(league: LeagueSeason, *a: Any, **k: Any) -> Any:
+        seen.add(league.season)
+        return {"skipped": "nothing"}
+
+    monkeypatch.setattr(jobs, "waiver_rows", empty)
+    with pytest.raises(SystemExit, match="no 2025 league gave the waivers stage anything"):
+        run.run(_opened(world, tmp_path / "out"))
+    assert seen == {"2025"}
+    assert not (tmp_path / "out" / run.REPORT).exists()
+
+
+def test_a_short_rehearsal_opens_nothing(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "REHEARSAL_LEAGUES", OPEN + 1)
+    seen = _read_by_jobs(monkeypatch)
+    with pytest.raises(SystemExit, match="nothing sealed was read"):
+        run.run(_opened(world, tmp_path / "out"))
+    assert {year for year, _ in seen} == {"2025"}
+
+
+def _stat_row(season_: str, category: str, week: int | None = None) -> dict[str, Any]:
+    return {
+        "season": season_,
+        "category": category,
+        "week": week,
+        "player_id": "1",
+        "stats": {"pts_ppr": 1.0},
+    }
+
+
+@pytest.mark.parametrize(
+    ("row", "match"),
+    [
+        (_stat_row("2025", "stat"), "expected 'proj' rows of 2025"),
+        (_stat_row("2024", "proj"), "expected 'proj' rows of 2025"),
+        (_stat_row("2025", "proj", 3), "one week's numbers"),
+    ],
+)
+def test_projections_of_the_wrong_kind_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, row: dict[str, Any], match: str
+) -> None:
+    monkeypatch.setattr(inputs, "season_lines", lambda rows, year: {1: {}})
+    write_seasons(tmp_path / "crawl", [made_season("0" * 16)[0]])
+    for week in range(1, 18):
+        (tmp_path / f"2025-w{week:02d}.json").write_text(json.dumps([_stat_row("2025", "stat")]))
+    (tmp_path / "p.json").write_text(json.dumps([row]))
+    (tmp_path / "g.csv").write_text("season\n")
+    paths = Paths(tmp_path / "crawl", tmp_path, tmp_path / "p.json", tmp_path, tmp_path / "g.csv")
+    with pytest.raises(SystemExit, match=match):
+        inputs.load(paths, "2025")
+    (tmp_path / "2025-w02.json").write_text(json.dumps([_stat_row("2025", "proj")]))
+    with pytest.raises(SystemExit, match="week 2 of --weekly-stats"):
+        inputs.load(paths, "2025")
+
+
+# ----------------------------------------------------------------- which leagues
+
+
+def _plain_paths(folder: Path) -> Paths:
+    return Paths(folder, folder, folder / "p", folder, folder / "g")
+
+
+def test_the_leagues_are_of_the_season_once_each_and_never_the_left_out_slice(
+    tmp_path: Path,
+) -> None:
+    every = [f"{n:016x}" for n in range(3000)]
+    sliced = next(h for h in every if is_sealed(_Draft(h)) and not _tune(h))
+    shut, other = [h for h in every if not is_sealed(_Draft(h)) and not _tune(h)][:2]
+    made = [_league(h, "2025")[0] for h in (sliced, shut, shut)]
+    made.append(_league(other, "2024")[0])
+    write_seasons(tmp_path / "crawl", made)
+    found = inputs.leagues(_plain_paths(tmp_path / "crawl"), "2025", sealed=True)
+    assert [s.league_hash for s in found] == [shut]
+
+
+@pytest.mark.parametrize(("same", "later", "offset"), [(1, 2, 1), (2, 2, 0), (3, 2, 0)])
+def test_the_waiver_run_comes_before_the_week_most_claims_show(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same: int, later: int, offset: int
+) -> None:
+    low, high = sorted(_hashes(2, tune=True))
+    write_seasons(tmp_path / "crawl", [_league(h, "2025")[0] for h in (high, low)])
+    monkeypatch.setattr(run, "leg_offset_check", lambda s: LegCheck(same + later, same, later))
+    options = run.Options(_plain_paths(tmp_path / "crawl"), "2025", tmp_path / "out", limit=1)
+    assert run._waiver_choice(options) == ({low}, offset)  # the first by hash, not by file
+
+
+def test_a_run_killed_in_the_waivers_does_no_league_twice(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
+
+    def dies(league: LeagueSeason, *a: Any, **k: Any) -> Any:
+        calls.append(league.league_hash)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return canned
+
+    out = tmp_path / "out"
+    monkeypatch.setattr(jobs, "waiver_rows", dies)
+    with pytest.raises(KeyboardInterrupt):
+        run.run(_options(world, out, "2025"))
+    run.run(_options(world, out, "2025"))
+    lines = (out / "waivers.jsonl").read_text().splitlines()
+    found = [json.loads(x)["league"] for x in lines]
+    assert len(found) == len(set(found)) == OPEN
+
+
+def test_best_ball_leagues_have_no_trades_to_read(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ordinary, best_ball = _hashes(2, tune=True)
+    folder = tmp_path / "mixed"
+    write_seasons(
+        folder,
+        [
+            _league(ordinary, "2025")[0],
+            _league(best_ball, "2025")[0].model_copy(update={"best_ball": True}),
+        ],
+    )
+    seen: list[str] = []
+
+    def spy(league: LeagueSeason, *a: Any) -> Any:
+        seen.append(league.league_hash)
+        return {"kind": "redraft", VERDICT: [1]}
+
+    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
+    monkeypatch.setattr(jobs, "trade_rows", spy)
+    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
+    monkeypatch.setattr(jobs, "idea_rows", lambda *a: {VERDICT: [1]})
+    monkeypatch.setattr(report, "text", lambda *a, **k: "")
+    paths = replace(world["2025"], seasons=folder)
+    run.run(replace(_options(world, tmp_path / "out", "2025"), paths=paths))
+    assert seen == [ordinary]
+    nothing = inputs.Season("2025", [], [], None, {})  # type: ignore[arg-type]
+    assert "best ball: 1" in checks.data_checks(paths, nothing)
+
+
+class _Unbuildable:
+    @staticmethod
+    def build(*a: Any) -> Any:
+        raise ValueError("not looked at here")
+
+
+@pytest.mark.parametrize(
+    ("matched", "trading", "scoring", "trades"),
+    [(97, 817, "PASS", "PASS"), (96, 813, "FAIL", "FAIL")],
+)
+def test_the_data_checks_pass_lines(
+    world: dict[str, Paths],
+    monkeypatch: pytest.MonkeyPatch,
+    matched: int,
+    trading: int,
+    scoring: str,
+    trades: str,
+) -> None:
+    # 30% open: 817 open leagues with a trade are about 1906 sealed ones, 813 are 1897
+    found = [_league("0" * 16, "2026")[0]] * trading
+    first = iter([ScoringCheck(100, matched)])
+    monkeypatch.setattr(checks, "leagues", lambda *a, **k: iter(found))
+    monkeypatch.setattr(checks, "leg_offset_check", lambda s: LegCheck(0, 0, 0))
+    monkeypatch.setattr(checks, "_StatsCache", lambda w, p: lambda league: None)
+    monkeypatch.setattr(checks, "ReplayLeague", _Unbuildable)
+    monkeypatch.setattr(checks, "scoring_check", lambda *a: next(first, ScoringCheck(0, 0)))
+    nothing = inputs.Season("2026", [], [], None, {})  # type: ignore[arg-type]
+    text = checks.data_checks(world["2026"], nothing)
+    assert f"scoring check (at least 97%): {scoring}" in text
+    assert f"at least 1900): {trades}" in text
+
+
+# ------------------------------------------------------- what each replay is given
+
+
+def test_the_waiver_replay_is_given_each_weight_set_with_and_without_a_second_look(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[list[str], Any]] = []
+
+    def replay(leagues: Any, stats: Any, strategies: Any, config: Any, reports: Any) -> Any:
+        names = [s.name for s in strategies]
+        asked.append((names, config))
+        started = SimpleNamespace(points=[0.0, 0.0], started={"p": 6.0})
+        result = SimpleNamespace(seat=1, active=True, seasons=dict.fromkeys(names, started))
+        return SimpleNamespace(results=[result], skipped={})
+
+    monkeypatch.setattr(jobs, "run_waiver_backtest", replay)
+    league = made_season("0" * 16)[0]
+    nothing = inputs.Season("2025", [], [], None, {})  # type: ignore[arg-type]
+    found = jobs.waiver_rows(league, nothing, None, 0, sealed=False)  # type: ignore[arg-type]
+    assert [c.second_look for _, c in asked] == [True, False, True, False]
+    fitted = inputs.FIT_2025_WEIGHTS
+    assert [c.form_weights for _, c in asked] == [fitted, fitted, None, None]
+    assert {(c.news, c.part, c.seats_per_league) for _, c in asked} == {(News.REPORTS, "tune", 2)}
+    assert asked[0][0] == [
+        "helper", "nothing", "simple", "dummy", "floor", "stream", "olddrop", "nofix",
+    ]  # fmt: skip
+    assert asked[2][0] == ["helper", "nothing", "simple"]
+    assert found[VERDICT][0]["arms"]["helper"] == {"p": 3.0}  # points a week
+    jobs.waiver_rows(league, nothing, None, 0, sealed=True)  # type: ignore[arg-type]
+    assert asked[-1][1].part == "test"
+    olddrop = next(s for s in jobs._strategies(VERDICT, nothing) if s.name == "olddrop")
+    assert olddrop.hold_ties is False  # type: ignore[attr-defined]
+
+
+def test_the_trade_replays_are_given_each_weight_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[Any, ...]] = []
+
+    def check(league: Any, stats: Any, news: Any, out: Any, table: Any) -> None:
+        asked.append((news, table))
+
+    def points(league: Any, stats: Any, preseason: Any, table: Any) -> list[Any]:
+        asked.append(("ideas", table))
+        return []
+
+    monkeypatch.setattr(jobs, "check_season", check)
+    monkeypatch.setattr(jobs, "decision_points", points)
+    league = made_season("0" * 16)[0]
+    nothing = inputs.Season("2025", [], [], None, {})  # type: ignore[arg-type]
+    jobs.trade_rows(league, nothing, lambda s: None)  # type: ignore[arg-type]
+    jobs.idea_rows(league, nothing, lambda s: None)  # type: ignore[arg-type]
+    fitted = inputs.FIT_2025_WEIGHTS
+    assert asked == [
+        (News.RESULTS, fitted),
+        (News.RESULTS, None),
+        ("ideas", fitted),
+        ("ideas", None),
+    ]
+
+
+def test_a_saved_trade_is_the_first_side_minus_the_second() -> None:
+    def side(lineup: float, real: float, best: str) -> Any:
+        return SimpleNamespace(
+            weeks=8, players=2, lineup=lineup, sum=lineup, blend=lineup, real=real, best=best
+        )
+
+    sides = (side(10, 7, "x"), side(4, 2, "y"))
+    saved = jobs._trade(SimpleNamespace(picks=1, sides=sides))  # type: ignore[arg-type]
+    assert saved == {
+        "picks": 1, "weeks": 8, "players": 2, "lineup": 6, "sum": 6, "blend": 6, "real": 5,
+        "a": "x", "b": "y",
+    }  # fmt: skip
+
+
+def test_the_dummy_and_uncorrected_helpers_read_other_numbers() -> None:
+    _, stats = made_season("0" * 16)
+    knowledge = Knowledge(stats)
+    seen: list[Any] = []
+
+    class Base:
+        def claims(self, view: Any) -> list[Any]:
+            seen.append(view.knowledge)
+            return []
+
+    empty: dict[str, Any] = {f.name: None for f in fields(SeatView)}
+    view = SeatView(**empty | {"knowledge": knowledge})
+    jobs.DummyHelper(Base()).claims(view)  # type: ignore[arg-type]
+    jobs.Uncorrected(Base()).claims(view)  # type: ignore[arg-type]
+    assert isinstance(seen[0], SwappedKnowledge)
+    assert seen[1].correct_kickers is False
+    assert knowledge.correct_kickers is True
+
+
+# --------------------------------------------------------------- adding it up
+
+
+def test_only_active_managers_seats_count() -> None:
+    found = _waivers(1.0, 1.0)
+    found[0][VERDICT][0] = {**found[0][VERDICT][0], "active": False}
+    assert len(report.waiver_report(found, VERDICT).results) == 39
+
+
+def test_question_5_is_the_second_look_against_none() -> None:
+    found = _waivers(5.0, 5.0)
+    for row in found:
+        for seat in row[VERDICT]:
+            seat["arms"] = {**seat["arms"], "nolook": seat["arms"]["helper"]}
+    verdict = report.waiver_report(found, VERDICT)
+    assert report.question_5(verdict, verdict).result.value == 0
+    assert report.question_1(verdict, verdict).result.value > 0
+
+
+def test_the_floor_line_is_the_lower_minus_the_higher() -> None:
+    found = _waivers(5.0, 5.0)
+    for row in found:
+        for seat in row[VERDICT]:
+            seat["arms"] = {**seat["arms"], "floor": seat["arms"]["nothing"]}
+    lines = report.reported(report.waiver_report(found, VERDICT), found, [])
+    other = jobs.floor_arm()[0]
+    sign = "+" if Helper().min_gain < other else "-"
+    low, high = sorted((other, Helper().min_gain))
+    assert any(f"claim floor {low:g} minus {high:g} (#506): {sign}" in x for x in lines)
+
+
+def test_an_idea_names_the_player_given_and_the_one_got() -> None:
+    assert report._ideas(_idea_rows(1.0, 0.0), VERDICT, "idea")[1][0] == ("g0", "t0")
+
+
+def test_the_slope_is_taken_on_points_a_week() -> None:
+    first, second = _row(0, 10.0, 10.0), _row(1, 100.0, 0.0)
+    first[VERDICT][0]["weeks"], second[VERDICT][0]["weeks"] = 1, 10
+    assert report.question_3([first, second]).result.value == pytest.approx(0.5)
+
+
+def test_only_clear_winners_are_counted() -> None:
+    found = [_row(0, 1.0, CLEAR_WINNER), _row(1, 1.0, CLEAR_WINNER - 0.1)]
+    assert len(report._clear(report.trades_of(found, VERDICT)).leagues) == 1
+
+
+def test_more_players_make_the_same_gap_less_sure(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[float] = []
+    real = rg.strength
+
+    def spy(z: Any, right: Any) -> Any:
+        seen.extend(z)
+        return real(z, right)
+
+    monkeypatch.setattr(rg, "strength", spy)
+    found = [_row(0, -100.0, -50.0)]
+    found[0][VERDICT][0]["players"] = 4
+    report._strength(report.trades_of(found, VERDICT))
+    assert seen == [pytest.approx(CONFIDENCE_SLOPE * 100 / (8 * 2))]
+
+
+def test_the_second_conditions_of_questions_3_and_4() -> None:
+    assert report._scale_passes(rg.Estimate(SHOWN_SCALE, 0.5, 0.95, 0.1))
+    assert not report._scale_passes(rg.Estimate(0.9, 0.5, 1.2, 0.1))  # could be 1
+    assert report._honest(rg.Estimate(0.9, 0.6, 1.1, 0.1))
+    assert not report._honest(rg.Estimate(0.7, 0.45, 1.1, 0.1))  # could be a coin
+
+
+def test_ranges_resample_leagues_and_players() -> None:
+    values = np.arange(20.0)
+    one_league = rg.resampled(["a"] * 20, [(f"p{i}",) for i in range(20)], rg.mean(values))
+    assert one_league.spread > 0  # only the players can move it
+    one_player = rg.resampled([str(i) for i in range(20)], [("p",)] * 20, rg.mean(values))
+    assert one_player.spread > 0  # only the leagues can
+    wide = rg.estimate(500.0, np.arange(1001.0))
+    assert (wide.low, wide.high) == (25.0, 975.0)
+
+
+# ----------------------------------------------------- what the replays now record
+
+
+def test_a_trades_picks_are_counted() -> None:
+    trade = Transaction(
+        type=TransactionType.TRADE,
+        status=TransactionStatus.COMPLETE,
+        week=3,
+        roster_ids=(1, 2),
+        adds={"a": 2, "b": 1},
+        drops={"a": 1, "b": 2},
+        traded_draft_picks=2,
+    )
+    move = transaction_season._move(trade)
+    assert move is not None
+    assert move.picks == 2
+
+
+def test_a_sides_best_player_is_the_one_expected_to_score_most(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league, stats = made_season("0" * 16)
+    first = {t.roster_id: t for t in league.weeks[0].teams}
+    a, b = first[1].players[:2], first[2].players[:2]
+    trade = Transaction(
+        type=TransactionType.TRADE,
+        status=TransactionStatus.COMPLETE,
+        week=3,
+        roster_ids=(1, 2),
+        adds={a[0]: 2, a[1]: 2, b[0]: 1, b[1]: 1},
+        drops={a[0]: 1, a[1]: 1, b[0]: 2, b[1]: 2},
+    )
+    moved = dict(zip(a + b, b + a, strict=True))
+    weeks = []
+    for week in league.weeks:
+        teams = week.teams
+        if week.week >= 3:
+            teams = tuple(
+                x.model_copy(update={"players": tuple(moved.get(p, p) for p in x.players)})
+                for x in week.teams
+            )
+        moves = (trade,) if week.week == 3 else ()
+        weeks.append(week.model_copy(update={"teams": teams, "transactions": moves}))
+    best = {max(a), max(b)}
+    monkeypatch.setattr(PlayerPoints, "of", lambda self, p: 10.0 if p in best else 1.0)
+    out = TradeBacktest()
+    check_season(league.model_copy(update={"weeks": tuple(weeks)}), stats, News.RESULTS, out)
+    assert {s.best for s in out.trades[0].sides} == best
+
+
+def test_a_random_look_alike_must_look_real() -> None:
+    league, _ = season_league()
+    model = load_model()
+    for floor, found in ((-np.inf, True), (np.inf, False)):
+        idea = finder.random_lookalike(
+            league, "1", np.random.default_rng(0), model=replace(model, floor=floor)
+        )
+        assert (idea is not None) is found
+
+
+@pytest.mark.parametrize(("hold_ties", "dropped"), [(True, "z"), (False, "a")])
+def test_equal_gains_are_split_by_hold_value_unless_told_not_to(
+    monkeypatch: pytest.MonkeyPatch, hold_ties: bool, dropped: str
+) -> None:
+    monkeypatch.setattr(helper_module, "droppable", lambda view, p: True)
+    monkeypatch.setattr(Helper, "_stash_for", lambda *a: None)
+    worth: Any = SimpleNamespace(
+        value=lambda roster: 5.0, value_and_starters=lambda roster: (5.0, {"a", "z"})
+    )
+    hold: Any = SimpleNamespace(of=lambda p: (1.0,) if p == "z" else (2.0,))
+    view: Any = SimpleNamespace(roster_cap=2, locked=())
+    found = Helper(hold_ties=hold_ties)._best_pair(
+        view, {"a", "z"}, {"n"}, worth, hold, {"n": 1.0}, set(), 0.0
+    )
+    assert found == (5.0, "n", dropped)

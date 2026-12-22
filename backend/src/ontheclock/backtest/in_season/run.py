@@ -4,6 +4,7 @@ refuses anything that could spend it on a wrong or a broken run."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import shutil
@@ -13,9 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import ontheclock
 from ontheclock.backtest.in_season import jobs, report
 from ontheclock.backtest.in_season.checks import data_checks
-from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load
+from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
 from ontheclock.backtest.in_season.rows import Rows
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import ONE_LOOK_SEASONS
@@ -151,11 +153,16 @@ def _limited[J](found: Iterator[J], limit: int | None) -> Iterator[J]:
         yield item
 
 
+def _rows(folder: Path) -> tuple[Rows, Rows, Rows]:
+    waivers, ideas, trades = (Rows(folder, n) for n in ("waivers", "ideas", "trades"))
+    return waivers, ideas, trades
+
+
 def stages(options: Options, season: Season) -> str:
     """Every stage, then the report's text."""
     options.out.mkdir(parents=True, exist_ok=True)
     paths, year, sealed = options.paths, options.year, options.open_seal
-    waivers, ideas, trades = (Rows(options.out, n) for n in ("waivers", "ideas", "trades"))
+    waivers, ideas, trades = _rows(options.out)
 
     def waiver_jobs(saved: set[str]) -> Iterator[tuple[LeagueSeason, int, bool]]:
         chosen, leg_offset = _waiver_choice(options)
@@ -182,8 +189,14 @@ def stages(options: Options, season: Season) -> str:
     _stage(waivers, "waivers", waiver_jobs, _waivers, season, options.workers)
     _stage(ideas, "trade ideas", idea_jobs, _ideas, season, options.workers)
     _stage(trades, "trades", trade_jobs, _trades, season, options.workers)
+    for rows in (waivers, ideas, trades):
+        if not any(row.get(jobs.VERDICT) for row in rows.read()):
+            raise SystemExit(
+                f"no {year} league gave the {rows.path.stem} stage anything: no report"
+            )
     part = "sealed part" if sealed else "tune part"
     header = [f"In-season test, {year}, {part} (docs/IN_SEASON_TEST_2026.md)"]
+    header.append(f"SHA-256 of the {year} preseason projections: {sha256(paths.projections)}")
     if options.freeze:
         header.append(f"code frozen at {options.freeze}")
     return report.text(
@@ -220,12 +233,22 @@ def check_frozen(freeze: str, code: Path | None = None) -> str:
     return head
 
 
+def code_hash() -> str:
+    """One hash of this package as it is on disk, committed or not."""
+    root = Path(ontheclock.__file__).parent
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.suffix in (".py", ".json")):
+        digest.update(f"{path.relative_to(root).as_posix()}:{sha256(path)};".encode())
+    return digest.hexdigest()
+
+
 def _same_run(options: Options, commit: str | None) -> None:
     """Saved rows are only gone on from by the same run over the same files."""
     manifest = {
         "season": options.year,
         "open_seal": options.open_seal,
         "commit": commit,
+        "code": code_hash(),
         "limit": options.limit,
         "inputs": fingerprint(options.paths),
     }
@@ -257,6 +280,13 @@ def rehearse(options: Options) -> None:
         limit=REHEARSAL_LEAGUES,
     )
     stages(practice, load(practice.paths, practice.year))
+    for rows in _rows(folder):
+        found = list(rows.read())
+        if len(found) < REHEARSAL_LEAGUES or not any(row.get(jobs.VERDICT) for row in found):
+            raise SystemExit(
+                f"the rehearsal's {rows.path.stem} stage played {len(found)} leagues of "
+                f"{REHEARSAL_LEAGUES} with something in them: nothing sealed was read"
+            )
     shutil.rmtree(folder)
 
 

@@ -244,10 +244,12 @@ Step 6 adds:
 ```
 
 It then refuses unless the code is at that commit with no local change and `--out` holds no
-report, checks every input, and runs 20 tune leagues of 2025 through every stage before it reads
-anything sealed. Rows are saved league by league in `--out`. A run that dies is started again
-with the same command and goes on; no verdict is printed before all five are done. The job
-queue has no entry for it, so it can't be opened by a queued job.
+report. It checks every input (each row of the right season and kind) and runs 20 tune leagues
+of 2025 through every stage before it reads anything sealed; it stops if a stage gets fewer
+than 20 leagues or nothing out of them. Rows are saved league by league in `--out`. A run that
+dies is started again with the same command and goes on, unless the code or an input file has
+changed since. No verdict is printed before all five are done. The job queue has no entry for
+it, so it can't be opened by a queued job.
 
 ## Files
 
@@ -265,6 +267,8 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 * "The first by hash" counts usable leagues (not best ball), and each league draws its two
   seats from its own seed made from seed 0 and its hash.
 * "Best player on each side" is the one expected to score most, as known at the trade.
-* Question 3's scale, 0.65, is written in the command until issue #601 puts it in the code.
-* The kicker and defense fix (#605) is not in the code and has no off switch, so its
-  reported-only line says "not measured".
+* Issue #601 is merged: question 3 asks about the code's own scale, `SHOWN_SCALE` (0.71),
+  and not the 0.65 written above. The slope is still taken on the unscaled gap.
+* Issues #506 and #605 are merged (claim floor 6, kicker and defense correction). The
+  reported-only list compares the floor with the old 10 and the correction with none (in the
+  claims only).

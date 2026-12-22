@@ -13,7 +13,7 @@ import numpy as np
 from ontheclock.backtest.in_season import ranges as rg
 from ontheclock.backtest.in_season.inputs import PAGE, VERDICT
 from ontheclock.backtest.in_season.jobs import floor_arm
-from ontheclock.trades.analysis import CONFIDENCE_MIN_WEEKS, CONFIDENCE_SLOPE
+from ontheclock.trades.analysis import CONFIDENCE_MIN_WEEKS, CONFIDENCE_SLOPE, SHOWN_SCALE
 from ontheclock.trades.backtest import CLEAR_WINNER
 from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
 from ontheclock.waivers.helper import Helper
@@ -266,7 +266,7 @@ def _strength(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
 
 
 def _scale_passes(e: rg.Estimate) -> bool:
-    return e.high < 1 and e.low <= PLANNED_SCALE <= e.high
+    return e.high < 1 and e.low <= SHOWN_SCALE <= e.high
 
 
 def _honest(e: rg.Estimate) -> bool:
@@ -279,7 +279,7 @@ def question_3(rows: Sequence[Mapping[str, Any]]) -> Question:
     dummy = _slope(trades, shuffled=True)
     passed = _scale_passes(result)
     if passed:
-        then = f"shown points are scaled by {PLANNED_SCALE}"
+        then = f"shown points are scaled by {SHOWN_SCALE}"
     elif math.isnan(result.value):
         then = "nothing changes"
     elif result.high >= 1:
@@ -345,7 +345,7 @@ def reported(
         "Reported only (one season can't show these; points a week, active managers)",
         f"helper minus the real managers: {_difference(waivers, 'helper', 'real').text()}",
         f"claim floor {low:g} minus {high:g} (#506): {_difference(waivers, first, second).text()}",
-        "kicker and defense fix (#605): not measured, the code has no switch for it",
+        f"kicker and defense fix (#605): {_difference(waivers, 'helper', 'nofix').text()}",
         f"defense stream: {_difference(waivers, 'stream', 'helper').text()}",
         f"whom to drop (PR 546): {_difference(waivers, 'helper', 'olddrop').text()}",
     ]
