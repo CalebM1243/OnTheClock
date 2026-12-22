@@ -435,7 +435,11 @@ def test_kickers_and_defenses_without_a_projection_count_their_games() -> None:
             preseason={**stats.preseason, "other": 8.0},
         )
         assert theirs.position_level(position) == pytest.approx(8.0)
-        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(50.0)
+        # His games count in full, then the position's pull applies.
+        level = (50.0 + 8.0) / 2
+        assert Knowledge(theirs).per_game("star", 3) == pytest.approx(
+            pull_to_level(50.0, level, GAP_KEPT[position])
+        )
 
 
 def test_the_shares_are_the_fitted_ones() -> None:

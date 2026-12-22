@@ -195,7 +195,7 @@ four free agents per position against every player on a full roster) by
 how much they raise the roster's value: expected best-lineup points over this week and
 the next three, later weeks weighed 0.85 per week, from what was known when the week
 was decided (a player who missed his last game is taken to return step by step).
-Claims the best pair worth at least 10 points (less in the league's last three weeks,
+Claims the best pair worth at least 6 points (less in the league's last three weeks,
 see "The floor near the season's end"), then the next on the new roster (two at most a
 week). FAAB bid: $1 per point gained per $100 of the league's full budget (so $12 for a 12-point
 move in a $100 league and $120 in a $1,000 league), at most half the budget left.
@@ -242,11 +242,12 @@ were tried.
 The replay numbers elsewhere on this page were made with the old choice.
 
 **The floor near the season's end (22 December 2026, issue #506).** A move's gain sums
-only the weeks left, but the floor stayed at 10 points, so in a league's final week one
-week had to bring all 10 and the helper went quiet in the fantasy playoffs. The floor is
-now 10 points over the full four weeks and the same per week counted when fewer are left:
-8.1 with three weeks left, 5.8 with two, 3.1 with one (`Helper.floor`). A defense keeps the
-full 10 in every week: which one to play for a week is the betting-line pick's question (see
+only the weeks left, but the floor stayed at its full-horizon level, so in a league's final
+week one week had to bring all of it and the helper went quiet in the fantasy playoffs. The
+floor is now its level over the full four weeks and the same per week counted when fewer
+are left: with 6 points, 4.8 with three weeks left, 3.5 with two, 1.9 with one
+(`Helper.floor`). A defense keeps the
+full level in every week: which one to play for a week is the betting-line pick's question (see
 "Streaming a defense"), and a move here that shares a player with that pick would hide it.
 
 Measured with injury reports and the second look on leagues carried through their last
@@ -266,7 +267,7 @@ The made-up leagues pass. The real season agrees in direction but can't prove it
 last three weeks were +0.17, +1.73 and -0.17. Most of the made-up gain comes in the final
 week (+2.08). About 0.4 more moves a season.
 
-**The floor's level stays at 10 for now.** Eight levels were tried, each fixed and shrinking
+**Before the kicker and defense correction** the level stayed at 10. Eight levels were tried, each fixed and shrinking
 (16 variants). Shrinking floors less the fixed 10, points a week over the whole season:
 
 | Floor | Made-up, mean of 6 seasons | Leagues and players | Seasons up | Real 2025 tune | Moves a season (made-up) |
@@ -284,11 +285,40 @@ The rule picks 6 (the level nearest 10 within 0.05 of the best), and it misses t
 by 0.01, so it is not proven. A lower floor doesn't help in weeks 1 to 4 (-0.30 at 6) and
 gains about 2 points a week from week 5 to 14. The 2025 held-out part was not opened.
 
-Kickers and defenses blur this. With their moves left out, floors of 5, 6 and 7 beat 10 by
-+0.92 [+0.11, +1.81], +0.83 [+0.18, +1.57] and +0.74 [+0.17, +1.38] on the made-up leagues,
-up in 6 of 6 seasons, and by +0.99, +0.70 and +0.55 on 2025 tune (ranges include 0). That
-was a planned split, not the test, so it is a lead: ask again once their estimate is
-corrected (issue #605).
+Kickers and defenses blurred this. With their moves left out, floors of 5, 6 and 7 beat 10
+by +0.92 [+0.11, +1.81], +0.83 [+0.18, +1.57] and +0.74 [+0.17, +1.38] on the made-up
+leagues, up in 6 of 6 seasons, which was a planned split and not the test. So the levels
+were run again with their estimate corrected ("Kickers and defenses" below).
+
+**The floor's level is 6 (22 December 2026), shipped with that correction.** Points a week
+over the whole season against the state before (no correction, floor 10, shrinking near the
+season's end), on 960 new made-up leagues, 160 on each of 2020-2024 and 2026:
+
+| Version | Difference | Leagues and players | Seasons up | Moves a season |
+|---|---|---|---|---|
+| Correction, floor 5 | +1.40 | [+0.08, +2.79] | 6 of 6 | 7.5 |
+| **Correction, floor 6** | **+1.45** | **[+0.32, +2.58]** | 6 of 6 | 6.7 |
+| Correction, floor 7 | +0.91 | [-0.13, +1.95] | 6 of 6 | 5.5 |
+| Correction, floor 8 | +0.21 | [-0.61, +1.03] | 5 of 6 | 3.7 |
+| Correction, floor 10 | -0.17 | [-0.89, +0.53] | 2 of 6 | 2.6 |
+
+Real 2025 tune leagues (480 teams), correction with floor 6: +1.02 [-1.24, +3.77]. By part
+of the season on the made-up leagues: weeks 1-4 +0.07, weeks 5-9 +2.04, weeks 10-14 +2.42,
+weeks 15-17 +0.37.
+
+**Where the floor stays at 10.** ESPN leagues, and a Sleeper league whose weekly stats
+can't be read, are valued on the platform's season projections (`LiveKnowledge`). The
+correction above doesn't reach those numbers and nothing here measured a lower floor on
+them, so they keep 10 (`UNCORRECTED_MIN_GAIN`).
+
+**This is not proven.** It departs from issue #506's own criterion, a range above 0 on the
+2025 held-out part: that part was not opened, because it shares 2025's players, and the new
+made-up leagues take its place (agreed with the reviewer who guards it). It was decided
+after a first miss (6 without the correction: -0.01 to +2.70), with 21 variants tried on the
+same six seasons, and the real 2025 range includes 0. Neither half stands alone: the
+correction at floor 10 loses a little. Issue
+[#646](https://github.com/CalebM1243/OnTheClock/issues/646) checks it on 2027 and says when
+the floor goes back to 10.
 
 Limits: the made-up leagues' rivals follow one rule, 2026 has only 13 weeks of stats (its
 "last weeks" are not real playoff weeks), and Sleeper may have revised its old preseason
@@ -459,8 +489,8 @@ doing nothing (best lineup each week) +1.94 points a week [+1.71, +2.19] and pla
 +3.1 pp [+1.2, +5.1]; the helper +1.70 [+1.23, +2.10] and playoffs +4.9 pp [+2.4,
 +7.3] (helper - real managers: -15.2 -> -13.5). With weights fitted on 2026 only (no
 2025 tuning at all): nothing +1.62 [+1.41, +1.86], helper +1.45 [+1.04, +1.81]. Raw
-outputs and commands: `/mnt/project-files/waivers/projections-344/`. The helper's claim floor (10 points)
-was tuned on the old estimate and is worth re-tuning on the tune part. Trade replay (76
+outputs and commands: `/mnt/project-files/waivers/projections-344/`. The helper's claim floor was tuned
+on the old estimate then; it was retuned later ("The floor's level"). Trade replay (76
 test trades): analyzer correlation with real +0.23 -> +0.27, winner right 55.2% ->
 58.2%; too few trades to call.
 
@@ -610,11 +640,11 @@ Suggested moves in made-up leagues, 2020-2025, points over four weeks:
 
 Waiver replay on the 2025 tune part (388 seats), points a week, new minus old: -0.45
 [-0.66, -0.26] at a floor of 10 and +0.16 [-0.06, 0.37] at a floor of 6. At 10 it mostly
-removes moves, so it belongs with a lower floor.
+removes moves, so it shipped with the lower floor above.
 
 ## Streaming a defense
 
-A defense move has to add 10 points in every week, so the helper never suggests a
+A defense move has to add the full floor (6 points, or 10 on season projections) in every week, so the helper seldom suggests a
 one-week defense swap, worth 1 to 4 points. `waivers/matchup.py` picks it apart from the moves:
 the answer's `streams`, and its own block on the Waivers tab. It does not count against
 the helper's moves, and it changes none of them.
@@ -690,7 +720,7 @@ his offensive position in every league, and valued on it.
 Sleeper leagues' `position_limit_*` settings are read (0 or missing: no limit; players
 on IR or taxi aren't counted). When the best move would take the team over the limit at
 the added player's position, he is paired instead with the best drop at that same
-position, if that move still adds the helper's 10 points. If none does, the move is
+position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
