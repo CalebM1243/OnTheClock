@@ -737,3 +737,86 @@ def test_a_team_event_is_accepted_on_the_nickname(tmp_path: Path, fake: Fake) ->
     extract.extract(request(out, fake))
     written = json.loads((folder(out) / "events.json").read_text())
     assert [(e["team"], e["evidence"][0]["item"]) for e in written] == [("KC", 1)]
+
+
+def test_a_failed_batch_of_another_run_is_read_again(out: Path, fake: Fake) -> None:
+    fake.set(teams={"KC": [{"say": "no"}]})
+    extract.extract(request(out, fake))
+    later = extract.dry_run(request(out, fake, cutoff=CUTOFF + timedelta(days=1)))
+    assert [line.split(":")[0] for line in later.lines if "items," in line] == ["KC-1"]
+
+
+def test_a_resumed_run_picks_its_log_lines_by_number_not_by_item(
+    tmp_path: Path, fake: Fake
+) -> None:
+    out = tmp_path / "news"
+    build_store(out, [news(5, JORDAN, "00-1")])  # log line 2, item 5
+    fake.set(default={"say": "no"})
+    extract.extract(request(out, fake))
+    assert json.loads((folder(out) / "plan.json").read_text())["batches"][0]["refs"] == [[2, 5]]
+    body = json.dumps(news(1, "Sam Sample limps", "00-2")) + "\n"
+    EvidenceStore(out).append("gdelt.gal", DAY_URL, body.encode(), datetime.now(UTC))
+    fake.set()
+    outcome = extract.extract(request(out, fake))
+    assert outcome.code == 0, outcome.lines
+    assert JORDAN in fake.calls("KC")[-1]["prompt"]
+
+
+@pytest.mark.parametrize("said", ["Jordan Example Smith", "Example"])
+def test_a_name_that_matches_one_way_only_is_refused(out: Path, fake: Fake, said: str) -> None:
+    fake.set(teams={"KC": [say(injury("101", said, JORDAN))]})
+    extract.extract(request(out, fake, teams=frozenset({"KC"})))
+    assert events(out) == []
+    assert "not the full name" in record(out, "KC-1")["rejected"][0]
+
+
+def test_an_item_stored_at_the_cutoff_is_kept_and_one_at_since_is_not(
+    tmp_path: Path, fake: Fake
+) -> None:
+    out = tmp_path / "news"
+    since = CUTOFF - timedelta(days=10)
+    build_store(
+        out,
+        [
+            news(1, "Jordan Example at since", "00-1", stored_at=since.isoformat()),
+            news(2, "Jordan Example at cutoff", "00-1", stored_at=CUTOFF.isoformat()),
+        ],
+    )
+    extract.extract(request(out, fake, since=since))
+    prompt = fake.calls("KC")[0]["prompt"]
+    assert "at cutoff" in prompt
+    assert "at since" not in prompt
+
+
+def test_the_call_cap_counts_each_call_once(out: Path, fake: Fake) -> None:
+    limits = Limits(parallel=1, run_calls=2)
+    outcome = extract.extract(request(out, fake, limits=limits))
+    assert outcome.code == 0, outcome.lines
+    assert len(fake.calls()) == 2
+    assert any("this invocation made 2 call(s)" in line for line in outcome.lines)
+
+
+def test_signed_out_is_refused_even_with_the_plans_method(out: Path, fake: Fake) -> None:
+    fake.set(auth={"loggedIn": False, "authMethod": "claude.ai", "apiProvider": "firstParty"})
+    with pytest.raises(agent.AgentError, match="not signed in"):
+        extract.extract(request(out, fake))
+    assert not fake.calls()
+
+
+def test_a_429_alone_is_the_usage_limit(out: Path, fake: Fake) -> None:
+    fake.set(default={"say": "slow down", "result": {"is_error": True, "api_error_status": 429}})
+    outcome = extract.extract(request(out, fake))
+    assert outcome.code == 3
+    assert len(fake.calls()) == 1
+
+
+def test_only_the_two_newest_seasons_of_rosters_name_players(tmp_path: Path, fake: Fake) -> None:
+    out = tmp_path / "news"
+    store = build_store(out, [news(1, "Old Timer retires", "00-9")])
+    for season, rows in (("2025", ""), ("2024", "2024,KC,WR,00-9,Old Timer,109\n")):
+        body = "season,team,position,gsis_id,full_name,sleeper_id\n" + rows
+        url = ROSTER_URL.replace("2026", season)
+        store.append(f"nflverse.rosters.{season}", url, body.encode(), datetime.now(UTC))
+    outcome = extract.dry_run(request(out, fake))
+    assert any("1 item(s) name no player" in line for line in outcome.lines)
+    assert not any("items," in line for line in outcome.lines)
