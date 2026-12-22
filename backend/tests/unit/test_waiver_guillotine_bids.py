@@ -149,7 +149,10 @@ def _claims(snapshot: EspnWaiverSnapshot) -> list[tuple[str, str | None, int | N
     assert state is not None
     moves = late_bids(snapshot, state)
     assert moves is not None
-    return [(m.add.player_id, m.drop and m.drop.player_id, m.bid, round(m.gain, 2)) for m in moves]
+    return [
+        (m.add.player_id, m.drop.player_id if m.drop else None, m.bid, round(m.gain, 2))
+        for m in moves
+    ]
 
 
 def test_three_claims_from_a_full_roster_at_six_teams() -> None:
