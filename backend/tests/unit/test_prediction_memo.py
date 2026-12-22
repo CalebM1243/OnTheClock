@@ -215,7 +215,7 @@ LISTED = RoomList(
     [
         ({"model": follower(8.0)}, {}),
         ({"adp": make_table(key="2027/ppr")}, {}),
-        ({"max_rounds": 30}, {}),
+        ({"max_rounds": 31}, {}),  # (the default is 30)
         ({"team_range": (2, 20)}, {}),
         ({}, {"priors": {"m2": np.log([0.9, 0.1])}}),
         ({}, {"room_list": LISTED}),
