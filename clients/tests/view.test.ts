@@ -652,6 +652,12 @@ describe("connectionView", () => {
     ).not.toMatch(reason === "unconfigured" ? /never/ : /server text/);
   });
 
+  it("says what to do about a lost draft on either platform", () => {
+    const view = connectionView({ phase: "stopped", reason: "notFound", detail: "" }, true);
+    expect(view.detail).toContain("sleeper.com/draft/nfl/");
+    expect(view.detail).toContain("ESPN: open Settings and tap the draft again");
+  });
+
   it("says why the extension is not set up", () => {
     expect(
       connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,
