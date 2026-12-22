@@ -10,6 +10,7 @@ import pytest
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import PollingConfig, SleeperClient, SleeperDraftSource
+from ontheclock.adapters.sleeper.source import FOLLOW_UP_SECONDS
 from ontheclock.domain.events import PickMade, PicksInvalidated
 from tests.conftest import FIXED_NOW, FakeSleeperAPI, load_sleeper
 from tests.unit.test_api import LIVE, LIVE_ID, PICKS_PATH, live_api, wait_for
@@ -873,3 +874,122 @@ async def test_a_fed_auction_has_its_draft_read_every_minute_not_every_two(
     driver.at(150.0, finish(picks))
     await collect(source)
     assert due[0] <= 40 + 60  # the check after that is a minute on, not 120 s
+
+
+@pytest.mark.parametrize("lagging", [0, 2, 5])
+async def test_a_fed_sale_needs_none_of_the_hint_allowance(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]],
+    sleeper_client: SleeperClient,
+    lagging: int,
+) -> None:
+    """With no allowance left at all, a sale in the feed still reaches the board at
+    once, and feeds are not treated as hints (their follow-up reads used the allowance
+    up, so sales showed late). ``lagging``: how many feeds after the sale carry the new
+    draft and the old picks list; none of them counts as a read of the sale."""
+    driver, picks, draft = auction
+    source = SleeperDraftSource(
+        sleeper_client,
+        AUCTION_ID,
+        config=PollingConfig(
+            picks_seconds=3, draft_seconds=30, idle_seconds=15, nudged_polls_per_minute=0
+        ),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+    )
+    sold = draft | {"last_picked": 5_000}
+
+    def feeding(held: list[Any], told: dict[str, Any]) -> Change:
+        def apply(fake: FakeSleeperAPI) -> None:
+            fake.responses[AUCTION_DRAFT] = told
+            fake.responses[AUCTION_PICKS] = held
+            source.accept_feed(held, told)
+
+        return apply
+
+    for i in range(1, 16):
+        driver.at(i * 2.5, feeding(picks[:4], draft))
+    after = [picks[:4]] * lagging + [picks[:5]] * 3
+    for i, held in enumerate(after):
+        driver.at(35.0 + i * 2.5, feeding(held, sold))
+    driver.at(70.0, finish(picks))
+
+    seen: dict[int, float] = {}
+    async for event in source.events():
+        if isinstance(event, PickMade):
+            seen.setdefault(event.pick.pick_no, driver.now)
+
+    in_feed = 35.0 + lagging * 2.5
+    # The stated limit: under 4 s from the feed to the board (the fake clock wakes only
+    # between its 3 s sleeps).
+    assert seen[5] - in_feed < 4.0
+    assert not set(driver.sleeps) & set(FOLLOW_UP_SECONDS)
+
+
+@pytest.mark.parametrize("with_a_feed", [False, True])
+async def test_only_a_hint_is_followed_up_not_a_feed(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    with_a_feed: bool,
+) -> None:
+    """A hint's read that finds nothing new is followed by two more, once. A feed
+    brings its own picks: nothing follows it, before the hint or after. ``with_a_feed``:
+    the hint comes while a feed's wake is still pending."""
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    followed: list[int] = []
+
+    def note(_fake: FakeSleeperAPI) -> None:
+        followed.append(sum(1 for s in driver.sleeps if s in FOLLOW_UP_SECONDS))
+
+    def hint(_fake: FakeSleeperAPI) -> None:
+        if with_a_feed:
+            source.accept_feed(all_picks[:10], None)
+        assert source.look_now()
+
+    driver.at(4.0, feed(source, all_picks[:10], None))
+    driver.at(14.0, note)
+    driver.at(15.0, hint)
+    driver.at(29.0, note)
+    driver.at(30.0, feed(source, all_picks[:10], None))
+    driver.at(40.0, set_picks(all_picks), set_status("complete"))
+    await collect(source)
+
+    assert followed == [0, len(FOLLOW_UP_SECONDS)]
+    assert sum(1 for s in driver.sleeps if s in FOLLOW_UP_SECONDS) == len(FOLLOW_UP_SECONDS)
+    assert min(driver.sleeps) >= 0
+
+
+async def test_an_auction_with_no_new_sale_reads_no_picks(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, _draft = auction
+    source = auction_source(driver, sleeper_client)
+    reads: list[int] = []
+    driver.at(31.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(58.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(70.0, finish(picks))
+    await collect(source)
+
+    assert reads[0] == reads[1]  # between two refreshes, only the draft is read
+
+
+async def test_a_sale_once_on_the_board_is_not_read_for_again(
+    auction: tuple[Driver, list[dict[str, Any]], dict[str, Any]], sleeper_client: SleeperClient
+) -> None:
+    driver, picks, draft = auction
+    source = auction_source(driver, sleeper_client)
+    reads: list[int] = []
+
+    def sell(fake: FakeSleeperAPI) -> None:
+        fake.responses[AUCTION_DRAFT] = draft | {"last_picked": 5_000}
+        fake.responses[AUCTION_PICKS] = picks[:5]
+
+    driver.at(31.0, sell)
+    driver.at(40.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(58.0, lambda fake: reads.append(fake.calls.count(AUCTION_PICKS)))
+    driver.at(70.0, finish(picks))
+    await collect(source)
+
+    assert reads[0] == reads[1]

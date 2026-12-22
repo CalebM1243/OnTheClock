@@ -70,6 +70,7 @@ describe("a knocked-out team", () => {
     refreshSeconds: null,
     alerts: [],
     linesAt: null,
+    injuriesAt: null,
     streams: [],
     irReturns: [],
     guillotine: null,
@@ -85,6 +86,7 @@ describe("a knocked-out team", () => {
     projected: 0,
     perGame: 0,
     updatedAt: null,
+    statusChanged: false,
   };
   const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];
 

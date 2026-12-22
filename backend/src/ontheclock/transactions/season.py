@@ -106,8 +106,8 @@ def sleeper_schedule(season: LeagueSeason) -> Schedule:
     start = season.settings.get("playoff_week_start")
     teams = season.settings.get("playoff_teams")
     median = season.settings.get("league_average_match") == 1
-    # A median league's records are held to the platform's, which begin at start_week.
-    first = season.settings.get("start_week", 1) if median else 1
+    # The platform's records begin at start_week, whatever was scored before it.
+    first = season.settings.get("start_week", 1)
     regular = int(start) - 1 if start is not None and start > 1 else None
     if start == 0:
         regular = MAX_WEEK

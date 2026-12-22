@@ -746,6 +746,17 @@ export interface LineupHoleOut {
   readonly slot: string;
 }
 
+/**
+ * Where the week stands once games have started.
+ */
+export interface LineupLiveOut {
+  readonly left: number;
+  readonly opponentLeft: number | null;
+  readonly opponentPoints: number | null;
+  readonly points: number;
+  readonly rough: boolean;
+}
+
 export interface LineupMoveOut {
   readonly player: LineupPlayerOut;
   readonly slot: string;
@@ -756,6 +767,7 @@ export interface LineupOut {
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly holes: readonly LineupHoleOut[];
+  readonly live: LineupLiveOut | null;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
   readonly oddsBest: number | null;
@@ -776,11 +788,13 @@ export interface LineupOut {
 export interface LineupPlayerOut {
   readonly high: number;
   readonly injury: string | null;
+  readonly locked: boolean;
   readonly low: number;
   readonly name: string;
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly scored: number | null;
   readonly team: string | null;
 }
 
@@ -834,6 +848,7 @@ export interface LiveDraft {
  */
 export interface LuckOut {
   readonly medianGame?: boolean;
+  readonly standingsDiffer?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1811,6 +1826,7 @@ export interface WaiverAdvice {
   readonly budgetLeft: number | null;
   readonly guillotine: Guillotine | null;
   readonly hasDefenders: boolean;
+  readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
@@ -1868,6 +1884,7 @@ export interface WaiverPlayer {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly statusChanged: boolean;
   readonly team: string | null;
   readonly updatedAt: string | null;
 }

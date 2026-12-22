@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type {
   LineupHoleOut,
+  LineupLiveOut,
   LineupOut,
   LineupPlayerOut,
   LineupSurviveOut,
@@ -85,6 +86,12 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
+/** The likely scores, or "final" once his game is over. */
+function range(player: LineupPlayerOut): string {
+  if (typeof player.scored === "number" && player.low === player.high) return "final";
+  return `${player.low.toFixed(0)}–${player.high.toFixed(0)}`;
+}
+
 function who(player: LineupPlayerOut): string {
   const about = [player.position, player.team].filter(Boolean).join(" · ");
   return about === "" ? player.name : `${player.name} (${about})`;
@@ -144,6 +151,39 @@ function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }):
   );
 }
 
+/** "You trail by 24.0 with 1 of your players left." */
+export function standingText(live: LineupLiveOut): string | null {
+  if (live.opponentPoints === null) return null;
+  const margin = live.points - live.opponentPoints;
+  const left = `${live.left} of your players left`;
+  if (Math.abs(margin) < 0.05) return `You're level with ${left}.`;
+  return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
+}
+
+function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
+  const { live } = props;
+  return (
+    <>
+      <p class="otl-score">
+        So far <strong>{live.points.toFixed(1)}</strong>
+        {live.opponentPoints !== null && (
+          <>
+            {" "}
+            to <strong>{live.opponentPoints.toFixed(1)}</strong>
+          </>
+        )}
+      </p>
+      <p class="otl-note">
+        Players still to finish: {live.left} of yours
+        {live.opponentLeft !== null && `, ${live.opponentLeft} of theirs`}.
+      </p>
+      {live.rough && (
+        <p class="otl-note">Games are in progress, so these odds are rough. Refresh to update.</p>
+      )}
+    </>
+  );
+}
+
 function Summary(props: {
   readonly lineup: LineupOut;
   readonly now: number;
@@ -155,6 +195,7 @@ function Summary(props: {
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
+      {lineup.live && <Scoreboard live={lineup.live} />}
       {lineup.survive ? (
         <SurvivalSummary lineup={lineup} survive={lineup.survive} todo={todo} />
       ) : lineup.oddsSet !== null && lineup.oddsBest !== null ? (
@@ -313,6 +354,8 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
 
 function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const { upside, oddsBest, survive } = props.lineup;
+  const board = props.lineup.live ?? null;
+  const standing = board === null ? null : standingText(board);
   const goal = goalOf(props.lineup);
   const alone = survive ? survive.teamsLeft < 2 : false;
   if ((!survive && oddsBest === null) || alone) return null;
@@ -334,9 +377,11 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
           ? upside.kind === "safer"
             ? "The steadier player makes the lowest score less likely."
             : "The player with the bigger range makes the lowest score less likely."
-          : upside.kind === "safer"
-            ? "You're ahead on projection, so the steadier player wins more often."
-            : "You're behind on projection, so the player with the bigger range wins more often."}
+          : standing !== null
+            ? `${standing} The ${upside.kind === "safer" ? "steadier player" : "player with the bigger range"} wins more often from here.`
+            : upside.kind === "safer"
+              ? "You're ahead on projection, so the steadier player wins more often."
+              : "You're behind on projection, so the player with the bigger range wins more often."}
       </p>
       <div class="otl-swap">
         <Swap swap={upside.swap} goal={goal} ranges />
@@ -397,15 +442,18 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
                 <td>
                   <span class="otl-slot">{seat.slot.replace("_", " ")}</span>{" "}
                   {seat.player === null ? "No one to start" : seat.player.name}
+                  {seat.player?.locked === true && (
+                    <span class="otl-locked">
+                      {typeof seat.player.scored === "number"
+                        ? ` locked, ${seat.player.scored.toFixed(1)} so far`
+                        : " locked"}
+                    </span>
+                  )}
                   {(seat.player?.injury ?? null) !== null && (
                     <span class="otl-hurt"> {seat.player?.injury}</span>
                   )}
                 </td>
-                <td class="num">
-                  {seat.player === null
-                    ? "–"
-                    : `${seat.player.low.toFixed(0)}–${seat.player.high.toFixed(0)}`}
-                </td>
+                <td class="num">{seat.player === null ? "–" : range(seat.player)}</td>
                 <td class="num">{seat.player?.projected.toFixed(1) ?? "–"}</td>
               </tr>
             ))}
@@ -413,8 +461,9 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
         </table>
         <p class="otl-note">
           Odds and ranges are estimates from this week's projections and how far real scores have
-          landed from them. A range covers 8 weeks in 10. Games already played are not counted yet.
-          OnTheClock never changes your lineup: make changes on your league's site.
+          landed from them. A range covers 8 weeks in 10. Once a game starts its players are locked
+          and their scores count; refresh for the newest. OnTheClock never changes your lineup: make
+          changes on your league's site.
         </p>
       </section>
     </>

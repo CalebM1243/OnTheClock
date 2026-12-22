@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import { Lineup, LineupView, chance, chanceChange } from "../src/league/Lineup";
+import { Lineup, LineupView, chance, chanceChange, standingText } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 import { LINEUP_409, loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
@@ -13,7 +13,8 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  return { playerId: name, name, position: "WR", team: "KC", injury, projected, low: 3, high: 18 };
+  const range = { low: 3, high: 18, locked: false, scored: null };
+  return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
 const LINEUP: LineupOut = {
@@ -66,6 +67,7 @@ const LINEUP: LineupOut = {
   ],
   projectionsAt: "2026-12-15T12:00:00Z",
   survive: null,
+  live: null,
 };
 
 const QUIET: LineupOut = { ...LINEUP, holes: [], changes: [], upside: null, closeCalls: [] };
@@ -162,6 +164,34 @@ describe("the Lineup tab's words", () => {
     expect(container.textContent).not.toContain("projects");
     expect(container.textContent).not.toContain("most projected points");
     expect(container.querySelector("table")).toBeNull();
+  });
+
+  it("shows the score so far, who is locked and why a riskier player helps", () => {
+    const played = { ...p("Early Back", 14.2), locked: true, scored: 14.2, low: 14.2, high: 14.2 };
+    const live = {
+      points: 14.2,
+      opponentPoints: 38.2,
+      left: 1,
+      opponentLeft: 2,
+      rough: true,
+    };
+    const best = [{ slot: "RB", player: played }];
+    const text = view({ ...LINEUP, live, best });
+    expect(text).toContain("So far 14.2 to 38.2");
+    expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
+    expect(text).toContain("these odds are rough");
+    expect(text).toContain("You trail by 24.0 with 1 of your players left.");
+    expect(text).toContain("locked, 14.2 so far");
+    expect(text).toContain("final");
+  });
+
+  it("words a lead, a tie and a league with no opponent", () => {
+    const base = { points: 50, opponentPoints: 40, left: 2, opponentLeft: 1, rough: false };
+    expect(standingText(base)).toBe("You lead by 10.0 with 2 of your players left.");
+    expect(standingText({ ...base, opponentPoints: 50 })).toBe(
+      "You're level with 2 of your players left.",
+    );
+    expect(standingText({ ...base, opponentPoints: null, opponentLeft: null })).toBeNull();
   });
 
   it("shows the reason there are no odds", () => {

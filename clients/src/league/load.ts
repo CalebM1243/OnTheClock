@@ -99,7 +99,11 @@ export function loadEspnAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
-  return request(fetchFn, baseUrl, token, path, (a, t) => readAnswer(a, t, ESPN_404), timeoutMs);
+  const read = async (answer: Answer, sent: string): Promise<Loaded> =>
+    answer.status === 409
+      ? { kind: "problem", message: ESPN_REOPEN }
+      : readAnswer(answer, sent, ESPN_404);
+  return request(fetchFn, baseUrl, token, path, read, timeoutMs);
 }
 
 export type LoadedLeagues =
@@ -168,6 +172,10 @@ function looksLikeKept(value: unknown): value is EspnLeagueKept {
 
 export const SLEEPER_404 =
   "That league, or your team in it, wasn't found. Check the league link and your Sleeper username.";
+export const ESPN_REOPEN =
+  "The NFL week has moved on since this league was read. Open it on ESPN again, in a " +
+  "browser with the OnTheClock extension, to see this week. Once the NFL regular season " +
+  "is over there are no more moves to show.";
 export const ESPN_404 =
   "No ESPN read of this league yet. Open the league on ESPN in a browser with the " +
   "OnTheClock extension.";

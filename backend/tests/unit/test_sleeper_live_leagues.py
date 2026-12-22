@@ -277,10 +277,14 @@ def test_a_guillotine_league_says_which_fields_it_has() -> None:
 
 
 def test_totals_sleepers_own_matchups_never_add_up_to_are_a_note_not_a_failure() -> None:
-    off = _changed("/rosters", lambda rosters: [
-        {**r, "settings": {**r["settings"], "fpts": r["settings"]["fpts"] + 6 + r["roster_id"]}}
-        for r in rosters
-    ])  # fmt: skip
+    # One more game in the standings than was scored, so the Luck tab keeps its own
+    # table (where the counts match it shows the standings' numbers, #647).
+    def more(r: dict[str, Any]) -> dict[str, Any]:
+        settings = r["settings"]
+        fpts = settings["fpts"] + 6 + r["roster_id"]
+        return {**r, "settings": {**settings, "fpts": fpts, "wins": settings["wins"] + 1}}
+
+    off = _changed("/rosters", lambda rosters: [more(r) for r in rosters])
     report = _run(off)
     assert report.problems == []
     assert "L1 [transactions] points-differ: 8 of 8 teams" in report.notes
@@ -336,3 +340,12 @@ def test_a_trade_idea_with_a_player_the_team_does_not_have_fails() -> None:
     bad = {"teamId": "2", "gives": [{"playerId": theirs}], "gets": [{"playerId": mine}]}
     context.trade_ideas({"week": WEEK, "ideas": [bad]})
     assert context.report.problems == ["L1 [trade-ideas] players-differ: 1"]
+
+
+def test_standings_the_weekly_scores_disagree_with_are_what_the_luck_tab_shows() -> None:
+    off = _changed("/rosters", lambda rosters: [
+        {**r, "settings": {**r["settings"], "fpts": r["settings"]["fpts"] + 20}} for r in rosters
+    ])  # fmt: skip
+    report = _run(off)
+    assert report.problems == []
+    assert not [n for n in report.notes if "differ" in n]

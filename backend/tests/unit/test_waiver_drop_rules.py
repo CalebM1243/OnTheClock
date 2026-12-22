@@ -137,8 +137,8 @@ def test_over_the_limit_the_drop_moves_to_the_same_position() -> None:
 
 
 def test_with_no_same_position_drop_worth_it_the_move_is_noted() -> None:
-    # q1 for q9 adds only 2 points, under the floor: the first move stands.
-    same = _advise(["q1", "r1", "r2"], {**LIMITED, "q1": 24.0, "q9": 26.0, "r2": 0.0},
+    # q1 for q9 adds only 1.5 points a week (4.8 over four), under the floor: the first move stands.
+    same = _advise(["q1", "r1", "r2"], {**LIMITED, "q1": 24.0, "q9": 25.5, "r2": 0.0},
                    slots=("QB", "RB", "SUPER_FLEX"), bench=0, limits={Position.QB: 1})  # fmt: skip
     assert _moves(same)[0] == ("q9", "r2", 1)
 

@@ -42,6 +42,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import RosterEntry, TeamState
 from ontheclock.recommend.auction import money_shares, price_decay
 from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset
 from ontheclock.report.simulate import (
     SEASON_WEEKS,
@@ -460,7 +461,8 @@ def report_draft(
     if len(board) < 2:
         raise ReportUnavailableError("a report needs at least two teams with players")
     everyone, _stray = adjust(baselines, findings, combining)
-    taken = engine.taken_player_keys()
+    taken = gone_keys(engine, everyone)
+    by_name = found_by_name(engine, [state for state, _slot in board], everyone)
     wire = wire_rates(
         ((one.baseline.position, one.points) for key, one in everyone.items() if key not in taken),
         len(board),
@@ -470,7 +472,8 @@ def report_draft(
     for state, _slot in board:
         players, missing = [], []
         for entry in state.entries:
-            known = everyone.get(entry.player.player_key)
+            key = entry.player.player_key
+            known = everyone.get(key) or by_name.get(key)
             if known is None:
                 missing.append(entry.player.name or entry.player.player_key)
                 continue

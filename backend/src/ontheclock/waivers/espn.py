@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Annotated
 
@@ -51,11 +52,22 @@ INJURY: Mapping[str, str] = {
 """ESPN's ``injuryStatus`` -> the status the live engine reads (``ACTIVE`` and
 anything else: plays)."""
 
+
 IR_ALLOWED = frozenset({"OUT", "INJURY_RESERVE"})
 """ESPN lets only Out and IR players sit in an IR slot (ESPN's help pages,
 "Move a Player On or Off Injured Reserve")."""
 NOT_IR_ALLOWED = frozenset({"ACTIVE", "NORMAL", "QUESTIONABLE", "DOUBTFUL", "SUSPENSION"})
 """Statuses that certainly may not. Any other (or none) is left alone."""
+
+
+@dataclass(frozen=True)
+class SleeperStatus:
+    """What Sleeper says now about a player with news since the ESPN read."""
+
+    injury: str | None
+    projected: bool
+    """Whether Sleeper projects him this week (not on a bye, say)."""
+
 
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
 
@@ -117,6 +129,9 @@ class EspnSnapshotPlayer(ExtensionModel):
     injury_status: Annotated[str | None, Field(max_length=40)] = None
     projected: Points | None = None
     """ESPN's projection for this scoring period, in the league's scoring."""
+    actual: Points | None = None
+    """What he has scored this scoring period, in the league's scoring (the Lineup
+    tab); ``None``: nothing yet."""
     season_projected: Annotated[float, Field(ge=-1000, le=10_000, allow_inf_nan=False)] | None = (
         None
     )
@@ -167,6 +182,9 @@ class EspnWaiverSnapshot(ExtensionModel):
     trade_deadline: Annotated[int, Field(ge=0, le=4_102_444_800_000)] | None = None
     """When the league's trades close, in epoch milliseconds; ``None``: no deadline, or
     an older extension."""
+    actuals: bool = False
+    """Whether the players' ``actual`` scores were read; ``False`` from older
+    extensions."""
     lineup: Annotated[list[EspnSnapshotSeat], Field(max_length=MAX_ROSTER)] | None = None
     """The person's own starting lineup as ESPN has it; ``None`` from older
     extensions."""
@@ -220,33 +238,81 @@ def roster_positions(counts: Mapping[int, int]) -> list[str]:
     return names
 
 
-def _per_game(player: EspnSnapshotPlayer, period: int) -> float:
+def _per_game(player: EspnSnapshotPlayer, period: int, bye: int | None = None) -> float:
     """The larger of ESPN's average per game and the rest-of-season total over the weeks
     left. For a team defense ESPN's average stays the total over 17 games all season, so
-    it falls far too low. The total over the weeks left counts the bye and missed games
-    as zeros, so it is at most about one game too low (too high a divisor). Without a
+    it falls far too low. The total over the weeks left counts missed games as zeros, and
+    the bye too: a known ``bye`` still to come is left out of the divisor (its week is
+    worth 0 on its own), an unknown one leaves this about one game too low. Without a
     usable average (an older extension) it is the value."""
-    spread = (player.season_projected or 0.0) / max(1, NFL_WEEKS + 1 - period)
+    weeks = NFL_WEEKS + 1 - period - (bye is not None and bye >= period)
+    spread = (player.season_projected or 0.0) / max(1, weeks)
     average = player.season_per_game
     if average is not None and math.isfinite(average) and average > 0:
         return max(average, spread)
     return spread
 
 
-def live_player(player: EspnSnapshotPlayer, period: int) -> LivePlayer:
-    """``period``: the snapshot's current scoring period."""
+def live_player(
+    player: EspnSnapshotPlayer,
+    period: int,
+    news: SleeperStatus | None = None,
+    byes: Mapping[str, int] | None = None,
+) -> LivePlayer:
+    """``period``: the snapshot's current scoring period. ``news``: a newer status.
+    ``byes``: each team's bye week, when the schedule could be read."""
     position = POSITIONS.get(player.default_position_id)
     team = defense_team(player.id) or nfl_team(player.pro_team_id)
     status = INJURY.get((player.injury_status or "").upper())
-    return LivePlayer(
+    bye = None if byes is None or team is None else byes.get(team)
+    read = LivePlayer(
         player_id=str(player.id),
         name=player.full_name or str(player.id),
         position=position,
         team=team,
         injury=status,
         this_week=player.projected or 0.0,
-        per_game=_per_game(player, period),
+        per_game=_per_game(player, period, bye),
+        bye_week=bye,
     )
+    return read if news is None else _with_status(read, news)
+
+
+def _with_status(read: LivePlayer, news: SleeperStatus) -> LivePlayer:
+    """``read`` with today's status. ESPN's projection stays, cut by the chance to play
+    when he got worse; one that was 0 because he couldn't play is his per-game number."""
+    now = replace(read, injury=news.injury)
+    if now.status == read.status:
+        return read
+    points = read.this_week
+    if read.chance == 0.0:
+        # Only a clean bill brings a 0 back: "Questionable" keeps ESPN's 0.
+        if not points and news.projected and now.chance == 1.0:
+            points = read.per_game
+    elif now.chance < read.chance:
+        points *= now.chance / read.chance
+    return replace(now, this_week=points, status_changed=True)
+
+
+def espn_players(
+    snapshot: EspnWaiverSnapshot,
+    news: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
+) -> dict[str, LivePlayer]:
+    news = news or {}
+    return {
+        str(p.id): live_player(p, snapshot.period, news.get(p.id), byes) for p in snapshot.players
+    }
+
+
+def _ir_status(read: EspnSnapshotPlayer, player: LivePlayer) -> str:
+    """ESPN's status code for the IR slot rules: the read's, unless newer news changed
+    it (then the code ESPN would show; one it has none for is left alone)."""
+    if not player.status_changed:
+        return (read.injury_status or "").upper()
+    if player.injury is None:
+        return "ACTIVE"
+    return next((code for code, ours in INJURY.items() if ours == player.injury), "")
 
 
 def kickoffs(
@@ -278,16 +344,20 @@ def espn_advice(
     read_at: datetime,
     games: WeekLines | None = None,
     now: datetime | None = None,
+    news: Mapping[int, SleeperStatus] | None = None,
+    byes: Mapping[str, int] | None = None,
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
-    extension read ESPN (the age of everything shown)."""
-    players = {str(p.id): live_player(p, snapshot.period) for p in snapshot.players}
+    extension read ESPN (the age of everything shown). ``news``: statuses newer than
+    that read, by ESPN id (:mod:`ontheclock.waivers.espn_news`). ``games``, ``byes``:
+    from the schedule, when it could be read."""
+    players = espn_players(snapshot, news, byes)
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
     rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
     budget = (
         None if snapshot.faab_budget is None else max(0, snapshot.faab_budget - snapshot.faab_spent)
     )
-    status = {str(p.id): (p.injury_status or "").upper() for p in snapshot.players}
+    status = {str(p.id): _ir_status(p, players[str(p.id)]) for p in snapshot.players}
     reserve = {str(p) for p in mine.reserve}
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)

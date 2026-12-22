@@ -4,8 +4,16 @@ from __future__ import annotations
 
 import pytest
 
-from ontheclock.luck.compute import LuckInputError, luck_of, luck_table
-from ontheclock.transactions.whatif import Game, Schedule
+from ontheclock.inseason.seasons import (
+    LeagueKindCode,
+    LeagueSeason,
+    TeamRecord,
+    TeamWeek,
+    Week,
+)
+from ontheclock.luck.compute import LuckInputError, Standing, luck_of, luck_table
+from ontheclock.transactions.season import sleeper_schedule
+from ontheclock.transactions.whatif import Game, Schedule, schedule_of_weeks
 
 
 def test_the_best_schedule_luck_is_a_win_that_scores_did_not_earn() -> None:
@@ -104,3 +112,77 @@ def test_a_week_with_one_scored_team_adds_nothing() -> None:
     assert totals[5].expected == 0.0
     assert totals[5].ap_wins == totals[5].ap_losses == totals[5].ap_ties == 0
     assert totals[5].luck_by_week == {}
+
+
+def _four_teams() -> Schedule:
+    """Two weeks of four teams: 1 and 3 win week one, 1 and 4 win week two."""
+    return schedule_of_weeks(
+        {
+            1: [(1, 1, 100.0), (2, 1, 90.0), (3, 2, 80.0), (4, 2, 70.0)],
+            2: [(1, 1, 95.0), (3, 1, 85.0), (2, 2, 60.0), (4, 2, 75.0)],
+        },
+        regular_weeks=14,
+        playoff_teams=None,
+    )
+
+
+def _standings(*records: tuple[int, int]) -> dict[int, Standing]:
+    return {team: Standing(w, lost, 0) for team, (w, lost) in enumerate(records, start=1)}
+
+
+def test_standings_that_agree_leave_the_table_and_bring_their_points() -> None:
+    standings = _standings((2, 0), (0, 2), (1, 1), (1, 1))
+    standings[1] = Standing(2, 0, 0, points_for=196.04, points_against=175.0)
+    plain = luck_of(_four_teams())
+    table = luck_of(_four_teams(), standings)
+    assert plain is not None
+    assert table is not None
+    assert not table.standings_differ
+    first = next(t for t in table.teams if t.team == 1)
+    assert (first.points_for, first.points_against) == (196.0, 175.0)
+    assert [t.by_week for t in table.teams] == [t.by_week for t in plain.teams]
+
+
+def test_standings_that_disagree_win_and_drop_the_weekly_series() -> None:
+    """Sleeper re-scored a past week: team 2 won that game when it was played."""
+    plain = luck_of(_four_teams())
+    table = luck_of(_four_teams(), _standings((1, 1), (1, 1), (1, 1), (1, 1)))
+    assert plain is not None
+    assert table is not None
+    assert table.standings_differ
+    before = {t.team: t for t in plain.teams}
+    for t in table.teams:
+        assert (t.wins, t.losses, t.by_week) == (1, 1, ())
+        assert t.expected_wins == before[t.team].expected_wins
+        assert t.luck == round(t.wins - t.expected_wins, 2)
+    assert sum(t.luck for t in table.teams) == pytest.approx(0, abs=0.05)
+    assert [t.luck for t in table.teams] == sorted((t.luck for t in table.teams), reverse=True)
+
+
+def test_a_week_the_standings_do_not_count_yet_is_left_out() -> None:
+    table = luck_of(_four_teams(), _standings((1, 0), (0, 1), (1, 0), (0, 1)))
+    assert table is not None
+    assert table.weeks == (1,)
+    assert not table.standings_differ
+
+
+def test_standings_counting_something_else_change_nothing() -> None:
+    for standings in (_standings((0, 0), (0, 0), (0, 0), (0, 0)), _standings((5, 0))):
+        assert luck_of(_four_teams(), standings) == luck_of(_four_teams())
+
+
+def test_weeks_before_the_leagues_start_week_are_not_games() -> None:
+    """Sleeper lists scores for them, but its standings begin at start_week."""
+    teams = tuple(TeamWeek(roster_id=t, matchup_id=(t + 1) // 2, points=90.0 + t) for t in (1, 2))
+    season = LeagueSeason(
+        league_hash="x",
+        season="2026",
+        kind=LeagueKindCode.REDRAFT,
+        teams=2,
+        roster_positions=("QB",),
+        scoring={},
+        settings={"start_week": 2},
+        rosters=tuple(TeamRecord(roster_id=i) for i in (1, 2)),
+        weeks=tuple(Week(week=n, teams=teams) for n in (1, 2)),
+    )
+    assert [g.week for g in sleeper_schedule(season).games] == [2]
