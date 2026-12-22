@@ -10,7 +10,8 @@ Once a day at -At (local time), and late if the PC was off then, the task runs
 
 which fetches only what is new, checks it against the server's hash chain before keeping
 it, and never changes what is already held. What it printed goes to
-data\server-captures\task.log.
+data\server-captures\task.log, a few lines a run (under 100 KB a year); delete it any
+time.
 
 It reads with the models token that deploy\model-promote-task.ps1 -Action Register keeps
 encrypted for your Windows user (DPAPI) in %USERPROFILE%\.ontheclock\models_token.dpapi,
@@ -67,14 +68,23 @@ function Get-Python {
     throw "No backend\.venv found in ${RunnerCheckout} or ${RepoRoot}: set up the backend first (see backend\README.md)."
 }
 
+function Assert-Token([string]$Token) {
+    # An empty one would also break hiding it in the log (Replace refuses "").
+    if ([string]::IsNullOrWhiteSpace($Token)) {
+        throw "The models token kept in $TokenFile is empty: run deploy\model-promote-task.ps1 -Action Register -NewToken."
+    }
+    return $Token
+}
+
 function Read-ModelsToken {
     if (-not (Test-Path $TokenFile -PathType Leaf)) {
         throw "No models token is kept here ($TokenFile): run deploy\model-promote-task.ps1 -Action Register first."
     }
     $secure = ConvertTo-SecureString -String ((Get-Content -Path $TokenFile -Raw).Trim())
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    try { $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+    return Assert-Token $token
 }
 
 function Invoke-Pull {

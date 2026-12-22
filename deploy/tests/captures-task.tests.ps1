@@ -59,6 +59,12 @@ try {
     try { Read-ModelsToken | Out-Null } catch { $message = "$_" }
     Check ($message -match "model-promote-task.ps1 -Action Register") "a missing token says how to make one"
 
+    foreach ($empty in "", "   ") {
+        $message = ""
+        try { Assert-Token $empty | Out-Null } catch { $message = "$_" }
+        Check ($message -match "is empty") "an empty token is refused"
+    }
+
     $token = "tok_" + ("x" * 40)
     $seen = Join-Path $root "seen"
     $python = Join-Path $bin "python"

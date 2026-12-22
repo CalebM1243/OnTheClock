@@ -255,6 +255,38 @@ def test_a_rebuilt_record_is_refused_and_the_copy_untouched(
     assert stand.files == []
 
 
+def test_a_server_one_line_short_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
+    out = tmp_path / "copy"
+    run(Stand(server_store), out)
+    before = snapshot(out)
+    lines = server_store.manifest.read_bytes().splitlines(keepends=True)
+    server_store.manifest.write_bytes(b"".join(lines[:-1]))
+    with pytest.raises(PullError, match="fewer than the 6 known here"):
+        run(Stand(server_store), out)
+    assert snapshot(out) == before
+
+
+def test_a_line_in_another_form_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
+    stand = Stand(server_store)
+
+    def edit(body: dict[str, Any]) -> None:
+        body["entries"][0]["extra"] = 1
+
+    stand.edit_page = edit
+    with pytest.raises(PullError, match="unknown form"):
+        run(stand, tmp_path / "copy")
+    assert stand.files == []
+
+
+def test_a_compressed_answer_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
+    stand = Stand(server_store)
+    stand.override = lambda _: httpx.Response(
+        200, headers={"Content-Encoding": "gzip"}, content=gzip.compress(b"{}")
+    )
+    with pytest.raises(PullError, match="compressed"):
+        run(stand, tmp_path / "copy")
+
+
 def test_a_damaged_server_record_is_refused(server_store: CaptureStore, tmp_path: Path) -> None:
     lines = server_store.manifest.read_text().splitlines(keepends=True)
     del lines[2]
@@ -267,10 +299,13 @@ def test_a_damaged_server_record_is_refused(server_store: CaptureStore, tmp_path
 @pytest.mark.parametrize(
     "bad",
     [
-        gzip.compress(b'{"n": 999}'),  # the wrong payload
-        gzip.compress(b'{"n": 0, "tag": "a"}')[:-6],  # cut off
+        # mtime=0: the header otherwise holds the current second, and xdist workers
+        # would collect different test ids.
+        gzip.compress(b'{"n": 999}', mtime=0),
+        gzip.compress(b'{"n": 0, "tag": "a"}', mtime=0)[:-6],
         b"not gzip at all",
     ],
+    ids=["wrong-payload", "cut-off", "not-gzip"],
 )
 def test_a_bad_file_is_not_kept(server_store: CaptureStore, tmp_path: Path, bad: bytes) -> None:
     stand = Stand(server_store)
