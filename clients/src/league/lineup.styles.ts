@@ -1,6 +1,7 @@
 /** The Lineup tab's own styles (after the league page's shared ones). */
 export const LINEUP_CSS = `
 .otl-lineup { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.otl-lineup > p.ots-card { margin: 0; }
 .ots-card .otl-odds { margin: 0; font-size: var(--ot-text-md); }
 .otl-odds-number { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--ot-accent); }
 .ots-card .otl-odds-after { margin: var(--ot-space-2) 0 0; color: var(--ot-good); }
