@@ -866,7 +866,7 @@ def _statuses(args: argparse.Namespace) -> None:
         print(
             f"{season}: {statuses.drafts} drafts, {rows} rows, {statuses.coverage():.1%} of the "
             f"top {TOP_PLAYERS} players with a dated status, {statuses.late} picks dropped "
-            "for a later stamp"
+            f"for a later stamp, {statuses.after_week} left out for news after their week"
         )
 
 

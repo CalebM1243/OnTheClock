@@ -5,6 +5,8 @@ A pick keeps the player's status as it stood when he was taken (see
 on their own date. One table per season: for each draft week and player, each status
 seen that week and in how many drafts. The week is as fine as a corpus dates a draft.
 
+A draft can run for weeks past the one it started in, so a pick whose news is newer
+than the end of that week is left out too (and counted): it was not known then.
 Picks whose status was dropped (``status_late``) or never stored (corpora before
 version 4) are left out. A blank ``injury_status`` next to a ``status`` is a healthy
 player; a pick with neither says nothing.
@@ -16,7 +18,7 @@ import csv
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from ontheclock.domain.enums import Position
@@ -50,14 +52,20 @@ class SeasonStatuses:
     dated: set[str] = field(default_factory=set)
     late: int = 0
     """Picks whose status was dropped for a stamp later than the draft."""
+    after_week: int = 0
+    """Picks left out for news from after the week the draft started."""
 
     def add(self, draft: CorpusDraft) -> None:
         self.drafts += 1
+        week_over = None if draft.start_week is None else _week_over_ms(draft.start_week)
         for pick in draft.picks:
             self.players[pick.player_id] = (pick.name, pick.position)
             self.picks[pick.player_id].append(min(pick.pick_no, UNDRAFTED_PICK))
             self.late += pick.status_late
-            if draft.start_week is None or (pick.status is None and pick.injury_status is None):
+            if week_over is None or (pick.status is None and pick.injury_status is None):
+                continue
+            if pick.news_updated is not None and pick.news_updated >= week_over:
+                self.after_week += 1
                 continue
             key = (draft.start_week, pick.player_id, pick.status or "", pick.injury_status or "")
             self.seen[key] += 1
@@ -105,6 +113,12 @@ def write_table(path: Path, statuses: SeasonStatuses) -> int:
             news = "" if stamp is None else _day(stamp)
             writer.writerow((week, player, name, position or "", status, injury, news, drafts))
     return len(statuses.seen)
+
+
+def _week_over_ms(week: str) -> int:
+    """The first millisecond (UTC) after an ISO week such as ``2026-W35``."""
+    monday = date.fromisocalendar(int(week[:4]), int(week[6:]), 1) + timedelta(days=7)
+    return int(datetime(monday.year, monday.month, monday.day, tzinfo=UTC).timestamp() * 1000)
 
 
 def _day(epoch_ms: int) -> str:

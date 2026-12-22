@@ -174,6 +174,42 @@ def test_statuses_by_season() -> None:
     assert (seasons["2025"].late, seasons["2025"].coverage()) == (1, 0.0)
 
 
+def test_news_after_the_starting_week_is_left_out() -> None:
+    # 2026-W35 runs from 24 to 30 August.
+    sunday = int(datetime(2026, 8, 30, 23, 59, 59, tzinfo=UTC).timestamp() * 1000)
+    picks = (
+        pick(1, "p1", injury_status="Out", news_updated=sunday),
+        pick(2, "p2", injury_status="Out", news_updated=sunday + 1000),
+    )
+    statuses = season_statuses([make_draft("a", start_week="2026-W35", picks=picks)])["2026"]
+    assert [key[1] for key in statuses.seen] == ["p1"]
+    assert (statuses.after_week, statuses.coverage()) == (1, 0.5)
+
+
+def test_a_status_or_a_tag_alone_is_enough_and_a_week_is_needed() -> None:
+    picks = (pick(1, "p1", status="Active"), pick(2, "p2", injury_status="PUP"))
+    drafts = [
+        make_draft("a", start_week="2026-W35", picks=picks),
+        make_draft("b", picks=(pick(1, "p3", status="Active"),)),  # no start week
+    ]
+    statuses = season_statuses(drafts)["2026"]
+    assert sorted(key[1:] for key in statuses.seen) == [("p1", "Active", ""), ("p2", "", "PUP")]
+    assert statuses.dated == {"p1", "p2"}
+
+
+def test_top_players_counts_drafts_that_left_a_player_out() -> None:
+    often = (pick(30, "often"),)
+    drafts = [make_draft(f"d{n}", picks=often) for n in range(99)]
+    drafts.append(make_draft("last", picks=(pick(5, "once"), pick(30, "often"))))
+    statuses = season_statuses(drafts)["2026"]
+    assert statuses.top_players() == ["often", "once"]
+    assert statuses.top_players(1) == ["often"]
+
+
+def test_a_window_may_be_a_single_day() -> None:
+    assert CrawlFilter(seasons=("2026",), window=((8, 20), (8, 20))).window
+
+
 def test_the_command_writes_a_table_per_season(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
