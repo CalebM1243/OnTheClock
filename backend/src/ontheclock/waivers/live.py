@@ -212,6 +212,22 @@ class LiveMove:
     """Suggested FAAB bid; ``None`` in a waiver-order league."""
     over_limit: int | None = None
     """The league's limit at ``add``'s position, when the move would go over it."""
+    to_ir: LivePlayer | None = None
+    """Who to move to an open IR slot for him, in place of a drop."""
+
+
+@dataclass(frozen=True)
+class IrReturn:
+    """A player in an IR slot who may not stay there: he has to come out (both
+    platforms stop the team adding anyone until he does)."""
+
+    player: LivePlayer
+    drop: LivePlayer | None
+    """Who to cut for him when the roster is full (the one it misses least)."""
+    to_ir: LivePlayer | None = None
+    """Or who takes the IR slot, so that nobody is cut."""
+    no_room: bool = False
+    """The roster is full and nobody on it may be dropped."""
 
 
 @dataclass(frozen=True)
@@ -228,6 +244,8 @@ class Trend:
     drop: LivePlayer | None
     worth_claim: bool = False
     """Whether the gain clears the helper's floor for a move (``Helper.min_gain``)."""
+    to_ir: LivePlayer | None = None
+    """As for a move: who goes to IR in place of a drop."""
     over_limit: int | None = None
     """As for a move."""
 
@@ -271,6 +289,8 @@ class LiveAdvice:
     alerts: tuple[LiveAlert, ...] = ()
     """News that changes a player's value (:class:`~ontheclock.waivers.alerts.LiveAlert`):
     biggest first."""
+    ir_returns: tuple[IrReturn, ...] = ()
+    """To do before any move, in order."""
     season: int | None = None
     """The NFL season ``week`` belongs to (``None``: not known, nothing is streamed)."""
     stream_pool: StreamPool | None = None
@@ -296,6 +316,10 @@ def advise(
     knowledge: LiveOutlook | None = None,
     season_end: int = DEFAULT_FINAL_WEEK,
     position_limits: Mapping[Position, int] | None = None,
+    returning: Sequence[str] = (),
+    stash: Sequence[str] = (),
+    open_ir: int = 0,
+    budget_total: int | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -304,7 +328,13 @@ def advise(
     the drop rules their positions. ``position_limits``: the league's (Sleeper).
     ``season_end``: the last week of the fantasy season, playoffs included; no move is
     valued on a week after it. ``knowledge``: what each player is expected to score,
-    built from the same ``players`` (``None``: :class:`LiveKnowledge`)."""
+    built from the same ``players`` (``None``: :class:`LiveKnowledge`).
+
+    ``roster``: the players outside IR. ``returning``: players in an IR slot who may
+    no longer be there; they are counted as on the roster again. ``stash``: players of
+    ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now.
+    ``budget_total``: the league's full FAAB budget, which sets the size of bids
+    (``None``: $100)."""
     seats = lineup_seats(roster_positions)
     if knowledge is None:
         knowledge = LiveKnowledge(week, players)
@@ -326,11 +356,14 @@ def advise(
             if p not in positions and pl.position is not None
         },
         position_limits=position_limits or {},
+        budget_total=budget_total,
     )
+    view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
     moves = _moves(view, players, budget_left, helper)
-    worth = {p: knowledge.expected(p, week) for p in roster}
-    starters = best_lineup(seats, sorted(roster), positions, worth)
-    ordered = sorted(roster, key=lambda p: (-worth.get(p, 0.0), p))
+    listed = [*roster, *returning]
+    worth = {p: knowledge.expected(p, week) for p in listed}
+    starters = best_lineup(seats, sorted(view.roster), positions, worth)
+    ordered = sorted(listed, key=lambda p: (-worth.get(p, 0.0), p))
     known = tuple(_known(players, p) for p in ordered)
     trends = () if trending is None else _trends(view, trending, players, helper)
     from ontheclock.waivers.alerts import (
@@ -352,9 +385,56 @@ def advise(
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
+        ir_returns=ir_returns,
         stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted or {}),
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
     )  # fmt: skip
+
+
+def _activate(
+    view: SeatView,
+    returning: Sequence[str],
+    stash: Sequence[str],
+    open_ir: int,
+    players: Mapping[str, LivePlayer],
+    helper: Helper,
+) -> tuple[SeatView, tuple[IrReturn, ...]]:
+    """The view once every player who must leave IR has, and what that takes. Each
+    one frees his slot. Room on a full roster comes from moving someone to IR if
+    anyone may go, else from the drop that costs least."""
+    roster = set(view.roster)
+    free_slots = max(0, open_ir)
+    # Only those who can't score this week: nobody in IR does.
+    order = sorted(p for p in stash if view.knowledge.expected(p, view.week) == 0.0)
+    back: set[str] = set()
+    out = []
+    for pid in sorted(returning):
+        free_slots += 1
+        drop = to_ir = None
+        full = len(roster) >= view.roster_cap
+        if full:
+            to_ir = next((p for p in order if p in roster), None)
+            if to_ir is None:
+                # Never one just told to come out; it may be the player himself.
+                drop = helper.cheapest_drop(view, (roster - back) | {pid})
+        back.add(pid)
+        roster.add(pid)
+        if to_ir is not None:
+            # In IR he is like the others there: the team's, but out of the lineup.
+            roster.discard(to_ir)
+            free_slots -= 1
+        if drop is not None:
+            roster.discard(drop)
+        out.append(
+            IrReturn(
+                _known(players, pid),
+                None if drop is None else _known(players, drop),
+                None if to_ir is None else _known(players, to_ir),
+                no_room=full and drop is None and to_ir is None,
+            )
+        )
+    waiting = tuple(p for p in order if p in roster)[:free_slots]
+    return replace(view, roster=frozenset(roster), stash=waiting), tuple(out)
 
 
 def _stream_pool(
@@ -384,6 +464,7 @@ def _trends(
     out = []
     for player in hot:
         gain, drop = helper.add_value(view, player)
+        to_ir = None if drop else helper.ir_room(view)
         out.append(
             Trend(
                 players[player],
@@ -391,7 +472,8 @@ def _trends(
                 gain,
                 _known(players, drop) if drop else None,
                 worth_claim=gain >= helper.min_gain,
-                over_limit=over_limit(view, view.roster, player, drop),
+                over_limit=over_limit(view, view.roster - {to_ir or ""}, player, drop),
+                to_ir=_known(players, to_ir) if to_ir else None,
             )
         )
     return tuple(out)
@@ -419,6 +501,7 @@ def _moves(
     roster = set(view.roster)
     out = []
     for claim in replace(helper, max_moves=MOVES_SHOWN).claims(view):
+        roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
         out.append(_move(claim, players, budget_left, limit))
         roster.add(claim.add)
@@ -434,6 +517,7 @@ def _move(
         drop=_known(players, claim.drop) if claim.drop else None,
         gain=claim.gain,
         bid=None if budget_left is None else claim.bid,
+        to_ir=_known(players, claim.to_ir) if claim.to_ir else None,
         over_limit=limit,
     )
 

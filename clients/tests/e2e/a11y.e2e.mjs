@@ -112,6 +112,8 @@ const WAIVERS = {
     projectionsAt: "2026-10-14T16:00:00Z",
     starters: ["1"],
     roster: [player("1", "Ann Starter"), player("2", "Ben Bench", { injury: "Out", team: null })],
+    irReturns: [],
+    streams: [],
     moves: [
         {
             add: player("9", "Cal Pickup", { position: "WR" }),
@@ -177,6 +179,7 @@ const boardPlayer = (n, extra = {}) => ({
 const BOARD = {
     season: "2027",
     standsInFor: null,
+    unread: false,
     source: "madeup",
     teams: 12,
     ppr: 1,

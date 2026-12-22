@@ -218,6 +218,8 @@ function applyMessage(
       return state.draftReport !== null ? state : { ...state, noDraftReport: message.detail };
     case "block":
       return blockHeard(state, blockFromServer(message), heardAt, Date.parse(message.sentAt));
+    case "moved":
+      return state; // the page that opened the channel follows the new id
     case "news":
       return {
         ...state,

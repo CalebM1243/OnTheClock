@@ -155,6 +155,7 @@ export interface BoardOut {
   readonly standsInFor: string | null;
   readonly superflex: boolean;
   readonly teams: number;
+  readonly unread: boolean;
 }
 
 export interface BoardPlayer {
@@ -474,6 +475,7 @@ export interface EdgeRow {
 }
 
 export interface EspnLeagueKept {
+  readonly guillotine: boolean;
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
@@ -635,6 +637,7 @@ export interface KeeperPlanOut {
   readonly source: string | null;
   readonly standsInFor: string | null;
   readonly unit: string;
+  readonly unread: boolean;
 }
 
 export interface KeeperRequest {
@@ -812,6 +815,22 @@ export interface MarketView {
   readonly gain: number;
   readonly leagueRank: number;
   readonly unit: "picks" | "dollars";
+}
+
+/**
+ * One open ESPN draft of the caller's, for another of their devices.
+ */
+export interface MyFeed {
+  readonly feedId: string;
+  readonly leagueName: string | null;
+  readonly picks: number;
+  readonly season: string;
+  readonly slot: number | null;
+  readonly teams: number;
+}
+
+export interface MyFeeds {
+  readonly feeds: readonly MyFeed[];
 }
 
 export interface NoteIn {
@@ -1038,6 +1057,7 @@ export type Presence = (typeof Presence_VALUES)[number];
  */
 export interface ProjectionsUsed {
   readonly asOf: string | null;
+  readonly daysOld: number | null;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
@@ -1045,6 +1065,7 @@ export interface ProjectionsUsed {
   readonly source: string | null;
   readonly standardStatsUnpaid: readonly string[];
   readonly standsInFor: string | null;
+  readonly unread: boolean;
 }
 
 /**
@@ -1660,6 +1681,7 @@ export interface WaiverAdvice {
   readonly alerts: readonly WaiverAlert[];
   readonly budgetLeft: number | null;
   readonly hasDefenders: boolean;
+  readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
@@ -1688,12 +1710,23 @@ export interface WaiverAlert {
   readonly weeks: number;
 }
 
+/**
+ * A player in an IR slot who may no longer be there.
+ */
+export interface WaiverIrReturn {
+  readonly drop: WaiverPlayer | null;
+  readonly noRoom: boolean;
+  readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
+}
+
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;
   readonly overLimit: number | null;
+  readonly toIr: WaiverPlayer | null;
 }
 
 export interface WaiverPlayer {
@@ -1729,6 +1762,7 @@ export interface WaiverTrend {
   readonly gain: number;
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;
+  readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
 }
 

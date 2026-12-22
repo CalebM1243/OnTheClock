@@ -25,15 +25,18 @@ const ADVICE: WaiverAdvice = {
   projectionsAt: null,
   starters: [],
   roster: [],
-  moves: [{ add: QB, drop: null, gain: 12, bid: null, overLimit: 2 }],
+  moves: [{ add: QB, drop: null, gain: 12, bid: null, overLimit: 2, toIr: null }],
   streams: [],
   linesAt: null,
   trendingAt: "2026-10-01T00:00:00Z",
   newsWindow: null,
   refreshSeconds: null,
-  trending: [{ player: QB, adds: 5, gain: 12, drop: null, worthClaim: true, overLimit: 2 }],
+  trending: [
+    { player: QB, adds: 5, gain: 12, drop: null, worthClaim: true, overLimit: 2, toIr: null },
+  ],
   alerts: [],
   hasDefenders: false,
+  irReturns: [],
 };
 
 describe("position limits and defensive players", () => {

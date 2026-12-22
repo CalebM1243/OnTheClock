@@ -117,7 +117,12 @@ export function actionText(alert: WaiverAlert, label: (p: WaiverPlayer) => strin
     case "replace": {
       const move = alert.replacement;
       if (move === null) return "Bench him.";
-      const drop = move.drop === null ? "" : `, dropping ${label(move.drop)}`;
+      const drop =
+        move.drop !== null
+          ? `, dropping ${label(move.drop)}`
+          : move.toIr
+            ? `, moving ${label(move.toIr)} to IR`
+            : "";
       const limit = limitText(move.overLimit, move.add);
       return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks).${limit && ` ${limit}`}`;
     }

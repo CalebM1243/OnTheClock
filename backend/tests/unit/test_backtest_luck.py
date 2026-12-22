@@ -203,7 +203,7 @@ def test_worlds_leave_the_real_results_and_picks_alone() -> None:
     assert "any season" not in format_report(plain)
 
 
-@pytest.mark.parametrize("lineups", ["projected", "wire"])
+@pytest.mark.parametrize("lineups", ["projected", "wire", "replay"])
 def test_a_world_that_deals_nothing_scores_as_the_real_season(
     monkeypatch: pytest.MonkeyPatch, lineups: str
 ) -> None:

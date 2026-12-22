@@ -62,6 +62,8 @@ class Claim:
     bid: int = 0
     gain: float = 0.0
     """What the strategy expects the move to add (its own units; shown, not used)."""
+    to_ir: str | None = None
+    """A player to move to an open IR slot, which makes the room instead of a drop."""
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,11 @@ class SeatView:
     seats: tuple[RosterSlot, ...]
     positions: Mapping[str, Position]
     knowledge: Outlook
+    budget_total: int | None = None
+    """The league's full FAAB budget, not what is left (sets the size of bids)."""
+    stash: tuple[str, ...] = ()
+    """Players of ``roster`` who may move to an open IR slot now, one for each open
+    slot at most, in the order to move them (the backtest knows of none)."""
     unseated: Mapping[str, Position] = field(default_factory=dict)
     """Positions of players left out of ``positions``, who can't be started this week
     (live: a bye), so that they still count as what they are."""
@@ -305,7 +312,7 @@ def replay(
         view = SeatView(
             week, tuple(w for w in league.weeks if w >= week), frozenset(state.roster), free,
             None if state.budget is None else state.budget - state.spent, league.roster_cap,
-            league.seats, league.stats.positions, knowledge,
+            league.seats, league.stats.positions, knowledge, league.season.faab_budget,
         )  # fmt: skip
         for claim in strategy.claims(view):
             _settle(league, seat, week, claim, state, free)

@@ -343,13 +343,17 @@ export function waiverAdvice() {
         roster: Array.from({ length: 15 }, (_, i) =>
             player(i, i === 6 ? { injury: "Out", team: null } : {}),
         ),
-        moves: [0, 1, 2].map((i) => ({
-            add: player(i + 20),
-            drop: player(i + 10),
-            bid: [12, 3, 0][i],
-            overLimit: null,
-            gain: [8.25, 3.4, 0.6][i],
-        })),
+        moves: [0, 1, 2]
+            .map((i) => ({
+                add: player(i + 20),
+                drop: player(i + 10),
+                bid: [12, 3, 0][i],
+                gain: [8.25, 3.4, 0.6][i],
+                overLimit: null,
+                toIr: null,
+            }))
+            .map((move, i) => (i === 1 ? { ...move, drop: null, toIr: player(7) } : move)),
+        irReturns: [{ player: player(13), drop: player(12), toIr: null, noRoom: false }],
         trendingAt: "2026-12-15T17:30:00Z",
         trending: [0, 1, 2, 3].map((i) => ({
             player: player(i + 30),
@@ -358,6 +362,7 @@ export function waiverAdvice() {
             worthClaim: i < 2,
             overLimit: null,
             drop: i < 2 ? player(i + 10) : null,
+            toIr: null,
         })),
     };
 }
@@ -425,6 +430,7 @@ export function keeperPlan(extremes = false) {
         season: "2027",
         source: "sleeper",
         standsInFor: null,
+        unread: false,
         research: false,
         rounds: 15,
     };

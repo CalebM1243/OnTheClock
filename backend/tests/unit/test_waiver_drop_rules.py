@@ -13,7 +13,14 @@ from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.helper import Helper
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, Trending, advise, live_players
+from ontheclock.waivers.live import (
+    LiveAdvice,
+    LiveKnowledge,
+    LivePlayer,
+    Trending,
+    advise,
+    live_players,
+)
 from ontheclock.waivers.replay import SeatView
 from ontheclock.waivers.rules import over_limit, position_limits
 from ontheclock.waivers.stats import SeasonStats
@@ -272,3 +279,68 @@ def test_the_limit_counts_every_player_held_there(limit: int, held: int, over: b
 
 def test_a_limit_of_one_is_a_limit() -> None:
     assert position_limits({"position_limit_qb": 1.0}) == {Position.QB: 1}
+
+
+# --------------------------------------------------------------------- with IR slots
+
+
+def _view(
+    roster: list[str],
+    *,
+    seats: tuple[RosterSlot, ...] = (RosterSlot.QB, RosterSlot.IDP_FLEX),
+    cap: int = 2,
+    stash: tuple[str, ...] = (),
+    limits: Mapping[Position, int] | None = None,
+) -> SeatView:
+    points = {"q1": 10.0, "q9": 25.0, "r1": 1.0, "d1": 0.0, "d2": 0.0}
+    players = _players(points)
+    positions = {p: pl.position for p, pl in players.items() if pl.position is not None}
+    return SeatView(2, (2, 3), frozenset(roster), frozenset({"q9"}), None, cap, seats,
+                    positions, LiveKnowledge(2, players), stash=stash,
+                    position_limits=limits or {})  # fmt: skip
+
+
+def test_the_cut_for_a_returning_player_is_never_a_protected_one() -> None:
+    assert Helper().cheapest_drop(_view(["d1", "r1"]), {"d1", "r1"}) == "r1"
+
+
+def test_nobody_is_cut_when_nobody_may_be() -> None:
+    assert Helper().cheapest_drop(_view(["d1", "d2"]), {"d1", "d2"}) is None
+    assert Helper().cheapest_drop(_view(["d1"]), set()) is None
+    advice = advise(
+        week=2,
+        roster_positions=["QB", "IDP_FLEX", "IR"],
+        roster=["d1", "d2"],
+        rostered=frozenset({"d1", "d2", "d3"}),
+        players=_players({"d1": 0.0, "d2": 0.0, "d3": 0.0}),
+        budget_left=None,
+        projections_at=None,
+        returning=["d3"],
+    )
+    (back,) = advice.ir_returns
+    assert back.drop is None
+    assert back.to_ir is None
+    assert back.no_room
+
+
+def test_a_player_going_to_ir_no_longer_counts_against_a_limit() -> None:
+    view = _view(["q1", "r1"], stash=("q1",), limits={Position.QB: 1})
+    (claim,) = Helper(max_moves=1).claims(view)
+    assert claim.to_ir == "q1"
+    assert claim.drop is None
+
+
+def test_a_spot_that_is_open_or_freed_is_not_no_room() -> None:
+    for roster, returning in ((["d1"], ["d2"]), (["d1", "r1"], ["d2"])):
+        advice = advise(
+            week=2,
+            roster_positions=["QB", "IDP_FLEX", "IR"],
+            roster=roster,
+            rostered=frozenset([*roster, *returning]),
+            players=_players({"d1": 0.0, "d2": 0.0, "r1": 1.0}),
+            budget_left=None,
+            projections_at=None,
+            returning=returning,
+        )
+        (back,) = advice.ir_returns
+        assert not back.no_room

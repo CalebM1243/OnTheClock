@@ -400,3 +400,13 @@ def test_the_leagues_limits_and_defenders_reach_the_answer(league: FakeSleeperAP
     adds = [m for m in body["moves"] if m["add"]["playerId"] == "fa"]
     assert adds, body["moves"]
     assert adds[0]["overLimit"] == 1 or adds[0]["drop"]["position"] == "RB"
+
+
+def test_a_1000_dollar_league_bids_on_its_own_scale(league: FakeSleeperAPI) -> None:
+    _league_with(league, settings={"waiver_type": 2, "waiver_budget": 1000})
+    with _api() as api:
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    assert body["budgetLeft"] == 970
+    first = body["moves"][0]
+    assert first["bid"] == min(round(first["gain"] * 10), 485)
+    assert first["bid"] > 100

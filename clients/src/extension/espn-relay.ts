@@ -408,6 +408,8 @@ export class EspnRelay {
         league: start.league,
         players: start.players,
         history: start.history ?? [],
+        // The person's own team, so another device can pick it for them.
+        teamId: start.room.teamId,
       },
       true,
     );

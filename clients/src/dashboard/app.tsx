@@ -15,7 +15,7 @@ import type { JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
-import { ChannelClient, type ChannelOptions } from "../core/channel";
+import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { checkServerUrl } from "../core/server-url";
@@ -24,6 +24,7 @@ import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import { Logo } from "../ui/Panel";
 import { SiteNav } from "../ui/SiteNav";
+import { EspnDrafts, type EspnDraft, type ReadFeeds } from "./espn-drafts";
 import { loadRemembered, saveRemembered, type Remembered, type TextStore } from "./remembered";
 import { keepScreenOn } from "./wakelock";
 
@@ -60,6 +61,8 @@ export interface AppProps {
   readonly loadAccount?: () => Promise<Account>;
   /** Ends the signed-in session at the server. */
   readonly signOut?: () => Promise<void>;
+  /** Asks the server for the account's ESPN drafts; the browser's fetch by default. */
+  readonly readFeeds?: ReadFeeds;
   /** Reads the person's prep-board tags (badges in the panel); without it, none. */
   readonly loadTags?: (token: string) => Promise<readonly PlayerTag[] | null>;
 }
@@ -160,13 +163,34 @@ function Who(props: {
   return <TokenField token={props.token} onInput={props.onToken} />;
 }
 
+/** The site's other pages, under the form. */
+function PageLinks(): JSX.Element {
+  return (
+    <p class="otd-privacy">
+      <a href="/app/board/">Prep board: tiers, sleepers, my notes</a>
+      <a href="/app/practice/">Practice a draft against your leaguemates</a>
+      <a href="/app/league/">Waivers, trades and pickups</a>
+      <a href="/app/dynasty/">Dynasty trade values</a>
+      <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
+      <a href="/app/guide/">How to use OnTheClock</a>
+      <a href="/app/privacy/">What OnTheClock keeps about you</a>
+      <a href="/app/account/">See or delete your data</a>
+      <a href="/app/terms/">Terms of use</a>
+    </p>
+  );
+}
+
 function Setup(props: {
+  readonly serverUrl: string;
+  readonly readFeeds: ReadFeeds | undefined;
+  readonly onFollowEspn: (found: EspnDraft, token: string) => void;
   readonly remembered: Remembered;
   readonly account: Account | null;
   readonly onGo: (draftId: string, token: string) => void;
   readonly onSignOut: () => void;
 }): JSX.Element {
-  const [draft, setDraft] = useState(props.remembered.draftId ?? "");
+  const last = props.remembered.draftId;
+  const [draft, setDraft] = useState(last === null || ESPN_FEED_ID.test(last) ? "" : last);
   const [token, setToken] = useState(props.remembered.token);
   const [problem, setProblem] = useState<string | null>(null);
   const signedIn = props.account?.signedIn === true;
@@ -194,7 +218,14 @@ function Setup(props: {
         OnTheClock
       </h1>
       <SiteNav current="panel" />
-      <p>Follow a Sleeper draft from this device: who to take, and who will still be there.</p>
+      <p>Follow a draft from this device: who to take, and who will still be there.</p>
+      <EspnDrafts
+        serverUrl={props.serverUrl}
+        token={signedIn ? "" : token.trim()}
+        ready={signedIn || (token.trim() !== "" && token.trim().length <= 512)}
+        read={props.readFeeds}
+        onFollow={(found) => props.onFollowEspn(found, signedIn ? "" : token.trim())}
+      />
       <label>
         Draft link or number
         <input
@@ -221,17 +252,7 @@ function Setup(props: {
         </div>
       )}
       <button type="submit">Follow the draft</button>
-      <p class="otd-privacy">
-        <a href="/app/board/">Prep board: tiers, sleepers, my notes</a>
-        <a href="/app/practice/">Practice a draft against your leaguemates</a>
-        <a href="/app/league/">Waivers, trades and pickups</a>
-        <a href="/app/dynasty/">Dynasty trade values</a>
-        <a href="/app/cheatsheet/">Print a backup cheat sheet</a>
-        <a href="/app/guide/">How to use OnTheClock</a>
-        <a href="/app/privacy/">What OnTheClock keeps about you</a>
-        <a href="/app/account/">See or delete your data</a>
-        <a href="/app/terms/">Terms of use</a>
-      </p>
+      <PageLinks />
     </form>
   );
 }
@@ -344,6 +365,68 @@ async function signOutThen(
   }
 }
 
+/** What is remembered once the draft is followed under the id `to`, as the team in
+ * column `slot` there (null: not known, so the panel asks). */
+function movedTo(was: Remembered, to: string, slot: number | null): Remembered {
+  const { [to]: _old, ...others } = was.slots;
+  return { ...was, draftId: to, slots: slot === null ? others : { ...others, [to]: slot } };
+}
+
+/** What is remembered once a listed ESPN draft is tapped: the team chosen for it
+ * before, else the person's own. */
+function followingEspn(was: Remembered, found: EspnDraft, token: string): Remembered {
+  const team = was.slots[found.feedId] ?? found.slot;
+  const slots = team === null ? was.slots : { ...was.slots, [found.feedId]: team };
+  return { ...was, draftId: found.feedId, token, slots };
+}
+
+/** Hold the live channel of the draft being followed (none while `draftId` is null),
+ * passing what it says to `store`. */
+function useChannel(
+  props: AppProps,
+  store: DraftStore,
+  opened: { current: number },
+  setClient: (client: ClientLike | null) => void,
+  following: {
+    readonly draftId: string | null;
+    readonly slot: number | null;
+    readonly token: string;
+    /** The ESPN draft room was reloaded: this id took over the one followed. */
+    readonly onMoved: (to: string, slot: number | null) => void;
+  },
+): void {
+  const { draftId, slot, token } = following;
+  // The latest one, without opening the channel again when only it has changed.
+  const moved = useRef(following.onMoved);
+  moved.current = following.onMoved;
+  useEffect(() => {
+    if (draftId === null) return undefined;
+    opened.current += 1;
+    store.dispatch({ kind: "reset" });
+    const made = openChannel(
+      store,
+      {
+        baseUrl: props.serverUrl,
+        draftId,
+        hello: helloFor(token, slot),
+        onStatus: (status) => store.dispatch({ kind: "status", status }),
+        onMessage: (message) => {
+          if (message.type === "moved") moved.current(message.draftId, message.slot);
+          else store.dispatch({ kind: "message", message, heardAt: Date.now() });
+        },
+      },
+      props.createClient,
+    );
+    if (made === null) return undefined;
+    setClient(made);
+    const stop = run(made, store);
+    return () => {
+      stop();
+      setClient(null);
+    };
+  }, [draftId, slot, token, props.serverUrl, props.createClient, store]);
+}
+
 export function App(props: AppProps): JSX.Element {
   const store = useMemo(() => new DraftStore(), []);
   // A draft named in the address, if it is one: nonsense there is as good as nothing.
@@ -371,33 +454,22 @@ export function App(props: AppProps): JSX.Element {
     saveRemembered(props.storage, next);
   };
 
-  useEffect(() => {
-    if (!following || draftId === null) return undefined;
-    opened.current += 1;
-    store.dispatch({ kind: "reset" });
-    const made = openChannel(
-      store,
-      {
-        baseUrl: props.serverUrl,
-        draftId,
-        hello: helloFor(remembered.token, slot),
-        onStatus: (status) => store.dispatch({ kind: "status", status }),
-        onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
-      },
-      props.createClient,
-    );
-    if (made === null) return undefined;
-    setClient(made);
-    const stop = run(made, store);
-    return () => {
-      stop();
-      setClient(null);
-    };
-  }, [following, draftId, slot, remembered.token, props.serverUrl, props.createClient, store]);
+  useChannel(props, store, opened, setClient, {
+    draftId: following ? draftId : null,
+    slot,
+    token: remembered.token,
+    onMoved: (to, column) => update(movedTo(remembered, to, column)),
+  });
 
   if (!following || draftId === null) {
     return (
       <Setup
+        serverUrl={props.serverUrl}
+        readFeeds={props.readFeeds}
+        onFollowEspn={(found, token) => {
+          update(followingEspn(remembered, found, token));
+          setFollowing(true);
+        }}
         remembered={remembered}
         account={account}
         onSignOut={() => void signOutThen(props.signOut, setAccount)}

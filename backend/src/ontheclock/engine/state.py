@@ -279,7 +279,7 @@ class DraftEngine:
         existing = self._picks.get(pick.pick_no)
         if existing == pick:
             return False
-        if existing is not None and existing.player.player_key != pick.player.player_key:
+        if existing is not None and existing.player.platform_id != pick.player.platform_id:
             self._note(
                 f"pick {pick.pick_no} changed from {existing.player.name} to {pick.player.name}"
             )
