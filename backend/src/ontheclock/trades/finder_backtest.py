@@ -24,7 +24,7 @@ from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
-from ontheclock.trades.finder import MIN_ROSTER, find_trades
+from ontheclock.trades.finder import IDEAS_SHOWN, MIN_ROSTER, Idea, find_trades
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import WIRE_DEPTH
 from ontheclock.trades.sleeper import adp_of
@@ -67,6 +67,8 @@ class Outcome:
     other: str = ""
     gives: tuple[str, ...] = ()
     gets: tuple[str, ...] = ()
+    later: tuple[tuple[float, float], ...] = ()
+    """``(real_mine, real_theirs)`` of the second and third ideas, where there were."""
 
 
 def regular_weeks(season: LeagueSeason) -> int:
@@ -272,16 +274,21 @@ def _pay(league: TradeLeague, past: _Past, team: str) -> Outcome:
     name, week = past.season.league_hash, league.week
     if not ideas:
         return Outcome(name, week, offered=False, team=team)
-    idea = ideas[0]
     rosters = {t.team_id: frozenset(t.players) for t in league.teams}
-    gains = []
-    for side, gives, gets in (
-        (idea.sides[0], idea.gives, idea.gets),
-        (idea.sides[1], idea.gets, idea.gives),
-    ):
-        before = rosters[side.team_id]
-        after = ((before - set(gives)) | set(gets)) - set(side.dropped)
-        gains.append(payoff(league, past.stats, past.knowledge.per_game, before, after))
+
+    def paid(idea: Idea) -> tuple[float, float]:
+        gains = []
+        for side, gives, gets in (
+            (idea.sides[0], idea.gives, idea.gets),
+            (idea.sides[1], idea.gets, idea.gives),
+        ):
+            before = rosters[side.team_id]
+            after = ((before - set(gives)) | set(gets)) - set(side.dropped)
+            gains.append(payoff(league, past.stats, past.knowledge.per_game, before, after))
+        return gains[0], gains[1]
+
+    idea = ideas[0]
+    gains = paid(idea)
     return Outcome(
         name,
         week,
@@ -294,6 +301,7 @@ def _pay(league: TradeLeague, past: _Past, team: str) -> Outcome:
         idea.team_id,
         idea.gives,
         idea.gets,
+        tuple(paid(other) for other in ideas[1:]),
     )
 
 
@@ -347,16 +355,28 @@ def summary(outcomes: Sequence[Outcome], *, draws: int = 1000) -> str:
     lines = [f"team-weeks {len(outcomes)}, with a suggestion {len(offered)}"]
     if not offered:
         return lines[0]
-    _, league = np.unique([o.league for o in offered], return_inverse=True)
-    rng = np.random.default_rng(0)
-    weights = rng.exponential(size=(draws, league.max() + 1))[:, league]
     for name, values in (
         ("planned, you", [o.planned_mine for o in offered]),
         ("planned, other team", [o.planned_theirs for o in offered]),
         ("real, you", [o.real_mine for o in offered]),
         ("real, other team", [o.real_theirs for o in offered]),
     ):
-        x = np.array(values)
-        low, high = np.percentile(weights @ x / weights.sum(1), [2.5, 97.5])
-        lines.append(f"{name}: {x.mean():+.2f} points a week [{low:+.2f}, {high:+.2f}]")
+        lines.append(_line(name, offered, values, draws))
+    for rank in range(2, IDEAS_SHOWN + 1):
+        found = [o for o in offered if len(o.later) >= rank - 1]
+        if not found:
+            break
+        lines.append(f"idea {rank}: {len(found)} team-weeks had one")
+        for name, side in (("you", 0), ("other team", 1)):
+            values = [o.later[rank - 2][side] for o in found]
+            lines.append(_line(f"idea {rank} real, {name}", found, values, draws))
     return "\n".join(lines)
+
+
+def _line(name: str, rows: Sequence[Outcome], values: Sequence[float], draws: int) -> str:
+    """The mean of ``values`` (one a row) with its range over leagues."""
+    _, league = np.unique([o.league for o in rows], return_inverse=True)
+    weights = np.random.default_rng(0).exponential(size=(draws, league.max() + 1))[:, league]
+    x = np.array(values)
+    low, high = np.percentile(weights @ x / weights.sum(1), [2.5, 97.5])
+    return f"{name}: {x.mean():+.2f} points a week [{low:+.2f}, {high:+.2f}]"

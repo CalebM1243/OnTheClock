@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import gc
 import json
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.errors import UnexpectedPayloadError
@@ -16,6 +18,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
 from ontheclock.api import trades as trades_api
+from ontheclock.api.trades import _account_lock
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.trades.analysis import analyze_trade, confidence
@@ -407,3 +410,13 @@ def test_looking_for_trades_has_a_time_limit(
     with _api() as api:
         answer = api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
     assert answer.status_code == 503
+
+
+def test_an_account_lock_is_shared_while_in_use_and_then_dropped() -> None:
+    app = FastAPI()
+    held = _account_lock(app, "me")
+    assert _account_lock(app, "me") is held
+    assert _account_lock(app, "you") is not held
+    del held
+    gc.collect()
+    assert len(app.state.trade_idea_locks) == 0

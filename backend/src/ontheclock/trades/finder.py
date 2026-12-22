@@ -57,7 +57,8 @@ EVALUATED = 60
 ENOUGH = 25
 """... stopping once this many of them passed."""
 IDEAS_SHOWN = 3
-"""Ideas returned, each with a different team. Only the first one was measured."""
+"""Ideas returned, each with a different team. The second and third were measured on the
+tune part only (docs/TRADES.md)."""
 
 _ORDER = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF)
 _INDEX = {position: i for i, position in enumerate(_ORDER)}

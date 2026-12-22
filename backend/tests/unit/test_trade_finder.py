@@ -417,7 +417,21 @@ def test_the_backtest_suggests_and_pays_off() -> None:
     if offered:
         assert "real, you:" in text
         assert all(o.planned_mine > 0 and o.planned_theirs >= -2.0 for o in offered)
+    assert all(len(o.later) <= 2 for o in outcomes)
     assert summary([], draws=10) == "team-weeks 0, with a suggestion 0"
+
+
+def test_the_summary_reports_the_later_ideas_where_there_were_any() -> None:
+    def row(name: str, later: tuple[tuple[float, float], ...]) -> Outcome:
+        return Outcome(name, 4, True, 3.0, -1.0, 2.0, -0.5, "1", "2", ("x",), ("y",), later)
+
+    text = summary([row("a", ((1.0, -1.0), (5.0, 0.0))), row("b", ((3.0, -3.0),))], draws=50)
+    assert "idea 2: 2 team-weeks had one" in text
+    assert "idea 2 real, you: +2.00 points a week" in text
+    assert "idea 2 real, other team: -2.00 points a week" in text
+    assert "idea 3: 1 team-weeks had one" in text
+    assert "idea 3 real, you: +5.00 points a week" in text
+    assert "idea 2" not in summary([row("a", ())], draws=50)
 
 
 def test_payoff_is_the_real_points_the_new_roster_adds() -> None:
@@ -504,3 +518,267 @@ def test_the_command_reads_the_files_and_reports(
     assert "real, you: +2.00 points a week" in capsys.readouterr().out
     [row] = (tmp_path / "rows.jsonl").read_text().splitlines()
     assert json.loads(row)["gives"] == ["x"]
+
+
+# ------------------------------------------- the measured numbers, one at a time
+
+RB = 1
+"""The position index of a running back (QB, RB, WR, TE, K, DEF)."""
+
+
+def _quick_table(mine: int, theirs: Mapping[str, int]) -> Any:
+    """Just what the shortlist reads: running backs, ``mine`` of them on team "1"."""
+    sizes = {"1": mine, **theirs}
+    total = sum(sizes.values())
+    rosters, at = {}, 0
+    for team, size in sizes.items():
+        rosters[team] = np.arange(at, at + size)
+        at += size
+    board = SimpleNamespace(
+        rosters=rosters, pos=np.full(total, RB), seats=np.zeros((0, 6), dtype=bool)
+    )
+    return SimpleNamespace(
+        ids=[f"p{i}" for i in range(total)],
+        board=board,
+        expected=np.zeros(total),
+        wire=np.zeros(6),
+    )
+
+
+def _quick_league(teams: list[str]) -> Any:
+    return SimpleNamespace(teams=tuple(TradeTeam(t, t, ()) for t in teams))
+
+
+class _Model:
+    floor = 0.5
+
+    def __init__(self, score: float = 0.5) -> None:
+        self.value = score
+
+    def score(self, board: Any, me: str, other: str, gives: Any, gets: Any) -> Any:
+        return np.full(len(gives), self.value)
+
+
+def _shortlisted(
+    monkeypatch: pytest.MonkeyPatch,
+    gain: float,
+    cost: float,
+    *,
+    mine: int = 8,
+    theirs: int = 8,
+    score: float = 0.5,
+    until: float | None = None,
+) -> list[Any]:
+    """The shortlist when every trade is worth ``gain`` to me and ``cost`` to them."""
+    table = _quick_table(mine, {"2": theirs})
+
+    def totals(values: Any, pos: Any, roster: Any, gives: Any, gets: Any, *_: Any) -> Any:
+        if gives[0, 0] < 0:
+            return np.zeros(1)
+        return np.full(len(gives), gain if roster[0] == 0 else cost)
+
+    monkeypatch.setattr(finder, "swapped_totals", totals)
+    league = _quick_league(["1", "2"])
+    me = league.teams[0]
+    return finder._shortlist(league, table, me, _Model(score), until)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("gain", "cost", "score", "kept"),
+    [
+        (0.01, 0.0, 0.5, True),
+        (0.0, 0.0, 0.5, False),
+        (1.0, -2.25, 0.5, True),
+        (1.0, -2.26, 0.5, False),
+        (1.0, 0.0, 0.49, False),
+    ],
+)
+def test_the_quick_rule_at_its_limits(
+    monkeypatch: pytest.MonkeyPatch, gain: float, cost: float, score: float, kept: bool
+) -> None:
+    assert bool(_shortlisted(monkeypatch, gain, cost, score=score)) is kept
+
+
+def test_the_best_sixty_go_to_the_analyzer(monkeypatch: pytest.MonkeyPatch) -> None:
+    # 8 against 8: 64 one-for-one and twice 224 two-player trades, so far more than 60
+    assert len(_shortlisted(monkeypatch, 1.0, 0.0)) == 60
+
+
+@pytest.mark.parametrize(("theirs", "kept"), [(7, False), (8, True)])
+def test_the_other_team_needs_eight_players(
+    monkeypatch: pytest.MonkeyPatch, theirs: int, kept: bool
+) -> None:
+    assert bool(_shortlisted(monkeypatch, 1.0, 0.0, theirs=theirs)) is kept
+
+
+def test_the_time_limit_itself_is_still_in_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    assert _shortlisted(monkeypatch, 1.0, 0.0, until=100.0)
+    with pytest.raises(TimeoutError):
+        _shortlisted(monkeypatch, 1.0, 0.0, until=99.9)
+
+
+def _analyzed(
+    monkeypatch: pytest.MonkeyPatch,
+    values: list[tuple[str, float, float]],
+    *,
+    mine: int = 8,
+) -> tuple[list[finder.Idea], int]:
+    """The ideas, and how often the analyzer ran, when the shortlist is one trade per
+    ``(team, my points a week, their points a week)``."""
+    league, _ = season_league(week=6)
+    weeks = PlayerPoints(league).window()
+    me = league.team("1")
+    assert me is not None
+    teams = {t.team_id: t for t in league.teams}
+    shortlist = [
+        finder._Quick(0.0, teams[team], (f"give{n}",), (f"get{n}",))
+        for n, (team, _, _) in enumerate(values)
+    ]
+    ran: list[int] = []
+
+    def sides(lineups: Any, a: Any, b: Any, give: frozenset[str], get: frozenset[str]) -> Any:
+        ran.append(1)
+        n = int(next(iter(give)).removeprefix("give"))
+        _, gain, theirs = values[n]
+        return (
+            SimpleNamespace(value=gain * weeks, gives=tuple(give), gets=tuple(get)),
+            SimpleNamespace(value=theirs * weeks),
+        )
+
+    table = _quick_table(mine, {"2": 8})
+    monkeypatch.setattr(finder, "_table", lambda *a: table)
+    monkeypatch.setattr(finder, "_shortlist", lambda *a: shortlist)
+    monkeypatch.setattr(finder, "trade_sides", sides)
+    return finder.find_trades(league, "1", model=_any_model()), len(ran)
+
+
+@pytest.mark.parametrize(
+    ("gain", "theirs", "kept"),
+    [(0.01, 0.0, True), (0.0, 0.0, False), (1.0, -2.0, True), (1.0, -2.01, False)],
+)
+def test_the_analyzer_rule_at_its_limits(
+    monkeypatch: pytest.MonkeyPatch, gain: float, theirs: float, kept: bool
+) -> None:
+    ideas, _ = _analyzed(monkeypatch, [("2", gain, theirs)])
+    assert bool(ideas) is kept
+
+
+def test_the_analyzer_stops_after_twenty_five_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the best trade comes 26th, after the run has stopped
+    values = [("2", 1.0, 0.0)] * 25 + [("3", 9.0, 0.0)]
+    ideas, ran = _analyzed(monkeypatch, values)
+    assert ran == 25
+    assert [i.team_id for i in ideas] == ["2"]
+    failing = [("2", -1.0, 0.0)] * 30
+    assert _analyzed(monkeypatch, failing + values)[1] == 55
+
+
+def test_three_ideas_each_with_another_team_best_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    values = [
+        ("2", 1.0, 0.0),
+        ("2", 5.0, 0.0),
+        ("3", 2.0, 0.0),
+        ("4", 4.0, 0.0),
+        ("5", 3.0, 0.0),
+    ]
+    ideas, _ = _analyzed(monkeypatch, values)
+    assert [(i.team_id, i.mine_per_week) for i in ideas] == [("2", 5.0), ("4", 4.0), ("5", 3.0)]
+
+
+@pytest.mark.parametrize(("mine", "kept"), [(7, False), (8, True)])
+def test_my_team_needs_eight_players(
+    monkeypatch: pytest.MonkeyPatch, mine: int, kept: bool
+) -> None:
+    ideas, _ = _analyzed(monkeypatch, [("2", 1.0, 0.0)], mine=mine)
+    assert bool(ideas) is kept
+
+
+@pytest.mark.parametrize(
+    ("week", "deadline", "open_", "hidden"),
+    [
+        (3, None, False, False),
+        (4, None, True, False),
+        (13, None, True, False),  # two regular-season weeks left
+        (14, None, False, True),  # one
+        (6, 6, True, False),
+        (7, 6, False, True),
+    ],
+)
+def test_the_weeks_ideas_are_shown_in(
+    week: int, deadline: int | None, open_: bool, hidden: bool
+) -> None:
+    league = replace(season_league(week=week)[0], deadline_week=deadline)
+    assert (finder.unavailable(league) is None) is open_
+    assert finder.hidden(league) is hidden
+
+
+def _inputs(
+    monkeypatch: pytest.MonkeyPatch,
+    later: Mapping[str, Mapping[int, float]],
+    *,
+    rates: Mapping[str, float] | None = None,
+    free: int = 11,
+) -> Any:
+    """The finder's table for players "a" (on a team) and free running backs, in week
+    6 of 14, each playing this week with chance 0.25."""
+    week = 6
+    others = [f"f{i:02}" for i in range(free)]
+    ids = ["a", *others]
+    rates = rates or {"a": 10.0, **{p: float(i + 1) for i, p in enumerate(others)}}
+    outlook = SimpleNamespace(
+        per_game=lambda p, w: rates[p],
+        outlook=lambda p, x, w: later.get(p, {}).get(x, 0.0),
+    )
+    stats = SimpleNamespace(
+        week_points=lambda w: {"a": float(w)} if w != 2 else {}, preseason={"a": 7.0}
+    )
+    monkeypatch.setattr(finder, "_season", lambda league: (stats, lambda p: 0.25))
+    league = SimpleNamespace(
+        week=week,
+        regular_weeks=14,
+        players={p: SimpleNamespace(position=Position.RB) for p in ids},
+        teams=(TradeTeam("1", "1", ("a",)),),
+        free=frozenset(others),
+        seats=(RosterSlot.RB,),
+        adp={},
+        outlook=outlook,
+    )
+    points = SimpleNamespace(window=lambda: 2, weekly=lambda p: (4.0, 6.0, 100.0))
+    lineups = SimpleNamespace(wire={Position.RB: (2.0, 4.0)})
+    return finder._table(league, points, lineups)  # type: ignore[arg-type]
+
+
+def test_what_the_model_is_told_about_a_player(monkeypatch: pytest.MonkeyPatch) -> None:
+    table = _inputs(monkeypatch, {})
+    a = table.ids.index("a")
+    board = table.board
+    assert board.average[a] == pytest.approx((1 + 3 + 4 + 5) / 4)  # not week 2 or 6
+    assert board.last[a] == 5.0
+    assert board.preseason[a] == 7.0
+    assert board.chance[a] == 0.25
+    assert table.expected[a] == 5.0  # the weeks counted only
+    assert table.wire.tolist() == [0.0, 3.0, 0.0, 0.0, 0.0, 0.0]
+    # the ten best of eleven free agents worth 1 to 11 points a game
+    assert board.wire_per_game.tolist() == [0.0, 6.5, 0.0, 0.0, 0.0, 0.0]
+    assert _inputs(monkeypatch, {}, free=0).board.wire_per_game.tolist() == [0.0] * 6
+
+
+@pytest.mark.parametrize(("week", "chance"), [(6, 0.25), (7, 0.8), (8, 0.8), (9, 0.25)])
+def test_a_chance_to_play_looks_two_weeks_ahead(
+    monkeypatch: pytest.MonkeyPatch, week: int, chance: float
+) -> None:
+    table = _inputs(monkeypatch, {"a": {week: 8.0}})
+    assert table.board.chance[table.ids.index("a")] == pytest.approx(chance)
+
+
+def test_a_player_worth_nothing_has_no_chance(monkeypatch: pytest.MonkeyPatch) -> None:
+    table = _inputs(monkeypatch, {"a": {7: 8.0}}, rates={"a": 0.0}, free=0)
+    assert table.board.chance.tolist() == [0.0]
+
+
+@pytest.mark.parametrize("outlook", [None, SimpleNamespace()])
+def test_without_game_stats_there_is_no_table(outlook: Any) -> None:
+    league = replace(season_league()[0], outlook=outlook)
+    with pytest.raises(TradeError, match="game stats"):
+        finder._table(league, None, None)  # type: ignore[arg-type]

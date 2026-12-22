@@ -21,6 +21,7 @@ from collections import OrderedDict
 from collections.abc import Hashable
 from datetime import datetime
 from typing import Annotated
+from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
 from pydantic import Field
@@ -344,10 +345,15 @@ def _kept_ideas(app: FastAPI) -> OrderedDict[Hashable, list[Idea]]:
 
 
 def _account_lock(app: FastAPI, key: str) -> asyncio.Lock:
-    locks: dict[str, asyncio.Lock] | None = getattr(app.state, "trade_idea_locks", None)
+    """One lock per account while a request holds or waits for it; then it is dropped."""
+    locks: WeakValueDictionary[str, asyncio.Lock] | None = getattr(
+        app.state, "trade_idea_locks", None
+    )
     if locks is None:
-        locks = app.state.trade_idea_locks = {}
-    return locks.setdefault(key, asyncio.Lock())
+        locks = app.state.trade_idea_locks = WeakValueDictionary()
+    if (lock := locks.get(key)) is None:
+        lock = locks[key] = asyncio.Lock()
+    return lock
 
 
 def _ideas_key(league_id: str, team: str, league: TradeLeague) -> Hashable:

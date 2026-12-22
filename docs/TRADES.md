@@ -291,12 +291,21 @@ With the form estimate fitted on the other season only you gain +2.0 and +1.5, a
 |---|---|---|---|
 | As measured (research data) | 947 | +2.06 | -1.25 |
 | This command, the estimate as it was then | 852 | +1.98 [+1.49, +2.52] | -1.18 [-1.67, -0.72] |
-| This command, today's estimate | 852 | +1.49 [+1.01, +2.02] | -0.73 [-1.16, -0.36] |
+| This command, today's estimate | 852 | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
 
 On the research's own inputs the build picked the same trade in 99.9% of 924 team-weeks
 (research: +2.06 / -1.26), and the command is within 0.3 of those on the estimate of the
 time. The estimate has been refitted since (byes), and on today's the gain is about half a
 point smaller: **expect about +1.5, not +2**. Nothing was tuned to close the gap.
+
+**Ideas 2 and 3** (same command and team-weeks as the last row; kept only if each one's gain
+range is above 0, a rule written before the run):
+
+| Idea | Team-weeks that had one | You gain | Other team |
+|---|---|---|---|
+| 1 | 833 | +1.55 [+1.14, +2.04] | -0.84 [-1.37, -0.38] |
+| 2 | 737 | +1.32 [+0.91, +1.75] | -0.82 [-1.23, -0.42] |
+| 3 | 618 | +2.00 [+1.51, +2.48] | -1.62 [-2.10, -1.15] |
 
 **Limits**
 
@@ -309,7 +318,8 @@ point smaller: **expect about +1.5, not +2**. Nothing was tuned to close the gap
   other team was not shown to beat noise.
 * About 1 suggestion in 4 cost its user more than 2 points a week, and real gains were
   about half of the planned number (under half on today's estimate).
-* Only the first idea was measured; the second and third were not.
+* The second and third ideas were measured on the tune part only (below), which the method
+  was chosen on: they have no held-out result.
 * ESPN leagues were not measured, and their live player values are not the measured ones,
   so there are no ideas for ESPN.
 * Weeks 4 to 10 were measured; ideas are shown from week 4 until two regular-season weeks
@@ -333,7 +343,11 @@ ontheclock backtest trade-ideas --seasons <sleeper seasons> --season 2025 \
   --weekly-stats <dir of 2025-wNN.json> --projections <2025 season projections>
 ```
 
-The command prints team-weeks, the planned and real points a week for both teams and
+The research rows behind the first table, its scripts and `recompute.py` are in the project
+files (`trade-analyzer/finder-1222/`).
+
+The command prints team-weeks, the planned and real points a week for both teams (also for the
+second and third ideas) and
 95% ranges over leagues; `--out rows.jsonl` keeps each suggestion. It does not rerun the
 random-trade comparison or the 2026 row: those come from the research scripts (find.py),
 kept with the project's files, not in this repository. "Today's estimate" above was run
