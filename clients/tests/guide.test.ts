@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { TABS } from "../src/league/tabs";
+import { MAIN_TABS, TABS } from "../src/league/tabs";
 import { ALL_PAGES } from "../src/ui/SiteNav";
 
 const GUIDE = resolve("src/dashboard/guide/index.html");
@@ -56,5 +56,40 @@ describe("the user guide", () => {
       .filter((n): n is string => n !== undefined)
       .map(Number);
     expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+  });
+});
+
+/** Words the guide names in bold or quotes as something to press or read on screen, each with
+ * the source file that draws it. Rename a button and this fails until the guide follows. */
+const SCREEN_WORDS: ReadonlyArray<readonly [string, string]> = [
+  ["Turn on alerts", "src/league/PhoneAlerts.tsx"],
+  ["Send a test alert", "src/league/PhoneAlerts.tsx"],
+  ["Alert me for all my leagues", "src/league/PhoneAlerts.tsx"],
+  ["Alert me before kickoff for this league", "src/league/PhoneAlerts.tsx"],
+  ["Also tell me about waiver moves on Sunday and Monday night", "src/league/PhoneAlerts.tsx"],
+  ["Not my team?", "src/ui/MyTeam.tsx"],
+  ["Likely still there", "src/ui/Panel.tsx"],
+  ["Copy diagnostics", "src/ui/Panel.tsx"],
+  ["Find my leagues", "src/league/LeagueChooser.tsx"],
+  ["Switch league", "src/league/LeagueChooser.tsx"],
+  ["Your ESPN draft is live. Follow it", "src/dashboard/espn-drafts.tsx"],
+  ["Look again", "src/dashboard/espn-drafts.tsx"],
+  ["Follow the draft", "src/dashboard/app.tsx"],
+  ["Check my setup", "src/extension/options.html"],
+  ["Needs a look", "src/extension/options.html"],
+  ["Share past drafts", "src/extension/espn-share-panel.ts"],
+];
+
+describe("the guide's button names", () => {
+  it.each(SCREEN_WORDS)("%s is still on screen in %s", (word, file) => {
+    expect(readFileSync(resolve(file), "utf8"), `${file} no longer says "${word}"`).toContain(word);
+    expect(text(guide()), `the guide no longer says "${word}"`).toContain(word);
+  });
+
+  it("names the League page's main buttons in their order", () => {
+    const labels = [...MAIN_TABS.map((tab) => tab.label), "More"];
+    expect(text(guide())).toContain(
+      `The buttons under the league name are ${labels.join(", ").replace(/, ([^,]*)$/, " and $1")}`,
+    );
   });
 });
