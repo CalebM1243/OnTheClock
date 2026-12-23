@@ -1155,7 +1155,7 @@ describe("buildView: the player on the block", () => {
       name: null,
       verdict: "letGo",
       headline: "No number for him",
-      detail: "Not on your sheet: no projection for him",
+      detail: "No projection for him, or it is still being worked out",
       bidUpTo: null,
     });
     expect(onBlock(up({ playerId: "zz", bid: 1, bidderSlot: 7 }, sheet))).toMatchObject({
