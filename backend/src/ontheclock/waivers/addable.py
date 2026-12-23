@@ -108,6 +108,18 @@ def _stamp(value: object) -> datetime | None:
     return datetime.fromtimestamp(value / 1000, UTC)
 
 
+def _rostered(side: object) -> list[tuple[str, int]]:
+    """A move's adds or drops as (player, roster number); one whose roster isn't a whole
+    number is skipped, so odd data never fails the page (issue #847)."""
+    if not isinstance(side, dict):
+        return []
+    return [
+        (str(player), roster)
+        for player, roster in side.items()
+        if isinstance(roster, int) and not isinstance(roster, bool)
+    ]
+
+
 def _recent_drops(transactions: Sequence[object]) -> dict[str, datetime]:
     """When each player was last dropped to waivers. One dropped within a day of being
     added as a free agent isn't listed."""
@@ -117,22 +129,22 @@ def _recent_drops(transactions: Sequence[object]) -> dict[str, datetime]:
             at = _stamp(move.get("status_updated"))
             if at is not None:
                 moves.append((at, move))
-    added: dict[tuple[str, object], datetime] = {}
+    added: dict[tuple[str, int], datetime] = {}
     dropped: dict[str, datetime] = {}
     for at, move in sorted(moves, key=lambda m: m[0]):
         drops = move.get("drops")
-        for player, roster in (drops if isinstance(drops, dict) else {}).items():
-            since = added.pop((str(player), roster), None)
+        for player, roster in _rostered(drops):
+            since = added.pop((player, roster), None)
             if since is not None and at - since <= JUST_ADDED:
-                dropped.pop(str(player), None)
+                dropped.pop(player, None)
             else:
-                dropped[str(player)] = at
+                dropped[player] = at
         adds = move.get("adds")
-        for player, roster in (adds if isinstance(adds, dict) else {}).items():
+        for player, roster in _rostered(adds):
             if move.get("type") == "free_agent":
-                added[(str(player), roster)] = at
+                added[(player, roster)] = at
             else:
-                added.pop((str(player), roster), None)
+                added.pop((player, roster), None)
     return dropped
 
 
@@ -226,10 +238,12 @@ def espn_addable(
     def state(status: str | None, process: int | None, team: str | None) -> Add:
         if status == "WAIVERS":
             run = _stamp(process)
-            return Add.NOW if run is not None and read_at < run <= now else Add.CLAIM
-        if status != "FREEAGENT":
+            if run is None or not read_at < run <= now:
+                return Add.CLAIM
+        elif status != "FREEAGENT":
             return Add.UNKNOWN
-        # His game started after the read: ESPN may have moved him since.
+        # His game started after the read: ESPN may have moved him since. That holds for
+        # one whose waiver run has passed too (issue #847).
         if games is not None and _played_since(team, [games], read_at, now):
             return Add.UNKNOWN
         return Add.NOW

@@ -167,6 +167,15 @@ def test_a_failed_or_odd_move_drops_nobody() -> None:
     assert state(moves=odd) is Add.NOW
 
 
+@pytest.mark.parametrize("roster", [[3], {"a": 1}, "3", None, 1.5, True])
+def test_a_move_with_an_odd_roster_number_is_skipped(roster: object) -> None:
+    recent = SUNDAY - timedelta(hours=2)
+    odd = move(recent, drops={"p": roster})
+    # He isn't counted as dropped (so he is free), and the real drop still counts.
+    assert state(moves=[odd]) is Add.NOW
+    assert state(moves=[odd, move(recent, drops={"p": 3})]) is Add.CLAIM
+
+
 @pytest.mark.parametrize(
     ("digit", "expected"), [(0, Add.NOW), (1, Add.CLAIM), (2, Add.NO), (3, Add.NOW)]
 )
@@ -223,6 +232,8 @@ def test_espn_by_its_own_status() -> None:
         "old": (None, None, "BUF"),
         "team": ("ONTEAM", None, "BUF"),
         "played": ("FREEAGENT", None, "KC"),
+        "ran-played": ("WAIVERS", run_since, "KC"),  # run passed, but his game began
+        "waiting-played": ("WAIVERS", run_later, "KC"),
     }
     games = lines(KC=at("2027-10-03", "09:30"), BUF=at("2027-10-03", "13:00"))
     assert espn_addable(free, read, SUNDAY, games) == {
@@ -234,8 +245,11 @@ def test_espn_by_its_own_status() -> None:
         "old": Add.UNKNOWN,
         "team": Add.UNKNOWN,
         "played": Add.UNKNOWN,
+        "ran-played": Add.UNKNOWN,
+        "waiting-played": Add.CLAIM,
     }
     assert espn_addable(free, read, SUNDAY, None)["played"] is Add.NOW
+    assert espn_addable(free, read, SUNDAY, None)["ran-played"] is Add.NOW
 
 
 def test_sunday_before_the_last_kickoff_puts_add_now_first() -> None:
