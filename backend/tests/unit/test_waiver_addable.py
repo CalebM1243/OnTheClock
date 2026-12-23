@@ -77,8 +77,8 @@ def state(
 def move(
     when: datetime,
     *,
-    adds: Mapping[str, int] | None = None,
-    drops: Mapping[str, int] | None = None,
+    adds: Mapping[str, object] | None = None,
+    drops: Mapping[str, object] | None = None,
     kind: str = "free_agent",
     status: str = "complete",
 ) -> dict[str, Any]:
