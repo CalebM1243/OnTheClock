@@ -85,9 +85,6 @@ class Monitor:
         """A piece of advice was ready ``seconds`` after it was asked for."""
         if not math.isfinite(seconds) or seconds < 0:
             return
-        import os as _o, time as _t
-        if _o.environ.get("OTC_DBG"):
-            open(_o.environ["OTC_DBG"], "a").write(f"{_o.getpid()} {_t.time():.1f} {seconds:.2f}\n")
         with self._lock:
             self._advice.append((self._clock(), seconds))
 
