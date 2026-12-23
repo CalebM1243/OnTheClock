@@ -1620,8 +1620,8 @@ teams); only +2.9 [+1.3, +4.6] without the rule from six teams down; never bid o
 one player; real managers who bid 15-40% early did not win more (-4 [-9, 0]), so this is
 shown in replays, not yet in real life. Other bid sizes (6% a point up to 40%) looked level
 and are not used. The Waivers tab says so. The early-weeks simulation and its pre-registration
-are not in the repo: they are in the project files, `swarm-1222/guillotine-early/` (RESULTS.md,
-PREREG.md, code/), with the recheck in `swarm-1222/edge-audit/RESULTS.md`; `guillotine_backtest`
+are not in the repo: they are in the project files folder for the guillotine-early test (results,
+pre-registration and code), with the recheck in the edge-audit results; `guillotine_backtest`
 replays only the six-teams-down half.
 
 ### The test
