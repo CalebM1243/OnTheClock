@@ -89,6 +89,7 @@ describe("position limits and defensive players", () => {
       kind: "rising",
       inSetLineup: null,
       started: false,
+      inactivesOut: false,
       player: QB,
       inLineup: false,
       pointsAtStake: 12,

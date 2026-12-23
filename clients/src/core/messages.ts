@@ -528,6 +528,10 @@ function isTime(value: unknown): boolean {
 function checkBlock(problems: string[], value: Json): void {
   need(problems, isNullOr(value.at, isTime), "at");
   need(problems, isTime(value.sentAt), "sentAt");
+  // Absent on a server from before it said whose turn it is to put a player up.
+  if (value.nominatingSlot !== undefined) {
+    need(problems, isNullOr(value.nominatingSlot, isCount), "nominatingSlot");
+  }
   const block = value.block;
   if (block === null) return;
   if (!isObject(block)) {

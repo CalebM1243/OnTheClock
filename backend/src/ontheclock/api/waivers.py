@@ -179,6 +179,9 @@ class WaiverAlert(DomainModel):
     starters); ``None``: not known."""
     started: bool = False
     """``injury``: his game this week has started."""
+    inactives_out: bool = False
+    """``injury``, Questionable: the inactive list is out and his number is counted in full
+    (the alert doesn't ask to check the inactives); not set for a number of 0."""
 
 
 class WaiverStream(DomainModel):
@@ -354,6 +357,7 @@ class WaiverAdvice(DomainModel):
                     over_limit=a.over_limit,
                     in_set_lineup=a.in_set_lineup,
                     started=a.started,
+                    inactives_out=a.player.doubt_settled,
                 )
                 for a in advice.alerts
             ],

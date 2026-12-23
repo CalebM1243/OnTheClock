@@ -137,7 +137,7 @@ describe("reduce", () => {
     };
     const at = "2026-12-13T00:12:18.000Z";
     const sentAt = "2026-12-13T00:12:20.000Z";
-    const server = { type: "block" as const, block, at, sentAt };
+    const server = { type: "block" as const, block, nominatingSlot: null, at, sentAt };
     // Heard on a phone whose clock is 40 s fast, 0.25 s after the server sent it.
     const heardAt = Date.parse(sentAt) + 40_250;
     const told = reduce(base, { kind: "message", message: server, heardAt });
@@ -160,6 +160,12 @@ describe("reduce", () => {
     // Nobody up, with no time from Sleeper.
     const nobody = reduce(base, { kind: "message", message: { ...server, block: null, at: null } });
     expect(nobody.block).toEqual({ block: null, at: 0 });
+    // Nobody up, and the server says whose turn it is to put someone up.
+    const choosing = reduce(base, {
+      kind: "message",
+      message: { ...server, block: null, nominatingSlot: 4 },
+    });
+    expect(choosing.block?.nominatingSlot).toBe(4);
   });
 
   it("a new board keeps the old predictions until new ones arrive", () => {

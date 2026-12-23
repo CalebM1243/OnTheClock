@@ -189,6 +189,9 @@ class AuctionBlockNow(DomainModel):
     block: AuctionBlock | None
     """``None``: nobody is up (a team is choosing whom to put up, the draft isn't
     running, or it isn't an auction)."""
+    nominating_slot: int | None = None
+    """With nobody up: the board column of the team choosing whom to put up, when the
+    draft says. ``None``: not known."""
     at: datetime | None
     """Sleeper's time for the action that left the block so: of two words on the
     block, the later one holds."""
@@ -201,6 +204,7 @@ class AuctionBlockNow(DomainModel):
     def of(cls, news: AuctionBlockChanged | None) -> Self:
         return cls(
             block=None if news is None else news.block,
+            nominating_slot=None if news is None else news.nominating_slot,
             at=None if news is None else news.at,
             sent_at=datetime.now(UTC),
         )

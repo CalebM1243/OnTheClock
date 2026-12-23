@@ -179,3 +179,38 @@ def test_the_whole_recording_agrees_with_itself(recording: dict[str, Any]) -> No
     ]
     init = [(s[0], s[2], s[3]) for s in recording["reloaded"]["initPicks"]]
     assert heard == init[: len(heard)]
+
+
+def test_the_team_named_is_right_on_every_nomination_of_the_recording(
+    recording: dict[str, Any],
+) -> None:
+    """Every nomination of the real room, before and after the reload: the team the
+    board names as choosing is the one the room said (and the nomination clock agrees),
+    and it is gone as soon as a bid or a sale moves the room on."""
+    nominations = 0
+    ours = 0
+    for part in ("joined", "reloaded"):
+        board = board_for(recording)
+        if part == "reloaded":
+            board.apply(parse_line(init_line(recording), league_id=recording["leagueId"]), START)
+        choosing: int | None = None
+        for at, line in timed(recording[part]["lines"]):
+            frame = parse_line(line, league_id=recording["leagueId"])
+            board.apply(frame, at)
+            words = line.split()
+            if words[0] == "NOMINATION":
+                choosing = int(words[1])
+                nominations += 1
+                ours += choosing == recording["myTeam"]
+            elif words[0] in ("BID", "SOLD"):
+                choosing = None
+            elif words[:2] == ["CLOCK", "1"] and len(words) > 3 and board.block is None:
+                choosing = int(words[3]) if choosing is None else choosing
+                assert int(words[3]) == choosing, line  # the clock agrees with the nomination
+            expected = None if choosing is None else board.context.manager(str(choosing)).draft_slot
+            if board.block is not None:
+                assert board.choosing is None, line
+            elif board.status is DraftStatus.DRAFTING and choosing is not None:
+                assert board.choosing == expected, line
+    assert nominations == 47
+    assert ours == 5

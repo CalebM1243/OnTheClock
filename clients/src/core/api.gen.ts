@@ -94,6 +94,7 @@ export interface AuctionBlock {
 export interface AuctionBlockNow {
   readonly at: string | null;
   readonly block: AuctionBlock | null;
+  readonly nominatingSlot: number | null;
   readonly sentAt: string;
 }
 
@@ -1995,6 +1996,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
+  readonly inactivesOut: boolean;
   readonly kind: "injury" | "rising";
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;

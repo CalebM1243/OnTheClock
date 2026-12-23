@@ -64,7 +64,9 @@ tight end at an open-air game with rain forecast for 10% less (a running back 5%
 "Rain"). A swap the rain makes says why: `Start Player B over Player A (+1.4). Rain forecast in
 Chicago.` The 1-point minimum for a change stays. The alert loop waits up to 15 seconds for
 the forecast, which is at its best close to kickoff; without it the alert is what it was.
-`ONTHECLOCK_RAIN=false` turns it off.
+`ONTHECLOCK_RAIN=false` turns it off. The Saturday evening message works the week out the
+same way (one shared step), so it counts the rain for games within the rule's 24 hours and
+never contradicts the tab or Sunday's alert.
 
 ### The reminder
 
@@ -107,7 +109,8 @@ on Saturday, if the NFL week has a game on Sunday that hasn't started: "Lineup f
 Sunday", with every open change on the Lineup tab whatever its kickoff (a starter who is
 out with a cover, and the swaps worth 1 point or more together), in the Lineup tab's own
 words. Players whose game has started are locked, as on the tab. A Questionable starter
-counts at 0.63 until the inactive lists are out, as the tab does. Nothing to change means no
+counts at 0.63 until the inactive lists are out, and a player at an open-air game with rain
+forecast within 24 hours counts less ("Rain" above), as the tab does. Nothing to change means no
 message, and a starter nobody on the bench can replace is named only beside something that
 can be done.
 

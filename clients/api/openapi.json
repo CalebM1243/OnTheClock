@@ -513,6 +513,17 @@
        }
       ]
      },
+     "nominatingSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominatingslot"
+     },
      "sentAt": {
       "format": "date-time",
       "title": "Sentat",
@@ -10549,6 +10560,11 @@
        }
       ],
       "title": "Insetlineup"
+     },
+     "inactivesOut": {
+      "default": false,
+      "title": "Inactivesout",
+      "type": "boolean"
      },
      "kind": {
       "enum": [
