@@ -7,7 +7,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 ## What it shows
 
 1. The chance your set lineup wins, and the chance with the changes below.
-2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes).
+2. **Fix first**: empty slots, players ruled out and players projecting nothing (byes). A Questionable player ESPN projects at 0 while Sleeper has a number says so ("Questionable: ESPN projects 0, Sleeper 16.7"); once the inactives are out and Sleeper was read after them, Sleeper's number counts and there is no hole (#809).
 3. **Changes to make**: from your set lineup to the one with the most projected points,
    as start/sit pairs that can each be seated, keeping positions together. When a starter
    has to move to another slot to make room, the step says so. A change worth under 0.05

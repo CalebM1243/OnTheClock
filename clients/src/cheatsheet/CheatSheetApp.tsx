@@ -37,6 +37,7 @@ import {
 import { SettingsForm } from "./SettingsForm";
 import { loadSettings, saveSettings } from "./settings";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
   readonly serverUrl: string;
@@ -131,6 +132,7 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
         onSettings={fromSettings}
         espnLeagues={espn}
       />
+      <SiteFooter />
     </div>
   );
 }
