@@ -308,7 +308,14 @@ def _rows(gain: float, other: float = 0.0) -> list[dict[str, Any]]:
         arms = dict.fromkeys(("own", "sleeper", "sleeper_m1", "props_m1"), base)
         arms["props"] = {**base, f"q{league}": gain}
         arms["dummy"] = {**base, f"r{league}": other}
-        return {"seat": 1, "weekly": [[1, gain], [2, gain]], "arms": arms}
+        starts = {a: {p: 1.0 for p in found} for a, found in arms.items()}
+        return {
+            "seat": 1,
+            "weekly": [[1, gain], [2, gain]],
+            "arms": arms,
+            "starts": starts,
+            "positions": {},
+        }
 
     return [{"league": f"{n:03d}", "seats": [seat(n)]} for n in range(30)]
 
@@ -328,6 +335,32 @@ def test_the_verdict_and_its_dummy(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     with pytest.raises(SystemExit, match="no league gave question 6"):
         props.text([{"league": "a", "skipped": "x"}], (1,), sealed=False)
+
+
+def test_a_swaps_range_comes_from_what_is_above_a_starters_usual_points(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rg, "DRAWS", 400)
+    rows = _rows(11.0)
+    for row in rows:
+        seat = row["seats"][0]
+        # one back for another, each scoring a back's usual points
+        seat["arms"] = {"a": {f"x{row['league']}": 11.0}, "b": {f"y{row['league']}": 11.0}}
+        seat["starts"] = {"a": {f"x{row['league']}": 1.0}, "b": {f"y{row['league']}": 1.0}}
+        seat["positions"] = {f"x{row['league']}": "RB", f"y{row['league']}": "RB"}
+    assert props._difference(rows, "a", "b").spread == pytest.approx(0.0, abs=1e-9)
+    for row in rows:
+        row["seats"][0]["positions"] = {}
+    assert props._difference(rows, "a", "b").spread > 1
+
+
+def test_the_schedules_team_codes_are_read_as_ours(tmp_path: Path) -> None:
+    games = tmp_path / "games.csv"
+    games.write_text(
+        "season,game_type,week,gameday,gametime,home_team,away_team\n"
+        "2025,REG,1,2025-09-07,13:00,LA,JAX\n"
+    )
+    assert set(props._kickoffs(games, "2025")[1]) == {"LAR", "JAX"}
 
 
 def test_a_league_we_cant_score_is_left_out() -> None:

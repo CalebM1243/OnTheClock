@@ -30,12 +30,12 @@ from ontheclock.backtest.in_season.inputs import Paths, sha256
 from ontheclock.backtest.scoring import league_scoring, week_points
 from ontheclock.backtest.whole_attention import COMPETITIVE, behaviour, is_in
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.nfl import normalize_team
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part
 from ontheclock.trades.finder_backtest import regular_weeks
-from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
 from ontheclock.waivers.cli import _payload, _StatsCache
-from ontheclock.waivers.replay import EMPTY_SLOT, SeatSeason, lineup_seats
+from ontheclock.waivers.replay import EMPTY_SLOT, lineup_seats
 from ontheclock.waivers.reports import SeasonReports, Status
 
 BOOKS = ("draftkings", "fanduel", "betmgm", "williamhill_us")
@@ -63,6 +63,17 @@ EARLY_S = 1800.0
 EASTERN = ZoneInfo("America/New_York")
 SAME_LEVEL = 8
 """The dummy deals corrections among this many players of near the same number."""
+TYPICAL = {
+    Position.QB: 17.0,
+    Position.RB: 11.0,
+    Position.WR: 11.0,
+    Position.TE: 8.0,
+    Position.K: 8.0,
+    Position.DEF: 7.0,
+}
+"""A starter's usual points by position. Only what a player scores above this is
+resampled with him: a swap of one starter for another otherwise moves all his points at
+random, and the range comes out several times too wide."""
 OFF_SCORING = 0.15
 """A league whose points we miss by more than this on average is left out."""
 MAX_QUOTE_BYTES = 512 * 1024 * 1024
@@ -270,8 +281,10 @@ def _kickoffs(games: Path, year: str) -> dict[int, dict[str, float]]:
                 continue
             start = datetime.fromisoformat(f"{row['gameday']}T{row['gametime']}")
             at = start.replace(tzinfo=EASTERN).timestamp()
-            for team in (row["home_team"], row["away_team"]):
-                found[int(row["week"])][team] = at
+            for code in (row["home_team"], row["away_team"]):
+                # the schedule's codes are not all ours (the Rams are "LA" there)
+                if team := normalize_team(code):
+                    found[int(row["week"])][team] = at
     return dict(found)
 
 
@@ -488,6 +501,8 @@ def seat_row(
     seats = lineup_seats(league.roster_positions)
     teams = {(w.week, t.roster_id): t for w in league.weeks for t in w.teams}
     started: dict[str, dict[str, float]] = {arm: defaultdict(float) for arm in ARMS}
+    starts_of: dict[str, dict[str, int]] = {arm: defaultdict(int) for arm in ARMS}
+    held: dict[str, str] = {}
     weekly: list[tuple[int, float]] = []
     for week in data.weeks:
         team = teams.get((week, seat))
@@ -536,6 +551,9 @@ def seat_row(
             for player, starts in zip(roster, picks, strict=True):
                 if starts:
                     started[arm][player] += points.get(player, 0.0)
+                    starts_of[arm][player] += 1
+                    if position := numbers.positions.get(player):
+                        held[player] = position.value
                     totals[arm] += points.get(player, 0.0)
         weekly.append((week, totals["props"] - totals["sleeper"]))
     if not weekly:
@@ -547,6 +565,11 @@ def seat_row(
             a: {p: x / len(weekly) for p, x in sorted(found.items())}
             for a, found in started.items()
         },
+        "starts": {
+            a: {p: x / len(weekly) for p, x in sorted(found.items())}
+            for a, found in starts_of.items()
+        },
+        "positions": dict(sorted(held.items())),
     }
 
 
@@ -599,25 +622,38 @@ class _Key:
 # ------------------------------------------------------------------------ report
 
 
-def _report(rows: Sequence[Mapping[str, Any]]) -> WaiverReport:
-    results = [
-        SeatResult(
-            row["league"],
-            seat["seat"],
-            {
-                name: SeatSeason(name, (0.0,), 0.0, 0.0, False, 0, 0, started)
-                for name, started in seat["arms"].items()
-            },
-            True,
-        )
-        for row in rows
-        for seat in row.get("seats", ())
-    ]
-    return WaiverReport(WaiverBacktestConfig(), (), results)
-
-
-def _difference(report: WaiverReport, first: str, second: str) -> rg.Estimate:
-    return rg.estimate(*report.points_draws(first, second, seed=rg.SEED))
+def _difference(rows: Sequence[Mapping[str, Any]], first: str, second: str) -> rg.Estimate:
+    """``first - second`` in points a week a seat, over draws of leagues and, separately,
+    of players (for what each scores above :data:`TYPICAL`)."""
+    leagues: dict[str, int] = {}
+    players: dict[str, int] = {}
+    cells: dict[tuple[int, int], float] = defaultdict(float)
+    seats: list[int] = []
+    for row in rows:
+        for seat in row.get("seats", ()):
+            league = leagues.setdefault(row["league"], len(leagues))
+            if league == len(seats):
+                seats.append(0)
+            seats[league] += 1
+            for arm, sign in ((first, 1.0), (second, -1.0)):
+                for player, share in seat["starts"][arm].items():
+                    position = seat["positions"].get(player)
+                    usual = TYPICAL[Position(position)] if position else 0.0
+                    column = players.setdefault(player, len(players) + 1)
+                    cells[league, 0] += sign * usual * share
+                    cells[league, column] += sign * (seat["arms"][arm][player] - usual * share)
+    if not leagues:
+        return rg.NOTHING
+    table = np.zeros((len(leagues), len(players) + 1))
+    for cell, value in cells.items():
+        table[cell] = value
+    counts = np.array(seats, dtype=float)
+    rng = np.random.default_rng(rg.SEED)
+    by_league = rng.multinomial(len(seats), np.full(len(seats), 1 / len(seats)), rg.DRAWS)
+    by_player = rng.exponential(size=(rg.DRAWS, table.shape[1]))
+    by_player[:, 0] = 1.0  # the usual points are not any one player's
+    draws = ((by_league @ table) * by_player).sum(1) / (by_league @ counts)
+    return rg.estimate(float(table.sum() / counts.sum()), draws)
 
 
 def _weeks_resampled(rows: Sequence[Mapping[str, Any]]) -> rg.Estimate:
@@ -637,11 +673,11 @@ def _weeks_resampled(rows: Sequence[Mapping[str, Any]]) -> rg.Estimate:
 
 
 def text(rows: Sequence[Mapping[str, Any]], data_weeks: Sequence[int], *, sealed: bool) -> str:
-    report = _report(rows)
-    if not report.results:
+    seats = sum(len(row.get("seats", ())) for row in rows)
+    if not seats:
         raise SystemExit("no league gave question 6 anything: no verdict")
-    result = _difference(report, "props", "sleeper")
-    dummy = _difference(report, "dummy", "sleeper")
+    result = _difference(rows, "props", "sleeper")
+    dummy = _difference(rows, "dummy", "sleeper")
     passed = result.low > 0
     if passed:
         then = "issue #707 may be built"
@@ -649,7 +685,6 @@ def text(rows: Sequence[Mapping[str, Any]], data_weeks: Sequence[int], *, sealed
         then = f"the lead is closed (the range ends below +{SMALL})"
     else:
         then = "not shown, which does not disprove it; it stays a lead for 2027"
-    seats = len(report.results)
     weeks = ", ".join(str(w) for w in data_weeks)
     chance = (
         "" if sealed else f"; chance to pass on a season like this: {result.chance_above(0):.0%}"
@@ -664,9 +699,10 @@ def text(rows: Sequence[Mapping[str, Any]], data_weeks: Sequence[int], *, sealed
         + ("PASSES, so this question's test is broken" if dummy.low > 0 else "fails, as it must"),
         "   beside it, deciding nothing:",
         f"   weeks resampled: {_weeks_resampled(rows).text()}",
-        f"   props minus the managers' own lineups: {_difference(report, 'props', 'own').text()}",
-        f"   Sleeper alone minus their own: {_difference(report, 'sleeper', 'own').text()}",
+        "   props minus the managers' own lineups, their rosters and moves kept: "
+        f"{_difference(rows, 'props', 'own').text()}",
+        f"   Sleeper alone minus their own: {_difference(rows, 'sleeper', 'own').text()}",
         "   a change only where worth 1+ point, props minus Sleeper: "
-        f"{_difference(report, 'props_m1', 'sleeper_m1').text()}",
+        f"{_difference(rows, 'props_m1', 'sleeper_m1').text()}",
     ]
     return "\n".join(lines) + "\n"
