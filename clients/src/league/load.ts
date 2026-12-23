@@ -242,7 +242,8 @@ export function loadEspnLeagues(
     reads = new Map();
     listReads.set(fetchFn, reads);
   }
-  const key = `${baseUrl}\u0000${token}`;
+  // Callers with another time limit keep their own read, so each gets the limit it asked for.
+  const key = `${baseUrl}\u0000${token}\u0000${timeoutMs}`;
   const under = reads.get(key);
   if (under !== undefined) return under;
   const read = readEspnLeagues(fetchFn, baseUrl, token, timeoutMs);

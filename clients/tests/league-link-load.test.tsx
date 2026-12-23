@@ -75,7 +75,10 @@ function server(leagues: readonly string[] = [ESPN]) {
 }
 
 function open(store: Store, fetch: LeagueFetch, hash: string) {
-  const page = fakePage(hash);
+  return open2(store, fetch, hash, fakePage(hash));
+}
+
+function open2(store: Store, fetch: LeagueFetch, hash: string, page: ReturnType<typeof fakePage>) {
   render(
     <LeagueApp
       serverUrl="https://x.test"
@@ -154,5 +157,73 @@ describe("loadEspnLeagues", () => {
     expect(list()).toBe(1);
     await loadEspnLeagues(fetch, "https://x.test", TOKEN);
     expect(list()).toBe(2);
+  });
+
+  it("keeps one read per person and per time limit", async () => {
+    const { fetch, list } = server();
+    await Promise.all([
+      loadEspnLeagues(fetch, "https://x.test", TOKEN),
+      loadEspnLeagues(fetch, "https://x.test", "another-token-0123456789"),
+      loadEspnLeagues(fetch, "https://x.test", TOKEN, 3000),
+      loadEspnLeagues(fetch, "https://x.test", TOKEN, 3000),
+    ]);
+    expect(list()).toBe(3);
+  });
+});
+
+describe("the first draw", () => {
+  it("ESPN: asks for the chosen league's lineup before the list has answered", async () => {
+    const urls: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const fetch: LeagueFetch = async (url) => {
+      urls.push(url.replace("https://x.test", ""));
+      if (url.endsWith("/api/v1/espn/leagues")) {
+        await held;
+        return reply(200, [{ leagueId: ESPN, season: 2026, readAt: "2026-12-20T00:00:00Z" }]);
+      }
+      return reply(404);
+    };
+    const store = new Store();
+    store.data.set("ontheclock.league.platform.v1", "espn");
+    store.data.set(ESPN_CHOICE_KEY, ESPN);
+    open(store, fetch, "");
+    await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${ESPN}/lineup`))).toBe(true));
+    expect(urls).toContain("/api/v1/espn/leagues");
+    release();
+  });
+
+  it("starts on the linked tab, before the address watcher runs", () => {
+    const { fetch } = server();
+    const page = fakePage(`#waivers/sleeper/${SLEEPER}/me`);
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={new Store()}
+        fetch={fetch}
+        now={() => 0}
+        startHash={`#waivers/sleeper/${SLEEPER}/me`}
+        tabHistory={browserTabHistory(page)}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Waivers" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("the same link tapped again later opens like any later link", async () => {
+    const { count, fetch } = server();
+    const hash = `#lineup/sleeper/${SLEEPER}/me`;
+    const watchers: (() => void)[] = [];
+    const page = fakePage(hash);
+    page.addEventListener = ((type: string, f: () => void) => {
+      if (type === "hashchange") watchers.push(f);
+    }) as never;
+    open2(new Store(), fetch, hash, page);
+    await settle();
+    expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(1);
+    page.location.hash = hash;
+    for (const f of watchers) f();
+    await waitFor(() => expect(count(`/leagues/${SLEEPER}/lineup`)).toBe(2));
   });
 });
