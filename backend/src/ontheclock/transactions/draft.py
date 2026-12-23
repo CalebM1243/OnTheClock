@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import DraftRecord
-from ontheclock.transactions.grade import SeasonData, _lineup_points
+from ontheclock.transactions.grade import SeasonData, hindsight_lineup_points
 
 MAX_PICKS = 600
 BEST_AND_WORST = 8
@@ -191,8 +191,8 @@ def _values(
         for week in data.weeks:
             key = (week, pick.team)
             if key not in whole:
-                whole[key] = _lineup_points(data, week, roster)
-            total += whole[key] - _lineup_points(data, week, without)
+                whole[key] = hindsight_lineup_points(data, week, roster)
+            total += whole[key] - hindsight_lineup_points(data, week, without)
         out[pick.pick_no] = max(0.0, total)
     return out
 
@@ -250,7 +250,8 @@ def _team_drafts(
     for team, picks in by_team.items():
         counted = [g for g in picks if not g.keeper]
         class_value = sum(
-            _lineup_points(data, week, classes[team]) - _lineup_points(data, week, frozenset())
+            hindsight_lineup_points(data, week, classes[team])
+            - hindsight_lineup_points(data, week, frozenset())
             for week in data.weeks
         )
         rows.append(

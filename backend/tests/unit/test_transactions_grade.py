@@ -10,6 +10,7 @@ from ontheclock.transactions.grade import (
     Side,
     grade_move,
     grade_season,
+    lineup_points,
 )
 
 SEATS = (RosterSlot.RB, RosterSlot.RB)
@@ -247,7 +248,7 @@ def test_totals_keep_trades_and_waivers_apart() -> None:
 
 
 def test_a_flex_seat_gets_its_own_replacement_player() -> None:
-    from ontheclock.transactions.grade import _lineup_points
+    from ontheclock.transactions.grade import hindsight_lineup_points as _lineup_points
 
     seats = (RosterSlot.RB, RosterSlot.WR, RosterSlot.FLEX)
     d = SeasonData(seats, {}, {1: {}}, {1: {}}, {1: {Position.RB: 4.0}})
@@ -317,3 +318,76 @@ def test_a_three_team_trade_has_no_winner_and_sums_its_gains() -> None:
     assert [s.gain for s in grade.sides] == [28.0, -28.0, 0.0]
     assert grade.winner is None
     assert grade.swing == 0.0
+
+
+def _season(
+    rosters: dict[int, dict[int, set[str]]], points: dict[int, dict[str, float]], repl: float = 1.0
+) -> SeasonData:
+    return data(rosters, points, repl)
+
+
+def test_a_bench_players_one_huge_week_is_credited_in_hindsight_only() -> None:
+    """Team 1 gives star for two bench players. One of them booms for 60 in the last
+    week, but his season average is below the starters', so nobody would have started
+    him."""
+    base = {"star": 20.0, "bad1": 5.0, "bad2": 5.0, "other": 18.0, "mid": 17.0}
+    pts = {w: dict(base) for w in range(1, 7)}
+    pts[6]["bad2"] = 60.0
+    rosters = {
+        w: {
+            1: {"star", "other", "mid"} if w == 1 else {"bad1", "bad2", "other", "mid"},
+            2: {"bad1", "bad2"} if w == 1 else {"star"},
+        }
+        for w in range(1, 7)
+    }
+    d = _season(rosters, pts)
+    move = Move(
+        MoveKind.TRADE,
+        1,
+        (
+            Side(1, frozenset({"bad1", "bad2"}), frozenset({"star"})),
+            Side(2, frozenset({"star"}), frozenset({"bad1", "bad2"})),
+        ),
+    )
+    old = grade_move(d, move, hindsight=True).sides[0]
+    new = grade_move(d, move).sides[0]
+    # by hindsight team 1's week-6 lineup holds the 60; by averages it never does
+    assert old.gain - new.gain > 30
+
+
+def test_a_star_on_bye_is_not_started_and_his_zero_is_not_in_his_average() -> None:
+    d = _season(
+        {1: {1: frozenset({"star", "mid"})}, 2: {1: frozenset({"star", "mid"})}},
+        {1: {"star": 20.0, "mid": 10.0}, 2: {"star": 0.0, "mid": 10.0}},
+        repl=1.0,
+    )
+    # week 2: star has no real points (bye), so only mid and a replacement start
+    assert lineup_points(d, 2, frozenset({"star", "mid"})) == 10.0 + 1.0
+    # his average counts the one week he played: 20, not 10
+    assert lineup_points(d, 1, frozenset({"star", "mid"})) == 20.0 + 10.0
+    from ontheclock.transactions.grade import season_averages
+
+    assert season_averages(d)[0]["star"] == 20.0
+
+
+def test_the_roster_without_the_trade_is_cut_to_the_real_size() -> None:
+    """Team 1 turns three players into one star. Without the trade it would hold five
+    players against the real three; the extra two (lowest averages) are cut, so a deep
+    bench of players who never start adds nothing to the never-happened roster."""
+    pts = {
+        w: {"star": 20.0, "bad1": 9.0, "bad2": 8.0, "bad3": 3.0, "mid": 3.0, "other": 3.0}
+        for w in (1, 2)
+    }
+    rosters = {
+        1: {1: {"bad1", "bad2", "bad3", "mid", "other"}},
+        2: {1: {"star", "bad1", "bad2"}},
+    }
+    d = _season(rosters, pts, repl=2.0)
+    move = Move(
+        MoveKind.WAIVER, 1, (Side(1, frozenset({"star"}), frozenset({"bad3", "mid", "other"})),)
+    )
+    grade = grade_move(d, move).sides[0]
+    # real: star 20 + a 9 = 29. Never happened: cut to 3 players (star not in it:
+    # bad1, bad2, one of the 3s) -> 9 + 8 = 17. Gain +12 for the one week counted.
+    assert grade.gain == 12.0
+    assert lineup_points(d, 2, frozenset({"bad1", "bad2", "bad3", "mid", "other"}), size=3) == 17.0

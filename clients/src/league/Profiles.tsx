@@ -91,9 +91,10 @@ export function Profiles(props: ProfilesProps): JSX.Element {
         ))}
       </ul>
       <p class="otl-note">
-        A pickup counts as added points when the team's best lineup scored more with him than
-        without. Badges go only to a clear leader; a tie earns none. Lineup accuracy is points
-        started over the points of the best lineup the roster allowed that week.
+        A pickup counts as added points when the lineup a manager could have set (starters picked by
+        their season average, paid their real points that week) scored more with him than without.
+        Badges go only to a clear leader; a tie earns none. Lineup accuracy is points started over
+        the points of the best lineup the roster allowed that week.
       </p>
     </>
   );

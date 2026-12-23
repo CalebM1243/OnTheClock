@@ -2,7 +2,7 @@
 
 Grades every trade, waiver claim and free-agent add in a league by who really benefited. Shown on the League page, tab "Trades and pickups".
 
-**Method** (`backend/src/ontheclock/transactions/grade.py`). Raw point totals mislead (three bad players for one star is a win for the star's side). For each side of a move, from the first week the move shows in the team's real roster, compare the best legal starting lineup of the real roster with the same roster as if the move never happened, using the real weekly points. Both lineups may start a replacement-level player in any open slot, so a spot freed by a many-for-one trade is filled at waiver level. A side's gain is the sum of the weekly differences. A trade's winner is the side with the larger gain (within 1 point: even).
+**Method** (`backend/src/ontheclock/transactions/grade.py`). Raw point totals mislead (three bad players for one star is a win for the star's side). For each side of a move, from the first week the move shows in the team's real roster, compare the lineup a manager could have set from the real roster with the same roster as if the move never happened. Since 23 Dec 2026 (issue #777) starters are picked by each player's average over the weeks he played this season, then paid what they really scored that week (a missing entry or exactly 0 means he did not play: he can't start and the 0 does not enter his average); before, every lineup was set in hindsight by that week's real points, which made a deep bench look far more useful than any manager could make it. Both lineups may start a replacement-level player in any open slot (picked at that position's season-average level, paid that week's), so a spot freed by a many-for-one trade is filled at waiver level. The roster without the move is cut to the real roster's size, dropping its lowest averages (not for a side that only gives players away). The old rule is `hindsight_lineup_points` (the draft grade, and the second figure of `backtest trades`). A side's gain is the sum of the weekly differences. A trade's winner is the side with the larger gain (within 1 point: even).
 
 **Replacement level**: the lower quartile of points of rostered players who played and sat on a bench that week at that position (free agents are not listed in a league's matchups).
 
@@ -72,3 +72,18 @@ League page tab "Draft vs reality" (`GET /api/v1/{sleeper|espn}/leagues/{id}/dra
 Sleeper's rosters carry no names, so every League tab used to say "Team 7" on Sleeper. One helper, `adapters/sleeper/team_names.py`, now reads the league's `/users` list and maps each roster to the name its manager gave the **team** (`metadata.team_name`; the owner first, then co-owners). A team without a name has none and the pages say "Team N". The manager's own display name is a Sleeper username, which the privacy notice promises never to show, so it is never read into an answer. Names are cut at 60 characters and shown as text only.
 
 Every route that sends names uses the helper (power rankings, the transactions card that feeds Trades and pickups, What if, Lineup regret, Luck, Season recap, Managers and Draft vs reality, rivalries, playoff odds): one extra `/users` call per league read, none where a route already read it. A failed `/users` read gives no names, never an error. The clients label teams with `league/names.ts` (`teamLabel`, `teamLabelFor` for the " (you)" mark where the tab knows the person's team: playoff odds, and the rivalry tab's picked team). An answer with no `teamNames` (older server, kept copy) still opens, with "Team N". ESPN rivalry and playoff-odds answers send no names yet. The trade analyzer (and so the Lineup tab's opponent) and the guillotine view use the same helper; they used to fall back to the manager's display name.
+
+
+## Grading with lineups a manager could have set (#777, 23 Dec 2026)
+
+Hindsight lineups were too hard on the team that gives more players in an uneven trade. Measured on 2,754 accepted trades (1,114 uneven) of the 2022-2025 tune parts, points a week for the side giving more players (half the gap between the sides, 95% ranges over leagues):
+
+| How the starters are picked | Side giving more | Same winner as lineups set by what was known then |
+|---|---|---|
+| In hindsight (before) | -1.86 [-2.20, -1.48] | 79% |
+| By each player's season average, paid by his real points | -0.32 [-0.66, +0.04] | 81% |
+| The same, and both rosters the same size (now) | **+0.09 [-0.26, +0.47]** | 81% |
+
+The named winner changes in about 15% of trades; pickups (8,738 one-in-one-out moves) average +0.99 a week instead of +0.85. Managers' real lineups caught about none of the extra points hindsight promises (4,051 uneven trades). An honesty fix, not an edge. Left as they were: `best_lineup_points` (lineup regret and lineup accuracy are hindsight on purpose) and the draft grade. What-if standings use the same rule, so with every trade on it is exactly the real score.
+
+Check in this PR (2025 tune part sample, 377 uneven trades up to 3 a side without picks, script in the project files under swarm-1222/trade-honest/card-fix): side giving more, hindsight -1.56, now +0.41 a week. The one-time 2026 test (#247) does not read this grade: `backtest/in_season/` uses `trades/backtest.py`, which keeps the hindsight figure for its second number (`grade_move(..., hindsight=True)`).
