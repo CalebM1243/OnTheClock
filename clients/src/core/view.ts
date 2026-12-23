@@ -1520,6 +1520,10 @@ function goneLine(
   if (pick === undefined || !pickIds(pick).includes(gone.playerId)) return null;
   const latest = snapshot.picks.reduce((most, one) => Math.max(most, one.pickNo), 0);
   if (latest - gone.pickNo >= GONE_PICKS) return null;
+  // The list he was first on was for a pick the person has since made.
+  const since = (one: DraftPick) =>
+    one.pickNo > gone.pickNo && one.manager.platformId === managerId;
+  if (snapshot.picks.some(since)) return null;
   const team = managerName(managers(snapshot).get(pick.manager.platformId), pick.draftSlot);
   const label = pickLabel(pick.pickNo, snapshot.context.settings.teams);
   return `${gone.name} is gone (${team}, ${label}). He was first on your list.`;
@@ -1713,8 +1717,9 @@ function snakeAdvice(
         planned,
         { rest: options.slice(1, 5), tossUp: tossUp !== null },
       );
-  // Between turns with odds in an ordinary draft: the short list stands in for the card.
-  const betweenTurns = !onTheClock && !moment.myTurn && mine !== null;
+  // Between turns with odds in an ordinary draft: the short list stands in for the card
+  // (on your turn with old advice there are no odds, so no list).
+  const betweenTurns = !onTheClock && mine !== null;
   const rows = otherRows(
     options,
     1,

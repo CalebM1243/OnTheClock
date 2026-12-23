@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ChannelMessage } from "../src/core/messages";
 import { reduce, type DraftState } from "../src/core/state";
 import { GONE_PICKS, LIKELY_YOURS, PLAN_ROWS, buildView, planOf } from "../src/core/view";
-import { demoDynasty, demoMessages } from "../src/demo/scenario";
+import { demoDynasty, demoMessages, demoNews } from "../src/demo/scenario";
 import { Panel } from "../src/ui/Panel";
 import { NOW, demo, demoState } from "./helpers";
 
@@ -165,6 +165,7 @@ function takeFirst(
   picksMade: number,
   takenBy: "other" | "me" = "other",
   at = picksMade - 1,
+  by?: string,
 ): DraftState {
   const best = before.advice!.advice.advice.options.find(
     (option) =>
@@ -178,7 +179,10 @@ function takeFirst(
     i === at
       ? {
           ...pick,
-          manager: takenBy === "me" ? { ...pick.manager, platformId: mine } : pick.manager,
+          manager:
+            takenBy === "me" || by !== undefined
+              ? { ...pick.manager, platformId: takenBy === "me" ? mine : by }
+              : pick.manager,
           player: {
             ...pick.player,
             platformId: best.playerId,
@@ -277,5 +281,141 @@ describe("'is gone'", () => {
     const state = takeFirst(before, 27);
     expect(reduce(state, { kind: "otherTeam" }).gone).toBeNull();
     expect(buildView(state, 3, NOW).advice.gone).toBeNull();
+  });
+
+  it("goes once the person has picked after him, even with the next advice a pick away", () => {
+    // He went at pick 30; the person's own pick is 31 (their list was for that pick).
+    const before = between(null, 29);
+    const after = takeFirst(before, 31, "other", 29);
+    expect(after.gone?.pickNo).toBe(30);
+    expect(after.live!.snapshot.picks.at(-1)!.manager.platformId).toBe(
+      before.advice!.advice.managerId,
+    );
+    expect(gone(after)).toBeNull();
+  });
+
+  it("is not set on the clock, where no list is waiting", () => {
+    const clock = demoState({ picksMade: 30 });
+    expect(clock.advice!.advice.onTheClock).toBe(true);
+    const state = takeFirst(clock, 31, "other", 30, "someone-else");
+    expect(state.gone).toBeNull();
+  });
+
+  it("is the last of two picks that land at once, whatever order they arrive in", () => {
+    const before = between(null, 26);
+    const options = before.advice!.advice.advice.options;
+    const live = structuredClone(
+      demoMessages(demo({ picksMade: 28 })).find((m) => m.type === "live"),
+    ) as LiveMessage;
+    const picks = live.snapshot.picks.map((pick, i) =>
+      i === 26 || i === 27
+        ? {
+            ...pick,
+            player: {
+              ...pick.player,
+              platformId: options[i - 26]!.playerId,
+              playerKey: `sleeper:${options[i - 26]!.playerId}`,
+              name: options[i - 26]!.name,
+            },
+          }
+        : pick,
+    );
+    [picks[26], picks[27]] = [picks[27]!, picks[26]!];
+    (live.snapshot as any).picks = picks;
+    const state = reduce(before, { kind: "message", message: live });
+    expect(state.gone?.pickNo).toBe(28);
+    expect(state.gone?.name).toBe(options[1]!.name);
+  });
+
+  it("is not said for another team's list, or when the pick holds someone else now", () => {
+    const state = takeFirst(between(null, 26), 27);
+    expect(gone(state)).not.toBeNull();
+    expect(gone({ ...state, gone: { ...state.gone!, managerId: "not-me" } })).toBeNull();
+    expect(gone({ ...state, gone: { ...state.gone!, playerId: "nobody" } })).toBeNull();
+    // Undone, then someone else takes that number: the board is the demo's own.
+    const redone = reduce(state, {
+      kind: "message",
+      message: liveAt(27),
+    });
+    expect(gone(redone)).toBeNull();
+  });
+
+  it("names the team that took him", () => {
+    const state = takeFirst(between(null, 26), 27);
+    const pick = state.live!.snapshot.picks.find((one) => one.pickNo === 27)!;
+    const team = state.live!.snapshot.context.managers.find(
+      (manager) => manager.platformId === pick.manager.platformId,
+    )!;
+    expect(gone(state)).toContain(`(${team.teamName}, `);
+  });
+});
+
+describe("when the list is not shown", () => {
+  it("rounds the chance to the percent, so 74.6 counts as 75", () => {
+    expect(view(between([22, 39, 74.6])).plan?.likely).toBe(2);
+    expect(view(between([22, 39, 74.4])).plan?.likely).toBeNull();
+  });
+
+  it("has no list when one row has no chance", () => {
+    const state = between([22, 39, 90]);
+    const message = structuredClone(state.advice!) as any;
+    message.advice.advice.options[1].pHere = null;
+    expect(view({ ...state, advice: message }).plan).toBeNull();
+  });
+
+  it("has no list on your turn with advice from a pick ago", () => {
+    const state = between(null, 29);
+    expect(view(state).plan).not.toBeNull();
+    const turn = reduce(state, {
+      kind: "message",
+      message: demoMessages(demo({ picksMade: 30 })).find((m) => m.type === "live") as LiveMessage,
+    });
+    expect(turn.advice!.advice.onTheClock).toBe(false);
+    expect(view(turn).plan).toBeNull();
+  });
+
+  it("has no list when the advice is for the clock, even once the pick is made", () => {
+    const state = demoState({ picksMade: 30 });
+    const made = reduce(state, {
+      kind: "message",
+      message: demoMessages(demo({ picksMade: 31 })).find((m) => m.type === "live") as LiveMessage,
+    });
+    expect(made.advice!.advice.onTheClock).toBe(true);
+    expect(view(made).plan).toBeNull();
+  });
+
+  it("has no list when the person has no pick left", () => {
+    const state = between(null);
+    const message = structuredClone(state.advice!) as any;
+    message.advice.pickNo = null;
+    expect(view({ ...state, advice: message }).plan).toBeNull();
+  });
+});
+
+describe("the rows of the list", () => {
+  const show = (state: DraftState) =>
+    render(<Panel onChooseSlot={() => {}} onRetry={() => {}} view={buildView(state, 7, NOW)} />);
+
+  it("carry the injury tag, the news badge and the research, and the notes follow the table", () => {
+    const state = between([22, 39, 90, 50]);
+    const options = state.advice!.advice.advice.options;
+    const advice = {
+      ...state.advice!,
+      injuries: { [options[0]!.playerId]: "IR" },
+    };
+    const withNews = reduce(
+      { ...state, advice },
+      { kind: "message", message: demoNews(adviceOf(26)) },
+    );
+    show(withNews);
+    const rows = [...document.querySelectorAll(".otc-plan-row")] as HTMLElement[];
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]!).getByRole("button", { name: ", on injured reserve" })).toBeTruthy();
+    expect(within(rows[0]!).getByText("News: Injury")).toBeTruthy();
+    expect(within(rows[2]!).getByText("News: Depth chart")).toBeTruthy();
+    expect(within(rows[0]!).getByText(/^Research/)).toBeTruthy();
+    const note = screen.getByText(/Adjusted by research on/);
+    const table = screen.getByRole("table", { name: "After them" });
+    expect(table.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
