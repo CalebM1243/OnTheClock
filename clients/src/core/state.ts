@@ -205,6 +205,13 @@ function statusHeard(state: DraftState, status: ChannelStatus, at: number | null
   return { ...state, connection: status, statusAt: at, troubleSince };
 }
 
+/** The server's whole-draft check is running for this answer. An older server's advice
+ * has no such field, though the generated type says it does, and then there is nothing
+ * to wait for. */
+export function planIsPending(served: ServedAdvice): boolean {
+  return (served as { planPending?: boolean }).planPending === true;
+}
+
 /** What was first shown on the clock for this pick: kept while answers for the same
  * pick come, replaced when another pick is on the clock; advice that is not for the
  * clock (a plan, an auction's sheet) changes nothing. */
@@ -214,7 +221,7 @@ function shownFirst(before: FirstShown | null, served: ServedAdvice): FirstShown
   if (!draft.onTheClock || draft.pickNo === null || first === undefined) return before;
   // Today's answer while the whole-draft check runs is not "what was shown first": the
   // check's own answer is, so a change it makes is not reported as a change of mind.
-  if ((served as { planPending?: boolean }).planPending === true) return before;
+  if (planIsPending(served)) return before;
   if (before?.managerId === draft.managerId && before.pickNo === draft.pickNo) return before;
   return {
     managerId: draft.managerId,

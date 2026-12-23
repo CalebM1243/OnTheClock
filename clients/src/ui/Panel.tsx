@@ -605,7 +605,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             <NewsBadge news={best.news} />
           </div>
           <div class="otc-best-value">
-            <b class="display num">{signedPoints(best.teamValue)}</b>
+            <b class="display num">{signedPoints(best.teamValue, MINUS)}</b>
             <span>team value</span>
           </div>
         </div>
@@ -617,6 +617,9 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             </li>
           ))}
         </ul>
+        <span class="otc-sr" role="status">
+          {mine && !advice.checking ? `Best pick: ${best.name}` : ""}
+        </span>
         {best.changedFrom === null ? null : (
           <p class="otc-was" role="status">
             Was {best.changedFrom} a moment ago.

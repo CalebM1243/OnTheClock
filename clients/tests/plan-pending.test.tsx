@@ -7,7 +7,7 @@ import type { ChannelMessage } from "../src/core/messages";
 import { parseMessage } from "../src/core/messages";
 import { signedPoints } from "../src/core/format";
 import { reduce, type DraftState } from "../src/core/state";
-import { CHECKING, buildView } from "../src/core/view";
+import { CHECKING, adviceTitle, buildView } from "../src/core/view";
 import { demoMessages } from "../src/demo/scenario";
 import { Panel, Pill } from "../src/ui/Panel";
 import { NOW, demo, demoState } from "./helpers";
@@ -147,5 +147,69 @@ describe("the message reader and zero points", () => {
     expect(signedPoints(4.5)).toBe("+4.5");
     expect(signedPoints(-4.5, "\u2212")).toBe("\u22124.5");
     expect(signedPoints(-12)).toBe("-12");
+  });
+});
+
+const MINUS = "\u2212";
+
+describe("the figures on the card", () => {
+  const shown = (state: DraftState) => {
+    render(<Panel view={buildView(state, 7, NOW)} onChooseSlot={() => {}} onRetry={() => {}} />);
+    return {
+      value: document.querySelector(".otc-best-value b")?.textContent,
+      behind: [...document.querySelectorAll(".otc-behind")].map((cell) => cell.textContent),
+    };
+  };
+  const withNumbers = (value: number, behind: number[]) =>
+    on(
+      demoState({ picksMade: 30 }),
+      adviceWith((m) => {
+        const options = m.advice.advice.options;
+        options[0].teamValue = value;
+        behind.forEach((amount, i) => (options[i + 1].behindBest = amount));
+      }),
+    );
+
+  it("prints zero without a sign, in the team value and in 'vs best'", () => {
+    const { value, behind } = shown(withNumbers(0.04, [0.04, 0.02]));
+    expect(value).toBe("0");
+    expect(behind.slice(0, 2)).toEqual(["0", "0"]);
+  });
+
+  it("uses the typographic minus below zero, in both", () => {
+    const { value, behind } = shown(withNumbers(-4.5, [2, 3.5]));
+    expect(value).toBe(`${MINUS}4.5`);
+    expect(behind.slice(0, 2)).toEqual([`${MINUS}2`, `${MINUS}3.5`]);
+  });
+});
+
+describe("the title with the connection down", () => {
+  it("says how old the advice is, not that it is checking", () => {
+    expect(adviceTitle(true, "3.07", null, false, true)).toBe(CHECKING);
+    expect(adviceTitle(true, "3.07", 30, false, true)).toMatch(/^Best pick as of /);
+    const lost = { ...on(demoState({ picksMade: 30 }), pending(true)), troubleSince: NOW - 30_000 };
+    expect(advice(lost).title).toMatch(/^Best pick as of /);
+    expect(advice(lost).checking).toBe(true);
+  });
+});
+
+describe("what a screen reader hears", () => {
+  const spoken = () => document.querySelector(".otc-card .otc-sr[role=status]")?.textContent;
+  const draw = (state: DraftState) => (
+    <Panel view={buildView(state, 7, NOW)} onChooseSlot={() => {}} onRetry={() => {}} />
+  );
+
+  it("is nothing while checking, then the first player once, when the check is over", () => {
+    const checking = on(demoState({ picksMade: 30 }), pending(true));
+    const done = on(checking, swapped());
+    const name = advice(done).best!.name;
+    const view = render(draw(checking));
+    const heard = [spoken()];
+    view.rerender(draw(done));
+    heard.push(spoken());
+    view.rerender(draw(done));
+    heard.push(spoken());
+    expect(heard).toEqual(["", `Best pick: ${name}`, `Best pick: ${name}`]);
+    expect(name).not.toBe(advice(checking).best!.name);
   });
 });

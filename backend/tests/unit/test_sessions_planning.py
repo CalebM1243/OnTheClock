@@ -7,6 +7,7 @@ import asyncio
 import builtins
 import logging
 import sys
+import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
@@ -214,6 +215,25 @@ async def test_a_planner_that_is_too_slow_ends_itself_and_todays_advice_stands(
         assert room.followed.woken == 1  # told that the checking is over
         assert room.service.planning.plans == 1  # not tried again for this board
         assert "over the time limit" in caplog.text
+    finally:
+        await room.service.close()
+
+
+async def test_the_flag_ends_at_the_limit_for_a_plan_still_waiting_for_the_thread() -> None:
+    room = Room(seconds=0.2)
+    try:
+        await asyncio.wrap_future(room.service.planning.ready)
+        gate = threading.Event()
+        room.service.planning._pool.submit(gate.wait, 10)  # another draft's plan is ahead
+        first = await room.advice()
+        assert first.plan_pending
+        await asyncio.sleep(0.6)
+        assert room.followed.woken == 1  # told once, at the limit
+        assert not (await room.advice()).plan_pending
+        gate.set()
+        await room.planned()
+        assert room.followed.woken == 1  # not told again when the late plan ends
+        assert not (await room.advice()).plan_pending
     finally:
         await room.service.close()
 

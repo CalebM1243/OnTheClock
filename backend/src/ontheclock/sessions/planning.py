@@ -254,6 +254,8 @@ class _State:
     """The plan is being worked out: from its start until it ends, however it ends."""
     marked: tuple[ServedAdvice, ServedAdvice] | None = None
     """(today's advice, the same marked ``plan_pending``), so that it is made once."""
+    limit: asyncio.TimerHandle | None = None
+    """Ends ``running`` at the time limit, also for a plan still waiting for the thread."""
 
 
 def _low_priority() -> None:
@@ -410,12 +412,25 @@ class Planning:
 
         self.plans += 1
         state.running = True
+        # All plans share one thread, so this one may wait behind another: the flag
+        # still ends at the limit, since a result that late is thrown away.
+        state.limit = asyncio.get_running_loop().call_later(self.seconds, self._expired, state)
         work = asyncio.wrap_future(self._pool.submit(make_plan, request, stop))
         self._waiting.add(work)
         work.add_done_callback(lambda done: self._finished(state, done, asked))
 
+    @staticmethod
+    def _expired(state: _State) -> None:
+        """The time limit passed with the plan still running: "checking" is over."""
+        if state.running and not state.stop.is_set():
+            state.running = False
+            state.session.notify()
+
     def _finished(self, state: _State, done: asyncio.Future[Plan], asked: float) -> None:
         self._waiting.discard(done)
+        if state.limit is not None:
+            state.limit.cancel()
+        told = not state.running  # the limit already said "checking" is over
         state.running = False
         draft_id = state.session.draft_id
         if done.cancelled():
@@ -436,7 +451,8 @@ class Planning:
                 state.version,
                 took,
             )
-            state.session.notify()  # "checking" is over: whoever watches asks again
+            if not told:
+                state.session.notify()  # "checking" is over: whoever watches asks again
             return
         if error is not None:
             log.warning(
@@ -446,7 +462,8 @@ class Planning:
                 type(error).__name__,
                 exc_info=error,
             )
-            state.session.notify()
+            if not told:
+                state.session.notify()
             return
         state.plan = done.result()
         log.info("plan for draft %s, version %d: %.2f s", draft_id, state.version, took)
@@ -456,6 +473,8 @@ class Planning:
         self._closed = True
         for state in self._states.values():
             state.stop.set()
+            if state.limit is not None:
+                state.limit.cancel()
         self._states.clear()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)

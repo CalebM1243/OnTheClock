@@ -41,7 +41,7 @@ import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
-import { aheadOfSleeper, pickIds, type DraftState } from "./state";
+import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -1592,11 +1592,11 @@ function otherRows(
   }));
 }
 
-/** The advice card's title; while the connection is down it says how old the advice
- * is (counted from when the trouble began), since picks may have been made since. */
 /** The card's label while the whole-draft check runs. */
 export const CHECKING = "Checking the rest of the draft…";
 
+/** The advice card's title; while the connection is down it says how old the advice
+ * is (counted from when the trouble began), since picks may have been made since. */
 export function adviceTitle(
   onTheClock: boolean,
   mine: string | null,
@@ -1717,13 +1717,7 @@ function noOptionsLeft(draft: ServedAdvice["advice"], notes: readonly string[]):
   return noAdvice("none", reason, notes);
 }
 
-/** The server's whole-draft check is running for the answer on the clock (an older
- * server never says so, and then there is nothing to wait for). */
-/** Absent from an older server's advice, though the generated type says it is there. */
-export function planIsPending(served: ServedAdvice): boolean {
-  return (served as { planPending?: boolean }).planPending === true;
-}
-
+/** The server's whole-draft check is running for the answer on the clock. */
 function isChecking(served: ServedAdvice, current: boolean): boolean {
   return current && served.advice.onTheClock && planIsPending(served);
 }
