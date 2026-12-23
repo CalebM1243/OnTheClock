@@ -302,6 +302,22 @@ under_odds, commence_time and snapshot_time. They are private and never committe
 are not ready for the one run, leave these out and add `--only-props` with them later, to the
 same `--out`.
 
+The quote file for 2026 is made from the collected prices with
+
+```
+ontheclock backtest props-quotes --season 2026 --events <folder> --tables <folder> \
+  --nflverse <nflverse fetch folder> --games <nflverse folder>/schedules/games.csv \
+  --out <private folder>/2026.csv
+```
+
+`--events` holds the API's own JSON, one game a file, named `<YYYYmmddTHHMMSSZ>_<event
+id>.json` for when it was asked for. `--tables` holds CSV with one side of a price a row
+(`event_id, commence_time, book, market, player_raw, side, line, price_american, fetched_at`,
+and `team` if it has it). A price is given to the one player of that name on a team playing
+that day (with two, the `team`, else the one at a skill position); the command prints every
+name it couldn't place, and per week and market how many prices have both sides. A price
+that isn't American odds, or a time without a zone, stops it.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
@@ -344,6 +360,13 @@ of the price files and the collectors' code had been read. With six questions th
 pass by luck about 1 time in 40, the chance that at least one does is about 1 in 7. The loader
 that turns the collections into the command's CSV is written before the freeze and changes
 none of the rules above.
+
+**23 December 2026, a game in both collections (no price file had been opened).** When the
+API's own JSON has a game's prices from at least 30 minutes before its kickoff, the game is
+read from the JSON alone and its table rows are left out. Otherwise a later, thinner table
+would stand in for the fuller copy, since a decision reads only a game's last moment. The cost,
+accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
+the quote file prints how many games that happens to.
 
 **23 December 2026 (no 2026 league had been crawled): ranges of the waiver questions corrected.**
 
