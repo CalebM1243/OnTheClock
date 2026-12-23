@@ -18,6 +18,7 @@ from ontheclock.api.security import Caller, is_owner
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.waivers import stand_in as stand_in_module
+from ontheclock.waivers.live_form import LiveForm
 from ontheclock.waivers.own_week import UnavailableError
 from ontheclock.waivers.own_week.data import Inputs
 from ontheclock.waivers.service import WaiverService
@@ -91,6 +92,17 @@ class _Client:
         if self.season_down:
             raise PlatformUnavailableError("down")
         return _parsed(SEASON_ROWS)
+
+    async def get_week_stats(self, season: str, week: int, *, fresh: bool = False) -> Any:
+        return _parsed(
+            [
+                {
+                    "player_id": sleeper("r1"),
+                    "stats": {"pts_std": 12.0, "gp": 1.0},
+                    "player": {"position": "RB", "team": "AAA"},
+                }
+            ]
+        )
 
     async def get_raw_players(self) -> Any:
         self.player_calls += 1
@@ -167,6 +179,17 @@ def test_a_broken_week_is_stood_in_for_the_owner(
     assert players[sleeper("r1")].this_week > 0
     # A kicker is not forecast: the season estimate.
     assert players["k1"].this_week == pytest.approx(10.0)
+
+
+@pytest.mark.parametrize("down", [False, True])
+def test_only_sleepers_numbers_are_mixed_into_later_weeks(tmp_path: Path, down: bool) -> None:
+    client = _Client()
+    if down:
+        client.week_rows = None
+    service = WaiverService(client, stand_in=_stand_in(tmp_path, client))  # type: ignore[arg-type]
+    outlook = _ask(service)[2]
+    assert isinstance(outlook, LiveForm)
+    assert outlook.mix_this_week is not down
 
 
 def test_nobody_else_gets_the_stand_in(tmp_path: Path) -> None:
