@@ -103,7 +103,7 @@ player on each side). News is `reports`. Seats are drawn with seed 0. Only a ran
 verdict. Where a mean is compared as well, it says so, and it can file an issue but change
 nothing on the page. A question whose range
 misses its line is "not shown", never "nearly". Each has about 1 chance in 40 of passing by
-luck, so about 1 in 8 that at least one of the five does.
+luck, so about 1 in 6 (seven questions) that at least one does.
 
 ### 1. Do the helper's moves beat making none?
 
@@ -302,6 +302,33 @@ under_odds, commence_time and snapshot_time. They are private and never committe
 are not ready for the one run, leave these out and add `--only-props` with them later, to the
 same `--out`.
 
+Question 7 (under "Changes before step 5") is added the same way and writes `question7.txt`
+after the others:
+
+```
+  --weekly-projections <folder of Sleeper's <season>-wNN.json projections> \
+  --lines <betting lines, JSON> --forecast <verdict forecast, CSV> \
+  --live-forecast <the same forecast with the page's weights, CSV>
+```
+
+* The lines come from `ontheclock backtest in-season-lines --nfldata <clone of
+  nflverse/nfldata> --season 2026 --out <file>`: each week's copy of `games.csv` as it stood
+  before the Wednesday look and before the Sunday look.
+* The two forecasts hold the expert ranks' effect and are private. `panel_q7.py` builds the
+  panel (`FORM=fit2025` for the verdict) and `forecast_q7.py` fits and writes the CSV
+  (`player,week,ahead,app,new`), both in the project files under `swarm-1222/q7/`. The fit
+  sorts its rows first, so it gives the same file every time, and the report prints the
+  SHA-256 of the verdict forecast. The two scripts are pinned here:
+  `panel_q7.py` `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`,
+  `forecast_q7.py` `6941e56064496086283d00ef80eeb4d93da324ff0c1c7aa1cc3e5ff93a9ce990`.
+* Add `--own-numbers` if the leak check hasn't called weeks 15 to 17 `time-safe` by the freeze.
+* With `--open-seal` add `--rehearsal-lines <2025 lines>` and `--rehearsal-forecast <2025
+  forecast, fitted without 2025>`. If its files are not ready for the one run, or its part
+  fails, the other questions are unaffected: give the files with `--only-question-7` later, to
+  the same `--out`.
+* About 2 seconds a seat for each version replayed: several hours for 1,000 leagues with 3
+  workers.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
@@ -370,3 +397,59 @@ none of the rules above.
   still comes off only if its range is above 0, which now takes a lead of about 2.4.
 * More leagues still don't help much: with 1,000, most of the spread is the players'.
 * Questions 2 to 4 are unchanged: they average a difference per trade, which has no such fault.
+
+**23 December 2026 (no 2026 league had been crawled): question 7 added.** Known then: the version
+had passed on 2,605 teams of 2022 to 2025 (+3.24 [+2.49, +4.09]), and nobody had scored it on 2026.
+
+### 7. Does the new waiver version beat advice read only on Wednesday?
+
+Questions 1 and 5 test the helper as every page but Caleb's Sleeper leagues uses it: a floor of 6
+points, up to 2 moves. What they decide applies to those pages only. This one tests the version
+his Sleeper leagues use (issues #719, #723, #724): moves on Wednesday and again on Sunday at noon
+Eastern, a floor of 2, up to 4 moves a look, and the Wednesday forecast.
+
+* **Measure:** points a week over the regular season, the version (`SUN+both`) minus the floor of 6
+  read on Wednesday only (`WED`), by the frozen code in `swarm-1222/waiver-why/` in the project
+  files. Seats: every competitive manager (`backtest/whole_attention.py`, `COMPETITIVE`) in the
+  first 1,000 sealed leagues by hash that the frozen code can replay. Range: 95%, leagues and
+  players resampled, each start above an average start at the position, as above.
+* **Pass:** the range is above 0. The docs may then say that the whole version held in a season it
+  wasn't built on. That says nothing about ESPN leagues, one part of it alone, or managers.
+* **Miss:** "not shown in 2026", and the word "confirmed" comes out of the docs and the page. The
+  version stays on until 2027's check (#646), unless the top of the range is below +1.6, half of
+  what it showed before. Then those leagues go back to the floor of 6, 2 moves and no forecast.
+* **Second step, read only after a pass:** the version minus the plain Sunday look (`SUN`), same
+  range. Above 0: the lower floor and the forecast held too. Otherwise that is "not shown" and
+  nothing changes.
+* **Reported beside it, deciding nothing:** the version minus the real manager, minus `SUN` if the
+  first step missed, minus no moves, and without any Sleeper number. The first can't take "not
+  proven" off. If its whole range is above 0, an issue is filed.
+* **Dummy:** the version with each player's numbers swapped among the six nearest at his position.
+  It must not pass.
+* **Size:** from the 2022 to 2025 range, one season's spread is about 0.8 for the first step
+  (smallest effect 2.3; chance to pass 98% at the average of the four seasons, about 77% at the
+  weakest) and about 0.7 for the second (1.9; 46%). Against the manager it is about 1.1 (3.0).
+  The freeze replaces these.
+
+**What it may use.** The forecast was fitted on 2020 to 2025 only, and its settings were chosen on
+2020 and 2021. The floor was chosen on 2022 to 2025. One input isn't clean: the app's own number,
+which the forecast corrects, uses the form weights that have seen 2026 to week 13. So:
+
+* The verdict uses the 2025-only form weights in every arm, and a forecast fitted again on 2020 to
+  2025 with those weights in its inputs, same code and settings. Its SHA-256 goes into #247 at the
+  freeze. The live forecast with the page's weights is printed beside it and decides nothing.
+* Sleeper's stored weekly numbers for 2026 may have been changed after the games. If
+  `ontheclock sleeper leak-check` (docs/CAPTURES.md) hasn't called weeks 15 to 17 `time-safe` by the
+  freeze, the first step uses the version without any
+  Sleeper number (2022 to 2025: +2.43), and the second step is only reported.
+* Betting lines are each week's last copy before Wednesday 07:00 UTC, from the public history of
+  nflverse's `games.csv`; expert ranks are dated copies. Both built by the frozen rules.
+* Before the freeze these inputs are built and checked for gaps, but no 2026 forecast is compared
+  with results and no 2026 league is read.
+
+**It can't hold up questions 1 to 5.** Like question 6 it is a part of its own: if its inputs
+aren't ready or it fails, the others go ahead and it runs once later, under this same rule.
+
+**How the results are judged.** With seven questions, the chance that at least one passes by luck
+is about 1 in 6 (it was 1 in 8 with five). The second step adds nothing to that, because it is read
+only after a pass. No question's range is widened for it: each decides its own thing on the page.

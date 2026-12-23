@@ -8,12 +8,14 @@ from pathlib import Path
 
 from ontheclock.backtest.in_season.inputs import Paths
 from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, PropsPaths, run
+from ontheclock.backtest.in_season.version import lines
+from ontheclock.backtest.in_season.version.inputs import VersionPaths
 from ontheclock.nflverse.cli import DEFAULT_OUT
 
 
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     test = commands.add_parser(
-        "in-season", help="the five waiver and trade questions of the 2026 league test"
+        "in-season", help="the waiver and trade questions of the 2026 league test"
     )
     test.add_argument("--season", required=True, help="2025 (dry run) or 2026")
     test.add_argument("--seasons", type=Path, required=True, help="`sleeper seasons` output")
@@ -44,12 +46,14 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     test.add_argument(
         "--rehearsal-projections", type=Path, help="with --open-seal: 2025's preseason payload"
     )
-    sixth = test.add_argument_group("question 6, player props (all four, or none)")
+    test.add_argument(
+        "--weekly-projections",
+        type=Path,
+        help="questions 6 and 7: Sleeper's weekly projections, <season>-wNN.json",
+    )
+    sixth = test.add_argument_group("question 6, player props (all three and the above, or none)")
     sixth.add_argument(
         "--props", type=Path, help="folder of the season's price quotes (*.csv), private"
-    )
-    sixth.add_argument(
-        "--weekly-projections", type=Path, help="Sleeper's weekly projections, <season>-wNN.json"
     )
     sixth.add_argument("--frozen-props", type=Path, help="the fitted weights (frozen-props.json)")
     sixth.add_argument("--props-weeks", help='the weeks counted, named beforehand, e.g. "2-15"')
@@ -59,6 +63,44 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="question 6 alone, for when it was not ready for the one run",
     )
+    seventh = test.add_argument_group(
+        "question 7, the new waiver version (--lines, --forecast and --weekly-projections)"
+    )
+    seventh.add_argument("--lines", type=Path, help="the betting lines as they stood (JSON)")
+    seventh.add_argument("--forecast", type=Path, help="the Wednesday forecast's rows, private")
+    seventh.add_argument(
+        "--live-forecast", type=Path, help="the same with the page's weights: reported only"
+    )
+    seventh.add_argument(
+        "--own-numbers",
+        action="store_true",
+        help="the weekly numbers failed the leak check: judge without Sleeper's number",
+    )
+    seventh.add_argument(
+        "--only-question-7",
+        action="store_true",
+        help="question 7 alone, for when it was not ready for the one run",
+    )
+    seventh.add_argument(
+        "--rehearsal-lines", type=Path, help="with --open-seal: 2025's betting lines"
+    )
+    seventh.add_argument(
+        "--rehearsal-forecast", type=Path, help="with --open-seal: 2025's forecast"
+    )
+
+
+def add_lines_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    built = commands.add_parser(
+        "in-season-lines", help="question 7's betting lines, from nflverse's schedule history"
+    )
+    built.add_argument("--nfldata", type=Path, required=True, help="a clone of nflverse/nfldata")
+    built.add_argument("--season", required=True)
+    built.add_argument("--out", type=Path, required=True, help="the JSON to write")
+
+
+def run_lines(args: argparse.Namespace) -> int:
+    print(lines.write(args.nfldata, args.season, args.out))
+    return 0
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -73,15 +115,18 @@ def run_command(args: argparse.Namespace) -> int:
             args.games,
         )
     priced, practice = None, None
-    given = (args.props, args.weekly_projections, args.frozen_props, args.props_weeks)
+    given = (args.props, args.frozen_props, args.props_weeks)
     if any(given):
-        if not all(given):
+        if not all(given) or args.weekly_projections is None:
             raise SystemExit(
                 "question 6 needs --props, --weekly-projections, --frozen-props and --props-weeks"
             )
-        priced = PropsPaths(*given)
+        priced = PropsPaths(
+            args.props, args.weekly_projections, args.frozen_props, args.props_weeks
+        )
         if args.rehearsal_props:
             practice = replace(priced, quotes=args.rehearsal_props)
+    version, rehearsed = _version_paths(args)
     options = Options(
         paths,
         args.season,
@@ -93,6 +138,30 @@ def run_command(args: argparse.Namespace) -> int:
         props=priced,
         rehearsal_props=practice,
         only_props=args.only_props,
+        version=version,
+        rehearsal_version=rehearsed,
+        only_version=args.only_question_7,
     )
     print(run(options))
     return 0
+
+
+def _version_paths(args: argparse.Namespace) -> tuple[VersionPaths | None, VersionPaths | None]:
+    """Question 7's files and, for the one run, 2025's to rehearse it with."""
+    if args.lines is None and args.forecast is None:
+        return None, None
+    if args.lines is None or args.forecast is None or args.weekly_projections is None:
+        raise SystemExit("question 7 needs --weekly-projections, --lines and --forecast")
+    version = VersionPaths(
+        args.weekly_projections,
+        args.lines,
+        args.forecast,
+        args.live_forecast,
+        args.own_numbers,
+    )
+    rehearsed = None
+    if args.rehearsal_lines and args.rehearsal_forecast:
+        rehearsed = VersionPaths(
+            args.weekly_projections, args.rehearsal_lines, args.rehearsal_forecast
+        )
+    return version, rehearsed

@@ -19,12 +19,17 @@ from ontheclock.backtest.in_season import jobs, props, report
 from ontheclock.backtest.in_season.checks import data_checks
 from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
 from ontheclock.backtest.in_season.rows import Rows
+from ontheclock.backtest.in_season.version import inputs as version_inputs
+from ontheclock.backtest.in_season.version import league as version_league
+from ontheclock.backtest.in_season.version import report as version_report
+from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import ONE_LOOK_SEASONS
 from ontheclock.trades.finder_backtest import decisions, regular_weeks, usable
 from ontheclock.waivers.backtest import WaiverBacktestConfig, _left_out
 from ontheclock.waivers.checks import leg_offset_check
 from ontheclock.waivers.cli import _StatsCache
+from ontheclock.waivers.stats import SeasonStats
 from ontheclock.workers import run_jobs
 
 log = logging.getLogger(__name__)
@@ -42,6 +47,10 @@ MIN_COMMIT = 12
 REPORT = "report.txt"
 PROPS_REPORT = "props.txt"
 """Question 6, written after the other five so that it can't hold them up."""
+VERSION_REPORT = "question7.txt"
+"""Question 7, written last for the same reason."""
+VERSION_LEAGUES = 1000
+"""Question 7: the first this many leagues by hash that its replay can run."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +79,11 @@ class Options:
     rehearsal_props: PropsPaths | None = None
     only_props: bool = False
     """Question 6 alone: for when it was not ready for the one run."""
+    version: version_inputs.VersionPaths | None = None
+    """Question 7's files."""
+    rehearsal_version: version_inputs.VersionPaths | None = None
+    only_version: bool = False
+    """Question 7 alone, likewise."""
 
 
 # ---------------------------------------------------------------- the workers
@@ -273,6 +287,54 @@ def props_stage(options: Options, season: Season) -> str:
     return props.text(list(rows.read()), data.weeks, sealed=options.open_seal)
 
 
+_dealt: tuple[version_league.Season, version_league.Scorings] | None = None
+
+
+def _start_version(season: version_league.Season) -> None:
+    global _dealt
+    _dealt = season, version_league.Scorings(season)
+
+
+def _version(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
+    if _dealt is None:
+        raise RuntimeError("the worker was not started")
+    return league.league_hash, version_league.league_rows(league, *_dealt)
+
+
+def _version_choice(options: Options, data: version_league.Season) -> set[str]:
+    """The first leagues by hash that the replay can run."""
+    stats = SeasonStats.build(data.weekly, data.preseason, league_scoring(1.0))
+    found = [
+        league.league_hash
+        for league in leagues(options.paths, options.year, sealed=options.open_seal)
+        if version_league.replayable(league, data, stats)
+    ]
+    keep = VERSION_LEAGUES if options.limit is None else options.limit
+    return set(sorted(found)[:keep])
+
+
+def version_stage(options: Options, season: Season) -> str:
+    """Question 7's stage and text, saved beside the others'."""
+    given = options.version
+    if given is None:
+        raise SystemExit("question 7 needs --weekly-projections, --lines and --forecast")
+    options.out.mkdir(parents=True, exist_ok=True)
+    data = version_inputs.load_version(options.paths, season, given)
+    rows = Rows(options.out, "version")
+
+    def pending(saved: set[str]) -> Iterator[LeagueSeason]:
+        chosen = _version_choice(options, data) - saved
+        for league in leagues(options.paths, options.year, sealed=options.open_seal):
+            if league.league_hash in chosen:
+                yield league
+
+    _stage(rows, "question 7", pending, _version, season, options.workers, _start_version, (data,))
+    text = version_report.text(
+        list(rows.read()), own_numbers=given.own_numbers, sealed=options.open_seal
+    )
+    return f"{text}   SHA-256 of the forecast: {sha256(given.forecast)}\n"
+
+
 # ------------------------------------------------------------------ the guard
 
 
@@ -368,8 +430,20 @@ def rehearse(options: Options) -> None:
             props_stage(priced, season)
         except SystemExit as exc:
             raise SystemExit(f"{text}: {exc}") from exc
-    if options.only_props:
-        shutil.rmtree(folder)
+    if options.version is not None:
+        if options.rehearsal_version is None:
+            raise SystemExit("--open-seal with question 7 needs its --rehearsal- files")
+        dealt = replace(practice, version=options.rehearsal_version)
+        text = (
+            "question 7's rehearsal failed; run without its files and give them "
+            "--only-question-7 later"
+        )
+        try:
+            version_stage(dealt, season)
+        except SystemExit as exc:
+            raise SystemExit(f"{text}: {exc}") from exc
+    if options.only_props or options.only_version:
+        shutil.rmtree(folder, ignore_errors=True)
         return
     stages(practice, season)
     for rows in _rows(folder):
@@ -388,16 +462,25 @@ def run(options: Options) -> str:
     commit = None
     if options.only_props and options.props is None:
         raise SystemExit("--only-props needs --props")
+    if options.only_version and options.version is None:
+        raise SystemExit("--only-question-7 needs question 7's files")
+    if options.only_props and options.only_version:
+        raise SystemExit("--only-props and --only-question-7: choose one")
+    only = options.only_props or options.only_version
+    sixth_wanted = options.props is not None and not options.only_version
+    seventh_wanted = options.version is not None and not options.only_props
     if options.open_seal:
         if not shut:
             raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
         if options.freeze is None:
             raise SystemExit("--open-seal needs --freeze <commit>")
-        # A run that wrote the five and died in question 6 goes on; nothing else does.
-        unfinished = options.props is not None and not (options.out / PROPS_REPORT).exists()
-        if (options.out / PROPS_REPORT).exists() or (
-            (options.out / REPORT).exists() and not unfinished
-        ):
+        # A run that wrote the five and died in question 6 or 7, or ran without its
+        # files, goes on; nothing else does.
+        unfinished = (sixth_wanted and not (options.out / PROPS_REPORT).exists()) or (
+            seventh_wanted and not (options.out / VERSION_REPORT).exists()
+        )
+        written = [(options.out / n).exists() for n in (REPORT, PROPS_REPORT, VERSION_REPORT)]
+        if any(written) and not unfinished:
             raise SystemExit(f"{options.out} already holds a report: the seal is opened once")
         if options.limit is not None:
             raise SystemExit("--open-seal reads every sealed league it needs: no limit")
@@ -409,12 +492,33 @@ def run(options: Options) -> str:
         rehearse(options)
     _same_run(options, commit)
     printed = ""
-    if not options.only_props:
+    if not only:
         printed = stages(options, season)
         (options.out / REPORT).write_text(printed, "utf-8")
-    if options.props is not None:
+    if sixth_wanted:
         _same_run(options, commit, "run-props.json", _props_manifest(options))
         sixth = props_stage(options, season)
         (options.out / PROPS_REPORT).write_text(sixth, "utf-8")
         printed = f"{printed}\n{sixth}" if printed else sixth
+    if seventh_wanted:
+        seventh = _last(options, commit, season)
+        printed = f"{printed}\n{seventh}" if printed else seventh
     return printed
+
+
+def _last(options: Options, commit: str | None, season: Season) -> str:
+    """Question 7. Its failure leaves what is already written and printed."""
+    assert options.version is not None  # noqa: S101 - checked by the caller
+    try:
+        _same_run(options, commit, "run-q7.json", version_inputs.manifest(options.version))
+        seventh = version_stage(options, season)
+    except (Exception, SystemExit) as exc:
+        if options.only_version:
+            raise
+        log.exception("question 7 failed")
+        return (
+            f"7. DID NOT RUN: {exc}. Give --only-question-7 later with the same --out; the "
+            "other questions stand.\n"
+        )
+    (options.out / VERSION_REPORT).write_text(seventh, "utf-8")
+    return seventh
