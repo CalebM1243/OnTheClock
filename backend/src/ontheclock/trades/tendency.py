@@ -23,8 +23,8 @@ MOVES_WEIGHT = 0.452
 """Fitted on 2025 (trades so far and moves so far, each as ln(1 + count))."""
 FIRST_WEEK = 4
 """No label before this week: there is too little to go by."""
-MORE = "Trades more than most"
-LESS = "Rarely trades"
+MORE = "More likely to trade"
+LESS = "Less likely to trade"
 
 
 @dataclass(frozen=True)

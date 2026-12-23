@@ -627,7 +627,7 @@ export function tradeLeague() {
         teams: NAMES.map((label, i) => ({
             teamId: String(i + 1),
             label,
-            tendency: [null, "Trades more than most", "Rarely trades"][i % 3],
+            tendency: [null, "More likely to trade", "Less likely to trade"][i % 3],
             mine: i === 2,
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],

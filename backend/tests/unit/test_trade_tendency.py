@@ -128,11 +128,11 @@ def test_the_ideas_and_their_order_are_the_same_with_and_without_labels() -> Non
 def test_the_store_labels_an_espn_league_from_its_history_and_forgets_with_the_account() -> None:
     clock = [0.0]
     store = TradeLeagueStore(lambda: clock[0])
-    league_ = make_league(week=8)
+    league_ = replace(make_league(week=8), season=2026)
     store.put("me", "L", league_)
     assert store.get("me", "L") == league_  # no history read: no label
     teams = [t.team_id for t in league_.teams]
-    store.keep_events("me", "L", _events({"1": 4}, {"1": 3, "2": 1}), age=0.0)
+    store.keep_events("me", "L", 2026, _events({"1": 4}, {"1": 3, "2": 1}), age=0.0)
     got = store.get("me", "L")
     assert got is not None
     assert got.tendency == tendencies(teams, _events({"1": 4}, {"1": 3, "2": 1}), 8)
@@ -146,7 +146,7 @@ def test_the_store_labels_an_espn_league_from_its_history_and_forgets_with_the_a
     again = store.get("me", "L")
     assert again is not None
     assert not again.tendency
-    store.keep_events("me", "L", _events({"1": 4}, {}), age=0.0)
+    store.keep_events("me", "L", 2026, _events({"1": 4}, {}), age=0.0)
     assert store.forget("me") == 1
     assert store.get("me", "L") is None
     store.put("me", "L", league_)
@@ -244,3 +244,80 @@ def test_the_fit_is_what_the_issue_says() -> None:
     from ontheclock.trades.tendency import MOVES_WEIGHT, TRADES_WEIGHT
 
     assert (TRADES_WEIGHT, MOVES_WEIGHT) == (0.716, 0.452)
+
+
+def test_a_league_of_movers_and_two_traders_is_labelled_by_the_mix_and_worded_for_it() -> None:
+    """Teams 11 and 12 traded once each (with 2 moves); teams 1 to 4 never traded but made
+    22 to 28 moves. The score puts the movers first, so the words must not claim they
+    trade more: they say who is more likely to trade (which is what was measured)."""
+    teams = [str(n) for n in range(1, 13)]
+    events = [
+        *_events({"11": 1, "12": 1}, {"11": 2, "12": 2}),
+        *_events({}, {"1": 22, "2": 24, "3": 26, "4": 28}),
+    ]
+    labels = tendencies(teams, events, week=10)
+    assert {t for t, label in labels.items() if label == MORE} == {"1", "2", "3", "4"}
+    assert MORE == "More likely to trade"
+    assert LESS == "Less likely to trade"
+    assert "trades more" not in (MORE + LESS).lower()
+
+
+def test_an_older_seasons_history_never_labels_this_seasons_teams() -> None:
+    clock = [0.0]
+    store = TradeLeagueStore(lambda: clock[0])
+    now = replace(make_league(week=8), season=2026)
+    store.put("me", "L", now)
+    past = _events({"4": 4}, {"4": 3})
+    this = _events({"1": 4}, {"1": 3, "2": 1})
+
+    # older alone: no label (the seasons differ)
+    store.keep_events("me", "L", 2025, past)
+    got = store.get("me", "L")
+    assert got is not None
+    assert not got.tendency
+
+    # this season's history, then an older one: the older one is ignored
+    store.keep_events("me", "L", 2026, this)
+    store.keep_events("me", "L", 2025, past)
+    got = store.get("me", "L")
+    assert got is not None
+    assert got.tendency["1"] == MORE
+    assert "4" not in got.tendency
+
+    # a newer one replaces an older one that was kept first
+    other = TradeLeagueStore(lambda: clock[0])
+    other.put("me", "L", now)
+    other.keep_events("me", "L", 2025, past)
+    other.keep_events("me", "L", 2026, this)
+    got = other.get("me", "L")
+    assert got is not None
+    assert got.tendency["1"] == MORE
+
+    # an older one is kept once the newer one is a week old
+    clock[0] = KEEP_SECONDS + 1
+    store.put("me", "L", now, age=0.0)
+    store.keep_events("me", "L", 2025, past)
+    got = store.get("me", "L")
+    assert got is not None
+    assert not got.tendency  # (and 2025 is not this season)
+
+
+def test_a_transactions_read_that_never_answers_still_gives_the_page(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: Any,
+) -> None:
+    import asyncio
+
+    from ontheclock.trades import sleeper as sleeper_module
+
+    _six_teams(league, {1: [{"type": "trade", "status": "complete", "roster_ids": [2, 3]}]})
+
+    async def never(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(sleeper_module, "read_week", never)
+    monkeypatch.setattr(sleeper_module, "TENDENCY_SECONDS", 0.05)
+    with _api() as api:
+        response = api.get(f"{ROUTE}/trade-league", params={"user": "me_user"})
+    assert response.status_code == 200
+    assert all(t["tendency"] is None for t in response.json()["teams"])

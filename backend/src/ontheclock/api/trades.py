@@ -114,7 +114,7 @@ class TradeTeamOut(DomainModel):
     reserve: list[str]
     """Ids of the players in an injured-reserve or taxi slot."""
     tendency: str | None = None
-    """"Trades more than most" or "Rarely trades" (the likeliest and least likely third
+    """"More likely to trade" or "Less likely to trade" (the likeliest and least likely third
     of the league by trades and moves so far), else ``None``. Not a chance of yes."""
 
 

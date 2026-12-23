@@ -7,6 +7,7 @@ names. Read-only.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -40,6 +41,9 @@ from ontheclock.waivers.service import (
 )
 
 MAX_TEAMS = 32
+TENDENCY_SECONDS = 3.0
+"""How long the page waits for the weeks that say who tends to trade; then it shows no
+labels (they only add text)."""
 
 
 class TradeService:
@@ -104,14 +108,20 @@ class TradeService:
         page then shows no label, and everything else is as it was."""
         if read.week < FIRST_WEEK:
             return {}
-        weeks: dict[int, Any] = {}
+        numbers = range(1, read.week)
         try:
-            for number in range(1, read.week):
-                weeks[number] = await read_week(
-                    self._waivers.client, league_id, "transactions", number,
-                    league=league, state=state,
+            async with asyncio.timeout(TENDENCY_SECONDS):
+                answers = await settled(
+                    *(
+                        read_week(
+                            self._waivers.client, league_id, "transactions", number,
+                            league=league, state=state,
+                        )
+                        for number in numbers
+                    )
                 )  # fmt: skip
-        except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+            weeks = dict(zip(numbers, (value(a) for a in answers), strict=True))
+        except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError, TimeoutError):
             return {}
         return tendencies([t.team_id for t in read.teams], sleeper_events(weeks), read.week)
 

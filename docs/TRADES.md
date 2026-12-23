@@ -603,15 +603,21 @@ labels).
 **The label** (`trades/tendency.py`). Per team, the trades completed and the moves made or
 tried (waiver claims, adds and drops, done or not) in the weeks before this one:
 score = 0.716 x ln(1 + trades) + 0.452 x ln(1 + moves), fitted on 2025. The likeliest third
-of the league by score gets "Trades more than most", the least likely third "Rarely trades",
+of the league by score gets "More likely to trade", the least likely third "Less likely to trade",
 the middle third nothing; a team tied across a third's edge goes to the middle, and nobody
-is labelled before week 4 or in a league of fewer than three teams.
+is labelled before week 4 or in a league of fewer than three teams. The words say "more
+likely to trade" (about what comes later), not "trades more": the score mixes trades and
+moves, so a team with many moves and no trade can rank above one that traded twice, and a
+test holds that league.
 
 - **Sleeper:** the league's `transactions/{week}` for weeks 1 to this week less one, read
-  with the server's other week reads (the report card's kept copies, at most ten minutes
-  old). A week that can't be read means no labels and nothing else changes.
+  side by side with the server's other week reads (the report card's kept copies, at most
+  ten minutes old), and given three seconds. A week that can't be read, or a read that
+  takes longer, means no labels and nothing else changes.
 - **ESPN:** the trades and moves of the league history the extension sent for the League
-  page (the kept copy, a week at most); without one, no label.
+  page (the kept copy, a week at most), kept with its season: a look at an older season
+  sends that season's history too, which never replaces a newer one and never labels this
+  season's teams; without one of this season, no label.
 - `trade-league` answers `tendency` per team and each idea answers the other team's.
 
 **No manager or account name** is read, sent or stored: only counts by team number, held

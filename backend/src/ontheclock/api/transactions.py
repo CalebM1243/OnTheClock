@@ -579,7 +579,7 @@ def _keep_history_reads(
         caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
     )
     keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
-    get_trade_store_of(app).keep_events(caller, league_id, graded.events, age=age)
+    get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

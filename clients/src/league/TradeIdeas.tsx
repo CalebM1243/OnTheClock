@@ -192,8 +192,8 @@ function Found(props: {
       )}
       {found.ideas.some((i) => i.tendency !== null) && (
         <p class="otl-note">
-          "Trades more than most" and "Rarely trades" are the likeliest and least likely third of
-          the league by trades and moves so far this season. Managers like that made 1.4 and 0.7
+          "More likely to trade" and "Less likely to trade" are the likeliest and least likely third
+          of the league by trades and moves so far this season. Managers like that made 1.4 and 0.7
           times the average team's trades later on. It says who to ask, not who will say yes, and it
           changes none of the ideas above.
         </p>

@@ -548,8 +548,8 @@ describe("who tends to trade", () => {
   const LABELLED: TradeLeagueOut = {
     ...TRADE_LEAGUE,
     teams: [
-      { ...TRADE_LEAGUE.teams[0]!, tendency: "Rarely trades" },
-      { ...TRADE_LEAGUE.teams[1]!, tendency: "Trades more than most" },
+      { ...TRADE_LEAGUE.teams[0]!, tendency: "Less likely to trade" },
+      { ...TRADE_LEAGUE.teams[1]!, tendency: "More likely to trade" },
     ],
   };
 
@@ -571,12 +571,12 @@ describe("who tends to trade", () => {
   it("shows the label beside the team picked and beside the team in an idea", async () => {
     show(LABELLED, {
       ...IDEAS,
-      ideas: [{ ...IDEAS.ideas[0]!, tendency: "Trades more than most" }],
+      ideas: [{ ...IDEAS.ideas[0]!, tendency: "More likely to trade" }],
     });
-    await screen.findByText("Rams: Trades more than most");
-    // the picker: me on the left (Rarely trades), the Rams on the right
-    expect(screen.getAllByText("Rarely trades")).toHaveLength(1);
-    expect(screen.getAllByText("Trades more than most")).toHaveLength(1);
+    await screen.findByText("Rams: More likely to trade");
+    // the picker: me on the left (Less likely to trade), the Rams on the right
+    expect(screen.getAllByText("Less likely to trade")).toHaveLength(1);
+    expect(screen.getAllByText("More likely to trade")).toHaveLength(1);
     expect(screen.getByText(/It says who to ask, not who will say yes/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/chance (of|that).*accept|likely to accept/i);
   });
@@ -584,7 +584,7 @@ describe("who tends to trade", () => {
   it("shows no label and no explanation without labels", async () => {
     show(TRADE_LEAGUE, IDEAS);
     await screen.findByText(/can't tell whether yours will be accepted/);
-    expect(screen.queryByText(/Rarely trades|Trades more than most/)).toBeNull();
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
     expect(screen.queryByText(/who to ask/)).toBeNull();
   });
 
@@ -599,7 +599,7 @@ describe("who tends to trade", () => {
     const two: TradeIdeasOut = {
       ...IDEAS,
       ideas: [
-        { ...IDEAS.ideas[0]!, label: "Rams", tendency: "Rarely trades" },
+        { ...IDEAS.ideas[0]!, label: "Rams", tendency: "Less likely to trade" },
         { ...IDEAS.ideas[0]!, teamId: "3", label: "Cats", gets: [p("c1", "Cat Back", "RB", 70)] },
       ],
     };
