@@ -1359,3 +1359,60 @@ sent in a response, and the stand-in is off for every other account.
 
 **Not yet measured:** when Friday's injury report reaches nflverse. It needs a Saturday run
 during the 2027 season (issue #619).
+
+## The Wednesday forecast of each player's next four weeks (issue #723)
+
+`waivers/wednesday/` forecasts each QB, RB, WR and TE's PPR points in weeks N to N+3 (a
+missed game counts 0) from what is known on Wednesday of week N. It corrects the app's own
+number: per position, the average of a fixed linear formula and a fixed set of trees
+(`model-new.json`; never refit). Kickers and defenses keep today's numbers. It shows
+nothing by itself: the waiver tab uses it in issue #724.
+
+**What was measured.** Its squared error on free agents was 12% lower than the app's own.
+It is one of three parts of a version (this forecast, a floor of 2 points with up to 4
+moves, a second look on Sunday) that passed one run on leagues never used before: 2,605
+teams of competitive managers in real Sleeper leagues, 2022-2025.
+
+| Points a week | | by season 2022-25 |
+|---|---|---|
+| The version less Wednesday-only advice | +3.24 [+2.49, +4.09] | +2.63 +2.22 +3.65 +4.45 |
+| The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
+| The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+
+**What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
+competitive managers. It is **not** an edge over them.
+
+**Not known:** the live page already has Sleeper's midweek number and injury tag. Nobody
+saved those for past seasons, so the tests compared with a Wednesday number that had
+neither. The gain on the live page may be smaller. ESPN leagues were not tested.
+
+**The port.** The live path, run from downloaded files over 2025 weeks 2-17, comes within
+0.05 points of the research's answers for 98.4% of its 21,306 player-weeks-ahead. Nearly
+all the rest is the order of **tied expert ranks** (about 470 ranks of players far down a
+list), which the research broke in no reproducible order. With its order, 99.7%.
+
+**Inputs.** Sleeper weekly stats (the ones the form estimate reads) and preseason
+projections; nflverse injury reports, weekly rosters, schedule with lines, and play by
+play ("was injured during the play"); FantasyPros ranks through DynastyProcess (the last
+preseason list, and weekly and rest-of-season lists of the eight days before Wednesday).
+
+- No forecast: week 1 or 18; before every game of week N-1 is over and in Sleeper's stats;
+  no schedule, or no rosters for week N-1; a file cut off; a read that takes too long.
+  The caller then keeps today's numbers.
+- Filled in: no injury report (nobody listed, logged), no lines copy (the team's average,
+  or 21.5), no play by play (nobody hurt), no expert lists (as the research did).
+- Only players the research forecast get one: the best at each position, those high on an
+  expert list, and the next in line behind a hurt starter.
+
+**The background job** runs in the weekly stand-in's thread (every 12 hours, August to
+February) and needs `ONTHECLOCK_OWN_WEEK_DIR`. Three sources are overwritten, so it keeps
+copies: each Wednesday's lines, each dated rank list, and the preseason projections. **It
+must be running from August**: the preseason ranks are only online until week 1.
+
+**Cost.** About 1.5 s and 115 MB of memory while it is made, once per week and data copy
+(not once per league); distilling a season's play by play takes about 4 s. Measured on a
+cloud machine, not on the server.
+
+**Personal use.** The expert ranks may serve the owner's account only, so the caller of
+`WednesdayStore.week` asks only on the owner's behalf.
+

@@ -139,7 +139,7 @@ class WednesdayStore:
         """Week ``week``'s forecast; ``None`` when there is none (week 1, week 18, the
         last week's games not all in, a file missing or damaged, or not made in time).
         **Ask only on the owner's behalf.**"""
-        if not 2 <= week <= panel.WEEKS or not season.isdigit():
+        if not 2 <= week <= panel.WEEKS or not season.isdecimal():
             return None
         key = (season, week)
         task = self._making.get(key)
@@ -169,11 +169,12 @@ class WednesdayStore:
         ):
             return held[1]
         rows = self._weekly.rows(week)  # taken on the loop: the store may change
+        age = self._weekly.age(week - 1)
         made: panel.Forecast | None = None
         try:
             preseason = await self._preseason(season)
             started = time.perf_counter()
-            made = await asyncio.to_thread(self._make, int(season), week, rows, preseason)
+            made = await asyncio.to_thread(self._make, int(season), week, rows, preseason, age)
             if made is not None:
                 log.info(
                     "wednesday forecast: week %d, %d players in %.1f s",
@@ -199,10 +200,15 @@ class WednesdayStore:
         week: int,
         weekly: Sequence[Sequence[SleeperStatRow]],
         preseason: Sequence[SleeperStatRow],
+        age: float = 0.0,
     ) -> panel.Forecast | None:
+        """``age``: seconds since last week's stats were read."""
         schedule = files.read_schedule(self._cache, season)
         now = self._clock()
-        if week - 1 not in schedule.last_day or now < schedule.over(week - 1):
+        if week - 1 not in schedule.last_day:
+            return None
+        # both the clock and the copy of the stats must be past last week's last game
+        if (now - schedule.over(week - 1)).total_seconds() < age:
             return None
         injuries, rosters = panel.cut(
             week,

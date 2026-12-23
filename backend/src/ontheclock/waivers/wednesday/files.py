@@ -183,6 +183,8 @@ def keep_ranks(root: Path, season: int, rows: Iterable[Mapping[str, str]]) -> No
         if position is None or position[0] not in POSITIONS or ecr is None:
             continue
         kind = "wk" if kind == "wp" else "ros" if "ros" in page else "pre"
+        if kind == "pre" and not "08-15" <= when[5:] <= "09-15":
+            continue  # only the last before week 1 is read: later ones must not push it out
         day = found.setdefault(kind, {}).setdefault(when, {})
         ident = r.get("id") or ""
         if ident not in day or ecr < day[ident][1]:
@@ -198,7 +200,9 @@ def keep_ranks(root: Path, season: int, rows: Iterable[Mapping[str, str]]) -> No
 
 
 def _ranked(players: Mapping[str, Any], sleeper: Mapping[str, str]) -> dict[str, int]:
-    """Rank at the position, among the players Sleeper knows."""
+    """Rank at the position, among the players Sleeper knows. A tie (common far down a
+    list) goes to the lower Sleeper id as text. The tested ranks broke ties in no
+    reproducible order."""
     listed = sorted(
         (float(ecr), str(position), sleeper[ident])
         for ident, (position, ecr) in players.items()
