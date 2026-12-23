@@ -604,8 +604,10 @@ describe("reasonsFor", () => {
         [],
         true,
       ).at(-1);
-    expect(why(3)).toBe(
-      "3 points a season ahead of Next Guy with the rest of the draft played out.",
+    // No badge is passed here, so a lead inside the line is said as level, with no number.
+    expect(why(3)).toBe("About level with Next Guy with the rest of the draft played out.");
+    expect(why(3.5)).toBe(
+      "about 4 points a season ahead of Next Guy with the rest of the draft played out.",
     );
     expect(why(0)).toBe("Put first by playing out the rest of the draft.");
     expect(why(null)).toBe("Put first by playing out the rest of the draft.");

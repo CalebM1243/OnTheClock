@@ -1091,8 +1091,9 @@ function marginReason(
     // luck: a lead past the toss-up line is said in whole points, as "about".
     if (planned) {
       const far = runnerUp.behindBest > TOSS_UP_PLANNED_POINTS;
-      // At or inside the line there is no badge between turns, so say "level", not a decimal.
-      if (!far && !onTheClock) {
+      // Here the toss-up badge is absent (between turns, a stale answer, a dynasty draft):
+      // at or inside the line say "level", not a decimal.
+      if (!far) {
         return `About level with ${runnerUp.name} with the rest of the draft played out.`;
       }
       const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
