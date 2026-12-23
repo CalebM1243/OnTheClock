@@ -459,10 +459,10 @@ def test_waiver_advice_written_after_the_delete_is_not_kept(
     jake = _id(accounts_path, "jake")
     real = waivers_api.league_advice  # type: ignore[attr-defined]
 
-    def delete_then_advise(*args: Any) -> Any:
+    def delete_then_advise(*args: Any, **kwargs: Any) -> Any:
         app.state.accounts.delete("jake")
         app.state.account_data.forget(jake)  # the delete's last drop
-        return real(*args)  # the advice is stored after it
+        return real(*args, **kwargs)  # the advice is stored after it
 
     monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
     import json

@@ -10039,6 +10039,11 @@
    "WaiverPlayer": {
     "additionalProperties": false,
     "properties": {
+     "averaged": {
+      "default": false,
+      "title": "Averaged",
+      "type": "boolean"
+     },
      "counted": {
       "anyOf": [
        {

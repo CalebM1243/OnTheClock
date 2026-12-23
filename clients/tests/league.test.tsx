@@ -19,7 +19,7 @@ import {
   weeklySourceText,
   type LeagueFetch,
 } from "../src/league/load";
-import { espnSourceLine } from "../src/league/Waivers";
+import { espnSourceLine, isAveraged } from "../src/league/Waivers";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
@@ -38,6 +38,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
     perGame: 10,
     updatedAt: null,
     statusChanged: false,
+    averaged: false,
     counted: null,
     projected: 11.5,
     ...extra,
@@ -629,4 +630,15 @@ it("says when this week's numbers are not Sleeper's", () => {
   expect(weeklySourceText(undefined)).toBe("");
   render(<AdviceView advice={{ ...ADVICE, weeklySource: "own" }} now={0} onRefresh={() => {}} />);
   expect(document.body.textContent).toContain("haven't been compared with Sleeper's");
+});
+
+describe("whether this week's numbers are averaged", () => {
+  it("is when a player on the roster, or one to add, has Sleeper's in it", () => {
+    const plain = player("1", "A");
+    const mixed = player("2", "B", { averaged: true });
+    expect(isAveraged({ ...ADVICE, roster: [plain], moves: [] })).toBe(false);
+    expect(isAveraged({ ...ADVICE, roster: [plain, mixed], moves: [] })).toBe(true);
+    const move = { ...ADVICE.moves[0]!, add: mixed };
+    expect(isAveraged({ ...ADVICE, roster: [plain], moves: [move] })).toBe(true);
+  });
 });

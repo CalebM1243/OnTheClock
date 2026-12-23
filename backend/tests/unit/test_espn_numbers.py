@@ -385,11 +385,11 @@ def test_a_copy_written_while_the_account_is_deleted_does_not_stay(
     ``forget_if_deleted``, which must come after the write."""
     real = waivers_api.league_advice  # type: ignore[attr-defined]
 
-    def delete_then_advise(*args: Any) -> Any:
+    def delete_then_advise(*args: Any, **kwargs: Any) -> Any:
         account = app.state.accounts.accounts()[0]
         app.state.accounts.delete(account.name)
         app.state.account_data.forget(account.id)  # the delete's last drop
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(waivers_api, "league_advice", delete_then_advise)
     with TestClient(app) as api:

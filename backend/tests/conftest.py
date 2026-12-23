@@ -277,6 +277,7 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
     """ESPN leagues would ask the real Sleeper for today's news, and the fixture
     leagues are weeks old by then. Tests of the news switch it back on."""
     monkeypatch.setenv("ONTHECLOCK_ESPN_INJURY_NEWS", "false")
+    monkeypatch.setenv("ONTHECLOCK_ESPN_PROJECTION_AVERAGE", "false")
 
 
 @pytest.fixture(autouse=True)
