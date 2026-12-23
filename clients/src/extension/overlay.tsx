@@ -115,6 +115,7 @@ export class Overlay {
   private tags: ReadonlyMap<string, PlayerTag> = new Map();
   private readonly onResize = (): void => this.layout();
   private readonly onOnline = (): void => this.online();
+  private readonly onOffline = (): void => this.offline();
 
   constructor(private readonly deps: OverlayDeps) {}
 
@@ -126,6 +127,7 @@ export class Overlay {
     // A dropped network comes back: connect now instead of after the back-off. Here,
     // so every draft page (Sleeper and ESPN alike) has it.
     this.deps.document.defaultView?.addEventListener("online", this.onOnline);
+    this.deps.document.defaultView?.addEventListener("offline", this.onOffline);
     this.sync();
   }
 
@@ -135,6 +137,7 @@ export class Overlay {
     if (this.urlTimer !== null) this.deps.clearInterval(this.urlTimer);
     this.urlTimer = null;
     this.deps.document.defaultView?.removeEventListener("online", this.onOnline);
+    this.deps.document.defaultView?.removeEventListener("offline", this.onOffline);
     this.unmount();
   }
 
@@ -154,6 +157,13 @@ export class Overlay {
   online(): void {
     if (this.dead || this.port === null) return;
     this.say({ kind: "online" });
+  }
+
+  /** The browser says the network is gone: the worker drops its connection now, so the
+   * panel says so within a moment instead of showing "Live" until the silence shows. */
+  offline(): void {
+    if (this.dead || this.port === null) return;
+    this.say({ kind: "offline" });
   }
 
   /** The page's socket has told the block in `draftId`'s auction (see
@@ -402,7 +412,7 @@ export class Overlay {
   }
 
   private status(status: ChannelStatus): void {
-    this.store.dispatch({ kind: "status", status });
+    this.store.dispatch({ kind: "status", status, at: (this.deps.now ?? Date.now)() });
   }
 
   private openPort(): void {

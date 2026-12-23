@@ -54,7 +54,22 @@ export interface ConnectionView {
   readonly canRetry: boolean;
   /** True when the settings (server address, token) need the person's attention. */
   readonly needsSettings: boolean;
+  /** Whole seconds since the trouble began, when the clock was given (else absent). */
+  readonly lostFor?: number;
+  /** With a board on the panel and the clock known: the part of `detail` that stays
+   * the same while the connection is down (said to a screen reader as an alert), and
+   * the counting part ("Lost 9 s ago. Trying again in 3 s."), which changes every
+   * second and must not be read out each time. */
+  readonly alert?: string;
+  readonly counting?: string;
+  /** The retry button's words when it is not "Try again": a wait that is running is
+   * cut short with "Try now". */
+  readonly retryLabel?: string;
 }
+
+/** From this long into the trouble a board's notice offers "Copy diagnostics": a
+ * blip that mends itself needs no bug report, and the button took half the line. */
+export const DIAGNOSTICS_AFTER_SECONDS = 30;
 
 export interface TeamChoice {
   readonly slot: number;
@@ -219,6 +234,9 @@ export interface AdviceView {
   /** False while the advice is for an earlier board than the one shown. */
   readonly fresh: boolean;
   readonly title: string;
+  /** True while the connection is in trouble: the title says how old the advice is
+   * and the card is drawn without the on-the-clock emphasis. */
+  readonly connectionLost: boolean;
   readonly best: BestPick | null;
   readonly others: readonly OptionRow[];
   /** Heading of the odds column, e.g. "There at 4.06"; null when there are no odds. */
@@ -364,27 +382,124 @@ const WAITING_FOR_BOARD = "Waiting for the board…";
 
 // ------------------------------------------------------------------ connection
 
-export function connectionView(status: ChannelStatus, hasBoard: boolean): ConnectionView {
+/** When the connection last changed and when the trouble began, with the time now
+ * (all the same clock, ms): what the words about a lost connection count from. */
+export interface ConnectionTiming {
+  readonly now: number;
+  readonly statusAt: number | null;
+  readonly troubleSince: number | null;
+}
+
+/** "9 s", "2 min": a span of whole seconds, for "lost 9 s ago". */
+export function spanWords(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return whole < 60 ? `${whole} s` : `${Math.floor(whole / 60)} min`;
+}
+
+/** How long ago, for "lost 9 s ago": a moment under a second. */
+export function agoWords(seconds: number): string {
+  return Math.floor(seconds) < 1 ? "a moment ago" : `${spanWords(seconds)} ago`;
+}
+
+/** Whole seconds from `since` to `now`, never below 0; null when `since` is unknown. */
+export function secondsSince(since: number | null, now: number): number | null {
+  return since === null ? null : Math.max(0, Math.floor((now - since) / 1000));
+}
+
+/** With a board on the panel, the words for a connection that is in trouble: how long
+ * ago it was lost, when it tries next (counted down; "now" at 0 and while connecting),
+ * and that the draft room is the place to check. */
+function lostWords(wait: number | null, lostFor: number | null): string {
+  const when = wait === null || wait <= 0 ? "now" : `in ${wait} s`;
+  const ago = lostFor === null ? "Lost the connection" : `Connection lost ${agoWords(lostFor)}`;
+  return `${ago}. Trying again ${when}. Check the draft room before you pick.`;
+}
+
+/** The same words in the two parts `ConnectionView.alert` and `counting` name. */
+function lostParts(
+  wait: number,
+  lostFor: number | null,
+): Pick<ConnectionView, "alert" | "counting"> {
+  const again = `Trying again ${wait <= 0 ? "now" : `in ${wait} s`}.`;
+  const lost = lostFor === null ? "" : `Lost ${agoWords(lostFor)}. `;
+  return {
+    alert: "Connection lost. Check the draft room before you pick.",
+    counting: `${lost}${again}`,
+  };
+}
+
+export function connectionView(
+  status: ChannelStatus,
+  hasBoard: boolean,
+  timing?: ConnectionTiming,
+): ConnectionView {
+  const view = connectionBase(status, hasBoard, timing);
+  const lostFor = timing === undefined ? null : secondsSince(timing.troubleSince, timing.now);
+  return lostFor === null ? view : { ...view, lostFor };
+}
+
+/** Seconds left of a wait, counted from when the status came (never below 0); the
+ * whole wait, at least 1, when no time came with it. */
+function waitLeft(status: WaitingStatus, timing: ConnectionTiming | undefined): number {
+  if (timing === undefined || timing.statusAt === null) {
+    return Math.max(1, Math.round(status.retryInMs / 1000));
+  }
+  return Math.max(0, Math.ceil((timing.statusAt + status.retryInMs - timing.now) / 1000));
+}
+
+type WaitingStatus = Extract<ChannelStatus, { phase: "waiting" }>;
+
+function waitingView(
+  status: WaitingStatus,
+  hasBoard: boolean,
+  timing: ConnectionTiming | undefined,
+  lostFor: number | null,
+): ConnectionView {
+  const left = waitLeft(status, timing);
+  const counted = timing !== undefined && timing.statusAt !== null;
+  const again = left <= 0 ? "Trying again now." : `Trying again in ${left} s.`;
+  let detail = `${waitingReason(status.code)} ${again}`;
+  if (hasBoard) {
+    detail = counted
+      ? lostWords(left, lostFor)
+      : `Lost the connection. Trying again in ${left} s; the board below may be behind.`;
+  }
+  const split = hasBoard && counted ? lostParts(left, lostFor) : {};
+  return {
+    tone: "problem",
+    label: "Reconnecting",
+    detail,
+    canRetry: true,
+    needsSettings: false,
+    retryLabel: "Try now",
+    ...split,
+  };
+}
+
+function connectionBase(
+  status: ChannelStatus,
+  hasBoard: boolean,
+  timing?: ConnectionTiming,
+): ConnectionView {
   const plain = { detail: null, canRetry: false, needsSettings: false };
+  const lostFor = timing === undefined ? null : secondsSince(timing.troubleSince, timing.now);
   switch (status.phase) {
     case "idle":
       return { ...plain, tone: "busy", label: "Not connected" };
-    case "connecting":
-      return { ...plain, tone: "busy", label: status.attempt > 1 ? "Reconnecting" : "Connecting" };
+    case "connecting": {
+      // A try after a drop, whatever number the channel counts it as.
+      const again = status.attempt > 1 || lostFor !== null;
+      // After a drop, with the old board still showing: say so while the try is on.
+      const lost = again && hasBoard && lostFor !== null;
+      const detail = lost ? lostWords(0, lostFor) : null;
+      const label = again ? "Reconnecting" : "Connecting";
+      const retry = lost ? { retryLabel: "Try now", ...lostParts(0, lostFor) } : {};
+      return { ...plain, ...retry, detail, canRetry: detail !== null, tone: "busy", label };
+    }
     case "open":
       return { ...plain, tone: "live", label: "Live" };
-    case "waiting": {
-      const seconds = Math.max(1, Math.round(status.retryInMs / 1000));
-      return {
-        tone: "problem",
-        label: "Reconnecting",
-        detail: hasBoard
-          ? `Lost the connection. Trying again in ${seconds} s; the board below may be behind.`
-          : `${waitingReason(status.code)} Trying again in ${seconds} s.`,
-        canRetry: true,
-        needsSettings: false,
-      };
-    }
+    case "waiting":
+      return waitingView(status, hasBoard, timing, lostFor);
     case "stopped":
       return stoppedView(status.reason, status.detail);
   }
@@ -843,6 +958,7 @@ function noAdvice(
     reason,
     fresh: true,
     title: "Advice",
+    connectionLost: false,
     best: null,
     others: [],
     oddsLabel: null,
@@ -1304,6 +1420,19 @@ function otherRows(
   }));
 }
 
+/** The advice card's title; while the connection is down it says how old the advice
+ * is (counted from when the trouble began), since picks may have been made since. */
+export function adviceTitle(
+  onTheClock: boolean,
+  mine: string | null,
+  lostFor: number | null,
+): string {
+  const asOf = lostFor === null ? "" : `, as of ${agoWords(lostFor)}`;
+  if (onTheClock)
+    return lostFor === null ? "Best pick now" : `Best pick as of ${agoWords(lostFor)}`;
+  return `${mine === null ? "Plan for your next pick" : `Plan for ${mine}`}${asOf}`;
+}
+
 function adviceView(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -1343,15 +1472,13 @@ function adviceView(
   const chance = (option: Option): number | null =>
     onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
   const injury = injuryLookup(served);
+  const lostFor = secondsSince(state.troubleSince, nowMs);
   return {
     status: "ready",
     reason: null,
     fresh,
-    title: onTheClock
-      ? "Best pick now"
-      : mine === null
-        ? "Plan for your next pick"
-        : `Plan for ${mine}`,
+    title: adviceTitle(onTheClock, mine, lostFor),
+    connectionLost: lostFor !== null,
     best: bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
       openSlots: draft.advice.openSlots,
       reasons: reasonsFor(
@@ -1723,7 +1850,11 @@ function answers(
 
 export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
   const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null);
+  const connection = connectionView(state.connection, snapshot !== null, {
+    now: nowMs,
+    statusAt: state.statusAt,
+    troubleSince: state.troubleSince,
+  });
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);

@@ -55,6 +55,9 @@ export const PANEL_CSS = `
 .otc-clock-time[data-low="true"] { color: var(--low); }
 
 .otc-notice { margin: 10px 12px 0; padding: 9px 12px; border-radius: 10px; background: #2a1c14; border: 1px solid #5a3420; color: #ffd0b8; font-size: 12.5px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-shrink: 0; overflow-wrap: anywhere; }
+.otc-notice[data-stacked="true"] { flex-wrap: wrap; }
+.otc-notice[data-stacked="true"] > span { flex: 1 1 12em; min-width: 0; }
+.otc-notice-extra { flex-basis: 100%; display: flex; }
 .otc-notice[data-kind="info"] { background: var(--raised); border-color: var(--line); color: var(--soft); }
 .otc-btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 12.5px; font-weight: 600; flex-shrink: 0; }
 .otc-btn:hover { border-color: var(--faint); }
