@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.alerts import (
     ALERTS_SHOWN,
     AlertAction,
@@ -278,7 +278,13 @@ def test_a_started_player_with_a_free_replacement_gets_no_move() -> None:
         "r1": _player("r1", Position.RB, 0.0, 14.0, "Out"),
         "fa": _player("fa", Position.RB, 13.0, 13.0),
     }
-    (alert,) = _advise(players, ROSTER, started=frozenset({"r1"})).alerts
+    # Control: before his game there is a move to attach to the alert.
+    assert _advise(players, ROSTER).alerts[0].replacement is not None
+    # He is locked in his seat, so he counts as a starter lost: a move would attach.
+    locked = {"r1": RosterSlot.RB}
+    started = frozenset({"r1"})
+    (alert,) = _advise(players, ROSTER, started=started, locked=locked).alerts
+    assert alert.in_lineup
     assert alert.action is AlertAction.PLAYED
     assert alert.replacement is None
 
@@ -305,3 +311,12 @@ def test_the_roster_order_uses_the_number_shown() -> None:
     names = [p.player_id for p in advice.roster]
     assert names.index("r2") < names.index("w2")  # counted 5.0 (half of 10) beats 2.0
     assert names.index("r1") > names.index("w2")  # ruled out: 0, not 20
+
+
+def test_the_counted_number_decides_the_order_not_the_full_one() -> None:
+    """A Questionable player at 10 counted half (5) sits below a healthy 7."""
+    players = _team(bench_rb=7.0) | {
+        "r2": replace(_player("r2", Position.RB, 10.0, 10.0, "Questionable"), share=0.5),
+    }
+    names = [p.player_id for p in _advise(players, ROSTER, started=frozenset({"q1"})).roster]
+    assert names.index("r3") < names.index("r2")

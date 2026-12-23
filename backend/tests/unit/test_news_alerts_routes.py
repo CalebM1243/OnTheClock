@@ -77,3 +77,40 @@ def test_the_espn_route_passes_the_fields_on() -> None:
     assert alert["inSetLineup"] is True
     assert alert["started"] is False
     assert body["played"] == []
+
+
+def test_an_ir_slot_is_not_the_set_lineup() -> None:
+    """A player ESPN has in an IR slot but still on the active roster is not starting."""
+    (alert,) = _espn(lineup=[{"playerId": 1, "slotId": 21, "locked": False}])
+    assert alert.in_set_lineup is False
+
+
+def test_a_started_player_is_marked_on_the_espn_route() -> None:
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from tests.unit.test_espn_projection_average import Lines
+    from tests.unit.test_espn_sleeper_word import ROUTE as ESPN_ROUTE
+    from tests.unit.test_espn_sleeper_word import _app, _player, _raw
+
+    lines = Lines()
+    lines.kicked_off = True  # the clock is past every kickoff
+    app = _app()
+    app.state.game_lines = lines
+    raw = _raw(
+        regularWeeks=17,
+        finalScoringPeriod=17,
+        lineup=[{"playerId": 1, "slotId": 4, "locked": True}],
+        players=[
+            {**_player(1, 0.0, "OUT"), "seasonPerGame": 30.0, "seasonProjected": 360.0},
+            _player(2, 12.0),
+            _player(3, 10.0),
+        ],
+    )
+    with TestClient(app) as api:
+        body = api.post(f"{ESPN_ROUTE}/waivers", content=json.dumps(raw)).json()
+    (alert,) = body["alerts"]
+    assert alert["started"] is True
+    assert alert["action"] == "played"
+    assert "1" in body["played"]
