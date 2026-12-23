@@ -238,9 +238,12 @@ async function showEspnLeagues(): Promise<void> {
   const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
   element("espn-on", HTMLInputElement).checked = kept[ENABLED_KEY] !== false;
   const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
-  const closed = await isOn(keepRunning);
+  const reading = kept[ENABLED_KEY] !== false;
+  // With the reading switched off nothing is read, so Chrome isn't kept running for it.
+  let closed = await isOn(keepRunning);
+  if (!reading && closed) closed = (await turnOff(keepRunning)).on;
   element("espn-closed", HTMLInputElement).checked = closed;
-  element("espn-closed-box", HTMLElement).hidden = !switchShown(rows, closed);
+  element("espn-closed-box", HTMLElement).hidden = !switchShown(rows, closed, reading);
   element("espn-empty", HTMLParagraphElement).hidden = rows.length > 0;
   element("espn-leagues", HTMLUListElement).replaceChildren(
     ...rows.map((row) => {

@@ -1291,7 +1291,8 @@ what the server made of it.
   window closed. It is an optional permission, never asked at install: a switch on the
   settings page, off at first and shown only when at least one league is kept up to date (or
   the permission is already on), asks for it when ticked (Chrome needs the click) and gives it
-  back when unticked; a "no" leaves it off with a line saying so. `tests/webstore.test.ts`
+  back when unticked; a "no" leaves it off with a line saying so. Switching "Keep my ESPN
+  leagues up to date" off takes the switch away and gives the permission back. `tests/webstore.test.ts`
   allows `background` only as optional. **Not verified until a live check on the owner's PC:**
   that Chrome on Windows honours it for an unpacked extension (with the switch on and all
   windows closed for an hour, a league's "last sent" on the settings page moves). The

@@ -71,9 +71,9 @@ RAIN_WAIT_SECONDS = 15.0
 MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
+"""A read older than this means Sleeper can't be read now."""
 ESPN_READ_MAX = timedelta(minutes=20)
 """An ESPN read this new shows what is open now, so a reminder may follow it."""
-"""A read older than this means Sleeper can't be read now."""
 SENT_SPAN = timedelta(hours=2)
 """A swap already sent for a kickoff still ahead and at most this far away isn't sent
 again for another (one still ahead but within the last 10 minutes isn't due, and a swap
@@ -296,7 +296,8 @@ class AlertLoop:
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
         reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
-        reminder for a change not made (Sleeper only, docs/ALERTS.md). ``rain``: the shared
+        reminder for a change not made (Sleeper, and ESPN reads of the last 20 minutes,
+        docs/ALERTS.md). ``rain``: the shared
         forecast read for the rain rule (``None`` leaves it off). ``finder``: looks up the
         leagues of accounts with "Alert me for all my leagues" each day (``None``: no one's
         are looked up)."""

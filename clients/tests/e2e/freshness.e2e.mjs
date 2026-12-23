@@ -224,6 +224,13 @@ async function main() {
         await box.click();
         await until("the permission to go", async () => !(await hasBackground()));
         check(!(await box.isChecked()), "unticking it gives the permission back");
+        // Switching the ESPN reading off takes the switch away and gives the permission back.
+        await box.click();
+        await until("the permission", hasBackground);
+        await switchPage.locator("#espn-on").uncheck();
+        await switchPage.locator("#espn-closed-box").waitFor({ state: "hidden" });
+        await until("the permission to go", async () => !(await hasBackground()));
+        check(true, "switching the ESPN reading off removes the switch and the permission");
     } finally {
         await context.close();
         server.close();

@@ -95,9 +95,13 @@ describe("the switch's state and where it is shown", () => {
   });
 
   it("is shown when a league is kept up to date, or the permission is on", () => {
-    expect(switchShown([], false)).toBe(false);
-    expect(switchShown([{ stopped: true }], false)).toBe(false);
-    expect(switchShown([{ stopped: true }, { stopped: false }], false)).toBe(true);
-    expect(switchShown([], true)).toBe(true);
+    expect(switchShown([], false, true)).toBe(false);
+    expect(switchShown([{ stopped: true }], false, true)).toBe(false);
+    expect(switchShown([{ stopped: true }, { stopped: false }], false, true)).toBe(true);
+    expect(switchShown([], true, true)).toBe(true);
+  });
+
+  it("goes away when the ESPN reading is switched off", () => {
+    expect(switchShown([{ stopped: false }], true, false)).toBe(false);
   });
 });

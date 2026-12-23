@@ -55,11 +55,13 @@ export async function turnOff(deps: KeepRunningDeps): Promise<KeepRunningResult>
   return { on, message: removed || !on ? "" : FAILED_TEXT };
 }
 
-/** Whether the switch is shown: at least one ESPN league is kept up to date, or the
- * permission is already on (so it can always be taken back). */
+/** Whether the switch is shown: the ESPN reading is on, and at least one league is kept up
+ * to date or the permission is already on (so it can always be taken back). With the
+ * reading off the switch goes away and the permission is given back (see options.ts). */
 export function switchShown(
   leagues: readonly { readonly stopped: boolean }[],
   permissionOn: boolean,
+  reading: boolean,
 ): boolean {
-  return permissionOn || leagues.some((league) => !league.stopped);
+  return reading && (permissionOn || leagues.some((league) => !league.stopped));
 }
