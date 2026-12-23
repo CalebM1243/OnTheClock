@@ -58,6 +58,11 @@ Enter the picks yourself:
 5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
    make. The advice equals what the live draft gives for the same picks.
 
+If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
+extension; snake drafts without keepers). It opens the Practice page in a new tab with the board
+the server already has, every pick so far included, so only the next picks are typed. The live
+draft keeps running in the first tab, so nothing is lost if the feed comes back.
+
 A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
 picks and keepers are not read: the pick on the clock may then belong to another team than shown.
 

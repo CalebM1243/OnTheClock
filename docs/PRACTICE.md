@@ -51,8 +51,21 @@ on the page is the live one, fed by the same `PracticeSource`.
   (`tests/unit/test_practice_by_hand.py`; the odds' seed is pinned there, since it includes the
   draft's id and the board's version). The page is checked in a browser at 1280 px (typing and
   Enter only, 60 picks) and 390 px (touch) in `clients/tests/e2e/practice-hand.e2e.mjs`.
-- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), switching a
-  live draft over by itself.
+- **Go on from a followed draft**: `POST /api/v1/practice/from-draft` with `{draftId, slot}` (a
+  Sleeper draft id or an ESPN feed id, and the person's board column) copies the board the server
+  already follows into a new by-hand draft: settings, teams, order, traded picks, scoring and every
+  pick so far, in one request. A pick the list doesn't have goes in as someone not on the list.
+  Same ownership as the live channel: another account's feed, or a draft the server isn't
+  following, is a 404 (the same answer); an auction, a draft with keepers, an order not set, a
+  board with a missing pick, or a draft that is over is a 422. The followed draft keeps running
+  (`PracticeDrafts.from_board`, `tests/unit/test_practice_from_board.py`). The panel offers it as
+  **Go on by hand** on the phone page and in the extension once the board has been behind for 20
+  seconds (`useBehindFor` in `ui/LivePanel.tsx`): it opens `/app/practice/?from=<draft>&slot=<n>`
+  in a new tab, which makes the request and takes the ask out of the address. Nothing is kept in
+  the browser for that draft, so after a server restart press the button again. The browser test is
+  `clients/tests/e2e/by-hand-carry.e2e.mjs`.
+- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), joining the
+  hand-entered picks back into the live draft.
 
 ## ESPN leagues
 
