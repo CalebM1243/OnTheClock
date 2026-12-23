@@ -139,7 +139,8 @@ def test_the_sleeper_page_on_a_sunday(league: FakeSleeperAPI) -> None:  # noqa: 
         before = _sleeper(api, games, THURSDAY - timedelta(hours=1))
         unknown = _sleeper(api, None, SUNDAY)
         after = _sleeper(api, games, SUNDAY)
-    assert before == unknown
+    # Only the "look again Sunday" line depends on the day.
+    assert before | {"lookAgain": None} == unknown
     assert set(after["starters"]) == {"q1", "r1", "w1", "r2"}
     assert all(m["fromNextWeek"] for m in after["moves"])
     assert not any(m["fromNextWeek"] for m in before["moves"])

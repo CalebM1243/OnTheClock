@@ -37,8 +37,9 @@ whatever is due:
 Player lines are the over/under prices Sleeper shows on single players (yards, catches,
 touchdowns). Prices like these from sportsbooks improved lineups over Sleeper's number
 alone; Sleeper's own are saved to check they do as well, since nobody can fetch old ones.
-Nothing shows or uses them yet. The days come from nflverse's schedule (Thursday, Sunday
-and Monday if it can't be read). From 75% of the store's limit they are read every 4 hours
+Nothing shows or uses them yet. The days come from nflverse's schedule, with Sleeper's
+kickoff times ([WAIVERS.md](WAIVERS.md), "Moved games"; Thursday, Sunday and Monday if it
+can't be read). From 75% of the store's limit they are read every 4 hours
 only, and from 90% not at all, so they can't turn the health check `full` by themselves.
 A failed or changed answer is logged (see the admin route) and never affects the other
 captures or the health check.

@@ -42,7 +42,8 @@ def _et(day: int, hour: int, minute: int = 0) -> datetime:
         (_et(14, 20, 59), GAME),
         (_et(14, 21, 0), None),  # the last kickoff has passed
         (_et(17, 17, 0), GAME),  # Thursday night keeps its own span
-        (_et(18, 17, 0), None),  # Friday has none
+        (_et(18, 17, 0), GAME),  # Friday: Christmas and late-season games
+        (_et(16, 17, 0), None),  # Wednesday has none
     ],
 )
 def test_monday_night_is_a_game_window(at: datetime, expected: NewsWindow | None) -> None:
@@ -52,7 +53,7 @@ def test_monday_night_is_a_game_window(at: datetime, expected: NewsWindow | None
 def test_a_sunday_waiver_day_is_a_valid_run_day() -> None:
     """Sunday (6) is the last valid ``waiver_day_of_week``; it must not read as Wednesday."""
     assert news_window(_et(19, 12, 0), run_day=6) is RUN  # Saturday, a day before
-    assert news_window(_et(19, 12, 0)) is None  # the same hour with Wednesday's run
+    assert news_window(_et(19, 12, 0)) is GAME  # the same hour with Wednesday's run
     assert news_window(_et(20, 2, 59), run_day=6) is RUN
     assert news_window(_et(20, 8, 0), run_day=6) is GAME  # run is over, Sunday games
 

@@ -2408,7 +2408,9 @@
    "injuryStatus": "OUT",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 4047646,
@@ -2418,7 +2420,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4426515,
@@ -2428,7 +2432,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4576297,
@@ -2438,7 +2444,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.23,
    "seasonProjected": 31.61,
-   "seasonPerGame": 7.9
+   "seasonPerGame": 7.9,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 4431452,
@@ -2448,7 +2456,9 @@
    "injuryStatus": "OUT",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4362081,
@@ -2458,7 +2468,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.55,
    "seasonProjected": 33.47,
-   "seasonPerGame": 8.37
+   "seasonPerGame": 8.37,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 3121023,
@@ -2468,7 +2480,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 6.9,
    "seasonProjected": 29.35,
-   "seasonPerGame": 9.78
+   "seasonPerGame": 9.78,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16012,
@@ -2478,7 +2492,9 @@
    "injuryStatus": null,
    "projected": 8.34,
    "seasonProjected": 31.54,
-   "seasonPerGame": 1.86
+   "seasonPerGame": 1.86,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4038815,
@@ -2488,7 +2504,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.79,
    "seasonProjected": 32.51,
-   "seasonPerGame": 8.13
+   "seasonPerGame": 8.13,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4035538,
@@ -2498,7 +2516,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4683062,
@@ -2508,7 +2528,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.33,
    "seasonProjected": 21.77,
-   "seasonPerGame": 5.44
+   "seasonPerGame": 5.44,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3116365,
@@ -2518,7 +2540,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.49,
    "seasonProjected": 18.42,
-   "seasonPerGame": 4.61
+   "seasonPerGame": 4.61,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16008,
@@ -2528,7 +2552,9 @@
    "injuryStatus": null,
    "projected": 6,
    "seasonProjected": 25.16,
-   "seasonPerGame": 1.48
+   "seasonPerGame": 1.48,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16021,
@@ -2538,7 +2564,9 @@
    "injuryStatus": null,
    "projected": 4.9,
    "seasonProjected": 14.63,
-   "seasonPerGame": 0.86
+   "seasonPerGame": 0.86,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 4362619,
@@ -2548,7 +2576,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4697815,
@@ -2558,7 +2588,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 3.56,
    "seasonProjected": 12.92,
-   "seasonPerGame": 3.23
+   "seasonPerGame": 3.23,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4241985,
@@ -2568,7 +2600,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.78,
    "seasonProjected": 20.97,
-   "seasonPerGame": 5.24
+   "seasonPerGame": 5.24,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4371733,
@@ -2578,7 +2612,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4685512,
@@ -2588,7 +2624,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4432710,
@@ -2598,7 +2636,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16033,
@@ -2608,7 +2648,9 @@
    "injuryStatus": null,
    "projected": 5.32,
    "seasonProjected": 20.04,
-   "seasonPerGame": 1.18
+   "seasonPerGame": 1.18,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4428718,
@@ -2618,7 +2660,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.33,
    "seasonProjected": 32.13,
-   "seasonPerGame": 8.03
+   "seasonPerGame": 8.03,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4361411,
@@ -2628,7 +2672,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.62,
    "seasonProjected": 31.3,
-   "seasonPerGame": 7.82
+   "seasonPerGame": 7.82,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 17427,
@@ -2638,7 +2684,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 9.44,
    "seasonProjected": 38.7,
-   "seasonPerGame": 9.67
+   "seasonPerGame": 9.67,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 3055899,
@@ -2648,7 +2696,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 4432773,
@@ -2658,7 +2708,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.67,
    "seasonProjected": 19.71,
-   "seasonPerGame": 4.93
+   "seasonPerGame": 4.93,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4038941,
@@ -2668,7 +2720,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 14.16,
    "seasonProjected": 55.91,
-   "seasonPerGame": 13.98
+   "seasonPerGame": 13.98,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4360761,
@@ -2678,7 +2732,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4696044,
@@ -2688,7 +2744,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.99,
    "seasonProjected": 23.82,
-   "seasonPerGame": 5.96
+   "seasonPerGame": 5.96,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4034949,
@@ -2698,7 +2756,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.16,
    "seasonProjected": 32.55,
-   "seasonPerGame": 8.14
+   "seasonPerGame": 8.14,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4035687,
@@ -2708,7 +2768,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 3.88,
    "seasonProjected": 15.97,
-   "seasonPerGame": 3.99
+   "seasonPerGame": 3.99,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4887558,
@@ -2718,7 +2780,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.6,
    "seasonProjected": 28.15,
-   "seasonPerGame": 7.04
+   "seasonPerGame": 7.04,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4569587,
@@ -2728,7 +2792,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3117256,
@@ -2738,7 +2804,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.96,
    "seasonProjected": 25.93,
-   "seasonPerGame": 6.48
+   "seasonPerGame": 6.48,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16017,
@@ -2748,7 +2816,9 @@
    "injuryStatus": null,
    "projected": 3.08,
    "seasonProjected": 19.1,
-   "seasonPerGame": 1.12
+   "seasonPerGame": 1.12,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4685261,
@@ -2758,7 +2828,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 6.89,
    "seasonProjected": 28.36,
-   "seasonPerGame": 7.09
+   "seasonPerGame": 7.09,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3121422,
@@ -2768,7 +2840,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4242355,
@@ -2778,7 +2852,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.64,
    "seasonProjected": 19.26,
-   "seasonPerGame": 6.42
+   "seasonPerGame": 6.42,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16029,
@@ -2788,7 +2864,9 @@
    "injuryStatus": null,
    "projected": 3.8,
    "seasonProjected": 17.64,
-   "seasonPerGame": 1.04
+   "seasonPerGame": 1.04,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797494400000
   },
   {
    "id": 4429160,
@@ -2798,7 +2876,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4686422,
@@ -2808,7 +2888,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.16,
    "seasonProjected": 36,
-   "seasonPerGame": 9
+   "seasonPerGame": 9,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4723820,
@@ -2818,7 +2900,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.8,
    "seasonProjected": 33.15,
-   "seasonPerGame": 8.29
+   "seasonPerGame": 8.29,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4678008,
@@ -2828,7 +2912,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.76,
    "seasonProjected": 21.68,
-   "seasonPerGame": 5.42
+   "seasonPerGame": 5.42,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4040715,
@@ -2838,7 +2924,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4040761,
@@ -2848,7 +2936,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4360234,
@@ -2858,7 +2948,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.77,
    "seasonProjected": 34.39,
-   "seasonPerGame": 8.6
+   "seasonPerGame": 8.6,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3929645,
@@ -2868,7 +2960,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 6.68,
    "seasonProjected": 28.15,
-   "seasonPerGame": 7.04
+   "seasonPerGame": 7.04,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4685415,
@@ -2878,7 +2972,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 2.75,
    "seasonProjected": 11.69,
-   "seasonPerGame": 2.92
+   "seasonPerGame": 2.92,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4429086,
@@ -2888,7 +2984,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.96,
    "seasonProjected": 25.87,
-   "seasonPerGame": 6.47
+   "seasonPerGame": 6.47,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4249087,
@@ -2898,7 +2996,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 9.38,
    "seasonProjected": 38.93,
-   "seasonPerGame": 9.73
+   "seasonPerGame": 9.73,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 5083754,
@@ -2908,7 +3008,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.52,
    "seasonProjected": 31.48,
-   "seasonPerGame": 7.87
+   "seasonPerGame": 7.87,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16028,
@@ -2918,7 +3020,9 @@
    "injuryStatus": null,
    "projected": 6.92,
    "seasonProjected": 23.02,
-   "seasonPerGame": 1.35
+   "seasonPerGame": 1.35,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4429023,
@@ -2928,7 +3032,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4429025,
@@ -2938,7 +3044,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.11,
    "seasonProjected": 31.63,
-   "seasonPerGame": 7.91
+   "seasonPerGame": 7.91,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3917315,
@@ -2948,7 +3056,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4689114,
@@ -2958,7 +3068,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4569682,
@@ -2968,7 +3080,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.13,
    "seasonProjected": 23.09,
-   "seasonPerGame": 5.77
+   "seasonPerGame": 5.77,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4710714,
@@ -2978,7 +3092,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4032473,
@@ -2988,7 +3104,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 6.32,
    "seasonProjected": 24.38,
-   "seasonPerGame": 6.09
+   "seasonPerGame": 6.09,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4362249,
@@ -2998,7 +3116,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 2991662,
@@ -3008,7 +3128,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.78,
    "seasonProjected": 34.75,
-   "seasonPerGame": 8.69
+   "seasonPerGame": 8.69,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4574716,
@@ -3018,7 +3140,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4697745,
@@ -3028,7 +3152,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 6.99,
    "seasonProjected": 29.5,
-   "seasonPerGame": 7.37
+   "seasonPerGame": 7.37,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4428557,
@@ -3038,7 +3164,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 15864,
@@ -3048,7 +3176,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 17.06,
    "seasonProjected": 58.63,
-   "seasonPerGame": 14.66
+   "seasonPerGame": 14.66,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 2977187,
@@ -3058,7 +3188,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.86,
    "seasonProjected": 22.82,
-   "seasonPerGame": 5.7
+   "seasonPerGame": 5.7,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4686658,
@@ -3068,7 +3200,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.31,
    "seasonProjected": 23.36,
-   "seasonPerGame": 5.84
+   "seasonPerGame": 5.84,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 2985659,
@@ -3078,7 +3212,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 9.42,
    "seasonProjected": 36.27,
-   "seasonPerGame": 9.07
+   "seasonPerGame": 9.07,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4596334,
@@ -3088,7 +3224,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 2.68,
    "seasonProjected": 10.67,
-   "seasonPerGame": 2.67
+   "seasonPerGame": 2.67,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16020,
@@ -3098,7 +3236,9 @@
    "injuryStatus": null,
    "projected": 7.61,
    "seasonProjected": 24.58,
-   "seasonPerGame": 1.45
+   "seasonPerGame": 1.45,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 5083315,
@@ -3108,7 +3248,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.61,
    "seasonProjected": 17.48,
-   "seasonPerGame": 4.37
+   "seasonPerGame": 4.37,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4241474,
@@ -3118,7 +3260,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4569603,
@@ -3128,7 +3272,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4241463,
@@ -3138,7 +3284,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.45,
    "seasonProjected": 21.64,
-   "seasonPerGame": 5.41
+   "seasonPerGame": 5.41,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4883647,
@@ -3148,7 +3296,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.46,
    "seasonProjected": 29.59,
-   "seasonPerGame": 7.4
+   "seasonPerGame": 7.4,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4635008,
@@ -3158,7 +3308,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.61,
    "seasonProjected": 18.75,
-   "seasonPerGame": 4.69
+   "seasonPerGame": 4.69,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3122840,
@@ -3168,7 +3320,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4431431,
@@ -3178,7 +3332,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 2.5,
    "seasonProjected": 12.27,
-   "seasonPerGame": 3.07
+   "seasonPerGame": 3.07,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 2578570,
@@ -3188,7 +3344,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 10.43,
    "seasonProjected": 45.65,
-   "seasonPerGame": 11.41
+   "seasonPerGame": 11.41,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 8439,
@@ -3198,7 +3356,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4428850,
@@ -3208,7 +3368,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 2573401,
@@ -3218,7 +3380,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.34,
    "seasonProjected": 27.58,
-   "seasonPerGame": 6.9
+   "seasonPerGame": 6.9,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4363538,
@@ -3228,7 +3392,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.3,
    "seasonProjected": 32.74,
-   "seasonPerGame": 8.18
+   "seasonPerGame": 8.18,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16006,
@@ -3238,7 +3404,9 @@
    "injuryStatus": null,
    "projected": 3.39,
    "seasonProjected": 13.12,
-   "seasonPerGame": 0.77
+   "seasonPerGame": 0.77,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4715355,
@@ -3248,7 +3416,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 7.35,
    "seasonProjected": 31.3,
-   "seasonPerGame": 7.82
+   "seasonPerGame": 7.82,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3917792,
@@ -3258,7 +3428,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4567156,
@@ -3268,7 +3440,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 7.19,
    "seasonProjected": 13.51,
-   "seasonPerGame": 3.38
+   "seasonPerGame": 3.38,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4831959,
@@ -3278,7 +3452,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 5.94,
    "seasonProjected": 25.98,
-   "seasonPerGame": 6.49
+   "seasonPerGame": 6.49,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4242557,
@@ -3288,7 +3464,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 8.19,
    "seasonProjected": 27.22,
-   "seasonPerGame": 6.81
+   "seasonPerGame": 6.81,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4430834,
@@ -3298,7 +3476,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 3.79,
    "seasonProjected": 14.48,
-   "seasonPerGame": 3.62
+   "seasonPerGame": 3.62,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4367209,
@@ -3308,7 +3488,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 6.9,
    "seasonProjected": 27.7,
-   "seasonPerGame": 6.92
+   "seasonPerGame": 6.92,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4570037,
@@ -3318,7 +3500,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4699354,
@@ -3328,7 +3512,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 9.31,
    "seasonProjected": 35.62,
-   "seasonPerGame": 8.9
+   "seasonPerGame": 8.9,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4430968,
@@ -3338,7 +3524,9 @@
    "injuryStatus": "DOUBTFUL",
    "projected": 4.57,
    "seasonProjected": 18.16,
-   "seasonPerGame": 6.05
+   "seasonPerGame": 6.05,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 3050478,
@@ -3348,7 +3536,9 @@
    "injuryStatus": "ACTIVE",
    "projected": 4.83,
    "seasonProjected": 20.47,
-   "seasonPerGame": 5.12
+   "seasonPerGame": 5.12,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4360939,
@@ -3358,7 +3548,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.8,
    "seasonProjected": 19.76,
-   "seasonPerGame": 6.59
+   "seasonPerGame": 6.59,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4360423,
@@ -3368,7 +3560,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 0,
    "seasonProjected": 0,
-   "seasonPerGame": 0
+   "seasonPerGame": 0,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": -16011,
@@ -3378,7 +3572,9 @@
    "injuryStatus": null,
    "projected": 4.05,
    "seasonProjected": 16.72,
-   "seasonPerGame": 0.98
+   "seasonPerGame": 0.98,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4686468,
@@ -3388,7 +3584,9 @@
    "injuryStatus": "QUESTIONABLE",
    "projected": 4.01,
    "seasonProjected": 13.79,
-   "seasonPerGame": 4.6
+   "seasonPerGame": 4.6,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   },
   {
    "id": 4242512,
@@ -3398,7 +3596,9 @@
    "injuryStatus": "INJURY_RESERVE",
    "projected": 13.7,
    "seasonProjected": 55.57,
-   "seasonPerGame": 9.26
+   "seasonPerGame": 9.26,
+   "status": "WAIVERS",
+   "waiverProcessDate": 1797408000000
   }
  ],
  "regularWeeks": 14,

@@ -133,6 +133,10 @@ export interface SnapshotPlayer {
   readonly seasonPerGame: number | null;
   /** What he has scored this scoring period; left out when nothing yet. */
   readonly actual?: number;
+  /** For a free player, ESPN's `FREEAGENT` or `WAIVERS`, and when his waivers run
+   * (epoch ms): whether he can be added now or only claimed. */
+  readonly status?: string;
+  readonly waiverProcessDate?: number;
 }
 
 export interface WaiverSnapshot {
@@ -284,6 +288,16 @@ function playerFrom(raw: unknown, season: number, period: number): SnapshotPlaye
     seasonProjected: projection(raw, season, 0),
     seasonPerGame: projection(raw, season, 0, "appliedAverage"),
     ...(actual === null ? {} : { actual }),
+  };
+}
+
+/** A free agents entry's `status` and `waiverProcessDate`, each left out when odd. */
+function availability(entry: Json): { status?: string; waiverProcessDate?: number } {
+  const { status, waiverProcessDate } = entry;
+  const when = int(waiverProcessDate);
+  return {
+    ...(typeof status === "string" ? { status: status.slice(0, 20) } : {}),
+    ...(when !== null && when >= 0 && when <= 4_102_444_800_000 ? { waiverProcessDate: when } : {}),
   };
 }
 
@@ -550,8 +564,11 @@ export function waiverSnapshot(
   if (!teams.some((t) => t.id === teamId)) return { problem: "your team isn't in the league" };
   const entries = isObject(freeAgents) ? list(freeAgents.players) : [];
   for (const entry of entries.slice(0, 2 * FREE_AGENTS)) {
-    const player = isObject(entry) ? playerFrom(entry.player, season, period) : null;
-    if (player !== null && !players.has(player.id)) players.set(player.id, player);
+    if (!isObject(entry)) continue;
+    const player = playerFrom(entry.player, season, period);
+    if (player !== null && !players.has(player.id)) {
+      players.set(player.id, { ...player, ...availability(entry) });
+    }
   }
   const acquisition = isObject(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
   const budget = int(acquisition.acquisitionBudget);

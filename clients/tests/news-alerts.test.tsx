@@ -64,6 +64,7 @@ const OUT_ALERT: WaiverAlert = {
     weeksLeft: null,
     toIr: null,
     fromNextWeek: false,
+    addable: null,
     overLimit: null,
   },
   adds: null,
@@ -84,6 +85,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    lookAgain: null,
     guillotine: null,
     budgetLeft: 50,
     projectionsAt: null,
@@ -95,6 +97,8 @@ function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
     injuriesAt: null,
     hasDefenders: false,
     weeklySource: "sleeper",
+    smallMoves: false,
+    wednesdayForecast: false,
     trendingAt: null,
     newsWindow: null,
     refreshSeconds: null,
@@ -124,7 +128,11 @@ describe("alert wording", () => {
     const stashed = { ...OUT_ALERT, replacement: { ...fix, drop: null, toIr: FIX } };
     expect(actionText(stashed, playerLabel)).toContain("moving Cal Pickup (RB, KC) to IR");
     const late = { ...OUT_ALERT, replacement: { ...OUT_ALERT.replacement!, fromNextWeek: true } };
-    expect(actionText(late, playerLabel)).toContain("from next week (his game has started)");
+    expect(actionText(late, playerLabel)).toContain(
+      "from next week (Cal Pickup's game has started)",
+    );
+    const claimed = { ...late, replacement: { ...late.replacement, addable: "claim" as const } };
+    expect(actionText(claimed, playerLabel)).toContain("over the next weeks, from next week).");
     expect(actionText({ ...OUT_ALERT, replacement: null }, playerLabel)).toBe("Bench him.");
     expect(actionText({ ...OUT_ALERT, action: "sit" }, playerLabel)).toMatch(/^Bench him\. No/);
     expect(actionText({ ...OUT_ALERT, action: "sit", inLineup: false }, playerLabel)).toBe(

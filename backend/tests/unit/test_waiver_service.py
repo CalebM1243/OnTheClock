@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -208,5 +209,47 @@ def test_trending_is_read_again_exactly_when_it_turns_fifteen_minutes_old() -> N
         second = await service._trending_adds()
         assert second is not first
         assert client.trending_calls == 2
+
+    asyncio.run(run())
+
+
+class _NoRows(_Client):
+    async def get_week_projections(self, season: str, week: int) -> Any:
+        self.week_calls += 1
+        return []
+
+    async def get_season_projections(self, season: str) -> Any:
+        return []
+
+    async def get_week_stats(self, season: str, week: int) -> Any:
+        return []
+
+
+@pytest.mark.parametrize(
+    ("at", "kept_seconds"),
+    [
+        (datetime(2026, 12, 25, 17, tzinfo=UTC), 300),  # Christmas Friday, noon Eastern
+        (datetime(2026, 12, 23, 17, tzinfo=UTC), 1800),  # Wednesday noon
+    ],
+)
+def test_the_lineup_tabs_players_are_read_sooner_on_a_game_day(
+    at: datetime, kept_seconds: int
+) -> None:
+    client, now = _NoRows(), [0.0]
+    service = WaiverService(
+        client,  # type: ignore[arg-type]
+        monotonic=lambda: now[0],
+        clock=lambda: at,
+    )
+
+    async def run() -> None:
+        await service.league_players({}, "2026", 16)
+        first = client.week_calls
+        now[0] = kept_seconds - 1
+        await service.league_players({}, "2026", 16)
+        assert client.week_calls == first
+        now[0] = kept_seconds
+        await service.league_players({}, "2026", 16)
+        assert client.week_calls > first
 
     asyncio.run(run())

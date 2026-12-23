@@ -388,17 +388,29 @@ function MovesSection(props: {
           {line}
         </p>
       ))}
+      {advice.wednesdayForecast && (
+        <p class="otl-window">
+          For quarterbacks, running backs, receivers and tight ends, these points come from our
+          Wednesday forecast.
+        </p>
+      )}
       <IrNotices returns={advice.irReturns} />
       {advice.moves.length === 0 ? (
         <p>No add beats your roster by enough to be worth a claim this week.</p>
       ) : (
         <ol class="otl-moves">
           {advice.moves.map((move) => (
-            <MoveItem key={move.add.playerId} move={move} now={props.now} />
+            <MoveItem
+              key={move.add.playerId}
+              move={move}
+              now={props.now}
+              small={advice.smallMoves && move.gain < SMALL_GAIN}
+            />
           ))}
         </ol>
       )}
-      <MovesNote moves={advice.moves} />
+      {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
+      <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.
@@ -408,15 +420,53 @@ function MovesSection(props: {
   );
 }
 
+/** How the added player can be had, by name (the row also names who is dropped). */
+const HOW_TO_ADD = {
+  now: (name: string) => `add ${name} now`,
+  claim: (name: string) => `claim ${name}`,
+  no: (name: string) => `${name} can't be added today`,
+  unknown: (name: string) => `check that ${name} isn't on waivers`,
+} as const;
+
+/** Whether a free player can be added at once ("" from an older answer, or when it
+ * wasn't worked out). */
+export function howToAdd(addable: WaiverMove["addable"] | undefined, name: string): string {
+  return addable ? ` · ${HOW_TO_ADD[addable](name)}` : "";
+}
+
+/** Why a move's points all come later: a claim runs later, or the game has started. */
+function fromNextWeek(addable: WaiverMove["addable"] | undefined, name: string): string {
+  return addable === "claim" || addable === "no"
+    ? " · from next week"
+    : ` · from next week (${name}'s game has started)`;
+}
+
+/** "Look again Sunday from 11 AM", in the reader's time zone. */
+export function lookAgainText(at: string): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "";
+  const day = when.toLocaleDateString("en-US", { weekday: "long" });
+  const time = when.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
+  });
+  return `Look again ${day} from ${time}: late news often changes this.`;
+}
+
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
-function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Element {
+function MovesNote(props: {
+  readonly moves: readonly WaiverMove[];
+  readonly small: boolean;
+}): JSX.Element {
   // Missing from an answer saved or served before the field existed.
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
   return (
     <p class="otl-note">
       {late
         ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
-        : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}{" "}
+        : props.small
+          ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
+          : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves, and are not proven to beat competitive managers'."}{" "}
       This page never makes a claim for you. Check the news before you claim: a role can change
       overnight.
     </p>
@@ -529,6 +579,7 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
         {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
         {stream.needsDrop && " · your roster is full, so drop someone to make room"}
         {stream.bid !== null && ` · bid $${stream.bid}`}
+        {howToAdd(stream.addable, stream.add.name)}
       </span>
     </li>
   );
@@ -578,7 +629,10 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
         <PlayerName player={trend.player} />
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
-      <span class="otl-why">{trendWorth(trend)}</span>
+      <span class="otl-why">
+        {trendWorth(trend)}
+        {howToAdd(trend.addable, trend.player.name)}
+      </span>
       <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
     </li>
@@ -626,7 +680,14 @@ function overWeeks(weeks: number | null | undefined): string {
   return weeks === 1 ? " this week" : ` over ${weeks} weeks`;
 }
 
-function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): JSX.Element {
+/** A move worth less than this is called a small gain (the usual floor for a move). */
+const SMALL_GAIN = 6;
+
+function MoveItem(props: {
+  readonly move: WaiverMove;
+  readonly now: number;
+  readonly small: boolean;
+}): JSX.Element {
   const { move } = props;
   return (
     <li class="otl-move">
@@ -635,6 +696,7 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
       </strong>
       <span class="otl-gain">
         +{move.gain.toFixed(1)} pts{overWeeks(move.weeksLeft)}
+        {props.small && " · small gain"}
       </span>
       <span class="otl-why">
         {move.drop !== null
@@ -643,7 +705,8 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
             ? `Move ${playerLabel(move.toIr)} to IR`
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
-        {move.fromNextWeek && " · from next week (his game has started)"}
+        {howToAdd(move.addable, move.add.name)}
+        {move.fromNextWeek && fromNextWeek(move.addable, move.add.name)}
       </span>
       <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />

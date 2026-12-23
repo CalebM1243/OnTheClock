@@ -13,7 +13,7 @@ read from day-old projections should look day-old.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Protocol
 
@@ -27,6 +27,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers import reserve
+from ontheclock.waivers.addable import Add
 from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
 from ontheclock.waivers.ir_slots import activate
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
@@ -77,6 +78,9 @@ RESERVE_STATUSES = frozenset({"ir", "pup"})
 HELPER = Helper()
 PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
 """The helper on :class:`LiveKnowledge`."""
+SMALL_MOVES_HELPER = Helper(min_gain=2.0, max_moves=4)
+"""The owner's Sleeper leagues where the lower floor was tested (issue #724,
+:mod:`ontheclock.waivers.small_moves`). :class:`Helper`'s own default stays."""
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
@@ -393,12 +397,19 @@ class LiveAdvice:
     when the statuses are ESPN's own."""
     guillotine: GuillotineView | None = None
     """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
+    addable: Mapping[str, Add] = field(default_factory=dict)
+    """For each free player, whether he can be added now or only claimed
+    (:mod:`ontheclock.waivers.addable`)."""
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
     forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
+    small_moves: bool = False
+    """The moves come from the helper with the lower floor (:data:`SMALL_MOVES_HELPER`)."""
+    wednesday_forecast: bool = False
+    """... and are valued with the Wednesday forecast."""
 
 
 def with_unlisted(
@@ -442,6 +453,9 @@ def advise(
     budget_total: int | None = None,
     started: frozenset[str] = frozenset(),
     locked: Mapping[str, RosterSlot] | None = None,
+    addable: Mapping[str, Add] | None = None,
+    add_now_first: bool = False,
+    lineup: LiveOutlook | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -459,7 +473,12 @@ def advise(
     no longer be there; they are counted as on the roster again. ``stash``: players of
     ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now.
     ``budget_total``: the league's full FAAB budget, which sets the size of bids
-    (``None``: $100)."""
+    (``None``: $100). ``addable``: who can be added now or only claimed; with
+    ``add_now_first`` (Sunday before the games) the moves that can be made now are
+    picked from those alone and listed first. ``lineup``: what this week's starters are
+    picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
+    set the lineup)."""
+    addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, [*roster, *returning])
@@ -467,6 +486,10 @@ def advise(
         knowledge = LiveKnowledge(week, players)
     if helper is None:
         helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
+    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
+    if add_now_first:
+        # A claim runs after today's games, so it is worth nothing this week.
+        started = started | (waiting - frozenset(roster))
     before_kickoff = knowledge
     if started:
         knowledge = AfterKickoff(knowledge, week, started)
@@ -495,9 +518,12 @@ def advise(
         gone = replace(view, free=view.free & started, knowledge=before_kickoff)
         view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
-    moves = _moves(view, players, budget_left, helper, started)
+    moves = _moves(
+        view, players, budget_left, helper, started, waiting if add_now_first else frozenset()
+    )
     listed = [*roster, *returning]
-    worth = {p: knowledge.expected(p, week) for p in listed}
+    today = knowledge if lineup is None else lineup
+    worth = {p: today.expected(p, week) for p in listed}
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
     starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
@@ -526,6 +552,7 @@ def advise(
         ir_returns=ir_returns,
         stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted),
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
+        addable=addable,
     )  # fmt: skip
 
 
@@ -621,17 +648,49 @@ def _moves(
     budget_left: int | None,
     helper: Helper,
     started: frozenset[str],
+    waiting: frozenset[str],
 ) -> tuple[LiveMove, ...]:
-    """The helper's claims, each checked against the roster the ones before it leave."""
+    """The helper's claims, each checked against the roster the ones before it leave.
+    The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
     out = []
-    for claim in replace(helper, max_moves=MOVES_SHOWN).claims(view):
+    for claim in _claims(view, helper, waiting):
         roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
         out.append(_move(claim, players, budget_left, limit, started))
         roster.add(claim.add)
         roster.discard(claim.drop or "")
     return tuple(out)
+
+
+def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Claim]:
+    """Up to :data:`MOVES_SHOWN` of the helper's claims (the helper with the lower floor
+    keeps its own limit: more was not tested). With players in ``waiting``
+    (they can't be added now), the helper first runs without them, so that what can be
+    done at once comes first; then on the roster that leaves, with everyone."""
+    shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
+    helper = replace(helper, max_moves=shown)
+    if not waiting & view.free:
+        return list(helper.claims(view))
+    now = replace(
+        view, free=view.free - waiting, played=tuple(p for p in view.played if p not in waiting)
+    )
+    first = list(helper.claims(now))
+    roster = set(view.roster)
+    for claim in first:
+        roster.discard(claim.to_ir or "")
+        roster.discard(claim.drop or "")
+        roster.add(claim.add)
+    added = {c.add for c in first}
+    moved = {c.to_ir for c in first}
+    rest = replace(
+        view,
+        roster=frozenset(roster),
+        free=view.free - added,
+        played=tuple(p for p in view.played if p not in added),
+        stash=tuple(p for p in view.stash if p not in moved),
+    )
+    return [*first, *replace(helper, max_moves=shown - len(first)).claims(rest)]
 
 
 def _move(

@@ -46,6 +46,7 @@ function player(id: string, name: string, extra: Partial<WaiverAdvice["roster"][
 }
 
 const ADVICE: WaiverAdvice = {
+  lookAgain: null,
   guillotine: null,
   week: 6,
   budgetLeft: 74,
@@ -62,6 +63,7 @@ const ADVICE: WaiverAdvice = {
       gain: 8.25,
       toIr: null,
       fromNextWeek: false,
+      addable: null,
     },
   ],
   streams: [],
@@ -69,6 +71,8 @@ const ADVICE: WaiverAdvice = {
   injuriesAt: null,
   hasDefenders: false,
   weeklySource: "sleeper",
+  smallMoves: false,
+  wednesdayForecast: false,
   trendingAt: "2026-10-14T17:30:00Z",
   newsWindow: null,
   refreshSeconds: null,
@@ -81,6 +85,7 @@ const ADVICE: WaiverAdvice = {
       adds: 12345,
       gain: 4.5,
       worthClaim: true,
+      addable: null,
       overLimit: null,
       drop: player("2", "Ben Bench", { team: null }),
       toIr: null,
@@ -92,6 +97,7 @@ const ADVICE: WaiverAdvice = {
       drop: null,
       toIr: null,
       worthClaim: false,
+      addable: null,
       overLimit: null,
     },
     {
@@ -101,6 +107,7 @@ const ADVICE: WaiverAdvice = {
       drop: null,
       toIr: null,
       worthClaim: false,
+      addable: null,
       overLimit: null,
     },
   ],
@@ -173,7 +180,8 @@ describe("league inputs", () => {
   });
 
   it("says what a trending player is worth to this roster", () => {
-    const base = { player: player("1", "Ann"), adds: 5, drop: null, toIr: null, overLimit: null };
+    const rest = { adds: 5, drop: null, toIr: null, overLimit: null, addable: null };
+    const base = { player: player("1", "Ann"), ...rest };
     expect(trendWorth({ ...base, gain: -1, worthClaim: false })).toBe(
       "Wouldn't improve your lineup",
     );

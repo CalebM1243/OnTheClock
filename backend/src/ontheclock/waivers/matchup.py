@@ -9,7 +9,8 @@ Kickers are left alone: the same swap has not been shown to help them.
 
 The weights are frozen: fitted once on past seasons' closing lines, in Sleeper's default
 scoring, and not rescaled for a league's own scoring table. The lines are the current
-week's rows of nflverse's schedule file (CC BY 4.0), read through :class:`GameLines`.
+week's rows of nflverse's schedule file (CC BY 4.0), read through :class:`GameLines`,
+with kickoff times moved to Sleeper's (:mod:`ontheclock.waivers.kickoff_times`).
 A missing or old line means no suggestion, never a guess.
 """
 
@@ -22,7 +23,7 @@ import logging
 import math
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -31,6 +32,7 @@ import httpx
 
 from ontheclock.domain.nfl import NFL_TEAMS, team_code
 from ontheclock.nflverse.tables import TABLES
+from ontheclock.waivers.kickoff_times import FURTHEST_MOVE, KickoffTimes, Matchup
 from ontheclock.waivers.resting import RestWatch
 
 log = logging.getLogger(__name__)
@@ -56,6 +58,14 @@ STALE_SECONDS = 12 * 3600.0
 """How old a kept read may get while re-reads fail."""
 RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long answers go without trying again."""
+TIMES_SECONDS = 3.0
+"""The longest an answer waits for Sleeper's kickoff times."""
+TIMES_BACK = timedelta(days=7)
+TIMES_AHEAD = timedelta(days=14)
+"""Kickoff times are checked for the weeks with a game this close to today."""
+TIMES_STALE_SECONDS = STALE_SECONDS
+"""How old kept kickoff times may get while re-reads fail: past this the file's stand,
+which may have caught a later move."""
 MAX_FILE_AGE = timedelta(days=3)
 """A file the source hasn't republished for this long is stale (in season it changes
 daily)."""
@@ -301,6 +311,38 @@ class Slate:
     """By team code; a team that isn't listed has no game."""
 
 
+def near_weeks(rows: Iterable[Mapping[str, str]], now: datetime) -> list[tuple[int, int]]:
+    """The ``(season, week)`` of each regular week with a game close to ``now``."""
+    found: set[tuple[int, int]] = set()
+    for row in rows:
+        kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+        year, number = row.get("season") or "", row.get("week") or ""
+        if kickoff is None or not year.isdecimal() or not number.isdecimal():
+            continue
+        if row.get("game_type", "REG") == "REG" and -TIMES_BACK <= kickoff - now <= TIMES_AHEAD:
+            found.add((int(year), int(number)))
+    return sorted(found)
+
+
+def retimed(
+    rows: list[dict[str, str]], moved: Mapping[tuple[int, int], Mapping[Matchup, datetime]]
+) -> list[dict[str, str]]:
+    """``rows`` with the kickoff of each game in ``moved`` (by season and week)."""
+    weeks = {(str(season), str(week)): times for (season, week), times in moved.items()}
+    out: list[dict[str, str]] = []
+    for row in rows:
+        times = weeks.get((row.get("season") or "", row.get("week") or ""))
+        if times:
+            away, home = team_code(row.get("away_team")), team_code(row.get("home_team"))
+            new = None if away is None or home is None else times.get((away, home))
+            old = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
+            if new is not None and old is not None and abs(new - old) <= FURTHEST_MOVE:
+                local = new.astimezone(EASTERN)
+                row = {**row, "gameday": f"{local:%Y-%m-%d}", "gametime": f"{local:%H:%M}"}
+        out.append(row)
+    return out
+
+
 def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None:
     """The kickoffs of the week holding the first regular-season game still to start."""
     games: list[tuple[datetime, int, int, str | None, str | None]] = []
@@ -339,7 +381,15 @@ class GameLines:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout: float = FETCH_SECONDS,
         resting: RestWatch | None = None,
+        times: KickoffTimes | None = None,
     ) -> None:
+        """``times``: newer kickoff times than the file's (``None``: the file's)."""
+        self._times = times
+        self._moved: dict[tuple[int, int], tuple[float, Mapping[Matchup, datetime]]] = {}
+        """By season and week: when read (monotonic) and the times."""
+        self._times_due = -math.inf
+        self._times_lock = asyncio.Lock()
+        self._retimed: tuple[_Kept, _Kept] | None = None
         self._resting = resting or RestWatch()
         self._client = client
         self._monotonic = monotonic
@@ -389,7 +439,33 @@ class GameLines:
             return None
         if kept.modified is not None and self._clock() - kept.modified > MAX_FILE_AGE:
             return None
-        return kept
+        return await self._checked(kept)
+
+    async def _checked(self, kept: _Kept) -> _Kept:
+        """``kept`` with Sleeper's kickoff times for the weeks around now."""
+        if self._times is None:
+            return kept
+        async with self._times_lock:
+            if self._monotonic() >= self._times_due:
+                weeks = near_weeks(kept.rows, self._clock())
+                reads = (asyncio.wait_for(self._times(*w), TIMES_SECONDS) for w in weeks)
+                found = await asyncio.gather(*reads, return_exceptions=True)
+                wait = TTL_SECONDS
+                for week, times in zip(weeks, found, strict=True):
+                    if isinstance(times, BaseException):
+                        log.warning("kickoff times not read: %s", type(times).__name__)
+                        wait = RETRY_SECONDS
+                    else:
+                        self._moved[week] = (self._monotonic(), times)
+                oldest = self._monotonic() - TIMES_STALE_SECONDS
+                self._moved = {w: kept_ for w, kept_ in self._moved.items() if kept_[0] > oldest}
+                self._times_due = self._monotonic() + wait
+                self._retimed = None
+            if self._retimed is None or self._retimed[0] is not kept:
+                moved = {week: times for week, (_, times) in self._moved.items()}
+                rows = await asyncio.to_thread(retimed, kept.rows, moved)
+                self._retimed = (kept, replace(kept, rows=rows))
+            return self._retimed[1]
 
     async def _read(self) -> _Kept | None:
         async with self._lock:

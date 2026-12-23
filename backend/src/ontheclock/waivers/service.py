@@ -33,16 +33,19 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.sessions.tasks import looked_at
+from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
+    SMALL_MOVES_HELPER,
     LiveAdvice,
     LiveKnowledge,
     LiveOutlook,
@@ -54,12 +57,18 @@ from ontheclock.waivers.live import (
     with_byes,
     with_unlisted,
 )
-from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
-from ontheclock.waivers.matchup import GameLines, started_players
+from ontheclock.waivers.live_form import (
+    LiveForm,
+    WeeklyStatsStore,
+    form_outlook,
+    form_stats_of,
+)
+from ontheclock.waivers.matchup import GameLines, WeekLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
+from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
     MIN_PROJECTED,
     Source,
@@ -99,6 +108,8 @@ BUILDS_AT_ONCE = 2
 """Builds of season stats running at a time; the rest wait without holding a thread."""
 NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
+TRANSACTIONS_TTL_SECONDS = 60.0
+TRANSACTIONS_KEPT = 32
 USERS_TTL_SECONDS = 24 * 3600.0
 """Team names (for the guillotine card) don't change within a week, so a day is fine."""
 USERS_KEPT = 200
@@ -162,6 +173,7 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
         self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
+        self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         if wednesday is not None and self._weekly is not None:
@@ -214,7 +226,9 @@ class WaiverService:
         shows and values him. Then the positions of the others it leaves out, and
         where this week's numbers came from. ``owner``: the person asking is the
         server's owner, who may be given the stand-in."""
-        numbers = await self._numbers(season, week, owner=owner)
+        # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
+        max_age = refresh_seconds(news_window(self._clock()))
+        numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
         season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
         table = league_scoring(
@@ -332,6 +346,12 @@ class WaiverService:
             rostered = frozenset(p for t in chop.alive for p in t.players)
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
+        helper, forecast = await self._small_moves(
+            season, week, players, outlook, numbers, table, lines, asked=owner and chop is None
+        )
+        addable, sunday = await self._addable(
+            lines, league_id, int(season), week, players, rostered, rosters, settings
+        )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -347,7 +367,9 @@ class WaiverService:
             last_week=last_week,
             season=int(season),
             unlisted=unlisted,
-            knowledge=outlook,
+            knowledge=outlook if forecast is None else forecast,
+            lineup=outlook,
+            helper=helper,
             season_end=season_end,
             position_limits=position_limits(settings),
             returning=returning,
@@ -355,6 +377,8 @@ class WaiverService:
             open_ir=open_ir,
             started=started,
             locked=locked,
+            addable=addable,
+            add_now_first=sunday,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
@@ -363,6 +387,8 @@ class WaiverService:
             news_window=None if window is None else window.value,
             refresh_seconds=fresh,
             weekly_source=numbers.source,
+            small_moves=helper is not None,
+            wednesday_forecast=forecast is not None,
         )
 
     async def _chopped(
@@ -412,6 +438,73 @@ class WaiverService:
         while len(self._users) > USERS_KEPT:
             self._users.popitem(last=False)
         return users
+
+    async def _small_moves(
+        self,
+        season: str,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        today: LiveOutlook,
+        numbers: _Numbers,
+        scoring: ScoringSettings,
+        lines: GameLines | None,
+        *,
+        asked: bool,
+    ) -> tuple[Helper | None, WednesdayOutlook | None]:
+        """The helper with the lower floor (``None``: the usual one) and the outlook
+        with the Wednesday forecast (``None``: today's numbers). The floor, and the
+        forecast, only where they were tested: Sleeper's own numbers with this season's
+        games. ``asked``: the owner asks, about a league that isn't a guillotine."""
+        if (
+            not asked
+            or numbers.stand_in is not None
+            or not isinstance(today, LiveForm)
+            or lines is None
+        ):
+            return None, None
+        when = week_window(await lines.week(int(season), week), lines.now())
+        if when is Window.GAMES_ON:
+            return SMALL_MOVES_HELPER, None
+        if when is not Window.BEFORE_KICKOFF:
+            return None, None
+        forecast = await self._forecast(season, week, players, today, numbers, scoring)
+        return (None if forecast is None else SMALL_MOVES_HELPER), forecast
+
+    async def _forecast(
+        self,
+        season: str,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        today: LiveForm,
+        numbers: _Numbers,
+        scoring: ScoringSettings,
+    ) -> WednesdayOutlook | None:
+        """``today``'s outlook with the Wednesday forecast; ``None``: there is none."""
+        if self._wednesday is None:
+            return None
+        made = await self._wednesday.week(season, week)
+        if made is None:
+            return None
+        ppr = await self._played(season, week, numbers.season, league_scoring(1.0))
+        if ppr is None:
+            return None
+        outlook = WednesdayOutlook(
+            today,
+            week,
+            players,
+            made,
+            today.knowledge,
+            Knowledge(ppr, News.RESULTS, estimate=Estimate.FORM),
+        )
+        if not outlook.used:
+            return None
+        if outlook.ruled_out:
+            _log.info(
+                "waivers: %d players with a forecast are ruled out today (%d used)",
+                len(outlook.ruled_out),
+                len(outlook.used),
+            )
+        return outlook
 
     async def season_history(self, season: str, week: int) -> Knowledge | None:
         """This season's games before ``week``, to tell who has missed how many
@@ -642,6 +735,57 @@ class WaiverService:
             if str(pid) in started
         }
         return started, locked
+
+    async def _addable(
+        self,
+        lines: GameLines | None,
+        league_id: str,
+        season: int,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        rostered: frozenset[str],
+        rosters: Sequence[Any],
+        settings: Mapping[str, float],
+    ) -> tuple[dict[str, Add], bool]:
+        """Who of the free players can be added now, and whether those come first (a
+        Sunday before the games). Never raises for an unreadable extra."""
+        if lines is None:
+            return {}, False
+        this = await lines.week(season, week)
+        last = await lines.week(season, week - 1) if week > 1 else None
+        weeks: list[WeekLines] | None = None
+        if this is not None and (last is not None or week == 1):
+            weeks = [w for w in (last, this) if w is not None]
+        # One at a time: a page waits in the shared line for Sleeper once, not twice.
+        moves = [await self._transactions(league_id, n) for n in (week - 1, week) if n >= 1]
+        transactions: list[object] | None = None
+        if all(m is not None for m in moves):
+            transactions = [move for found in moves if found is not None for move in found]
+        now = lines.now()
+        free = [p for p in players if p not in rostered]
+        teams = {p: players[p].team for p in free}
+        states = sleeper_addable(free, teams, settings, transactions, weeks, now)
+        # A chopped team's players still listed on it can't be added by anyone.
+        listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
+        states.update({p: Add.UNKNOWN for p in states.keys() & listed})
+        return states, add_now_first(now, this)
+
+    async def _transactions(self, league_id: str, week: int) -> list[object] | None:
+        key = (league_id, week)
+        kept = self._moves_kept.get(key)
+        if kept is not None and self._monotonic() - kept[1] < TRANSACTIONS_TTL_SECONDS:
+            return kept[0]
+        try:
+            found = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
+        except AdapterError:
+            return None
+        if not isinstance(found, list):
+            return None
+        self._moves_kept[key] = (found, self._monotonic())
+        self._moves_kept.move_to_end(key)
+        while len(self._moves_kept) > TRANSACTIONS_KEPT:
+            self._moves_kept.popitem(last=False)
+        return found
 
     async def _rows(
         self,

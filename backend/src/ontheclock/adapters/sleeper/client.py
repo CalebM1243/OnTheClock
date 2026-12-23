@@ -61,6 +61,7 @@ MAX_PROJECTION_BYTES = 20_000_000
 MAX_PLAYERS_BYTES = 30_000_000
 """Sleeper's player list is about 5 MB (December 2026)."""
 MAX_LINES_BYTES = 40_000_000
+MAX_SCORES_BYTES = 2 * 1024 * 1024
 """Every sport's open lines were about 4.6 MB (December 2026)."""
 _SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
@@ -386,6 +387,18 @@ class SleeperClient:
         """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
         about 5 MB. Sleeper asks that it be read at most once a day."""
         return await self._get_json("/players/nfl", max_bytes=MAX_PLAYERS_BYTES, off_loop=True)
+
+    async def get_raw_scores(self, season: int, week: int) -> Any:
+        """One regular week's games with their kickoff times, unparsed. Where Sleeper's
+        apps read them: not part of the published API."""
+        if not 2000 <= season <= 2100 or not 1 <= week <= 18:
+            raise ValueError("not a regular-season week")
+        return await self._get_json(
+            f"/scores/nfl/regular/{season}/{week}",
+            base_url=self._projections_url,
+            max_bytes=MAX_SCORES_BYTES,
+            fresh=True,
+        )
 
     async def get_raw_lines(self) -> Any:
         """The open over/under lines Sleeper shows on single players, every sport,

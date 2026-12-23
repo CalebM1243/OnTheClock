@@ -1,0 +1,257 @@
+"""Whether a free player can be added now, or only claimed (docs/WAIVERS.md, "Who can be
+added now"). Pure: no I/O.
+
+Everyone who is on no roster is "free" to the helper, but before a waiver run some of
+them can't simply be added. This says which, from what each platform tells:
+
+* **Sleeper**: from the league's settings, the kickoffs and this and last week's
+  transactions.
+* **ESPN**: from each player's own ``status`` and ``waiverProcessDate``; ESPN's rule is
+  not rebuilt here.
+
+When it can't be told, the answer is :attr:`Add.UNKNOWN`, never a guess.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta
+from enum import StrEnum
+from zoneinfo import ZoneInfo
+
+from ontheclock.waivers.matchup import EASTERN, WeekLines
+
+PACIFIC = ZoneInfo("America/Los_Angeles")
+"""Sleeper's ``daily_waivers_hour`` is read in this zone: its default, 0, is the 3 AM
+Eastern run that leagues were seen to have (:mod:`ontheclock.waivers.news`)."""
+JUST_ADDED = timedelta(hours=24)
+"""A player dropped this soon after being added as a free agent goes straight back to
+free agency."""
+SUNDAY = 6
+SUNDAY_LOOK = time(12, 0)
+"""When the page says to look again on Sunday, Eastern (11 AM Central)."""
+
+
+class Add(StrEnum):
+    NOW = "now"
+    CLAIM = "claim"
+    """On waivers: put in a claim."""
+    NO = "no"
+    """The league's daily waivers lock adds today."""
+    UNKNOWN = "unknown"
+
+
+class _Day(StrEnum):
+    """A digit of Sleeper's ``daily_waivers_days``."""
+
+    FREE = "0"
+    WAIVERS = "1"
+    LOCKED = "2"
+    RUN_THEN_FREE = "3"
+
+
+def day_digit(days: int, weekday: int) -> int:
+    """``daily_waivers_days`` is seven base-4 digits, Monday first (``weekday``: Monday
+    = 0), so Sunday is ``days % 4``. Sleeper doesn't document it: worked out from 516
+    crawled leagues (issue #719)."""
+    return (days >> 2 * (6 - weekday)) & 3
+
+
+@dataclass(frozen=True)
+class _Rules:
+    run_day: int
+    run_hour: int
+    clear: timedelta
+    daily_days: int | None
+    """Set only when the league has daily waivers."""
+
+
+def _whole(value: float | None, low: int, high: int) -> int | None:
+    if value is None or value != int(value) or not low <= value <= high:
+        return None
+    return int(value)
+
+
+def _rules(settings: Mapping[str, float]) -> _Rules | None:
+    """``None`` when a setting needed is missing or odd."""
+    run_day = _whole(settings.get("waiver_day_of_week"), 0, 6)
+    clear = _whole(settings.get("waiver_clear_days"), 0, 30)
+    if run_day is None or clear is None:
+        return None
+    days, hour = None, 0
+    if settings.get("daily_waivers"):
+        # Weekly leagues may keep a left-over hour: it counts for daily ones only.
+        days = _whole(settings.get("daily_waivers_days"), 0, 4**7 - 1)
+        at = _whole(settings.get("daily_waivers_hour", 0), 0, 23)
+        if days is None or at is None:
+            return None
+        hour = at
+    return _Rules(run_day, hour, timedelta(days=clear), days)
+
+
+def last_run(now: datetime, day: int, hour: int) -> datetime:
+    """The league's last weekly waiver run at or before ``now``."""
+    local = now.astimezone(PACIFIC)
+    date = local.date() - timedelta(days=(local.weekday() - day) % 7)
+    run = datetime.combine(date, time(hour), tzinfo=PACIFIC)
+    if run > now:
+        run = datetime.combine(date - timedelta(days=7), time(hour), tzinfo=PACIFIC)
+    return run
+
+
+def _stamp(value: object) -> datetime | None:
+    """Epoch milliseconds as a time."""
+    if type(value) is not int or not 0 < value < 32_503_680_000_000:
+        return None
+    return datetime.fromtimestamp(value / 1000, UTC)
+
+
+def _recent_drops(transactions: Sequence[object]) -> dict[str, datetime]:
+    """When each player was last dropped to waivers. One dropped within a day of being
+    added as a free agent isn't listed."""
+    moves: list[tuple[datetime, Mapping[str, object]]] = []
+    for move in transactions:
+        if isinstance(move, dict) and move.get("status") == "complete":
+            at = _stamp(move.get("status_updated"))
+            if at is not None:
+                moves.append((at, move))
+    added: dict[tuple[str, object], datetime] = {}
+    dropped: dict[str, datetime] = {}
+    for at, move in sorted(moves, key=lambda m: m[0]):
+        drops = move.get("drops")
+        for player, roster in (drops if isinstance(drops, dict) else {}).items():
+            since = added.pop((str(player), roster), None)
+            if since is not None and at - since <= JUST_ADDED:
+                dropped.pop(str(player), None)
+            else:
+                dropped[str(player)] = at
+        adds = move.get("adds")
+        for player, roster in (adds if isinstance(adds, dict) else {}).items():
+            if move.get("type") == "free_agent":
+                added[(str(player), roster)] = at
+            else:
+                added.pop((str(player), roster), None)
+    return dropped
+
+
+def _played_since(
+    team: str | None, weeks: Sequence[WeekLines], since: datetime, now: datetime
+) -> bool:
+    """Whether a game of ``team`` in ``weeks`` kicked off after ``since``."""
+    if team is None:
+        return False
+    games = (lines.games.get(team) for lines in weeks)
+    return any(g is not None and since < g.kickoff <= now for g in games)
+
+
+def _locked_since(
+    team: str | None, weeks: Sequence[WeekLines], since: datetime, now: datetime
+) -> bool:
+    """Whether Sleeper put ``team``'s players on waivers after ``since``: at their own
+    kickoff, and at the week's last one for those with no game that week."""
+    for lines in weeks:
+        game = None if team is None else lines.games.get(team)
+        if game is not None:
+            kickoff: datetime | None = game.kickoff
+        else:
+            kickoff = max((g.kickoff for g in lines.games.values()), default=None)
+        if kickoff is not None and since < kickoff <= now:
+            return True
+    return False
+
+
+def sleeper_addable(
+    free: Iterable[str],
+    teams: Mapping[str, str | None],
+    settings: Mapping[str, float],
+    transactions: Sequence[object] | None,
+    weeks: Sequence[WeekLines] | None,
+    now: datetime,
+) -> dict[str, Add]:
+    """For each of ``free`` (player ids). ``teams``: their NFL teams. ``settings``: the
+    league's. ``transactions``: this week's and last week's, as Sleeper sends them
+    (``None``: unreadable). ``weeks``: last week's and this week's games (``None``: the
+    schedule isn't known)."""
+    players = list(free)
+    if settings.get("disable_adds") == 1:
+        return dict.fromkeys(players, Add.NO)
+    if weeks is None:
+        return dict.fromkeys(players, Add.UNKNOWN)
+    rules = _rules(settings)
+    if rules is None:
+        # A game since a week ago at most may have put him on waivers; one that has
+        # started this week certainly has.
+        this = weeks[-1:]
+        start = now - timedelta(days=4)
+        return {
+            p: Add.CLAIM if _locked_since(teams.get(p), this, start, now) else Add.UNKNOWN
+            for p in players
+        }
+    run = last_run(now, rules.run_day, rules.run_hour)
+    today: str | None = None
+    if rules.daily_days is not None:
+        # The day turns over at midnight Pacific.
+        local = now.astimezone(PACIFIC)
+        today = str(day_digit(rules.daily_days, local.weekday()))
+        if today == _Day.RUN_THEN_FREE:
+            todays = datetime.combine(local.date(), time(rules.run_hour), tzinfo=PACIFIC)
+            if now < todays:
+                today = _Day.WAIVERS
+    dropped = None if transactions is None else _recent_drops(transactions)
+
+    def state(player: str) -> Add:
+        if today == _Day.LOCKED:
+            return Add.NO
+        if today == _Day.WAIVERS or _locked_since(teams.get(player), weeks, run, now):
+            return Add.CLAIM
+        if dropped is None:
+            return Add.UNKNOWN
+        at = dropped.get(player)
+        return Add.CLAIM if at is not None and now < at + rules.clear else Add.NOW
+
+    return {p: state(p) for p in players}
+
+
+def espn_addable(
+    free: Mapping[str, tuple[str | None, int | None, str | None]],
+    read_at: datetime,
+    now: datetime,
+    games: WeekLines | None,
+) -> dict[str, Add]:
+    """``free``: player id -> ESPN's ``status``, ``waiverProcessDate`` (epoch ms) and
+    NFL team, as read at ``read_at``. ``status`` is ``None`` from an older extension."""
+
+    def state(status: str | None, process: int | None, team: str | None) -> Add:
+        if status == "WAIVERS":
+            run = _stamp(process)
+            return Add.NOW if run is not None and read_at < run <= now else Add.CLAIM
+        if status != "FREEAGENT":
+            return Add.UNKNOWN
+        # His game started after the read: ESPN may have moved him since.
+        if games is not None and _played_since(team, [games], read_at, now):
+            return Add.UNKNOWN
+        return Add.NOW
+
+    return {player: state(*facts) for player, facts in free.items()}
+
+
+def add_now_first(now: datetime, games: WeekLines | None) -> bool:
+    """Whether it is Sunday (Eastern) with a game still to kick off today: then those
+    who can be added now come first."""
+    if games is None:
+        return False
+    today = now.astimezone(EASTERN)
+    return today.weekday() == SUNDAY and any(
+        g.kickoff > now and g.kickoff.astimezone(EASTERN).date() == today.date()
+        for g in games.games.values()
+    )
+
+
+def look_again(now: datetime) -> datetime | None:
+    """From Wednesday to Saturday (Eastern), the coming Sunday's time to look again."""
+    today = now.astimezone(EASTERN)
+    if not 2 <= today.weekday() <= 5:
+        return None
+    sunday = today.date() + timedelta(days=SUNDAY - today.weekday())
+    return datetime.combine(sunday, SUNDAY_LOOK, tzinfo=EASTERN)
