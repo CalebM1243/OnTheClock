@@ -37,6 +37,12 @@ of the league, next to the report card's history (`clients/src/core/espn-rivalry
   `GET` the same path reads it back. Read again every 6 hours; in between the last
   games are sent again, since a deploy empties the server's memory.
 
+ESPN team names (issue #812): the rivalries snapshot carries team numbers only, so the
+answer takes ESPN's team names from the same person's kept history read, else from their
+waivers upload (`api/league_names.py`), and shows "Team N" when neither is there. Only
+that account's own reads are used, and only ESPN's team names, never a manager's. A restart
+restores the history and waivers copies on the first ask.
+
 ## Code
 
 * `backend/src/ontheclock/rivalry/compute.py`: pure adding up (records, points,
