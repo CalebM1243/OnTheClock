@@ -121,7 +121,7 @@ class CaptureLoop:
 
     @property
     def lines_at(self) -> str:
-        """When player lines were last saved ("" if never), as of the last
+        """When player lines were last read and kept, unchanged ones too ("" if never), as of the last
         :meth:`health`. A failed read of them doesn't make the health ``late``, so
         this is how one is noticed."""
         self.health()

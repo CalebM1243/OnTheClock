@@ -69,7 +69,7 @@ jobs:
           head="$(printf '%s' "$body" | jq -r '.capturesHead // ""')"
           echo "captures: $status ${note:+($note)}"
           # A failed read of player lines never fails this check; the time shows one.
-          echo "player lines last saved: $(printf '%s' "$body" | jq -r '.capturesLinesAt // "" | if . == "" then "never" else . end')"
+          echo "player lines last read: $(printf '%s' "$body" | jq -r '.capturesLinesAt // "" | if . == "" then "never" else . end')"
           # Logged on GitHub, where the server can't rewrite it: the record up to this
           # head can't later be rebuilt unnoticed (docs/CAPTURES.md, "Proof of when").
           echo "chain head on $(date -u +%Y-%m-%dT%H:%MZ): ${head:-none}"

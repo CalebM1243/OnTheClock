@@ -869,7 +869,7 @@ def _monitor_health(app: FastAPI) -> dict[str, str | list[str]]:
 def _captures_health(app: FastAPI) -> dict[str, str]:
     """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
     the server keeps none), why, the record's chain head and when player lines were last
-    saved. A daily workflow fails on "late" or "full" in season
+    read. A daily workflow fails on "late" or "full" in season
     (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:

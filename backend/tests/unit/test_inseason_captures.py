@@ -1025,11 +1025,14 @@ def test_the_loop_keeps_going_after_a_bug_and_stops_when_closed(tmp_path: Path) 
 def test_health_is_cached_and_survives_a_broken_manifest(tmp_path: Path) -> None:
     store = CaptureStore(tmp_path)
     loop = CaptureLoop(Reader(), store, clock=Clock(datetime(2027, 3, 1, tzinfo=UTC)))
+    store.record("player-lines", "2027/w03", [], WEEK3, rows=0)
     assert loop.health().status == "off"
+    assert loop.lines_at != ""
     store.manifest.write_text("junk\nmore junk\n")
     assert loop.health().status == "off"  # cached
     loop._health = None
     assert loop.health() == Health("late", "cannot read the captures; see the admin route")
+    assert loop.lines_at == ""  # not the time from before
 
 
 @pytest.mark.parametrize(
@@ -1509,3 +1512,14 @@ def test_lines_are_filed_under_a_regular_season_week(tmp_path: Path, week: int, 
     store = CaptureStore(tmp_path)
     run(Reader(state=state(week=week)), store, Clock())
     assert [c.key for c in store.entries("player-lines")] == [key]
+
+
+def test_the_lines_time_is_the_newest_read_of_lines_alone(tmp_path: Path) -> None:
+    store = CaptureStore(tmp_path)
+    for kind, key, hours in (
+        ("player-lines", "2027/w03", 0),
+        ("player-lines", "2027/w03", 1),  # the same payload again still counts as a read
+        ("trending-add", "24h", 2),
+    ):
+        store.record(kind, key, [], WEEK3 + hours * HOUR, rows=0)  # type: ignore[arg-type]
+    assert CaptureLoop(Reader(), store).lines_at == "2027-09-23T15:00+00:00"
