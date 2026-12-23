@@ -464,7 +464,7 @@ def _sleeper_bracket(
     while stack:
         m = stack.pop()
         if m in tree:
-            continue
+            raise ValueError("a game of the bracket feeds two others")
         if m not in games:
             raise ValueError("the bracket names a game it does not list")
         tree[m] = games[m]

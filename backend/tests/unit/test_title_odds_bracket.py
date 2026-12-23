@@ -380,3 +380,23 @@ def test_settling_sends_the_winners_on_best_seed_against_worst_in_a_reseeding_br
         assert {frozenset((g.a, g.b)) for g in got.field.games} == {
             frozenset(pair) for pair in expected
         }
+
+
+def test_an_odd_bracket_whose_games_feed_each_other_is_refused_at_once() -> None:
+    from ontheclock.playoffodds.bracket import field_from_sleeper
+
+    seed = {t: t for t in range(1, 5)}
+    loop = [
+        {"r": 2, "m": 1, "t1_from": {"w": 2}, "t2_from": {"w": 2}, "w": None, "p": 1},
+        {"r": 1, "m": 2, "t1_from": {"w": 1}, "t2_from": {"w": 1}, "w": None},
+    ]
+    with pytest.raises(ValueError, match="feeds two others"):
+        field_from_sleeper(loop, seed=seed, reseed=False, week_counts=(1, 1))
+    # a chain of games that each feed the one above twice (22 games would take seconds)
+    chain = [{"r": 1, "m": 1, "t1": 1, "t2": 2, "w": None}] + [
+        {"r": 1, "m": m, "t1_from": {"w": m - 1}, "t2_from": {"w": m - 1}, "w": None}
+        for m in range(2, 61)
+    ]
+    chain[-1]["p"] = 1
+    with pytest.raises(ValueError, match="feeds two others"):
+        field_from_sleeper(chain, seed=seed, reseed=False, week_counts=(1,))
