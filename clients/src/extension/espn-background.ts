@@ -19,7 +19,10 @@
  */
 import type { ReadReport } from "./espn-league";
 import {
+  AUTH_PROBLEM,
   ENABLED_KEY,
+  GONE_PROBLEM,
+  TEAM_PROBLEM,
   LEAGUES_KEY,
   afterVisit,
   readLeagues,
@@ -288,9 +291,9 @@ export class BackgroundLeagues {
       return;
     }
     const stop: Partial<Record<ReadReport["kind"], string>> = {
-      auth: "ESPN did not accept the login. Open the league on ESPN to resume.",
-      gone: "ESPN has no such league any more.",
-      "team-gone": "Your team is not in this league any more. Open the league on ESPN to resume.",
+      auth: AUTH_PROBLEM,
+      gone: GONE_PROBLEM,
+      "team-gone": TEAM_PROBLEM,
       "season-over": "Season over.",
     };
     const problem = stop[report.kind];

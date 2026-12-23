@@ -118,8 +118,10 @@ function NoEspnLeague(props: { readonly onRetry: () => void }): JSX.Element {
       <p>
         ESPN leagues come from the OnTheClock extension: open your league on ESPN (your team, the
         league home or the free agents page) in a browser where the extension is signed in. It reads
-        the league with your ESPN login and sends it here, then again every half hour while the page
-        stays open.
+        the league with your ESPN login and sends it here. Opening the league on ESPN always
+        refreshes it; the extension also tries to keep it current in the background while Chrome
+        runs (not yet seen working with real ESPN). If it ever needs something from you, the
+        extension's toolbar button shows a "!" and its settings page says what to do.
       </p>
       <p>
         Sign in with your own account on both the extension and this page: with a shared access key,
