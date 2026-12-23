@@ -92,3 +92,52 @@ def test_another_accounts_finished_league_is_never_listed(
         _send(api, sam, over=True)
         assert api.get("/api/v1/espn/leagues", headers=jake).json() == []
         assert api.get(ROUTES + "waivers", headers=jake).status_code == 404
+
+
+LIVE = "22222222"
+
+
+def _live_league(api: TestClient, who: dict[str, str]) -> None:
+    said = api.post(f"/api/v1/espn/leagues/{LIVE}/waivers", json=_snapshot("waivers"), headers=who)
+    assert said.status_code == 200, said.text
+
+
+def test_a_finished_league_is_listed_next_to_a_live_one_after_a_restart(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _live_league(api, jake)
+        _send(api, jake, over=True)
+        before = api.get("/api/v1/espn/leagues", headers=jake).json()
+    assert {(k["leagueId"], k["seasonOver"]) for k in before} == {(LIVE, False), (LEAGUE, True)}
+    with server(tmp_path) as api:  # the first ask after a restart
+        after = api.get("/api/v1/espn/leagues", headers=jake).json()
+    assert {(k["leagueId"], k["seasonOver"]) for k in after} == {(LIVE, False), (LEAGUE, True)}
+
+
+def test_a_league_with_both_reads_is_listed_once(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        said = api.post(ROUTES + "waivers", json=_snapshot("waivers"), headers=jake)
+        assert said.status_code == 200, said.text
+        _send(api, jake, over=True)
+        listed = api.get("/api/v1/espn/leagues", headers=jake).json()
+    assert [(k["leagueId"], k["seasonOver"]) for k in listed] == [(LEAGUE, False)]
+
+
+def test_a_finished_league_answers_plainly_when_its_tab_is_asked_first_after_a_restart(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, over=True)
+    with server(tmp_path) as api:  # no list first
+        said = api.get(ROUTES + "waivers", headers=jake)
+    assert said.status_code == 409
+    assert "season ended after week 14" in said.json()["detail"]

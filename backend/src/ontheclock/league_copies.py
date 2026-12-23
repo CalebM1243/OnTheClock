@@ -378,9 +378,16 @@ class Restorer:
         return self.store.delete_account(account)
 
     async def restore(
-        self, app: FastAPI, account: int, league_id: str | None, kinds: Collection[Kind]
+        self,
+        app: FastAPI,
+        account: int,
+        league_id: str | None,
+        kinds: Collection[Kind],
+        *,
+        exact: bool = False,
     ) -> None:
-        """Restore what a route reads: these ``kinds``, of one league or of all."""
+        """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
+        stand for the same upload are restored together unless ``exact``."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             generation = self._forgotten.get(account, 0)
             pending = self._pending.get(account)
@@ -390,7 +397,7 @@ class Restorer:
                     return
                 self._pending[account] = pending
             tag = None if league_id is None else self.store.tag(league_id)
-            wide = {one for kind in kinds for one in family(kind)}
+            wide = set(kinds) if exact else {one for kind in kinds for one in family(kind)}
             wanted = {row for row in pending if row[1] in wide and tag in (None, row[0])}
             if not wanted:
                 return
@@ -447,13 +454,15 @@ async def keep_copy(
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
 
 
-async def restore_kinds(request: Request, league_id: str | None, *kinds: Kind) -> None:
+async def restore_kinds(
+    request: Request, league_id: str | None, *kinds: Kind, exact: bool = False
+) -> None:
     """Restore these kinds now, from a route that found it needs them (see
     :func:`restored` for one that always does)."""
     restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
     account = _account_id(request)
     if restorer is not None and account is not None:
-        await restorer.restore(request.app, account, league_id, kinds)
+        await restorer.restore(request.app, account, league_id, kinds, exact=exact)
 
 
 def restored(*kinds: Kind) -> Any:

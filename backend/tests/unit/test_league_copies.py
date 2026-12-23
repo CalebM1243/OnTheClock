@@ -246,8 +246,7 @@ def test_another_key_opens_nothing(
     with server(tmp_path, data_key="x" * 40) as api:
         assert api.get("/api/v1/espn/leagues", headers=jake).json() == []
         assert api.get(ROUTES + "waivers", headers=jake).status_code == 404
-    # One for the waivers copy and, as the list came back empty, one for the history copy.
-    assert len(_no_ids(caplog.records)) == 2
+    assert len(_no_ids(caplog.records)) == 1
 
 
 def test_a_full_disk_only_loses_the_copy(

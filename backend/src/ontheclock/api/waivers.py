@@ -1163,8 +1163,9 @@ async def espn_leagues_kept(
     whose season is over and only the look-back history is kept (issue #813)."""
     caller = _caller_key(request)
     found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
-    if not found:  # a restart or a week without a visit: the history copies may remain
-        await restore_kinds(request, None, Kind.HISTORY)
+    # After a restart the finished leagues' history copies are still on disk, whether or not
+    # a live league was found (the live ones' histories are not needed to list them).
+    await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
     listed = {k.league_id for k in found}
     store_of_weeks = _power_store(request.app)
     found += [
