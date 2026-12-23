@@ -4,6 +4,7 @@
  * one is the report the server kept from the extension's last read of the league page.
  * No browser globals here: the page passes its own `fetch`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { ScoutingReport } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import type { LeagueFetch, Platform } from "../league/load";
@@ -50,6 +51,7 @@ export async function loadScouting(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    if (await hostAnswered(answer)) return { kind: "problem", message: SERVER_OFF };
     if (answer.status === 401) {
       if (!secure) return { kind: "problem", message: NEEDS_HTTPS };
       return { kind: "needs-key", wrongKey: token !== "" };

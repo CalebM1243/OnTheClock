@@ -837,3 +837,59 @@ describe("an ESPN lineup a week behind", () => {
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
   });
 });
+
+describe("when the server is switched off", () => {
+  it("keeps the lineup on the page and says so above it, then recovers", async () => {
+    const host = { status: "error", code: 404, message: "Application not found" };
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 2
+          ? new Response(JSON.stringify(host), { status: 404 })
+          : new Response(JSON.stringify(LINEUP), { status: 200 }),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
+    expect(screen.getByRole("alert").textContent).toContain("Your league is fine");
+    // The lineup is still there, and nothing blames the league.
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/wasn't found|Open the league on ESPN/);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(calls).toBe(3));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says it plainly on a first load too, with a way to try again", async () => {
+    const fetch: LeagueFetch = () =>
+      Promise.resolve(new Response("<html>Bad gateway</html>", { status: 502 }));
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="espn"
+        leagueId={LEAGUE}
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => screen.getByRole("alert"));
+    expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});

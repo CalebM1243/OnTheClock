@@ -7,7 +7,7 @@
  */
 import type { JSX } from "preact";
 import { createContext } from "preact";
-import { useContext, useEffect, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type {
   LineupHoleOut,
@@ -21,6 +21,8 @@ import type {
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { coverTexts } from "./cover";
+import { SERVER_OFF_KEPT } from "../core/host-answer";
+import { keepWhenOff } from "./keep-shown";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import {
   ageText,
@@ -90,22 +92,48 @@ function usePickups(props: LineupProps, loaded: LoadedLineup | null): WaiverAdvi
   return advice;
 }
 
-export function Lineup(props: LineupProps): JSX.Element {
+/** The lineup as the server gave it, read again by `again` (and by the rain retry). A
+ * second read of the same league keeps what is shown until the answer is in, and keeps
+ * it, with `off` set, when the answer is the host's ("the server is switched off"). */
+function useLineup(props: LineupProps) {
   const { serverUrl, fetch, token, platform, leagueId, username } = props;
   const [loaded, setLoaded] = useState<LoadedLineup | null>(null);
+  const [off, setOff] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const shown = useRef<LoadedLineup | null>(null);
+  const forLeague = useRef("");
   useEffect(() => {
     let live = true;
-    setLoaded(null);
+    // Another league starts from nothing.
+    const which = `${platform}/${leagueId}/${username ?? ""}`;
+    if (forLeague.current !== which) {
+      forLeague.current = which;
+      shown.current = null;
+      setLoaded(null);
+    }
+    setOff(false);
     void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
-      if (live) setLoaded(r);
+      if (!live) return;
+      const kept = keepWhenOff(shown.current, r);
+      shown.current = kept.shown;
+      setOff(kept.off);
+      setLoaded(kept.shown);
     });
     return () => {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  const replace = (r: LoadedLineup): void => {
+    shown.current = r;
+    setLoaded(r);
+  };
+  return { loaded, off, replace, again: (): void => setAttempt((n) => n + 1) };
+}
+
+export function Lineup(props: LineupProps): JSX.Element {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const { loaded, off, replace, again } = useLineup(props);
   const pickups = usePickups(props, loaded);
-  const again = (): void => setAttempt((n) => n + 1);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
   const pending = loaded?.kind === "ok" && loaded.lineup.rainPending;
@@ -117,7 +145,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       // "Asked" is set once the answer is in, so a slow answer isn't thrown away.
       void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
         if (!live) return;
-        if (r.kind === "ok") setLoaded(r);
+        if (r.kind === "ok") replace(r);
         setAsked(true);
       });
     }, props.rainRetryMs ?? RAIN_RETRY_MS);
@@ -146,6 +174,11 @@ export function Lineup(props: LineupProps): JSX.Element {
   const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
     <PickupContext.Provider value={{ advice: pickups, open }}>
+      {off && (
+        <p class="otd-problem" role="alert">
+          {SERVER_OFF_KEPT}
+        </p>
+      )}
       <LineupView
         lineup={loaded.lineup}
         platform={platform}

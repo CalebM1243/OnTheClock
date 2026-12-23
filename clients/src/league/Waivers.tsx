@@ -4,7 +4,9 @@
  * expected lineup, and how old the projections behind it are. Read-only.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { SERVER_OFF_KEPT } from "../core/host-answer";
+import { keepWhenOff } from "./keep-shown";
 
 import type {
   WaiverAdvice,
@@ -53,15 +55,30 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [attempt, setAttempt] = useState({ n: 0, refresh: false });
   const [waited, setWaited] = useState(0);
+  const [off, setOff] = useState(false);
+  const shown = useRef<Loaded | null>(null);
+  const forLeague = useRef("");
 
   useEffect(() => {
     if (choice === null) return undefined;
     let live = true;
-    setLoaded(null);
+    // Another league starts from nothing; a refresh of the same one keeps what is shown
+    // until the answer is in (and keeps it if the server turns out to be off).
+    const which = `${choice.leagueId}/${choice.username}`;
+    if (forLeague.current !== which) {
+      forLeague.current = which;
+      shown.current = null;
+      setLoaded(null);
+    }
+    setOff(false);
     const { leagueId, username } = choice;
     void loadAdvice(fetch, serverUrl, token, leagueId, username, undefined, attempt.refresh).then(
       (result) => {
-        if (live) setLoaded(result);
+        if (!live) return;
+        const kept = keepWhenOff(shown.current, result);
+        shown.current = kept.shown;
+        setOff(kept.off);
+        setLoaded(kept.shown);
       },
     );
     return () => {
@@ -82,8 +99,10 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
       }
       void loadAdvice(fetch, serverUrl, token, choice.leagueId, choice.username).then((result) => {
         if (!live) return;
-        if (result.kind === "ok") setLoaded(result);
-        else setWaited((n) => n + 1);
+        if (result.kind === "ok") {
+          shown.current = result;
+          setLoaded(result);
+        } else setWaited((n) => n + 1);
       });
     }, every);
     return () => {
@@ -95,13 +114,20 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
   const retry = (): void => setAttempt((a) => ({ n: a.n + 1, refresh: true }));
   if (choice === null) return <></>;
   return (
-    <Body
-      loaded={loaded}
-      now={now()}
-      onKey={props.onKey}
-      onRetry={retry}
-      seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
-    />
+    <>
+      {off && (
+        <p class="otd-problem" role="alert">
+          {SERVER_OFF_KEPT}
+        </p>
+      )}
+      <Body
+        loaded={loaded}
+        now={now()}
+        onKey={props.onKey}
+        onRetry={retry}
+        seen={{ storage, key: `sleeper:${choice.leagueId}:${choice.username.toLowerCase()}` }}
+      />
+    </>
   );
 }
 

@@ -146,7 +146,7 @@ function server(status = 200) {
     const auth = init.headers.Authorization;
     calls.push({ url, auth });
     if (auth !== `Bearer ${TOKEN}`) return Promise.resolve(answer(401));
-    return Promise.resolve(answer(status, ADVICE));
+    return Promise.resolve(answer(status, status === 200 ? ADVICE : { detail: "no" }));
   };
   return { calls, fetch };
 }

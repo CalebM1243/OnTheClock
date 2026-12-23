@@ -465,6 +465,54 @@ function screens() {
                 await page.getByRole("heading", { name: "Who could go out" }).waitFor();
             },
         });
+    // The hosting is off: its own 404 (and a 502 page) on every call. No page may blame the
+    // league, the Sleeper name or ESPN; each says the server is switched off.
+    for (const [tab, platform, host] of [
+        ["Lineup", "Sleeper", "404"],
+        ["Power rankings", "Sleeper", "404"],
+        ["Playoff odds", "Sleeper", "502"],
+        ["Lineup", "ESPN", "404"],
+    ])
+        list.push({
+            name: `league-server-off-${tab.toLowerCase().replace(" ", "-")}-${platform.toLowerCase()}-${host}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/api/v1/**", (route) =>
+                    host === "404"
+                        ? route.fulfill({
+                              status: 404,
+                              contentType: "application/json",
+                              headers: { "x-railway-fallback": "true" },
+                              body: JSON.stringify({
+                                  status: "error",
+                                  code: 404,
+                                  message: "Application not found",
+                              }),
+                          })
+                        : route.fulfill({
+                              status: 502,
+                              contentType: "text/html",
+                              body: "<html><body>Bad Gateway</body></html>",
+                          }),
+                );
+                if (platform === "ESPN") await switchTo(page, "ESPN");
+                await openTab(page, tab);
+                await page.getByText("switched off or restarting").first().waitFor();
+            },
+            verify: async (page) => {
+                const text = await page.locator("body").innerText();
+                return [
+                    "wasn't found",
+                    "Open the league on ESPN",
+                    "No ESPN read",
+                    "No Sleeper user",
+                    "No season history from ESPN",
+                ]
+                    .filter((wrong) => text.includes(wrong))
+                    .map((wrong) => `the page says "${wrong}" when the server is off`);
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `keepers${extremes ? "-extremes" : ""}`,

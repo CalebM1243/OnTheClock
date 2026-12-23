@@ -3,6 +3,7 @@
  * page passes its own `fetch`. Every call answers, never throws, and gives up after
  * `timeoutMs`.
  */
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type {
   EspnPracticeLeague,
   PracticePlayer,
@@ -127,6 +128,8 @@ export async function call<T>(
       signal: controller.signal,
       credentials: "same-origin",
     });
+    if (await hostAnswered(answer))
+      return { ok: false, status: answer.status, message: SERVER_OFF };
     if (answer.status >= 200 && answer.status < 300) {
       const value = answer.status === 204 ? null : await answer.json();
       return { ok: true, value: value as T };
