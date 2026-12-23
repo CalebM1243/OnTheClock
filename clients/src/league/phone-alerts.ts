@@ -125,7 +125,8 @@ export function pushBrowser(win: AlertsWindow): PushBrowser {
 export type Status =
   | { readonly kind: "ok"; readonly status: AlertsOut }
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  | { readonly kind: "problem"; readonly message: string }
+  | { readonly kind: "stale"; readonly message: string };
 
 export function loadAlerts(
   fetchFn: LeagueFetch,
