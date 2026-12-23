@@ -4,8 +4,9 @@ A retrain can run for hours; without this, Windows may go to sleep in the middle
 one. While a job runs the runner asks Windows (``SetThreadExecutionState`` with
 ``ES_CONTINUOUS | ES_SYSTEM_REQUIRED``) not to sleep on its own, and gives the request
 back when the job ends (always, whatever the first call returned), whether it finished,
-failed, hit its time limit or the runner was interrupted. The screen may still turn off, no power setting is changed, and a
-closed laptop lid still sleeps. Off Windows (and when the call fails) it does nothing.
+failed, hit its time limit or the runner was interrupted. The screen may still turn off,
+no power setting is changed, and a closed laptop lid still sleeps. Off Windows (and when
+the call fails) it does nothing.
 
 The call is per thread, so the request and its release are made by the same thread.
 """
