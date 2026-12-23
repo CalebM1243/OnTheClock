@@ -7,7 +7,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Option } from "../src/core/api.gen";
 import type { ChannelMessage } from "../src/core/messages";
 import { EMPTY_STATE, reduce, type DraftState } from "../src/core/state";
-import { TOSS_UP_POINTS, adviceTitle, buildView, reasonsFor, tossUpWith } from "../src/core/view";
+import {
+  TOSS_UP_POINTS,
+  adviceTitle,
+  buildView,
+  takenPlayers,
+  reasonsFor,
+  tossUpWith,
+} from "../src/core/view";
 import { demoDynasty, demoMessages } from "../src/demo/scenario";
 import { Panel, Pill } from "../src/ui/Panel";
 import { NOW, auctionState, demo, demoState } from "./helpers";
@@ -191,6 +198,15 @@ describe("your turn with advice for an earlier board", () => {
     expect(screen.getByText(/Updating for the latest pick/)).toBeTruthy();
   });
 
+  it("is 'Plan for ...' for old advice while someone else is picking", () => {
+    const [live] = demoMessages(demo({ picksMade: 27 }));
+    const state = reduce(demoState({ picksMade: 26 }), { kind: "message", message: live });
+    const view = buildView(state, 7, NOW);
+    expect(view.clock?.mode).not.toBe("mine");
+    expect(view.advice.fresh).toBe(false);
+    expect(view.advice.title).toBe("Plan for 3.07");
+  });
+
   it("is still 'Plan for ...' when it is not yet the person's turn", () => {
     expect(buildView(demoState({ picksMade: 29 }), 7, NOW).advice.title).toBe("Plan for 3.07");
   });
@@ -223,6 +239,26 @@ describe("a first choice that changes while the turn is on", () => {
       player: { ...taken.snapshot.picks[0].player, playerKey: "sleeper:9030" },
     });
     expect(buildView({ ...state, live: taken }, 7, NOW).advice.best?.changedFrom).toBeNull();
+  });
+
+  it("says nothing once the pick is made by a third player, both still on the board", () => {
+    const state = swapped();
+    const live = structuredClone(state.live!) as any;
+    const picks = live.snapshot.picks;
+    picks.push({
+      ...picks[0],
+      pickNo: 31,
+      player: { ...picks[0].player, playerKey: "sleeper:99999", name: "A Third Player" },
+    });
+    live.snapshot.picksMade = 31;
+    live.snapshot.version = (live.snapshot.version as number) + 1;
+    live.snapshot.onTheClock = { ...live.snapshot.onTheClock, pickNo: 32 };
+    const next = reduce(state, { kind: "message", message: live });
+    const taken = takenPlayers(next.live!.snapshot);
+    expect(taken.has(state.firstShown!.playerId)).toBe(false);
+    expect(taken.has(next.advice!.advice.advice.options[0]!.playerId)).toBe(false);
+    expect(next.firstShown).toBe(state.firstShown);
+    expect(buildView(next, 7, NOW).advice.best?.changedFrom).toBeNull();
   });
 
   it("says nothing when the first choice stays, or has only been seen once", () => {
@@ -300,6 +336,28 @@ describe("reasonsFor: 'nothing better is at risk'", () => {
       })[0],
     ).not.toContain(sentence);
   });
+
+  it("is not said when only the fourth option is unlikely to last", () => {
+    const rest = [0.9, 0.9, 0.9, 0.09].map((stays) => option({ stays }));
+    expect(reasonsFor(best, rest[0], true, null, null, [], false, { rest })[0]).not.toContain(
+      sentence,
+    );
+  });
+
+  it.each([3, 4])(
+    "is not said in the view when only option %i after the best is unlikely",
+    (at) => {
+      const state = reduce(demoState({ picksMade: 30 }), {
+        kind: "message",
+        message: adviceWith((m) => {
+          const options = m.advice.advice.options;
+          for (const o of options) o.stays = 0.97;
+          options[at].stays = 0.09;
+        }),
+      });
+      expect(buildView(state, 7, NOW).advice.best!.reasons[0]).not.toContain(sentence);
+    },
+  );
 
   it("is said with only one option left, and not when an option has no odds", () => {
     expect(reasonsFor(best, undefined, true, null, null, [], false, { rest: [] })[0]).toContain(
