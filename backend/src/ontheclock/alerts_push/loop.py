@@ -25,6 +25,7 @@ from ontheclock.alerts_push.decide import (
     LAST_MINUTES,
     UNCHECKED_MINUTES,
     alert_for,
+    swaps_told,
 )
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
@@ -58,6 +59,8 @@ MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
 """A read older than this means Sleeper can't be read now."""
+SENT_SPAN = timedelta(hours=6)
+"""A swap already sent for a kickoff this close to now isn't sent again for another."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
 WAIVER_MARK = 0.5
@@ -385,12 +388,24 @@ class AlertLoop:
         week = live_week(read.week, _games(slate, now), now)
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
-        for kickoff in due_kickoffs(slate, now):
+        due = due_kickoffs(slate, now)
+        sent: frozenset[str] = frozenset()
+        if due:
+            # What was already sent for a nearby kickoff (4:05 and 4:25 PM, say): a swap
+            # that spans both is pushed once, not for each.
+            for near in sorted(set(slate.kickoffs.values())):
+                if abs(near - now) <= SENT_SPAN:
+                    before = await asyncio.to_thread(
+                        self.store.told, account, league, near.timestamp()
+                    )
+                    sent |= swaps_told(before)
+        for kickoff in due:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
             minutes = (kickoff - now).total_seconds() / 60.0
-            alert = alert_for(week, advice, slate.kickoffs, kickoff, minutes, told)
+            alert = alert_for(week, advice, slate.kickoffs, kickoff, minutes, told, sent)
             if alert is not None:
+                sent |= swaps_told(alert.told)
                 lines = (*alert.lines, read.note) if read.note else alert.lines
                 out.append(_Due(league, kickoff, lines, alert.told, told))
             elif not told.checked:
