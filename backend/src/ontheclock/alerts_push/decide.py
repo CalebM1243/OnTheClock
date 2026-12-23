@@ -149,8 +149,14 @@ def alert_for(
         if kickoff in (look.kickoff(s.start), look.kickoff(s.sit))
     ]
     seen = sent | told.out
-    # A cover told with his hole (here or for a kickoff still ahead) isn't a new swap.
-    swaps = [s for s in locks if swap_key(s) not in seen and fix_key(s) not in seen]
+    swaps = [
+        s
+        for s in locks
+        if swap_key(s) not in seen
+        and fix_key(s) not in told.out
+        # Told with his hole for another kickoff: held back only where it doesn't lock.
+        and (fix_key(s) not in seen or _locks_at(look, None, s) == kickoff)
+    ]
     open_ = minutes <= SWAPS_FROM_MINUTES and sum(s.points for s in swaps) >= MIN_POINTS - 1e-9
     # Swaps are sent once, also after an alert for a starter who is out.
     include = can_alert and open_ and not swaps_told(told)

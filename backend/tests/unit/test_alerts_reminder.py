@@ -282,7 +282,16 @@ def test_a_starter_out_at_4_25_with_his_cover_at_4_05_is_not_sent_four_times(
     assert len(world.sent) <= 3
     # Told once with his hole; the cover isn't sent again as a swap, and the 4:25 reminder
     # doesn't call a change that locks at 4:05 "in 25 minutes".
-    assert titles(world) == ["Kickoff in 80 min"]
+    assert titles(world) == [
+        "Kickoff in 80 min",
+        "Kickoff in 45 min",
+        "Reminder, kickoff in 25 min",
+    ]
+    assert world.bodies == [
+        "Player A is out. Start Player B (+9.0).",
+        "Start Player B over Player A (+9.0).",
+        "Start Player B over Player A (+9.0).",
+    ]
 
 
 def test_a_starter_out_at_4_05_with_his_cover_at_4_25_says_it_once_per_kickoff(

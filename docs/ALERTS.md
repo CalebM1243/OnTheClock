@@ -31,8 +31,10 @@ Lineup tab. All leagues due at the same moment share one notification. The same 
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
-told once with his cover, also when the cover plays at another kickoff (a 4:05 and a 4:25 PM
-game): the same change isn't sent again as a swap for the other one. Open swaps are told once
+still told about twice when his cover locks first: the first alert names the cover, and
+the swap's own alert (45 minutes before the cover's kickoff) gives the real deadline. When
+the cover plays at the later kickoff the swap isn't sent again, since the change locks at
+the starter's own earlier one. Open swaps are told once
 from 45 minutes before even when an alert for a starter who is out went out for that
 kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
