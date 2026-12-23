@@ -1131,7 +1131,14 @@ tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free 
 lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
 or more points a week (else $1), and repeat up to three times. Each claim's drop is
 chosen as if the claims above it had lost, so no claim can leave a starting spot with nobody
-for it when an earlier one fails (#666, added after the test below). Earlier in the season, and on
+for it when an earlier one fails (#666, added after the test below). Before week 18, a player averaging 10 points or
+more on a club whose playoff seed is settled counts for 28% of his week-18 points (#591);
+the check needs week 17's results, so earlier claims are not changed by it. Replayed on
+4,000 made-up leagues of 2021-2025 that ran to week 18, the seat that reached the final won
+it 71.4% of the time with this against 60.9% without (+10.5 [9.0, 12.0], 95%); the gain
+came from 2023 and 2024, when stars' clubs had settled, and 2025 changed almost nothing.
+The 72% was measured on years that include these, so this is not an independent check, and
+ESPN's own projections may already mark some of these players down. Earlier in the season, and on
 Sleeper, the moves are the usual ones: nothing else is tested.
 
 ### The test

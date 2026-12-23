@@ -354,6 +354,13 @@ async def _streamed(
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 
 
+async def _settled(snapshot: EspnWaiverSnapshot, lines: GameLines) -> frozenset[str]:
+    """The clubs with a settled seed, for bids before week 18; empty until worked out."""
+    if snapshot.period != LAST_WEEK:
+        return frozenset()
+    return await lines.settled_clubs(snapshot.season) or frozenset()
+
+
 async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> WaiverAdvice:
     """The answer with the clubs that may rest their starters, in week 18."""
     if season is None or out.week != LAST_WEEK:
@@ -564,6 +571,7 @@ async def espn_waivers_from_snapshot(
     games = await lines.week(snapshot.season, snapshot.period)
     byes = await lines.byes(snapshot.season)
     now = lines.now()
+    settled = await _settled(snapshot, lines)
     advice = await turns_of(request.app).run(
         _caller_key(request),
         league_advice,
@@ -575,6 +583,7 @@ async def espn_waivers_from_snapshot(
         corrected,
         byes,
         sleeper=sleeper.points,
+        settled=settled,
     )
     advice = replace(advice, injuries_at=sleeper.injuries_at)
     started, _ = kickoffs(snapshot, games, now)
@@ -668,6 +677,7 @@ async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> 
     corrected = await _corrected(app, snapshot)
     byes = await _game_lines(app).byes(snapshot.season)
     games = await _game_lines(app).week(snapshot.season, snapshot.period)
+    settled = await _settled(snapshot, _game_lines(app))
     advice = await turns_of(app).run(
         caller,
         league_advice,
@@ -677,6 +687,7 @@ async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> 
         copy.read_at,
         byes=byes,
         corrected=corrected,
+        settled=settled,
     )
     return lambda: _keep_waivers(
         app,
@@ -824,6 +835,7 @@ async def _with_late_values(
             return kept
         games = await lines.week(kept.season, kept.period)
         byes = await lines.byes(kept.season)
+        settled = await _settled(kept.snapshot, lines)
         now = lines.now()
         try:
             advice = await turns_of(app).run(
@@ -836,6 +848,7 @@ async def _with_late_values(
                 kept.statuses,
                 corrected,
                 byes,
+                settled=settled,
             )
         except TooManyWaiting:
             return kept  # the next look asks again
@@ -871,6 +884,7 @@ async def _refreshed(
     games = await lines.week(snapshot.season, snapshot.period)
     now = lines.now()
     byes = await lines.byes(snapshot.season)
+    settled = await _settled(snapshot, lines)
     try:
         advice = await turns_of(app).run(
             caller,
@@ -883,6 +897,7 @@ async def _refreshed(
             kept.corrected,
             byes,
             sleeper=sleeper.points,
+            settled=settled,
         )
     except TooManyWaiting:
         return kept  # as when Sleeper is slow
@@ -939,6 +954,7 @@ async def espn_waivers_kept(
         started, _ = kickoffs(kept.snapshot, games, now)
         if games is not None and started != kept.started:
             byes = await lines.byes(kept.season)
+            settled = await _settled(kept.snapshot, lines)
             worked = await turns_of(request.app).run(
                 _caller_key(request),
                 league_advice,
@@ -950,6 +966,7 @@ async def espn_waivers_kept(
                 kept.corrected,
                 byes,
                 sleeper=kept.sleeper,
+                settled=settled,
             )
             advice = replace(worked, injuries_at=advice.injuries_at)
             get_espn_store_of(request.app).refreshed(_caller_key(request), kept, advice, started)

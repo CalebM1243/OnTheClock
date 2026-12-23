@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from ontheclock.adapters.espn.mapping import nfl_team
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
@@ -361,3 +362,35 @@ def test_a_full_roster_with_an_empty_spot_still_gets_claims() -> None:
     claims = _claims(EspnWaiverSnapshot.model_validate(base))
     assert claims
     assert all(drop is not None for _, drop, _, _ in claims)
+
+
+def test_a_regular_whose_club_has_its_seed_counts_for_less_in_week_18() -> None:
+    snapshot = _full_league(period=18)
+    state = elimination_state(snapshot)
+    assert state is not None
+    club = next(p for p in snapshot.players if p.id == 900).pro_team_id
+    team = nfl_team(club)
+    assert team is not None
+    full = late_bids(snapshot, state)
+    rested = late_bids(snapshot, state, settled=frozenset({team}))
+    assert full is not None
+    assert rested is not None
+    # One week left. The RB adds 12 points (24 for 12): $100. Rested, he is worth 6.72,
+    # less than the 12-point starter, so he is not claimed at all.
+    assert (full[0].add.player_id, full[0].gain) == ("900", 12.0)
+    assert "900" not in [m.add.player_id for m in rested]
+
+
+def test_resting_changes_week_18_only_and_leaves_backups_alone() -> None:
+    state = elimination_state(_full_league())
+    assert state is not None
+    everyone = frozenset(t for i in range(1, 35) if (t := nfl_team(i)) is not None)
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        player["seasonPerGame"] = 5.0
+    weak = EspnWaiverSnapshot.model_validate(raw)
+    strong = late_bids(_full_league(), state, settled=everyone)
+    assert strong is not None
+    # Week 16: two weeks still count in full, the third at 28%.
+    assert strong[0].gain == pytest.approx(12 * 2.28)
+    assert late_bids(weak, state, settled=everyone) == late_bids(weak, state)
