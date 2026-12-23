@@ -11650,6 +11650,52 @@
     ]
    }
   },
+  "/api/v1/espn/feeds/{feed_id}/goodbye": {
+   "post": {
+    "description": "The extension's word that the draft tab's connection to it closed. The board is\nmarked stale if no batch follows within a few seconds; the feed does not end (a\nreload's new feed, or the next batch, clears it). Repeats are harmless.",
+    "operationId": "say_goodbye_api_v1_espn_feeds__feed_id__goodbye_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "feed_id",
+      "required": true,
+      "schema": {
+       "pattern": "^espn-[0-9a-f]{32}$",
+       "title": "Feed Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "403": {
+      "description": "Wrong write key."
+     },
+     "404": {
+      "description": "No such feed, or it has ended."
+     },
+     "413": {
+      "description": "The body is too large."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Say Goodbye",
+    "tags": [
+     "espn"
+    ]
+   }
+  },
   "/api/v1/espn/feeds/{feed_id}/live": {
    "get": {
     "description": "The board of a followed ESPN draft (the same body as Sleeper's ``/live``).",

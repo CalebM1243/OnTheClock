@@ -336,6 +336,16 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView(board(picks, "sleeper"), 7, NOW).notices).not.toContain(warning);
   });
 
+  it("never calls a board that is behind 'Live'", () => {
+    expect(buildView(demoState(), 7, NOW).connection.label).toBe("Live");
+    const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    const view = buildView(stale, 7, NOW);
+    expect(view.connection.label).toBe("Behind");
+    expect(view.connection.tone).toBe("busy");
+    const stopped = withLive(demoState(), (live) => (live.feed = "stopped"));
+    expect(buildView(stopped, 7, NOW).connection.label).toBe("Behind");
+  });
+
   it("says when the board may be behind, or is the last one seen", () => {
     const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
     expect(buildView(stale, 7, NOW).notices).toEqual([

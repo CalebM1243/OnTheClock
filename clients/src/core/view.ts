@@ -1969,13 +1969,21 @@ function answers(
   };
 }
 
+/** A board known to be behind is not "Live", whatever the socket says: the dot is
+ * amber and says "Behind". */
+function notLiveWhenBehind(view: ConnectionView, live: LiveMessage | null): ConnectionView {
+  const behind = live !== null && (live.feed === "stopped" || live.snapshot.stale);
+  return behind && view.label === "Live" ? { ...view, tone: "busy", label: "Behind" } : view;
+}
+
 export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
   const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null, {
+  const base = connectionView(state.connection, snapshot !== null, {
     now: nowMs,
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
+  const connection = notLiveWhenBehind(base, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);

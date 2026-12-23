@@ -274,7 +274,9 @@ league into a `DraftContext` (lineup slots, ESPN scoring as Sleeper stat keys, d
 type; offline drafts refused); `players.py` maps ESPN player ids to Sleeper's; `board.py`
 places picks (deduped by player, so replays are harmless; a missed pick marks the feed
 degraded until `INIT` fills it); `source.py` is the `DraftSource` the hub follows, ended
-after 90 s of silence is degraded, 30 minutes of silence or 12 hours in all. A feed is
+after 40 s of silence is degraded (the extension beats every 10 s, and says goodbye with
+`POST .../goodbye` when its draft tab's connection closes: degraded 3 s later if no batch or
+new feed follows), 30 minutes of silence or 12 hours in all. A feed is
 in memory only: after a server restart the worker starts a new one and sends every line
 again.
 
