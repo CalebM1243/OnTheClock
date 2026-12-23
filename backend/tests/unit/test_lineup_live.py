@@ -651,7 +651,7 @@ def test_the_page_says_so_when_only_a_guillotine_rivals_games_have_started() -> 
     assert NO_SCORES in advice.notes
 
 
-def test_an_hour_old_espn_score_leaves_an_hour_less_of_the_game() -> None:
+def test_an_hour_old_espn_score_counts_the_game_left_at_the_read() -> None:
     raw = _espn(actuals=True)
     week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
     kickoff = AT - timedelta(minutes=30)
