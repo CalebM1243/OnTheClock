@@ -101,3 +101,64 @@ def test_no_alert_to_bench_him_once_sleeper_settles_it() -> None:
         alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 40, Told(0, frozenset(), False))
         is None
     )
+
+
+def test_espns_own_number_is_kept_when_it_is_not_0() -> None:
+    """Only a 0 is replaced: ESPN 8.0 after the inactives is not swapped for Sleeper's
+    16.7 (it is averaged with it as before)."""
+    players = [_player(1, 8.0, "QUESTIONABLE"), _player(2, 2.4), _player(3, 10.0)]
+    news = _news(16.7, "Questionable", read=KICKOFF - timedelta(minutes=80))
+    news.rows["s1"].stats["rec_yd"] = 167.0
+    week = _week(news, **(ZERO | {"players": players}))
+    assert _counted(week) == pytest.approx((8.0 + 16.7) / 2)
+    assert week.players["1"].this_week != pytest.approx(16.7)
+    assert week.players["1"].sleeper_number is None  # ESPN had a number: nothing to explain
+
+
+def test_a_settled_zero_counts_sleepers_number_not_an_average_with_it() -> None:
+    week = _zero(KICKOFF - timedelta(minutes=89))
+    player = week.players["1"]
+    assert player.this_week == pytest.approx(16.7)
+    assert player.averaged is False
+
+
+@pytest.mark.parametrize("status", ["DOUBTFUL", "OUT", "ACTIVE"])
+def test_only_questionable_gets_the_both_numbers_wording(status: str) -> None:
+    """A Doubtful, Out or healthy player at ESPN 0 with a Sleeper number is not
+    'Questionable' (an Active one reaches the later guards)."""
+    from dataclasses import replace
+
+    from ontheclock.adapters.espn.mapping import nfl_team
+    from ontheclock.alerts_push.decide import alert_for
+    from ontheclock.alerts_push.store import Told
+
+    news = _news(16.7, "Questionable", read=KICKOFF - timedelta(minutes=91))
+    news.rows["s1"].stats["rec_yd"] = 167.0
+    week = _week(news, **(ZERO | {"players": [_player(1, 0.0, status), _player(2, 2.4)]}))
+    assert week.players["1"].sleeper_number is None  # the guard in the ESPN reader
+    # The two later guards too, with the number forced on: the wording stays out.
+    week.players["1"] = replace(week.players["1"], sleeper_number=16.7)
+    advice = advise(week)
+    assert advice.holes
+    assert all("Questionable: ESPN projects 0" not in h.reason for h in advice.holes)
+    team = nfl_team(1)
+    assert team
+    alert = alert_for(week, advice, {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
+    assert alert is not None
+    assert "ESPN projects 0, Sleeper" not in alert.lines[0]
+
+
+def test_the_alert_line_is_exact() -> None:
+    from ontheclock.adapters.espn.mapping import nfl_team
+    from ontheclock.alerts_push.decide import alert_for
+    from ontheclock.alerts_push.store import Told
+
+    week = _zero(KICKOFF - timedelta(minutes=91))
+    team = nfl_team(1)
+    assert team
+    alert = alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
+    assert alert is not None
+    assert (
+        alert.lines[0]
+        == "Player 1 is questionable: ESPN projects 0, Sleeper 16.7. Start Player 2 (+2.4)."
+    )
