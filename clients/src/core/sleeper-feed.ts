@@ -25,7 +25,7 @@ export const DRAFT_EVERY_MS = 30_000;
 export const AUCTION_EVERY_MS = 2_500;
 /** After a pick the draft page heard, read again after these waits if it isn't there. */
 export const FOLLOW_UP_MS = [600, 1_200] as const;
-/** At most one early read for a new player on the block in this time (a sale's empty block and the next player come within a second, and both are worth one). */
+/** The least time between two early reads for a block change (one inside it is deferred to its end, not dropped). */
 export const BLOCK_MIN_GAP_MS = 500;
 /** The longest a read or a post may take. */
 export const FEED_TIMEOUT_MS = 8_000;
@@ -136,7 +136,7 @@ export class SleeperFeeder {
 
   /** The page's socket heard a different player come up for bids (or the block
    * empty): read the picks and the draft now, and again shortly if the draft still
-   * names the old player. At most one such read a second, none while backing off. */
+   * names the old player. At most two such reads a second (BLOCK_MIN_GAP_MS), none while backing off. */
   blockSeen(): void {
     if (this.stopped || this.failures > 0) return;
     const now = this.deps.now();

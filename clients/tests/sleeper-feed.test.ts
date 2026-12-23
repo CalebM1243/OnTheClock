@@ -287,7 +287,7 @@ describe("reading at once when the page hears a new player on the block", () => 
     r.feeder.stop();
   });
 
-  it("reads for a player heard right after a sale once the second is over, not never", async () => {
+  it("reads for a player heard right after a sale once the gap is over, not never", async () => {
     const r = await auctionRig();
     r.timers.advance(1_000);
     r.feeder.blockSeen(); // the sale's empty block
