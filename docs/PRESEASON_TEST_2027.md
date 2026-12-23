@@ -444,13 +444,22 @@ existed. The four versions, the measures and the pass rules don't change.
 
 - **The rule (TOP5):** look at the advice's first five options. If one of them has an average draft
   position at least one full round (12 picks in a 12-team league) earlier than the first option, take
-  the one of the five with the earliest. A player with no average, or one after pick 300 (12-team
-  scale), counts as 300. Nothing is fitted.
-- **How it is scored:** in January 2028, in the replay of 2027 drafts, on the same seats with and
-  without the rule. It uses the average draft position in the sealed late-August `sleeper` file and
-  pick odds from a model that has seen no 2027 draft. It runs twice: on `sleeper`, and on
-  `sleeper-ranks`, because it has never been tried on top of the ranks mix. Nothing extra has to be
-  saved before the season.
+  the one of the five with the earliest. The average is `adp_ppr` in every league, scaled to the
+  league first (times teams, divided by 12). A player with no average, or one that is then above
+  300, counts as 300. Nothing is fitted.
+- **How it is scored:** once, in January 2028, in the replay of 2027 drafts, on the same seats with and
+  without the rule. Nothing extra has to be saved before the season.
+  - **Inputs:** the averages of the sealed late-August `sleeper` file, and pick odds from a model that
+    has seen no 2027 draft. It runs twice: on `sleeper`, and on `sleeper-ranks`, because it has never
+    been tried on top of the ranks mix.
+  - **Order:** the first five by the advice's own score. A planner that reorders them (PR 698) is off
+    in both arms, because the past numbers have none.
+  - **Seats:** competitive managers in one-QB snake redraft leagues of 8 to 14 teams: in weeks 1 to 11
+    no dead starts and moves in 9 or more weeks, and no kicker or defense before the last 4 rounds.
+  - **Measure:** points a week of the drafted roster over the regular season, 14 weeks at most, with
+    free agents filling holes.
+  - **Range:** 95%, resampling leagues and dealing whole player seasons among neighbours at a position,
+    as in the past runs.
 - **Why:** in replays of 2022 and 2024 drafts it gained 0.83 points a week [-0.92, +2.52], which is
   not proven. Those had no pick odds. With odds, on 2025, it gained 0.20 [-1.45, +2.03].
 - **Why no verdict:** one season finds a gain of 0.83 about 10 times in 100, and one of 0.2 to 0.4
