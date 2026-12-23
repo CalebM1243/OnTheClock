@@ -162,6 +162,49 @@
     "title": "Advice",
     "type": "object"
    },
+   "AlertsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "devices": {
+      "title": "Devices",
+      "type": "integer"
+     },
+     "publicKey": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Publickey"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "available",
+     "reason",
+     "publicKey",
+     "devices"
+    ],
+    "title": "AlertsOut",
+    "type": "object"
+   },
    "Auction": {
     "additionalProperties": false,
     "properties": {
@@ -1341,6 +1384,79 @@
      "removed"
     ],
     "title": "DeletedOut",
+    "type": "object"
+   },
+   "DeviceIn": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "keys": {
+      "$ref": "#/components/schemas/DeviceKeys"
+     }
+    },
+    "required": [
+     "endpoint",
+     "keys"
+    ],
+    "title": "DeviceIn",
+    "type": "object"
+   },
+   "DeviceKeys": {
+    "additionalProperties": false,
+    "properties": {
+     "auth": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Auth",
+      "type": "string"
+     },
+     "p256Dh": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "P256Dh",
+      "type": "string"
+     }
+    },
+    "required": [
+     "p256Dh",
+     "auth"
+    ],
+    "title": "DeviceKeys",
+    "type": "object"
+   },
+   "DeviceName": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint"
+    ],
+    "title": "DeviceName",
+    "type": "object"
+   },
+   "DevicesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "devices": {
+      "title": "Devices",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "devices"
+    ],
+    "title": "DevicesOut",
     "type": "object"
    },
    "DraftAdvice": {
@@ -7985,6 +8101,20 @@
     "title": "SeasonsRow",
     "type": "object"
    },
+   "SentOut": {
+    "additionalProperties": false,
+    "properties": {
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "SentOut",
+    "type": "object"
+   },
    "ServedAdvice": {
     "additionalProperties": false,
     "properties": {
@@ -10508,6 +10638,150 @@
     "summary": "Account Data",
     "tags": [
      "account"
+    ]
+   }
+  },
+  "/api/v1/alerts": {
+   "get": {
+    "operationId": "alerts_status_api_v1_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Alerts Status",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices": {
+   "post": {
+    "operationId": "add_device_api_v1_alerts_devices_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices/remove": {
+   "post": {
+    "operationId": "remove_device_api_v1_alerts_devices_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/test": {
+   "post": {
+    "operationId": "send_test_api_v1_alerts_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SentOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send Test",
+    "tags": [
+     "alerts"
     ]
    }
   },

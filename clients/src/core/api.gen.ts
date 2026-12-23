@@ -29,6 +29,13 @@ export interface Advice {
   readonly whyNotAhead: string | null;
 }
 
+export interface AlertsOut {
+  readonly available: boolean;
+  readonly devices: number;
+  readonly publicKey: string | null;
+  readonly reason: string | null;
+}
+
 export interface Auction {
   readonly meaning: string;
   readonly notes: readonly string[];
@@ -230,6 +237,24 @@ export interface DeletedOut {
   readonly inviteRemoved: boolean;
   readonly removed: readonly KeptOut[];
   readonly sessionsEnded: number;
+}
+
+export interface DeviceIn {
+  readonly endpoint: string;
+  readonly keys: DeviceKeys;
+}
+
+export interface DeviceKeys {
+  readonly auth: string;
+  readonly p256Dh: string;
+}
+
+export interface DeviceName {
+  readonly endpoint: string;
+}
+
+export interface DevicesOut {
+  readonly devices: number;
 }
 
 export interface DraftAdvice {
@@ -1521,6 +1546,10 @@ export interface SeasonsRow {
   readonly seats: number;
   readonly title: SeasonRate;
   readonly winRate: SeasonRate;
+}
+
+export interface SentOut {
+  readonly sent: boolean;
 }
 
 export interface ServedAdvice {
