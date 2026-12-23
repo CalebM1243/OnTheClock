@@ -47,7 +47,9 @@ export async function rememberFromSend(
 ): Promise<void> {
   const route = message.route ?? "waivers";
   if (route === "transactions" && result === HISTORY_SENT) {
-    await background.historySentFromTab(message.leagueId);
+    const { season } = message.snapshot as { season?: unknown };
+    if (Number.isInteger(season))
+      await background.historySentFromTab(message.leagueId, season as number);
     return;
   }
   if (route !== "waivers" || result !== WAIVERS_SENT) return;

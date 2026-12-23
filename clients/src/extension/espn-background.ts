@@ -163,9 +163,12 @@ export class BackgroundLeagues {
   }
 
   /** A league page's history reached the server (a read from here need not repeat it). */
-  async historySentFromTab(leagueId: string): Promise<void> {
+  async historySentFromTab(leagueId: string, season: number): Promise<void> {
+    // Only this season's history counts: a look at an older season sends that one too.
     await this.update((leagues) =>
-      withLeague(leagues, leagueId, { lastHistoryAt: this.deps.now() }),
+      leagues.some((entry) => entry.leagueId === leagueId && entry.season === season)
+        ? withLeague(leagues, leagueId, { lastHistoryAt: this.deps.now() })
+        : leagues,
     );
   }
 

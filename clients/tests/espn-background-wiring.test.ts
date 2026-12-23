@@ -73,16 +73,15 @@ describe("rememberFromSend", () => {
     expect(bg.visited).not.toHaveBeenCalled();
   });
 
-  it("notes a history only when the server took it", async () => {
+  it("notes a history only when the server took it, with its season", async () => {
     const bg = fakes();
-    await rememberFromSend(
-      bg,
-      waivers({ route: "transactions" }),
-      "history: the server answered 500",
-    );
+    const history = waivers({ route: "transactions" }, { season: 2026 });
+    await rememberFromSend(bg, history, "history: the server answered 500");
     expect(bg.historySentFromTab).not.toHaveBeenCalled();
-    await rememberFromSend(bg, waivers({ route: "transactions" }), HISTORY_SENT);
-    expect(bg.historySentFromTab).toHaveBeenCalledWith("55");
+    await rememberFromSend(bg, history, HISTORY_SENT);
+    expect(bg.historySentFromTab).toHaveBeenCalledWith("55", 2026);
+    await rememberFromSend(bg, waivers({ route: "transactions" }, {}), HISTORY_SENT);
+    expect(bg.historySentFromTab).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -109,6 +108,50 @@ describe("draftIsOpen and reloadBusy", () => {
 });
 
 describe("readInBackground", () => {
+  const ESPN_LEAGUE = {
+    id: 55,
+    scoringPeriodId: 14,
+    status: { finalScoringPeriod: 17 },
+    settings: {
+      rosterSettings: { lineupSlotCounts: { 0: 1, 2: 2, 20: 6 } },
+      scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
+    },
+    teams: [{ id: 3, owners: ["{0A1B2C3D-0000-4000-8000-ABCDEFABCDEF}"], roster: { entries: [] } }],
+  };
+
+  it("reads the remembered team without any cookie and ends in sent (the team is passed to the reader)", async () => {
+    const posted: string[] = [];
+    const wiring = {
+      server: () => Promise.resolve({ ok: true as const, url: "http://x.test", token: "t" }),
+      progress: () => Promise.resolve(),
+      espnFetch: (url: string) =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve(url.includes("kona") ? { players: [] } : ESPN_LEAGUE),
+        }),
+      post: (url: string) => {
+        posted.push(url);
+        return Promise.resolve({ status: 200 });
+      },
+    };
+    const league = {
+      leagueId: "55",
+      season: 2026,
+      teamId: 3,
+      lastSentAt: 0,
+      lastHistoryAt: null,
+      problem: null,
+    };
+    const report = await readInBackground(wiring, league, false);
+    expect(report.kind).toBe("sent");
+    expect(posted.some((url) => url.endsWith("/leagues/55/waivers"))).toBe(true);
+    // a team that isn't in the league is reported, not read as someone else's
+    expect((await readInBackground(wiring, { ...league, teamId: 9 }, false)).kind).toBe(
+      "team-gone",
+    );
+  });
+
   it("marks progress before every request to ESPN, with the login but no cookie of its own", async () => {
     const events: string[] = [];
     const wiring = {

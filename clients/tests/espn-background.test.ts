@@ -140,11 +140,20 @@ describe("when to read", () => {
     for (const day of [24, 26, 27, 28]) expect(isPeak(Date.UTC(2026, 11, day, 16, 0))).toBe(true);
   });
 
+  it("notes a tab's history only for the season kept", async () => {
+    const t = setup();
+    await t.visit("111", 3, 2026);
+    await t.bg.historySentFromTab("111", 2024);
+    expect(t.stored()[0]?.lastHistoryAt).toBeNull();
+    await t.bg.historySentFromTab("111", 2026);
+    expect(t.stored()[0]?.lastHistoryAt).toBe(t.now());
+  });
+
   it("skips a league a tab sent lately", async () => {
     const t = setup();
     await t.visit(); // the tab's send is the visit
     t.advance(10 * MIN);
-    await t.bg.historySentFromTab("111");
+    await t.bg.historySentFromTab("111", 2026);
     await t.bg.wake();
     expect(t.reads).toEqual([]);
   });
