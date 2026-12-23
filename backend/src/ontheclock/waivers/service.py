@@ -331,8 +331,12 @@ class WaiverService:
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
         byes = await _byes(lines, season)
-        players = await self._players_of(numbers, season, week, table)
-        players = with_byes(await self._doubted(players, numbers, season, week, lines), byes)
+        players = with_byes(
+            await self._doubted(
+                await self._players_of(numbers, season, week, table), numbers, season, week, lines
+            ),
+            byes,
+        )
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
