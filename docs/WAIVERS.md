@@ -1285,6 +1285,23 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Says when it needs something** (`clients/src/extension/freshness.ts`, issue #801): a "!"
+  on the toolbar button and a line at the top of the settings page, so silence means all is
+  well and nobody reloads it "just in case". Three causes. (1) A development build older
+  than the server's: the dashboard build writes `/app/build-id.json`, a sha256 of
+  `clients/src/**` and `package-lock.json` (sorted paths, LF line endings,
+  `scripts/source-fingerprint.mjs`); the extension build bakes in the same; checked every 6
+  hours and when the settings page opens, and a difference older than 24 hours (kept with the
+  build it was seen on, so a merge inside the 24 hours doesn't restart the count and an update
+  does) says "run the home setup command, then press Reload". A server that can't be reached
+  or answers something else says nothing; a store build never asks. (2) The server refused the
+  key or sign-in (`/api/v1/access` answers 401 or 403): "Sign in again."; only a 2xx (or no
+  saved key at all) clears it, a 429 or 5xx keeps what was known, and saving a new key or
+  server looks again at once. (3) A background ESPN league that ESPN refused the login for
+  (a visit ends that): "Open league N on ESPN once." Not for a deleted league or one without
+  your team (a visit can't end those), not past the season's end, and not while the
+  background reading is switched off. The mark goes away by itself when the cause does and is
+  put back when the worker starts. No notification, no new permission.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
@@ -1525,6 +1542,21 @@ competitive managers. ESPN's own projections couldn't be used (none exist from b
 2026), and these are not leagues held back to confirm it. The lower floor and the forecast
 stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
 not shown.
+
+## After the league's last week (issue #813)
+
+Once the league's last week is behind us the waiver and lineup tabs say so in one
+plain sentence ("This league's season ended after week N. The look-back tabs still work.",
+a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN leagues
+are judged from the schedule (the last week in it) or, when the extension hasn't sent
+one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`
+and `playoff_teams` (a league that says neither is never judged over; guillotine
+leagues keep their own rules; `playoff_week_start` 0 means no playoffs, so never over).
+`GET /espn/leagues` also lists a finished league whose waivers read has expired but whose
+history is still kept, and its Waivers, Lineup and Trade tabs answer with the plain
+"season ended" 409. The "visit is old" mark is kept per account key. The look-back tabs (moves, power rankings, playoff odds)
+keep their copy 180 days once the season is over (7 before), so they still open after
+the season; a visit older than that shows "Your last ESPN visit is more than a week old".
 
 ## Guillotine leagues: late-season bids
 

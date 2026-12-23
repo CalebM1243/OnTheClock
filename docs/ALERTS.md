@@ -57,6 +57,15 @@ The 12-line limit counts the name lines, and the list never ends on a name befor
 your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
 the late looks.
 
+### Rain
+
+The advice the alert reads is the Lineup tab's, and the tab counts a quarterback, receiver or
+tight end at an open-air game with rain forecast for 10% less (a running back 5%) (docs/LINEUP.md,
+"Rain"). A swap the rain makes says why: `Start Player B over Player A (+1.4). Rain forecast in
+Chicago.` The 1-point minimum for a change stays. The alert loop waits up to 15 seconds for
+the forecast, which is at its best close to kickoff; without it the alert is what it was.
+`ONTHECLOCK_RAIN=false` turns it off.
+
 ### The reminder
 
 Someone who sets the lineup once and follows every alert keeps 97% of what looking before
@@ -142,6 +151,10 @@ runs (docs/WAIVERS.md, "Kept up to date by itself"), so these alerts see fresh d
 an ESPN tab; if ESPN won't answer the extension's own request, an alert still needs the
 league opened as before.
 
+If the extension needs something from the person (a league to open again, signing in, an
+out-of-date copy), its toolbar button shows a "!" and its settings page says what to do
+(docs/WAIVERS.md, "Says when it needs something").
+
 "Open your league on ESPN" doesn't use up the alert: once the league has been opened
 (a fresh read) before the kickoff's window ends, the moves are sent once, and the
 open-it line is never sent twice. Every alert, lineup or waiver, has its own tag (the
@@ -209,6 +222,7 @@ It never stays silent about a league it could not check:
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
+| Rain: the rule and the forecast read | `backend/src/ontheclock/lineups/rain.py`, `adapters/hrrr.py`, `adapters/grib2.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |
 | Encryption (RFC 8291), signature (RFC 8292), sending | `backend/src/ontheclock/alerts_push/webpush.py` |
 | Phones, the all-leagues setting and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |

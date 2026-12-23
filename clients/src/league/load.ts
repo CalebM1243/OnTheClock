@@ -167,6 +167,49 @@ function isNeedsKey(value: unknown): boolean {
   return (value as { kind?: unknown }).kind === "needs-key";
 }
 
+const ESPN_SEEN_KEY = "ontheclock.league.espn.seen.v1";
+
+/** A short mark of an access key (not the key): the "seen" note belongs to one account,
+ * so another account in the same browser never reads it. */
+function seenMark(token: string): string {
+  let hash = 5381;
+  for (let i = 0; i < token.length; i += 1) {
+    hash = ((hash * 33) ^ token.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+/** Note that ESPN leagues have been listed here for this account (issue #813): an empty
+ * list after that means a read expired, which isn't "no ESPN league yet". */
+export function rememberEspnLeagues(
+  store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
+  result: LoadedLeagues,
+  token: string,
+): void {
+  if (result.kind !== "ok" || result.leagues.length === 0) return;
+  try {
+    store.setItem(ESPN_SEEN_KEY, seenMark(token));
+  } catch {
+    // A full or blocked store only loses the wording.
+  }
+}
+
+/** Whether a league was listed for this account before (so an empty list means its read
+ * expired). */
+export function espnLeagueWasKnown(
+  store: { getItem(key: string): string | null },
+  token: string,
+): boolean {
+  try {
+    return store.getItem(ESPN_SEEN_KEY) === seenMark(token);
+  } catch {
+    return false;
+  }
+}
+
+export const EXPIRED_VISIT =
+  "Your last ESPN visit is more than a week old. Open your league on ESPN with the extension.";
+
 /** The ESPN leagues the extension sent for this person. Never throws. */
 export function loadEspnLeagues(
   fetchFn: LeagueFetch,

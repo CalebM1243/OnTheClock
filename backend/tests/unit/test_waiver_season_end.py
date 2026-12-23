@@ -132,15 +132,19 @@ def test_a_sleeper_league_values_no_week_after_its_final(
     record = league.responses[f"/league/{LEAGUE}"]
     record["settings"] = record["settings"] | settings
 
-    def moves(week: int) -> list[float]:
+    def moves(week: int) -> list[float] | None:
         league.responses["/state/nfl"] = {"season": "2026", "season_type": "regular", "week": week}
         with _api() as api:
-            body = api.get(ROUTE, params={"user": "me_user"}).json()
-        return [m["gain"] for m in body["moves"]]
+            answer = api.get(ROUTE, params={"user": "me_user"})
+        if answer.status_code == 409:  # a league that says where it ends is over (#813)
+            assert "season ended" in answer.text
+            return None
+        return [m["gain"] for m in answer.json()["moves"]]
 
     last, after = moves(end), moves(end + 1)
-    assert ends == [end, end]
-    assert after == []  # the season is over
+    assert last is not None
+    assert ends == [end] + ([] if settings else [end])
+    assert after == ([] if not settings else None)  # the season is over
     # In the final only that week counts, so no gain is more than the free RB's week.
     assert all(gain <= 15.0 for gain in last)
 

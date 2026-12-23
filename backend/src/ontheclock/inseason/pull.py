@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -28,7 +29,7 @@ import re
 import shutil
 import zlib
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,8 @@ from ontheclock.inseason.store import (
     CaptureStore,
     line_hash,
 )
+from ontheclock.waivers.espn_numbers import FILE_NAME as ESPN_FILE_NAME
+from ontheclock.waivers.wednesday.files import FILE_NAME as WEDNESDAY_FILE_NAME
 
 RATE_LIMITED = 3
 """Exit code when the server keeps turning calls away for rate (429)."""
@@ -65,6 +68,8 @@ class PullError(Exception):
     """Why a pull stopped. The text never holds the token or anything the server sent."""
 
     exit_code = 1
+    status: int | None = None
+    """The HTTP status the server answered, when that is why."""
 
 
 class RateLimitedError(PullError):
@@ -77,6 +82,10 @@ class Pulled:
     files: int = 0
     bytes: int = 0
     head: str = ""
+    stores: int = 0
+    """Files of the ESPN numbers and the Wednesday files copied (new or changed)."""
+    notes: list[str] = field(default_factory=list)
+    """One line each for what was skipped or left alone, for the person running it."""
 
 
 @dataclass(frozen=True)
@@ -117,7 +126,9 @@ class _Server:
                 # The type only: some of these messages quote the request's headers.
                 raise PullError(f"{what}: the connection failed ({type(exc).__name__})") from None
             if status != 429:
-                raise PullError(f"{what}: {_refusal(status)}")
+                error = PullError(f"{what}: {_refusal(status)}")
+                error.status = status
+                raise error
             if attempt < TRIES_WHEN_LIMITED:
                 wait = float(retry_after) if retry_after.isdecimal() else 5.0
                 await self.sleep(min(max(wait, 1.0), MAX_WAIT_SECONDS))
@@ -310,7 +321,10 @@ async def pull(
             ) as client:
                 try:
                     async with asyncio.timeout(limits.run_seconds):
-                        await _pull(_Server(client, limits, sleep), store, pulled)
+                        server = _Server(client, limits, sleep)
+                        await _pull(server, store, pulled)
+                        await _pull_stores(server, out, pulled)
+                        await _tell_server(server, pulled)
                 except TimeoutError:
                     raise PullError("the run took too long; run it again to go on") from None
     except SnapshotError as exc:  # a CaptureError too: the local copy, or its lock
@@ -318,3 +332,190 @@ async def pull(
     except OSError as exc:
         raise PullError(f"could not write to {out} ({type(exc).__name__})") from None
     return pulled
+
+
+# ------------------------------------------------------- the other two stores (#862)
+
+
+@dataclass(frozen=True)
+class _Store:
+    label: str
+    route: str
+    folder: str
+    """Beside the captures, in the folder the copy goes to."""
+    name: re.Pattern[str]
+    """The only names taken from the server, relative to the folder."""
+
+
+STORES = (
+    _Store("ESPN numbers", "/api/v1/admin/espn-numbers", "espn-numbers", ESPN_FILE_NAME),
+    _Store("Wednesday files", "/api/v1/admin/wednesday", "wednesday", WEDNESDAY_FILE_NAME),
+)
+PREV = ".prev"
+COPIED_ROUTE = f"{ROUTE}/copied"
+_NO_ROUTE = (404, 503)
+"""An older server has no such route (404); or the store isn't kept there (503)."""
+
+
+def _held_here(out: Path, store: _Store) -> bool:
+    folder = out / store.folder
+    return folder.is_dir() and any(folder.iterdir())
+
+
+async def _listing(server: _Server, store: _Store, out: Path) -> dict[str, Any] | None:
+    """The server's list of the store, or ``None`` when it has none to give: an older
+    server (404), or one that keeps none (503), unless copies are held here already. Then
+    503 is the store failing to open, and the copy is not finished."""
+    try:
+        body = await server.get(
+            store.route, {}, server.limits.page_bytes, f"{store.label}, the list"
+        )
+    except PullError as exc:
+        if exc.status == 404 or (exc.status == 503 and not _held_here(out, store)):
+            return None
+        if exc.status == 503:
+            raise PullError(
+                f"{store.label}: the server says it keeps none, but copies are held here; "
+                "this copy is not finished"
+            ) from None
+        raise
+    try:
+        listing = json.loads(body)
+        if not isinstance(listing, dict) or not isinstance(listing["files"], list):
+            raise ValueError
+    except (ValueError, KeyError, RecursionError):
+        raise PullError(f"{store.label}: not the answer expected (is --server right?)") from None
+    return listing
+
+
+def _wanted(store: _Store, entry: Any) -> tuple[str, int, str]:
+    """One listed file: its name inside the folder, size and SHA-256, all checked."""
+    if not isinstance(entry, dict):
+        raise PullError(f"{store.label}: the server listed something that is not a file")
+    name, size, digest = entry.get("file"), entry.get("size"), entry.get("sha256")
+    if (
+        not isinstance(name, str)
+        or not store.name.fullmatch(name)
+        or ".." in name
+        or not isinstance(size, int)
+        or isinstance(size, bool)
+        or not 0 <= size <= MAX_DOWNLOAD_BYTES
+        or not isinstance(digest, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", digest)
+    ):
+        raise PullError(f"{store.label}: the server listed a file that is not one of its kind")
+    return name, size, digest
+
+
+def _sha256_of(path: Path) -> str | None:
+    try:
+        if path.stat().st_size > MAX_DOWNLOAD_BYTES:
+            return None
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _lost_entries(old: bytes, new: bytes) -> bool:
+    """Whether ``new`` looks like a file that started again: it lacks a top-level key the
+    held one has (a week of lines, a kind of ranks), or is under half its size."""
+    if len(new) * 2 < len(old):
+        return True
+    try:
+        before, after = json.loads(old), json.loads(new)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(before, dict) and (
+        not isinstance(after, dict) or not before.keys() <= after.keys()
+    )
+
+
+def _keep_previous(target: Path, new: bytes, pulled: Pulled) -> None:
+    """The copy about to be replaced is kept once, as ``.prev`` (the one before goes). If
+    the new file lost entries (the server's file started again after damage), the held
+    one is also kept under a name made from its hash, which no later run replaces."""
+    if not target.exists():
+        return
+    old = target.read_bytes()
+    if _lost_entries(old, new):
+        kept = target.with_name(f"{target.name}.kept-{hashlib.sha256(old).hexdigest()[:12]}")
+        if not kept.exists():
+            _write(kept, old)
+        pulled.notes.append(
+            f"{target.name}: the server's file has less than the one held here; the "
+            f"fuller one is kept as {kept.name}"
+        )
+    os.replace(target, target.with_name(target.name + PREV))
+
+
+async def _copy_store(server: _Server, store: _Store, out: Path, pulled: Pulled) -> None:
+    listing = await _listing(server, store, out)
+    if listing is None:
+        pulled.notes.append(f"{store.label}: this server has none to copy (an older server)")
+        return
+    root = out / store.folder
+    # The whole list is checked before anything is fetched.
+    wanted = [_wanted(store, entry) for entry in listing["files"]]
+    for name, size, digest in wanted:
+        target = root / name
+        if _sha256_of(target) == digest:
+            continue
+        root.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(root).free < server.limits.min_free_bytes:
+            raise PullError("the disk is nearly full; not saving")
+        data = await server.get(
+            f"{store.route}/file", {"path": name}, server.limits.file_bytes, name
+        )
+        if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+            raise PullError(f"{name} does not match what the server listed; not kept")
+        _keep_previous(target, data, pulled)
+        _write(target, data)
+        pulled.stores += 1
+        pulled.bytes += len(data)
+    accounts = listing.get("accounts")
+    if store.folder == "espn-numbers" and isinstance(accounts, list):
+        _drop_deleted_accounts(root, accounts, pulled)
+
+
+def _drop_deleted_accounts(root: Path, accounts: list[Any], pulled: Pulled) -> None:
+    """Remove the folder of an account that no longer exists on the server (its copies
+    are deleted there with it). Nothing is removed when the server names no account, or
+    none of the ones held here: that is a server that lost or rebuilt its accounts, and
+    these copies are then what is left."""
+    live = {n for n in accounts if isinstance(n, int) and not isinstance(n, bool)}
+    held = [d for d in root.iterdir() if d.is_dir() and d.name.isdecimal()] if root.is_dir() else []
+    gone = [d for d in held if int(d.name) not in live]
+    if not gone:
+        return
+    if len(gone) == len(held):
+        pulled.notes.append(
+            "ESPN numbers: the server names no account held here, so no folder was removed "
+            "(a rebuilt accounts file?)"
+        )
+        return
+    for folder in gone:
+        shutil.rmtree(folder)
+
+
+async def _pull_stores(server: _Server, out: Path, pulled: Pulled) -> None:
+    """Copy the files that exist nowhere else: the weekly copies of ESPN's numbers and
+    the Wednesday forecast's dated files."""
+    for store in STORES:
+        await _copy_store(server, store, out, pulled)
+
+
+async def _tell_server(server: _Server, pulled: Pulled) -> None:
+    """A complete pull is over: the server keeps the time and shows it on /healthz."""
+    try:
+        async with asyncio.timeout(server.limits.call_seconds):
+            response = await server.client.post(COPIED_ROUTE)
+    except TimeoutError:
+        raise PullError("telling the server the copy is done: it took too long") from None
+    except httpx.HTTPError as exc:
+        raise PullError(
+            f"telling the server the copy is done: the connection failed ({type(exc).__name__})"
+        ) from None
+    if response.status_code in _NO_ROUTE:
+        pulled.notes.append("the server has no place to note the copy (an older server)")
+    elif response.status_code != 200:
+        raise PullError(f"telling the server the copy is done: {_refusal(response.status_code)}")

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ontheclock.damaged import verify
 from ontheclock.sealing import DataKey, SealError, is_sealed
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier
 
@@ -59,9 +60,14 @@ class NoteStore:
             check_same_thread=False,
             isolation_level=None,
         )
-        erase_deleted(self._db)  # a deleted or replaced note leaves no bytes behind
-        self._db.executescript(_SCHEMA)
-        erase_earlier(self._db)
+        try:
+            verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
+            erase_deleted(self._db)  # a deleted or replaced note leaves no bytes behind
+            self._db.executescript(_SCHEMA)
+            erase_earlier(self._db)
+        except BaseException:
+            self._db.close()
+            raise
 
     def close(self) -> None:
         with self._lock:

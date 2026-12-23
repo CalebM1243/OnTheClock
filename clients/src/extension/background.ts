@@ -18,6 +18,15 @@ import {
   sameSignIn,
 } from "./espn-background-wiring";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
+import {
+  CHECK_MESSAGE,
+  Freshness,
+  ensureFreshnessAlarm,
+  fetchAccessStatus,
+  fetchBuildId,
+  onFreshnessAlarm,
+  onFreshnessStorage,
+} from "./freshness";
 import { callShare, shareMessage } from "./espn-share";
 import { ESPN_PORT_NAME, EspnRelay, type Reply } from "./espn-relay";
 import { hintForPage, PAGE_HINT_KEY, type PageHint } from "./page-hint";
@@ -76,6 +85,9 @@ const ESPN_DRAFT_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/draft/;
 /** The build id the build baked in: a string in a development build, null in a
  * store build (see dev-reload.ts and scripts/build-extension.mjs). */
 declare const __OTC_DEV_BUILD__: string | null;
+/** The fingerprint of the client source this build was made from (null in a store build;
+ * see freshness.ts). */
+declare const __OTC_SOURCE__: string | null;
 
 /** The draft pages connected now: a development build reloads only when there are none. */
 const draftPages = new Set<chrome.runtime.Port>();
@@ -112,6 +124,44 @@ const background: BackgroundLeagues = new BackgroundLeagues({
       withHistory,
     ),
   log: (text) => console.info(`OnTheClock: ${text}`),
+});
+
+// "!" on the toolbar button when the extension needs something from the person.
+const freshness = new Freshness({
+  local: chrome.storage.local,
+  now: () => Date.now(),
+  builtSource: __OTC_SOURCE__,
+  fetchRemote: async () =>
+    fetchBuildId(await serverNow(), (url, init) =>
+      fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    ),
+  accessStatus: async () =>
+    fetchAccessStatus(await serverNow(), (url, init) =>
+      fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    ),
+  setBadge: async (text) => {
+    await chrome.action.setBadgeBackgroundColor({ color: "#d93025" });
+    await chrome.action.setBadgeText({ text });
+  },
+});
+void ensureFreshnessAlarm(chrome.alarms).catch(() => undefined);
+// The worker restarts with Chrome and every so often: put the mark back at once.
+void freshness.show().catch(() => undefined);
+chrome.alarms.onAlarm.addListener((alarm) => {
+  onFreshnessAlarm(alarm.name, freshness);
+});
+// The settings page asks for a look when it opens.
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  // Only the extension's own settings page (which opens in a tab), not a content script.
+  if (
+    sender.id !== chrome.runtime.id ||
+    !(sender.url ?? "").startsWith(chrome.runtime.getURL("options.html"))
+  ) {
+    return false;
+  }
+  if ((message as { kind?: unknown } | null)?.kind !== CHECK_MESSAGE) return false;
+  void freshness.check().then(() => reply("checked"));
+  return true;
 });
 
 const devReload = new DevReloader({
@@ -219,6 +269,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
 chrome.storage.onChanged.addListener((changes, area) => {
   // Signing out stops the background reads and forgets the leagues.
   onStorageChange(changes, area, background);
+  onFreshnessStorage(changes, area, freshness);
   if (area === "local" && SERVER_KEYS.some((key) => key in changes)) {
     relay.settingsChanged();
     espn.settingsChanged();

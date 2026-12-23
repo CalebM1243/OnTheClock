@@ -22,6 +22,7 @@ class KeptOdds:
     season: int
     report: OddsReport
     at: float
+    keep: float = KEEP_SECONDS
 
 
 class OddsStore:
@@ -30,11 +31,17 @@ class OddsStore:
         self._by_caller: OrderedDict[str, OrderedDict[str, KeptOdds]] = OrderedDict()
 
     def put(
-        self, caller: str, league_id: str, season: int, report: OddsReport, age: float = 0.0
+        self,
+        caller: str,
+        league_id: str,
+        season: int,
+        report: OddsReport,
+        age: float = 0.0,
+        keep: float = KEEP_SECONDS,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
-        leagues[league_id] = KeptOdds(league_id, season, report, self._monotonic() - age)
+        leagues[league_id] = KeptOdds(league_id, season, report, self._monotonic() - age, keep)
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
             leagues.popitem(last=False)
@@ -57,7 +64,7 @@ class OddsStore:
         if leagues is None:
             return
         now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
+        for league_id in [k for k, v in leagues.items() if now - v.at >= v.keep]:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]

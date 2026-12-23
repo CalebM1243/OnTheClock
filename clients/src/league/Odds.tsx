@@ -3,7 +3,14 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { loadChoice, loadEspnLeagues, type Platform } from "./load";
+import {
+  EXPIRED_VISIT,
+  espnLeagueWasKnown,
+  loadChoice,
+  loadEspnLeagues,
+  rememberEspnLeagues,
+  type Platform,
+} from "./load";
 import { ODDS_CSS } from "./odds.styles";
 import { PlayoffOdds } from "./PlayoffOdds";
 import type { LeagueTab, TabProps } from "./types";
@@ -21,7 +28,9 @@ function OddsPanel(props: TabProps): JSX.Element {
       <p class="ots-status">
         {platform === "sleeper"
           ? "Choose your league above."
-          : "No ESPN league yet: open your league on ESPN with the extension."}
+          : espnLeagueWasKnown(storage, token)
+            ? EXPIRED_VISIT
+            : "No ESPN league yet: open your league on ESPN with the extension."}
       </p>
     );
   }
@@ -48,6 +57,7 @@ function useEspnLeagueId(props: TabProps, platform: Platform): string | null | u
     let live = true;
     void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
       if (!live) return;
+      rememberEspnLeagues(storage, result, token);
       const known = result.kind === "ok" ? result.leagues : [];
       const kept = storage.getItem(ESPN_CHOICE_KEY);
       setEspnId((known.find((k) => k.leagueId === kept) ?? known[0])?.leagueId ?? null);

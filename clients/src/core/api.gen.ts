@@ -524,6 +524,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }
@@ -857,6 +858,7 @@ export interface LineupOut {
   readonly pointsBest: number;
   readonly pointsSet: number;
   readonly projectionsAt: string | null;
+  readonly rainPending: boolean;
   readonly startersKnown: boolean;
   readonly survive: LineupSurviveOut | null;
   readonly team: string;
@@ -876,6 +878,7 @@ export interface LineupPlayerOut {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly rain: boolean;
   readonly scored: number | null;
   readonly team: string | null;
 }
@@ -1650,6 +1653,7 @@ export interface ServedAdvice {
   readonly dynasty: DynastyView | null;
   readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
+  readonly planPending: boolean;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
 }

@@ -35,6 +35,7 @@ const STATES = [
     "lost",
     "tossup",
     "gone",
+    "checking",
     "auction",
     "auctionbuy",
     "noorder",
@@ -158,9 +159,20 @@ const leagueShown = {
         await page.getByLabel("Or paste a league link").fill("1180208371531350016");
         await page.getByLabel("Your Sleeper username").fill("someone");
         await page.getByRole("button", { name: "Use this league" }).click();
+        await openTab(page, "Waivers");
         await page.getByRole("heading", { name: "Week 6 waiver moves" }).waitFor();
     },
 };
+
+/** Opens a League page by its name: straight from the buttons, or through "More". */
+async function openTab(page, label) {
+    const name = label === "Trade analyzer" ? "Trades" : label;
+    const bar = page.getByRole("group", { name: "Section" });
+    const direct = bar.getByRole("button", { name, exact: true });
+    if ((await direct.count()) > 0) return direct.click();
+    await bar.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+}
 
 /** The prep board with players, badges and a note: every view, the note editor open. */
 const boardPlayer = (n, extra = {}) => ({
@@ -402,7 +414,7 @@ const tradesShown = {
             );
         });
         await page.reload();
-        await page.getByRole("button", { name: "Trades and pickups" }).click();
+        await openTab(page, "Trades and pickups");
         await page.getByRole("heading", { name: "League leaderboard" }).waitFor();
     },
 };
@@ -466,7 +478,7 @@ const rivalriesShown = {
             );
         });
         await page.reload();
-        await page.getByRole("button", { name: "Rivalries" }).click();
+        await openTab(page, "Rivalries");
         await page.getByRole("heading", { name: "Biggest blowouts" }).waitFor();
     },
 };

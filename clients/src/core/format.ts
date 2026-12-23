@@ -33,6 +33,14 @@ export function signed(value: number): string {
   return value < 0 ? `-${text}` : `+${text}`;
 }
 
+/** A signed amount of points that never shows a sign on zero ("0", not "+0" or "−0"),
+ * with `minus` as the minus sign (a typographic one in the panel). */
+export function signedPoints(value: number, minus = "-"): string {
+  const text = points(value);
+  if (text === "" || text === "0") return text;
+  return value < 0 ? `${minus}${text}` : `+${text}`;
+}
+
 export function ordinal(n: number): string {
   const tens = n % 100;
   if (tens >= 11 && tens <= 13) return `${n}th`;

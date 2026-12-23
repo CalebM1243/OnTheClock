@@ -8,6 +8,7 @@ names: teams are numbers, players are ESPN's public ids and names.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -22,6 +23,11 @@ from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, Game, Schedule
 from ontheclock.waivers.espn import roster_positions
 from ontheclock.waivers.live import MAX_SEATS
 from ontheclock.waivers.replay import lineup_seats
+from ontheclock.waivers.season_end import (
+    DEFAULT_PLAYOFF_TEAMS,
+    LAST_NFL_WEEK,
+    playoff_weeks,
+)
 
 MAX_TEAMS = 32
 MAX_WEEKS = 22
@@ -135,6 +141,18 @@ class EspnHistorySnapshot(ExtensionModel):
         if not 1 <= len(starting) <= MAX_SEATS:
             raise ValueError(f"1 to {MAX_SEATS} starting seats")
         return self
+
+
+def season_is_over(snapshot: EspnHistorySnapshot, read_at: datetime) -> bool:
+    """Whether the league's whole season is in this history (issue #813): its last week
+    (the regular season and the playoff rounds the league's size gives) has been played,
+    or the NFL's regular season is over (the middle of January)."""
+    teams = len(snapshot.teams) or snapshot.playoff_teams or 2
+    playoffs = playoff_weeks(min(snapshot.playoff_teams or DEFAULT_PLAYOFF_TEAMS, teams))
+    last = min(LAST_NFL_WEEK, (snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS) + playoffs)
+    if max(w.week for w in snapshot.weeks) >= last:
+        return True
+    return read_at >= datetime(snapshot.season + 1, 1, 12, tzinfo=UTC)
 
 
 def espn_photo(player: str) -> str:
