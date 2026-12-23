@@ -65,24 +65,26 @@ function view(extra: Partial<WaiverAdvice>): string {
 
 describe("how a move is made", () => {
   it("says add now, claim, locked or unknown, and nothing from an older server", () => {
-    expect(howToAdd("now")).toBe(" · add now");
-    expect(howToAdd("claim")).toBe(" · claim");
-    expect(howToAdd("no")).toBe(" · can't be added today");
-    expect(howToAdd("unknown")).toBe(" · check that he isn't on waivers");
-    expect(howToAdd(null)).toBe("");
-    expect(howToAdd(undefined)).toBe("");
+    expect(howToAdd("now", "A B")).toBe(" · add A B now");
+    expect(howToAdd("claim", "A B")).toBe(" · claim A B");
+    expect(howToAdd("no", "A B")).toBe(" · A B can't be added today");
+    expect(howToAdd("unknown", "A B")).toBe(" · check that A B isn't on waivers");
+    expect(howToAdd(null, "A B")).toBe("");
+    expect(howToAdd(undefined, "A B")).toBe("");
   });
 
   it("shows it on the move, with no bid for one added now", () => {
     const text = view({});
-    expect(text).toContain("Into an open spot · add now");
+    expect(text).toContain(`Into an open spot · add ${PLAYER.name} now`);
     expect(text).not.toContain("bid $");
     expect(text).not.toContain("Look again");
     expect(text).toContain("not proven to beat competitive managers");
   });
 
   it("keeps the bid on a claim", () => {
-    expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain("bid $9 · claim");
+    expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain(
+      `bid $9 · claim ${PLAYER.name}`,
+    );
   });
 });
 

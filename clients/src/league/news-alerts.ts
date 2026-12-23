@@ -5,7 +5,7 @@
  * "new" is decided here, from the statuses this browser saw last time (kept in its own
  * storage key, per league, and only player ids with a status).
  */
-import type { WaiverAdvice, WaiverAlert, WaiverPlayer } from "../core/api.gen";
+import type { WaiverAdvice, WaiverAlert, WaiverMove, WaiverPlayer } from "../core/api.gen";
 
 /** Player id -> his status as last seen: an injury designation, or `rising`. */
 export type Seen = Readonly<Record<string, string>>;
@@ -121,6 +121,13 @@ function watchText(inLineup: boolean, benched: boolean): string {
     : `He still starts for now. ${BEFORE_KICKOFF}.`;
 }
 
+/** Why a fix only counts from next week: a claim runs later; anyone else has played. */
+function nextWeek(move: WaiverMove): string {
+  if (!move.fromNextWeek) return "";
+  const played = move.addable !== "claim" && move.addable !== "no";
+  return `, from next week${played ? ` (${move.add.name}'s game has started)` : ""}`;
+}
+
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out. */
 export function actionText(
   alert: WaiverAlert,
@@ -138,7 +145,7 @@ export function actionText(
             ? `, moving ${label(move.toIr)} to IR`
             : "";
       const limit = limitText(move.overLimit, move.add);
-      const when = move.fromNextWeek ? ", from next week (his game has started)" : "";
+      const when = nextWeek(move);
       return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${when}).${limit && ` ${limit}`}`;
     }
     case "sit":

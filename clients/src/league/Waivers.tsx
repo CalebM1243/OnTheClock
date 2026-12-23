@@ -420,24 +420,25 @@ function MovesSection(props: {
   );
 }
 
+/** How the added player can be had, by name (the row also names who is dropped). */
 const HOW_TO_ADD = {
-  now: "add now",
-  claim: "claim",
-  no: "can't be added today",
-  unknown: "check that he isn't on waivers",
+  now: (name: string) => `add ${name} now`,
+  claim: (name: string) => `claim ${name}`,
+  no: (name: string) => `${name} can't be added today`,
+  unknown: (name: string) => `check that ${name} isn't on waivers`,
 } as const;
 
 /** Whether a free player can be added at once ("" from an older answer, or when it
  * wasn't worked out). */
-export function howToAdd(addable: WaiverMove["addable"] | undefined): string {
-  return addable ? ` · ${HOW_TO_ADD[addable]}` : "";
+export function howToAdd(addable: WaiverMove["addable"] | undefined, name: string): string {
+  return addable ? ` · ${HOW_TO_ADD[addable](name)}` : "";
 }
 
-/** Why a move's points all come later: a claim runs later, or his game has started. */
-function fromNextWeek(addable: WaiverMove["addable"] | undefined): string {
+/** Why a move's points all come later: a claim runs later, or the game has started. */
+function fromNextWeek(addable: WaiverMove["addable"] | undefined, name: string): string {
   return addable === "claim" || addable === "no"
     ? " · from next week"
-    : " · from next week (his game has started)";
+    : ` · from next week (${name}'s game has started)`;
 }
 
 /** "Look again Sunday from 11 AM", in the reader's time zone. */
@@ -578,7 +579,7 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
         {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
         {stream.needsDrop && " · your roster is full, so drop someone to make room"}
         {stream.bid !== null && ` · bid $${stream.bid}`}
-        {howToAdd(stream.addable)}
+        {howToAdd(stream.addable, stream.add.name)}
       </span>
     </li>
   );
@@ -630,7 +631,7 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">
         {trendWorth(trend)}
-        {howToAdd(trend.addable)}
+        {howToAdd(trend.addable, trend.player.name)}
       </span>
       <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
@@ -704,8 +705,8 @@ function MoveItem(props: {
             ? `Move ${playerLabel(move.toIr)} to IR`
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
-        {howToAdd(move.addable)}
-        {move.fromNextWeek && fromNextWeek(move.addable)}
+        {howToAdd(move.addable, move.add.name)}
+        {move.fromNextWeek && fromNextWeek(move.addable, move.add.name)}
       </span>
       <LimitNote limit={move.overLimit} player={move.add} />
       <NewsAge player={move.add} now={props.now} />
