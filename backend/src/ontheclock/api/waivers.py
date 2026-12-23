@@ -387,7 +387,7 @@ async def streamed(
             addable=_addable(advice.addable, s.add),
         )
         for s in found
-        if s.add not in moving and s.drop not in moving
+        if s.add not in moving and s.drop not in moving and s.drop not in pool.frozen
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 

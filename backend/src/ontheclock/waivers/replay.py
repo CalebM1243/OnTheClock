@@ -107,6 +107,10 @@ class SeatView:
     played: tuple[str, ...] = ()
     """Free agents whose game has started, still worth a look for the weeks after."""
 
+    frozen: frozenset[str] = frozenset()
+    """Players whose roster spot is locked for now (ESPN, once their game starts): never
+    offered as a drop."""
+
     def open_seats(self) -> tuple[RosterSlot, ...]:
         """This week's starting slots no locked player holds."""
         seats = list(self.seats)

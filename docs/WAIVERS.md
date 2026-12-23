@@ -1279,6 +1279,32 @@ floor of 6 on ESPN's own defense numbers added defense moves promising 6 to 8
 points, which is why the corrected values come with it. Issue
 [#646](https://github.com/CalebM1243/OnTheClock/issues/646) checks the floor on 2027.
 
+### Locked roster spots, and the Sunday look on ESPN (issue #725)
+
+ESPN locks a player's roster spot, not only their lineup spot, once their game starts. So in
+an ESPN league a player whose game has started, or whom ESPN marks `rosterLocked`, is never
+offered as a drop, on the bench or not: not in a move, a defense swap, a trending player's
+drop or the cut for a player leaving IR. The next best move that needs no locked player is
+shown instead, or none. An older extension sends no flag, and the schedule decides. The
+flag is still to be checked on a real page (a Sunday in September 2027). Sleeper leagues
+don't change.
+
+Measured on 1,353 teams of competitive managers in real 2022 to 2025 Sleeper leagues (the
+part we tune on), replayed with ESPN's standard scoring, lineup, bench, IR and waiver rules.
+Points a week:
+
+| | | by season 2022 to 2025 |
+|---|---|---|
+| Wednesday and again Sunday at noon Eastern, less Wednesday only | **+1.90 [+1.45, +2.36]** | +2.07 +1.66 +1.86 +2.00 |
+| The same if we never lost a claim to a rival | +1.13 [+0.77, +1.50] | +1.33 +0.85 +0.98 +1.35 |
+| A floor of 2 and the new Wednesday forecast (#723, #724) on top of that | +0.46 [-0.32, +1.25] | -0.13 -0.33 +0.44 +1.83 |
+
+So looking again on Sunday is worth about 1 to 2 points a week. It is not an edge over
+competitive managers. ESPN's own projections couldn't be used (none exist from before
+2026), and these are not leagues held back to confirm it. The lower floor and the forecast
+stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
+not shown.
+
 ## Guillotine leagues: late-season bids
 
 In an ESPN Knockout league with **six or fewer teams still in** and FAAB money, the Waivers

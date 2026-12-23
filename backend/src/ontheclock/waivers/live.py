@@ -363,6 +363,8 @@ class StreamPool:
     """Whether the roster has no open spot (an add then needs a drop)."""
     mine: tuple[LivePlayer, ...]
     free: tuple[LivePlayer, ...]
+    frozen: frozenset[str] = frozenset()
+    """Players who may not be dropped now."""
 
 
 @dataclass(frozen=True)
@@ -448,6 +450,7 @@ def advise(
     locked: Mapping[str, RosterSlot] | None = None,
     addable: Mapping[str, Add] | None = None,
     add_now_first: bool = False,
+    frozen: frozenset[str] = frozenset(),
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -467,7 +470,8 @@ def advise(
     ``budget_total``: the league's full FAAB budget, which sets the size of bids
     (``None``: $100). ``addable``: who can be added now or only claimed; with
     ``add_now_first`` (Sunday before the games) the moves that can be made now are
-    picked from those alone and listed first."""
+    picked from those alone and listed first. ``frozen``: players of the team who may
+    not be dropped now."""
     addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
@@ -501,6 +505,7 @@ def advise(
         position_limits=position_limits or {},
         budget_total=budget_total,
         locked=locked,
+        frozen=frozen,
     )
     if started:
         # A free agent who has played scores nothing more this week, so ranking by
@@ -539,7 +544,7 @@ def advise(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
         ir_returns=ir_returns,
-        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted),
+        stream_pool=_stream_pool(roster_positions, roster, view, players, unlisted),
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
         addable=addable,
     )  # fmt: skip
@@ -577,7 +582,7 @@ def _activate(
 def _stream_pool(
     roster_positions: Sequence[str],
     roster: Sequence[str],
-    free: frozenset[str],
+    view: SeatView,
     players: Mapping[str, LivePlayer],
     unlisted: Mapping[str, LivePlayer],
 ) -> StreamPool:
@@ -586,7 +591,8 @@ def _stream_pool(
         sum(1 for s in roster_positions if s == Position.DEF.value),
         len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
         tuple(p for p in mine if p is not None and p.position is Position.DEF),
-        tuple(players[p] for p in sorted(free) if players[p].position is Position.DEF),
+        tuple(players[p] for p in sorted(view.free) if players[p].position is Position.DEF),
+        view.frozen,
     )
 
 
