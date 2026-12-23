@@ -108,7 +108,8 @@ before it stands), the second look and the lineup this week's. He is moved only 
 room for an add, and a player not on reserve only if he is less than even to play. When
 his status no longer allows it he takes a roster spot again, from the cheapest drop if
 the roster is full and nobody else may go. Other news modes know no official status and
-use no IR slot, and leagues without IR slots replay exactly as before. Two limits:
+use no IR slot, and leagues without IR slots replay exactly as before. The `simple` rule always offers a drop, so it never
+uses an IR slot: "helper minus simple" now holds what the slots are worth as well. Two limits:
 nflverse does not mark suspensions, `NA`, `COV` or `DNR` apart, so those count as
 reserve or not at all; and runs made before this gave the seat no IR slot while the real
 managers used theirs, so their results against real managers lean against the app.

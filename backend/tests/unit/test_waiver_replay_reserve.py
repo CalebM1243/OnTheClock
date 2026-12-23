@@ -11,17 +11,17 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.waivers import replay as rep
 from ontheclock.waivers import stream_replay
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.replay import Claim, ReplayLeague, SeatSeason, SeatView, replay
-from ontheclock.waivers.reserve import may_reserve, official_status, reserve_spots
+from ontheclock.waivers.reserve import activate, may_reserve, official_status, reserve_spots
 from ontheclock.waivers.stats import SeasonStats
 from tests.unit.test_waiver_reports import full_rosters, game, injury, make_reports, row
-from tests.waiver_helpers import make_season, make_stats
+from tests.waiver_helpers import DRAFT, WEEKS, make_season, make_stats
 
 HURT = "w2"  # on seat 1's full roster of six
 
@@ -272,3 +272,93 @@ def test_the_stream_does_not_count_a_player_sent_to_ir(monkeypatch: pytest.Monke
     lines: Any = {1: {"AAA": game_}}
     stream_replay.StreamingHelper(lines, base=Base()).claims(view)
     assert offered == [["new"]]
+
+
+def _dropped_by_the_real_manager() -> dict[tuple[int, int], list[str]]:
+    """Seat 1's real manager has ``w9`` where the replay has the hurt player, so only the
+    replay's IR keeps him off the free agents."""
+    return {(1, w): [p if p != HURT else "w9" for p in DRAFT[1]] for w in range(1, WEEKS + 1)}
+
+
+def test_our_ir_player_is_never_free_and_rivals_cannot_start_him(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    held: dict[int, frozenset[str]] = {}
+    real = rep._season
+
+    def keep(*args: Any) -> SeatSeason:
+        held.update(args[4])
+        return real(*args)
+
+    monkeypatch.setattr(rep, "_season", keep)
+    stats = make_stats(missing={w: {HURT} for w in (1, 2, 3, 4)})
+    season = make_season(stats, settings=_settings(), rosters=_dropped_by_the_real_manager())
+    known = Knowledge(stats, News.REPORTS, reports=make_reports(rosters=_reserve(1, 2, 3, 4)))
+    adder = Adder()
+    replay(ReplayLeague.build(season, stats), 1, adder, known, second_look=True)
+    after = adder.seen[3:]  # once he is in IR (week 2's second look on)
+    assert after
+    assert all(HURT not in v.roster and HURT not in v.free for v in after)
+    assert all(HURT in held[w] for w in (2, 3, 4))
+
+
+def test_the_one_who_makes_room_for_a_returning_player_stays_on_the_team() -> None:
+    rosters = full_rosters({(HURT, 1): "RES", (HURT, 2): "RES", ("r2", 3): "RES", ("r2", 4): "RES"})
+    stats = make_stats(missing={1: {HURT}, 2: {HURT}, 3: {"r2"}, 4: {"r2"}})
+    known = Knowledge(stats, News.REPORTS, reports=make_reports(rosters=rosters))
+    season = make_season(
+        stats,
+        settings=_settings(),
+        rosters={
+            (1, w): [p if p not in (HURT, "r2") else f"{p[0]}1{p[1]}" for p in DRAFT[1]]
+            for w in range(1, WEEKS + 1)
+        },
+    )
+    adder = Adder()
+    replay(ReplayLeague.build(season, stats), 1, adder, known)
+    fourth = adder.seen[3]
+    assert HURT in fourth.roster
+    assert "r2" not in fourth.roster
+    assert "r2" not in fourth.free
+    assert len(fourth.roster) == 6
+
+
+@pytest.mark.parametrize(("status", "sits"), [("RES", True), ("Out", False)])
+def test_only_a_player_not_on_reserve_must_be_under_even_to_play(status: str, sits: bool) -> None:
+    """He played every week, so the model gives him a good chance for the next one: a
+    reserve player goes to IR all the same, one listed Out does not."""
+    listed = [injury(HURT, 1, "Out")] if status == "Out" else []
+    rosters = _reserve(1) if status == "RES" else full_rosters()
+    _, adder = _play(rosters, out=(), injuries=listed, allow_out=1)
+    stats = make_stats()
+    known = Knowledge(stats, News.REPORTS, reports=make_reports(listed, rosters))
+    assert known.plays(HURT, 2) >= rep.SITS_BELOW
+    assert adder.seen[1].stash == ((HURT,) if sits else ())
+
+
+def _view(roster: set[str], cap: int, locked: dict[str, RosterSlot] | None = None) -> SeatView:
+    stats = make_stats()
+    return SeatView(
+        2, (2,), frozenset(roster), frozenset(), None, cap, (), stats.positions,
+        Knowledge(stats), locked=locked or {},
+    )  # fmt: skip
+
+
+def test_the_drop_for_a_second_return_is_never_the_first_one_back() -> None:
+    offered: list[set[str]] = []
+
+    def cheapest(_view: SeatView, roster: set[str]) -> str:
+        offered.append(set(roster))
+        return min(roster - {"q1", "q2"})
+
+    view, done = activate(_view({"r1", "r2"}, 2), ["q1", "q2"], (), 0, lambda _: True, cheapest)
+    assert offered == [{"r1", "r2", "q1"}, {"r2", "q2"}]
+    assert [a.drop for a in done] == ["r1", "r2"]
+    assert view.roster == {"q1", "q2"}
+
+
+def test_a_locked_starter_is_not_sent_to_ir() -> None:
+    view = _view({"r1", "r2"}, 2, {"r1": RosterSlot.RB})
+    after, [done] = activate(view, ["q1"], ["r1", "r2"], 0, lambda _: True, lambda _v, _r: None)
+    assert done.to_ir == "r2"
+    assert after.roster == {"r1", "q1"}
