@@ -1310,3 +1310,25 @@ async def test_the_notice_wakes_the_read_loop_at_once(
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+def test_another_account_cannot_drop_the_feed_of_a_draft_it_does_not_feed(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Any
+) -> None:
+    from ontheclock.accounts import AccountStore
+
+    fake_sleeper.load_scenario("league_snake_3rr")
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        feeder_key = store.create("a")[1]
+        other_key = store.create("b")[1]
+    mine = {"Authorization": f"Bearer {feeder_key}"}
+    theirs = {"Authorization": f"Bearer {other_key}"}
+    picks = copy.deepcopy(fake_sleeper.responses[PICKS_PATH])
+    with live_api(accounts_db=path) as api:
+        url = f"/api/v1/sleeper/drafts/{LIVE_ID}/feed"
+        assert api.post(url, json={"picks": picks}, headers=mine).json() == {"taken": True}
+        stranger = api.post(url, json={"unreadable": True}, headers=theirs)
+        assert stranger.status_code == 200
+        assert stranger.json() == {"taken": False}
+        assert api.post(url, json={"unreadable": True}, headers=mine).json() == {"taken": True}

@@ -306,6 +306,31 @@ describe("reading at once when the page hears a new player on the block", () => 
     r.feeder.stop();
   });
 
+  it("defers a change inside the gap even when the first read found the draft changed, and does so every time", async () => {
+    const r = await auctionRig();
+    for (const [first, second] of [
+      ["200", "300"],
+      ["400", "500"],
+    ] as const) {
+      r.timers.advance(1_000);
+      r.state.nominated = first; // the draft already names him: no follow-up is pending
+      r.feeder.blockSeen();
+      r.timers.advance(0);
+      await settle();
+      r.timers.advance(250);
+      r.state.nominated = second; // the next player, inside the gap
+      const before = posts(r.calls).length;
+      r.feeder.blockSeen();
+      r.timers.advance(300); // 550 ms after the first read: the deferred read has gone
+      await settle();
+      const bodies = posts(r.calls)
+        .slice(before)
+        .map((c) => c.body ?? "");
+      expect(bodies.some((b) => b.includes(`"nominated_player_id":"${second}"`))).toBe(true);
+    }
+    r.feeder.stop();
+  });
+
   it("does not read early while backing off or after stop", async () => {
     const r = rig({ auction: true, refuse: 503 });
     await r.feeder.prime(); // the server refused: backing off
