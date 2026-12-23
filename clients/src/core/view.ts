@@ -969,6 +969,7 @@ export function openSpots(
   options: readonly Option[],
   open: Readonly<Record<string, number | undefined>>,
   picksLeft: number,
+  planned = false,
 ): OpenSpots | null {
   if (best.role === "starter") return null;
   const positions = SAID_SPOTS.filter((position) => (open[position] ?? 0) > 0);
@@ -984,7 +985,7 @@ export function openSpots(
       option.position !== null &&
       positions.includes(option.position) &&
       option.behindBest !== null &&
-      option.behindBest <= TOSS_UP_POINTS,
+      option.behindBest <= tossUpLine(planned),
   );
   return {
     positions,
@@ -1085,9 +1086,12 @@ function marginReason(
 ): string | null {
   if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
     const ahead = points(runnerUp.behindBest);
-    // The planner's order counts season points of the finished team.
+    // The planner's order counts season points of the finished team, and carries some
+    // luck: a lead past the toss-up line is said in whole points, as "about".
     if (planned) {
-      return `${ahead} ${ahead === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
+      const far = runnerUp.behindBest > TOSS_UP_PLANNED_POINTS;
+      const said = far ? String(Math.round(runnerUp.behindBest)) : ahead;
+      return `${far ? "about " : ""}${said} ${said === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
     }
     return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
   }
@@ -1831,16 +1835,39 @@ export function adviceTitle(
  * `TOO_CLOSE` in backend/src/ontheclock/recommend/picks.py. */
 export const TOSS_UP_POINTS = 1.0;
 
-/** "Toss-up with NAME (0.9 points a season)", or null when the first two are not that
- * close (or, with only one option, when there is no second). */
+/** The same line for an answer from the whole-draft check, which plays the rest of the
+ * draft a hundred times: its numbers carry some luck, so a lead this small can turn
+ * round with other dice. The planner's own near ties use it too (`NEAR` in
+ * backend/src/ontheclock/recommend/planner.py). */
+export const TOSS_UP_PLANNED_POINTS = 3.0;
+
+/** The toss-up line for this kind of answer. */
+export function tossUpLine(planned: boolean): number {
+  return planned ? TOSS_UP_PLANNED_POINTS : TOSS_UP_POINTS;
+}
+
+/** The most names a toss-up says. */
+const TOSS_UP_NAMES = 2;
+
+/** "Toss-up with NAME (0.9 points)" for a quick answer; for the whole-draft check's,
+ * "Toss-up with NAME and NAME", with no number (it would say more than is known). Null
+ * when the second option is further behind than the line (or there is none). */
 export function tossUpWith(options: readonly Option[], planned: boolean): string | null {
   const second = options[1];
+  const line = tossUpLine(planned);
   if (second === undefined || second.behindBest === null) return null;
-  if (second.behindBest > TOSS_UP_POINTS) return null;
+  if (second.behindBest > line) return null;
+  if (planned) {
+    const names = options
+      .slice(1)
+      .filter((option) => option.behindBest !== null && option.behindBest <= line)
+      .slice(0, TOSS_UP_NAMES)
+      .map((option) => option.name);
+    return `Toss-up with ${names.join(" and ")}`;
+  }
   const gap = points(second.behindBest);
   if (gap === "0") return `Toss-up with ${second.name}`;
-  const unit = `${gap === "1" ? "point" : "points"}${planned ? " a season" : ""}`;
-  return `Toss-up with ${second.name} (${gap} ${unit})`;
+  return `Toss-up with ${second.name} (${gap} ${gap === "1" ? "point" : "points"})`;
 }
 
 /** The first choice shown for this pick, when a later answer put another first and the
@@ -1951,6 +1978,7 @@ function openSpotsFor(
   managerId: string,
   best: Option,
   options: readonly Option[],
+  planned: boolean,
 ): OpenSpots | null {
   const team = snapshot.teams.find((candidate) => candidate.managerId === managerId);
   if (team === undefined) return null;
@@ -1958,7 +1986,7 @@ function openSpotsFor(
     (sum, n) => sum + n,
     0,
   );
-  return openSpots(best, options, team.openSlots, size - team.entries.length);
+  return openSpots(best, options, team.openSlots, size - team.entries.length, planned);
 }
 
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
@@ -2027,7 +2055,13 @@ function snakeAdvice(
     open:
       checking || !fresh || !onTheClock
         ? null
-        : openSpotsFor(snapshot, draft.managerId, first, options),
+        : openSpotsFor(
+            snapshot,
+            draft.managerId,
+            first,
+            options,
+            draft.advice.orderedBy === "planner",
+          ),
   });
   // Between turns with odds in an ordinary draft: the short list stands in for the card
   // (on your turn with old advice there are no odds, so no list).
@@ -2500,17 +2534,27 @@ export function buildView(
   };
 }
 
+/** Who took a player and at what: "Team 7, 6.04" in a snake draft, "Team 1, $27" in an
+ * auction (which has no rounds, so a pick label would mean nothing; with no price known,
+ * only the team), "Team 1, keeper" for a keeper. */
+export function soldBy(team: string, pick: DraftPick, auction: boolean, teams: number): string {
+  if (pick.isKeeper) return `${team}, keeper`;
+  if (auction) return pick.auctionAmount === null ? team : `${team}, $${pick.auctionAmount}`;
+  return `${team}, ${pickLabel(pick.pickNo, teams)}`;
+}
+
 /** Who has been taken, for "Gone: Team 7, 6.04", and when the person's turn is new. */
 function finderBoard(snapshot: DraftSnapshot, clock: ClockView | null): FinderBoard {
   const byId = managers(snapshot);
   const teams = snapshot.context.settings.teams;
+  const auction = snapshot.context.settings.draftType === "auction";
   const taken = snapshot.picks.map((pick) => {
     const team = managerName(byId.get(pick.manager.platformId), pick.draftSlot);
     return {
       playerId: pick.player.platformId,
       name: pick.player.name,
       position: pick.player.position,
-      by: pick.isKeeper ? `${team}, keeper` : `${team}, ${pickLabel(pick.pickNo, teams)}`,
+      by: soldBy(team, pick, auction, teams),
     };
   });
   return {

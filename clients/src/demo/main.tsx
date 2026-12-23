@@ -50,7 +50,14 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
   store.dispatch({ kind: "message", message: advice });
   const [first, second, ...rest] = advice.advice.advice.options;
   if (first === undefined || second === undefined) return;
-  const options = [{ ...second, behindBest: 0 }, { ...first, behindBest: 0.6 }, ...rest];
+  // A third within the whole-draft check's line (3 points a season): two names.
+  const [third, ...others] = rest;
+  const options = [
+    { ...second, behindBest: 0 },
+    { ...first, behindBest: 0.6 },
+    ...(third === undefined ? [] : [{ ...third, behindBest: 2.4 }]),
+    ...others,
+  ];
   const inner = { ...advice.advice.advice, options, orderedBy: "planner" as const };
   const planned = { ...advice, advice: { ...advice.advice, advice: inner } };
   store.dispatch({ kind: "message", message: planned });
