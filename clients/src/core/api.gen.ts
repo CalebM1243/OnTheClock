@@ -853,6 +853,7 @@ export interface LineupPlayerOut {
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly rain: boolean;
   readonly scored: number | null;
   readonly team: string | null;
 }

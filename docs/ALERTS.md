@@ -55,6 +55,15 @@ The 12-line limit counts the name lines, and the list never ends on a name befor
 your lineup.". This holds for lineup alerts, the reminder, the Sunday waiver alert and
 the late looks.
 
+### Rain
+
+The advice the alert reads is the Lineup tab's, and the tab counts a quarterback, receiver or
+tight end at an open-air game with rain forecast for 10% less (a running back 5%) (docs/LINEUP.md,
+"Rain"). A swap the rain makes says why: `Start Player B over Player A (+1.4). Rain forecast in
+Chicago.` The 1-point minimum for a change stays. The alert loop waits up to 15 seconds for
+the forecast, which is at its best close to kickoff; without it the alert is what it was.
+`ONTHECLOCK_RAIN=false` turns it off.
+
 ### The reminder
 
 Someone who sets the lineup once and follows every alert keeps 97% of what looking before
@@ -172,6 +181,7 @@ It never stays silent about a league it could not check:
 | The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
+| Rain: the rule and the forecast read | `backend/src/ontheclock/lineups/rain.py`, `adapters/hrrr.py`, `adapters/grib2.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |
 | Encryption (RFC 8291), signature (RFC 8292), sending | `backend/src/ontheclock/alerts_push/webpush.py` |
 | Phones and the server's signing key | `backend/src/ontheclock/alerts_push/store.py` |

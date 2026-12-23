@@ -20,7 +20,15 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  const range = { low: 3, high: 18, locked: false, scored: null, counted: null, kickoff: null };
+  const range = {
+    low: 3,
+    high: 18,
+    locked: false,
+    rain: false,
+    scored: null,
+    counted: null,
+    kickoff: null,
+  };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
@@ -105,6 +113,32 @@ describe("the Lineup tab's words", () => {
     expect(text.match(/8\.8/g)).toHaveLength(2);
     expect(text.match(/14\.0/g)).toHaveLength(2);
     expect(view(QUIET)).not.toContain("if he plays");
+  });
+
+  it("says a player is counted for less because of rain, and why, with the credit once", () => {
+    const wet = { ...p("Wet", 18), counted: 16.2, rain: true };
+    const both = { ...p("Both", 18, "Questionable"), counted: 10.2, rain: true };
+    const text = view({
+      ...LINEUP,
+      best: [
+        { slot: "WR", player: wet },
+        { slot: "FLEX", player: both },
+      ],
+      changes: [],
+      holes: [],
+      closeCalls: [],
+      upside: null,
+    });
+    expect(text).toContain("Wet (rain forecast, 18.0 if dry)");
+    expect(text).toContain("(rain forecast, 18.0 if he plays and it's dry)");
+    expect(text).not.toContain("18.0 if he plays)");
+    expect(text.match(/Rain is forecast at some games\./g)).toHaveLength(1);
+    expect(text).toContain("10% less there and running backs 5% less. Forecast: NOAA.");
+  });
+
+  it("shows no rain note when nobody shown is marked down", () => {
+    expect(view(LINEUP)).not.toContain("Rain is forecast");
+    expect(view(LINEUP)).not.toContain("if dry");
   });
 
   it("never calls a chance certain", () => {

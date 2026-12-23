@@ -129,6 +129,9 @@ class LivePlayer:
     doesn't include. ``this_week`` stays what the platform shows."""
     plays: float = 1.0
     """With ``share`` below 1, the chance he plays (for win odds)."""
+    rain: bool = False
+    """Rain is forecast at his open-air game, so ``share`` counts him for less
+    (:mod:`ontheclock.lineups.rain`)."""
     unmarked: bool = False
     """``this_week`` is a healthy player's number despite ``injury`` (neither platform
     marks a Questionable player down)."""

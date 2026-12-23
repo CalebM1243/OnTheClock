@@ -16,7 +16,7 @@ import type {
   LineupSurviveOut,
   LineupSwapOut,
 } from "../core/api.gen";
-import { Counted, shownPoints } from "./counted";
+import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
@@ -174,6 +174,21 @@ function By(props: { readonly players: readonly (LineupPlayerOut | null)[] }): J
 
 function swapPlayers(swap: LineupSwapOut): (LineupPlayerOut | null)[] {
   return [swap.start, swap.sit, ...swap.moves.map((move) => move.player)];
+}
+
+/** Every player the tab shows, to see whether any is counted for less because of rain. */
+export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
+  const swaps = [
+    ...lineup.changes,
+    ...lineup.closeCalls,
+    ...(lineup.upside === null ? [] : [lineup.upside.swap]),
+    ...lineup.holes.flatMap((hole) => (hole.fix === null ? [] : [hole.fix])),
+  ];
+  return [
+    ...lineup.best.map((seat) => seat.player),
+    ...lineup.holes.map((hole) => hole.player),
+    ...swaps.flatMap(swapPlayers),
+  ];
 }
 
 function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }): JSX.Element {
@@ -336,6 +351,7 @@ function Summary(props: {
           {note}
         </p>
       ))}
+      <RainNote players={shownPlayers(lineup)} />
       {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
         {age !== "" && <span>Projections {age}</span>}

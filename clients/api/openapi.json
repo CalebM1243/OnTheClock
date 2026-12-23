@@ -4620,6 +4620,11 @@
       "title": "Projected",
       "type": "number"
      },
+     "rain": {
+      "default": false,
+      "title": "Rain",
+      "type": "boolean"
+     },
      "scored": {
       "anyOf": [
        {

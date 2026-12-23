@@ -92,6 +92,8 @@ class World:
         self.reminders: bool | None = False
         """Off here so each test sees one rule; test_alerts_reminder.py uses ``None``: the
         loop as the server builds it."""
+        self.rain: Any = None
+        """The forecast read for the rain rule (``None``: off), see test_rain_alerts.py."""
         self.loop = self.restart()
 
     def restart(self) -> AlertLoop:
@@ -115,6 +117,7 @@ class World:
             return world.reads[league.league_id]
 
         extra: dict[str, Any] = {} if self.reminders is None else {"reminders": self.reminders}
+        extra["rain"] = self.rain
         self.loop = AlertLoop(
             self.store,
             Sender(),  # type: ignore[arg-type]

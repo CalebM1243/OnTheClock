@@ -23,7 +23,7 @@ import logging
 import math
 import time
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -79,6 +79,20 @@ def defense_points(spread: float, total: float, home: bool) -> float:
 
 
 @dataclass(frozen=True)
+class Venue:
+    """Where a game is played, as the schedule file's row says (all as written; empty
+    when the file leaves it empty)."""
+
+    stadium_id: str = ""
+    stadium: str = ""
+    roof: str = ""
+    """``outdoors``, ``dome``, ``closed`` or ``open``; empty before the game for the
+    stadiums with a roof that moves."""
+    location: str = ""
+    """``Home`` or ``Neutral``."""
+
+
+@dataclass(frozen=True)
 class Game:
     """One team's side of one game this week."""
 
@@ -87,6 +101,8 @@ class Game:
     total: float | None
     home: bool
     kickoff: datetime
+    venue: Venue | None = None
+    """Where it is played; ``None`` where the schedule file didn't say."""
 
 
 @dataclass(frozen=True)
@@ -126,6 +142,16 @@ def _kickoff(day: str, clock: str) -> datetime | None:
         return None
 
 
+def _venue(row: Mapping[str, str]) -> Venue | None:
+    found = Venue(
+        (row.get("stadium_id") or "").strip(),
+        (row.get("stadium") or "").strip(),
+        (row.get("roof") or "").strip().lower(),
+        (row.get("location") or "").strip(),
+    )
+    return found if found != Venue() else None
+
+
 def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dict[str, Game]:
     """The week's games by team from the schedule file's rows; empty when the week
     isn't all there. ``spread_line`` is positive when the home team is favoured."""
@@ -139,8 +165,9 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
         if home is None or away is None or kickoff is None:
             return {}  # a game we can't place would pass for two byes
         spread, total = _number(row.get("spread_line")), _number(row.get("total_line"))
-        games[home] = Game(spread, total, True, kickoff)
-        games[away] = Game(None if spread is None else -spread, total, False, kickoff)
+        venue = _venue(row)
+        games[home] = Game(spread, total, True, kickoff, venue)
+        games[away] = Game(None if spread is None else -spread, total, False, kickoff, venue)
         count += 1
     return games if count >= MIN_GAMES else {}
 
@@ -268,6 +295,9 @@ class LinesError(Exception):
     """The schedule file couldn't be read or wasn't usable."""
 
 
+_VENUE_COLUMNS = ("stadium_id", "stadium", "roof", "location")
+
+
 @dataclass(frozen=True)
 class _Kept:
     rows: list[dict[str, str]]
@@ -301,6 +331,8 @@ def _rows(body: bytes) -> list[dict[str, str]]:
                 # For the week-18 settled seeds, which do without them.
                 "result": row.get("result") or "",
                 "game_type": row.get("game_type") or "REG",
+                # For the rain rule (lineups/rain.py), which does without them.
+                **{k: row.get(k) or "" for k in _VENUE_COLUMNS},
             }
             for row in reader
         ]
@@ -316,6 +348,8 @@ class Slate:
     week: int
     kickoffs: Mapping[str, datetime]
     """By team code; a team that isn't listed has no game."""
+    venues: Mapping[str, Venue] = field(default_factory=dict)
+    """By team code, where the file says where the game is."""
 
 
 def near_weeks(rows: Iterable[Mapping[str, str]], now: datetime) -> list[tuple[int, int]]:
@@ -352,7 +386,7 @@ def retimed(
 
 def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None:
     """The kickoffs of the week holding the first regular-season game still to start."""
-    games: list[tuple[datetime, int, int, str | None, str | None]] = []
+    games: list[tuple[datetime, int, int, str | None, str | None, Venue | None]] = []
     for row in rows:
         kickoff = _kickoff(row.get("gameday") or "", row.get("gametime") or "")
         year, number = row.get("season") or "", row.get("week") or ""
@@ -361,19 +395,26 @@ def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None
         if row.get("game_type", "REG") != "REG":
             continue
         home, away = team_code(row.get("home_team")), team_code(row.get("away_team"))
-        games.append((kickoff, int(year), int(number), home, away))
+        games.append((kickoff, int(year), int(number), home, away, _venue(row)))
     ahead = [g for g in games if g[0] > now]
     if not ahead:
         return None
-    _, season, week, _, _ = min(ahead, key=lambda g: g[0])
+    _, season, week, _, _, _ = min(ahead, key=lambda g: g[0])
     kickoffs = {
         team: kickoff
-        for kickoff, s, w, home, away in games
+        for kickoff, s, w, home, away, _ in games
         if (s, w) == (season, week)
         for team in (home, away)
         if team is not None
     }
-    return Slate(season, week, kickoffs)
+    venues = {
+        team: venue
+        for _, s, w, home, away, venue in games
+        if (s, w) == (season, week) and venue is not None
+        for team in (home, away)
+        if team is not None
+    }
+    return Slate(season, week, kickoffs, venues)
 
 
 class GameLines:
