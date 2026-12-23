@@ -276,7 +276,10 @@ async function main() {
         // after the 15 s of silence, and says it again as "now" once it is back.
         await context.setOffline(true);
         const lost = Date.now();
-        await page.getByRole("alert").getByText(/Connection lost/).waitFor({ timeout: 2000 });
+        await page
+            .getByRole("alert")
+            .getByText(/Connection lost/)
+            .waitFor({ timeout: 2000 });
         check(
             Date.now() - lost < 2500 &&
                 (await page.getByLabel(/^Best pick as of /).count()) === 1 &&
