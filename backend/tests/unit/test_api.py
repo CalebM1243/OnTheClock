@@ -18,6 +18,7 @@ from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.ratelimit import SHARED_BURST
 from ontheclock.adapters.sleeper import PollingConfig
 from ontheclock.api.security import ClientRateLimit
 from ontheclock.config import Settings
@@ -472,15 +473,19 @@ def test_sleeper_budget_is_shared_by_every_request(fake_sleeper: FakeSleeperAPI)
     fake_sleeper.load_scenario("league_snake_3rr")
     settings = Settings(environment="test", sleeper_calls_per_minute=1, sleeper_max_wait_seconds=0)
     with TestClient(create_app(settings)) as client:
-        first = client.get(CONTEXT)  # needs several Sleeper calls; only one fits
-        assert first.status_code == 503
-        assert "too many requests queued" in first.json()["detail"]
-        assert len(fake_sleeper.calls) == 1
+        # Only the saved-up burst goes out at once; after it every call is refused.
+        answers = [client.get(CONTEXT) for _ in range(40)]
+        refused = [r for r in answers if r.status_code == 503]
+        assert refused, "the budget was never used up"
+        assert "too many requests queued" in refused[0].json()["detail"]
+        assert answers[-1].status_code == 503
+        sent = len(fake_sleeper.calls)
+        assert sent == SHARED_BURST
         assert client.get(CONTEXT).status_code == 503
-        assert len(fake_sleeper.calls) == 1  # nothing more went out
+        assert len(fake_sleeper.calls) == sent  # nothing more went out
         state = client.app.state  # type: ignore[attr-defined]
         assert state.sleeper_limiter.refused >= 2
-        assert state.sleeper_limiter.requests == 1
+        assert state.sleeper_limiter.requests == SHARED_BURST
 
 
 def test_limits_cannot_be_configured_away() -> None:
@@ -826,14 +831,22 @@ def test_lookups_use_their_share_and_live_polling_does_not(fake_sleeper: FakeSle
         assert shared.per_minute == 600
         assert background.per_minute == 150
 
+        # With no draft followed, a lookup uses the whole budget, not the lookups' share.
         assert api.get(CONTEXT).status_code == 200
+        assert shared.requests > 0
+        assert background.requests == 0
+        assert api.get(LIVE).status_code == 200  # follows a draft from here on
+        time.sleep(0.05)
         lookups = background.requests
-        assert lookups == shared.requests > 0  # a lookup takes a turn at both
+        shared_before = shared.requests
+        assert api.get(CONTEXT).status_code == 200
+        assert background.requests > lookups  # with a draft followed: a turn at both
+        assert shared.requests > shared_before
 
+        before = background.requests
         assert api.get(LIVE).status_code == 200
         time.sleep(0.05)
-        assert background.requests == lookups  # following a draft uses only the shared one
-        assert shared.requests > lookups
+        assert background.requests == before  # following a draft uses only the shared one
 
 
 def test_a_flood_of_lookups_cannot_starve_a_live_draft(fake_sleeper: FakeSleeperAPI) -> None:
@@ -843,7 +856,7 @@ def test_a_flood_of_lookups_cannot_starve_a_live_draft(fake_sleeper: FakeSleeper
     all_picks = list(fake_sleeper.responses[PICKS_PATH])
     fake_sleeper.responses[PICKS_PATH] = all_picks[:10]
     with live_api(
-        sleeper_calls_per_minute=900,
+        sleeper_calls_per_minute=840,
         sleeper_background_share=0.01,
         sleeper_max_wait_seconds=0.5,
     ) as api:
@@ -869,7 +882,7 @@ def test_the_number_of_live_drafts_follows_from_the_budget() -> None:
     assert defaults.live_drafts_limit == 7  # 420 // 54
     assert Settings(max_live_drafts=5).live_drafts_limit == 5
     assert Settings(sleeper_calls_per_minute=200).live_drafts_limit == 2
-    assert Settings(sleeper_calls_per_minute=900, max_live_drafts=100).live_drafts_limit == 11
+    assert Settings(sleeper_calls_per_minute=840, max_live_drafts=100).live_drafts_limit == 10
     # A budget too small for even one: still one, and the limiter keeps the total honest.
     assert Settings(sleeper_calls_per_minute=10).live_drafts_limit == 1
     for bad in (
