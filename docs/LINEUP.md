@@ -138,7 +138,8 @@ left, taken as 195 minutes from kickoff, and the page calls the odds rough.
 With swaps made in kickoff order, as they can be in real life, and only those worth more than
 1 point, the lineup by Sleeper's number gained **+0.53 points a week [+0.14, +0.96]** on
 competitive managers (2022-2025, tune part, issue #690). A later run on held-out leagues did
-not confirm it (+0.39, range -0.74 to +1.04), so no gain is proven. Swaps under 1 point were
+not confirm it (+0.39, range -0.74 to +1.04; shared project folder,
+`swarm-1222/full-season/confirm/held-out-result.txt`), so no gain is proven. Swaps under 1 point were
 worth nothing (-0.05).
 
 The limit of 1 point was read off this table (2025 redraft leagues, tune part, 367 leagues,
