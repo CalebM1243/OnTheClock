@@ -45,8 +45,9 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
     <section class="ots-card" aria-labelledby="otl-whatif-title">
       <h2 id="otl-whatif-title">What if the trades never happened?</h2>
       <p class="otl-note">
-        Each week's score is the team's real score, plus or minus what its best lineup would have
-        scored without the trades you switch off. Regular season only
+        Each week's score is the team's real score, plus or minus what the lineup its manager could
+        have set would have scored without the trades you switch off (the same lineup rule as the
+        trade grades). Regular season only
         {whatif.playoffTeams === null ? "" : `, top ${whatif.playoffTeams} make the playoffs`}.
         {whatif.median ? ` ${MEDIAN_NOTE}` : ""}
       </p>
