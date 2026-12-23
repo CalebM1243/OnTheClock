@@ -62,6 +62,8 @@ bench can fill in" last. An ESPN league that is shown keeps its "As of your ESPN
 line. The last line names the leagues left out, "Also check: Alpha, Beta, Gamma and 2 more."
 (after "More in your lineup." when lines were cut as well). This holds for lineup alerts,
 the reminder, the Saturday and Sunday messages, and the late looks, through one helper.
+This also applies to a single named league with more than 12 lines: before this change
+its lines were cut by their order, now they are cut by importance like any other league.
 
 ### Rain
 

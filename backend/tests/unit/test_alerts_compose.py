@@ -97,3 +97,46 @@ def test_the_unchecked_line_comes_after_swaps_and_before_nobody_to_fill_in() -> 
     first = out.index(SWAP)
     assert first < out.index(UNCHECKED) if UNCHECKED in out else True
     assert STUCK not in out
+
+
+def test_nobody_to_fill_in_is_cut_first_even_when_it_is_listed_first() -> None:
+    out = compose([[STUCK, SWAP] for _ in range(10)])
+    assert STUCK not in out
+    shown = [line for line in out if line.startswith("League ") and line.endswith(":")]
+    assert shown
+    assert out.count(SWAP) == len(shown)  # every league left in keeps its swap
+
+
+def test_a_starter_out_with_a_cover_beats_a_bigger_swap_in_the_same_league() -> None:
+    out = compose([[BIG, OUT] for _ in range(7)])
+    shown = [line for line in out if line.startswith("League ") and line.endswith(":")]
+    assert shown
+    assert BIG not in out
+    assert out.count(OUT) == len(shown)
+
+
+def test_the_larger_gain_stays_when_a_league_can_keep_only_one_swap() -> None:
+    out = compose([[SWAP, BIG] for _ in range(7)])
+    shown = [line for line in out if line.startswith("League ") and line.endswith(":")]
+    assert shown
+    assert SWAP not in out
+    assert out.count(BIG) == len(shown)
+
+
+def test_also_check_names_exactly_three_and_counts_the_rest() -> None:
+    four_left = compose([[SWAP] for _ in range(9)])
+    assert four_left[-1] == "Also check: League 5, League 6, League 7 and 1 more."
+    three_left = compose([[SWAP] for _ in range(8)])
+    assert three_left[-1] == "Also check: League 5, League 6, League 7."
+    assert len(four_left) <= MAX_LINES
+
+
+def test_one_league_with_too_many_lines_is_cut_by_importance_not_by_order() -> None:
+    swaps = [f"Start Player C{i} over Player D{i} (+{i}.0)." for i in range(1, 13)]
+    out = compose([[STUCK, *swaps]])
+    assert len(out) <= MAX_LINES
+    assert out[0] == "League 0:"
+    assert STUCK not in out
+    assert swaps[-1] in out  # the biggest gain stays
+    assert swaps[0] not in out  # the smallest goes
+    assert out[-1] == MORE  # nothing left out, but lines were cut
