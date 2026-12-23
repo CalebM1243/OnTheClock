@@ -4,6 +4,7 @@ forecast and ESPN's projections (adapters/read_status.py, ``Hrrr.probe``, main.p
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -197,3 +198,44 @@ async def test_leaving_at_once_cancels_the_wait_without_error() -> None:
     settings = Settings(rain=True)
     async with main._probing(create_app(settings), settings):
         pass
+
+
+def test_the_app_start_runs_the_probe_and_the_espn_reader_is_on_app_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(main, "PROBE_DELAY_SECONDS", 0.0)
+    ran: list[str] = []
+
+    async def probe(self: Hrrr) -> None:
+        ran.append("rain")
+
+    monkeypatch.setattr(Hrrr, "probe", probe)
+    with TestClient(create_app(Settings(rain=True, sleeper_projection_average=True))) as client:
+        for _ in range(100):
+            if ran:
+                break
+            time.sleep(0.02)
+        assert ran == ["rain"]
+        assert isinstance(client.app.state.espn_projections, EspnProjections)  # type: ignore[attr-defined]
+
+
+async def test_with_no_upcoming_week_espn_is_not_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "PROBE_DELAY_SECONDS", 0.0)
+    settings = Settings(rain=False, sleeper_projection_average=True)
+    app = create_app(settings)
+    asked: list[int] = []
+
+    class Espn:
+        async def week(self, season: int, week: int) -> None:
+            asked.append(week)
+
+    class Lines:
+        async def upcoming(self) -> None:
+            return None
+
+    app.state.espn_projections = Espn()
+    monkeypatch.setattr(waivers, "get_waivers_of", lambda _app: None)
+    monkeypatch.setattr(waivers, "game_lines_of", lambda _app: Lines())
+    async with main._probing(app, settings):
+        await asyncio.sleep(0.05)
+    assert asked == []
