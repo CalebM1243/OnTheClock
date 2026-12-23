@@ -262,6 +262,18 @@ It never stays silent about a league it could not check:
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 
+### When the NFL schedule file can't be read
+
+Every alert starts from the week's kickoffs in nflverse's schedule file (on GitHub). The last
+good file is also kept on the server's volume (`schedule.json.gz` in the kept-copies folder),
+so a restart while GitHub is down still has it: for kickoffs, venues and byes it is used up
+to 7 days old, with Sleeper's kickoff times laid over it as always. Betting lines still go
+after 12 hours, so an old copy never suggests a defense. With no file and no copy the week's
+kickoffs come from Sleeper's scores feed (a list under 13 games isn't used): alerts and the
+Lineup tab's locks work, with no venues, so no rain rule. With none of the three the loop has
+nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: failed` with
+`scheduleLastOk`, the time of the last good read of the file.
+
 ## How it works
 
 | Piece | Where |

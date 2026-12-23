@@ -22,14 +22,16 @@ import io
 import logging
 import math
 import time
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.nfl import NFL_TEAMS, team_code
 from ontheclock.nflverse.tables import TABLES
 from ontheclock.waivers.kickoff_times import FURTHEST_MOVE, KickoffTimes, Matchup
@@ -56,6 +58,12 @@ TTL_SECONDS = 3 * 3600.0
 """How long a read is used before the file is read again."""
 STALE_SECONDS = 12 * 3600.0
 """How old a kept read may get while re-reads fail."""
+KEEP_SECONDS = 7 * 86400.0
+"""How old the copy on disk (or a kept read) may be and still give kickoffs, venues and
+byes when the file can't be read again: Sleeper's kickoff times are laid over it anyway.
+Betting lines go by :data:`STALE_SECONDS`."""
+WARN_SECONDS = 86400.0
+"""One warning a day while nothing at all gives the week's games."""
 RETRY_SECONDS = 5 * 60.0
 """After a failed read, how long answers go without trying again."""
 TIMES_SECONDS = 3.0
@@ -298,6 +306,19 @@ class LinesError(Exception):
 _VENUE_COLUMNS = ("stadium_id", "stadium", "roof", "location")
 
 
+class Keep(Protocol):
+    """Where the last good file is kept between starts (``sessions.kept.KeptCopies``).
+    Both calls block."""
+
+    def save_schedule(self, rows: list[dict[str, str]], fetched_at: datetime) -> None: ...
+
+    def load_schedule(self) -> tuple[list[dict[str, str]], datetime] | None: ...
+
+
+Current = Callable[[], Awaitable[tuple[int, int] | None]]
+"""Sleeper's ``(season, week)`` of the NFL's regular season, ``None`` outside it."""
+
+
 @dataclass(frozen=True)
 class _Kept:
     rows: list[dict[str, str]]
@@ -430,9 +451,24 @@ class GameLines:
         timeout: float = FETCH_SECONDS,
         resting: RestWatch | None = None,
         times: KickoffTimes | None = None,
+        keep: Keep | None = None,
+        current: Current | None = None,
     ) -> None:
-        """``times``: newer kickoff times than the file's (``None``: the file's)."""
+        """``times``: newer kickoff times than the file's (``None``: the file's).
+        ``keep``: where the last good file is saved, and loaded from at the first need
+        (a restart while the source is down). ``current``: Sleeper's season and week, for
+        the week's kickoffs from ``times`` alone when there is no file and no copy."""
         self._times = times
+        self._keep = keep
+        self._current = current
+        self._loaded = keep is None
+        self.status = ReadStatus(clock)
+        """Whether the file's last read worked (``/healthz``)."""
+        self._warned: float | None = None
+        self._sleeper: dict[object, tuple[float, Any]] = {}
+        """What Sleeper's feed last said with no file to go by, by what was asked (a
+        week, or ``"current"``): kept :data:`TTL_SECONDS`, a failure :data:`RETRY_SECONDS`,
+        so a page never waits on a feed that is down."""
         self._moved: dict[tuple[int, int], tuple[float, Mapping[Matchup, datetime]]] = {}
         """By season and week: when read (monotonic) and the times."""
         self._times_due = -math.inf
@@ -452,37 +488,40 @@ class GameLines:
 
     async def week(self, season: int, week: int) -> WeekLines | None:
         """The week's games, or ``None`` when no fresh copy of them can be had."""
-        kept = await self._fresh()
+        kept = await self._fresh(KEEP_SECONDS)
         if kept is None:
-            return None
+            return await self._sleeper_week(season, week)
         games = await asyncio.to_thread(parse_week, kept.rows, season, week)
+        if self._monotonic() - kept.at >= STALE_SECONDS:  # old lines are never used
+            games = {t: replace(g, spread=None, total=None) for t, g in games.items()}
         return WeekLines(games, kept.read_at) if games else None
 
     async def upcoming(self) -> Slate | None:
         """The week with the next game to start (``None``: no schedule, or the season
         is over)."""
-        kept = await self._fresh()
+        kept = await self._fresh(KEEP_SECONDS)
         if kept is None:
-            return None
+            return await self._sleeper_slate()
         return await asyncio.to_thread(next_slate, kept.rows, self._clock())
 
     async def settled_clubs(self, season: int) -> frozenset[str] | None:
         """The clubs whose seed is settled before week 18, if worked out yet (the work
         is started in the background)."""
-        kept = await self._fresh()
+        kept = await self._fresh(KEEP_SECONDS)
         return None if kept is None else self._resting.latest(season, kept.rows)
 
     async def byes(self, season: int) -> Mapping[str, int] | None:
         """Each team's bye week that season, or ``None`` when the schedule can't be
         had (:meth:`week`'s limits)."""
-        kept = await self._fresh()
+        kept = await self._fresh(KEEP_SECONDS)
         if kept is None:
             return None
         return await asyncio.to_thread(parse_byes, kept.rows, season) or None
 
-    async def _fresh(self) -> _Kept | None:
-        """The file as last read, unless the source stopped republishing it."""
-        kept = await self._read()
+    async def _fresh(self, limit: float = STALE_SECONDS) -> _Kept | None:
+        """The file as last read (or kept: ``limit`` seconds at most), unless the source
+        stopped republishing it."""
+        kept = await self._read(limit)
         if kept is None:
             return None
         if kept.modified is not None and self._clock() - kept.modified > MAX_FILE_AGE:
@@ -515,13 +554,16 @@ class GameLines:
                 self._retimed = (kept, replace(kept, rows=rows))
             return self._retimed[1]
 
-    async def _read(self) -> _Kept | None:
+    async def _read(self, limit: float = STALE_SECONDS) -> _Kept | None:
         async with self._lock:
+            if self._kept is None and not self._loaded:
+                self._loaded = True
+                self._kept = await self._from_disk()
             kept = self._kept
             age = None if kept is None else self._monotonic() - kept.at
             if age is not None and age < TTL_SECONDS:
                 return kept
-            usable = kept if age is not None and age < STALE_SECONDS else None
+            usable = kept if age is not None and age < limit else None
             if self._failed is not None and self._monotonic() - self._failed < RETRY_SECONDS:
                 return usable
             try:
@@ -529,10 +571,100 @@ class GameLines:
             except (LinesError, httpx.HTTPError, TimeoutError) as exc:
                 log.warning("betting lines not read: %s", type(exc).__name__)
                 self._failed = self._monotonic()
+                self.status.bad()
                 return usable
             self._failed = None
             self._kept = fresh
+            self.status.good()
+            await self._to_disk(fresh)
             return fresh
+
+    async def _from_disk(self) -> _Kept | None:
+        """The copy saved by an earlier run, if it is whole and not over a week old. It
+        counts as read when it was, so the file is tried again at once."""
+        if self._keep is None:
+            return None
+        try:
+            found = await asyncio.to_thread(self._keep.load_schedule)
+        except Exception as exc:  # a damaged copy never stops the server
+            log.warning("the saved schedule could not be read (%s)", type(exc).__name__)
+            return None
+        if found is None:
+            return None
+        rows, read_at = found
+        age = max(0.0, (self._clock() - read_at).total_seconds())
+        if age >= KEEP_SECONDS:
+            return None
+        return _Kept(rows, read_at, None, self._monotonic() - age)
+
+    async def _to_disk(self, kept: _Kept) -> None:
+        if self._keep is None:
+            return
+        try:
+            await asyncio.to_thread(self._keep.save_schedule, kept.rows, kept.read_at)
+        except Exception as exc:  # an extra: the read itself worked
+            log.warning("the schedule could not be saved (%s)", type(exc).__name__)
+
+    async def _asked[T](self, key: object, ask: Callable[[], Awaitable[T]]) -> T | None:
+        """``ask()`` for the Sleeper fallback, once in a while, never raising."""
+        held = self._sleeper.get(key)
+        if held is not None:
+            at, value = held
+            if self._monotonic() - at < (RETRY_SECONDS if value is None else TTL_SECONDS):
+                return value  # type: ignore[no-any-return]
+        try:
+            value = await asyncio.wait_for(ask(), TIMES_SECONDS)
+        except Exception as exc:  # the feed is an extra
+            log.warning("Sleeper's feed not read: %s", type(exc).__name__)
+            value = None
+        self._sleeper[key] = (self._monotonic(), value)
+        return value  # type: ignore[no-any-return]
+
+    async def _sleeper_times(self, season: int, week: int) -> Mapping[Matchup, datetime] | None:
+        """The week's games as Sleeper has them (no file to start from), or ``None``."""
+        if self._times is None:
+            return None
+        times = self._times
+        found = await self._asked((season, week), lambda: times(season, week))
+        return found if found is not None and len(found) >= MIN_GAMES else None
+
+    async def _sleeper_week(self, season: int, week: int) -> WeekLines | None:
+        """No file and no copy: Sleeper's kickoffs, with no lines and no venues."""
+        found = await self._sleeper_times(season, week)
+        if found is None:
+            self._nothing()
+            return None
+        games: dict[str, Game] = {}
+        for (away, home), kickoff in found.items():
+            games[away] = Game(None, None, False, kickoff)
+            games[home] = Game(None, None, True, kickoff)
+        return WeekLines(games, self._clock())
+
+    async def _sleeper_slate(self) -> Slate | None:
+        """No file and no copy: the week with the next game from Sleeper's kickoffs."""
+        if self._current is None:
+            self._nothing()
+            return None
+        now_week = await self._asked("current", self._current)
+        if now_week is None:
+            self._nothing()
+            return None
+        season, first = now_week
+        for week in (first, first + 1):
+            found = await self._sleeper_times(season, week) if week in REGULAR_WEEKS else None
+            if found and max(found.values()) > self._clock():
+                kickoffs = {t: k for (away, home), k in found.items() for t in (away, home)}
+                return Slate(season, week, kickoffs)
+        self._nothing()
+        return None
+
+    def _nothing(self) -> None:
+        """Nothing gives the week's games: one warning a day, and ``/healthz`` says it."""
+        self.status.bad()
+        if self._warned is None or self._monotonic() - self._warned >= WARN_SECONDS:
+            self._warned = self._monotonic()
+            log.warning("no schedule: the file, its saved copy and Sleeper's feed all failed")
+        return None
 
     async def _fetch(self) -> _Kept:
         client = self._client or httpx.AsyncClient(timeout=self._timeout)

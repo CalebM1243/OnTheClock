@@ -284,6 +284,11 @@ def test_a_failed_re_read_shows_the_kept_copy_until_it_is_stale() -> None:
     assert source.week() is not None
     assert source.calls == 2  # not asked again so soon
     source.seconds = matchup.STALE_SECONDS
+    old = source.week()  # the games stay (kickoffs), the lines don't (12 hours)
+    assert old is not None
+    assert old.points("ATL") is None
+    assert old.started("ATL", SUNDAY + timedelta(minutes=1))
+    source.seconds = matchup.KEEP_SECONDS
     assert source.week() is None
 
 

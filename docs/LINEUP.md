@@ -25,7 +25,7 @@ player when that really raises the chance. Read-only: it never changes a lineup.
 
 Each empty-or-injured fix and each change says "Do this before Sun 12:00 PM": the first
 kickoff, in your time zone, that locks a player in it (nothing when the week's schedule isn't
-known). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
+known; a saved copy or Sleeper's kickoffs stand in while the file can't be read, docs/ALERTS.md). An ESPN league with a set lineup also says when the extension last read it, since a change made on ESPN
 after that isn't seen.
 
 A player in an IR slot who is projected to play (and whose game hasn't started) is named
