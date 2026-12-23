@@ -21,6 +21,8 @@ export const PRACTICE_CSS = `
 .otp-advised button:focus-visible { outline: 2px solid var(--ot-text); outline-offset: 2px; }
 .otp-advice > .otc { border: 1px solid var(--ot-line); border-radius: 16px; position: sticky; top: 16px; max-height: calc(100dvh - 32px); }
 @media (max-width: 860px) { .otp-draft { grid-template-columns: 1fr; padding: 10px; } .otp-advice { order: -1; } .otp-advice > .otc { position: static; max-height: 70dvh; } }
+/* The panel's own short-window rule (it scrolls as one) is for the extension; here the panel sits in a box of limited height and keeps scrolling inside it. */
+@media (max-height: 479px) { .otp-advice > .otc { overflow-y: hidden; } .otp-advice > .otc .otc-body, .otp-advice > .otc .otc-sheet { flex: 1 1 auto; overflow-y: auto; } }
 .otp-board { background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .otp-head { display: flex; justify-content: space-between; align-items: center; }
 .otp-head h1 { margin: 0; font-size: 20px; }
