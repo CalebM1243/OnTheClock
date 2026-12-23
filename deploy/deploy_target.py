@@ -86,9 +86,7 @@ def _path(run: dict[str, Any]) -> str:
     return str(run.get("path", "")).split("@")[0]
 
 
-def classify(
-    push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]
-) -> State:
+def classify(push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) -> State:
     """A commit's state from its push workflow runs (newest first) and its check runs.
 
     The "backend" run decides ready/bad/no-ci; any other push run still going, or a
@@ -101,18 +99,21 @@ def classify(
         return State("pending", "backend is still running")
     if backend.get("conclusion") != "success":
         return State("bad", f"backend: {backend.get('conclusion')}")
-    counted: dict[
-        str, dict[str, Any]
-    ] = {}  # newest push run of each waited-for workflow
+    counted: dict[str, dict[str, Any]] = {}  # newest push run of each waited-for workflow
     for run in push_runs:
         if _path(run) not in NOT_WAITED_FOR_WORKFLOWS:
             counted.setdefault(_path(run), run)
     unfinished = [
-        str(r.get("name", _path(r)))
-        for r in counted.values()
-        if r.get("status") != "completed"
+        str(r.get("name", _path(r))) for r in counted.values() if r.get("status") != "completed"
     ]
     suites = {r.get("check_suite_id") for r in counted.values()}
+    # A run that ended badly may have left no check (a startup failure), or its failed
+    # check may be beyond the page of check runs read: the run's own result counts too.
+    failed_runs = [
+        f"{r.get('name', _path(r))} (workflow): {r.get('conclusion')}"
+        for r in counted.values()
+        if r.get("status") == "completed" and r.get("conclusion") not in PASSED
+    ]
 
     def counts(check: dict[str, Any]) -> bool:
         if str(check.get("name", "")).startswith(NOT_WAITED_FOR):
@@ -127,6 +128,7 @@ def classify(
         for r in waited
         if r.get("status") == "completed" and r.get("conclusion") not in PASSED
     ]
+    bad += failed_runs
     if bad:
         return State("bad", "; ".join(bad))
     pending = [str(r.get("name")) for r in waited if r.get("status") != "completed"]
@@ -136,9 +138,7 @@ def classify(
     return State("ready")
 
 
-def decide(
-    commits: list[str], sha: str, state_of: Callable[[str], State]
-) -> tuple[str, str]:
+def decide(commits: list[str], sha: str, state_of: Callable[[str], State]) -> tuple[str, str]:
     """('deploy', sha) | ('fail', why) | ('wait', why), from main's commits newest
     first (they include ``sha``)."""
     below = commits[commits.index(sha) :] if sha in commits else [sha]
@@ -188,17 +188,11 @@ def state_from_github(github: GitHub) -> Callable[[str], State]:
     def state_of(commit: str) -> State:
         if commit in settled:
             return settled[commit]
-        runs = github.call(
-            "GET", f"/actions/runs?head_sha={commit}&event=push&per_page=100"
-        )
+        runs = github.call("GET", f"/actions/runs?head_sha={commit}&event=push&per_page=100")
         found = list((runs or {}).get("workflow_runs") or [])
         if not any(_path(r) == BACKEND_PATH for r in found):
             found = []
-        checks = (
-            github.call("GET", f"/commits/{commit}/check-runs?per_page=100")
-            if found
-            else {}
-        )
+        checks = github.call("GET", f"/commits/{commit}/check-runs?per_page=100") if found else {}
         state = classify(found, list((checks or {}).get("check_runs") or []))
         if state.status != "pending":
             settled[commit] = state

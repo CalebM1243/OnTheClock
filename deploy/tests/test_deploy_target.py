@@ -39,9 +39,7 @@ def states(**by_letter: dt.State) -> Any:
 BACKEND_PATH = ".github/workflows/backend.yml"
 
 
-def backend(
-    status: str = "completed", conclusion: str | None = "success"
-) -> dict[str, Any]:
+def backend(status: str = "completed", conclusion: str | None = "success") -> dict[str, Any]:
     return push_run(BACKEND_PATH, status, conclusion, suite=1)
 
 
@@ -80,9 +78,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(dt.classify([], [check("lint")]).status, "no-ci")
 
     def test_backend_running_is_pending(self) -> None:
-        self.assertEqual(
-            dt.classify([backend("in_progress", None)], []).status, "pending"
-        )
+        self.assertEqual(dt.classify([backend("in_progress", None)], []).status, "pending")
 
     def test_backend_failed_is_bad(self) -> None:
         state = dt.classify([backend(conclusion="failure")], [])
@@ -103,9 +99,7 @@ class Classify(unittest.TestCase):
         self.assertEqual(dt.classify([backend()], checks).status, "ready")
 
     def test_a_failed_check_is_bad_and_named(self) -> None:
-        state = dt.classify(
-            [backend()], [check("lint"), check("replay", conclusion="failure")]
-        )
+        state = dt.classify([backend()], [check("lint"), check("replay", conclusion="failure")])
         self.assertEqual(state.status, "bad")
         self.assertIn("replay: failure", state.detail)
 
@@ -118,9 +112,7 @@ class Classify(unittest.TestCase):
         checks = [
             check("lint"),
             check("deploy: Railway", "in_progress", None),
-            check(
-                "monitor: start the next check after the wait timer", "waiting", None
-            ),
+            check("monitor: start the next check after the wait timer", "waiting", None),
             check("monitor: the live server is well", conclusion="failure"),
         ]
         self.assertEqual(dt.classify([backend()], checks).status, "ready")
@@ -166,27 +158,38 @@ class ClassifyPushOnly(unittest.TestCase):
         clients = push_run(".github/workflows/clients.yml", suite=3)
         checks = [check("lint"), check("tests", conclusion="failure", suite=3)]
         self.assertEqual(dt.classify([backend(), clients], checks).status, "bad")
-        self.assertEqual(
-            dt.classify([backend(), clients], [check("lint")]).status, "ready"
-        )
+        self.assertEqual(dt.classify([backend(), clients], [check("lint")]).status, "ready")
 
     def test_a_workflow_on_both_events_counts_by_its_push_run(self) -> None:
         # The dependency audit runs on push and on a weekly schedule: the scheduled run's
         # failure (suite 99) is ignored, the push run's (suite 3) counts.
         audit = push_run(".github/workflows/audit.yml", suite=3)
         scheduled_failure = check("audit", conclusion="failure", suite=99)
-        self.assertEqual(
-            dt.classify([backend(), audit], [scheduled_failure]).status, "ready"
-        )
+        self.assertEqual(dt.classify([backend(), audit], [scheduled_failure]).status, "ready")
         push_failure = check("audit", conclusion="failure", suite=3)
         self.assertEqual(dt.classify([backend(), audit], [push_failure]).status, "bad")
 
     def test_a_failed_run_that_was_rerun_and_passed_is_ready(self) -> None:
         # A re-run keeps the run and its suite; the run and its checks show the new result.
         rerun = push_run(BACKEND_PATH, conclusion="success", suite=1)
-        self.assertEqual(
-            dt.classify([rerun], [check("lint"), check("tests")]).status, "ready"
-        )
+        self.assertEqual(dt.classify([rerun], [check("lint"), check("tests")]).status, "ready")
+
+    def test_a_push_run_that_failed_without_any_check_is_bad(self) -> None:
+        clients = push_run(".github/workflows/clients.yml", conclusion="startup_failure", suite=3)
+        state = dt.classify([backend(), clients], [check("lint")])
+        self.assertEqual(state.status, "bad")
+        self.assertIn("clients.yml (workflow): startup_failure", state.detail)
+
+    def test_a_failed_run_whose_check_is_not_in_the_list_is_bad(self) -> None:
+        # Only the first page of check runs is read; the failed one may be past it.
+        audit = push_run(".github/workflows/audit.yml", conclusion="failure", suite=3)
+        state = dt.classify([backend(), audit], [check("lint"), check("tests")])
+        self.assertEqual(state.status, "bad")
+        self.assertIn("audit.yml", state.detail)
+
+    def test_a_skipped_or_neutral_push_run_is_fine(self) -> None:
+        runs = [backend(), push_run(".github/workflows/clients.yml", conclusion="skipped")]
+        self.assertEqual(dt.classify(runs, [check("lint")]).status, "ready")
 
     def test_a_failed_check_from_another_app_still_blocks(self) -> None:
         checks = [
@@ -341,9 +344,7 @@ class FromGitHub(unittest.TestCase):
                 f"commits/{A}/check-runs": {"check_runs": [check("lint")]},
                 f"head_sha={B}": {"workflow_runs": [backend("in_progress", None)]},
                 f"commits/{B}/check-runs": {"check_runs": []},
-                f"head_sha={C}": {
-                    "workflow_runs": [push_run(".github/workflows/clients.yml")]
-                },
+                f"head_sha={C}": {"workflow_runs": [push_run(".github/workflows/clients.yml")]},
             }
         )
         state_of = dt.state_from_github(github)
@@ -353,9 +354,7 @@ class FromGitHub(unittest.TestCase):
             self.assertEqual(state_of(C).status, "no-ci")
         self.assertEqual(sum(A in c for c in github.calls), 2)  # once
         self.assertEqual(sum(B in c for c in github.calls), 6)  # every look
-        self.assertEqual(
-            sum(C in c for c in github.calls), 1
-        )  # no backend run: no checks asked
+        self.assertEqual(sum(C in c for c in github.calls), 1)  # no backend run: no checks asked
         self.assertTrue(all("event=push" in c for c in github.calls if "head_sha" in c))
 
 
@@ -433,9 +432,7 @@ class Main(unittest.TestCase):
             finally:
                 dt.pick = original  # type: ignore[assignment]
             self.assertEqual(output.read_text(), f"target={D}\n")
-            self.assertIn(
-                "newest commit on main whose checks passed", summary.read_text()
-            )
+            self.assertIn("newest commit on main whose checks passed", summary.read_text())
             self.assertIn(C[:12], summary.read_text())
 
     def test_failure_is_an_error_and_no_target(self) -> None:
