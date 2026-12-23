@@ -44,6 +44,7 @@ import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
 import { aheadOfSleeper, pickIds, planIsPending, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
+import { bareId } from "./player-id";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -1279,7 +1280,7 @@ export function takenPlayers(snapshot: DraftSnapshot): Set<string> {
     taken.add(key);
     // Only a Sleeper key holds an id the reports use. An ESPN player we couldn't match
     // (`espn:<id>`) is in no report, and his bare ESPN id could be another player's.
-    if (key.startsWith("sleeper:")) taken.add(key.slice("sleeper:".length));
+    if (key.startsWith("sleeper:")) taken.add(bareId(key));
   }
   return taken;
 }

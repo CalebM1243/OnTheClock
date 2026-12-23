@@ -34,6 +34,8 @@ import {
   type Row,
 } from "../src/cheatsheet/sheet";
 
+import sheetFixture from "./fixtures/sheet-12x16.json";
+
 afterEach(cleanup);
 
 const TOKEN = "cheat-token-0123456789";
@@ -882,5 +884,68 @@ describe("when the numbers were read", () => {
     unused.unmount();
     show({ readAt: null });
     expect(screen.queryByText(/FantasyPros/)).toBeNull();
+  });
+});
+
+describe("windows on the server's own spelling of ids", () => {
+  // `sleeper:<id>` on the board, the bare id in the pick odds.
+  const rows = [
+    row("sleeper:11", "RB", 90),
+    row("sleeper:22", "RB", 80),
+    row("sleeper:33", "RB", 10),
+  ];
+  const picks = [{ pickNo: 3, round: 1, roundPick: 3 }];
+  const odds = (id: string, adp: number) => ({
+    playerId: id,
+    name: id,
+    position: "RB",
+    nflTeam: "KC",
+    adp,
+    pNext: 0.9,
+    pFollowing: 0.1,
+    pAfter: null,
+  });
+  const served = (ids: readonly string[]) =>
+    ({
+      nextPickNo: 3,
+      followingPickNo: 6,
+      afterPickNo: null,
+      players: ids.map((id, i) => odds(id, i + 1)),
+    }) as unknown as AvailabilityReport;
+
+  it("matches a board key to the bare id in the odds", () => {
+    const [w] = windowsOf(picks, rows, served(["11", "22"]));
+    expect(w?.basis).toBe("model");
+    expect(w?.targets.map((r) => r.id)).toEqual(["sleeper:11", "sleeper:22"]);
+  });
+  it("still matches when both sides use the same spelling", () => {
+    const [w] = windowsOf(picks, rows, served(["sleeper:11"]));
+    expect(w?.targets.map((r) => r.id)).toEqual(["sleeper:11"]);
+  });
+  it("falls back to the ADP windows when no odds name anyone on the board", () => {
+    const board = [row("sleeper:11", "RB", 90, 2), row("sleeper:22", "RB", 80, 3)];
+    const [w] = windowsOf(picks, board, served(["999", "998"]));
+    expect(w?.basis).toBe("adp");
+    expect((w?.targets.length ?? 0) + (w?.ifFalls.length ?? 0)).toBeGreaterThan(0);
+  });
+  it("names someone at the first 8 picks of a 12-team snake from a real server answer", () => {
+    const fixture = sheetFixture as unknown as {
+      board: SheetPlayer[];
+      availability: AvailabilityReport;
+    };
+    const board = fixture.board.map((p) => ({
+      ...row(p.playerId, p.position, p.value),
+      name: p.name,
+    }));
+    const slot = 5;
+    const mine = Array.from({ length: 8 }, (_, r) => ({
+      pickNo: r * 12 + (r % 2 === 0 ? slot : 13 - slot),
+      round: r + 1,
+      roundPick: r % 2 === 0 ? slot : 13 - slot,
+    }));
+    const windows = windowsOf(mine, board, fixture.availability);
+    expect(windows).toHaveLength(8);
+    expect(windows.slice(0, 3).map((w) => w.basis)).toEqual(["model", "model", "model"]);
+    for (const w of windows) expect(w.targets.length + w.ifFalls.length).toBeGreaterThan(0);
   });
 });

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 from datetime import date
 from pathlib import Path
 
@@ -167,6 +169,39 @@ def test_a_sheet_from_settings_has_advice_and_odds(
         assert len(sessions) == 1
         # Nothing about the made-up draft is a live draft the server follows.
         assert len(api.app.state.draft_hub) == 0  # type: ignore[attr-defined]
+
+
+def test_the_odds_name_players_by_the_bare_id_the_boards_key_ends_in(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    """The client matches the two spellings (``sleeper:9221`` on the board, ``9221`` in
+    the odds): this pins what the server sends. With ``OTC_SHEET_FIXTURE=<file>`` set it
+    also writes the answer (its pick numbers, board and odds) for ``clients/tests/fixtures/sheet-12x16.json``; see
+    ``clients/scripts/gen-sheet-fixture.md``."""
+    serve_projections(fake_sleeper)
+    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
+        sheet = api.post(SHEET, json=body).json()
+    board = sheet["board"]
+    assert all(p["playerId"].startswith("sleeper:") for p in board)
+    odds = sheet["availability"]["players"]
+    assert odds
+    assert not any(":" in p["playerId"] for p in odds)
+    on_board = {p["playerId"].removeprefix("sleeper:") for p in board}
+    assert sum(p["playerId"] in on_board for p in odds) >= 100
+    target = os.environ.get("OTC_SHEET_FIXTURE")
+    if target:
+        trimmed = {
+            "teams": 12,
+            "slot": 5,
+            "board": board,
+            "availability": {
+                key: sheet["availability"][key]
+                for key in ("nextPickNo", "followingPickNo", "afterPickNo")
+            }
+            | {"players": odds},
+        }
+        Path(target).write_text(json.dumps(trimmed, indent=1, sort_keys=True) + "\n")
 
 
 def test_an_espn_auction_sheet_has_prices_and_says_why_there_are_no_odds(
