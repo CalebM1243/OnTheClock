@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import time
 from dataclasses import replace
 from typing import Any
 
@@ -213,21 +212,3 @@ def test_the_detail_adds_no_lineup_pass(
     plain = count(False)
     assert plain > 0
     assert count(True) == plain
-
-
-def test_a_full_league_analysis_costs_at_most_a_fifth_more_with_the_detail() -> None:
-    from tests.unit.test_trade_finder import season_league
-
-    league, _ = season_league(teams=12)
-    mine, theirs = league.teams[0], league.teams[1]
-    gives, gets = frozenset(mine.players[:1]), frozenset(theirs.players[:2])
-
-    def run(detail: bool) -> float:
-        best = float("inf")
-        for _ in range(15):
-            started = time.perf_counter()
-            trade_sides(Lineups(PlayerPoints(league)), mine, theirs, gives, gets, detail=detail)
-            best = min(best, time.perf_counter() - started)
-        return best
-
-    assert run(True) <= run(False) * 1.2

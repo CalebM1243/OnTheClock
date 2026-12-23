@@ -577,8 +577,8 @@ schedule couldn't be read (at most next week's bye is known).
 **Cost.** The detail's lineup totals are the ones the number is made of (`detail` fills
 the lineup cache), so no lineup is worked out twice: a test counts the lineup passes of an
 analysis with and without the detail and finds the same number, for both code paths. On a
-12-team league that is about 12 ms either way (+2% measured), and a clock test holds it to
-at most 20% more. A roster that had to be cut to the roster limit (a drop) costs one extra
+12-team league that is about 12 ms either way (+2% measured; no clock test, since a
+clock on a busy machine is not stable). A roster that had to be cut to the roster limit (a drop) costs one extra
 pass, for the cut roster's weekly numbers.
 
 ## Remembering offers (#780, 23 Dec 2026)
