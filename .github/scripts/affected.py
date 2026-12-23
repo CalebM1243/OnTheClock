@@ -35,7 +35,10 @@ RULES: dict[str, tuple[str, str | None]] = {
     # tests read the shipped showcase numbers and the recorded ESPN league.
     "clients": (
         _under("backend"),
-        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
+        # The extension page's test reads the Dockerfile (it must build and publish the zip).
+        _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn")
+        + "|"
+        + re.escape("backend/Dockerfile"),
     ),
     # The same files, for the job that runs both in a real browser.
     "browser": (
