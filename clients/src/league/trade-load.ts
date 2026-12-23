@@ -131,23 +131,24 @@ export async function analyzeTrade(
     : { kind: "problem", message: UNEXPECTED };
 }
 
-/** The trades worth offering for `teamId` (Sleeper only). */
+/** The trades worth offering for `teamId`. */
 export async function loadTradeIdeas(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
+  platform: Platform,
   leagueId: string,
   teamId: string,
   timeoutMs = IDEAS_TIMEOUT_MS,
 ): Promise<LoadedTradeIdeas> {
-  const path = `${base("sleeper", leagueId)}/trade-ideas`;
+  const path = `${base(platform, leagueId)}/trade-ideas`;
   const body = JSON.stringify({ team: teamId });
   const got = await call(fetchFn, baseUrl, token, path, body, timeoutMs);
   if ("kind" in got) return got;
   if (got.status === 503) {
     return { kind: "problem", message: "The server couldn't look for trades just now." };
   }
-  if (got.status !== 200) return failure(got.status, got.sent, got.json, "sleeper");
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
   return looksLikeIdeas(got.json)
     ? { kind: "ok", found: got.json }
     : { kind: "problem", message: UNEXPECTED };
