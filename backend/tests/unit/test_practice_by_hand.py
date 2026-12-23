@@ -9,6 +9,7 @@ from typing import cast
 
 import pytest
 
+from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.practice.drafts import (
     DraftFullError,
     HandDraft,
@@ -20,15 +21,16 @@ from ontheclock.practice.drafts import (
     PracticeLimits,
     StaleBoardError,
 )
-from ontheclock.practice.league import PracticeSettings
+from ontheclock.practice.league import MAX_HAND_PICKS, PracticeSettings
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.report.simulate import SimSettings
 from ontheclock.sessions import DraftSession
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore, ServedAdvice
 from ontheclock.sessions.predictions import PredictionLimits, PredictionService
 from ontheclock.sessions.report import ReportService
+from tests.conftest import FakeSleeperAPI
 from tests.prediction_helpers import follower, make_table
-from tests.unit.test_practice_drafts import drafts
+from tests.unit.test_practice_drafts import LEAGUE, drafts, service
 from tests.unit.test_practice_follows_advice import projections
 
 HAND = PracticeSettings(teams=4, bench=6, slot=2, mode="byHand")
@@ -489,3 +491,54 @@ async def test_the_draft_report_works_with_someone_not_on_the_list_on_the_person
         await reports.close()
         await advice.close()
         await odds.close()
+
+
+async def test_fetch_picks_right_after_an_undo_has_no_pick_at_the_undone_number() -> None:
+    draft = await hand(drafts())
+    a, b = [p.player_id for p in await draft.available(limit=2)]
+    await draft.pick(a)
+    await draft.pick(b)
+    await draft.undo()  # no new pick after it
+    now = await draft.source.fetch_picks(draft.context)
+    assert [(p.pick_no, p.player.platform_id) for p in now] == [(1, a)]
+
+
+async def test_the_source_says_the_draft_is_complete_after_the_final_pick_and_not_before() -> None:
+    draft = await hand(drafts())
+    total = draft.context.settings.total_picks
+    ids = [p.player_id for p in await draft.available(limit=total)]
+    await draft.enter(ids[: total - 1])
+    assert not draft.source._done
+    await draft.enter(ids[total - 1 :])
+    draft.source.close()
+    statuses = [e.current.value async for e in draft.source.events() if e.kind == "status_changed"]
+    assert statuses == ["complete"]
+
+
+async def test_the_traded_picks_note_is_there_for_a_league_and_not_for_typed_settings(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    typed = await hand(drafts())
+    assert not any("Traded picks" in n for n in typed.notes)
+    assert typed.notes  # the by-hand note itself is always there
+    fake_sleeper.load_scenario("league_snake_3rr")
+    held = drafts(sleeper=sleeper_client)
+    league = await held.create(
+        PracticeSettings(sleeper_league=LEAGUE, team="5", mode="byHand"), owner=None, client="c"
+    )
+    assert any("Traded picks" in n for n in league.notes)
+
+
+async def test_the_largest_draft_can_be_started_again_from_its_picks() -> None:
+    # 16 teams with 20 on the bench is the largest board; its picks must fit the copy.
+    big = PracticeSettings(teams=16, bench=20, slot=3, mode="byHand")
+    held = drafts(service(players=700))
+    first = await held.create(big, owner=None, client="c")
+    assert isinstance(first, HandDraft)
+    total = first.context.settings.total_picks
+    assert total <= MAX_HAND_PICKS
+    ids = [p.player_id for p in await first.available(limit=total)]
+    ids += ["unlisted"] * (total - len(ids))  # the list shows at most 300 at a time
+    again = await held.create(big.model_copy(update={"picks": ids}), owner=None, client="c")
+    assert isinstance(again, HandDraft)
+    assert (await again.view()).picks_made == total

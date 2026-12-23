@@ -84,6 +84,20 @@ function useReadyBox(
 }
 
 /** What is typed, who it matches, and what pressing Enter does about it. */
+// Gives the letters back after a failed send, but only if the reloaded board has not moved
+// past this pick (a lost answer may mean the server already has it).
+function giveBack(
+  state: PracticeState | null,
+  was: number,
+  typedText: string,
+  setQuery: (update: (now: string) => string) => void,
+): PracticeState | null {
+  if (state === null || state.picksMade <= was) {
+    setQuery((now) => (now === "" ? typedText : now));
+  }
+  return state;
+}
+
 function useEntry(
   api: Client,
   draft: PracticeState,
@@ -123,10 +137,7 @@ function useEntry(
     setQuery("");
     sender.send(
       () => makePick(api, draft.draftId, playerId, draft.picksMade + 1),
-      async (failed) => {
-        setQuery((now) => (now === "" ? typedText : now));
-        return fresh(failed);
-      },
+      async (failed) => giveBack(await fresh(failed), draft.picksMade, typedText, setQuery),
     );
   };
   const take = (player: PracticePlayer): void => send(player.playerId, query);

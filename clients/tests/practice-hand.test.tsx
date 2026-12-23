@@ -397,6 +397,30 @@ describe("entering picks by hand", () => {
     );
   });
 
+  it("leaves the box empty when the answer was lost but the reloaded board has the pick", async () => {
+    const before = room();
+    const after = room({ started: AFTER_ONE });
+    let lost = false;
+    const fetch: PracticeFetch = (url, init) => {
+      if (url.endsWith("/pick")) {
+        lost = true;
+        return Promise.resolve({
+          status: 503,
+          json: () => Promise.resolve({ detail: "try again" }),
+        });
+      }
+      return (lost ? after : before).fetch(url, init);
+    };
+    open(memory({ "ontheclock.practice.v1": DRAFT }), fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "sa" } });
+    await screen.findByText("Saquon Barkley (RB, PHI)");
+    fireEvent.submit(box.closest("form")!);
+    await screen.findByText("try again");
+    // The board shows the server already has the pick, so the old name is not given back.
+    expect(box.value).toBe("");
+  });
+
   it("empties the box when a pick is sent so the next name starts clean", async () => {
     const { fetch } = room();
     open(memory(), fetch);
