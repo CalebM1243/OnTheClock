@@ -18,12 +18,11 @@ the app's lineup would leave those slots empty against the manager's real points
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason
 from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers.replay import (
@@ -57,8 +56,8 @@ class TeamLineups:
     swaps: Mapping[str, float]
     """Player id -> +points for each week only the app started him, -points for each
     week only the manager did."""
-    starts: Mapping[str, int]
-    """Player id -> the same, counted in starts."""
+    expected: Mapping[str, float]
+    """Player id -> the same, in the points those weeks' projections gave him."""
 
 
 @dataclass(frozen=True)
@@ -77,16 +76,16 @@ class LineupReport:
     part: str | None
     teams: list[TeamLineups] = field(default_factory=list)
     skipped: Counter[str] = field(default_factory=Counter)
-    positions: dict[str, Position] = field(default_factory=dict)
-    levels: Mapping[Position, float] = field(default_factory=dict)
-    """Mean points of a real manager's starter at each position."""
 
     def difference(self, among: str = "all", *, seed: int = 0) -> Difference | None:
-        """The mean and its 95% interval with leagues and players both resampled. A
-        swapped player counts as what he scored above an average starter at his position
-        (only that part is resampled with him), so that the interval measures who the
-        players were, not how many points any starter scores. ``among``: ``all`` teams,
-        ``active`` managers, or ``filled`` (the waiver replay's active managers)."""
+        """The mean and its 95% interval with leagues and players both resampled. Only
+        what a swapped player scored above his own projection for the week is resampled
+        with him, so that the interval measures the luck in the results. An average
+        starter's points in place of his projection made it 1.3 to 1.7 times too wide
+        in made-up seasons where the right width is known: that also counted, as luck,
+        how good each player was known to be. This one is 1.2 to 1.3 times too wide there.
+        ``among``: ``all`` teams, ``active`` managers, or ``filled`` (the waiver replay's
+        active managers)."""
         keep: Mapping[str, Callable[[TeamLineups], bool]] = {
             "all": lambda t: True,
             "active": lambda t: t.active,
@@ -104,15 +103,13 @@ class LineupReport:
             league = leagues.setdefault(team.league, len(leagues))
             weeks[league] += team.weeks
             for player, points in team.swaps.items():
-                position = self.positions.get(player)
-                level = 0.0 if position is None else self.levels.get(position, 0.0)
-                average = team.starts.get(player, 0) * level
+                expected = team.expected.get(player, 0.0)
                 cell = (league, players.setdefault(player, len(players)))
-                cells[cell] = cells.get(cell, 0.0) + points - average
-                base[league] = base.get(league, 0.0) + average
+                cells[cell] = cells.get(cell, 0.0) + points - expected
+                base[league] = base.get(league, 0.0) + expected
         where = np.array(list(cells), dtype=np.intp).reshape(-1, 2)
         above = np.array(list(cells.values()), dtype=float)
-        level_part = np.array([base.get(i, 0.0) for i in range(len(leagues))], dtype=float)
+        expected_part = np.array([base.get(i, 0.0) for i in range(len(leagues))], dtype=float)
         count = np.array([weeks[i] for i in range(len(leagues))], dtype=float)
         rng = np.random.default_rng(seed)
         boot = np.empty(DRAWS)
@@ -120,7 +117,7 @@ class LineupReport:
             by_league = rng.poisson(1.0, len(leagues))
             by_player = rng.poisson(1.0, len(players))
             total = (by_league[where[:, 0]] * by_player[where[:, 1]] * above).sum()
-            boot[draw] = (total + by_league @ level_part) / max(by_league @ count, 1.0)
+            boot[draw] = (total + by_league @ expected_part) / max(by_league @ count, 1.0)
         low, high = np.percentile(boot, [2.5, 97.5])
         total_weeks = int(count.sum())
         mean = sum(t.gained for t in teams) / total_weeks
@@ -159,7 +156,6 @@ def run_lineup_check(
     """``numbers_for``: the weekly projections in a league's scoring, as a
     :class:`SeasonStats` whose points are the projected ones."""
     report = LineupReport(part)
-    points: dict[Position, list[float]] = {}
     leagues = 0
     for season in seasons:
         if max_leagues is not None and leagues >= max_leagues:
@@ -173,31 +169,24 @@ def run_lineup_check(
         except (ReplayError, ValueError):
             report.skipped["can't be replayed"] += 1
             continue
-        found = _league(league, points)
+        found = _league(league)
         if not found:
             report.skipped["no team-weeks"] += 1
             continue
-        report.positions.update(numbers.positions)
         report.teams.extend(found)
         leagues += 1
-    report.levels = {position: _mean(values) for position, values in points.items()}
     return report
 
 
-def _mean(values: Sequence[float]) -> float:
-    return values[0] / values[1]
-
-
-def _league(league: ReplayLeague, points: dict[Position, list[float]]) -> list[TeamLineups]:
-    """Each team's season; adds its real starters' points to ``points`` as
-    ``[total, starts]`` per position."""
+def _league(league: ReplayLeague) -> list[TeamLineups]:
+    """Each team's season."""
     out: list[TeamLineups] = []
     positions = league.stats.positions
     for roster in league.season.rosters:
         if not roster.owner_hash or roster.roster_id not in league.initial:
             continue
         swaps: dict[str, float] = {}
-        starts: Counter[str] = Counter()
+        expected: dict[str, float] = {}
         weeks, gained, idle = 0, 0.0, 0
         for week in league.weeks:
             team = league.team_week(roster.roster_id, week)
@@ -215,12 +204,7 @@ def _league(league: ReplayLeague, points: dict[Position, list[float]]) -> list[T
             for player in sorted(app ^ real):
                 sign = 1 if player in app else -1
                 swaps[player] = swaps.get(player, 0.0) + sign * scored.get(player, 0.0)
-                starts[player] += sign
-            for player in sorted(real):
-                if (position := positions.get(player)) is not None:
-                    found = points.setdefault(position, [0.0, 0.0])
-                    found[0] += scored.get(player, 0.0)
-                    found[1] += 1
+                expected[player] = expected.get(player, 0.0) + sign * projected.get(player, 0.0)
         if weeks:
             active = adds_made(league, roster.roster_id) >= ACTIVE_ADDS and idle <= ACTIVE_EMPTY
             out.append(
@@ -231,7 +215,7 @@ def _league(league: ReplayLeague, points: dict[Position, list[float]]) -> list[T
                     weeks,
                     gained,
                     dict(sorted(swaps.items())),
-                    dict(sorted(starts.items())),
+                    dict(sorted(expected.items())),
                 )
             )
     return out
