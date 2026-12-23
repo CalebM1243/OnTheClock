@@ -125,13 +125,22 @@ describe("Panel", () => {
     expect(screen.getByText("There is no team 40 in this draft.")).toBeTruthy();
   });
 
-  it("lets the person change team from the footer", () => {
+  it("lets the person change team from the My team sheet, and not from the footer", () => {
     const { onChooseSlot } = show(demoState());
-    const select = screen.getByLabelText<HTMLSelectElement>("Your team");
-    expect(select.value).toBe("7");
-    select.value = "3";
-    fireEvent.change(select);
-    expect(onChooseSlot).toHaveBeenCalledWith(3);
+    expect(screen.queryByLabelText("Your team")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /My team:/ }));
+    expect(screen.getByText("Following Your Team")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Not my team?" }));
+    fireEvent.click(screen.getByRole("button", { name: /Gridiron Gurus/ }));
+    expect(onChooseSlot).toHaveBeenCalledWith(2);
+    // A way back from the list of teams.
+    cleanup();
+    show(demoState());
+    fireEvent.click(screen.getByRole("button", { name: /My team:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Not my team?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to my team" }));
+    expect(screen.getByRole("button", { name: "Not my team?" })).toBeTruthy();
   });
 
   it("renders names as text, whatever they contain", () => {
@@ -670,5 +679,114 @@ describe("Panel: keyboard and screen readers", () => {
     expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("About 52 seconds left");
     // The panel is one named region, not a second banner on the draft page.
     expect(screen.getByRole("region", { name: "OnTheClock" })).toBeTruthy();
+  });
+});
+
+describe("Panel: the My team sheet", () => {
+  const footer = (): HTMLElement => screen.getByRole("button", { name: /My team:/ });
+  const props = { onChooseSlot: vi.fn(), onRetry: vi.fn() };
+
+  it("shows how full the team is and what it needs, in a button instead of a dropdown", () => {
+    show(demoState({ picksMade: 26 }));
+    expect(footer().textContent).toContain("My team: 2 of 15");
+    expect(footer().textContent).toContain("Need QB, 2 RB, TE, 2 FLEX, K, DEF");
+    expect(footer().getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
+  });
+
+  it("says 'Lineup filled' once every starting slot has a player", () => {
+    const state = demoState({ picksMade: 26 });
+    const live = structuredClone(state.live!) as any;
+    const mine = live.snapshot.teams.find((t: any) => t.managerId === "m7");
+    mine.openSlots = { BN: 3 };
+    show({ ...state, live });
+    expect(footer().textContent).toContain("Lineup filled");
+  });
+
+  it("opens over the body, with the clock still above it, and closes with its button", () => {
+    show(demoState({ picksMade: 26 }));
+    fireEvent.click(footer());
+    const sheet = screen.getByRole("region", { name: "My team" });
+    expect(footer().getAttribute("aria-expanded")).toBe("true");
+    expect(within(sheet).getByRole("heading", { name: "My team: 2 of 15" })).toBeTruthy();
+    expect(within(sheet).getByText("Following Your Team")).toBeTruthy();
+    // The clock stays; the tabs' body is out of the way (and out of the accessibility tree).
+    expect(screen.getByText(/You're up in|You're up next/)).toBeTruthy();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    // Each starting slot, with the player in it or "open".
+    expect(within(sheet).getAllByText("open").length).toBeGreaterThan(5);
+    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
+  });
+
+  it("puts focus on the sheet when it opens and back on the footer when it closes", () => {
+    show(demoState({ picksMade: 26 }));
+    fireEvent.click(footer());
+    const sheet = screen.getByRole("region", { name: "My team" });
+    expect(document.activeElement).toBe(sheet);
+    fireEvent.keyDown(sheet, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
+    expect(document.activeElement).toBe(footer());
+    // The footer itself closes it too.
+    fireEvent.click(footer());
+    fireEvent.click(footer());
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
+    // Escape does nothing when it is shut.
+    fireEvent.keyDown(footer(), { key: "Escape" });
+  });
+
+  it("closes by itself when the person's turn starts", () => {
+    const waiting = buildView(demoState({ picksMade: 29 }), 7, NOW);
+    const mine = buildView(demoState({ picksMade: 30 }), 7, NOW);
+    const { rerender } = render(<Panel view={waiting} {...props} />);
+    fireEvent.click(footer());
+    expect(screen.getByRole("region", { name: "My team" })).toBeTruthy();
+    rerender(<Panel view={mine} {...props} />);
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
+    expect(screen.getByText("You're on the clock")).toBeTruthy();
+  });
+
+  it("keeps the connection warning in view above the sheet", () => {
+    const state = reduce(demoState({ picksMade: 26 }), {
+      kind: "status",
+      status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
+      at: NOW,
+    });
+    show(state);
+    fireEvent.click(footer());
+    expect(screen.getByRole("alert").textContent).toContain("Connection lost");
+  });
+
+  it("shows the players by position, with the server's open slots above them, when they differ", () => {
+    const state = demoState({ picksMade: 26 });
+    const live = structuredClone(state.live!) as any;
+    const mine = live.snapshot.teams.find((t: any) => t.managerId === "m7");
+    mine.openSlots = { QB: 3 };
+    show({ ...state, live });
+    fireEvent.click(footer());
+    const sheet = screen.getByRole("region", { name: "My team" });
+    expect(within(sheet).getByText(/Open starting slots: 3 QB\./)).toBeTruthy();
+    expect(within(sheet).getByRole("list", { name: "Players" })).toBeTruthy();
+    expect(within(sheet).queryByText("open")).toBeNull();
+  });
+
+  it("goes through the team list and back, and the choice still reaches the page", () => {
+    const { onChooseSlot } = show(demoState({ picksMade: 26 }));
+    fireEvent.click(footer());
+    fireEvent.click(screen.getByRole("button", { name: "Not my team?" }));
+    expect(screen.getByRole("button", { name: "Back to my team" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Sunday Scaries/ }));
+    expect(onChooseSlot).toHaveBeenCalledWith(3);
+  });
+
+  it("starts closed again when another team is chosen", () => {
+    const state = demoState({ picksMade: 26 });
+    const { rerender } = render(<Panel view={buildView(state, 7, NOW)} {...props} />);
+    fireEvent.click(footer());
+    rerender(<Panel view={buildView(EMPTY_STATE, null, NOW)} {...props} />);
+    rerender(<Panel view={buildView(state, 3, NOW)} {...props} />);
+    expect(screen.queryByRole("region", { name: "My team" })).toBeNull();
   });
 });
