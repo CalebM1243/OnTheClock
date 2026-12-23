@@ -158,6 +158,41 @@ luck, so about 1 in 8 that at least one of the five does.
 - **Pass means:** the page asks you to look again after Friday's injury reports. **Fail:** it
   doesn't, and nothing else changes.
 
+### 6. Do player props set better lineups than Sleeper's number alone?
+
+Added 23 December 2026, before any 2026 price file was opened (#715).
+
+- **Measure:** lineup points a week, Sleeper's weekly number corrected by sportsbook player
+  props (the frozen weights fitted on 2023 to 2025, not refitted) minus Sleeper's number
+  alone, both set again before every kickoff. Every competitive manager's seat (the
+  definition under "Changes before step 5") in every usable redraft league of the sealed part.
+  Ranges resample leagues and, separately, players, counting what a player scores above his
+  position's usual points.
+- **Weeks:** 3 to 15. No free prices are known for week 1 and almost none for week 2, and weeks
+  16 to 18 have been compared price against price.
+- **Prices:** the free collections of 2026 found on 23 December (listed in the project's
+  files), rows from The Odds API only. DraftKings, FanDuel, BetMGM and Caesars, as far as they
+  are there, and the six markets the weights use. A decision reads each game's last snapshot
+  taken at least 30 minutes before it and before that game's kickoff, median over books. A row
+  with no snapshot time is left out.
+- **A game with no price** by then keeps Sleeper's number for all its players. A player of a
+  priced game with no price, including one whose name can't be matched, gets the frozen rule's
+  correction for an unpriced player.
+- **Sleeper's number** is the one saved at kickoff. A later game's player it shows as 0, who
+  was not yet known to be out, keeps his last number.
+- **Pass:** the range is above 0 on 2026 alone, never pooled with earlier seasons. Props may
+  then go into the lineup advice (#707). **Range ends below +0.3:** the lead is closed.
+  Otherwise it is "not shown".
+- **Dummy:** each correction goes to another player of the same position and near the same
+  number.
+- **It can't hold up questions 1 to 5.** It runs after their report is written, into its own
+  file, and can be added later with the same command if its inputs aren't ready.
+- **2025** (tune part, 9,604 seats). With all the quotes, weeks 1 to 17: +0.63 a week
+  [+0.15, +1.14]. Cut down to what 2026 has (two books, one Sunday-morning snapshot, no
+  touchdown market, so no Thursday or Saturday game priced), weeks 3 to 15: +0.42
+  [+0.02, +0.85], spread 0.21, a 50% chance to pass on a season like it. That is above the
+  1 in 4 under which it would only have been reported.
+
 ## Reported only
 
 These numbers are printed in the same run and change nothing by themselves, because one
@@ -288,3 +323,9 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
   * The number of seats and the smallest effect are printed. In #247, 2025's result and
     smallest effect from the reference run at the freeze go beside them: the group is smaller
     than the active managers, where one season only shows gaps of 9.5 points a week.
+
+**23 December 2026, question 6 added (no 2026 price file had been opened).** Only the names
+of the price files and the collectors' code had been read. With six questions that can each
+pass by luck about 1 time in 40, the chance that at least one does is about 1 in 7. The loader
+that turns the collections into the command's CSV is written before the freeze and changes
+none of the rules above.
