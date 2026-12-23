@@ -21,8 +21,9 @@ Only drafts of the same season in *other* leagues count (a manager's habits in t
 being predicted are already in the room's own history), drafts that share more than
 :data:`MAX_SHARED` managers with this room are left out, and so are kept players.
 
-The weights are fitted on drafts set aside from training and adopted only if they also
-help on drafts they were not fitted on (:mod:`ontheclock.prediction.lean_check`). A
+The weights are fitted on drafts set aside from training (:func:`fit_lean_weights`) and
+adopted only if they also help on drafts they were not fitted on; that check is run
+outside this module and the weights are written into a model file as a later step. A
 model without weights behaves exactly as before.
 
 Privacy: a lean is a player-level fact about a person. It lives in memory for the length

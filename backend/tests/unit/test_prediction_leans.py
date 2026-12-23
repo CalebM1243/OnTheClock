@@ -416,3 +416,19 @@ def test_the_fit_needs_samples() -> None:
 
     with pytest.raises(ValueError, match="no samples"):
         lean_nll(np.zeros(3), [], autopick=False)
+
+
+def test_no_lean_is_built_when_history_is_not_kept_apart() -> None:
+    from dataclasses import replace
+
+    from ontheclock.prediction.priors import PriorConfig
+
+    model = _model_with(LeanWeights(np.array([1.0, 0.0, 0.0])))
+    priors, _ = starting_points(
+        model,
+        live_context(),
+        [_past()],
+        book("2027", "2026"),
+        replace(PriorConfig(), apart=False),
+    )
+    assert not isinstance(priors, Starts)  # a plain dict: no leans carried
