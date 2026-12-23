@@ -506,6 +506,14 @@ class AlertLoop:
             names[_key(league)] = numbered
         return names
 
+    async def _worked(self, week: LineupWeek, slate: Slate) -> LineupWeek:
+        """The week as the Lineup tab works it out: live numbers and the rain rule. Every
+        check (kickoff alerts and the Saturday message) goes through here, so they
+        can't disagree. NOAA being down or slow leaves the rain out."""
+        now = self.clock()
+        games = _games(slate, now)
+        return await rained(live_week(week, games, now), games, self.rain, now, RAIN_WAIT_SECONDS)
+
     async def _saturday(
         self,
         account: int,
@@ -537,8 +545,7 @@ class AlertLoop:
             if read.week is None:  # ESPN with no read of this week: its own message
                 continue
             try:
-                now = self.clock()
-                week = live_week(read.week, _games(slate, now), now)
+                week = await self._worked(read.week, slate)
                 advice = await asyncio.to_thread(advise, week)
                 lines = saturday_lines(week, advice, slate.kickoffs, said.get(_key(league), ()))
             except Exception:
@@ -761,10 +768,7 @@ class AlertLoop:
         if (teams, slate.week, title or league.title) != (league.teams, league.week, league.title):
             league = replace(league, teams=teams, week=slate.week, title=title or league.title)
             await asyncio.to_thread(self.store.remember, account, league)
-        games = _games(slate, now)
-        week = await rained(
-            live_week(read.week, games, now), games, self.rain, now, RAIN_WAIT_SECONDS
-        )
+        week = await self._worked(read.week, slate)
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)
