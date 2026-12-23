@@ -126,13 +126,15 @@ ontheclock backtest lineups --seasons data\sleeper-seasons --season 2025 `
 
 Every team of real redraft leagues, every regular-season week: the best lineup by
 Sleeper's number for the week less the manager's own, in platform points. 2025, tune
-part, 367 leagues, points a week (95%, leagues and players resampled):
+part, 367 leagues, points a week (95%, leagues and players resampled). Leagues that
+start defensive players are left out: there are no projections for them, so the app's
+lineup would leave those slots empty against the manager's real points.
 
 | Managers | Gain | Team-weeks |
 |---|---|---|
-| All | +1.70 [+0.77, +2.50] | 51,424 |
-| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.50, +1.33]** | 35,720 |
-| Active by the waiver replay's rule (at most 3 empty slots) | +0.73 [-0.04, +1.39] | 38,492 |
+| All | +2.25 [+1.64, +2.86] | 51,676 |
+| Active (10+ adds, at most 3 starters not projected to play) | **+0.92 [+0.52, +1.33]** | 36,280 |
+| Active by the waiver replay's rule (at most 3 empty slots) | +1.22 [+0.77, +1.67] | 38,634 |
 
 Adds are counted over the regular-season weeks. The saved rosters don't say who sits on
 injured reserve, so the best lineup may pick such a player; leagues with those slots gave
@@ -140,13 +142,13 @@ injured reserve, so the best lineup may pick such a player; leagues with those s
 of PR 688), so no sign that this flatters the app.
 
 The numbers know the inactives ([WAIVERS.md](WAIVERS.md), "Sleeper's own weekly
-numbers"), so this is for a lineup set just before kickoff. Which "active" rule is used
-decides whether the range clears 0. This table is the tune part.
+numbers"), so this is for a lineup set just before kickoff. This table is the tune part.
 
 #### The held-out part, read once (23 December 2026)
 
 2025, held-out part, 4,235 leagues, the same command with `--part test` and no
-`--max-leagues`, run at commit d4b7ec92:
+`--max-leagues`, run at commit d4b7ec92, **before leagues that start defensive players
+were left out**. It is not run again:
 
 | Managers | Gain | Team-weeks |
 |---|---|---|
@@ -159,7 +161,10 @@ proven edge over good managers:
 
 * The check sets the whole lineup at once, so a choice for a 1pm game already knows who
   is out in the later games. That is kind to the app.
-* By the other "active" rule the gain is about zero.
+* The first and third rows are pulled down by those defender leagues, so they are not
+  comparable with the tune table above. On 1,000 tune leagues, 25 such leagues took the
+  third row from +1.46 to +0.04, and none of them had a team in the second row (review of
+  PR 721).
 * A stricter test failed. It decided the lineup kickoff by kickoff, changed only swaps
   worth more than 1 point, and counted competitive managers (picked by behaviour) in the
   held-out parts of 2022-2025: +0.39 [-0.74, +1.04], seasons -0.47, +0.50, +0.76, +0.75.

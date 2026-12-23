@@ -313,14 +313,16 @@ def test_the_range_resamples_players_above_an_average_starter() -> None:
         ({"best_ball": True}, "best ball"),
         ({"kind": LeagueKindCode.DYNASTY}, "not redraft"),
         ({"roster_positions": ("QB", "WIZARD")}, "can't be replayed"),
+        ({"roster_positions": ("QB", "RB", "IDP_FLEX", "BN")}, "starts defenders"),
+        ({"roster_positions": ("QB", "DL", "BN")}, "starts defenders"),
     ],
 )
 def test_leagues_left_out_are_counted(update: dict[str, Any], reason: str) -> None:
-    season = seasons(1)[0].model_copy(update=update | {"league_hash": "0" * 16})
+    season = seasons(1)[0].model_copy(update=update | {"league_hash": "a" * 16})
     table = numbers_table({})
     report = run_lineup_check([season], lambda _: table)
     assert not report.teams
-    assert report.skipped[reason] + report.skipped["sealed"] == 1
+    assert report.skipped == {reason: 1}  # not sealed, so the reason is the one under test
 
 
 def test_a_managers_own_starter_counts_against_the_app() -> None:
