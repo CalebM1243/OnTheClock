@@ -420,10 +420,6 @@ def game_lines_of(app: FastAPI) -> GameLines:
     return lines
 
 
-def game_lines_of(app: FastAPI) -> GameLines:
-    return _game_lines(app)
-
-
 def get_game_lines(request: Request) -> GameLines:
     return game_lines_of(request.app)
 
