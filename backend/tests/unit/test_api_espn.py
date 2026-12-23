@@ -755,7 +755,7 @@ def test_the_older_page_gets_a_404_once_the_newer_feed_is_gone(
         feed = api.app.state.espn_feeds.get(new["feedId"])  # type: ignore[attr-defined]
         clock = feed.source._monotonic
         shift = 0.0
-        feed.source._monotonic = lambda: clock() + shift  # type: ignore[method-assign]
+        feed.source._monotonic = lambda: clock() + shift
         # Goodbye, within the grace: still leading.
         said = api.post(
             f"{FEEDS}/{new['feedId']}/goodbye", json={"writeKey": new["writeKey"]}, headers=mine
@@ -795,7 +795,7 @@ def test_the_lead_changes_only_when_the_leader_has_no_lines_and_the_follower_hea
         new = api.post(FEEDS, json=start_body(), headers=mine).json()
         feed = api.app.state.espn_feeds.get(new["feedId"])  # type: ignore[attr-defined]
         real = feed.source._monotonic
-        feed.source._monotonic = lambda: real() + quiet  # type: ignore[method-assign]
+        feed.source._monotonic = lambda: real() + quiet
         limit = feed.source.limits.quiet_seconds
 
         # Two live tabs: the leader has lines, the follower asks with lines: 409.
