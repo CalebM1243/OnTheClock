@@ -376,6 +376,16 @@
       "title": "Nominate",
       "type": "array"
      },
+     "onBlock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionOption"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "options": {
       "default": [],
       "items": {

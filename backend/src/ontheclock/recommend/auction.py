@@ -194,11 +194,25 @@ class AuctionAdvice(DomainModel):
     fuller than they are, and every price here is too high by about their share."""
     options: tuple[AuctionOption, ...] = ()
     """Most worth to the team first."""
+    unlisted: tuple[AuctionOption, ...] = Field(default=(), exclude=True)
+    """The valued players past ``options``, in the same order. Never sent: the one up for
+    bids is looked up here (:meth:`row_of`) so he has a row whatever his rank."""
+    on_block: AuctionOption | None = None
+    """The row of the player up for bids, whatever his rank (``None``: nobody is up, or
+    he has no row: no projection for him). Filled by whoever serves the advice."""
     nominate: tuple[AuctionOption, ...] = ()
     """Players the room will pay well for and the team has little use for: put up, they
     take money from the others. Only players who add as much to the team as the best
     player the room leaves at $1, since the one who puts a player up opens the bidding
     at $1 and keeps him, in that spot, if nobody bids more."""
+
+    def row_of(self, player_id: str) -> AuctionOption | None:
+        """The row of a player, listed or not, as the same calculation gave it; ``None``
+        for a player it did not value."""
+        for row in (*self.options, *self.unlisted):
+            if row.player_id == player_id:
+                return row
+        return None
 
 
 class AuctionUnavailableError(Exception):
@@ -501,6 +515,7 @@ def advise_auction_team(
         my_dollars_per_point=round(my_rate, 4),
         prices_missing=prices_missing,
         options=tuple(ranked[:options]),
+        unlisted=tuple(ranked[options:]),
         nominate=tuple(drains[:NOMINATIONS]),
     )
 
@@ -645,6 +660,7 @@ def advise_auction(
     sheet = sheet.model_copy(
         update={
             "options": tuple(map(with_team, sheet.options)),
+            "unlisted": tuple(map(with_team, sheet.unlisted)),
             "nominate": tuple(map(with_team, sheet.nominate)),
         }
     )

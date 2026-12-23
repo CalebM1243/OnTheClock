@@ -549,6 +549,21 @@ class ServedAdvice(DomainModel):
             advice = advice.model_copy(update={"auction": cut})
         return self if advice is self.advice else self.model_copy(update={"advice": advice})
 
+    def with_block(self, player_key: str | None) -> ServedAdvice:
+        """In an auction, this advice with the row of the player up for bids
+        (``player_key``) filled in, whatever his rank: the best-first list stays as it
+        is. Unchanged when it is not an auction, nobody is up, or he has no row."""
+        auction = self.advice.auction
+        if auction is None or player_key is None:
+            return self
+        row = auction.row_of(player_key)
+        if row is None:
+            return self
+        advice = self.advice.model_copy(
+            update={"auction": auction.model_copy(update={"on_block": row})}
+        )
+        return self.model_copy(update={"advice": advice})
+
 
 class Inputs(NamedTuple):
     """What advice on a draft is worked out from (see :meth:`AdviceService.inputs`)."""
