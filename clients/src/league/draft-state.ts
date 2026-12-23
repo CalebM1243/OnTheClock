@@ -1,0 +1,78 @@
+/**
+ * Where a league is in its year, for the Lineup, Waivers and Trades tabs: a league that
+ * hasn't drafted has nothing for them to read, so they point at its draft instead.
+ * Sleeper says so itself (`GET /api/v1/sleeper/leagues/{league}/format`); an ESPN
+ * league is told from what the extension last sent. No browser globals here.
+ */
+import type { EspnLeagueKept } from "../core/api.gen";
+import { LOAD_TIMEOUT_MS, request, type LeagueFetch } from "./load";
+
+export type LeagueState =
+  /** Not drafted yet (`draftId` null: Sleeper names no draft, or an ESPN league). */
+  | { readonly kind: "pre-draft"; readonly draftId: string | null }
+  | { readonly kind: "drafting"; readonly draftId: string | null }
+  /** Drafted: the tabs work, or say that the season starts with week 1. */
+  | { readonly kind: "drafted" }
+  | { readonly kind: "over" };
+
+export interface SleeperLeagueRead {
+  readonly state: LeagueState;
+  readonly name: string | null;
+}
+
+const DRAFT_ID = /^\d{1,25}$/;
+
+/** A Sleeper league's state; `null` when it can't be read (the tabs then do as before). */
+export async function loadSleeperState(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<SleeperLeagueRead | null> {
+  const result = await request<{ kind: "ok"; read: SleeperLeagueRead | null }>(
+    fetchFn,
+    baseUrl,
+    token,
+    `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/format`,
+    async (answer) => {
+      if (answer.status !== 200) return { kind: "ok", read: null };
+      return { kind: "ok", read: readState(await answer.json()) };
+    },
+    timeoutMs,
+  );
+  return "read" in result ? result.read : null;
+}
+
+export function readState(body: unknown): SleeperLeagueRead | null {
+  if (typeof body !== "object" || body === null) return null;
+  const value = body as Record<string, unknown>;
+  const name = typeof value.name === "string" && value.name !== "" ? value.name : null;
+  const draftId =
+    typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : null;
+  switch (value.status) {
+    case "pre_draft":
+    case "drafting": {
+      // A league that already has players (a dynasty league's rookie draft) keeps its tabs.
+      if (value.hasPlayers === true) return { state: { kind: "drafted" }, name };
+      return {
+        state: { kind: value.status === "drafting" ? "drafting" : "pre-draft", draftId },
+        name,
+      };
+    }
+    case "in_season":
+      return { state: { kind: "drafted" }, name };
+    case "complete":
+      return { state: { kind: "over" }, name };
+    default:
+      return null; // not sent or odd: don't guess
+  }
+}
+
+/** The state of the ESPN league shown, from what the extension last sent. `null` when
+ * the kept data can't say whether it has drafted. */
+export function espnState(kept: EspnLeagueKept | undefined): LeagueState | null {
+  if (kept === undefined || kept.seasonOver) return null;
+  if (kept.drafted === false) return { kind: "pre-draft", draftId: null };
+  return null;
+}

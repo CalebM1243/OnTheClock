@@ -457,7 +457,7 @@ describe("the Lineup tab's data", () => {
   it.each([
     [401, "needs-key"],
     [404, "problem"],
-    [409, "problem"],
+    [409, "stale"],
     [503, "problem"],
     [200, "problem"],
   ])("reads a %i answer it cannot show as %s", async (status, kind) => {

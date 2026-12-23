@@ -40,6 +40,8 @@ class LeagueShape:
     lineup_slot_counts: tuple[tuple[int, int], ...]
     guillotine: bool = False
     """A Knockout league: no head-to-head games (the League page hides what needs them)."""
+    drafted: bool | None = None
+    """Whether any team had players when the league was read; ``None``: not known."""
 
 
 @dataclass(frozen=True)

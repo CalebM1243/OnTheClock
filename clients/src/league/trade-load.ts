@@ -15,14 +15,20 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import { ESPN_404, LOAD_TIMEOUT_MS, type LeagueFetch, type Platform } from "./load";
+import {
+  BEFORE_WEEK_ONE,
+  ESPN_404,
+  LOAD_TIMEOUT_MS,
+  type LeagueFetch,
+  type Platform,
+} from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
 export const IDEAS_TIMEOUT_MS = 40_000;
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
+  | { readonly kind: "problem"; readonly message: string; readonly waiting?: true };
 
 export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLeagueOut } | Problem;
 export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
@@ -77,7 +83,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
     case 409:
-      return { kind: "problem", message: "Trades are analyzed during the regular season." };
+      return { kind: "problem", message: BEFORE_WEEK_ONE, waiting: true };
     case 422:
       return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
     case 429:

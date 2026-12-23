@@ -2855,6 +2855,17 @@
    "EspnLeagueKept": {
     "additionalProperties": false,
     "properties": {
+     "drafted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafted"
+     },
      "guillotine": {
       "default": false,
       "title": "Guillotine",
@@ -9034,9 +9045,53 @@
    "SleeperLeagueFormat": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
+     },
+     "hasPlayers": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hasplayers"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      }
     },
     "required": [
@@ -9048,6 +9103,17 @@
    "SleeperUserLeague": {
     "additionalProperties": false,
     "properties": {
+     "draftId": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Draftid"
+     },
      "guillotine": {
       "title": "Guillotine",
       "type": "boolean"
@@ -9059,6 +9125,17 @@
      "name": {
       "title": "Name",
       "type": "string"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
      },
      "teams": {
       "anyOf": [

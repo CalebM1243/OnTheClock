@@ -4,6 +4,7 @@
  */
 import type { LineupOut } from "../core/api.gen";
 import {
+  BEFORE_WEEK_ONE,
   ESPN_404,
   ESPN_REOPEN,
   failure,
@@ -18,7 +19,7 @@ import {
 
 export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | Failure;
 
-export const LINEUP_409 = "Lineup advice is for leagues in the regular season.";
+export const LINEUP_409 = BEFORE_WEEK_ONE;
 
 /** `username` (Sleeper) says whose team it is. Never throws. */
 export function loadLineup(
@@ -42,7 +43,7 @@ export function loadLineup(
       if (answer.status === 409) {
         return platform === "espn"
           ? { kind: "stale", message: ESPN_REOPEN }
-          : { kind: "problem", message: LINEUP_409 };
+          : { kind: "stale", message: LINEUP_409, waiting: true };
       }
       if (answer.status !== 200) {
         return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);

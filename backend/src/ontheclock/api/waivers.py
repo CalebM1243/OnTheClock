@@ -589,9 +589,32 @@ async def league_waivers(
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
 
 
+LEAGUE_STATUSES = frozenset({"pre_draft", "drafting", "in_season", "complete"})
+"""The league states Sleeper's own ``status`` takes. Anything else is passed on as null."""
+
+
+def league_status(value: object) -> str | None:
+    """Sleeper's league ``status`` when it is one we know, else ``None``."""
+    return value if isinstance(value, str) and value in LEAGUE_STATUSES else None
+
+
+def league_draft_id(value: object) -> str | None:
+    """Sleeper's ``draft_id`` when it is a number, else ``None``."""
+    return value if isinstance(value, str) and value.isdecimal() and len(value) <= 25 else None
+
+
 class SleeperLeagueFormat(DomainModel):
     guillotine: bool
     """A guillotine ("Chopped") league: no head-to-head games."""
+    name: str | None = None
+    """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
+    status: str | None = None
+    """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
+    draft_id: str | None = None
+    """The league's draft, when Sleeper names one."""
+    has_players: bool | None = None
+    """Before and during the draft only: whether any team already has players (a dynasty
+    league's rookie draft); ``None``: not asked, or Sleeper couldn't say."""
 
 
 @router.get("/sleeper/leagues/{league_id}/format", response_model=SleeperLeagueFormat)
@@ -608,7 +631,31 @@ async def sleeper_league_format(
         raise HTTPException(status_code=502, detail="Unexpected data from Sleeper") from exc
     except PlatformUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Sleeper is unavailable") from exc
-    return SleeperLeagueFormat(guillotine=is_sleeper_guillotine(league))
+    name = league.get("name")
+    status = league_status(league.get("status"))
+    return SleeperLeagueFormat(
+        guillotine=is_sleeper_guillotine(league),
+        name=name.strip()[:MAX_LEAGUE_NAME] or None if isinstance(name, str) else None,
+        status=status,
+        draft_id=league_draft_id(league.get("draft_id")),
+        has_players=await _rosters_have_players(service, league_id)
+        if status in ("pre_draft", "drafting")
+        else None,
+    )
+
+
+async def _rosters_have_players(service: WaiverService, league_id: str) -> bool | None:
+    """Whether any roster of the league lists a player; ``None`` when that can't be read."""
+    try:
+        rosters = await service.client.get_raw(f"/league/{league_id}/rosters")
+    except (NotFoundError, UnexpectedPayloadError, PlatformUnavailableError):
+        return None
+    if not isinstance(rosters, list):
+        return None
+    return any(
+        isinstance(roster, dict) and isinstance(roster.get("players"), list) and roster["players"]
+        for roster in rosters
+    )
 
 
 MAX_LISTED_LEAGUES = 50
@@ -621,6 +668,10 @@ class SleeperUserLeague(DomainModel):
     """Other people's text: cut to :data:`MAX_LEAGUE_NAME` characters, never logged."""
     teams: int | None
     guillotine: bool
+    status: str | None = None
+    """``pre_draft``, ``drafting``, ``in_season`` or ``complete``; ``None``: not sent or odd."""
+    draft_id: str | None = None
+    """The league's draft, when Sleeper names one."""
 
 
 @router.get(
@@ -655,6 +706,8 @@ async def sleeper_user_leagues(
             name=(league.name or "").strip()[:MAX_LEAGUE_NAME] or "Sleeper league",
             teams=league.total_rosters or league.settings.num_teams,
             guillotine=league.settings.type == GUILLOTINE_TYPE,
+            status=league_status(league.status),
+            draft_id=league_draft_id(league.draft_id),
         )
         for league in found
         if league.sport in (None, "nfl")
@@ -679,6 +732,9 @@ class EspnLeagueKept(DomainModel):
     settings; slots we don't draft for (IR, defensive players) are left out."""
     guillotine: bool = False
     """A Knockout (guillotine) league: no head-to-head games."""
+    drafted: bool | None = None
+    """Whether the league has drafted: ``False`` when no team had a player at the last
+    read, ``None`` when that read can't say (an older one)."""
     season_over: bool = False
     """Only the look-back history is kept: the league's whole season has been played
     (issue #813), and its waivers read has expired."""
@@ -693,6 +749,7 @@ class EspnLeagueKept(DomainModel):
             teams=None if shape is None else shape.teams,
             slots={} if shape is None else sheet_slots(shape),
             guillotine=shape is not None and shape.guillotine,
+            drafted=None if shape is None else shape.drafted,
         )
 
 
@@ -831,6 +888,7 @@ def _keep_waivers(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
+        drafted=any(team.players for team in snapshot.teams),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(

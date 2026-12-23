@@ -26,6 +26,9 @@ export interface PracticeAppProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: PracticeFetch;
+  /** A Sleeper league named in the page's address (`?league=`): the form opens on it and
+   * reads its teams. Anything that is not a league's number is ignored. */
+  readonly leagueFromAddress?: string | null;
   /** The live channel; a real one by default. Tests pass their own. */
   readonly createClient?: (options: ChannelOptions) => {
     start(): void;
@@ -137,7 +140,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
       <div class="ots-frame">
         <PageHeader page="practice" />
         <div class="otp-setup-wrap">
-          <SetupForm api={api} onStarted={show} />
+          <SetupForm api={api} onStarted={show} league={props.leagueFromAddress ?? null} />
           {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
         </div>
         <SiteFooter />

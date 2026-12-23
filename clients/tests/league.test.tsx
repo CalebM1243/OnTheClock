@@ -234,14 +234,16 @@ describe("loadAdvice", () => {
 
   it.each([
     [404, "wasn't found"],
-    [409, "regular season"],
+    [409, "starts with week 1"],
     [429, "Too many"],
     [503, "503"],
   ])("explains a %i", async (status, text) => {
     const { fetch } = server(status);
     const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me");
-    expect(loaded.kind).toBe("problem");
-    expect(loaded.kind === "problem" && loaded.message).toContain(text);
+    // Before week 1 is not a failure: calm, and nothing to try again.
+    expect(loaded.kind).toBe(status === 409 ? "stale" : "problem");
+    expect(loaded.kind !== "ok" && loaded.kind !== "needs-key" && loaded.message).toContain(text);
+    if (status === 409) expect(loaded).toMatchObject({ waiting: true });
   });
 
   it("refuses an answer of the wrong shape", async () => {
@@ -409,7 +411,8 @@ describe("LeagueApp", () => {
     app(store, fetch);
     await waitFor(() => screen.getByText(/wasn't found/));
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(calls.length).toBe(2));
+    // The league's state is asked once (the draft gate); the advice is asked twice.
+    await waitFor(() => expect(calls.filter((c) => !c.url.endsWith("/format")).length).toBe(2));
   });
 });
 
@@ -612,7 +615,7 @@ describe("news windows", () => {
     const urls: string[] = [];
     let status = 200;
     const fetch: LeagueFetch = (url) => {
-      urls.push(url);
+      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
       return Promise.resolve(answer(status, WINDOW));
     };
     render(
@@ -645,7 +648,7 @@ describe("news windows", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const urls: string[] = [];
     const fetch: LeagueFetch = (url) => {
-      urls.push(url);
+      if (!url.endsWith("/format")) urls.push(url); // the draft gate's own read isn't counted
       return Promise.resolve(answer(200, ADVICE));
     };
     render(

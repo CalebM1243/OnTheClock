@@ -179,6 +179,8 @@ def rising_alerts(
     """A free player added fast across Sleeper whose move clears the helper's claim
     floor. His stake is what adding him (with the best drop) brings over the same weeks
     as an injury's, so the two rank on one scale."""
+    if not view.roster:  # a team with no players yet (before its draft) has nothing to claim for
+        return []
     season, wide, weeks = _season(view, helper, last_week)
     out = []
     for t in trends:

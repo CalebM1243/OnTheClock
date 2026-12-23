@@ -165,9 +165,11 @@ function KindFields(props: {
 
 function LeagueFields(props: {
   readonly api: Client;
+  /** A league to read as soon as the form opens (from the page's address). */
+  readonly initial?: string | null;
   readonly onChoose: (league: string | null, team: string | null) => void;
 }): JSX.Element {
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(props.initial ?? "");
   const [teams, setTeams] = useState<readonly Team[] | null>(null);
   const [team, setTeam] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -192,6 +194,9 @@ function LeagueFields(props: {
     setTeam(null);
     props.onChoose(league, null);
   };
+  useEffect(() => {
+    if (props.initial) void find();
+  }, [props.api, props.initial]);
   return (
     <div class="otp-league">
       <label>
@@ -305,8 +310,11 @@ function bodyFor(
 export function SetupForm(props: {
   readonly api: Client;
   readonly onStarted: (draft: PracticeState) => void;
+  /** A Sleeper league to practice in, from the page's address. */
+  readonly league?: string | null;
 }): JSX.Element {
-  const [mode, setMode] = useState<Mode>("settings");
+  const named = props.league ? leagueIdFromInput(props.league) : null;
+  const [mode, setMode] = useState<Mode>(named === null ? "settings" : "league");
   const [settings, setSettings] = useState<PracticeSettings>(DEFAULT_SETTINGS);
   const [league, setLeague] = useState<{ league: string | null; team: string | null }>({
     league: null,
@@ -362,7 +370,11 @@ export function SetupForm(props: {
           <SettingsFields settings={settings} onChange={setSettings} />
         </>
       ) : mode === "league" ? (
-        <LeagueFields api={props.api} onChoose={(l, team) => setLeague({ league: l, team })} />
+        <LeagueFields
+          api={props.api}
+          initial={named}
+          onChoose={(l, team) => setLeague({ league: l, team })}
+        />
       ) : (
         <EspnFields api={props.api} chosen={espn} onChoose={setEspn} />
       )}

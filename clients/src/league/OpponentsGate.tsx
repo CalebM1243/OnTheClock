@@ -5,13 +5,17 @@ import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import { loadChoice, loadEspnLeagues, loadSleeperGuillotine } from "./load";
+import { DRAFT_GATED, DraftGate } from "./DraftGate";
 import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY } from "./Waivers";
 
 export function OpponentsGate(
-  props: TabProps & { readonly tab?: LeagueTab | undefined },
+  props: TabProps & {
+    readonly tab?: LeagueTab | undefined;
+    readonly onOpen?: ((id: string) => void) | undefined;
+  },
 ): JSX.Element {
-  const { tab, ...shared } = props;
+  const { tab, onOpen, ...shared } = props;
   const { serverUrl, storage, fetch, token, platform } = shared;
   const check = tab?.needsOpponents === true;
   const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
@@ -44,6 +48,13 @@ export function OpponentsGate(
         This is a guillotine league: there are no head-to-head games, so {tab.label.toLowerCase()}{" "}
         doesn't apply.
       </p>
+    );
+  }
+  if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
+    return (
+      <DraftGate {...shared} onOpen={onOpen}>
+        {() => tab.panel(shared)}
+      </DraftGate>
     );
   }
   return <>{tab?.panel(shared)}</>;

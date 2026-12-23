@@ -1822,3 +1822,28 @@ What a League tab waits for, in order of what it cost on a real 16-team league i
   the pages use. Regular season only, once, never blocks startup or `/healthz`, never
   raises, and is cancelled at shutdown. What the first page still pays is CPU: building
   the stats, the outlook and the lineup search.
+
+## A league that hasn't drafted (issue #954)
+
+Lineup, Waivers and Trades have nothing to read before a league's draft, so the League page
+asks first where the league is and shows a card instead of the tab (`DraftGate`):
+
+- **Sleeper:** `GET /api/v1/sleeper/leagues/{id}/format` also answers `name`, `status`
+  (`pre_draft`, `drafting`, `in_season`, `complete`, else null), `draftId` (digits only, else
+  null) and, only before or during the draft, `hasPlayers` (any roster lists a player, so a
+  dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
+  `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
+  read gets its tabs as before: nothing is guessed.
+- **ESPN:** `/espn/leagues` has `drafted` (false when no team had a player at the last read, null
+  when an older read can't say). Only `false` shows the card, without a follow link.
+- Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
+  (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
+  (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
+  season (`complete`): "This season is over" and a button to the season recap.
+- A drafted league before week 1: the server's 409 is now calm text, "Your season starts with
+  week 1. This page opens then.", with no red and no button.
+- The Draft page takes a league's link or number: a link to a Sleeper league, or a long number
+  Sleeper knows as a league, follows that league's draft; any other number is a draft as before.
+  A league chosen on the League page that hasn't finished drafting is offered by name above the box.
+- "Update the extension to compare them." is only said for ESPN, and the rising-player alerts
+  suggest no claims to a team with no players.

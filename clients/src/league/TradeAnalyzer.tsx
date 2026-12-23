@@ -5,6 +5,7 @@
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
+import { Stale } from "./Stale";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -70,6 +71,9 @@ function Problem(props: {
     props.problem.kind === "needs-key"
       ? "Enter your access key on the Waivers tab first."
       : props.problem.message;
+  if (props.problem.kind === "problem" && props.problem.waiting === true) {
+    return <Stale message={message} waiting />;
+  }
   return (
     <div class="ots-status">
       <p class="otd-problem" role="alert">

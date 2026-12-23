@@ -29,10 +29,15 @@ export type Loaded =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
   | { readonly kind: "problem"; readonly message: string }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
-   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red. */
-  | { readonly kind: "stale"; readonly message: string };
+   * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red.
+   * `waiting`: there is nothing to do but wait (the season starts with week 1), so no
+   * button either. */
+  | { readonly kind: "stale"; readonly message: string; readonly waiting?: true };
 
 export const LOAD_TIMEOUT_MS = 30_000;
+
+/** What a page says of a drafted league the server calls not ready (before week 1). */
+export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -303,7 +308,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 404:
       return { kind: "problem", message: notFound };
     case 409:
-      return { kind: "problem", message: "Waiver advice is for leagues in the regular season." };
+      return { kind: "stale", message: BEFORE_WEEK_ONE, waiting: true };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
