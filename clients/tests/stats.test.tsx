@@ -14,7 +14,7 @@ import {
   type StatsFetch,
 } from "../src/stats/load";
 import { StatsApp } from "../src/stats/StatsApp";
-import { pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
+import { count, pct, points, rival, seconds, signed } from "../src/stats/StatsPage";
 import type { TextStore } from "../src/dashboard/remembered";
 
 afterEach(cleanup);
@@ -251,7 +251,7 @@ describe("StatsApp", () => {
     render(<StatsApp serverUrl="https://x.test" storage={store} fetch={fetch} />);
     expect(await screen.findByText(/That key didn't work/)).toBeTruthy();
     fireEvent.submit(screen.getByLabelText("Access key").closest("form")!);
-    expect(calls.length).toBe(1);
+    expect(calls.filter((c) => c.url.endsWith(STATS_PATH)).length).toBe(1);
   });
 
   it("needs no key when the server's stats are public", async () => {
@@ -273,12 +273,77 @@ describe("StatsApp", () => {
 
   it("offers to try again after a problem", async () => {
     let calls = 0;
-    const fetch: StatsFetch = () => {
+    const fetch: StatsFetch = (url) => {
+      if (!url.endsWith(STATS_PATH)) return Promise.resolve(answer(404));
       calls += 1;
       return Promise.resolve(calls === 1 ? answer(500) : answer(200, BOARD));
     };
     render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
     fireEvent.click(await screen.findByText("Try again"));
     await waitFor(() => expect(screen.getByText("How fast advice arrives")).toBeTruthy());
+  });
+});
+
+describe("answers first, in plain words", () => {
+  async function shownBoard(): Promise<void> {
+    render(
+      <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={server(true).fetch} />,
+    );
+    await screen.findByText("Who the other managers take");
+  }
+
+  it("says who the real manager is under the main number", async () => {
+    await shownBoard();
+    expect(
+      screen.getByText(
+        "The real manager is whoever drafted that seat, of any skill. We have not shown that the draft advice beats the most active managers.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("uses plain words, not log-loss or the model's file name", async () => {
+    await shownBoard();
+    const said = screen
+      .queryAllByText(/log-loss/i)
+      .filter((e) => e.closest(".ots-meaning") === null);
+    expect(said).toEqual([]);
+    expect(document.body.textContent).not.toContain("Archetypes");
+    expect(
+      screen.getAllByText("How surprised the model was by the real pick (lower is better)").length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Our model").length).toBeGreaterThan(0);
+  });
+
+  it("writes counts with thousands separators", async () => {
+    await shownBoard();
+    const main = BOARD.edge.rows[0]!;
+    const sub = document.querySelector(".ots-hero")?.textContent ?? "";
+    expect(sub).toContain(`${main.drafts.toLocaleString("en-US")} real Sleeper drafts`);
+    expect(sub).toContain(`${main.seats.toLocaleString("en-US")} seats`);
+    expect(count(1500)).toBe("1,500");
+    expect(count(12)).toBe("12");
+  });
+
+  it("leaves 'Your past draft' out of the Results links when no season is ready", async () => {
+    const fetch: StatsFetch = (url) =>
+      Promise.resolve(url.endsWith("/api/v1/rewind") ? answer(200, []) : answer(200, BOARD));
+    render(<StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />);
+    await screen.findByText("Who the other managers take");
+    await waitFor(() => expect(screen.queryByText("Your past draft")).toBeNull());
+    expect(screen.getAllByText("Strategies").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the link when a season is ready, or when the server can't say", async () => {
+    for (const rewind of [answer(200, ["2025"]), answer(500)]) {
+      const fetch: StatsFetch = (url) =>
+        Promise.resolve(url.endsWith("/api/v1/rewind") ? rewind : answer(200, BOARD));
+      const { unmount } = render(
+        <StatsApp serverUrl="https://x.test" storage={new Store()} fetch={fetch} />,
+      );
+      await screen.findByText("Who the other managers take");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(screen.getAllByText("Your past draft").length).toBeGreaterThan(0);
+      unmount();
+    }
   });
 });

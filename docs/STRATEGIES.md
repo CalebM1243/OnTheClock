@@ -4,6 +4,12 @@ Last updated 2026-12-16. The data of the strategies page (`/app/strategies/`, se
 from `backend/src/ontheclock/showcase/strategies.json`). `tests/unit/test_strategies.py`
 fails when the table below and that file disagree.
 
+The page leads with its answer: a headline counted from the data (how many strategies
+have the verdict `helps`), then one row per strategy under Helps, Hurts, Mixed or
+leaning, No clear effect and Waiting on data. A row opens to its rule, finding and
+tables. The method text and the chart are folds, closed by default, so the page stays
+short on a phone (about 2,200 px at 390 px wide; the e2e checks it is under 2,600).
+
 ## How each strategy was tested
 
 Each strategy is a forced change to the advice. It drafted one seat of real Sleeper redraft leagues (late-August drafts) in place of the real manager, against the league's real other teams, and was scored on the players' real weekly points with waiver-wire lineups. Results are the strategy's team minus the advice's team, seat by seat, with 95% bootstrap intervals, over about 630 seats a season (the sealed final-test drafts were left out). 2026 has 13 weeks of results so far. A verdict needs the interval to clear zero: 'helps' or 'hurts' in both seasons, 'leans' in one, 'noise' in neither.

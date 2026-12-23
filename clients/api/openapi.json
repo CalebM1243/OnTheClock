@@ -13659,6 +13659,32 @@
     ]
    }
   },
+  "/api/v1/rewind": {
+   "get": {
+    "description": "The seasons a draft can be rewound in right now; empty until the owner has put a\nseason's files on the server.",
+    "operationId": "rewind_seasons_api_v1_rewind_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Rewind Seasons Api V1 Rewind Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Rewind Seasons",
+    "tags": [
+     "rewind"
+    ]
+   }
+  },
   "/api/v1/rewind/sleeper/drafts": {
    "get": {
     "operationId": "rewind_drafts_api_v1_rewind_sleeper_drafts_get",

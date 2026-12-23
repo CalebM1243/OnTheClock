@@ -1,14 +1,15 @@
 /**
- * The strategies page: draft strategies tested on real drafts, best first. One card
- * per strategy with its verdict, what the data says and each season's effect with
- * its 95% interval; a chart of every strategy's points up top. Adding a strategy is a
- * data change only (backend `showcase/strategies.json`).
+ * The strategies page: draft strategies tested on real drafts. The answer comes first,
+ * a headline worked out from the data, then one row per strategy grouped by verdict
+ * (Helps, Hurts, Mixed or leaning, No clear effect, Pending). Tapping a row opens its
+ * rule, finding and table; the method and the chart are folded away. Adding a strategy
+ * is a data change only (backend `showcase/strategies.json`).
  */
 import type { JSX } from "preact";
 
 import type { SeasonResult, Strategies, Strategy, Verdict } from "../core/api.gen";
 import { IntervalChart, type IntervalRow, Legend, Sized } from "../stats/charts";
-import { REPO_URL, signed } from "../stats/StatsPage";
+import { count, REPO_URL, signed } from "../stats/StatsPage";
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   helps: "Helps",
@@ -79,14 +80,11 @@ function ResultTable(props: {
   );
 }
 
-export function StrategyCard({ strategy }: { readonly strategy: Strategy }): JSX.Element {
+function StrategyBody({ strategy }: { readonly strategy: Strategy }): JSX.Element {
   const odds = strategy.withOdds.length > 0;
   return (
-    <section class="ots-card otg-card" aria-labelledby={`otg-${strategy.id}`}>
-      <div class="otg-head">
-        <h3 id={`otg-${strategy.id}`}>{strategy.name}</h3>
-        <span class={`otg-verdict otg-${strategy.verdict}`}>{VERDICT_TEXT[strategy.verdict]}</span>
-      </div>
+    <div class="otg-body">
+      <span class={`otg-verdict otg-${strategy.verdict}`}>{VERDICT_TEXT[strategy.verdict]}</span>
       <p class="otg-rule">{strategy.rule}</p>
       <p class="ots-meaning">{strategy.finding}</p>
       {strategy.evidence !== null && <p class="otg-evidence">{strategy.evidence}</p>}
@@ -104,8 +102,91 @@ export function StrategyCard({ strategy }: { readonly strategy: Strategy }): JSX
           <ResultTable results={strategy.results} caption="Against the advice (no pick odds)" />
         </details>
       )}
-    </section>
+    </div>
   );
+}
+
+/** "+19 and +12 points a season": each measured season's effect, in season order. */
+export function effects(strategy: Strategy): string {
+  const results = shown(strategy);
+  if (results.length === 0)
+    return strategy.verdict === "pending" ? "Waiting on data" : "Not measured here";
+  const numbers = results.map((r) => signed(r.points.value));
+  const last = numbers.pop() as string;
+  const list = numbers.length === 0 ? last : `${numbers.join(", ")} and ${last}`;
+  return `${list} points a season`;
+}
+
+/** One strategy as a row: its name and what it did, opening to the rule, the finding and
+ * the table. `tag` shows its verdict word where the row's group mixes verdicts. */
+export function StrategyCard(props: {
+  readonly strategy: Strategy;
+  readonly tag?: boolean;
+}): JSX.Element {
+  const { strategy } = props;
+  return (
+    <details class="otg-row" id={`otg-${strategy.id}`}>
+      <summary>
+        <span class="otg-name">{strategy.name}</span>
+        <span class="otg-effects">{effects(strategy)}</span>
+        {props.tag === true && (
+          <span class={`otg-verdict otg-${strategy.verdict}`}>
+            {VERDICT_TEXT[strategy.verdict]}
+          </span>
+        )}
+      </summary>
+      <StrategyBody strategy={strategy} />
+    </details>
+  );
+}
+
+export interface Group {
+  readonly key: string;
+  readonly title: string;
+  readonly verdicts: readonly Verdict[];
+}
+
+/** The groups, in the order the page shows them. Every verdict is in exactly one. */
+export const GROUPS: readonly Group[] = [
+  { key: "helps", title: "Helps", verdicts: ["helps"] },
+  { key: "hurts", title: "Hurts", verdicts: ["hurts"] },
+  { key: "mixed", title: "Mixed or leaning", verdicts: ["leans-helps", "leans-hurts", "mixed"] },
+  { key: "none", title: "No clear effect", verdicts: ["noise", "too-small"] },
+  { key: "pending", title: "Waiting on data", verdicts: ["pending"] },
+];
+
+export function grouped(list: readonly Strategy[]): { group: Group; items: Strategy[] }[] {
+  return GROUPS.map((group) => ({
+    group,
+    items: list.filter((s) => group.verdicts.includes(s.verdict)),
+  })).filter((g) => g.items.length > 0);
+}
+
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/** The answer, worked out from the data: how many strategies beat the advice in both
+ * seasons (verdict `helps`). */
+export function headline(list: readonly Strategy[]): string {
+  const n = list.filter((s) => s.verdict === "helps").length;
+  const word = WORDS[n] ?? String(n);
+  return `${word} popular ${n === 1 ? "strategy" : "strategies"} beat the advice in every season tested`;
+}
+
+/** Under the headline: how the rest came out. */
+export function breakdown(list: readonly Strategy[]): string {
+  const of = (verdict: Verdict): number => list.filter((s) => s.verdict === verdict).length;
+  const hurt = of("hurts");
+  const parts = [
+    `${hurt} did worse than the advice in both seasons`,
+    `${list.filter((s) => GROUPS[3]?.verdicts.includes(s.verdict)).length} showed no clear effect`,
+  ];
+  const other =
+    list.length -
+    of("helps") -
+    hurt -
+    list.filter((s) => GROUPS[3]?.verdicts.includes(s.verdict)).length;
+  if (other > 0) parts.push(`${other} are mixed, leaning or waiting on data`);
+  return `Of ${count(list.length)} strategies tested: ${parts.join("; ")}.`;
 }
 
 export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Element {
@@ -114,11 +195,31 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
     <div class="ots-page">
       <section class="ots-hero">
         <p class="ots-kicker">Draft strategies</p>
-        <h2>What real drafts say about popular strategies</h2>
-        <p class="ots-sub">{page.method}</p>
+        <h2>{headline(page.strategies)}</h2>
+        <p class="ots-sub">{breakdown(page.strategies)} Tap a strategy for its numbers.</p>
       </section>
-      <section class="ots-card" aria-labelledby="otg-chart">
-        <h3 id="otg-chart">Points per season against the advice</h3>
+      {grouped(page.strategies).map(({ group, items }) => (
+        <section
+          key={group.key}
+          class="ots-card otg-group"
+          aria-labelledby={`otg-group-${group.key}`}
+        >
+          <h3 id={`otg-group-${group.key}`}>
+            {group.title} <span class="otg-count">{items.length}</span>
+          </h3>
+          <div class="otg-rows">
+            {items.map((s) => (
+              <StrategyCard key={s.id} strategy={s} tag={group.key === "mixed"} />
+            ))}
+          </div>
+        </section>
+      ))}
+      <details class="ots-card otg-fold">
+        <summary>How this was tested</summary>
+        <p class="ots-meaning">{page.method}</p>
+      </details>
+      <details class="ots-card otg-fold">
+        <summary>Chart: every strategy's points per season against the advice</summary>
         <p class="ots-meaning">
           Each dot is a strategy's average effect in one season, with its 95% interval. Right of the
           line means the strategy's teams scored more than the advice's.
@@ -136,10 +237,7 @@ export function StrategiesPage({ page }: { readonly page: Strategies }): JSX.Ele
             />
           )}
         </Sized>
-      </section>
-      {page.strategies.map((s) => (
-        <StrategyCard key={s.id} strategy={s} />
-      ))}
+      </details>
       <p class="ots-footer">
         Updated {page.updated}. Method and every number:{" "}
         <a class="ots-source" href={REPO_URL + page.source} rel="noreferrer">
