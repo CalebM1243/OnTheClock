@@ -51,6 +51,8 @@ const HURT = player("1", "Ann Starter", { injury: "Out", projected: 0 });
 const FIX = player("9", "Cal Pickup");
 const OUT_ALERT: WaiverAlert = {
   kind: "injury",
+  inSetLineup: false,
+  started: false,
   player: HURT,
   inLineup: true,
   pointsAtStake: 24.6,
@@ -72,6 +74,8 @@ const OUT_ALERT: WaiverAlert = {
 };
 const RISING: WaiverAlert = {
   kind: "rising",
+  inSetLineup: null,
+  started: false,
   player: player("7", "Dee Rising", { position: "WR" }),
   inLineup: false,
   pointsAtStake: 11,
@@ -85,6 +89,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    played: [],
     lookAgain: null,
     guillotine: null,
     budgetLeft: 50,
@@ -150,6 +155,19 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
     ).toMatch(/no change/);
+    // Where he sits in the lineup the person set (issue #810).
+    const bench = { ...OUT_ALERT, action: "watch" as const, inLineup: false };
+    expect(actionText({ ...bench, inSetLineup: true }, playerLabel)).toBe(
+      "He's in your lineup. See the Lineup tab.",
+    );
+    expect(actionText({ ...bench, inSetLineup: false }, playerLabel)).toMatch(/no change/);
+    expect(actionText({ ...bench, inSetLineup: null }, playerLabel)).toBe("See the Lineup tab.");
+    // An answer from a server that doesn't send it reads as before.
+    const { inSetLineup: _sent, ...old } = bench;
+    expect(actionText(old as WaiverAlert, playerLabel)).toMatch(/no change/);
+    expect(
+      actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true }, playerLabel),
+    ).toBe("His game has started, so only the weeks after this one count.");
     expect(actionText(RISING, playerLabel)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
     );

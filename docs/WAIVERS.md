@@ -1197,6 +1197,17 @@ projections (or ESPN's snapshot) and Sleeper's trending adds.
   and he'd start healthy, with a helper move at his position: *replace* (that move,
   the same one the moves card shows); Out otherwise: *sit*; might play: *watch* (check
   inactives about 90 minutes before kickoff).
+  **Issue #810.** A player whose game this week has started gets no alert when only this
+  week counts; with weeks left he keeps a quiet one (*played*: "his game has started, so
+  only the weeks after this one count"), never "bench him", "still starts" or "check the
+  inactives", and none when the later weeks cost nothing. A Questionable player a platform
+  has at 0 is healthy at his per-game number, so his stake is not 0 (as for one ruled out).
+  Each alert carries `in_set_lineup` (ESPN's slots, Sleeper's starters; `null` when
+  unknown) and `started`: "Bench player: no change needed" is said only for a player known
+  to be on the bench who would not start healthy; one in the set lineup is told "He's in your
+  lineup. See the Lineup tab." The answer's `played` lists roster players whose game has
+  started, and once any has, "Your roster this week" is ordered by the number shown and marks
+  them "played or playing".
 * *Rising*: a trending free player whose move clears the helper's claim floor. His
   stake is what adding him (best drop) brings over the same weeks, so both kinds rank
   on one scale.

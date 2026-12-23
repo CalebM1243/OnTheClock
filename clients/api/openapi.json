@@ -10007,6 +10007,13 @@
       ],
       "title": "Newswindow"
      },
+     "played": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Played",
+      "type": "array"
+     },
      "projectionsAt": {
       "anyOf": [
        {
@@ -10121,7 +10128,8 @@
        "sit",
        "replace",
        "watch",
-       "claim"
+       "claim",
+       "played"
       ],
       "title": "Action",
       "type": "string"
@@ -10140,6 +10148,17 @@
      "inLineup": {
       "title": "Inlineup",
       "type": "boolean"
+     },
+     "inSetLineup": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Insetlineup"
      },
      "kind": {
       "enum": [
@@ -10176,6 +10195,11 @@
         "type": "null"
        }
       ]
+     },
+     "started": {
+      "default": false,
+      "title": "Started",
+      "type": "boolean"
      },
      "weeks": {
       "title": "Weeks",

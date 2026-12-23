@@ -207,3 +207,50 @@ def test_the_last_regular_week_comes_from_sleepers_playoff_start() -> None:
     assert last_regular_week({}) is None
     for junk in (0.0, 1.0, 20.0, 14.5, -3.0):
         assert last_regular_week({"playoff_week_start": junk}) is None
+
+
+def _zero_questionable() -> dict[str, LivePlayer]:
+    return _team() | {"r1": _player("r1", Position.RB, 0.0, 18.7, "Questionable")}
+
+
+def test_a_questionable_player_at_0_has_a_stake_from_his_per_game_number() -> None:
+    """Issue #810: ESPN's 0 for a Questionable player isn't a healthy 0."""
+    assert _cleared(_zero_questionable(), "r1", 18.7)["r1"].this_week == 18.7
+    (alert,) = _advise(_zero_questionable(), ROSTER).alerts
+    assert alert.points_at_stake > 0.0
+
+
+def test_the_alert_says_whether_he_is_in_the_set_lineup() -> None:
+    players = _team("Out")
+    unknown = _advise(players, ROSTER).alerts[0]
+    in_set = _advise(players, ROSTER, set_lineup=frozenset({"q1", "r1", "r2", "w1", "w2"}))
+    on_bench = _advise(players, ROSTER, set_lineup=frozenset({"q1", "r2", "w1", "w2", "r3"}))
+    assert unknown.in_set_lineup is None
+    assert in_set.alerts[0].in_set_lineup is True
+    assert on_bench.alerts[0].in_set_lineup is False
+
+
+def test_no_injury_alert_for_a_player_whose_game_has_started_in_the_last_week() -> None:
+    """Only this week counts in the playoffs (week 15 here): nothing to say."""
+    out = _advise(_team("Out"), ROSTER, week=15, started=frozenset({"r1"}), last_week=14)
+    assert out.alerts == ()
+    before = _advise(_team("Out"), ROSTER, week=15, last_week=14)
+    assert [a.player.player_id for a in before.alerts] == ["r1"]
+
+
+def test_with_weeks_left_a_started_player_keeps_a_quiet_alert_without_advice() -> None:
+    hurt = _team() | {"r1": _player("r1", Position.RB, 0.0, 14.0, "Out")}
+    (alert,) = _advise(hurt, ROSTER, week=10, started=frozenset({"r1"})).alerts
+    assert alert.action is AlertAction.PLAYED
+    assert alert.started
+    assert alert.replacement is None
+    # The weeks after this one still cost points while his status stands.
+    assert alert.points_at_stake > 0.0
+
+
+def test_the_roster_is_ordered_by_the_number_shown_once_games_have_started() -> None:
+    players = _team()
+    advice = _advise(players, ROSTER, started=frozenset({"q1"}))
+    shown = [p.this_week for p in advice.roster]
+    assert shown == sorted(shown, reverse=True)
+    assert advice.started == frozenset({"q1"})

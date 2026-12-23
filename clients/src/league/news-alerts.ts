@@ -98,7 +98,9 @@ export function cleared(advice: WaiverAdvice, before: Seen | null): readonly Wai
  * "+9.0 pts this week". */
 export function stakeText(alert: WaiverAlert): string {
   const sign = alert.kind === "rising" ? "+" : "-";
-  if (alert.pointsAtStake < 0.05) return "No effect on your lineup";
+  if (alert.pointsAtStake < 0.05) {
+    return alert.inSetLineup === true ? "See the Lineup tab" : "No effect on your lineup";
+  }
   const span = alert.weeks <= 1 ? "this week" : `over ${alert.weeks} weeks`;
   return `${sign}${alert.pointsAtStake.toFixed(1)} pts ${span}`;
 }
@@ -113,9 +115,15 @@ export function limitText(limit: number | null | undefined, player: WaiverPlayer
 
 const BEFORE_KICKOFF = "Check the inactives about 90 minutes before his kickoff";
 
-/** `inLineup` is "he'd start if healthy": a player in doubt can still be left out. */
-function watchText(inLineup: boolean, benched: boolean): string {
-  if (!inLineup) return "Bench player: no change needed.";
+/** `inLineup` is "he'd start if healthy": a player in doubt can still be left out.
+ * `inSet` is whether he is in the lineup the person set (`undefined`: a server from before
+ * it was sent, worded as it always was; `null`: not known). */
+function watchText(inLineup: boolean, benched: boolean, inSet: boolean | null | undefined): string {
+  if (!inLineup) {
+    if (inSet === true) return "He's in your lineup. See the Lineup tab.";
+    if (inSet === null) return "See the Lineup tab.";
+    return "Bench player: no change needed.";
+  }
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
     : `He still starts for now. ${BEFORE_KICKOFF}.`;
@@ -153,7 +161,9 @@ export function actionText(
         ? "Bench him. No free agent beats your bench by enough to claim."
         : "Keep him on the bench.";
     case "watch":
-      return watchText(alert.inLineup, benched);
+      return watchText(alert.inLineup, benched, alert.inSetLineup);
+    case "played":
+      return "His game has started, so only the weeks after this one count.";
     case "claim": {
       const adds = alert.adds === null ? "" : ` (${alert.adds.toLocaleString("en-US")} adds today)`;
       const limit = limitText(alert.overLimit, alert.player);
