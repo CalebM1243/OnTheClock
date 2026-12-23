@@ -31,6 +31,7 @@ import {
     practiceState,
     tradeAnalysis,
     tradeIdeas,
+    tradeIdeasWithOffers,
     tradeLeague,
     transactionsCard,
     waiverAdvice,
@@ -238,6 +239,33 @@ function screens() {
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
             },
         });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-trade-offers${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) =>
+                    json(route, tradeIdeasWithOffers(extremes)),
+                );
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page.getByRole("heading", { name: "Your offers" }).waitFor();
+                await page.getByRole("button", { name: "They accepted" }).waitFor();
+            },
+        });
+    list.push({
+        name: "league-trade-offers-ideas-hidden",
+        path: "/league/",
+        extremes: false,
+        act: async (page) => {
+            await page.route("**/trade-ideas", (route) =>
+                json(route, { ...tradeIdeasWithOffers(), hidden: true, ideas: [] }),
+            );
+            await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+            await page.getByRole("heading", { name: "Your offers" }).waitFor();
+            await page.getByRole("button", { name: "They accepted" }).waitFor();
+        },
+    });
     for (const [state, status, body, text] of [
         ["empty", 200, { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
         ["too-slow", 503, { detail: "slow" }, "couldn't look for trades"],

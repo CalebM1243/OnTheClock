@@ -6,6 +6,7 @@ import gc
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
@@ -485,3 +487,269 @@ def test_an_account_lock_is_shared_while_in_use_and_then_dropped() -> None:
     del held
     gc.collect()
     assert len(app.state.trade_idea_locks) == 0
+
+
+# ------------------------------------------------------------------ marked offers (#780)
+
+OFFERS = f"{ROUTE}/trade-offers"
+
+
+def _accounts(tmp_path: Path, *, key: bool = True) -> tuple[TestClient, dict[str, dict[str, str]]]:
+    path = tmp_path / "accounts.sqlite3"
+    with AccountStore(path) as store:
+        keys = {n: {"Authorization": f"Bearer {store.create(n)[1]}"} for n in ("jake", "sam")}
+    settings = Settings(
+        environment="production",
+        accounts_db=path,
+        admin_token="a" * 40,  # type: ignore[arg-type]
+        data_key="d" * 43 if key else None,  # type: ignore[arg-type]
+        api_requests_per_minute=100_000,
+    )
+    return TestClient(create_app(settings)), keys
+
+
+def _mark_body(**change: Any) -> dict[str, Any]:
+    return {
+        "teamId": "2", "label": "Them", "gives": ["r1"], "gets": ["r2"], "week": 9,
+        "yourWeekly": 1.4, "theirWeekly": -0.6, "status": "offered",
+    } | change  # fmt: skip
+
+
+def _fake_ideas(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """The finder answers one idea, r1 for r2, unless it is told to skip that one."""
+    seen: list[Any] = []
+    mine, theirs = analyze_trade(make_league(), "1", "2", ["r1"], ["r2"]).sides
+
+    def found(league: TradeLeague, team: str, *, until: float, exclude: Any = ()) -> list[Idea]:
+        seen.append(set(exclude))
+        if (frozenset({"r1"}), frozenset({"r2"})) in set(exclude):
+            return []
+        return [Idea("2", "Them", (mine, theirs), 7)]
+
+    monkeypatch.setattr(trades_api, "unavailable", lambda _: None)
+    monkeypatch.setattr(trades_api, "find_trades", found)
+    return seen
+
+
+def test_offers_are_for_signed_in_accounts_on_a_server_with_a_data_key(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with _api() as api:  # no accounts: the shared key
+        assert api.get(OFFERS, params={"team": "1"}).json() == {"available": False, "offers": []}
+        assert api.put(OFFERS, json=_mark_body()).status_code == 403
+        assert api.delete(f"{OFFERS}/{'a' * 64}").status_code == 403
+    keyless, keys = _accounts(tmp_path, key=False)
+    with keyless:
+        mine = keys["jake"]
+        assert keyless.get(OFFERS, params={"team": "1"}, headers=mine).json()["available"] is False
+        assert keyless.put(OFFERS, json=_mark_body(), headers=mine).status_code == 403
+
+
+def test_a_marked_idea_is_listed_skipped_and_brought_back_by_undo(
+    league: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _fake_ideas(monkeypatch)
+    client, keys = _accounts(tmp_path)
+    with client:
+        jake = keys["jake"]
+        first = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert [i["teamId"] for i in first["ideas"]] == ["2"]
+        assert first["offers"] == {"available": True, "offers": []}
+        assert seen == [set()]  # nothing marked: the finder is asked as before
+        saved = client.put(OFFERS, json=_mark_body(), headers=jake)
+        assert saved.status_code == 200, saved.text
+        after = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert after["ideas"] == []
+        [offer] = after["offers"]["offers"]
+        assert offer["status"] == "offered"
+        assert [p["playerId"] for p in offer["gives"]] == ["r1"]
+        assert [p["playerId"] for p in offer["gets"]] == ["r2"]
+        assert (offer["yourWeekly"], offer["theirWeekly"], offer["label"]) == (1.4, -0.6, "Them")
+        assert seen[-1] == {(frozenset({"r1"}), frozenset({"r2"}))}
+        listed = client.get(OFFERS, params={"team": "1"}, headers=jake).json()
+        assert listed["offers"][0]["id"] == offer["id"]
+        # changing the status keeps one row; undo brings the idea back
+        client.put(OFFERS, json=_mark_body(status="refused"), headers=jake)
+        listed = client.get(OFFERS, params={"team": "1"}, headers=jake).json()
+        assert [o["status"] for o in listed["offers"]] == ["refused"]
+        assert client.delete(f"{OFFERS}/{offer['id']}", headers=jake).status_code == 204
+        back = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert [i["teamId"] for i in back["ideas"]] == ["2"]
+        assert back["offers"]["offers"] == []
+
+
+def test_one_account_does_not_see_or_undo_anothers_offers(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        client.put(OFFERS, json=_mark_body(), headers=keys["jake"])
+        [offer] = client.get(OFFERS, params={"team": "1"}, headers=keys["jake"]).json()["offers"]
+        sam = client.get(OFFERS, params={"team": "1"}, headers=keys["sam"]).json()
+        assert sam == {"available": True, "offers": []}
+        client.delete(f"{OFFERS}/{offer['id']}", headers=keys["sam"])
+        again = client.get(OFFERS, params={"team": "1"}, headers=keys["jake"]).json()
+        assert len(again["offers"]) == 1
+
+
+def test_an_offered_idea_turns_accepted_when_the_rosters_show_the_trade(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        jake = keys["jake"]
+        client.put(OFFERS, json=_mark_body(), headers=jake)
+        rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+        assert (
+            client.get(OFFERS, params={"team": "1"}, headers=jake).json()["offers"][0]["status"]
+            == "offered"
+        )
+        rosters[0]["players"] = ["q1", "r2", "w1"]
+        rosters[1]["players"] = ["q2", "r1", "w2"]
+        done = client.get(OFFERS, params={"team": "1"}, headers=jake).json()
+        assert done["offers"][0]["status"] == "accepted"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "sent"},
+        {"teamId": "x"},
+        {"gives": ["p"] * 11},
+        {"week": 0},
+        {"yourWeekly": 99999},
+        {"extra": 1},
+    ],
+)
+def test_bad_marks_are_refused(
+    league: FakeSleeperAPI, tmp_path: Path, change: dict[str, Any]
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        answer = client.put(OFFERS, json=_mark_body(**change), headers=keys["jake"])
+    assert answer.status_code == 422
+
+
+def test_a_mark_with_no_players_is_refused(league: FakeSleeperAPI, tmp_path: Path) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        body = _mark_body(gives=[], gets=[])
+        assert client.put(OFFERS, json=body, headers=keys["jake"]).status_code == 422
+
+
+def test_deleting_the_account_removes_its_marks(league: FakeSleeperAPI, tmp_path: Path) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        client.put(OFFERS, json=_mark_body(), headers=keys["jake"])
+        client.put(OFFERS, json=_mark_body(), headers=keys["sam"])
+        holders = client.app.state.account_data  # type: ignore[attr-defined]
+        assert holders.counts(1)["trade-offers"] == 1
+        assert holders.forget(1).counts["trade-offers"] == 1
+        assert holders.counts(1)["trade-offers"] == 0
+        assert holders.counts(2)["trade-offers"] == 1  # the other account keeps its own
+
+
+# ------------------------------------------------------------- review of PR 885
+
+
+def test_reserve_players_count_for_both_teams_when_offers_are_settled() -> None:
+    league = make_league(rosters={"1": ("q1", "r1"), "2": ("q2", "r2"), "3": (), "4": ()})
+    mine, other = league.team("1"), league.team("2")
+    assert mine is not None
+    assert other is not None
+    league = replace(
+        league,
+        teams=(
+            replace(mine, players=("q1",), reserve=("r1",)),
+            replace(other, players=("q2",), reserve=("r2",)),
+            *league.teams[2:],
+        ),
+    )
+    me = league.team("1")
+    assert me is not None
+    held, others = trades_api.rosters_of(league, me)
+    assert set(held) == {"q1", "r1"}
+    assert set(others["2"]) == {"q2", "r2"}
+    assert "1" not in others
+
+
+def test_a_player_the_league_no_longer_lists_keeps_the_name_saved_with_the_mark() -> None:
+    from ontheclock.trades.offers import Offer, Status
+
+    offer = Offer(
+        "i" * 64, "2", "Them", ("r1", "gone1"), ("gone2",), 9, 1.0, -1.0, Status.OFFERED, AT,
+        {"gone1": ("Old Guy", "RB"), "r1": ("Stale Name", "WR")},
+    )  # fmt: skip
+    [out] = trades_api.offers_out(make_league(), [offer])
+    by_id = {p.player_id: p for p in out.gives + out.gets}
+    assert (by_id["gone1"].name, by_id["gone1"].position) == ("Old Guy", "RB")
+    assert by_id["r1"].name == "R1"  # a player the league has is read from it
+    assert by_id["gone2"].name == "gone2"  # nothing saved: the id, as before
+
+
+def test_the_names_saved_come_from_the_league_not_the_request(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        body = _mark_body(gives=["r1", "ghost"], gets=["r2"])
+        assert client.put(OFFERS, json=body, headers=keys["jake"]).status_code == 200
+        assert (
+            client.put(OFFERS, json=body | {"names": {"r1": "x"}}, headers=keys["jake"]).status_code
+            == 422
+        )
+        [saved] = client.app.state.trade_offers.offers("account:1")  # type: ignore[attr-defined]
+    assert set(saved.names) == {"r1", "r2"}  # ghost isn't in the league
+    assert saved.names["r1"][0] == "P r1"
+    assert saved.names["r1"][1] == "RB"
+
+
+def test_a_caller_with_the_shared_key_keeps_no_offers_even_with_a_data_key(
+    league: FakeSleeperAPI,
+) -> None:
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        data_key="d" * 43,  # type: ignore[arg-type]
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get(OFFERS, params={"team": "1"}).json() == {"available": False, "offers": []}
+        assert api.put(OFFERS, json=_mark_body()).status_code == 403
+        assert api.delete(f"{OFFERS}/{'a' * 64}").status_code == 403
+
+
+def test_a_mark_is_dropped_again_when_the_account_was_deleted_meanwhile(
+    league: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[object] = []
+
+    async def after(app: Any, account: Any) -> bool:
+        asked.append(account)
+        return False
+
+    monkeypatch.setattr(trades_api, "forget_if_deleted", after)
+    client, keys = _accounts(tmp_path)
+    with client:
+        client.put(OFFERS, json=_mark_body(), headers=keys["jake"])
+    assert len(asked) == 1
+    assert getattr(asked[0], "name", None) == "jake"
+
+
+def test_the_offers_come_with_the_answer_when_there_can_be_no_ideas(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        jake = keys["jake"]
+        client.put(OFFERS, json=_mark_body(), headers=jake)
+        # no weekly stats could be read: "unavailable"
+        none = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert none["ideas"] == []
+        assert none["unavailable"] is not None
+        assert none["offers"]["available"] is True
+        assert [o["status"] for o in none["offers"]["offers"]] == ["offered"]
+        # a dynasty league hides the ideas altogether
+        league.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+        hidden = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert hidden["hidden"] is True
+        assert [o["status"] for o in hidden["offers"]["offers"]] == ["offered"]
