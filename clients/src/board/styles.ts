@@ -3,12 +3,10 @@
 export const BOARD_CSS = `
 
 .otb-views { flex-wrap: wrap; }
-.otb-format { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ot-space-3) var(--ot-space-4); padding: var(--ot-space-3) 0 var(--ot-space-4); border-bottom: 1px solid var(--ot-line); }
-@media (max-width: 640px) { .otb-format { grid-template-columns: 1fr 1fr; } }
-.otb-format label { display: flex; flex-direction: column; gap: 4px; font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-muted); letter-spacing: .1em; text-transform: uppercase; }
-.otb-format select { min-height: 44px; padding: 0 10px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line); background: transparent; color: var(--ot-text); font: inherit; font-size: var(--ot-text-md); font-weight: 500; text-transform: none; letter-spacing: 0; }
+
 .ots-card.otb-section { border: 0; padding: var(--ot-space-2) 0 0; }
-.otb-about { margin: 0; color: var(--ot-muted); font-size: 14px; }
+.otb-about { color: var(--ot-muted); font-size: 14px; }
+.otb-about p { margin: 0 0 var(--ot-space-2); max-width: 75ch; }
 .otb-section h2 { display: flex; align-items: center; gap: 6px; }
 .otb-up h2 { color: var(--ot-pos-rb); }
 .otb-down h2 { color: var(--ot-bad); }
@@ -86,7 +84,10 @@ export const BOARD_CSS = `
 .otb-empty { color: var(--ot-muted); font-size: 14px; }
 .otb-group { margin-top: 14px; }
 .otb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.otb-chip:focus-visible, .otb-edit:focus-visible, .otb-format select:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otb-chip:focus-visible, .otb-edit:focus-visible, .otb-search input:focus-visible, .otb-editor textarea:focus-visible, .otb-editor button:focus-visible, .otb-tagpick:has(input:focus-visible), .otb-links a:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) { .otb-row { transition: border-color .15s; } }
 @media (max-width: 520px) { .otb-row { grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "rank main edit" ". nums nums"; } .otb-rank { grid-area: rank; } .otb-main { grid-area: main; } .otb-edit { grid-area: edit; } .otb-nums { grid-area: nums; display: flex; align-items: center; gap: var(--ot-space-4); } .otb-num small, .otb-valnum small { display: inline; } .otb-num { text-align: left; } .otb-val { flex: 1; } .otb-valnum { width: auto; } .otb-cols { display: none; } .otb-tier-drop { display: none; } }
+@media (max-width: 520px) { .otb-views { flex-wrap: nowrap; width: 100%; } .otb-views button { flex: 1 1 auto; min-width: 0; padding: 0 4px; font-size: 12.5px; white-space: nowrap; } .otb-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; } .otb-chips::-webkit-scrollbar { display: none; } .otb-chip { flex: none; min-width: 0; padding: 0 12px; } .otb-search { min-width: 0; width: 100%; } .otb-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+@media (max-width: 400px) { .otb-views button { padding: 0 2px; font-size: 11px; } }
+.ots-frame .otb-about { margin: 0; } .otb-section { gap: 0; } .otb-section h2 { margin: 0 0 var(--ot-space-1); } .otb-filters { gap: var(--ot-space-2); margin-bottom: 0; } .otb-count { margin: var(--ot-space-1) 0; } .otb-about summary { min-height: 44px; line-height: 44px; padding: 0; }
 `;

@@ -915,6 +915,27 @@ position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
+## A pickup that only makes sense after another (issue #941)
+
+The helper values each move on the roster the ones above it leave. The Waivers tab and the
+evening and Sunday phone messages used to show them as separate choices, so a later move
+could tell you to drop your starting quarterback for a kicker with nothing saying that
+the first pickup has to come first.
+
+Each move after the first is now also valued on **today's** roster (the same add and the
+same drop alone, by the same number and floor, `Helper.depends_on`). One that falls below
+its floor alone gets `after`: the players added by the fewest earlier moves that make it
+hold (the earliest ones when sizes tie, since the first is the bigger gain; all of them if no smaller set does). `drop_starts`
+is set when the player dropped is in this week's best lineup. Which moves are listed, their
+order, points and bids do not change, and the check adds about 1% to the answer's time.
+
+* Page: under the move, in the warning colour, "Only after you get C.J. Stroud." and, when
+  `drop_starts`, ": until then you need Sam Darnold." An answer without the fields (an
+  older server) shows no line.
+* Phone messages: the same words at the end of the move's line. A dependent move whose
+  earlier move is not named in the same message is left out, never sent bare.
+* Late guillotine bids keep their own text.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
@@ -1140,7 +1161,7 @@ his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
 shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
 16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
-inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issue #809: once Sleeper settles a Questionable player with ESPN at 0, Sleeper's number counts), and his
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issues #809 and #932: a Questionable player with ESPN at 0 and a Sleeper number counts Sleeper's number, at 0.63 of it until the inactives are out), and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
 and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
 and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
@@ -1438,8 +1459,13 @@ what the server made of it.
   plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles
   him and ESPN's number is 0, Sleeper's number in the league's scoring is his number
   (a fresh ESPN visit after the inactives with Sleeper read after them too gives the same).
-  Before the inactives he stays 0, and the Lineup tab and the alert name both numbers
-  ("Questionable: ESPN projects 0, Sleeper 16.7"). Without scoring rules, Sleeper at 0 or
+  Before the inactives (issue #932) he counts the Questionable share, 0.63, of Sleeper's
+  number (and the rain share), as every Questionable player does, instead of 0: one number
+  for the Lineup tab, Waivers, trades and the alerts, and he is an ordinary starter, not a
+  hole. The Lineup tab keeps both numbers in view ("Questionable: ESPN projects 0, Sleeper
+  16.7. Counted at 63% of Sleeper's number until the inactives are out."). The 0.63 is not
+  measured for the few players ESPN has at 0: this is consistency with every other
+  Questionable player, not a gain. Without scoring rules, Sleeper at 0 or
   no row, Out, Doubtful, IR: unchanged. The read time and
   the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
   page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart

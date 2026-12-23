@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -29,6 +30,7 @@ from ontheclock.alerts_push.decide import (
     UNCHECKED_MINUTES,
     alert_for,
     saturday_lines,
+    stuck_alert_due,
     told_keys,
 )
 from ontheclock.alerts_push.evening import (
@@ -60,7 +62,7 @@ from ontheclock.alerts_push.webpush import Delivery, Sender
 from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import finite_numbers
-from ontheclock.lineups.advice import advise
+from ontheclock.lineups.advice import Advice, advise
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.rain import rained
@@ -110,6 +112,9 @@ SKIP_MARK = 0.0625
 SATURDAY_MARK = 0.75
 """Added to the first Sunday kickoff to keep what the Saturday evening message sent apart
 from every kickoff's alert, the waiver alert (:data:`WAIVER_MARK`) and the late looks."""
+PICKUP_SECONDS = 20.0
+"""The most a check waits, all of an account's leagues together, to read the Waivers
+answers for spots nobody can fill."""
 LEFT_OUT = frozenset({Position.K, Position.DEF})
 """The late looks add no kicker or defense (issue #747)."""
 
@@ -378,6 +383,9 @@ class AlertLoop:
         self.rain = rain
         self.finder = finder
         self.evening_readers = evening_readers or {}
+        self._pickup_left: dict[int, float] = {}
+        """Seconds left, by account, to read the Waivers answer for a spot nobody can fill
+        in this check (reset at the start of each)."""
 
     async def tick(self) -> None:
         now = self.clock()
@@ -389,6 +397,7 @@ class AlertLoop:
         await self._look(now)
 
     async def _alerts(self, now: datetime) -> None:
+        self._pickup_left.clear()
         slate = await self.lines.upcoming()
         if slate is None:
             return
@@ -552,7 +561,10 @@ class AlertLoop:
             try:
                 week = await self._worked(read.week, slate)
                 advice = await asyncio.to_thread(advise, week)
-                lines = saturday_lines(week, advice, slate.kickoffs, said.get(_key(league), ()))
+                pickups = await self._pickups(account, league, slate) if _stuck(advice) else None
+                lines = saturday_lines(
+                    week, advice, slate.kickoffs, said.get(_key(league), ()), pickups, self.clock()
+                )
             except Exception:
                 log.exception("phone alerts: a league's Saturday check failed")
                 continue
@@ -777,6 +789,8 @@ class AlertLoop:
         advice = await asyncio.to_thread(advise, week)
         out: list[_Due] = []
         due = due_kickoffs(slate, now)
+        pickups: WaiverAdvice | None = None
+        read_pickups = False
         # What was already sent for a nearby kickoff (4:05 and 4:25 PM, say): a swap that
         # spans both can only be made before the first, so it is pushed once, not each.
         sent: frozenset[str] = frozenset()
@@ -789,6 +803,10 @@ class AlertLoop:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
             minutes = (kickoff - now).total_seconds() / 60.0
+            if not read_pickups and stuck_alert_due(week, advice, slate.kickoffs, kickoff, told):
+                # Once for the league, and only when a message could name him.
+                read_pickups = True
+                pickups = await self._pickups(account, league, slate)
             alert = alert_for(
                 week,
                 advice,
@@ -798,6 +816,7 @@ class AlertLoop:
                 told,
                 sent,
                 remind=self.reminders and self._reads_now(league, read, told, now),
+                pickups=pickups,
             )
             if alert is not None:
                 sent |= told_keys(alert.told)
@@ -809,6 +828,25 @@ class AlertLoop:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
+
+    async def _pickups(self, account: int, league: League, slate: Slate) -> WaiverAdvice | None:
+        """The league's Waivers answer, asked for only when a spot has nobody on the bench
+        to fill it (issue #943). All of an account's leagues share :data:`PICKUP_SECONDS`
+        in a check, so slow reads can't use up the time to send; after that the rest get
+        ``None``, as does a read that fails: the message then says what it said before."""
+        reader = self.waiver_readers.get(league.platform)
+        left = self._pickup_left.setdefault(account, PICKUP_SECONDS)
+        if reader is None or left <= 0:
+            return None
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(left):
+                return (await reader(account, league, slate)).advice
+        except Exception:
+            log.warning("phone alerts: a league's pickups weren't read")
+            return None
+        finally:
+            self._pickup_left[account] = left - (time.monotonic() - started)
 
     @staticmethod
     def _reads_now(league: League, read: Read, told: Told, now: datetime) -> bool:
@@ -977,3 +1015,8 @@ async def running(loop: AlertLoop | None) -> AsyncIterator[None]:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+
+
+def _stuck(advice: Advice) -> bool:
+    """Whether a spot has nobody on the bench to fill it."""
+    return any(hole.fix is None for hole in advice.holes)

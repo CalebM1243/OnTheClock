@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Iterable
 from datetime import datetime, time, timedelta
 
+from ontheclock.alerts_push.order import only_after, stands
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.matchup import EASTERN, Slate
 
@@ -101,7 +102,9 @@ def _line(move: WaiverMove) -> str:
         text += f", move {move.to_ir.name} to IR"
     if move.bid is not None:
         text += f", bid ${move.bid}"
-    return f"{text} (+{move.gain:.1f} over the next weeks)."
+    text = f"{text} (+{move.gain:.1f} over the next weeks)."
+    note = only_after(move)
+    return f"{text} {note}" if note else text
 
 
 def _stream(swap: WaiverStream) -> str:
@@ -134,9 +137,11 @@ def evening_lines(
     open_ = CLAIM if chopped is not None else (*CLAIM, "unknown")
     lines: list[str] = []
     claims = 0
+    named: set[str] = set()
     for move in advice.moves[:MOVES_NAMED]:
-        if move.addable not in open_:
+        if move.addable not in open_ or not stands(move, named):
             break  # each move assumes those above it
+        named.add(move.add.player_id)
         lines.append(_line(move))
         claims += move.addable != "now"
 

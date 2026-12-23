@@ -1,0 +1,344 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { LineupOut, WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
+import { coverText, coverTexts, slotTakes } from "../src/league/cover";
+import { Lineup } from "../src/league/Lineup";
+import type { LeagueFetch } from "../src/league/load";
+
+afterEach(cleanup);
+
+const TOKEN = "league-token-0123456789";
+const LEAGUE = "1180208371531350016";
+const SERVER = "https://ontheclock.example";
+const NOW = Date.parse("2026-12-15T12:10:00Z");
+
+function player(name: string, position: string, team = "TEN"): WaiverPlayer {
+  return {
+    playerId: name,
+    name,
+    position,
+    team,
+    injury: null,
+    perGame: 10,
+    updatedAt: null,
+    statusChanged: false,
+    averaged: false,
+    counted: null,
+    projected: 10,
+  };
+}
+
+function move(add: WaiverPlayer, extra: Partial<WaiverMove> = {}): WaiverMove {
+  return {
+    add,
+    drop: null,
+    gain: 40.6,
+    bid: null,
+    overLimit: null,
+    toIr: null,
+    weeksLeft: null,
+    fromNextWeek: false,
+    addable: "now",
+    after: [],
+    dropStarts: false,
+    ...extra,
+  };
+}
+
+function advice(...moves: WaiverMove[]): WaiverAdvice {
+  return {
+    played: [],
+    week: 4,
+    budgetLeft: null,
+    projectionsAt: null,
+    starters: [],
+    roster: [],
+    moves,
+    streams: [],
+    linesAt: null,
+    injuriesAt: null,
+    trendingAt: null,
+    newsWindow: null,
+    refreshSeconds: null,
+    resting: [],
+    trending: [],
+    alerts: [],
+    hasDefenders: false,
+    weeklySource: "sleeper",
+    smallMoves: false,
+    wednesdayForecast: false,
+    lockHold: "",
+    irReturns: [],
+    lookAgain: null,
+    guillotine: null,
+  };
+}
+
+const WARD = player("Cam Ward", "QB");
+
+function lineup(slot: string, fixed = false): LineupOut {
+  const range = {
+    low: 3,
+    high: 18,
+    locked: false,
+    rain: false,
+    scored: null,
+    counted: null,
+    kickoff: null,
+  };
+  const dart = {
+    playerId: "dart",
+    name: "Jaxson Dart",
+    position: "QB",
+    team: "NYG",
+    injury: "IR",
+    projected: 0,
+    ...range,
+  };
+  const fresh = { ...dart, playerId: "fresh", name: "Fresh Back", injury: null, projected: 10 };
+  return {
+    week: 4,
+    team: "Little Lambs",
+    opponent: "Rams",
+    noOdds: null,
+    notes: [],
+    startersKnown: true,
+    fine: false,
+    oddsSet: 0.3,
+    oddsBest: 0.4,
+    oddsIfTheyFix: null,
+    pointsSet: 90,
+    pointsBest: 100,
+    weeklySource: "sleeper",
+    opponentPoints: null,
+    holes: [
+      {
+        slot,
+        player: dart,
+        reason: "IR",
+        fix: fixed
+          ? { start: fresh, sit: null, pointsChange: 10, oddsChange: 0.05, moves: [] }
+          : null,
+      },
+    ],
+    changes: [],
+    upside: null,
+    closeCalls: [],
+    best: [{ slot: "WR", player: fresh }],
+    projectionsAt: "2026-12-15T12:00:00Z",
+    survive: null,
+    live: null,
+    rainPending: false,
+  };
+}
+
+function answer(status: number, body: unknown = {}) {
+  return { status, json: () => Promise.resolve(body) };
+}
+
+interface Run {
+  readonly urls: string[];
+  readonly opened: string[];
+}
+
+function show(
+  lineupBody: LineupOut,
+  waivers: () => Promise<{ status: number; json: () => Promise<unknown> }>,
+  platform: "sleeper" | "espn" = "sleeper",
+): Run {
+  const run: Run = { urls: [], opened: [] };
+  const fetch: LeagueFetch = (url) => {
+    run.urls.push(url);
+    return url.endsWith("/lineup") || url.includes("/lineup?")
+      ? Promise.resolve(answer(200, lineupBody))
+      : waivers();
+  };
+  render(
+    <Lineup
+      serverUrl={SERVER}
+      fetch={fetch}
+      token={TOKEN}
+      platform={platform}
+      leagueId={LEAGUE}
+      username={platform === "sleeper" ? "me" : null}
+      now={() => NOW}
+      onOpenTab={(id) => run.opened.push(id)}
+    />,
+  );
+  return run;
+}
+
+const said = (): string =>
+  screen.getByText(/No one on your bench to start there/).textContent ?? "";
+
+describe("a spot nobody on the bench can fill names the pickup the Waivers tab lists", () => {
+  it("says who is free now, and the button opens Waivers", async () => {
+    const run = show(lineup("QB"), () => Promise.resolve(answer(200, advice(move(WARD)))));
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward (QB · TEN)."));
+    expect(said()).toBe("No one on your bench to start there. Free now: Cam Ward (QB · TEN).");
+    fireEvent.click(screen.getByRole("button", { name: "See the pickup on Waivers" }));
+    expect(run.opened).toEqual(["waivers"]);
+    expect(run.urls.filter((u) => u.includes("/waivers"))).toHaveLength(1);
+  });
+
+  it("says to put in a claim when he can only be claimed", async () => {
+    show(lineup("QB"), () =>
+      Promise.resolve(answer(200, advice(move(WARD, { addable: "claim" })))),
+    );
+    await waitFor(() => expect(said()).toContain("Put in a claim for Cam Ward (QB · TEN)."));
+  });
+
+  it.each([
+    ["not today", move(WARD, { addable: "no" })],
+    ["can't be told", move(WARD, { addable: "unknown" })],
+    ["his game has started", move(WARD, { fromNextWeek: true })],
+    ["a different position", move(player("Some Back", "RB"))],
+  ])("names nobody when %s", async (_why, listed) => {
+    const run = show(lineup("QB"), () => Promise.resolve(answer(200, advice(listed))));
+    await waitFor(() => expect(run.urls.some((u) => u.includes("/waivers"))).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).toBe("No one on your bench to start there.");
+    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+  });
+
+  it("shows today's sentence and the button while it loads and when it fails", async () => {
+    let release: () => void = () => {};
+    const slow = new Promise<ReturnType<typeof answer>>((resolve) => {
+      release = () => resolve(answer(200, advice(move(WARD))));
+    });
+    show(lineup("QB"), () => slow);
+    await waitFor(() => screen.getByText(/No one on your bench to start there/));
+    expect(said()).toBe("No one on your bench to start there.");
+    expect(screen.getByRole("button", { name: "See the pickup on Waivers" })).toBeTruthy();
+    release();
+    await waitFor(() => expect(said()).toContain("Free now"));
+    cleanup();
+    show(lineup("QB"), () => Promise.resolve(answer(503)));
+    await waitFor(() => screen.getByText(/No one on your bench to start there/));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(said()).toBe("No one on your bench to start there.");
+  });
+
+  it("makes no waiver request when the spot has a fix", async () => {
+    const run = show(lineup("QB", true), () => Promise.resolve(answer(200, advice(move(WARD)))));
+    await waitFor(() => screen.getByRole("heading", { name: "Week 4 lineup" }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(run.urls.some((u) => u.includes("/waivers"))).toBe(false);
+  });
+
+  it("reads the ESPN answer for an ESPN league", async () => {
+    const run = show(lineup("QB"), () => Promise.resolve(answer(200, advice(move(WARD)))), "espn");
+    await waitFor(() => expect(said()).toContain("Free now"));
+    expect(run.urls.some((u) => u.includes("/espn/leagues/") && u.endsWith("/waivers"))).toBe(true);
+  });
+});
+
+describe("which positions fit which slot", () => {
+  it.each([
+    ["QB", "QB", true],
+    ["QB", "RB", false],
+    ["FLEX", "RB", true],
+    ["FLEX", "WR", true],
+    ["FLEX", "TE", true],
+    ["FLEX", "QB", false],
+    ["SUPER_FLEX", "QB", true],
+    ["REC_FLEX", "RB", false],
+    ["WRRB_FLEX", "RB", true],
+    ["K", "K", true],
+    ["QB", null, false],
+    ["NOPE", "QB", false],
+  ])("%s takes %s: %s", (slot, position, expected) => {
+    expect(slotTakes(slot, position)).toBe(expected);
+  });
+
+  it("takes the first listed pickup that fits, and says nothing without an answer", () => {
+    const back = player("Some Back", "RB");
+    const list = advice(move(back), move(WARD));
+    expect(coverText("QB", list)).toBe("Free now: Cam Ward (QB · TEN).");
+    expect(coverText("FLEX", list)).toBe("Free now: Some Back (RB · TEN).");
+    expect(coverText("QB", null)).toBe("");
+  });
+});
+
+describe("who is named for which spot", () => {
+  const withPoints = (name: string, projected: number, counted: number | null = null) =>
+    move({ ...player(name, "QB"), projected, counted });
+
+  it("passes over a pickup who scores nothing this week and keeps looking", () => {
+    const list = advice(withPoints("Out", 0), withPoints("Bye", 9, 0), withPoints("Plays", 8));
+    expect(coverText("QB", list)).toBe("Free now: Plays (QB · TEN).");
+  });
+
+  it("names nobody when everyone listed scores nothing", () => {
+    expect(coverText("QB", advice(withPoints("Out", 0), withPoints("Bye", 9, 0)))).toBe("");
+  });
+
+  it("counts what the advice counts him for, not only the projection", () => {
+    expect(coverText("QB", advice(withPoints("Doubt", 9, 0), withPoints("Fine", 5)))).toBe(
+      "Free now: Fine (QB · TEN).",
+    );
+  });
+
+  it("gives each open spot the next listed player, never the same man twice", () => {
+    const list = advice(withPoints("One", 8), withPoints("Two", 7));
+    const holes = [
+      { slot: "QB", fix: null },
+      { slot: "SUPER_FLEX", fix: null },
+      { slot: "QB", fix: null },
+    ];
+    expect(coverTexts(holes, list)).toEqual([
+      "Free now: One (QB · TEN).",
+      "Free now: Two (QB · TEN).",
+      "",
+    ]);
+  });
+
+  it("leaves a spot that has a fix alone, and takes nobody for it", () => {
+    const list = advice(withPoints("One", 8));
+    const holes = [
+      { slot: "QB", fix: {} },
+      { slot: "QB", fix: null },
+    ];
+    expect(coverTexts(holes, list)).toEqual(["", "Free now: One (QB · TEN)."]);
+  });
+
+  it("says to put in a claim for the next one when it can only be claimed", () => {
+    const list = advice(move(WARD, { addable: "claim" }), withPoints("Later", 5));
+    expect(coverText("QB", list)).toBe("Put in a claim for Cam Ward (QB · TEN).");
+  });
+});
+
+describe("a pickup who can't be added today", () => {
+  it("is passed over for the next one, as the phone message does", () => {
+    const list = advice(move(WARD, { addable: "no" }), move(player("Backup", "QB"), {}));
+    expect(coverText("QB", list)).toBe("Free now: Backup (QB · TEN).");
+    const unknown = advice(move(WARD, { addable: "unknown" }), move(player("Later", "QB")));
+    expect(coverText("QB", unknown)).toBe("Free now: Later (QB · TEN).");
+  });
+});
+
+describe("switching leagues", () => {
+  it("never shows the old league's player once the new league's answer can't be read", async () => {
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) return Promise.resolve(answer(200, lineup("QB")));
+      return Promise.resolve(
+        url.includes("/leagues/111/waivers") ? answer(200, advice(move(WARD))) : answer(503),
+      );
+    };
+    const props = {
+      serverUrl: SERVER,
+      fetch,
+      token: TOKEN,
+      platform: "sleeper" as const,
+      username: "me",
+      now: () => NOW,
+    };
+    const { rerender } = render(<Lineup {...props} leagueId="111" />);
+    await waitFor(() => expect(said()).toContain("Free now: Cam Ward"));
+    rerender(<Lineup {...props} leagueId="222" />);
+    await waitFor(() => screen.getByText(/No one on your bench to start there/));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(said()).toBe("No one on your bench to start there.");
+  });
+});

@@ -139,9 +139,9 @@ class LivePlayer:
     """Questionable, his number was read once the inactive list was out (so it is not
     marked down) and is above 0: the news alert no longer says to check the inactives."""
     sleeper_number: float | None = None
-    """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0
-    (shown in the reason for a hole; ``this_week`` is Sleeper's when it settled the
-    doubt, and ESPN's 0 otherwise)."""
+    """ESPN leagues, Questionable and ESPN at 0: Sleeper's number this week when above 0.
+    ``this_week`` is that number too (marked down like any Questionable player's until
+    the inactives are out); this keeps both numbers in view for the Lineup tab's note."""
     body_part: str | None = None
     """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
     not known."""
@@ -362,6 +362,12 @@ class LiveMove:
     are left, and each move assumes those above it were won."""
     from_next_week: bool = False
     """His game this week has started: the gain is all from later weeks."""
+    after: tuple[LivePlayer, ...] = ()
+    """The players of the moves above this one that it only makes sense after: done alone
+    on today's roster it would gain less than the floor (issue #941). Empty for a move
+    that stands on its own."""
+    drop_starts: bool = False
+    """Set with ``after``: the player dropped is in this week's best lineup."""
 
 
 @dataclass(frozen=True)
@@ -609,6 +615,12 @@ def advise(
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
     starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
+    moves = tuple(
+        replace(m, drop_starts=m.drop is not None and m.drop.player_id in starters)
+        if m.after
+        else m
+        for m in moves
+    )
     ordered = sorted(listed, key=lambda p: (-worth.get(p, 0.0), p))
     if started:
         # Played players are worth 0 to the lineup, so the table would read as random:
@@ -759,11 +771,14 @@ def _moves(
     """The helper's claims, each checked against the roster the ones before it leave.
     The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
-    out = []
-    for claim in _claims(view, helper, waiting):
+    out: list[LiveMove] = []
+    claims = _claims(view, helper, waiting)
+    needs = helper.depends_on(view, claims) if len(claims) > 1 else [()] * len(claims)
+    for claim, earlier in zip(claims, needs, strict=True):
         roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
-        out.append(_move(claim, players, budget_left, limit, started))
+        move = _move(claim, players, budget_left, limit, started)
+        out.append(replace(move, after=tuple(out[j].add for j in earlier)))
         roster.add(claim.add)
         roster.discard(claim.drop or "")
     return tuple(out)

@@ -3,7 +3,7 @@
  * players the room drafts much earlier or later than our value, whose ADP is moving,
  * and the person's own tags and notes (which the live panel shows as badges).
  *
- * The format is chosen here as plain settings (scoring, lineup, league size): no league
+ * The format comes from "Your league" (the setup every prep page shares): no league
  * link or name is asked for or sent.
  */
 import type { JSX } from "preact";
@@ -11,20 +11,13 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { BoardOut, BoardPlayer, NoteOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
-import {
-  loadBoard,
-  loadFormat,
-  loadNotes,
-  saveFormat,
-  saveNote,
-  type BoardFetch,
-  type Format,
-  type Result,
-} from "./load";
+import { loadBoard, loadNotes, saveNote, type BoardFetch, type Result } from "./load";
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { LeagueBar } from "../site/LeagueBar";
+import { boardFormat, lineupOf, loadSetup, type LeagueSetup } from "../site/league-setup";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
@@ -44,7 +37,13 @@ const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
 export function BoardApp(props: BoardAppProps): JSX.Element {
   const { serverUrl, storage, fetch } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
-  const [format, setFormat] = useState<Format>(() => loadFormat(storage));
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
+  const wanted = boardFormat(setup);
+  // Only a change the board is made from asks the server again (not a draft spot).
+  const format = useMemo(
+    () => wanted,
+    [wanted.scoring, wanted.superflex, wanted.teams, wanted.passTd],
+  );
   const [view, setView] = useState<View>("tiers");
   const [attempt, setAttempt] = useState(0);
   const [board, setBoard] = useState<Result<BoardOut> | null>(null);
@@ -65,14 +64,20 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
     saveRemembered(storage, { ...loadRemembered(storage), token: key });
     setToken(key);
   };
-  const choose = (next: Format): void => {
-    saveFormat(storage, next);
-    setFormat(next);
-  };
   return (
     <div class="ots-frame">
       <PageHeader page={"board"} />
-      <FormatBar format={format} onChange={choose} />
+      <LeagueBar
+        setup={setup}
+        onChange={setSetup}
+        storage={storage}
+        serverUrl={serverUrl}
+        token={token}
+        fetch={fetch}
+        {...(lineupOf(setup.slots) === "2qb"
+          ? { note: "This page has no 2-QB list: it shows the superflex one." }
+          : {})}
+      />
       <div class="otl-platforms otb-views" role="group" aria-label="Board view">
         {VIEWS.map((v) => (
           <button
@@ -133,72 +138,6 @@ function useNotes(props: BoardAppProps, token: string, attempt: number): NotesSt
     return true;
   };
   return { byId, save, problem };
-}
-
-const TEAM_SIZES = [8, 10, 12, 14, 16] as const;
-
-function FormatBar(props: {
-  readonly format: Format;
-  readonly onChange: (format: Format) => void;
-}): JSX.Element {
-  const { format, onChange } = props;
-  const set = (patch: Partial<Format>): void => onChange({ ...format, ...patch });
-  return (
-    <form class="otb-format" aria-label="League format" onSubmit={(e) => e.preventDefault()}>
-      <label>
-        Scoring
-        <select
-          value={format.scoring}
-          onChange={(e) =>
-            set({ scoring: (e.target as HTMLSelectElement).value as Format["scoring"] })
-          }
-        >
-          <option value="ppr">PPR</option>
-          <option value="half">Half PPR</option>
-          <option value="std">Standard</option>
-        </select>
-      </label>
-      <label>
-        Lineup
-        <select
-          value={format.superflex ? "sf" : "1qb"}
-          onChange={(e) => set({ superflex: (e.target as HTMLSelectElement).value === "sf" })}
-        >
-          <option value="1qb">One QB</option>
-          <option value="sf">Superflex</option>
-        </select>
-      </label>
-      <label>
-        Teams
-        <select
-          value={String(format.teams)}
-          onChange={(e) => set({ teams: Number((e.target as HTMLSelectElement).value) })}
-        >
-          {(TEAM_SIZES as readonly number[])
-            .concat(
-              TEAM_SIZES.includes(format.teams as (typeof TEAM_SIZES)[number])
-                ? []
-                : [format.teams],
-            )
-            .map((n) => (
-              <option key={n} value={String(n)}>
-                {n}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        Passing TD
-        <select
-          value={String(format.passTd)}
-          onChange={(e) => set({ passTd: (e.target as HTMLSelectElement).value === "6" ? 6 : 4 })}
-        >
-          <option value="4">4 points</option>
-          <option value="6">6 points</option>
-        </select>
-      </label>
-    </form>
-  );
 }
 
 function Body(props: {
@@ -273,11 +212,18 @@ function About(props: { readonly board: BoardOut }): JSX.Element {
       }`
     : `${board.season ?? "This"} season projections`;
   return (
-    <p class="otb-about">
-      {season}
-      {board.source ? ` (${board.source})` : ""}, valued for your format the way the live advice
-      does it{board.researchUsed ? ", with our research applied" : ""}. ADP is Sleeper's list for
-      the format.
-    </p>
+    <details class="otb-about">
+      <summary>About these numbers and tiers</summary>
+      <p>
+        {season}
+        {board.source ? ` (${board.source})` : ""}, valued for your format the way the live advice
+        does it{board.researchUsed ? ", with our research applied" : ""}. ADP is Sleeper's list for
+        the format.
+      </p>
+      <p>
+        Players in a tier are close enough in value that taking any of them is fine. When a tier is
+        nearly gone, the next pick matters more.
+      </p>
+    </details>
   );
 }

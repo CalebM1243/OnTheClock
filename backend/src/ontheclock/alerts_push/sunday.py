@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
+from ontheclock.alerts_push.order import only_after, stands
 from ontheclock.api.waivers import WaiverAdvice, WaiverMove, WaiverStream
 from ontheclock.waivers.addable import MONDAY, SUNDAY
 from ontheclock.waivers.matchup import EASTERN, Slate
@@ -124,7 +125,9 @@ def _move(move: WaiverMove) -> str:
         text += f", drop {move.drop.name}"
     elif move.to_ir is not None:
         text += f", move {move.to_ir.name} to IR"
-    return f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} over the next weeks)."
+    text = f"{text[0].upper()}{text[1:]} (+{move.gain:.1f} over the next weeks)."
+    note = only_after(move)
+    return f"{text} {note}" if note else text
 
 
 def _stream(swap: WaiverStream) -> str:
@@ -142,10 +145,12 @@ def waiver_lines(advice: WaiverAdvice) -> list[str]:
     # A guillotine team is only told of players it can certainly add.
     open_ = ("now",) if chopped is not None else ("now", "unknown")
     lines: list[str] = []
+    named: set[str] = set()
     for move in advice.moves[:MOVES_NAMED]:
         # Each move assumes those above it, so stop at the first that can't be made.
-        if move.addable not in open_ or move.from_next_week:
+        if move.addable not in open_ or move.from_next_week or not stands(move, named):
             break
+        named.add(move.add.player_id)
         caution = CHECK.format(name=move.add.name) if move.addable == "unknown" else ""
         lines.append(_move(move) + caution)
     swap = next((s for s in advice.streams if s.addable in open_), None)
