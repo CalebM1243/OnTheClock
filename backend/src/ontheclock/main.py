@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +34,7 @@ from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
+from ontheclock.alerts_push.all_leagues import AppFinder
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
@@ -68,6 +70,7 @@ from ontheclock.api import (
     web,
 )
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
+from ontheclock.api.lineup import hrrr_of
 from ontheclock.api.restore import restore_read
 from ontheclock.api.security import (
     Caller,
@@ -141,6 +144,7 @@ from ontheclock.sessions.predictions import (
 from ontheclock.sessions.report import ReportService
 from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomList
 from ontheclock.signin import SignIn
+from ontheclock.trades.offers import OFFERS_FILE, OfferStore
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn import EspnWaiverSnapshot
@@ -441,13 +445,19 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             lambda: NoteStore(notes_path, key=key), notes_path, "notes", app.state.data_health
         ) or NoteStore(None, key=key)
     app.state.notes = notes
+    offers = OfferStore(
+        None if beside is None else beside.with_name(OFFERS_FILE), key=_data_key(settings)
+    )
+    app.state.trade_offers = offers
     app.state.adp_history = AdpHistory(None if beside is None else beside.with_name(ADP_FILE))
     try:
         yield
     finally:
         app.state.notes = None
+        app.state.trade_offers = None
         app.state.adp_history = None
         notes.close()
+        offers.close()
 
 
 @contextlib.asynccontextmanager
@@ -495,6 +505,15 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
         account = None if accounts is None else accounts.account_by_id(account_id)
         return account is not None and not account.disabled
 
+    async def espn_kept(account_id: int) -> list[Kept]:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, None, (Kind.WAIVERS,))
+        return waivers.get_espn_store_of(app).leagues(caller_key(account_id))
+
+    # "Alert me for all my leagues": the card and the daily look find leagues with this.
+    finder = AppFinder(service, espn_kept)
+    app.state.alerts = replace(ready, finder=finder)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
     return alert_loop.running(
         alert_loop.AlertLoop(
@@ -511,6 +530,8 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 "espn": _espn_waiver_reader(app),
             },
             late_readers={"sleeper": sleeper_waivers.late},
+            rain=hrrr_of(app),
+            finder=finder,
         )
     )
 
@@ -800,6 +821,23 @@ def _register_board_notes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The trade ideas a person marked offered or turned down (trades/offers.py)."""
+
+    def offers_count(account_id: int) -> int:
+        return trades.get_offers_of(app).count(caller_key(account_id))
+
+    def offers_forget(account_id: int) -> int:
+        return trades.get_offers_of(app).delete_account(caller_key(account_id))
+
+    holders.register(
+        "trade-offers",
+        "Trade ideas you marked as offered or not interested",
+        count=offers_count,
+        forget=offers_forget,
+    )
+
+
 def _add_account_data(app: FastAPI) -> None:
     """What the server keeps per account outside the accounts file, so deleting an
     account (the person's own ``DELETE /api/v1/account`` or the operator's) drops it
@@ -843,6 +881,7 @@ def _add_account_data(app: FastAPI) -> None:
     )
 
     _register_board_notes(app, holders)
+    _register_trade_offers(app, holders)
     holders.register(
         "espn-transactions",
         "ESPN league trades and pickups graded (server memory only)",

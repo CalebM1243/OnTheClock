@@ -32,6 +32,17 @@ const PAGES = [
     "/terms/",
 ];
 const HEADER_MAX = 60;
+/** The links in the row of pages under the header (Prep: 5, Results: 3), by page. */
+const ROWS = {
+    "/board/": 5,
+    "/practice/": 5,
+    "/keepers/": 5,
+    "/scouting/": 5,
+    "/cheatsheet/": 5,
+    "/stats/": 3,
+    "/strategies/": 3,
+    "/rewind/": 3,
+};
 
 const watchdog = setTimeout(() => {
     console.error("e2e: still running after three minutes, giving up");
@@ -74,6 +85,18 @@ async function problemsOf(browser, base, path, [device, settings]) {
                     footer: links("footer a"),
                     menuLinks: phone ? 0 : links(".ot-sitenav-list a, .site-row a"),
                     button: phone ? links(".ot-sitenav-btn, .site-fold summary") : 1,
+                    row: links(".ots-pages a"),
+                    rowLines: new Set(
+                        [...document.querySelectorAll(".ots-pages a")].map((e) =>
+                            Math.round(e.getBoundingClientRect().top),
+                        ),
+                    ).size,
+                    rowWide: Math.max(
+                        0,
+                        ...[...document.querySelectorAll(".ots-pages")].map(
+                            (e) => e.scrollWidth - e.clientWidth,
+                        ),
+                    ),
                     wide: document.documentElement.scrollWidth - globalThis.innerWidth,
                     cut: [...document.querySelectorAll("button, a")]
                         .filter((e) => visible(e))
@@ -94,8 +117,14 @@ async function problemsOf(browser, base, path, [device, settings]) {
             lines.push(`the header is ${found.header} px high on a phone, over ${HEADER_MAX}`);
         if (found.footer < 4) lines.push(`the footer has ${found.footer} links, not 4`);
         if (phone && found.button < 1) lines.push("no Menu button");
-        if (!phone && found.menuLinks < 11)
-            lines.push(`the menu shows ${found.menuLinks} links, not 11`);
+        if (!phone && found.menuLinks < 5)
+            lines.push(`the menu shows ${found.menuLinks} links, not 5`);
+        const rowExpected = ROWS[path] ?? 0;
+        if (found.row !== rowExpected)
+            lines.push(`the row of pages has ${found.row} links, expected ${rowExpected}`);
+        // A wider font than this machine's can wrap the row to a second line: fine, but not 3.
+        if (found.rowLines > 2) lines.push(`the row of pages wraps onto ${found.rowLines} lines`);
+        if (found.rowWide > 1) lines.push("the row of pages scrolls sideways");
         if (found.wide > 1) lines.push(`the page is ${found.wide} px wider than the screen`);
         if (found.cut.length > 0) lines.push(`text cut off in: ${found.cut.join(", ")}`);
         if (phone) {
@@ -104,7 +133,7 @@ async function problemsOf(browser, base, path, [device, settings]) {
             const shown = await page
                 .locator(".ot-sitenav-list.is-open a, .site-fold[open] nav a")
                 .count();
-            if (shown < 11) lines.push(`the open menu shows ${shown} links, not 11`);
+            if (shown < 5) lines.push(`the open menu shows ${shown} links, not 5`);
         }
     } catch (error) {
         lines.push(`could not check: ${error.message}`);

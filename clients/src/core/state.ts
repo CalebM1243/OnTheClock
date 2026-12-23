@@ -6,6 +6,8 @@
  */
 import type {
   AvailabilityReport,
+  DraftPick,
+  DraftSnapshot,
   Presence,
   ServedAdvice,
   ServedReport,
@@ -63,6 +65,17 @@ export interface DraftState {
    * is on the clock for the person), so a later answer that puts another player first
    * can say so. Null until on-the-clock advice has come. */
   readonly firstShown: FirstShown | null;
+  /** The last pick, not the person's, that took the player who was first on the
+   * between-turns list; the view decides how long it is still worth saying. */
+  readonly gone: GoneFromList | null;
+}
+
+export interface GoneFromList {
+  /** The team whose list it was. */
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly name: string;
 }
 
 export interface FirstShown {
@@ -95,6 +108,7 @@ export const EMPTY_STATE: DraftState = {
   sleeperLag: [],
   news: {},
   firstShown: null,
+  gone: null,
 };
 
 export type StateEvent =
@@ -240,6 +254,48 @@ export function aheadOfSleeper(state: DraftState): number {
   return state.sleeperLag.length === 0 ? 0 : Math.min(...state.sleeperLag);
 }
 
+/** Every id a pick can be known by in an option list (see `takenPlayers`). */
+export function pickIds(pick: DraftPick): string[] {
+  const key = pick.player.playerKey;
+  return key.startsWith("sleeper:") ? [key, key.slice("sleeper:".length)] : [key];
+}
+
+/** The player who was first on the between-turns list is taken by a new pick that is
+ * not the person's: remembered, the latest such player only. The list is the one the
+ * panel shows, so players already taken on the board before are not on it. */
+function goneAfter(
+  state: DraftState,
+  before: DraftSnapshot | undefined,
+  after: DraftSnapshot,
+): GoneFromList | null {
+  const draft = state.advice?.advice;
+  if (before === undefined || draft === undefined || draft.onTheClock) return state.gone;
+  const known = new Set(before.picks.map((pick) => pick.pickNo));
+  const fresh = after.picks.filter((pick) => !known.has(pick.pickNo));
+  if (fresh.length === 0) return state.gone;
+  const taken = new Set(before.picks.flatMap(pickIds));
+  let list = draft.advice.options.filter((option) => !taken.has(option.playerId));
+  let gone = state.gone;
+  for (const pick of [...fresh].sort((a, b) => a.pickNo - b.pickNo)) {
+    const ids = pickIds(pick);
+    const first = list[0];
+    if (
+      first !== undefined &&
+      ids.includes(first.playerId) &&
+      pick.manager.platformId !== draft.managerId
+    ) {
+      gone = {
+        managerId: draft.managerId,
+        pickNo: pick.pickNo,
+        playerId: first.playerId,
+        name: first.name,
+      };
+    }
+    list = list.filter((option) => !ids.includes(option.playerId));
+  }
+  return gone;
+}
+
 function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   const before = state.live?.snapshot;
   const after = message.snapshot;
@@ -265,9 +321,10 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
       said: null,
       saidAt: null,
       firstShown: null,
+      gone: null,
     };
   }
-  return { ...state, live: message };
+  return { ...state, live: message, gone: goneAfter(state, before, after) };
 }
 
 function applyMessage(

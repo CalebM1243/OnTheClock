@@ -366,6 +366,8 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
     for path, operations in openapi["paths"].items():
         if "{league_id}" not in path or "/espn" in path:
             continue
+        if path.endswith("/trade-offers") or "/trade-offers/" in path:
+            continue  # kept per signed-in account (issue #780), not a read of the league
         for method, operation in operations.items():
             user = any(p["name"] == "user" for p in operation.get("parameters", []))
             routes.append((route_name(path), method, path, user))

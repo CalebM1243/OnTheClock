@@ -15,6 +15,10 @@ export const ANALYZER_CSS = `
 .otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }
 .otl-analyze:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otl-mark { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.otl-small { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--ot-line); background: var(--ot-raised); color: inherit; font: inherit; cursor: pointer; }
+.otl-small:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
+.otl-offers { margin-top: 18px; }
 .otl-ideas { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .otl-trade-side { padding: 14px; border-radius: 12px; background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; overflow-wrap: anywhere; }
 .otl-trade-side h3 { margin: 0 0 8px; font-size: 17px; }

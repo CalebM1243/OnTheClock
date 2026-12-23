@@ -639,7 +639,7 @@ describe("the page", () => {
     });
     fireEvent.click(screen.getByText("Find the teams"));
     fireEvent.input(await screen.findByLabelText("Access key"), { target: { value: TOKEN } });
-    fireEvent.click(screen.getByText("Save key"));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await waitFor(() => expect(store.getItem("ontheclock.dashboard.v1")).toContain(TOKEN));
   });
 });
