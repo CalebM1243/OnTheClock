@@ -114,6 +114,20 @@ def test_deleting_the_account_removes_what_was_sent(store: PushStore) -> None:  
     assert [rows(store, t) for t in ("devices", "leagues", "sent")] == [0, 0, 0]
 
 
+@pytest.mark.parametrize("deleted", [False, True])
+def test_nothing_is_written_for_a_league_no_longer_kept(
+    store: PushStore,  # noqa: F811
+    deleted: bool,
+) -> None:
+    _with_a_record(store)
+    if deleted:
+        store.delete_account(1)
+    else:
+        store.unwatch(1, "sleeper", "1")
+    store.tell(1, LEAGUE, SUNDAY.timestamp(), Told(1))
+    assert rows(store, "sent") == 0
+
+
 def test_a_new_signing_key_forgets_everything(tmp_path: Path) -> None:
     path = tmp_path / "a.sqlite3"
     with contextlib.closing(PushStore(path, key=DataKey("d" * 44))) as first:
@@ -128,6 +142,7 @@ def test_what_was_sent_is_kept_two_weeks(tmp_path: Path) -> None:
     now = SUNDAY.timestamp()
     made = PushStore(tmp_path / "a.sqlite3", key=DataKey("d" * 44), clock=lambda: now)
     with contextlib.closing(made):
+        made.watch(1, LEAGUE)
         made.tell(1, LEAGUE, now - SENT_KEEP_SECONDS - 1, Told(1))
         made.tell(1, LEAGUE, now - SENT_KEEP_SECONDS + 1, Told(1))
         made.tell(1, LEAGUE, now, Told(1))

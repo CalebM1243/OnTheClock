@@ -326,13 +326,18 @@ class PushStore:
         ).encode()
         with self._writing() as db:
             db.execute("DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,))
+            # Only while the league is still kept: it may have been turned off, or the
+            # account deleted, while it was being read.
             db.execute(
-                "INSERT OR REPLACE INTO sent VALUES (?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO sent SELECT ?, ?, ?, ? WHERE EXISTS "
+                "(SELECT 1 FROM leagues WHERE account = ? AND league = ?)",
                 (
                     account,
                     tag,
                     kickoff,
                     self._key.seal_bytes(data, self._told_context(account, tag, kickoff)),
+                    account,
+                    tag,
                 ),
             )
 
