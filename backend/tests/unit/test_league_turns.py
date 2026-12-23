@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from ontheclock.api import waivers as waivers_api
 from ontheclock.api.turns import Turns, turns_of
+from ontheclock.config import Settings
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from tests.unit.test_espn_injury_news import KICKER, SNAPSHOT, League, league  # noqa: F401
@@ -160,7 +161,8 @@ async def test_a_restored_league_waits_for_its_turn(monkeypatch: pytest.MonkeyPa
 
     monkeypatch.setattr(Turns, "run", run)
     lines = SimpleNamespace(byes=no_byes, week=no_week)
-    app: Any = SimpleNamespace(state=SimpleNamespace(game_lines=lines))
+    state = SimpleNamespace(game_lines=lines, settings=Settings(environment="test"))
+    app: Any = SimpleNamespace(state=state)
     payload = EspnWaiverSnapshot.model_validate(snapshot()).model_dump_json(by_alias=True).encode()
     copy: Any = SimpleNamespace(payload=payload, read_at=BEFORE, league_id="1")
     await waivers_api.restore_waivers(app, "account:1", copy, 0.0)

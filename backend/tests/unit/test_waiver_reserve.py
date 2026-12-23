@@ -14,8 +14,10 @@ from ontheclock import cli
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.api import waivers as api_waivers
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
+from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
 from ontheclock.waivers import reserve, reserve_fit
 from ontheclock.waivers.espn import (
@@ -301,7 +303,8 @@ def test_the_server_adds_the_facts_to_the_statuses() -> None:
         for p in snapshot.players
     ]
     snapshot = snapshot.model_copy(update={"players": hurt})
-    statuses, _ = api_waivers._statuses(snapshot, news, datetime.now(UTC))
+    app = create_app(Settings(environment="test", espn_injury_news=True))
+    statuses = api_waivers._from_sleeper(app, snapshot, news, datetime.now(UTC)).statuses
     assert (statuses[HURT].body_part, statuses[HURT].missed) == ("Hamstring", 2)
 
 

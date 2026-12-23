@@ -454,10 +454,10 @@ def test_two_asks_at_once_work_it_out_once(league: League, monkeypatch: pytest.M
     league.clock.now += 3600.0
     calls = []
 
-    def slow(*args: Any) -> Any:
+    def slow(*args: Any, **kwargs: Any) -> Any:
         calls.append(1)
         time.sleep(0.3)
-        return league_advice(*args)
+        return league_advice(*args, **kwargs)
 
     monkeypatch.setattr(api_waivers, "league_advice", slow)
     with ThreadPoolExecutor(2) as pool:

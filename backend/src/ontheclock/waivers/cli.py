@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ontheclock.adapters.sleeper.projections import STAT_ROWS, SleeperStatRow
 from ontheclock.backtest.scoring import league_scoring
+from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_seasons
 from ontheclock.nflverse.cache import NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT
@@ -21,12 +22,14 @@ from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtes
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Estimate, News
+from ontheclock.waivers.lineup_check import run_lineup_check
 from ontheclock.waivers.projection_check import check_projections
 from ontheclock.waivers.replay import Strategy
 from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import DoNothing, Late, SimpleRule
 from ontheclock.waivers.stream_replay import StreamingHelper, season_lines
+from ontheclock.waivers.week_projections import WEAK_SEASONS, ThisWeek, describe
 
 MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 STATS_CACHE = 16
@@ -44,6 +47,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     _add_projections_parser(commands)
     _add_chance_fit_parser(commands)
     _add_reserve_fit_parser(commands)
+    _add_lineups_parser(commands)
     waivers = commands.add_parser(
         "waivers", help="replay real league seasons with waiver strategies vs real managers"
     )
@@ -101,7 +105,13 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--nflverse",
         type=Path,
         default=DEFAULT_OUT,
-        help="`nflverse fetch` folder, for --news reports",
+        help="`nflverse fetch` folder, for --news reports and --week-projections",
+    )
+    waivers.add_argument(
+        "--week-projections",
+        type=Path,
+        help="folder of Sleeper's weekly projections named <season>-w01.json ...: read "
+        "for the week being played, as the live pages do (waivers/week_projections.py)",
     )
     waivers.add_argument(
         "--second-look",
@@ -110,6 +120,43 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "(needs --news reports)",
     )
     waivers.add_argument("--out", type=Path, help="write the report (with every seat) as JSON")
+
+
+def _add_lineups_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    check = commands.add_parser(
+        "lineups",
+        help="would the best lineup by Sleeper's weekly number have beaten the managers'?",
+    )
+    check.add_argument("--seasons", type=Path, required=True, help="`sleeper seasons` output")
+    check.add_argument("--season", required=True, help="e.g. 2025")
+    check.add_argument(
+        "--week-projections",
+        type=Path,
+        required=True,
+        help="folder of Sleeper's weekly projections named <season>-w01.json ...",
+    )
+    check.add_argument("--part", choices=("tune", "test"))
+    check.add_argument("--max-leagues", type=int)
+
+
+def run_lineups(args: argparse.Namespace) -> int:
+    if args.max_leagues is not None and args.max_leagues < 1:
+        raise SystemExit("--max-leagues must be at least 1")
+    seasons = (s for s in read_seasons(args.seasons) if s.season == args.season)
+    if not any(s.season == args.season for s in read_seasons(args.seasons)):
+        raise SystemExit(f"no {args.season} league to check in {args.seasons}")
+    weekly = _weekly(args.week_projections, args.season)
+    if warning := WEAK_SEASONS.get(args.season):
+        print(f"warning: {warning}", file=sys.stderr)
+    report = run_lineup_check(
+        seasons, _StatsCache(weekly, []), part=args.part, max_leagues=args.max_leagues
+    )
+    if not report.teams:
+        raise SystemExit(f"no {args.season} league to check in {args.seasons}")
+    print(report.summary())
+    return 0
 
 
 def _add_chance_fit_parser(
@@ -211,6 +258,46 @@ def _weekly(folder: Path, season: str) -> list[list[SleeperStatRow]]:
     return weeks
 
 
+class _ThisWeekCache:
+    """Builds :class:`ThisWeek` once per scoring table."""
+
+    def __init__(self, weekly: list[list[SleeperStatRow]], reports: SeasonReports) -> None:
+        self._weekly = weekly
+        self._reports = reports
+        self.replaced: set[tuple[str, int]] = set()
+        self._built: OrderedDict[str, ThisWeek] = OrderedDict()
+
+    def __call__(self, season: LeagueSeason) -> ThisWeek:
+        key = json.dumps(season.scoring, sort_keys=True)
+        if key not in self._built:
+            self._built[key] = ThisWeek.build(
+                self._weekly, _league_scoring(season), self._reports, self.replaced
+            )
+            if len(self._built) > STATS_CACHE:
+                self._built.popitem(last=False)
+        self._built.move_to_end(key)
+        return self._built[key]
+
+
+def _this_week(args: argparse.Namespace, reports: SeasonReports | None) -> _ThisWeekCache:
+    weekly = _weekly(args.week_projections, args.season)
+    # Every week with results needs its projections, or a claim would read 0 for everyone.
+    played = len(_weekly(args.weekly_stats, args.season))
+    if len(weekly) < played:
+        raise SystemExit(f"--week-projections: no {args.season}-w{len(weekly) + 1:02d}.json")
+    if warning := WEAK_SEASONS.get(args.season):
+        print(f"warning: {warning}", file=sys.stderr)
+    return _ThisWeekCache(weekly, reports or _reports(args.nflverse, args.season))
+
+
+def _league_scoring(season: LeagueSeason) -> ScoringSettings:
+    return league_scoring(
+        season.scoring.get("rec", 0.0),
+        season.scoring.get("bonus_rec_te", 0.0),
+        table=season.scoring,
+    )
+
+
 class _StatsCache:
     """Builds :class:`SeasonStats` once per scoring table."""
 
@@ -224,12 +311,7 @@ class _StatsCache:
         if key in self._built:
             self._built.move_to_end(key)
             return self._built[key]
-        scoring = league_scoring(
-            season.scoring.get("rec", 0.0),
-            season.scoring.get("bonus_rec_te", 0.0),
-            table=season.scoring,
-        )
-        stats = SeasonStats.build(self._weekly, self._preseason, scoring)
+        stats = SeasonStats.build(self._weekly, self._preseason, _league_scoring(season))
         self._built[key] = stats
         if len(self._built) > STATS_CACHE:
             self._built.popitem(last=False)
@@ -367,9 +449,12 @@ def run(args: argparse.Namespace) -> int:
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     reports = _reports(args.nflverse, args.season) if config.news is News.REPORTS else None
+    this_week = _this_week(args, reports) if args.week_projections else None
     print(_scoring(seasons, stats_for).summary(), file=sys.stderr)
-    report = run_waiver_backtest(seasons, stats_for, strategies, config, reports)
+    report = run_waiver_backtest(seasons, stats_for, strategies, config, reports, this_week)
     print(report.summary())
+    if this_week is not None:
+        print(describe(this_week.replaced))
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(report.to_json())

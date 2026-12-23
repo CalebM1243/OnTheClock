@@ -40,6 +40,7 @@ function player(id: string, name: string, extra: Partial<WaiverPlayer> = {}): Wa
     perGame: 10,
     updatedAt: null,
     statusChanged: false,
+    averaged: false,
     counted: null,
     projected: 11.5,
     ...extra,

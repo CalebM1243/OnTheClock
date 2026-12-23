@@ -61,11 +61,12 @@ def keep_espn_week(
     statuses: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> None:
     """Keep the league for the Lineup tab; a snapshot no lineup can be read from is left
     out rather than failing the waivers."""
     try:
-        week = espn_week(snapshot, read_at, statuses, byes, games)
+        week = espn_week(snapshot, read_at, statuses, byes, games, sleeper)
     except ValueError:
         return
     get_lineup_store_of(app).put(caller, league_id, week, age=age)
@@ -77,9 +78,10 @@ def espn_week(
     statuses: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> LineupWeek:
     seats = lineup_seats(roster_positions(snapshot.lineup_slot_counts))
-    players = espn_players(snapshot, statuses, byes, games, read_at)
+    players = espn_players(snapshot, statuses, byes, games, read_at, sleeper)
 
     def team(t: EspnSnapshotTeam) -> LineupTeam:
         away = set(t.reserve)

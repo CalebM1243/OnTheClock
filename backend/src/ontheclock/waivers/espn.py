@@ -14,7 +14,7 @@ leagues (15 Dec 2026, /mnt/project-files/waivers/espn-league-shapes-1215.md).
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Annotated
@@ -22,9 +22,10 @@ from typing import Annotated
 from pydantic import Field, model_validator
 
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_team, nfl_team
+from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
-from ontheclock.waivers.live import MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import HELPER, MAX_SEATS, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
@@ -86,6 +87,11 @@ ESPN_QUESTIONABLE_PLAYS = 0.72
 """The chance a Questionable player plays (for win odds)."""
 INACTIVES_OUT = timedelta(minutes=90)
 """How long before kickoff the inactive list is out: from then the doubt is gone."""
+
+
+AVERAGED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
+"""Whose number this week is averaged with Sleeper's (not measured for kickers and
+defenses)."""
 
 
 Points = Annotated[float, Field(ge=-100, le=1000, allow_inf_nan=False)]
@@ -284,21 +290,37 @@ def live_player(
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
     read_at: datetime | None = None,
+    sleeper: float | None = None,
 ) -> LivePlayer:
     """``period``: the snapshot's current scoring period. ``news``: a newer status.
     ``byes``: each team's bye week, and ``games`` this week's, when the schedule could
-    be read; ``read_at``: when ESPN was read (for the inactive lists)."""
+    be read; ``read_at``: when ESPN was read (for the inactive lists). ``sleeper``:
+    Sleeper's projection this week in the league's scoring."""
     position = POSITIONS.get(player.default_position_id)
     team = defense_team(player.id) or nfl_team(player.pro_team_id)
     status = INJURY.get((player.injury_status or "").upper())
     bye = None if byes is None or team is None else byes.get(team)
+    game = None if games is None or team is None else games.games.get(team)
+    this_week = player.projected or 0.0
+    # Only a number read before his game, with one from each source (docs/WAIVERS.md).
+    averaged = bool(
+        position in AVERAGED
+        and this_week
+        and sleeper
+        and game is not None
+        and read_at is not None
+        and read_at < game.kickoff
+    )
+    if averaged and sleeper is not None:
+        this_week = (this_week + sleeper) / 2
     read = LivePlayer(
         player_id=str(player.id),
         name=player.full_name or str(player.id),
         position=position,
         team=team,
         injury=status,
-        this_week=player.projected or 0.0,
+        this_week=this_week,
+        averaged=averaged,
         per_game=_per_game(player, period, bye),
         bye_week=bye,
     )
@@ -307,7 +329,6 @@ def live_player(
         if news.newer:
             now = _with_status(read, news)
         now = replace(now, body_part=news.body_part, missed=news.missed)
-    game = None if games is None or team is None else games.games.get(team)
     return _with_doubt(now, None if game is None else game.kickoff, read_at)
 
 
@@ -347,10 +368,14 @@ def espn_players(
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
     read_at: datetime | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> dict[str, LivePlayer]:
     news = news or {}
+    sleeper = sleeper or {}
     return {
-        str(p.id): live_player(p, snapshot.period, news.get(p.id), byes, games, read_at)
+        str(p.id): live_player(
+            p, snapshot.period, news.get(p.id), byes, games, read_at, sleeper.get(p.id)
+        )
         for p in snapshot.players
     }
 
@@ -389,19 +414,41 @@ def kickoffs(
     return started, locked
 
 
+KICKING = (Position.K, Position.DEF)
+"""The positions an ESPN league takes the corrected estimate for."""
+
+
+def _strict(
+    players: Mapping[str, LivePlayer], mine: Iterable[str], corrected: Mapping[str, float]
+) -> frozenset[str]:
+    """Kickers and defenses a move for whom can't be held to the lower floor: he, or
+    one of the team's own at his position, has no corrected value."""
+    unsure = {p.position for pid in mine if (p := players.get(pid)) and pid not in corrected}
+    return frozenset(
+        pid
+        for pid, p in players.items()
+        if p.position in KICKING and (p.position in unsure or pid not in corrected)
+    )
+
+
 def espn_advice(
     snapshot: EspnWaiverSnapshot,
     read_at: datetime,
     games: WeekLines | None = None,
     now: datetime | None = None,
     news: Mapping[int, SleeperStatus] | None = None,
+    corrected: Mapping[str, float] | None = None,
     byes: Mapping[str, int] | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> LiveAdvice:
     """This period's lineup and moves for the person's team. ``read_at``: when the
     extension read ESPN (the age of everything shown). ``news``: statuses newer than
     that read, by ESPN id (:mod:`ontheclock.waivers.espn_news`). ``games``, ``byes``:
-    from the schedule, when it could be read."""
-    players = espn_players(snapshot, news, byes, games, read_at)
+    from the schedule, when it could be read. ``corrected``: points per game in later
+    weeks for kickers and defenses, by ESPN id (:mod:`ontheclock.waivers.espn_form`);
+    with it the lower floor applies, without it (``None``) the answer is ESPN's numbers
+    at the old floor. ``sleeper``: its numbers this week, by ESPN id."""
+    players = espn_players(snapshot, news, byes, games, read_at, sleeper)
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
     rostered = frozenset(str(p) for t in snapshot.teams for p in t.players)
     budget = (
@@ -412,7 +459,20 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
+    helper = None
+    if corrected is not None:
+        corrected = {
+            pid: value
+            for pid, value in corrected.items()
+            # ESPN's 0 says he has no job left, which past games can't see.
+            if (p := players.get(pid)) is not None and p.position in KICKING and p.per_game > 0
+        }
+        players = players | {
+            pid: replace(players[pid], per_game=value) for pid, value in corrected.items()
+        }
+        helper = replace(HELPER, strict=_strict(players, [str(p) for p in mine.players], corrected))
     return advise(
+        helper=helper,
         started=started,
         locked=locked,
         week=snapshot.period,

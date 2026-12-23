@@ -454,6 +454,8 @@ def run(args: argparse.Namespace) -> int:
         return _run(args)
     if args.command == "waivers":
         return waivers_cli.run(args)
+    if args.command == "lineups":
+        return waivers_cli.run_lineups(args)
     if args.command == "trades":
         return trades_cli.run(args)
     if args.command == "trade-ideas":

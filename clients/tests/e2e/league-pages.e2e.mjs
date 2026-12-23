@@ -210,6 +210,38 @@ function screens() {
                 await page.getByText(text).waitFor();
             },
         });
+    for (const [state, ideas, text] of [
+        ["", tradeIdeas(), "On ESPN leagues this was only tested on made-up leagues."],
+        ["-empty", { ...tradeIdeas(), ideas: [] }, "No trade looks worth offering this week."],
+        [
+            "-no-scoring",
+            {
+                ...tradeIdeas(),
+                ideas: [],
+                unavailable: "Open your league on ESPN with the newest extension first.",
+            },
+            "Open your league on ESPN with the newest extension first.",
+        ],
+    ])
+        list.push({
+            name: `league-trade-ideas-espn${state}`,
+            path: "/league/",
+            extremes: false,
+            act: async (page) => {
+                await page.route("**/api/v1/espn/leagues**", (route) => {
+                    const path = new URL(route.request().url()).pathname;
+                    if (path.endsWith("/trade-league")) return json(route, tradeLeague());
+                    if (path.endsWith("/trade-ideas")) return json(route, ideas);
+                    if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(false));
+                    return json(route, [
+                        { leagueId: "111", season: 2026, readAt: "2026-12-15T00:00:00Z" },
+                    ]);
+                });
+                await page.getByRole("button", { name: "ESPN", exact: true }).click();
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page.getByText(text).first().waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-lineup-guillotine${extremes ? "-extremes" : ""}`,

@@ -10,9 +10,10 @@ Tested from six teams down only, so nothing is said before that (:data:`MOST_TEA
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import replace
 from datetime import datetime
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 from ontheclock.domain.enums import Position
@@ -65,6 +66,47 @@ def drop_for(view: SeatView, roster: Sequence[str]) -> str | None:
     return min(lowest, key=cost)
 
 
+def _seats_filled(view: SeatView, roster: Set[str]) -> int:
+    """How many starting seats ``roster`` can put a player in."""
+    worth = dict.fromkeys(roster, 1.0)
+    return len(best_lineup(view.seats, sorted(roster), view.positions, worth))
+
+
+def _covering(view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim]) -> list[str]:
+    """Who of ``sure`` can go for ``add``: however the ``earlier`` claims end, the roster
+    still fills as many seats as today's. A player with no known position never goes."""
+    today = _seats_filled(view, view.roster)
+    ends = [
+        (view.roster - {c.drop for c in won}) | {c.add for c in won}
+        for count in range(len(earlier) + 1)
+        for won in combinations(earlier, count)
+    ]
+    return [
+        p
+        for p in sure
+        if p in view.positions
+        and all(_seats_filled(view, (r - {p}) | {add}) >= today for r in ends)
+    ]
+
+
+def safe_drop(
+    view: SeatView, sure: Sequence[str], add: str, earlier: Sequence[Claim] = ()
+) -> str | None:
+    """The drop for one claim, good even if claims above it lose. ``sure``: the roster
+    less the ``earlier`` claims' drops, with none of their adds. ``None`` when nobody can
+    safely go."""
+    weeks = view.remaining[:4]
+    safe = _covering(view, sure, add, earlier)
+    total = {p: rest_of_season(view, p) for p in safe}
+    lowest = sorted(safe, key=lambda p: (total[p], p))[:DROPS_TRIED]
+
+    def cost(player: str) -> tuple[float, float, str]:
+        others = [p for p in sure if p != player] + [add]
+        return (-sum(_lineup_total(view, others, w) for w in weeks), total[player], player)
+
+    return min(lowest, key=cost, default=None)
+
+
 def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
     """Free players by points a week they add to the best lineup over the weeks left."""
     top = sorted(view.free, key=lambda p: (-rest_of_season(view, p), p))
@@ -86,19 +128,24 @@ def best_adds(view: SeatView, count: int) -> list[tuple[float, str]]:
 
 
 def simple_claims(view: SeatView) -> list[Claim]:
-    """The claims, most wanted first; each one's drop assumes those before it won.
-    ``gain`` is points a week."""
-    money, out = view.budget or 0, []
+    """The claims, most wanted first. Each add assumes those before it won; each drop
+    does not (:func:`safe_drop`). ``gain`` is points a week."""
+    money = view.budget or 0
+    out: list[Claim] = []
     roster = list(view.roster)
+    sure = list(view.roster)
     for _ in range(MOST_CLAIMS):
         found = best_adds(replace(view, roster=frozenset(roster)), 1)
         if not found or money <= 0:
             break
         lift, add = found[0]
+        drop = safe_drop(view, sure, add, out) if len(roster) >= view.roster_cap else None
+        if drop is None and len(roster) >= view.roster_cap:
+            break
         bid = max(1, round(money * BID_SHARE)) if lift >= WORTH_A_SHARE else 1
-        drop = drop_for(view, roster)
         out.append(Claim(add, drop, bid, lift))
         money -= bid
+        sure = [p for p in sure if p != drop]
         roster = [p for p in roster if p != drop] + [add]
         view = replace(view, free=view.free - {add})
     return out
@@ -112,6 +159,7 @@ def late_bids(
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
     read_at: datetime | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> tuple[LiveMove, ...] | None:
     """This run's claims for the person's team in an ESPN Knockout league.
 
@@ -129,7 +177,7 @@ def late_bids(
         or snapshot.period > (snapshot.final_scoring_period or NFL_WEEKS)
     ):
         return None
-    players = espn_players(snapshot, statuses, byes, games, read_at)
+    players = espn_players(snapshot, statuses, byes, games, read_at, sleeper)
     positions = {i: p.position for i, p in players.items() if p.position is not None}
     names = roster_positions(snapshot.lineup_slot_counts)
     held = {str(p) for t in state.alive for p in t.players}

@@ -277,6 +277,14 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
     """ESPN leagues would ask the real Sleeper for today's news, and the fixture
     leagues are weeks old by then. Tests of the news switch it back on."""
     monkeypatch.setenv("ONTHECLOCK_ESPN_INJURY_NEWS", "false")
+    monkeypatch.setenv("ONTHECLOCK_ESPN_PROJECTION_AVERAGE", "false")
+
+
+@pytest.fixture(autouse=True)
+def no_live_weekly_stats(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ESPN leagues would read the real Sleeper's weekly stats for their kickers and
+    defenses. Tests of those values switch them on and give the app their own."""
+    monkeypatch.setenv("ONTHECLOCK_ESPN_WAIVER_FORM", "false")
 
 
 @pytest.fixture(autouse=True)

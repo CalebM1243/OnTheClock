@@ -66,6 +66,11 @@ class Kept:
     """Who had already kicked off when ``advice`` was worked out."""
     statuses: Mapping[int, SleeperStatus] | None = None
     """The injury news ``advice`` was worked out with, newer than the ESPN read."""
+    sleeper: Mapping[int, float] | None = None
+    """Sleeper's numbers ``advice`` was averaged with."""
+    corrected: Mapping[str, float] | None = None
+    """The kicker and defense values it was worked out with
+    (:mod:`ontheclock.waivers.espn_form`)."""
 
 
 class EspnWaiverStore:
@@ -94,6 +99,8 @@ class EspnWaiverStore:
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
         statuses: Mapping[int, SleeperStatus] | None = None,
+        sleeper: Mapping[int, float] | None = None,
+        corrected: Mapping[str, float] | None = None,
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
@@ -116,6 +123,8 @@ class EspnWaiverStore:
             snapshot,
             started,
             statuses,
+            sleeper,
+            corrected,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -152,6 +161,7 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         statuses: Mapping[int, SleeperStatus],
         started: frozenset[str],
+        sleeper: Mapping[int, float] | None = None,
     ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
@@ -163,18 +173,29 @@ class EspnWaiverStore:
             advice=advice,
             checked=self._monotonic(),
             statuses=statuses,
+            sleeper=sleeper,
             started=started,
         )
         return new
 
     def refreshed(
-        self, caller: str, kept: Kept, advice: LiveAdvice, started: frozenset[str]
+        self,
+        caller: str,
+        kept: Kept,
+        advice: LiveAdvice,
+        started: frozenset[str],
+        corrected: Mapping[str, float] | None = None,
     ) -> None:
         """``kept``'s advice worked out again; its age and place stay. Nothing happens
         if a newer snapshot has arrived meanwhile."""
         leagues = self._by_caller.get(caller)
         if leagues is not None and leagues.get(kept.league_id) is kept:
-            leagues[kept.league_id] = replace(kept, advice=advice, started=started)
+            leagues[kept.league_id] = replace(
+                kept,
+                advice=advice,
+                started=started,
+                corrected=kept.corrected if corrected is None else corrected,
+            )
 
     def leagues(self, caller: str) -> list[Kept]:
         """The caller's leagues, most recently sent first."""
