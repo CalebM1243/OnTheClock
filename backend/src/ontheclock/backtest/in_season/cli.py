@@ -41,6 +41,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="THE ONE LOOK at the sealed leagues; without it a 2026 run only checks the data",
     )
+    test.add_argument(
+        "--smoke",
+        action="store_true",
+        help="2026 only, without --open-seal: every stage over the open leagues, printing only "
+        "how many leagues finished and failed and each error's type and place",
+    )
     test.add_argument("--freeze", help="with --open-seal: the frozen commit")
     test.add_argument(
         "--rehearsal-seasons", type=Path, help="with --open-seal: the 2025 `sleeper seasons`"
@@ -174,6 +180,7 @@ def run_command(args: argparse.Namespace) -> int:
         version=version,
         rehearsal_version=rehearsed,
         only_version=args.only_question_7,
+        smoke=args.smoke,
     )
     print(run(options))
     return 0

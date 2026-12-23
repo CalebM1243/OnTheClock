@@ -257,10 +257,18 @@ Each step waits for the one before it.
    call, since it would keep the same leagues twice under other names, and could put a sealed
    league in the open part. A folder made before the check existed only gets a warning.
 5. **Data checks on the open part**, no comparison: our scoring matches Sleeper's points on at
-   least 97% of player-weeks (2025: 98.4%), which week a waiver run comes before, weeks
+   least 97% of QB, RB, WR, TE, K and DEF player-weeks (2025: 98.3%; each position is printed
+   on its own line, and individual defensive players, with their share and number of leagues,
+   outside the verdict), which week a waiver run comes before, weeks
    present, leagues by kind and size, and at least 1,900 sealed leagues with a redraft trade
    expected from the open part's share. If a check fails, the reader is fixed and the checks
    repeated. If leagues are short, the crawl goes on in the same folder.
+5b. **A pass for errors** (`--smoke`, 2026 only, without `--open-seal`): every stage over the
+   open part, in a temporary folder that is always deleted. It prints only, for each stage, how
+   many leagues finished and failed and each error's type and place (file and line), never a
+   message, a point, a comparison or a report; logs from the workers get the same treatment.
+   It never reads a sealed league. After it, a fix may only stop a crash, rows of leagues that
+   already worked must stay identical on 2025, and the new commit goes into #247.
 6. **The run**, once, on the sealed part. The whole output goes into #247 whatever it says.
    Its pull request takes 2026 off the `ONE_LOOK_SEASONS` list and adds the results here.
 7. An issue for each change a verdict calls for.
@@ -286,7 +294,8 @@ ontheclock backtest in-season --season 2025 --seasons <2025 sleeper seasons> \
 
 That is the dry run and the reference of step 3: the tune part only (about 4 hours with 3
 workers on a 4-core machine, 23 December 2026). For 2026 give its leagues
-and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else.
+and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else. With `--smoke` (2026 only) it runs step 5b instead: every stage over the open part, printing only
+how many leagues finished and failed and each error's type and place.
 Step 6 adds:
 
 ```
@@ -361,7 +370,8 @@ after the others:
   (`player,week,ahead,app,new`), both in the project files under `swarm-1222/q7/`. The fit
   sorts its rows first, so it gives the same file every time, and the report prints the
   SHA-256 of the verdict forecast. The two scripts are pinned here:
-  `panel_q7.py` `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`,
+  `panel_q7.py` `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (changed
+  23 December 2026, see "Changes before step 5"),
   `forecast_q7.py` `6941e56064496086283d00ef80eeb4d93da324ff0c1c7aa1cc3e5ff93a9ce990`.
 * Add `--own-numbers` if the leak check hasn't called weeks 15 to 17 `time-safe` by the freeze.
 * With `--open-seal` add `--rehearsal-lines <2025 lines>` and `--rehearsal-forecast <2025
@@ -393,6 +403,37 @@ with the SHA-256 of question 7's verdict forecast.
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
+
+**23 December 2026, issue #849 (no 2026 league had been read; the test's owner agreed to all of
+this the same day).**
+
+* **Scoring check.** The 97% counts QB, RB, WR, TE, K and DEF only. On 2025 the old all-player
+  check gave 91.3% (30 leagues) and 94.7% (130 leagues) on good data: the misses are leagues
+  that start individual defensive players, whose points we don't match. On the six positions
+  alone it is 98.3%. Each position is printed on its own line; individual defensive players are
+  printed with their share and number of leagues, outside the verdict; a position under 90%
+  prints "explain in #247 before the seal is opened".
+* **A pass for errors** on the open part, `--smoke` (step 5b), described under "Order of work".
+* **A league that raises an error in the sealed run** is saved as failed (league hash, type, code
+  line) and left out of that stage for every version; no other league takes its place, and a
+  restart doesn't try it again. The run stops when more than 1% of a stage's leagues failed,
+  judged from the 200th league tried on and again at the stage's end; if it stops, no verdict has
+  been printed or written. The number failed per stage stands above the verdicts (a line in the
+  header of `report.txt`; in the other reports when there were any). Stuck workers, memory
+  failures and missing files still stop the run at once. The same rule holds for the 2025
+  reference run; in the rehearsal any failure stops it.
+* After the pass for errors a fix may only stop a crash; rows of leagues that already worked must
+  stay identical on 2025, and the new commit goes into #247.
+* Question 7's forecast: `panel_q7.py` now has the SHA-256
+  `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (the old one,
+  `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`, is out of the pinned list).
+  It reads 2026's ranks, fits 2026's rank curve on 2020 to 2025 only, stops when 2026 lacks ranks
+  in any week 2 to 17, and doesn't print 2026's mean result. The private builder had dropped every
+  rank after 15 January 2026 without a word, so question 7's forecast had no expert ranks for
+  2026. All rows of 2020 to 2025 came out the same as before.
+* Known and left alone: Sleeper's own points in the saved results of 2024 and 2025 are 1 too low
+  for a defense that allowed 14 to 20 points (148 of 149 such games in 2024, 128 of 129 in 2025,
+  none of 87 in 2026). 2025's reference carries it, alike in every version.
 
 **23 December 2026, issue #758 (PR 786), made after reading only 2022 to 2025 results (the
 held-out rows of the trade study included) and before any 2026 league was crawled or compared.**

@@ -9,6 +9,8 @@ import json
 import logging
 import shutil
 import subprocess
+import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,7 +20,7 @@ import ontheclock
 from ontheclock.backtest.in_season import jobs, props, report
 from ontheclock.backtest.in_season.checks import data_checks
 from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
-from ontheclock.backtest.in_season.rows import Rows
+from ontheclock.backtest.in_season.rows import FAILED, Rows, failure
 from ontheclock.backtest.in_season.version import espn_package, espn_replay, sunday_props
 from ontheclock.backtest.in_season.version import inputs as version_inputs
 from ontheclock.backtest.in_season.version import league as version_league
@@ -55,6 +57,12 @@ ESPN_REPORT = "espn-package.txt"
 """Issue #795's row, written after all of them."""
 VERSION_LEAGUES = 1000
 """Question 7: the first this many leagues by hash that its replay can run."""
+MAX_FAILED_SHARE = 0.01
+"""A stage stops when more than this share of its leagues raised an error."""
+JUDGE_FROM = 200
+"""...judged from this many leagues tried on, and again at the stage's end."""
+FATAL = (MemoryError, FileNotFoundError)
+"""Errors that stop the run at once, however few leagues they come from."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +96,14 @@ class Options:
     rehearsal_version: version_inputs.VersionPaths | None = None
     only_version: bool = False
     """Question 7 alone, likewise."""
+    strict: bool = False
+    """Any league that raises an error stops the stage (the rehearsal)."""
+    smoke: bool = False
+    """``--smoke``: every stage over the open part, only to count the errors."""
+
+
+class TooManyFailures(SystemExit):
+    """A stage's leagues failed too often for its numbers to be trusted."""
 
 
 # ---------------------------------------------------------------- the workers
@@ -106,21 +122,51 @@ def _ready() -> tuple[Season, _StatsCache]:
     return _state
 
 
+def _result(league_hash: str, call: Callable[[], dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+    """One league's row. A league that raises an error gives a saved failure instead
+    (type and place, never the message) and is left out of its stage; ``FATAL`` errors
+    still stop the run."""
+    try:
+        return league_hash, call()
+    except FATAL:
+        raise
+    except Exception as exc:
+        return league_hash, failure(exc)
+
+
 def _waivers(job: tuple[LeagueSeason, int, bool]) -> tuple[str, dict[str, Any]]:
     league, leg_offset, sealed = job
     season, stats = _ready()
-    row = jobs.waiver_rows(league, season, stats, leg_offset, sealed=sealed)
-    return league.league_hash, row
+    return _result(
+        league.league_hash,
+        lambda: jobs.waiver_rows(league, season, stats, leg_offset, sealed=sealed),
+    )
 
 
 def _ideas(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     season, stats = _ready()
-    return league.league_hash, jobs.idea_rows(league, season, stats)
+    return _result(league.league_hash, lambda: jobs.idea_rows(league, season, stats))
 
 
 def _trades(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     season, stats = _ready()
-    return league.league_hash, jobs.trade_rows(league, season, stats)
+    return _result(league.league_hash, lambda: jobs.trade_rows(league, season, stats))
+
+
+def _failed_text(rows: Rows) -> str:
+    found = Counter(f"{f['type']} at {f['at']}" for f in rows.failures())
+    return ", ".join(f"{what} ({n})" for what, n in sorted(found.items()))
+
+
+def _judge(name: str, rows: Rows, failed: int, tried: int, *, strict: bool, end: bool) -> None:
+    """Stop the stage if a league failed in strict mode, or more than 1% did (from the
+    200th league tried on, and at the end). Nothing is printed or written after."""
+    if not failed:
+        return
+    if not strict and ((tried < JUDGE_FROM and not end) or failed / tried <= MAX_FAILED_SHARE):
+        return
+    why = "a league failed" if strict else f"{failed} of {tried} leagues failed (over 1%)"
+    raise TooManyFailures(f"{name}: {why}: {_failed_text(rows)}; no verdict printed")
 
 
 def _stage[J](
@@ -132,15 +178,20 @@ def _stage[J](
     workers: int,
     start: Callable[..., None] | None = None,
     state: tuple[Any, ...] | None = None,
+    *,
+    strict: bool = False,
 ) -> None:
     if rows.finished:
         return
     saved = rows.saved()
     done = [len(saved)]
+    failed = [len(rows.failures())]
 
     def take(result: tuple[str, dict[str, Any]]) -> None:
         rows.add(*result)
         done[0] += 1
+        failed[0] += FAILED in result[1]
+        _judge(name, rows, failed[0], done[0], strict=strict, end=False)
         if done[0] % 100 == 0:
             log.warning("%s: %d leagues done", name, done[0])
 
@@ -158,7 +209,19 @@ def _stage[J](
         wait_s=LEAGUE_WAIT_S,
         stuck=lambda: RuntimeError(f"a league took over {LEAGUE_WAIT_S:.0f} s: stuck"),
     )
+    _judge(name, rows, failed[0], done[0], strict=strict, end=True)
     rows.finish()
+
+
+def _failed_line(label: str, rows: Rows) -> str:
+    """For a stage's report: how many leagues raised an error and were left out."""
+    return f"{label}: {len(rows.failures())} of {len(rows.saved())} leagues failed"
+
+
+def _with_failures(text: str, *stages: tuple[str, Rows]) -> str:
+    """``text`` under a line for each stage that had failures (none: as it was)."""
+    lines = [_failed_line(label, rows) for label, rows in stages if rows.failures()]
+    return "".join(f"{line}\n" for line in lines) + text
 
 
 _priced: props.Inputs | None = None
@@ -174,7 +237,8 @@ def _props(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     _, stats = _ready()
     if _priced is None:
         raise RuntimeError("the worker was not started")
-    return league.league_hash, props.league_rows(league, _priced, stats)
+    priced = _priced
+    return _result(league.league_hash, lambda: props.league_rows(league, priced, stats))
 
 
 # ------------------------------------------------------------------ the stages
@@ -212,11 +276,12 @@ def _rows(folder: Path) -> tuple[Rows, Rows, Rows]:
     return waivers, ideas, trades
 
 
-def stages(options: Options, season: Season) -> str:
-    """Every stage, then the report's text."""
+def _main_stages(options: Options, season: Season) -> list[tuple[Rows, Callable[[], None]]]:
+    """Questions 1 to 5's three stages, each as the rows it fills and a call that runs it."""
     options.out.mkdir(parents=True, exist_ok=True)
     paths, year, sealed = options.paths, options.year, options.open_seal
     waivers, ideas, trades = _rows(options.out)
+    strict = options.strict
 
     def waiver_jobs(saved: set[str]) -> Iterator[tuple[LeagueSeason, int, bool]]:
         chosen, leg_offset = _waiver_choice(options)
@@ -240,9 +305,23 @@ def stages(options: Options, season: Season) -> str:
         )
         return (s for s in _limited(found, options.limit) if s.league_hash not in saved)
 
-    _stage(waivers, "waivers", waiver_jobs, _waivers, season, options.workers)
-    _stage(ideas, "trade ideas", idea_jobs, _ideas, season, options.workers)
-    _stage(trades, "trades", trade_jobs, _trades, season, options.workers)
+    workers = options.workers
+    return [
+        (waivers, lambda: _stage(waivers, "waivers", waiver_jobs, _waivers, season, workers,
+                                 strict=strict)),
+        (ideas, lambda: _stage(ideas, "trade ideas", idea_jobs, _ideas, season, workers,
+                               strict=strict)),
+        (trades, lambda: _stage(trades, "trades", trade_jobs, _trades, season, workers,
+                                strict=strict)),
+    ]  # fmt: skip
+
+
+def stages(options: Options, season: Season) -> str:
+    """Every stage, then the report's text."""
+    paths, year, sealed = options.paths, options.year, options.open_seal
+    waivers, ideas, trades = _rows(options.out)
+    for _, call in _main_stages(options, season):
+        call()
     for rows in (waivers, ideas, trades):
         if not any(row.get(jobs.VERDICT) for row in rows.read()):
             raise SystemExit(
@@ -253,6 +332,13 @@ def stages(options: Options, season: Season) -> str:
     header.append(f"SHA-256 of the {year} preseason projections: {sha256(paths.projections)}")
     if options.freeze:
         header.append(f"code frozen at {options.freeze}")
+    header.append(
+        "leagues left out after an error (type and place in the rows): "
+        + ", ".join(
+            f"{name} {len(rows.failures())} of {len(rows.saved())}"
+            for name, rows in (("waivers", waivers), ("trade ideas", ideas), ("trades", trades))
+        )
+    )
     return report.text(
         list(waivers.read()), list(ideas.read()), list(trades.read()), header=header, sealed=sealed
     )
@@ -277,8 +363,8 @@ def _props_inputs(options: Options, season: Season) -> props.Inputs:
     )
 
 
-def props_stage(options: Options, season: Season) -> str:
-    """Question 6's stage and text, saved beside the others'."""
+def _props_rows(options: Options, season: Season) -> tuple[Rows, props.Inputs]:
+    """Question 6's stage: its rows, saved beside the others', and its inputs."""
     options.out.mkdir(parents=True, exist_ok=True)
     data = _props_inputs(options, season)
     rows = Rows(options.out, "props")
@@ -291,8 +377,18 @@ def props_stage(options: Options, season: Season) -> str:
         )
         return (s for s in _limited(usable_, options.limit) if s.league_hash not in saved)
 
-    _stage(rows, "props", pending, _props, season, options.workers, _start_props, (season, data))
-    return props.text(list(rows.read()), data.weeks, sealed=options.open_seal)
+    _stage(
+        rows, "props", pending, _props, season, options.workers, _start_props, (season, data),
+        strict=options.strict,
+    )  # fmt: skip
+    return rows, data
+
+
+def props_stage(options: Options, season: Season) -> str:
+    """Question 6's stage and text."""
+    rows, data = _props_rows(options, season)
+    text = props.text(list(rows.read()), data.weeks, sealed=options.open_seal)
+    return _with_failures(text, ("question 6", rows))
 
 
 _dealt: tuple[version_league.Season, version_league.Scorings] | None = None
@@ -306,7 +402,8 @@ def _start_version(season: version_league.Season) -> None:
 def _version(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     if _dealt is None:
         raise RuntimeError("the worker was not started")
-    return league.league_hash, version_league.league_rows(league, *_dealt)
+    dealt = _dealt
+    return _result(league.league_hash, lambda: version_league.league_rows(league, *dealt))
 
 
 _row_dealt: tuple[version_league.Season, version_league.Scorings, props.Inputs] | None = None
@@ -321,7 +418,10 @@ def _sunday(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     if _row_dealt is None:
         raise RuntimeError("the worker was not started")
     season, scorings, data = _row_dealt
-    return league.league_hash, sunday_props.league_rows(league, season, scorings, data)
+    return _result(
+        league.league_hash,
+        lambda: sunday_props.league_rows(league, season, scorings, data),
+    )
 
 
 def _version_choice(options: Options, data: version_league.Season) -> set[str]:
@@ -336,8 +436,8 @@ def _version_choice(options: Options, data: version_league.Season) -> set[str]:
     return set(sorted(found)[:keep])
 
 
-def sunday_stage(options: Options, season: Season) -> str:
-    """The reported-only row of issue #731 over question 7's leagues."""
+def _sunday_rows(options: Options, season: Season) -> Rows:
+    """The stage of #731's row: its rows."""
     given = options.version
     if given is None or options.props is None:
         raise SystemExit("#731's row needs question 6's and question 7's files")
@@ -353,8 +453,18 @@ def sunday_stage(options: Options, season: Season) -> str:
                 yield league
 
     start = (data, priced)
-    _stage(rows, "#731's row", pending, _sunday, season, options.workers, _start_sunday, start)
-    return sunday_props.text(list(rows.read()), sealed=options.open_seal)
+    _stage(
+        rows, "#731's row", pending, _sunday, season, options.workers, _start_sunday, start,
+        strict=options.strict,
+    )  # fmt: skip
+    return rows
+
+
+def sunday_stage(options: Options, season: Season) -> str:
+    """The reported-only row of issue #731 over question 7's leagues."""
+    rows = _sunday_rows(options, season)
+    text = sunday_props.text(list(rows.read()), sealed=options.open_seal)
+    return _with_failures(text, ("#731's row", rows))
 
 
 _counting: version_league.Season | None = None
@@ -368,8 +478,13 @@ def _start_counting(data: version_league.Season) -> None:
 def _count(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     if _counting is None:
         raise RuntimeError("the worker was not started")
-    row = espn_package.count_row(league, _counting.table)
-    return league.league_hash, row if row is not None else {"skipped": "not a redraft league"}
+    table = _counting.table
+
+    def counted() -> dict[str, Any]:
+        row = espn_package.count_row(league, table)
+        return row if row is not None else {"skipped": "not a redraft league"}
+
+    return _result(league.league_hash, counted)
 
 
 _espn_dealt: (
@@ -386,8 +501,10 @@ def _espn(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
     if _espn_dealt is None:
         raise RuntimeError("the worker was not started")
     season, scorings, crowd, own_numbers = _espn_dealt
-    row = espn_package.league_rows(league, season, scorings, crowd, own_numbers=own_numbers)
-    return league.league_hash, row
+    return _result(
+        league.league_hash,
+        lambda: espn_package.league_rows(league, season, scorings, crowd, own_numbers=own_numbers),
+    )
 
 
 def _counts_of(rows: Rows) -> Iterator[dict[str, Any]]:
@@ -397,14 +514,14 @@ def _counts_of(rows: Rows) -> Iterator[dict[str, Any]]:
     with rows.path.open(encoding="utf-8") as handle:
         for line in handle:
             row = json.loads(line)
-            if "skipped" not in row:
+            if "skipped" not in row and FAILED not in row:
                 yield row
 
 
-def espn_stage(options: Options, season: Season) -> str:
-    """The reported-only row of issue #795: first every redraft league of the season
-    is counted (who holds whom, who adds whom), then question 7's leagues that fit ESPN's
-    league are replayed."""
+def _espn_rows(options: Options, season: Season) -> tuple[Rows, Rows]:
+    """The stages of issue #795's row: first every redraft league of the season is
+    counted (who holds whom, who adds whom), then question 7's leagues that fit ESPN's
+    league are replayed. Their rows."""
     given = options.version
     if given is None:
         raise SystemExit("#795's row needs question 7's files")
@@ -422,8 +539,9 @@ def espn_stage(options: Options, season: Season) -> str:
         return (s for s in found if s.league_hash not in saved)
 
     _stage(
-        counts, "#795's counts", counted, _count, season, options.workers, _start_counting, (data,)
-    )
+        counts, "#795's counts", counted, _count, season, options.workers, _start_counting, (data,),
+        strict=options.strict,
+    )  # fmt: skip
     crowd = espn_replay.Crowd(lambda: _counts_of(counts), data.table.ids)
     rows = Rows(options.out, "espn")
 
@@ -435,9 +553,21 @@ def espn_stage(options: Options, season: Season) -> str:
 
     _stage(
         rows, "#795's row", pending, _espn, season, options.workers, _start_espn,
-        (data, crowd, given.own_numbers),
+        (data, crowd, given.own_numbers), strict=options.strict,
     )  # fmt: skip
-    return espn_package.text(list(rows.read()), sealed=sealed, own_numbers=given.own_numbers)
+    return counts, rows
+
+
+def espn_stage(options: Options, season: Season) -> str:
+    """The reported-only row of issue #795."""
+    given = options.version
+    if given is None:
+        raise SystemExit("#795's row needs question 7's files")
+    counts, rows = _espn_rows(options, season)
+    text = espn_package.text(
+        list(rows.read()), sealed=options.open_seal, own_numbers=given.own_numbers
+    )
+    return _with_failures(text, ("#795's counts", counts), ("#795's row", rows))
 
 
 def _espn_row(options: Options, commit: str | None, season: Season) -> str:
@@ -482,8 +612,8 @@ def _sunday_row(options: Options, commit: str | None, season: Season) -> str:
     return row
 
 
-def version_stage(options: Options, season: Season) -> str:
-    """Question 7's stage and text, saved beside the others'."""
+def _version_rows(options: Options, season: Season) -> Rows:
+    """Question 7's stage: its rows, saved beside the others'."""
     given = options.version
     if given is None:
         raise SystemExit("question 7 needs --weekly-projections, --lines and --forecast")
@@ -497,10 +627,23 @@ def version_stage(options: Options, season: Season) -> str:
             if league.league_hash in chosen:
                 yield league
 
-    _stage(rows, "question 7", pending, _version, season, options.workers, _start_version, (data,))
+    _stage(
+        rows, "question 7", pending, _version, season, options.workers, _start_version, (data,),
+        strict=options.strict,
+    )  # fmt: skip
+    return rows
+
+
+def version_stage(options: Options, season: Season) -> str:
+    """Question 7's stage and text."""
+    given = options.version
+    if given is None:
+        raise SystemExit("question 7 needs --weekly-projections, --lines and --forecast")
+    rows = _version_rows(options, season)
     text = version_report.text(
         list(rows.read()), own_numbers=given.own_numbers, sealed=options.open_seal
     )
+    text = _with_failures(text, ("question 7", rows))
     return f"{text}   SHA-256 of the forecast: {sha256(given.forecast)}\n"
 
 
@@ -637,6 +780,7 @@ def rehearse(options: Options) -> None:
         folder,
         workers=options.workers,
         limit=REHEARSAL_LEAGUES,
+        strict=True,
     )
     season = load(practice.paths, practice.year)
     if options.props is not None:
@@ -687,6 +831,71 @@ def rehearse(options: Options) -> None:
     shutil.rmtree(folder)
 
 
+SMOKE_STEPS = (
+    ("questions 1 and 5 (waivers)", ("waivers",)),
+    ("question 2 (trade ideas)", ("ideas",)),
+    ("questions 3 and 4 (trades)", ("trades",)),
+    ("question 6", ("props",)),
+    ("question 7", ("version",)),
+    ("#731's row", ("sunday",)),
+    ("#795's row", ("espn-counts", "espn")),
+)
+"""What ``--smoke`` runs and the rows each leaves in its folder."""
+
+
+def _smoke_calls(options: Options, season: Season) -> dict[str, Callable[[], object]]:
+    calls: dict[str, Callable[[], object]] = {}
+    stage_calls = _main_stages(options, season)
+    for (label, _), (_, call) in zip(SMOKE_STEPS[:3], stage_calls, strict=True):
+        calls[label] = call
+    if options.props is not None:
+        calls["question 6"] = lambda: _props_rows(options, season)
+    if options.version is not None:
+        calls["question 7"] = lambda: _version_rows(options, season)
+        calls["#795's row"] = lambda: _espn_rows(options, season)
+    if options.version is not None and options.props is not None:
+        calls["#731's row"] = lambda: _sunday_rows(options, season)
+    return calls
+
+
+def smoke(options: Options, season: Season) -> str:
+    """``--smoke``: every stage over the open part of 2026, with the real run's caps, in a
+    folder that is always deleted. Prints only how many leagues finished and failed for
+    each stage and the type and place of each error: never a message, a number or a
+    report (a message can hold a number, and nothing is compared)."""
+    sealed_look = replace(options, open_seal=False, smoke=False)
+    folder = Path(tempfile.mkdtemp(prefix="otc-smoke-"))
+    lines = [f"Smoke run, {options.year}, open part: leagues finished and failed, errors only"]
+    previous = logging.root.manager.disable
+    logging.disable(logging.CRITICAL)  # messages of errors never reach a log
+    try:
+        calls = _smoke_calls(replace(sealed_look, out=folder), season)
+        for label, stems in SMOKE_STEPS:
+            if label not in calls:
+                lines.append(f"{label}: not run (its files weren't given)")
+                continue
+            note = ""
+            try:
+                calls[label]()
+            except TooManyFailures:
+                note = "stopped: more than 1% of its leagues failed"
+            except (Exception, SystemExit) as exc:
+                found = failure(exc)[FAILED]
+                note = f"could not run: {found['type']} at {found['at']}"
+            for stem in stems:
+                rows = Rows(folder, stem)
+                done, failed = len(list(rows.read())), len(rows.failures())
+                lines.append(f"{label}: {done} leagues finished, {failed} failed")
+                found = Counter(f"{f['type']} at {f['at']}" for f in rows.failures())
+                lines.extend(f"  {what}: {n}" for what, n in sorted(found.items()))
+            if note:
+                lines.append(f"  {note}")
+    finally:
+        logging.disable(previous)
+        shutil.rmtree(folder, ignore_errors=True)
+    return "\n".join(lines) + "\n"
+
+
 def _check_only(options: Options) -> None:
     if options.only_props and options.props is None:
         raise SystemExit("--only-props needs --props")
@@ -712,6 +921,10 @@ def run(options: Options) -> str:
     """The text to print. The reports are also written into ``--out``."""
     shut = options.year in ONE_LOOK_SEASONS
     commit = None
+    if options.smoke and (not shut or options.open_seal):
+        raise SystemExit(
+            f"--smoke is for the open part of {sorted(ONE_LOOK_SEASONS)}, without --open-seal"
+        )
     _check_only(options)
     only = options.only_props or options.only_version
     sixth_wanted = options.props is not None and not options.only_version
@@ -732,6 +945,8 @@ def run(options: Options) -> str:
             raise SystemExit("--open-seal reads every sealed league it needs: no limit")
         commit = check_frozen(options.freeze)
     season = load(options.paths, options.year)
+    if options.smoke:
+        return smoke(options, season)
     if shut and not options.open_seal:
         return data_checks(options.paths, season) + early_checks(options, season)
     if options.open_seal:
