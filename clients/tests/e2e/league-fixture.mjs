@@ -623,9 +623,11 @@ export function tradeLeague() {
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
         maxPlayers: 10,
+        deadlineWeek: 10,
         teams: NAMES.map((label, i) => ({
             teamId: String(i + 1),
             label,
+            tendency: [null, "More likely to trade", "Less likely to trade"][i % 3],
             mine: i === 2,
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],
@@ -651,6 +653,7 @@ export function tradeIdeas(extremes = false) {
             drops: extremes ? [team.players[i + 1]] : [],
             yourWeekly: extremes ? 123.4 : 3.2 - i,
             theirWeekly: -1.4,
+            tendency: team.tendency,
         })),
     };
 }
@@ -668,6 +671,7 @@ export function tradeIdeasNamed(extremes = false) {
             drops: [],
             yourWeekly: 2.4 - k * 0.5,
             theirWeekly: -0.9 - k * 0.3,
+            tendency: team.tendency,
         })),
     };
 }

@@ -39,6 +39,8 @@ const ADVICE: WaiverAdvice = {
       toIr: null,
       weeksLeft: null,
       fromNextWeek: false,
+      after: [],
+      dropStarts: false,
       addable: null,
     },
   ],

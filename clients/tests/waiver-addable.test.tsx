@@ -31,6 +31,8 @@ const MOVE: WaiverMove = {
   toIr: null,
   weeksLeft: null,
   fromNextWeek: false,
+  after: [],
+  dropStarts: false,
 };
 
 function view(extra: Partial<WaiverAdvice>): string {

@@ -101,3 +101,12 @@ def test_files_not_listed_reach_both_shards_and_always_the_same_one() -> None:
     assert [shard_of(f"unit/test_{n}.py", 2) for n in "abcdef"] == [
         zlib.crc32(f"unit/test_{n}.py".encode()) % 2 + 1 for n in "abcdef"
     ]
+
+
+def test_the_four_parts_listed_load_about_the_same() -> None:
+    """The slowest part decides how long the checks take (12-23: 304 to 471 s, the old
+    list). The listed files alone leave the parts within 10 s of each other."""
+    loads = [FIRST_SHARD_EXTRA, 0, 0, 0]
+    for name, seconds in HEAVY_FILES.items():
+        loads[shard_of(name, 4) - 1] += seconds
+    assert max(loads) - min(loads) <= 20
