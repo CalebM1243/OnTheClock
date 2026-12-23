@@ -50,7 +50,13 @@ done: up to 2 moves and 1 defense swap for players who can be added now (docs/WA
 Nothing to do means no notification. A league still unreadable 35 minutes before gets
 "Couldn't check your waivers". All leagues share one notification, apart from the lineup
 alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
-in is told only of players it can certainly add. Sleeper only.
+in is told only of players it can certainly add.
+
+On ESPN the moves are the Waivers tab's answer from the extension's last read with
+Sleeper's newer injury news, ending with that read's age. A read more than 24 hours old, or
+from an earlier week, or none, names nobody: "Open your league on ESPN to see Sunday's
+waiver moves.", once a week. A news outage with a read more than 15 minutes old is the
+"Couldn't check your waivers" message.
 
 ## ESPN leagues
 

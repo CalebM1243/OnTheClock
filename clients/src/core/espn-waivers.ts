@@ -137,6 +137,9 @@ export interface SnapshotPlayer {
    * (epoch ms): whether he can be added now or only claimed. */
   readonly status?: string;
   readonly waiverProcessDate?: number;
+  /** ESPN's `rosterLocked`, on the person's own players: their game has started, so
+   * they can't be dropped. Left out when false. */
+  readonly rosterLocked?: boolean;
 }
 
 export interface WaiverSnapshot {
@@ -509,21 +512,24 @@ interface Teams {
   readonly faabSpent: number;
 }
 
-/** One team's players, with who is in an IR slot and who is in a starting one. */
+/** One team's players, with who is in an IR slot, who is in a starting one, and whose
+ * roster spot ESPN has locked. */
 function rosterOf(team: Json, season: number, period: number) {
   const players: SnapshotPlayer[] = [];
   const reserve: number[] = [];
   const starters: number[] = [];
+  const locked: number[] = [];
   for (const entry of (isObject(team.roster) ? list(team.roster.entries) : []).slice(0, 60)) {
     const pool = isObject(entry) && isObject(entry.playerPoolEntry) ? entry.playerPoolEntry : {};
     const player = playerFrom(pool.player, season, period);
     if (player === null) continue;
     players.push(player);
+    if (pool.rosterLocked === true) locked.push(player.id);
     const slot = int((entry as Json).lineupSlotId);
     if (slot === IR_SLOT) reserve.push(player.id);
     else if (slot !== null && slot !== BENCH_SLOT) starters.push(player.id);
   }
-  return { players, reserve, starters };
+  return { players, reserve, starters, locked };
 }
 
 /** Every team's roster (IR slots marked) and the players on them. */
@@ -536,7 +542,10 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
     const id = isObject(team) ? int(team.id) : null;
     if (id === null || !isObject(team)) continue;
     const roster = rosterOf(team, season, period);
-    for (const player of roster.players) players.set(player.id, player);
+    const locked = id === teamId ? new Set(roster.locked) : null;
+    for (const player of roster.players) {
+      players.set(player.id, locked?.has(player.id) ? { ...player, rosterLocked: true } : player);
+    }
     const ids = roster.players.map((p) => p.id);
     const { reserve, starters } = roster;
     const standing = standingOf(team, settings, period);

@@ -395,7 +395,7 @@ async def streamed(
             addable=_addable(advice.addable, s.add),
         )
         for s in found
-        if s.add not in moving and s.drop not in moving
+        if s.add not in moving and s.drop not in moving and s.drop not in pool.frozen
     ]
     return out.model_copy(update={"streams": streams, "lines_at": week.read_at})
 
@@ -897,22 +897,29 @@ async def current_league(
     Lineup tab's copies with it. ``None``: no league. Once the NFL week has passed the one
     it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
     shown), else the league as it was read."""
-    store = get_espn_store_of(request.app)
-    caller = _caller_key(request)
-    kept = store.get(caller, league_id)
+    return await _current_of(
+        request.app, _caller_key(request), league_id, this_week_only=this_week_only
+    )
+
+
+async def _current_of(
+    app: FastAPI, caller: str, league_id: str, *, this_week_only: bool
+) -> Kept | None:
+    """:func:`current_league` without a request (the phone alerts)."""
+    kept = get_espn_store_of(app).get(caller, league_id)
     if kept is None:
         return None
-    if get_espn_news(request.app) is None:
-        return await _with_late_values(request.app, caller, league_id, get_game_lines(request))
-    news = await _read_news(request.app, kept.season, kept.period)
+    if get_espn_news(app) is None:
+        return await _with_late_values(app, caller, league_id, game_lines_of(app))
+    news = await _read_news(app, kept.season, kept.period)
     if news is not None and news.moved_on:
         if this_week_only:
             raise HTTPException(status_code=409, detail=REOPEN)
         return kept
-    lines = get_game_lines(request)
-    async with _league_lock(request.app, caller, league_id):  # one recompute at a time
-        await _refreshed(request.app, caller, league_id, news, lines)
-    return await _with_late_values(request.app, caller, league_id, lines)
+    lines = game_lines_of(app)
+    async with _league_lock(app, caller, league_id):  # one recompute at a time
+        await _refreshed(app, caller, league_id, news, lines)
+    return await _with_late_values(app, caller, league_id, lines)
 
 
 async def _with_late_values(
@@ -1046,6 +1053,20 @@ async def espn_waivers_kept(
             status_code=404,
             detail="No ESPN read of this league yet: open the league on ESPN with the extension.",
         )
+    return await _kept_answer(request.app, _caller_key(request), kept, lines)
+
+
+async def espn_tab(app: FastAPI, caller: str, league_id: str) -> tuple[WaiverAdvice, Kept] | None:
+    """What the ESPN Waivers tab would answer now, for the phone alerts, and the read it
+    is from; a read from an earlier week too (its week says so). ``None``: no read."""
+    kept = await _current_of(app, caller, league_id, this_week_only=False)
+    if kept is None:
+        return None
+    return await _kept_answer(app, caller, kept, game_lines_of(app)), kept
+
+
+async def _kept_answer(app: FastAPI, caller: str, kept: Kept, lines: GameLines) -> WaiverAdvice:
+    """The kept advice, worked out again when a game has started since."""
     advice = kept.advice
     if kept.snapshot is not None:
         games = await lines.week(kept.season, advice.week)
@@ -1054,8 +1075,8 @@ async def espn_waivers_kept(
         if games is not None and started != kept.started:
             byes = await lines.byes(kept.season)
             settled = await _settled(kept.snapshot, lines)
-            worked = await turns_of(request.app).run(
-                _caller_key(request),
+            worked = await turns_of(app).run(
+                caller,
                 league_advice,
                 kept.snapshot,
                 kept.read_at,
@@ -1068,7 +1089,5 @@ async def espn_waivers_kept(
                 settled=settled,
             )
             advice = replace(worked, injuries_at=advice.injuries_at)
-            get_espn_store_of(request.app).refreshed(
-                _caller_key(request), kept, advice, started, settled=settled
-            )
+            get_espn_store_of(app).refreshed(caller, kept, advice, started, settled=settled)
     return await streamed(advice, lines, kept.guillotine)
