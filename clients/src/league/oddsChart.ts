@@ -153,6 +153,24 @@ function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: 
   return parts.filter((p) => p !== "").join(" ");
 }
 
+/** What the big number is about, with the week it is after. */
+function aboutOf(
+  odds: PlayoffOdds,
+  metric: Metric,
+  name: string,
+  week: number,
+  settled: boolean,
+): string {
+  const what = settled
+    ? "the playoffs"
+    : metric === "title"
+      ? "to win the title"
+      : "to make the playoffs";
+  // After the regular season the answer holds no playoff results: say the number is from before.
+  const stale = !odds.inSeason && !settled ? ", before the playoffs started" : "";
+  return `${name}${what}, after week ${week}${stale}`;
+}
+
 /**
  * Your own chance now (or the picked team's, when yours isn't known), for the chart
  * showing `metric`. `null` when no team is known: the page then asks to pick one.
@@ -171,14 +189,7 @@ export function ownChance(
   const big = chanceWords(now, !odds.inSeason && metric === "playoffs");
   const settled = big === "Made it" || big === "Missed";
   const name = isMine ? "" : `${teamLabelFor(odds.teamNames, team, odds.mine)}: `;
-  const what = settled
-    ? "the playoffs"
-    : metric === "title"
-      ? "to win the title"
-      : "to make the playoffs";
-  // After the regular season the answer holds no playoff results: say the number is from before.
-  const stale = !odds.inSeason && !settled ? ", before the playoffs started" : "";
-  const about = `${name}${what}, after week ${week}${stale}`;
+  const about = aboutOf(odds, metric, name, week, settled);
   const detail = detailOf(odds, row, metric, settled);
   const subject = isMine ? "Your chance" : "Chance";
   const spoken = settled
