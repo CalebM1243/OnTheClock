@@ -696,13 +696,15 @@ Client only: no number changes, and the first trade idea is the same.
   with no list that scrolls inside the page. "Find a trade for him" / "Find offers for him"
   shows only under a ticked player. "Analyze trade" stays at the bottom of the screen with
   what is picked once each side has a player ("You give Hubbard, get Walker III"; with
-  neither side yours: "Team gives X, gets Y"). The bar is the last thing in the card, so at
+  neither side yours: "Team gives X, gets Y"; the bar sticks only from then on). The bar is the last thing in the card, so at
   the end of a list it never covers a player's checkbox. A browser check holds all of this
   at 390 and 360 px, laptop size is as it was.
 - **The result starts with you** when your team is one of the two. "Good for you: about
   +12.5 points over 6 weeks (+2.1 a week).", "Costs you about 3.0 points over 6 weeks (0.5 a
-  week).", or "About even for you." (under 0.5 points). Then: "In past trades this lopsided,
-  the better side came out ahead 61% of the time." (the gap between the teams is no longer
-  quoted, since it was read as your gain). Under 55% it is the coin-flip sentence, as
+  week).", or "About even for you." (under 0.5 points; no "a week" when it rounds to 0.0).
+  Then: "In past trades this lopsided, the side ahead (here Rams) came out ahead 61% of the
+  time." It names the side (or "here you"): with both teams gaining, "the better side" was
+  read as yours. The gap between the teams is no longer quoted, since it was read as your
+  gain. Under 55% it is the coin-flip sentence, as
   before. The cards are headed "You" and the other team's name. With neither side yours,
   the wording is as before, with team names. Every note below the result is kept.

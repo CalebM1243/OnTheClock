@@ -1071,12 +1071,15 @@ describe("checking an offer you received (#946)", () => {
     expect(youLine(-0.49, 6)).toBe("About even for you.");
     expect(youLine(0.5, 1)).toBe("Good for you: about +0.5 points over 1 week (+0.5 a week).");
     expect(youLine(-0.5, 1)).toBe("Costs you about 0.5 points over 1 week (0.5 a week).");
+    // a small total over many weeks: no "(0.0 a week)"
+    expect(youLine(0.5, 12)).toBe("Good for you: about +0.5 points over 12 weeks.");
+    expect(youLine(-0.5, 12)).toBe("Costs you about 0.5 points over 12 weeks.");
   });
 
   it("words the odds so the gap between the teams is not read as your gain", () => {
     const line = confidenceLine(ANALYSIS, "1");
     expect(line).toBe(
-      "Costs you about 30.0 points over 6 weeks (5.0 a week). In past trades this lopsided, the better side came out ahead 79% of the time.",
+      "Costs you about 30.0 points over 6 weeks (5.0 a week). In past trades this lopsided, the side ahead (here Rams) came out ahead 79% of the time.",
     );
     expect(line).not.toMatch(/ahead by/);
     const even = { favoured: "1", gap: 3, rate: 0.549 };
@@ -1084,11 +1087,34 @@ describe("checking an offer you received (#946)", () => {
       "Costs you about 30.0 points over 6 weeks (5.0 a week). Close to even. Real trades this close went the way the number said only 55% of the time: about a coin flip.",
     );
     // the other team's side is "you" too when you are second
-    expect(confidenceLine(ANALYSIS, "2")).toMatch(/^Good for you: about \+30\.0 points/);
+    expect(confidenceLine(ANALYSIS, "2")).toBe(
+      "Good for you: about +30.0 points over 6 weeks (+5.0 a week). In past trades this lopsided, the side ahead (here you) came out ahead 79% of the time.",
+    );
     // neither side yours: as before, with team names
     expect(confidenceLine(ANALYSIS, null)).toBe(confidenceLine(ANALYSIS));
     expect(confidenceLine(ANALYSIS)).toMatch(/^Rams is ahead by 75 points on this number/);
     expect(confidenceLine(ANALYSIS, "9")).toBe(confidenceLine(ANALYSIS));
+  });
+
+  it("names the side ahead, so the odds are not read as yours when both teams gain or lose", () => {
+    const sides = (you: number, them: number) =>
+      [side({ value: you }), side({ teamId: "2", label: "Rams", value: them })] as const;
+    const odds = (favoured: string) => ({ favoured, gap: 20, rate: 0.61 });
+    // both gain, they are ahead
+    const theyAhead = { ...ANALYSIS, sides: sides(3, 23), confidence: odds("2") };
+    expect(confidenceLine(theyAhead, "1")).toBe(
+      "Good for you: about +3.0 points over 6 weeks (+0.5 a week). In past trades this lopsided, the side ahead (here Rams) came out ahead 61% of the time.",
+    );
+    // both gain, you are ahead
+    const youAhead = { ...ANALYSIS, sides: sides(23, 3), confidence: odds("1") };
+    expect(confidenceLine(youAhead, "1")).toBe(
+      "Good for you: about +23.0 points over 6 weeks (+3.8 a week). In past trades this lopsided, the side ahead (here you) came out ahead 61% of the time.",
+    );
+    // both lose, you are ahead, then they are
+    const bothLose = { ...ANALYSIS, sides: sides(-3, -23), confidence: odds("1") };
+    expect(confidenceLine(bothLose, "1")).toContain("Costs you about 3.0 points");
+    expect(confidenceLine(bothLose, "1")).toContain("the side ahead (here you)");
+    expect(confidenceLine({ ...bothLose, confidence: odds("2") }, "1")).toContain("(here Rams)");
   });
 
   it("has a button at the top that goes to the analyzer, only while trades are listed", async () => {
@@ -1129,6 +1155,7 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.getByRole("heading", { name: "You" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Rams" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Little Lambs" })).toBeNull();
+    expect(screen.getByText(/^You get/).textContent).toBe("You get Other Back for Star Back");
     // the notes below stay
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
   });
@@ -1158,5 +1185,23 @@ describe("checking an offer you received (#946)", () => {
     await screen.findByText(/^Rams is ahead by 75 points/);
     expect(screen.getByRole("heading", { name: "Little Lambs" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "You" })).toBeNull();
+    expect(screen.getAllByText(/^Gets/).length).toBe(2);
+    expect(screen.queryByText(/^You get/)).toBeNull();
+  });
+
+  it("starts with you when your team is the second side of the trade", async () => {
+    open(IDEAS);
+    await screen.findByText("Trade analyzer");
+    // pick the Rams on the left: Little Lambs (you) moves to the right
+    fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "2" } });
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    expect(screen.getByText("Rams gives Other Back, gets Star Back")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await screen.findByText("What this trade changes");
+    expect(screen.getByText(/^Costs you about 30\.0 points/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Rams" })).toBeTruthy();
+    expect(screen.getByText(/^You get/).textContent).toBe("You get Other Back for Star Back");
   });
 });

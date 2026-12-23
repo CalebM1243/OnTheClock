@@ -241,7 +241,7 @@ function AnalyzerCard(props: {
         onFind={props.onFind}
         named={props.named}
       />
-      <div class="otl-analyze-bar">
+      <div class={props.picked === null ? "otl-analyze-bar" : "otl-analyze-bar otl-picking"}>
         {props.picked !== null && <p class="otl-picked">{props.picked}</p>}
         <button
           type="button"
@@ -584,10 +584,12 @@ const EVEN_POINTS = 0.5;
 export function youLine(value: number, weeksCounted: number): string {
   if (Math.abs(value) < EVEN_POINTS) return "About even for you.";
   const weeks = weeksCounted === 1 ? "1 week" : `${weeksCounted} weeks`;
-  const each = (value / Math.max(weeksCounted, 1)).toFixed(1);
+  const each = Math.abs(value / Math.max(weeksCounted, 1)).toFixed(1);
+  // Nothing to add when a week rounds to 0.0 (a small total over many weeks).
+  const perWeek = Number(each) === 0 ? "" : ` (${value > 0 ? "+" : ""}${each} a week)`;
   return value > 0
-    ? `Good for you: about ${signed(value)} points over ${weeks} (${signed(Number(each))} a week).`
-    : `Costs you about ${Math.abs(value).toFixed(1)} points over ${weeks} (${Math.abs(Number(each)).toFixed(1)} a week).`;
+    ? `Good for you: about ${signed(value)} points over ${weeks}${perWeek}.`
+    : `Costs you about ${Math.abs(value).toFixed(1)} points over ${weeks}${perWeek}.`;
 }
 
 /** How sure to be: how often real trades like this one went the way the number says. With
@@ -603,7 +605,10 @@ export function confidenceLine(analysis: TradeAnalysisOut, you: string | null = 
     return `${first}Close to even. Real trades this close went the way the number said only ${percent} of the time: about a coin flip.`;
   }
   if (mine !== undefined) {
-    return `${first}In past trades this lopsided, the better side came out ahead ${percent} of the time.`;
+    // Name the side: with both teams gaining, "the better side" could be taken for you.
+    const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
+    const who = mine.teamId === confidence.favoured ? "you" : (ahead?.label ?? "the other team");
+    return `${first}In past trades this lopsided, the side ahead (here ${who}) came out ahead ${percent} of the time.`;
   }
   const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
   const weeks = analysis.weeksCounted === 1 ? "1 week" : `${analysis.weeksCounted} weeks`;
