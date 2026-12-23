@@ -331,6 +331,10 @@ class AfterKickoff:
         return replace(self, inner=self.inner.healthy(players, player_id))
 
 
+def _after_kickoff(outlook: LiveOutlook, week: int, started: frozenset[str]) -> LiveOutlook:
+    return AfterKickoff(outlook, week, started) if started else outlook
+
+
 @dataclass(frozen=True)
 class LiveMove:
     add: LivePlayer
@@ -588,7 +592,9 @@ def advise(
         if _moves(unlocked, players, budget_left, helper, started, ahead):
             lock_hold = "drops"
     listed = [*roster, *returning]
-    today = knowledge if lineup is None else lineup
+    # The outlook that sets this week's starters has the same rule: who has played is
+    # worth 0 (issue #828).
+    today = knowledge if lineup is None else _after_kickoff(lineup, week, started)
     worth = {p: today.expected(p, week) for p in listed}
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
