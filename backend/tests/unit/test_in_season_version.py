@@ -1221,8 +1221,13 @@ def test_the_nflverse_tables_must_reach_the_last_week_played(
     weeks["weekly_rosters"], weeks["injuries"] = 17, 15
     with pytest.raises(SystemExit, match="injuries table stops at week 15"):
         season_inputs._check_fresh(tmp_path, "2026")
-    weeks["injuries"] = 18
-    season_inputs._check_fresh(tmp_path, "2026")  # reaching 17 is enough
+    weeks["injuries"] = 16  # a fetch from before the last two weeks
+    with pytest.raises(SystemExit, match="injuries table stops at week 16"):
+        season_inputs._check_fresh(tmp_path, "2026")
+    weeks["injuries"] = 17  # reaching 17 is enough
+    season_inputs._check_fresh(tmp_path, "2026")
+    weeks["injuries"], weeks["weekly_rosters"] = 18, 18  # as the 2025 files have it
+    season_inputs._check_fresh(tmp_path, "2026")
 
 
 def test_loading_a_season_runs_the_freshness_check(
