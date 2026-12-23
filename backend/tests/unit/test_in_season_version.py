@@ -15,9 +15,9 @@ import numpy as np
 import pytest
 
 from ontheclock.backtest.in_season import inputs as season_inputs
+from ontheclock.backtest.in_season import props, run
 from ontheclock.backtest.in_season import ranges as rg
-from ontheclock.backtest.in_season import run
-from ontheclock.backtest.in_season.version import inputs, lines, replay, report
+from ontheclock.backtest.in_season.version import inputs, lines, replay, report, sunday_props
 from ontheclock.backtest.in_season.version import league as lg
 from ontheclock.backtest.in_season.version.knowledge import Dealt
 from ontheclock.backtest.in_season.version.tables import NEVER, build
@@ -708,3 +708,121 @@ def test_the_lines_command(
     args = ["backtest", "in-season-lines", "--nfldata", "n", "--season", "2026", "--out", "o"]
     assert main(args) == 0
     assert "2026 to o" in capsys.readouterr().out
+
+
+# ----------------------------------------------------- the props row (issue #731)
+
+
+def _priced(season: lg.Season, player: str, points: float) -> props.Inputs:
+    """Question 6's numbers where ``player``'s props add about ``points`` in week 3."""
+    frozen = props.Frozen(
+        dict.fromkeys(props.PRICED, 0.8), {p: (points, 0.0, 0.0, 0.0) for p in props.PRICED}
+    )
+    rows = {w: list(season.projections[w]) for w in (1, 2, 3)}
+    moment = season.table.moments[3].sun * 60.0
+    quote = props.Quote(
+        3, "e", "draftkings", "player_rush_yds", "g1", 50.0, True, 0.0, moment + 9e5
+    )
+    return props.Inputs(
+        (3,),
+        frozen,
+        {3: [quote]},
+        rows,
+        {w: {player: 10.0} for w in (1, 2, 3)},
+        {},
+        {"g1": player},
+        season.reports,
+    )
+
+
+def test_the_props_move_the_number_only_where_sleeper_shows_one(season: lg.Season) -> None:
+    found = lg.Scorings(season)(made.league())
+    player = "RB1_1"
+    numbers = props.Numbers(_priced(season, player, 4.0), made.league(), lambda _: found.stats)  # type: ignore[arg-type]
+    add = sunday_props.correction(numbers)
+    noon = season.table.moments[3].sun
+    assert add(player, 3, noon) > 0
+    assert add(player, 2, noon) == 0.0  # a week with no quotes asked for
+    look = sunday_props.PricedLook.over(found.sun, add)
+    plain = found.sun.number(player, 3)
+    assert plain
+    assert look.number(player, 3) == pytest.approx(plain + add(player, 3, noon))
+    assert look.number(player, 2) == found.sun.number(player, 2)
+    own = sunday_props.PricedLook.over(found.own, add)
+    assert own.number(player, 3) is None
+    low = sunday_props.PricedLook.over(found.sun, lambda *_: -999.0)
+    assert low.number(player, 3) == sunday_props.FLOOR
+
+    league = made.league()
+    built = lg.ReplayLeague.build(league, found.stats, leg_offset=1)
+    seat = sunday_props.PricedSeat(
+        season.table, replay.World(league, season.table), built, 1, (3,),
+        reports=season.reports, lines=season.lines, number=found.number,
+    )  # fmt: skip
+    seat.add = add
+    minute = noon - 60
+    assert seat._number(player, 3, minute) == pytest.approx(
+        found.number[3][player] + add(player, 3, minute)
+    )
+    assert seat._number("nobody", 3, minute) == 0.0
+
+
+def test_both_sides_of_the_row_are_replayed_and_added_up(season: lg.Season) -> None:
+    league = made.league()
+    data = _priced(season, STAR, 3.0)
+    rows = sunday_props.league_rows(league, season, lg.Scorings(season), data)
+    assert set(rows["seats"][0]["arms"]) == {sunday_props.LINEUP, sunday_props.BOTH, lg.REAL}
+    text = sunday_props.text([{"league": "a", **rows}], sealed=False)
+    assert text.startswith("Reported only (#731)")
+    assert "8 competitive seats in 1 tune leagues" in text
+    with pytest.raises(SystemExit, match="no league"):
+        sunday_props.text([{"league": "a", "skipped": "size"}], sealed=True)
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_the_row_needs_both_sets_of_files_and_stops_nothing(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(run, "stages", lambda o, s: "five\n")
+    monkeypatch.setattr(run, "props_stage", lambda o, s: "six\n")
+    monkeypatch.setattr(run, "version_stage", lambda o, s: "seven\n")
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    out = tmp_path / "out"
+    options = _options(root, out, season, props=priced)
+    monkeypatch.setattr(run, "sunday_stage", lambda o, s: "row\n")
+    assert run.run(options) == "five\n\nsix\n\nseven\n\nrow\n"
+    assert (out / run.SUNDAY_REPORT).read_text() == "row\n"
+
+    def broken(o: run.Options, s: Any) -> str:
+        raise ValueError("bad prices")
+
+    monkeypatch.setattr(run, "sunday_stage", broken)
+    other = replace(options, out=tmp_path / "other")
+    assert "(#731): DID NOT RUN: bad prices" in run.run(other)
+    assert not (other.out / run.SUNDAY_REPORT).exists()
+    assert (other.out / run.VERSION_REPORT).exists()
+    assert "row" not in run.run(replace(options, out=tmp_path / "none", props=None))
+    rehearsal = replace(
+        other,
+        rehearsal=other.paths,
+        rehearsal_props=priced,
+        rehearsal_version=other.version,
+        only_version=True,
+    )
+    run.rehearse(rehearsal)  # its failure is logged and goes no further
+
+
+def test_the_rows_stage_saves_its_leagues(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = season_inputs.Season("2025", season.weekly, season.preseason, season.reports, {})
+    monkeypatch.setattr(inputs, "load_version", lambda *a: season)
+    monkeypatch.setattr(run, "_props_inputs", lambda o, s: _priced(season, STAR, 3.0))
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    options = _options(root, tmp_path / "out", season, props=priced, limit=1)
+    text = run.sunday_stage(options, held)
+    assert "8 competitive seats" in text
+    assert len((tmp_path / "out" / "sunday.jsonl").read_text().splitlines()) == 1
+    with pytest.raises(SystemExit, match="needs question 6's"):
+        run.sunday_stage(replace(options, props=None), held)

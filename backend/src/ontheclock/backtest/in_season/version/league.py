@@ -146,7 +146,7 @@ def competitive(
 
 
 @dataclass(frozen=True)
-class _Scoring:
+class Scoring:
     """What depends on the league's scoring only, shared by leagues with the same."""
 
     stats: SeasonStats
@@ -163,14 +163,14 @@ class Scorings:
 
     def __init__(self, season: Season) -> None:
         self.season = season
-        self._built: OrderedDict[str, _Scoring] = OrderedDict()
+        self._built: OrderedDict[str, Scoring] = OrderedDict()
         self._ppr: Knowledge | None = None
 
     def _knowledge(self, stats: SeasonStats) -> Knowledge:
         season = self.season
         return Knowledge(stats, News.REPORTS, reports=season.reports, form_weights=season.weights)
 
-    def __call__(self, league: LeagueSeason) -> _Scoring:
+    def __call__(self, league: LeagueSeason) -> Scoring:
         key = json.dumps(league.scoring, sort_keys=True)
         if key in self._built:
             self._built.move_to_end(key)
@@ -195,7 +195,7 @@ class Scorings:
             return AtLook(season.table, weekly, number, name, season.reports, own)
 
         wed = look("wed")
-        built = _Scoring(
+        built = Scoring(
             stats,
             wed,
             look("sun"),
@@ -212,7 +212,11 @@ class Scorings:
         return built
 
 
-def versions(found: _Scoring, season: Season) -> list[Version]:
+Plan = Callable[[Scoring], "tuple[Callable[..., Seat], list[Version]]"]
+"""The kind of seat and the arms to replay it with, in one league's scoring."""
+
+
+def versions(found: Scoring, season: Season) -> list[Version]:
     dealt_wed = Dealt(found.new, found.wed.started, found.stats)
     dealt_sun = Dealt(found.sun, found.sun.started, found.stats)
     out = [
@@ -243,9 +247,12 @@ def replayable(league: LeagueSeason, season: Season, stats: SeasonStats) -> bool
     return True
 
 
-def league_rows(league: LeagueSeason, season: Season, scorings: Scorings) -> dict[str, Any]:
+def league_rows(
+    league: LeagueSeason, season: Season, scorings: Scorings, plan: Plan | None = None
+) -> dict[str, Any]:
     """``{"seats": [...]}`` for a league with competitive seats, else ``{"skipped": why}``.
-    A seat holds, for each arm, each starter's points a week and number of starts."""
+    A seat holds, for each arm, each starter's points a week and number of starts.
+    ``plan``: other arms than question 7's."""
     if (why := unfit(league, season.year)) is not None:
         return {"skipped": why}
     regular = int(league.settings.get("playoff_week_start") or 15) - 1
@@ -270,9 +277,10 @@ def league_rows(league: LeagueSeason, season: Season, scorings: Scorings) -> dic
             value = scored[week, player] = found.stats.week_points(week).get(player, 0.0)
         return value
 
+    make, arms_of = (Seat, versions(found, season)) if plan is None else plan(found)
     out = []
     for seat in seats:
-        team = Seat(
+        team = make(
             season.table, world, replay, seat, weeks,
             reports=season.reports, lines=season.lines, number=found.number,
         )  # fmt: skip
@@ -288,7 +296,7 @@ def league_rows(league: LeagueSeason, season: Season, scorings: Scorings) -> dic
         arms: dict[str, dict[str, float]] = {}
         starts: dict[str, dict[str, int]] = {}
         moves: dict[str, Counter[str]] = {}
-        for version in versions(found, season):
+        for version in arms_of:
             moves[version.name] = Counter()
             started = team.play(version, _counting(moves[version.name]))
             arms[version.name], starts[version.name] = _season(started, played, points)

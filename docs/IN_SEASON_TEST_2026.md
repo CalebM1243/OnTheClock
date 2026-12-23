@@ -345,6 +345,11 @@ after the others:
 * About 2 seconds a seat for each version replayed: several hours for 1,000 leagues with 3
   workers.
 
+**Reported only, #731** (props choosing the Sunday pickup too). A run given question 6's files
+and question 7's files together also writes `sunday-props.txt`: question 7's version with
+props in pickup and lineup minus the same with props in the lineup only, over question 7's
+leagues. It decides nothing and its failure stops nothing. A result below 0 closes #731.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
