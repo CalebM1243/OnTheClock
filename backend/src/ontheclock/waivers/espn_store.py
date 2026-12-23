@@ -71,6 +71,8 @@ class Kept:
     corrected: Mapping[str, float] | None = None
     """The kicker and defense values it was worked out with
     (:mod:`ontheclock.waivers.espn_form`)."""
+    settled: frozenset[str] = frozenset()
+    """The settled-seed clubs ``advice`` was worked out with (week 18 only)."""
 
 
 class EspnWaiverStore:
@@ -101,6 +103,7 @@ class EspnWaiverStore:
         statuses: Mapping[int, SleeperStatus] | None = None,
         sleeper: Mapping[int, float] | None = None,
         corrected: Mapping[str, float] | None = None,
+        settled: frozenset[str] = frozenset(),
     ) -> None:
         now = self._monotonic()
         leagues = self._by_caller.setdefault(caller, OrderedDict())
@@ -125,6 +128,7 @@ class EspnWaiverStore:
             statuses,
             sleeper,
             corrected,
+            settled,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -162,6 +166,7 @@ class EspnWaiverStore:
         statuses: Mapping[int, SleeperStatus],
         started: frozenset[str],
         sleeper: Mapping[int, float] | None = None,
+        settled: frozenset[str] = frozenset(),
     ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
@@ -175,6 +180,7 @@ class EspnWaiverStore:
             statuses=statuses,
             sleeper=sleeper,
             started=started,
+            settled=settled,
         )
         return new
 
@@ -185,6 +191,7 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         started: frozenset[str],
         corrected: Mapping[str, float] | None = None,
+        settled: frozenset[str] | None = None,
     ) -> None:
         """``kept``'s advice worked out again; its age and place stay. Nothing happens
         if a newer snapshot has arrived meanwhile."""
@@ -195,6 +202,7 @@ class EspnWaiverStore:
                 advice=advice,
                 started=started,
                 corrected=kept.corrected if corrected is None else corrected,
+                settled=kept.settled if settled is None else settled,
             )
 
     def leagues(self, caller: str) -> list[Kept]:

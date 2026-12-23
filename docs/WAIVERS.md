@@ -51,7 +51,8 @@ the same folder resumes (one rosters call per stored league, to keep walking).
 (the same corpus salt, so a manager can be linked across both), teams are roster
 numbers, and nothing else that names a person or league is read (league and team
 names, transaction notes, who proposed or accepted a trade). Players are NFL players'
-public ids. Times are kept to the minute. Logs and summaries have ids redacted.
+public ids. Times are kept to the minute, including the minute each draft started
+(`start_min`, from Sleeper's `start_time`, else `created`). Logs and summaries have ids redacted.
 Forgotten accounts and leagues are never kept, and `sleeper forget ... --corpus
 data\sleeper-seasons --out data\sleeper-seasons-v2` writes a copy without them (it
 recognises season shards by name). Format: `ontheclock.inseason.seasons`.
@@ -1180,7 +1181,19 @@ tab's moves come from a plain rule (`waivers/guillotine_bids.py`): add the free 
 lifts the best lineup most over the weeks left, bid a quarter of the money left if he adds 2
 or more points a week (else $1), and repeat up to three times. Each claim's drop is
 chosen as if the claims above it had lost, so no claim can leave a starting spot with nobody
-for it when an earlier one fails (#666, added after the test below). Earlier in the season, and on
+for it when an earlier one fails (#666, added after the test below). Before week 18, a player averaging 10 points or
+more on a club whose playoff seed is settled counts for 28% of his week-18 points (#591);
+the check needs week 17's results, so earlier claims are not changed by it. Replayed on
+4,000 made-up leagues of 2021-2025 that ran to week 18, the seat that reached the final won
+it 71.4% of the time with this against 60.9% without (+10.5 [9.0, 12.0], 95%); the gain
+came from 2023 and 2024, when stars' clubs had settled, and 2025 changed almost nothing.
+By season (finals won more per 100, week-18 points): 2021 +3.2, +1.8; 2022 +4.1, +2.5;
+2023 +21.4, +14.3; 2024 +31.0, +21.3; 2025 0.0, 0.0. The range resamples leagues within
+these five seasons, so it says nothing about how much another season could differ.
+The 72% was measured on years that include these, so this is not an independent check, and
+ESPN's own projections may already mark some of these players down. Both versions also set
+the last lineup without the discount, so the one without it starts resting stars a manager
+who reads the news would bench: the real gain is smaller. Earlier in the season, and on
 Sleeper, the moves are the usual ones: nothing else is tested.
 
 ### The test
