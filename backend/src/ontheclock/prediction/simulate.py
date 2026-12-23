@@ -76,6 +76,7 @@ def simulate_availability(
     runs: int = 5_000,
     rng: np.random.Generator | None = None,
     log_posteriors: Mapping[int, Array] | None = None,
+    offsets: Mapping[int, NDArray[np.float32]] | None = None,
     chunk: int = DEFAULT_CHUNK,
     checkpoints: Sequence[int] = (),
     count_picks: int = 0,
@@ -129,7 +130,9 @@ def simulate_availability(
         if isinstance(model, AdpNoiseModel):
             _run_adp_noise(model, universe, batch, upcoming, rng, record)
         else:
-            _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {}, record)
+            _run_mixture(
+                model, universe, batch, upcoming, rng, log_posteriors or {}, record, offsets
+            )
         survived += batch.available.sum(axis=0)
         done += n
     return Availability(
@@ -154,6 +157,7 @@ def simulate_room(
     runs: int,
     rng: np.random.Generator,
     log_posteriors: Mapping[int, Array] | None = None,
+    offsets: Mapping[int, NDArray[np.float32]] | None = None,
     stop: Callable[[], bool] | None = None,
 ) -> NDArray[np.int64]:
     """(runs, players): the pick number at which each player is taken when the
@@ -176,7 +180,7 @@ def simulate_room(
         taken[np.flatnonzero(chose), choice[chose]] = upcoming[done - 1][1]
 
     if upcoming:
-        _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {}, record)
+        _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {}, record, offsets)
     return taken
 
 
@@ -202,6 +206,7 @@ def _run_mixture(
     rng: np.random.Generator,
     log_posteriors: Mapping[int, Array],
     record: Callable[[int, NDArray[np.int64]], None],
+    offsets: Mapping[int, NDArray[np.float32]] | None = None,
 ) -> None:
     comps = model.all_components
     k = len(comps)
@@ -269,6 +274,14 @@ def _run_mixture(
         auto = (arch == k - 1) if listed is not None else no_auto
         # Same-team stacks lean the learned styles only, not autopick.
         stack_u = stack_utility(model.stacks, universe, batch, team)
+        lean = None if offsets is None else offsets.get(team)
+        if lean is not None:
+            # The team's own-guys offsets, for the learned styles like the stacks.
+            stack_u = (
+                np.broadcast_to(lean, (batch.runs, universe.size)).astype(np.float32)
+                if stack_u is None
+                else stack_u + lean
+            )
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per
         # run. The noise is drawn for every player, so the random stream is fixed.
         rng.standard_exponential(dtype=np.float32, out=noise)

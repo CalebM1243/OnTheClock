@@ -51,6 +51,7 @@ from ontheclock.prediction.dataset import (
     AdpBook,
     scoring_in_range,
 )
+from ontheclock.prediction.leans import lean_offset
 from ontheclock.prediction.models import LogitMixture, PickModel, load_model
 from ontheclock.prediction.pipeline import trained_max_rounds, trained_team_range
 from ontheclock.prediction.priors import HistoryReport, Starts
@@ -403,6 +404,10 @@ class LiveState:
     apart: dict[int, Apart] = field(default_factory=dict)
     """Team index -> how its past drafts set it apart from the room (teams that started
     from past drafts, for a model that shares beliefs across the room)."""
+    offsets: dict[int, NDArray[np.float32]] = field(default_factory=dict)
+    """Team index -> its per-player "own guys" offsets (:mod:`ontheclock.prediction.leans`),
+    for the teams whose manager has earlier drafts this season; empty for a model
+    without lean weights."""
 
     def beliefs(self) -> Mapping[int, Array]:
         """:attr:`log_posteriors` as they are turned into pick odds: shared across the
@@ -426,6 +431,8 @@ class _Basis:
     priors: dict[str, bytes]
     same_league: frozenset[str] | None
     """Whose priors are from this league's own past drafts; ``None``: not said."""
+    leans: dict[str, object] | None
+    """Each manager's earlier-drafts lean, by manager id; ``None``: none."""
     room_list: object
     before: tuple[tuple[str, str, Position | None], ...]
     """Kept players: (team, player, position), from before the draft or its board."""
@@ -576,6 +583,7 @@ class LivePredictor:
                     {position.value: n for position, n in spec.position_limits.items()},
                 )
         same_league = priors.same_league if isinstance(priors, Starts) else None
+        leans = priors.leans if isinstance(priors, Starts) else {}
         priors = priors or {}
         model = model_for_room(self.model, context)
         state = BatchState(spec, universe.size)
@@ -598,6 +606,12 @@ class LivePredictor:
         if isinstance(model, LogitMixture) and same_league is not None:
             league = {teams[m] for m in same_league if m in teams}
             apart = stand_apart(model, starts, bases, league)
+        offsets: dict[int, NDArray[np.float32]] = {}
+        if isinstance(model, LogitMixture) and model.leans is not None and leans:
+            for manager_id, lean in leans.items():
+                offset = lean_offset(model.leans, lean, universe)
+                if offset is not None and manager_id in teams:
+                    offsets[teams[manager_id]] = offset
         unknown = 0
         # Keepers first, whether they sit on a roster or on the board as a keeper pick.
         for team_state in engine.snapshot().teams:
@@ -616,8 +630,10 @@ class LivePredictor:
                 )
                 state.seed_roster(owner, index, group)
         for pick in engine.picks:
-            unknown += self._record(model, universe, state, teams, posteriors, pick)
-        return LiveState(universe, spec, teams, state, posteriors, unknown, model, starts, apart)
+            unknown += self._record(model, universe, state, teams, posteriors, pick, offsets)
+        return LiveState(
+            universe, spec, teams, state, posteriors, unknown, model, starts, apart, offsets
+        )
 
     def _remembered(
         self,
@@ -684,6 +700,7 @@ class LivePredictor:
                 for manager_id, prior in (priors or {}).items()
             },
             same_league=priors.same_league if isinstance(priors, Starts) else None,
+            leans=dict(priors.leans) if isinstance(priors, Starts) else None,
             room_list=listed,
             before=tuple(
                 (team.manager_id, self._player_id_of(entry.player), entry.player.position)
@@ -702,7 +719,9 @@ class LivePredictor:
         posteriors = dict(live.log_posteriors)
         unknown = live.unknown_players_drafted
         for pick in picks:
-            unknown += self._record(live.model, live.universe, state, live.teams, posteriors, pick)
+            unknown += self._record(
+                live.model, live.universe, state, live.teams, posteriors, pick, live.offsets
+            )
         return replace(
             live, state=state, log_posteriors=posteriors, unknown_players_drafted=unknown
         )
@@ -715,6 +734,7 @@ class LivePredictor:
         teams: Mapping[str, int],
         posteriors: dict[int, Array],
         pick: DraftPick,
+        offsets: Mapping[int, NDArray[np.float32]] | None = None,
     ) -> int:
         """Apply one pick to ``state`` and ``posteriors``; 1 if its player is not in the
         universe, else 0. Kept players are placed by :meth:`rebuild` instead."""
@@ -729,7 +749,13 @@ class LivePredictor:
                 state.available[:, index] = False
             return 0
         if index >= 0 and isinstance(model, LogitMixture):
-            per_style = model.component_log_probs(universe, state, owner, pick.pick_no)
+            per_style = model.component_log_probs(
+                universe,
+                state,
+                owner,
+                pick.pick_no,
+                None if offsets is None else offsets.get(owner),
+            )
             posteriors[owner] = model.update(
                 posteriors[owner], per_style[:, 0, index], account_known=_account_known(pick)
             )
@@ -811,6 +837,7 @@ class LivePredictor:
                 runs=self.runs,
                 rng=rng,
                 log_posteriors=posteriors,
+                offsets=live.offsets,
                 checkpoints=[len(first), len(first) + len(second)],
                 count_picks=len(first),
                 stop=stop,
@@ -859,7 +886,9 @@ class LivePredictor:
             picks_before_after=len(ahead) if after_pick_no else None,
             players=players,
             opponents=self._opponents(model, teams, me, first, posteriors, said),
-            current_pick_likely=self._likely(model, engine, universe, state, teams, me, posteriors),
+            current_pick_likely=self._likely(
+                model, engine, universe, state, teams, me, posteriors, live.offsets
+            ),
             upcoming_picks=_upcoming(teams, universe, first, picked),
             unknown_players_drafted=live.unknown_players_drafted,
             players_from_list=sum(pid not in self._known for pid in universe.player_ids),
@@ -908,6 +937,7 @@ class LivePredictor:
             runs=runs,
             rng=rng,
             log_posteriors=self._held(live.model, live.beliefs(), said),
+            offsets=live.offsets,
             stop=stop,
         )
         return live.universe.player_ids, taken
@@ -941,6 +971,7 @@ class LivePredictor:
             runs=self.runs,
             rng=rng,
             log_posteriors=live.beliefs(),
+            offsets=live.offsets,
             count_picks=len(ahead),
         )
         return _upcoming(live.teams, live.universe, ahead, result.picked)
@@ -996,6 +1027,7 @@ class LivePredictor:
         teams: Mapping[str, int],
         me: int,
         posteriors: Mapping[int, Array],
+        offsets: Mapping[int, NDArray[np.float32]] | None = None,
     ) -> tuple[LikelyPick, ...]:
         current = engine.on_the_clock()
         if current is None or teams[current.manager_id] == me or self.likely_picks < 1:
@@ -1003,7 +1035,12 @@ class LivePredictor:
         team = teams[current.manager_id]
         if isinstance(model, LogitMixture):
             log_p = model.log_probs(
-                universe, state, team, current.pick_no, log_posterior=posteriors[team]
+                universe,
+                state,
+                team,
+                current.pick_no,
+                log_posterior=posteriors[team],
+                lean=None if offsets is None else offsets.get(team),
             )
         else:
             log_p = model.log_probs(universe, state, team, current.pick_no)
