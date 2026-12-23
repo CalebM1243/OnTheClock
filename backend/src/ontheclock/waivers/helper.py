@@ -256,7 +256,7 @@ class Helper:
         position = view.positions.get(add)
         moves = [
             (worth.value((roster | {add}) - {drop}) - base, add, drop)
-            for drop in sorted(roster - stashed - set(view.locked))
+            for drop in sorted(roster - stashed - set(view.locked) - view.frozen)
             if view.positions.get(drop) is position
         ]
         floor = self.floor(view, add)

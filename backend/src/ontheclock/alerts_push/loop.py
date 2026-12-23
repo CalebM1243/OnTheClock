@@ -87,6 +87,10 @@ class WaiverRead:
 
     advice: WaiverAdvice | None = None
     failed: bool = False
+    say: str = ""
+    """One line to send in place of any moves (ESPN: the league must be opened)."""
+    note: str = ""
+    """A last line for any moves named (how old an ESPN read is)."""
 
 
 WaiverReader = Callable[[int, League, Slate], Awaitable[WaiverRead]]
@@ -261,6 +265,10 @@ class AlertLoop:
             try:
                 read = await reader(account, league, slate)
                 lines = [] if read.advice is None else waiver_lines(read.advice)
+                if lines and read.note:
+                    lines.append(read.note)
+                if read.say:
+                    lines = [read.say]
             except Exception:
                 log.exception("phone alerts: a league's waiver check failed")
                 continue

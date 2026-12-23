@@ -171,6 +171,9 @@ class EspnSnapshotPlayer(ExtensionModel):
     one, and from older extensions."""
     waiver_process_date: Annotated[int | None, Field(ge=0, le=4_102_444_800_000)] = None
     """When his waivers run (epoch ms)."""
+    roster_locked: bool = False
+    """ESPN's ``rosterLocked``, for the person's own players: his game has started, so he
+    can't be dropped. ``False`` from older extensions, where the schedule says it."""
 
 
 class EspnWaiverSnapshot(ExtensionModel):
@@ -465,6 +468,10 @@ def espn_advice(
     active = [str(p) for p in mine.players if str(p) not in reserve]
     regular, _, playoffs = season_shape(snapshot)
     started, locked = kickoffs(snapshot, games, now or read_at)
+    # ESPN locks a roster spot, bench included, once the player's game starts.
+    teams = {str(p.id): defense_team(p.id) or nfl_team(p.pro_team_id) for p in snapshot.players}
+    frozen = started_players(games, teams, now or read_at)
+    frozen |= {str(p.id) for p in snapshot.players if p.roster_locked}
     helper = None
     if corrected is not None:
         corrected = {
@@ -488,6 +495,7 @@ def espn_advice(
         helper=helper,
         started=started,
         locked=locked,
+        frozen=frozen & frozenset(str(p) for p in mine.players),
         week=snapshot.period,
         roster_positions=roster_positions(snapshot.lineup_slot_counts),
         roster=active,

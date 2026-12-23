@@ -184,7 +184,7 @@ function League(props: {
         />
         <span>Alert me before kickoff for this league</span>
       </label>
-      {props.watching && props.platform === "sleeper" && (
+      {props.watching && (
         <label class="otl-watch">
           <input
             type="checkbox"
