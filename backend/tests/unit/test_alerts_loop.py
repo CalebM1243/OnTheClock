@@ -87,8 +87,9 @@ class World:
         self.asked = 0
         self.store = store
         self.disabled: set[int] = set()
-        self.reminders = False
-        """Off here so each test sees one rule; test_alerts_reminder.py turns it on."""
+        self.reminders: bool | None = False
+        """Off here so each test sees one rule; test_alerts_reminder.py uses ``None``: the
+        loop as the server builds it."""
         self.loop = self.restart()
 
     def restart(self) -> AlertLoop:
@@ -110,6 +111,7 @@ class World:
             world.asked += 1
             return world.reads[league.league_id]
 
+        extra: dict[str, Any] = {} if self.reminders is None else {"reminders": self.reminders}
         self.loop = AlertLoop(
             self.store,
             Sender(),  # type: ignore[arg-type]
@@ -117,7 +119,7 @@ class World:
             {"sleeper": read, "espn": read},
             active=lambda account: account not in self.disabled,
             clock=lambda: world.now,
-            reminders=self.reminders,
+            **extra,
         )
         return self.loop
 

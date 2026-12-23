@@ -31,8 +31,8 @@ Lineup tab. All leagues due at the same moment share one notification. The same 
 not sent twice, even across a restart; a second one for a kickoff only when another
 starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and a
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
-still told about twice: the first alert (80 minutes before) names his cover, and the
-swap's own alert (45 minutes before) gives the real deadline. Open swaps are told once
+told once with his cover, also when the cover plays at another kickoff (a 4:05 and a 4:25 PM
+game): the same change isn't sent again as a swap for the other one. Open swaps are told once
 from 45 minutes before even when an alert for a starter who is out went out for that
 kickoff (+0.05 [+0.03, +0.07] a week for 0.01 more alerts a week, 2022-2025).
 If a league could not be
@@ -48,6 +48,8 @@ before it, when all of these hold ("Reminder, kickoff in 25 min"):
 
 * the last message for this kickoff was sent at least 15 minutes ago (a first alert at
   20 minutes gets none);
+* the change locks at this kickoff (the earlier of the two kickoffs of the men it moves), so
+  a change is reminded once, at the first kickoff that locks it;
 * something it named is still open in a lineup read now: the same starter is still in
   and has a cover on the bench, or the same swap is still advised and locks then. Only
   what is still open is named, with the same words and link; nothing new is mixed in;

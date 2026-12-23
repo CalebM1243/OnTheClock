@@ -25,7 +25,7 @@ from ontheclock.alerts_push.decide import (
     LAST_MINUTES,
     UNCHECKED_MINUTES,
     alert_for,
-    swaps_told,
+    told_keys,
 )
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
@@ -409,7 +409,7 @@ class AlertLoop:
             if not timedelta(0) < near - now <= SENT_SPAN:
                 continue
             before = await asyncio.to_thread(self.store.told, account, league, near.timestamp())
-            sent |= swaps_told(before)
+            sent |= told_keys(before)
         for kickoff in due:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
@@ -425,7 +425,7 @@ class AlertLoop:
                 remind=self.reminders and league.platform == "sleeper",
             )
             if alert is not None:
-                sent |= swaps_told(alert.told)
+                sent |= told_keys(alert.told)
                 lines = (*alert.lines, read.note) if read.note else alert.lines
                 out.append(
                     _Due(league, kickoff, lines, alert.told, told, reminder=alert.reminder_only)

@@ -7,7 +7,7 @@ import json
 from dataclasses import replace
 from datetime import timedelta
 
-from ontheclock.alerts_push.decide import SWAP, alert_for
+from ontheclock.alerts_push.decide import SWAP, alert_for, fix_key
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.lineups.advice import advise
@@ -35,7 +35,7 @@ def minutes(n: float):  # type: ignore[no-untyped-def]
 
 def world_with(store: PushStore, squad: list[LivePlayer], starters: list[str]) -> World:  # noqa: F811
     world = World(store, both_sunday(), minutes(90))
-    world.reminders = True
+    world.reminders = None
     world.restart()
     world.watch("1", Read(week(squad, starters)))
     return world
@@ -155,7 +155,7 @@ def test_no_replacement_on_the_bench_means_no_reminder(store: PushStore) -> None
 
 def test_an_espn_league_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
     world = World(store, both_sunday(), minutes(90))
-    world.reminders = True
+    world.reminders = None
     world.restart()
     world.reads["1"] = Read(week(a_out(), ["A"]))
     store.add(1, device("phone1"))
@@ -227,7 +227,7 @@ def test_a_swap_over_two_kickoffs_gets_one_alert_and_at_most_one_reminder(
 ) -> None:
     first, second = at("2027-10-03", "16:05"), at("2027-10-03", "16:25")
     world = World(store, slate(BUF=first, MIA=second), first - timedelta(minutes=90))
-    world.reminders = True
+    world.reminders = None
     world.restart()
     world.watch("1", Read(week([player("A", "BUF", 4.0), player("B", "MIA", 9.0)], ["A"])))
     world.run_to(second)
@@ -261,3 +261,115 @@ def test_the_time_and_the_reminder_survive_the_store(store: PushStore) -> None: 
     told = Told(2, frozenset({"A", f"{SWAP}B>A"}), True, 1234.5, True)
     store.tell(1, league, SUNDAY.timestamp(), told)
     assert store.told(1, league, SUNDAY.timestamp()) == told
+
+
+def scene(store: PushStore, a: str, b: str) -> World:  # noqa: F811
+    """A starter out whose cover plays at another kickoff (a 4:05 and a 4:25 PM game)."""
+    first, second = at("2027-10-03", "16:05"), at("2027-10-03", "16:25")
+    kicks = {"BUF": first if a == "first" else second, "MIA": first if b == "first" else second}
+    world = World(store, slate(**kicks), first - timedelta(minutes=90))
+    world.reminders = None
+    world.restart()
+    world.watch("1", Read(week([player("A", "BUF", 12.0, "Out"), player("B", "MIA", 9.0)], ["A"])))
+    world.run_to(second)
+    return world
+
+
+def test_a_starter_out_at_4_25_with_his_cover_at_4_05_is_not_sent_four_times(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = scene(store, a="second", b="first")
+    assert len(world.sent) <= 3
+    # Told once with his hole; the cover isn't sent again as a swap, and the 4:25 reminder
+    # doesn't call a change that locks at 4:05 "in 25 minutes".
+    assert titles(world) == ["Kickoff in 80 min"]
+
+
+def test_a_starter_out_at_4_05_with_his_cover_at_4_25_says_it_once_per_kickoff(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = scene(store, a="first", b="second")
+    assert len(world.sent) <= 3
+    assert titles(world) == ["Kickoff in 80 min", "Reminder, kickoff in 25 min"]
+    assert not any("over Player A" in body for body in world.bodies)
+
+
+def test_the_reminder_ends_at_10_minutes() -> None:
+    found = week(a_out(), ["A"])
+    told = Told(1, frozenset({"A"}), True, (SUNDAY - timedelta(minutes=80)).timestamp())
+    args = (found, advise(found), both_sunday().kickoffs, SUNDAY)
+    assert alert_for(*args, 10.0, told, remind=True) is not None
+    assert alert_for(*args, 9.0, told, remind=True) is None
+    assert alert_for(*args, 26.0, told, remind=True) is None
+
+
+def test_a_swap_never_told_is_not_mixed_into_a_reminder() -> None:
+    found = week(squad_with_swap(3.0), ["A", "C"])
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(2, frozenset({"A", "Z"}), True, last)  # both alerts used up
+    alert = alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 20.0, told, remind=True)
+    assert alert is not None
+    assert alert.lines == ("Player A is out. Start Player B (+8.4).",)
+
+
+def test_no_third_alert_and_no_reminder_for_a_starter_never_told() -> None:
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("E", "BUF", 11.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("F", "MIA", 7.0),
+    ]
+    found = week(squad, ["A", "E"])
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(2, frozenset({"A", "Z"}), True, last)
+    args = (found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told)
+    assert alert_for(*args, remind=True) is None  # E is new, but both alerts are used
+    reminded = alert_for(*args[:4], 20.0, told, remind=True)
+    assert reminded is not None
+    assert reminded.lines == ("Player A is out. Start Player B (+8.4).",)
+
+
+def test_swaps_are_told_once_for_a_kickoff() -> None:
+    found = week(squad_with_swap(3.0), ["B", "C"])
+    last = (SUNDAY - timedelta(minutes=50)).timestamp()
+    told = Told(1, frozenset({f"{SWAP}X>Y"}), True, last)
+    assert alert_for(found, advise(found), both_sunday().kickoffs, SUNDAY, 40.0, told) is None
+
+
+def test_a_later_alert_keeps_the_reminder_used() -> None:
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("E", "BUF", 11.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("F", "MIA", 7.0),
+    ]
+    found = week(squad, ["A", "E"])
+    last = (SUNDAY - timedelta(minutes=80)).timestamp()
+    told = Told(1, frozenset({"A"}), True, last, reminded=True)
+    args = (found, advise(found), both_sunday().kickoffs, SUNDAY, 20.0)
+    alert = alert_for(*args, told, remind=True)
+    assert alert is not None
+    assert alert.told.reminded
+    assert alert_for(*args[:4], 15.0, alert.told, remind=True) is None
+
+
+def test_a_hole_told_with_its_cover_is_remembered_as_a_cover() -> None:
+    found = week(a_out(), ["A"])
+    advice = advise(found)
+    alert = alert_for(found, advice, both_sunday().kickoffs, SUNDAY, 80.0, Told())
+    assert alert is not None
+    assert fix_key(advice.holes[0].fix) in alert.told.out  # type: ignore[arg-type]
+
+
+def test_two_leagues_one_reminded_and_one_new_read_as_a_kickoff(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.watch("2", Read(week(fine(), ["A"])))
+    world.run_to(minutes(30))
+    world.reads["2"] = Read(week(a_out(), ["A"]))
+    world.run_to(SUNDAY)
+    # League 2's new alert and league 1's reminder share the 25-minute message.
+    assert titles(world) == [
+        "Kickoff in 80 min",
+        "Kickoff in 25 min",
+        "Reminder, kickoff in 10 min",
+    ]

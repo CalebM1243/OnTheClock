@@ -132,7 +132,9 @@ def test_a_swap_still_too_early_is_not_marked_sent_by_an_earlier_alert(
     assert "Player C is out" in world.bodies[0]
     assert "over" not in world.bodies[0]
     world.run_to(FIRST - timedelta(minutes=10))
-    assert any("Start Player B over" in body for body in world.bodies[1:])
+    assert any("Start Player D over Player A" in body for body in world.bodies[1:])
+    # C's cover (B, who plays at the second kickoff) was told with C's hole: not again.
+    assert not any("Start Player B over" in body for body in world.bodies)
 
 
 def test_a_swap_in_this_kickoffs_own_record_is_not_named_with_a_new_hole() -> None:
