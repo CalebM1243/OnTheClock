@@ -28,6 +28,7 @@ import {
   type RewindFetch,
 } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface RewindAppProps {
   readonly serverUrl: string;
@@ -91,6 +92,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
           onBack={() => setChosen(null)}
         />
       )}
+      <SiteFooter current="/app/rewind/" />
     </div>
   );
 }

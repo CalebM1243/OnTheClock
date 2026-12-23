@@ -14,7 +14,8 @@ import { ChannelClient, type ChannelOptions } from "../core/channel";
 import { DraftStore } from "../core/state";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { LivePanel } from "../ui/LivePanel";
-import { Logo } from "../ui/Panel";
+import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
 import { Board } from "./Board";
 import { KeyForm } from "./KeyForm";
@@ -119,13 +120,13 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   if (resuming) return <p class="otp-wait">Finding your practice draft…</p>;
   if (draft === null) {
     return (
-      <div class="otp-setup-wrap">
-        <h1 class="otp-title">
-          <Logo size={28} />
-          Practice draft
-        </h1>
-        <SetupForm api={api} onStarted={show} />
-        {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
+      <div class="ots-frame">
+        <PageHeader page="practice" title="practice" />
+        <div class="otp-setup-wrap">
+          <SetupForm api={api} onStarted={show} />
+          {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}
+        </div>
+        <SiteFooter />
       </div>
     );
   }

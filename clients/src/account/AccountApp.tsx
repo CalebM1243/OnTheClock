@@ -12,6 +12,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { AccountDataOut, DeletedOut, ImportedLeagueOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 import {
   confirms,
   dayText,
@@ -65,7 +66,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
 
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="your account" />
+      <PageHeader page={null} title="account" />
       {deleted !== null ? (
         <Deleted result={deleted} />
       ) : (
@@ -89,6 +90,7 @@ export function AccountApp(props: AccountAppProps): JSX.Element {
         <a href="../privacy/">Privacy policy</a>
         <a href="../terms/">Terms of use</a>
       </p>
+      <SiteFooter current="/app/account/" />
     </div>
   );
 }

@@ -18,9 +18,9 @@ import {
 type Mode = "settings" | "league" | "espn";
 
 const MODES: readonly (readonly [Mode, string])[] = [
-  ["settings", "Choose settings"],
-  ["league", "My Sleeper league"],
-  ["espn", "My ESPN league"],
+  ["settings", "Settings"],
+  ["league", "Sleeper league"],
+  ["espn", "ESPN league"],
 ];
 
 function Choice<T extends string | number>(props: {
@@ -342,7 +342,7 @@ export function SetupForm(props: {
         the way our pick model expects people to (in an auction, they bid the way real rooms pay),
         and the panel helps you just as it does live.
       </p>
-      <div class="otp-modes" role="radiogroup" aria-label="League">
+      <div class="otp-modes ot-seg" role="radiogroup" aria-label="League">
         {MODES.map(([m, label]) => (
           <button
             type="button"
@@ -374,9 +374,6 @@ export function SetupForm(props: {
       <button type="submit" disabled={!ready || busy}>
         {busy ? "The other teams are drafting…" : "Start the practice draft"}
       </button>
-      <p class="otd-privacy">
-        <a href="/app/">Back to a live draft</a>
-      </p>
     </form>
   );
 }
