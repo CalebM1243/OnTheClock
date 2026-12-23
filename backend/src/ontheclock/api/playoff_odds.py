@@ -16,6 +16,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
+from pydantic import Field
 
 from ontheclock.adapters.errors import (
     NotFoundError,
@@ -71,6 +72,9 @@ class PlayoffOdds(DomainModel):
     swings: list[OddsSwingOut]
     mine: int | None
     """The named user's team, when found in the league."""
+    team_names: dict[str, str] = Field(default_factory=dict)
+    """Team number -> the name its manager gave the team. Teams without one are left out:
+    show "Team N". Never a manager's own name."""
     read_at: datetime
 
     @classmethod
@@ -86,6 +90,7 @@ class PlayoffOdds(DomainModel):
             in_season=report.in_season,
             swings=[OddsSwingOut(team=t, week=w, change=c) for t, w, c in report.swings],
             mine=mine,
+            team_names={str(k): v for k, v in report.team_names.items()},
             read_at=report.read_at,
         )
 

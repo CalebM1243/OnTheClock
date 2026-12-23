@@ -40,7 +40,13 @@ const DATA: RivalriesOut = {
   seasons: 2,
   leftOut: 3,
   myTeam: null,
+  teamNames: {},
   readAt: null,
+};
+
+const NAMED: RivalriesOut = {
+  ...DATA,
+  teamNames: { "1": "Little Lambs", "3": "<img src=x onerror=alert(1)> 🏈" },
 };
 
 class Store implements TextStore {
@@ -96,6 +102,22 @@ describe("versus", () => {
 
   it("writes a game with the winner first", () => {
     expect(gameText(DATA.blowouts[0] as never)).toBe("Team 3 150.0, Team 1 60.0");
+  });
+
+  it("uses the names managers gave their teams, and Team N for the rest", () => {
+    expect(gameText(DATA.blowouts[0] as never, { "1": "Little Lambs" })).toBe(
+      "Team 3 150.0, Little Lambs 60.0",
+    );
+    expect(gameText(DATA.blowouts[0] as never, { "1": "   " })).toBe("Team 3 150.0, Team 1 60.0");
+  });
+
+  it("marks the person's own team in a game", () => {
+    expect(gameText(DATA.blowouts[0] as never, { "1": "Little Lambs" }, 1)).toBe(
+      "Team 3 150.0, Little Lambs (you) 60.0",
+    );
+    expect(gameText(DATA.blowouts[0] as never, undefined, 3)).toBe(
+      "Team 3 (you) 150.0, Team 1 60.0",
+    );
   });
 });
 
@@ -172,6 +194,36 @@ describe("the Rivalries tab", () => {
     expect(store.getItem("ontheclock.league.rivalry-team.v1")).toBe("3");
     expect(screen.getByText("Closest games")).toBeTruthy();
     expect(screen.getByText("Biggest blowouts")).toBeTruthy();
+  });
+
+  it("shows team names in the picker, the table, the highlights and the game lists", async () => {
+    const store = new Store();
+    store.setItem("ontheclock.league.rivalry-team.v1", "2");
+    const { container } = render(
+      <Rivalries {...props(store, () => Promise.resolve(answer(200, NAMED)))} />,
+    );
+    const select = await screen.findByLabelText<HTMLSelectElement>("Your team");
+    expect([...select.options].map((o) => o.text)).toEqual([
+      "Little Lambs",
+      "Team 2",
+      "<img src=x onerror=alert(1)> 🏈",
+    ]);
+    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Little Lambs (1-4)");
+    expect(screen.getByText(/Favorite victim:/).parentElement?.textContent).toContain(
+      "<img src=x onerror=alert(1)> 🏈 (2-0)",
+    );
+    expect(container.textContent).toContain("Little Lambs");
+    // Closest game: team 1 against team 2 (the picked team is "(you)").
+    expect(container.textContent).toContain("Team 2 (you) 99.5, Little Lambs 99.0");
+    expect(container.querySelector("img")).toBeNull(); // names are text, never markup
+  });
+
+  it("opens an answer that has no names at all", async () => {
+    const old = JSON.parse(JSON.stringify(DATA)) as Record<string, unknown>;
+    delete old.teamNames;
+    render(<Rivalries {...props(new Store(), () => Promise.resolve(answer(200, old)))} />);
+    expect(await screen.findByText("Your record against each leaguemate")).toBeTruthy();
+    expect(screen.getByText(/Nemesis:/).parentElement?.textContent).toContain("Team 3 (1-3-1)");
   });
 
   it("starts on the person's own team when ESPN told us which it is", async () => {

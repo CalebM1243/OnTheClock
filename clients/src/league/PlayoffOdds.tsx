@@ -10,6 +10,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { PlayoffOdds as Odds, OddsSwingOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch, Platform } from "./load";
+import { teamLabelFor } from "./names";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
@@ -195,6 +196,7 @@ function Chart(props: {
         const kind = team.team === odds.mine ? "mine" : team.team === picked ? "picked" : "other";
         return (
           <g key={team.team} class={`otl-line otl-${kind}`}>
+            <title>{teamLabelFor(odds.teamNames, team.team, odds.mine)}</title>
             <path d={pathOf(curve)} fill="none" />
             {kind !== "other" &&
               curve.map((v, i) => <Marker key={i} kind={kind} x={xAt(i, count)} y={yAt(v)} />)}
@@ -246,8 +248,7 @@ function Legend(props: {
           aria-pressed={picked === team.team}
           onClick={() => onPick(picked === team.team ? null : team.team)}
         >
-          Team {team.team}
-          {team.team === odds.mine ? " (you)" : ""}
+          {teamLabelFor(odds.teamNames, team.team, odds.mine)}
         </button>
       ))}
     </div>
@@ -292,10 +293,7 @@ function OddsTable(props: { readonly odds: Odds; readonly metric: Metric }): JSX
           <tbody>
             {odds.teams.map((team) => (
               <tr key={team.team}>
-                <th scope="row">
-                  Team {team.team}
-                  {team.team === odds.mine ? " (you)" : ""}
-                </th>
+                <th scope="row">{teamLabelFor(odds.teamNames, team.team, odds.mine)}</th>
                 {curveOf(team, metric).map((v, i) => (
                   <td key={i} class="num">
                     {percent(v)}

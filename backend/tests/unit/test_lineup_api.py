@@ -60,7 +60,7 @@ def test_the_sleeper_week_shows_odds_holes_and_the_opponent(league: FakeSleeperA
     response = _read(league, _matchups(["q1", "r1", "0", "0"], ["q2", "r2", "w2", "0"]))
     assert response.status_code == 200, response.text
     body = response.json()
-    assert (body["week"], body["team"], body["opponent"]) == (9, "Mine", "Them")
+    assert (body["week"], body["team"], body["opponent"]) == (9, "Mine", "Team 2")
     assert (body["noOdds"], body["startersKnown"]) == (None, True)
     assert [(h["slot"], h["reason"]) for h in body["holes"]] == [("WR", "empty"), ("FLEX", "empty")]
     assert body["holes"][0]["fix"]["start"]["playerId"] == "w1"

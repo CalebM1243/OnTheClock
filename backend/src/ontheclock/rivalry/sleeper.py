@@ -3,7 +3,8 @@
 A season's teams are tied to the current season's by the manager's account, so a
 rivalry follows the person and not a roster slot. A past team whose manager is not in
 the league now is left out (counted in ``left_out``). Only the games are kept: no
-names, account ids or league ids reach the result.
+account ids or league ids reach the result; the only text is the name each manager gave
+the current season's team (never the manager's own name).
 """
 
 from __future__ import annotations
@@ -13,12 +14,13 @@ import math
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import last_week, obj
+from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.rivalry.compute import Game
 
@@ -36,6 +38,8 @@ class SeasonGames:
     seasons_read: int
     teams: tuple[int, ...]
     """The current season's team numbers."""
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Team number -> the name its manager gave it (teams without one are left out)."""
 
 
 def _number(value: Any) -> float | None:
@@ -117,6 +121,7 @@ async def read_games(
     games: list[Game] = []
     left_out = 0
     current: dict[int, str] = {}
+    names: Mapping[int, str] = {}
     by_owner: dict[str, int] = {}
     seasons_read = 0
     next_id: str | None = league_id
@@ -150,6 +155,7 @@ async def read_games(
         team_owner = owners(rosters)
         if seasons_read == 0:
             current = team_owner
+            names = await read_team_names(client, next_id, rosters)
             by_owner = {owner: team for team, owner in team_owner.items()}
         team_of = {rid: by_owner[o] for rid, o in team_owner.items() if o in by_owner}
         weeks = regular_weeks(league)
@@ -163,4 +169,4 @@ async def read_games(
         seasons_read += 1
         previous = _text(league.get("previous_league_id"))
         next_id = None if previous in (None, "0") else previous
-    return SeasonGames(tuple(games), left_out, seasons_read, tuple(sorted(current)))
+    return SeasonGames(tuple(games), left_out, seasons_read, tuple(sorted(current)), names)

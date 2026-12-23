@@ -1120,6 +1120,7 @@ export interface PlayoffOdds {
   readonly readAt: string;
   readonly regularWeeks: number;
   readonly swings: readonly OddsSwingOut[];
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly OddsTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1374,6 +1375,7 @@ export interface RivalriesOut {
   readonly pairs: readonly PairOut[];
   readonly readAt: string | null;
   readonly seasons: number;
+  readonly teamNames: Readonly<Partial<Record<string, string>>>;
   readonly teams: readonly number[];
 }
 
