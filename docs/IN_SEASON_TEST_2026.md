@@ -234,7 +234,8 @@ ontheclock backtest in-season --season 2025 --seasons <2025 sleeper seasons> \
   --games <nflverse folder>/schedules/games.csv --out <new folder>
 ```
 
-That is the dry run and the reference of step 3: the tune part only. For 2026 give its leagues
+That is the dry run and the reference of step 3: the tune part only (about 4 hours with 3
+workers on a 4-core machine, 23 December 2026). For 2026 give its leagues
 and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else.
 Step 6 adds:
 
