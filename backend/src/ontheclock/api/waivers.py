@@ -604,7 +604,7 @@ async def sleeper_user_leagues(
     try:
         state = obj(await client.get_raw_nfl_state())
         season = state.get("league_season") or state.get("season")
-        if not isinstance(season, str | int) or not str(season).isdigit():
+        if not isinstance(season, str | int) or not str(season).isdecimal():
             raise UnexpectedPayloadError("no season in Sleeper's state")
         user = await client.get_user(username)
         found = await client.get_user_leagues(user.user_id, str(season))
