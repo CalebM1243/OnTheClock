@@ -3,6 +3,7 @@
  * One test per break, each checking the words or the request that matter. Each was
  * tried against its break and failed with it.
  */
+import { startOn } from "./more-tabs";
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -400,6 +401,7 @@ describe("the ESPN league kept for the Waivers tab", () => {
         storage={store}
         fetch={fetch}
         now={() => Date.parse("2026-10-14T18:00:00Z")}
+        tabHistory={startOn("waivers")}
       />,
     );
     await waitFor(() => screen.getByText("Week 16 waiver moves"));

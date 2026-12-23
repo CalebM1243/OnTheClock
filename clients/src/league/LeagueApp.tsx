@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { loadRemembered, saveRemembered } from "../dashboard/remembered";
+import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chooseLinked, parseDeepLink } from "./deep-link";
 import { LeagueBar, LeagueChooser } from "./LeagueChooser";
 import {
@@ -54,6 +54,16 @@ function useOpenTab(tabHistory: TabHistory | undefined) {
   return { view, open, show };
 }
 
+/** The access key, kept in the browser as it is set. */
+function useRememberedKey(storage: TextStore): [string, (key: string) => void] {
+  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const set = (key: string): void => {
+    saveRemembered(storage, { ...loadRemembered(storage), token: key });
+    setToken(key);
+  };
+  return [token, set];
+}
+
 /** A league saved before names were kept gets its name from the user's list, quietly. */
 function useLeagueName(
   props: LeagueAppProps,
@@ -96,17 +106,13 @@ function OpenPage(
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
-  const [token, setToken] = useState(() => loadRemembered(storage).token);
+  const [token, useKey] = useRememberedKey(storage);
   const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
   // Counts league changes and tapped alerts: a tab already open reads the league again.
   const [epoch, setEpoch] = useState(0);
-  const useKey = (key: string): void => {
-    saveRemembered(storage, { ...loadRemembered(storage), token: key });
-    setToken(key);
-  };
   const changed = (): void => {
     setSwitching(false);
     setEpoch((n) => n + 1);
