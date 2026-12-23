@@ -12,17 +12,20 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.alerts_push.decide import alert_for
 from ontheclock.alerts_push.store import Told
-from ontheclock.api.waivers import counted_if_less
+from ontheclock.api.waivers import counted_if_less, game_lines_of, get_waivers_of
+from ontheclock.config import Settings
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.sleeper import LineupService
+from ontheclock.main import create_app
 from ontheclock.trades.sleeper import TradeService
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK
-from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.live import LivePlayer, with_doubt
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import GAMES_PER_SEASON
@@ -298,3 +301,30 @@ def test_the_stand_in_forecasts_numbers_are_left_alone(tmp_path: Path) -> None:
     assert any(p.status == "questionable" for p in after[0].values())
     assert after[0] == before[0]
     assert all(p.share == 1.0 for p in after[0].values())
+
+
+def test_a_number_with_no_read_time_keeps_the_markdown() -> None:
+    player = LivePlayer("q", "P q", None, "ATL", "Questionable", 14.0, 14.0)
+    assert with_doubt(player, KICKOFF, None).share == 0.63
+
+
+def _app_service(app: FastAPI, kickoff: datetime) -> WaiverService:
+    """The service as the server makes it, with a stand-in Sleeper and schedule."""
+    app.state.sleeper_client = _Client()
+    app.state.game_lines = _Lines([datetime.now(UTC)], {"ATL": kickoff})
+    return get_waivers_of(app)
+
+
+def test_the_servers_service_has_the_shared_schedule() -> None:
+    app = create_app(Settings(_env_file=None))
+    app.state.sleeper_client = _Client()
+    service = get_waivers_of(app)
+    assert service._lines is game_lines_of(app)
+
+
+@pytest.mark.parametrize(("to_kickoff", "share"), [(180, 0.63), (60, 1.0)])
+def test_on_the_server_the_doubt_ends_with_the_inactives(to_kickoff: int, share: float) -> None:
+    # The service stamps the rows with the real time, so the kickoff is set from now.
+    app = create_app(Settings(_env_file=None))
+    service = _app_service(app, datetime.now(UTC) + timedelta(minutes=to_kickoff))
+    assert _lineup_week(service).players["q"].share == share
