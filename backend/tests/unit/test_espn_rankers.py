@@ -125,6 +125,16 @@ def test_the_average_with_place_zero_survives_and_unknown_analysts_are_kept() ->
     assert any(e["rankSourceId"] == 99 for e in ranks)
 
 
+def test_players_past_the_cap_are_not_kept() -> None:
+    body = json.loads(answer(n=rankers.MAX_PLAYERS))
+    last = json.loads(answer(n=1))["players"][0]
+    last["id"] = 9_999_999
+    body["players"].append(last)  # the 1,001st player
+    kept, _ = parse(json.dumps(body).encode())
+    assert len(kept) == rankers.MAX_PLAYERS
+    assert all(p["id"] != 9_999_999 for p in kept)
+
+
 def test_the_average_alone_is_not_an_analyst() -> None:
     with pytest.raises(ValueError, match="only 0 analysts"):
         parse(answer(sources=()))
