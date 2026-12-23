@@ -318,26 +318,12 @@ def _check_trade(
     return TradeCheck((sides[0], sides[1]), move.picks)
 
 
-FREE_PER_POSITION = 30
-"""Free agents kept at each position for the wire of :func:`payoff`: the best by the
-estimate for the trade week (the wire is the best ten, week by week)."""
-
-
 def _players(
     league: TradeLeague, stats: SeasonStats, knowledge: Knowledge
 ) -> dict[str, LivePlayer]:
-    """Positions (all :func:`payoff` reads) of everyone on a team and the best free
-    agents at each position, free as of the trade week."""
-    best: dict[Position, list[tuple[float, str]]] = {}
-    for player in league.free:
-        best.setdefault(stats.positions[player], []).append(
-            (knowledge.per_game(player, league.week), player)
-        )
-    keep = {
-        p for found in best.values() for _, p in sorted(found, reverse=True)[:FREE_PER_POSITION]
-    }
-    rostered = {p for team in league.teams for p in team.players}
+    """Positions (all :func:`payoff` reads) of everyone on a team and every free agent
+    as of the trade week: the same wire as ``trade-ideas`` counts."""
     return {
         p: LivePlayer(p, p, stats.positions[p], None, None, 0.0, stats.preseason.get(p, 0.0))
-        for p in sorted((keep | rostered) & stats.positions.keys())
+        for p in sorted(stats.positions)
     }

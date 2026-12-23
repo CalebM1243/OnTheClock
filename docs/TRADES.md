@@ -249,7 +249,7 @@ number was not used: the real gap's spread around the forecast is about +/-115 p
 (10th to 90th percentile), too wide to help.
 
 **Verdict: the blend names the real winner more often than either part alone, so it is
-the page's number** (63% on held-out trades). All three are weak forecasts: real results
+the page's number** (63% on held-out trades, by the report card; the page's number is now the lineup change alone, see "Honest points in uneven trades"). All three are weak forecasts: real results
 depend on injuries and on the managers' later moves.
 
 ## Shown points are scaled (issue #601)
@@ -273,9 +273,10 @@ with the current estimate (ranges resample leagues):
 | weeks 5-8 | 2,852 | 0.70 [0.61, 0.79] | 0.99 | 0.72 |
 | week 9 on | 2,049 | 0.74 [0.64, 0.86] | 1.05 | 0.86 |
 
-**The total still runs high.** It adds a quarter of the players' points, which stand for no
-real points, so only about three quarters of the shown total came true (last column). Both
-parts are scaled alike, as the issue asked, and the page's note says this.
+**The total ran high** (until 23 Dec 2026, when the page's number became the lineup change
+alone). It added a quarter of the players' points, which stand for no real points, so only
+about three quarters of the shown total came true (last column). Both parts were scaled
+alike, as the issue asked, and the page's note said this.
 
 With the estimate as it was before its byes refit the same trades gave 0.65 [0.51, 0.77] (ranges over players), the
 figure in issue #601; with it the late-season share would have been 1.14. The constant is

@@ -93,8 +93,8 @@ writes the same columns for the version tested. The pass lines don't move with t
 |---|---|---|---|---|---|
 | 1 | Do the helper's moves beat making none? | +5.4 a week | 1.93 | 5.4 | 80% |
 | 2 | Do the suggested trades help you? | +1.55 a week | 0.53 | 1.5 | 83% |
-| 3 | Are shown trade points too big, and is 0.65 the right scale? | 0.65 | 0.08 | 0.23 from 1 | 94% |
-| 4 | Is the trade confidence honest? | 0.93 | 0.14 | 0.38 above 0.5 | 89% |
+| 3 | Are shown trade points too big, and is 0.71 the right scale? (old yardstick: report card; 2022-2025 on `payoff`: 0.69 [0.30, 0.99] tune, 0.54 [0.06, 0.84] held-out, so far less sure; rerun at the freeze) | 0.65 | 0.08 | 0.23 from 1 | 94% (old) |
+| 4 | Is the trade confidence honest? (old yardstick: report card, line 0.5; the line is now shuffled gap sizes, rerun at the freeze) | 0.93 | 0.14 | 0.38 above 0.5 | 89% (old) |
 | 5 | Is a second look before Sunday worth it? | +1.0 a week | 0.50 | 1.4 | 50% |
 
 **Rules for all.** Settings are the ones in the code at the freeze commit (step 3). Ranges are
@@ -138,9 +138,9 @@ luck, so about 1 in 6 (seven questions) that at least one does.
   the points come true in full.
 - **Pass:** the range is below 1, above 0 and includes the code's `SHOWN_SCALE` (0.71; 0.65
   was the first figure, #601 and the 23 December change below).
-- **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses 0.65, the
+- **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses `SHOWN_SCALE` (0.71), the
   scale becomes the average of the two seasons' slopes.
-- **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses 0.65.
+- **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses `SHOWN_SCALE` (0.71).
 
 ### 4. Is the trade confidence honest?
 
