@@ -41,11 +41,43 @@ def test_sleepers_number_counts_after_the_inactives() -> None:
     assert advice.best[0][1] == "1"
 
 
-def test_before_the_inactives_he_stays_0_and_the_reason_names_both() -> None:
+def test_before_the_inactives_he_counts_at_63_percent_of_sleepers_number() -> None:
+    """Issue #932: the same rule as every Questionable player, instead of 0 (a hole)."""
     week = _zero(KICKOFF - timedelta(minutes=91))
-    assert _counted(week) == 0.0
-    [hole] = advise(week).holes
-    assert hole.reason == "Questionable: ESPN projects 0, Sleeper 16.7"
+    assert _counted(week) == pytest.approx(16.7 * 0.63)
+    assert advise(week).holes == ()
+    assert week.players["1"].sleeper_number == 16.7  # both numbers stay in view
+    assert week.players["1"].plays == pytest.approx(0.72)
+
+
+def test_the_lineup_tab_names_both_numbers_beside_him() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    out = lineup_out(_zero(KICKOFF - timedelta(minutes=91)), None)
+    [note] = [n for n in out.notes if "ESPN projects 0" in n]
+    assert note == (
+        "Player 1: Questionable, ESPN projects 0, Sleeper 16.7. "
+        "Counted at 63% of Sleeper's number until the inactives are out."
+    )
+    settled = lineup_out(_zero(KICKOFF - timedelta(minutes=89)), None)
+    assert not [n for n in settled.notes if "ESPN projects 0" in n]
+
+
+@pytest.mark.parametrize(("cover", "gain"), [(12.9, 12.9 - 17.9 * 0.63), (11.9, None), (9.9, None)])
+def test_a_cover_is_worth_what_it_adds_to_his_63_percent(cover: float, gain: float | None) -> None:
+    """Issue #932 table: Sleeper 17.9 there, 17.9 here; the same sums."""
+    news = _news(17.9, "Questionable", read=KICKOFF - timedelta(minutes=91))
+    news.rows["s1"].stats["rec_yd"] = 179.0
+    players = [_player(1, 0.0, "QUESTIONABLE"), _player(2, cover), _player(3, 10.0)]
+    week = _week(news, **(ZERO | {"players": players}))
+    advice = advise(week)
+    assert advice.holes == ()
+    if gain is None:
+        assert advice.changes == ()
+    else:
+        [change] = advice.changes
+        assert (change.start, change.sit) == ("2", "1")
+        assert change.points == pytest.approx(gain)
 
 
 def test_exactly_at_the_edge_and_after_kickoff() -> None:
@@ -78,18 +110,19 @@ def test_without_scoring_rules_he_stays_0() -> None:
     assert _counted(week) == 0.0
 
 
-def test_the_alert_names_both_numbers() -> None:
+def test_no_alert_to_bench_him_before_the_inactives_either() -> None:
+    """Counted 10.5, he is worth more than the 2.4 on the bench: nothing to say."""
     from ontheclock.adapters.espn.mapping import nfl_team
     from ontheclock.alerts_push.decide import alert_for
     from ontheclock.alerts_push.store import Told
 
     week = _zero(KICKOFF - timedelta(minutes=91))
-    advice = advise(week)
     team = nfl_team(1)
     assert team
-    alert = alert_for(week, advice, {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
-    assert alert is not None
-    assert "ESPN projects 0, Sleeper 16.7" in alert.lines[0]
+    assert (
+        alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
+        is None
+    )
 
 
 def test_no_alert_to_bench_him_once_sleeper_settles_it() -> None:
@@ -125,43 +158,57 @@ def test_a_settled_zero_counts_sleepers_number_not_an_average_with_it() -> None:
     assert player.averaged is False
 
 
-@pytest.mark.parametrize("status", ["DOUBTFUL", "OUT", "ACTIVE"])
-def test_only_questionable_gets_the_both_numbers_wording(status: str) -> None:
-    """A Doubtful, Out or healthy player at ESPN 0 with a Sleeper number is not
-    'Questionable' (an Active one reaches the later guards)."""
+def _week_visited(sleeper_read: Any, visit: Any) -> Any:
+    """ESPN read at ``visit``, Sleeper's number read at ``sleeper_read`` (ESPN 0, Sleeper 16.7)."""
+    from ontheclock.api.waivers import _from_sleeper
+    from ontheclock.lineups.espn import espn_week
+    from tests.unit.test_espn_sleeper_word import _app, _games, _snapshot
+
+    news = _news(16.7, "Questionable", read=sleeper_read)
+    news.rows["s1"].stats["rec_yd"] = 167.0
+    snapshot = _snapshot(**ZERO)
+    sleeper = _from_sleeper(_app(), snapshot, news, visit)
+    return espn_week(snapshot, visit, sleeper.statuses, {}, _games(), sleeper.points)
+
+
+@pytest.mark.parametrize(
+    ("visit_min", "sleeper_min", "counted"),
+    [
+        (-200, -95, 16.7 * 0.63),  # ESPN early, Sleeper before the inactives: marked down
+        (-80, -95, 16.7 * 0.63),  # ESPN after the inactives, Sleeper's number from before
+        (20, -95, 16.7 * 0.63),  # ESPN read after kickoff, Sleeper's from before the inactives
+        (-80, -89, 16.7),  # Sleeper itself read after the inactives: all of it
+    ],
+)
+def test_his_doubt_is_judged_by_when_sleeper_was_read_not_espn(
+    visit_min: int, sleeper_min: int, counted: float
+) -> None:
+    week = _week_visited(
+        KICKOFF + timedelta(minutes=sleeper_min), KICKOFF + timedelta(minutes=visit_min)
+    )
+    assert _counted(week) == pytest.approx(counted)
+    assert week.players["1"].plays == pytest.approx(1.0 if counted > 16.0 else 0.72)
+
+
+def test_the_note_gives_the_share_he_is_counted_at_in_rain() -> None:
     from dataclasses import replace
 
-    from ontheclock.adapters.espn.mapping import nfl_team
-    from ontheclock.alerts_push.decide import alert_for
-    from ontheclock.alerts_push.store import Told
-
-    news = _news(16.7, "Questionable", read=KICKOFF - timedelta(minutes=91))
-    news.rows["s1"].stats["rec_yd"] = 167.0
-    week = _week(news, **(ZERO | {"players": [_player(1, 0.0, status), _player(2, 2.4)]}))
-    assert week.players["1"].sleeper_number is None  # the guard in the ESPN reader
-    # The two later guards too, with the number forced on: the wording stays out.
-    week.players["1"] = replace(week.players["1"], sleeper_number=16.7)
-    advice = advise(week)
-    assert advice.holes
-    assert all("Questionable: ESPN projects 0" not in h.reason for h in advice.holes)
-    team = nfl_team(1)
-    assert team
-    alert = alert_for(week, advice, {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
-    assert alert is not None
-    assert "ESPN projects 0, Sleeper" not in alert.lines[0]
-
-
-def test_the_alert_line_is_exact() -> None:
-    from ontheclock.adapters.espn.mapping import nfl_team
-    from ontheclock.alerts_push.decide import alert_for
-    from ontheclock.alerts_push.store import Told
+    from ontheclock.api.lineup import lineup_out
 
     week = _zero(KICKOFF - timedelta(minutes=91))
-    team = nfl_team(1)
-    assert team
-    alert = alert_for(week, advise(week), {team: KICKOFF}, KICKOFF, 70, Told(0, frozenset(), False))
-    assert alert is not None
-    assert (
-        alert.lines[0]
-        == "Player 1 is questionable: ESPN projects 0, Sleeper 16.7. Start Player 2 (+2.4)."
-    )
+    wet = replace(week.players["1"], share=week.players["1"].share * 0.8, rain=True)
+    week.players["1"] = wet
+    [note] = [n for n in lineup_out(week, None).notes if "ESPN projects 0" in n]
+    assert "Counted at 50% of Sleeper's number" in note
+
+
+def test_the_note_is_only_for_my_own_players() -> None:
+    from dataclasses import replace
+
+    from ontheclock.api.lineup import lineup_out
+
+    week = _zero(KICKOFF - timedelta(minutes=91))
+    week.players["9"] = replace(week.players["1"], name="Not mine")
+    notes = lineup_out(week, None).notes
+    assert not any("Not mine" in n for n in notes)
+    assert any("Player 1" in n for n in notes)

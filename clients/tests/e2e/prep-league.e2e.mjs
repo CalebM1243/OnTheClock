@@ -1,0 +1,113 @@
+// "Your league" on the draft prep pages, typed into with real key presses in Chromium: a
+// number box keeps what is typed (so "12" is 12, not 20), a setting made on one page is
+// found on the next, and a phone shows the first player high on the Prep board.
+//
+//   npm run build:dashboard && node tests/e2e/prep-league.e2e.mjs
+//
+// Nothing here reaches the internet: every request the pages make is answered here.
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const player = (n) => ({
+    playerId: `sleeper:${n}`,
+    name: `Player ${n}`,
+    position: n % 2 ? "WR" : "RB",
+    team: "KC",
+    valueRank: n,
+    value: 100 - n,
+    tier: 1 + Math.floor(n / 4),
+    adp: n,
+    adpGap: 0,
+    adpChange: 0,
+    label: null,
+    injury: null,
+    points: 200 - n,
+    valueRankOverall: n,
+    note: null,
+});
+const BOARD = {
+    season: "2027",
+    standsInFor: null,
+    unread: false,
+    source: "madeup",
+    teams: 10,
+    ppr: 1,
+    passTd: 4,
+    superflex: false,
+    listField: "adp_ppr",
+    researchUsed: false,
+    adpDays: 7,
+    historyDays: 8,
+    replacement: {},
+    players: Array.from({ length: 14 }, (_, i) => player(i + 1)),
+};
+
+async function open(browser, base, device) {
+    const context = await browser.newContext(device);
+    const page = await context.newPage();
+    const asked = [];
+    await page.route("**/api/v1/**", (route) => {
+        const url = route.request().url();
+        asked.push(url);
+        if (url.includes("/board/notes")) return route.fulfill({ json: [] });
+        if (url.includes("/board?")) return route.fulfill({ json: BOARD });
+        return route.fulfill({ json: [] });
+    });
+    await page.goto(`${base}/board/`, { waitUntil: "load" });
+    await page.locator(".otb-row").first().waitFor({ timeout: WAIT });
+    return { context, page, asked };
+}
+
+const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
+const server = await serve(join(root, "dist/dashboard"));
+const base = `http://127.0.0.1:${server.address().port}`;
+try {
+    const { context, page, asked } = await open(browser, base, DESKTOP);
+    await page.getByRole("button", { name: "Change" }).click();
+    const teams = page.getByLabel("Teams");
+    await teams.click();
+    await teams.press("Control+A");
+    await teams.press("Backspace");
+    await teams.pressSequentially("12");
+    check((await teams.inputValue()) === "12", "typing 12 into Teams leaves 12 in the box");
+    await page.getByLabel("TE premium").click();
+    await page.getByLabel("TE premium").press("Control+A");
+    await page.getByLabel("TE premium").pressSequentially("0.5");
+    check((await page.getByLabel("TE premium").inputValue()) === "0.5", "typing 0.5 leaves 0.5");
+    const saved = await page.evaluate(() =>
+        JSON.parse(globalThis.localStorage.getItem("ontheclock.setup.v1")),
+    );
+    check(saved.teams === 12 && saved.tePremium === 0.5, "what was typed is what was saved", saved);
+    check(
+        asked.every((url) => !/teams=(2|20)\b/.test(url)),
+        "the board was never asked for 2 or 20 teams on the way",
+        asked.filter((url) => url.includes("/board?")),
+    );
+    // The cheat sheet, opened next, is the same league.
+    await page.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
+    await page.getByText("12 teams", { exact: false }).first().waitFor({ timeout: WAIT });
+    check(true, "the cheat sheet shows the 12-team league set on the board");
+    await context.close();
+
+    const phone = await open(browser, base, PHONE);
+    const top = await phone.page
+        .locator(".otb-row")
+        .first()
+        .evaluate((e) => e.getBoundingClientRect().top);
+    check(top <= 560, `at 390 px the first player starts at ${Math.round(top)} px (560 or less)`);
+    const rows = await phone.page.$$eval(
+        ".otb-views button",
+        (b) => new Set(b.map((x) => Math.round(x.getBoundingClientRect().top))).size,
+    );
+    check(rows === 1, "the four board views are on one row");
+    await phone.context.close();
+    console.log("e2e: passed");
+} finally {
+    await browser.close();
+    server.close();
+}

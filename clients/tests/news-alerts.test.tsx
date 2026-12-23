@@ -67,6 +67,8 @@ const OUT_ALERT: WaiverAlert = {
     weeksLeft: null,
     toIr: null,
     fromNextWeek: false,
+    after: [],
+    dropStarts: false,
     addable: null,
     overLimit: null,
   },

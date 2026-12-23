@@ -114,11 +114,10 @@ forecast within 24 hours counts less ("Rain" above), as the tab does. Nothing to
 message, and a starter nobody on the bench can replace is named only beside something that
 can be done.
 
-An ESPN Questionable starter at 0 whom Sleeper still projects (issue #924) is worth 0.63
-(and the rain share) of Sleeper's number, not 0: a cover is named only when it adds a
-point or more over that ("... Start Player B (+1.6)."), otherwise the line is left out and
-never counted as "nobody can fill in"; Sunday's kickoff alert reads him again once the
-inactives are out.
+An ESPN Questionable starter at 0 whom Sleeper projects (issues #924, #932) counts 0.63
+(and the rain share) of Sleeper's number, like the Lineup tab: he is an ordinary starter,
+and a cover is named by the usual swap rule ("Start Player B over Player A (+1.6).").
+Sunday's kickoff alert reads him again once the inactives are out.
 
 Sunday stays as it is: the changes are **not** recorded as told for any kickoff, so one
 still open at its kickoff gets today's alert, and the message's own mark is saved before
