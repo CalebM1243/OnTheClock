@@ -139,6 +139,21 @@ describe("two turns in a row: the advice was for the first one", () => {
     expect(advice.best?.reasons).toHaveLength(1);
   });
 
+  it("is drawn without the amber edge while it is for the board before, amber once it is not", () => {
+    const edge = () => screen.getByLabelText(/Your pick|Best pick now/).getAttribute("data-mine");
+    render(<Panel onChooseSlot={() => {}} onRetry={() => {}} view={buildView(again(), 7, NOW)} />);
+    expect(edge()).toBe("false");
+    cleanup();
+    render(
+      <Panel
+        onChooseSlot={() => {}}
+        onRetry={() => {}}
+        view={buildView(demoState({ picksMade: 30 }), 7, NOW)}
+      />,
+    );
+    expect(edge()).toBe("true");
+  });
+
   it("drops the odds column and its old chances while the advice is old", () => {
     const advice = buildView(again(), 7, NOW).advice;
     expect(advice.oddsLabel).toBeNull();

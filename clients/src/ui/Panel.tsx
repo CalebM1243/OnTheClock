@@ -25,7 +25,7 @@ import {
   type GoneHit,
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
-import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
+import { DIAGNOSTICS_AFTER_SECONDS, IF_GONE } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -290,7 +290,9 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
             class="otc-plan-row"
             key={row.playerId}
             data-likely={plan.likely === index ? "true" : "false"}
+            data-apart={plan.apart === index ? "true" : "false"}
           >
+            {plan.apart === index ? <span class="otc-plan-apart">{IF_GONE}</span> : null}
             <span class="otc-rank num">
               <span class="otc-sr">Rank </span>
               {row.rank}
@@ -316,6 +318,7 @@ function PlanCard({ advice, plan }: { readonly advice: AdviceView; readonly plan
           </li>
         ))}
       </ol>
+      {plan.note === null ? null : <p class="otc-plan-note">{plan.note}</p>}
     </section>
   );
 }
@@ -596,7 +599,9 @@ function BestCard({ advice, mine }: { readonly advice: AdviceView; readonly mine
   return (
     <section
       class="otc-card"
-      data-mine={mine && !advice.connectionLost && !advice.checking ? "true" : "false"}
+      data-mine={
+        mine && !advice.connectionLost && !advice.checking && advice.fresh ? "true" : "false"
+      }
       aria-label={advice.title}
     >
       <div class="otc-card-top">

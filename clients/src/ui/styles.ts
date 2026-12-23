@@ -92,6 +92,9 @@ export const PANEL_CSS = `
 .otc-plan-row[data-likely="true"] { background: var(--row); box-shadow: inset 3px 0 0 var(--accent); }
 .otc-plan-odds { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-height: 35px; justify-content: center; }
 .otc-plan-odds .otc-chance { width: 100%; }
+.otc-plan-row[data-apart="true"] { margin-top: 8px; }
+.otc-plan-apart { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.otc-plan-note { margin: 8px 2px 2px; font-size: 12px; line-height: 1.4; color: var(--muted); }
 .otc-plan-flag { font-size: 11px; font-weight: 700; color: var(--accent); }
 .otc-gone { margin: 0; font-size: 12px; font-weight: 600; color: var(--mid); }
 .otc-card[data-mine="true"] { border-color: var(--accent-line); box-shadow: inset 3px 0 0 var(--accent); }
