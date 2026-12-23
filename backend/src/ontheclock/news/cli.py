@@ -219,14 +219,14 @@ def _protocol_pair(text: str) -> tuple[datetime, datetime]:
 
 def _season_path(text: str) -> tuple[int, Path]:
     season, _, path = text.partition("=")
-    if not season.isdigit() or not path:
+    if not season.isdecimal() or not path:
         raise argparse.ArgumentTypeError("use SEASON=FILE")
     return int(season), Path(path)
 
 
 def _season_cutoff(text: str) -> tuple[int, datetime]:
     season, _, when = text.partition("=")
-    if not season.isdigit() or not when:
+    if not season.isdecimal() or not when:
         raise argparse.ArgumentTypeError("use SEASON=ISO-TIME")
     return int(season), _aware(when).astimezone(UTC)
 
