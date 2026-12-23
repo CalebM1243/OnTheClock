@@ -11,6 +11,7 @@ import { Transactions } from "./Transactions";
 import { TRADES_CSS } from "./trades.styles";
 import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY, type PanelProps } from "./Waivers";
+import { Loading } from "./Loading";
 
 /** The league the tabs read: the one chosen on the Waivers tab (Sleeper) or the ESPN
  * league the extension last sent. `undefined` while ESPN leagues load; `null`: none. */
@@ -39,7 +40,7 @@ export function NoLeague(props: {
   readonly platform: Platform;
 }): JSX.Element {
   if (props.leagueId === undefined) {
-    return <p class="ots-status">Looking for your ESPN leagues…</p>;
+    return <Loading>Looking for your ESPN leagues…</Loading>;
   }
   return (
     <p class="ots-status">

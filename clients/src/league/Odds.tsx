@@ -8,13 +8,14 @@ import { ODDS_CSS } from "./odds.styles";
 import { PlayoffOdds } from "./PlayoffOdds";
 import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY } from "./Waivers";
+import { Loading } from "./Loading";
 
 function OddsPanel(props: TabProps): JSX.Element {
   const { serverUrl, storage, fetch, token, platform } = props;
   const espnId = useEspnLeagueId(props, platform);
   const choice = loadChoice(storage);
   const leagueId = platform === "sleeper" ? (choice?.leagueId ?? null) : espnId;
-  if (leagueId === undefined) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagueId === undefined) return <Loading>Looking for your ESPN leagues…</Loading>;
   if (leagueId === null) {
     return (
       <p class="ots-status">

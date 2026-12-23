@@ -9,6 +9,7 @@ import {
   readInBackground,
   reloadBusy,
   rememberFromSend,
+  sameSignIn,
 } from "../src/extension/espn-background-wiring";
 import { HISTORY_SENT, WAIVERS_SENT, type SnapshotMessage } from "../src/extension/espn-league";
 
@@ -78,6 +79,24 @@ describe("onStorageChange: another key or server", () => {
       false,
     );
     expect(clear).not.toHaveBeenCalled();
+  });
+});
+
+describe("sameSignIn", () => {
+  const used = { serverUrl: "http://a.test", token: "otc_a" };
+
+  it("is true only while the saved server and key are the ones the send was made with", async () => {
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used }))).toBe(true);
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used, token: "otc_b" }))).toBe(false);
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used, token: "" }))).toBe(false);
+    expect(
+      await sameSignIn(used, () => Promise.resolve({ ...used, serverUrl: "http://b.test" })),
+    ).toBe(false);
+  });
+
+  it("is false when the settings could not be read, then or now", async () => {
+    expect(await sameSignIn(null, () => Promise.resolve(used))).toBe(false);
+    expect(await sameSignIn(used, () => Promise.reject(new Error("storage gone")))).toBe(false);
   });
 });
 
