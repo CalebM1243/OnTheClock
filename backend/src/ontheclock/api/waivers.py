@@ -41,6 +41,7 @@ from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.waivers.addable import Add, add_now_first, look_again
 from ontheclock.waivers.elimination import (
     GuillotineView,
     guillotine_view,
@@ -59,6 +60,7 @@ from ontheclock.waivers.espn_news import (
 )
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
+from ontheclock.waivers.kickoff_times import Matchup, sleeper_kickoffs
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
@@ -90,7 +92,10 @@ class WaiverPlayer(DomainModel):
     """ESPN: ``projected`` is the average of ESPN's and Sleeper's numbers."""
     counted: float | None = None
     """What the advice counts him for this week where that isn't ``projected`` (a
-    Questionable ESPN player); ``None`` when the same."""
+    Questionable player before the inactive list is out); ``None`` when the same."""
+
+
+AddState = Literal["now", "claim", "no", "unknown"]
 
 
 class WaiverMove(DomainModel):
@@ -107,6 +112,9 @@ class WaiverMove(DomainModel):
     """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
     from_next_week: bool
     """His game this week has started: the points all come from later weeks."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -135,6 +143,9 @@ class WaiverTrend(DomainModel):
     to_ir: WaiverPlayer | None
     over_limit: int | None = None
     """As for a move."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class WaiverAlert(DomainModel):
@@ -171,7 +182,11 @@ class WaiverStream(DomainModel):
     needs_drop: bool
     """The roster is full and no defense is there to drop: someone else must go."""
     bid: int | None
-    """0 in FAAB leagues; ``None`` in a waiver-order league."""
+    """0 in FAAB leagues; ``None`` in a waiver-order league, or when he can be added
+    now (no claim, so no bid)."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class GuillotineTeam(DomainModel):
@@ -276,6 +291,9 @@ class WaiverAdvice(DomainModel):
     """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
+    look_again: datetime | None = None
+    """Wednesday to Saturday: when on Sunday to look again (late news often changes the
+    moves)."""
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -284,7 +302,7 @@ class WaiverAdvice(DomainModel):
             week=advice.week,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
-            moves=[_move(m) for m in advice.moves],
+            moves=[_move(m, advice.addable) for m in advice.moves],
             budget_left=advice.budget_left,
             projections_at=advice.projections_at,
             trending=[
@@ -296,6 +314,7 @@ class WaiverAdvice(DomainModel):
                     worth_claim=t.worth_claim,
                     over_limit=t.over_limit,
                     to_ir=None if t.to_ir is None else _player(t.to_ir),
+                    addable=_addable(advice.addable, t.player.player_id),
                 )
                 for t in advice.trending
             ],
@@ -311,7 +330,9 @@ class WaiverAdvice(DomainModel):
                     points_at_stake=round(a.points_at_stake, 1),
                     action=a.action.value,
                     weeks=a.weeks,
-                    replacement=None if a.replacement is None else _move(a.replacement),
+                    replacement=None
+                    if a.replacement is None
+                    else _move(a.replacement, advice.addable),
                     adds=a.adds,
                     over_limit=a.over_limit,
                 )
@@ -333,12 +354,13 @@ class WaiverAdvice(DomainModel):
         )
 
 
-async def _streamed(
+async def streamed(
     advice: LiveAdvice, lines: GameLines, view: GuillotineView | None = None
 ) -> WaiverAdvice:
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
     out = await _rested(WaiverAdvice.of(advice, view), advice.season, lines)
+    out = out.model_copy(update={"look_again": look_again(lines.now())})
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
@@ -346,11 +368,16 @@ async def _streamed(
     if week is None:
         return out
     players = {p.player_id: p for p in (*pool.mine, *pool.free)}
+    free = pool.free
+    if add_now_first(lines.now(), week):
+        # A swap is for this week only: on Sunday, only what can be made at once.
+        late = (Add.CLAIM, Add.NO)
+        free = tuple(p for p in free if advice.addable.get(p.player_id) not in late)
     found = picks(
         week,
         pool.spots,
         [Candidate(p.player_id, p.team) for p in pool.mine],
-        [Candidate(p.player_id, p.team) for p in pool.free],
+        [Candidate(p.player_id, p.team) for p in free],
         lines.now(),
     )
     # A swap that shares a player with one of the helper's moves can't be made as well.
@@ -364,7 +391,8 @@ async def _streamed(
             current_points=round(s.current_points, 1),
             drop=None if s.drop is None else _player(players[s.drop]),
             needs_drop=s.drop is None and pool.full,
-            bid=None if advice.budget_left is None else 0,
+            bid=None if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW else 0,
+            addable=_addable(advice.addable, s.add),
         )
         for s in found
         if s.add not in moving and s.drop not in moving
@@ -390,13 +418,20 @@ async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> Wa
     return out.model_copy(update={"resting": settled_notes(clubs, teams)})
 
 
-def _move(m: LiveMove) -> WaiverMove:
+def _addable(states: Mapping[str, Add], player_id: str) -> AddState | None:
+    state = states.get(player_id)
+    return None if state is None else state.value
+
+
+def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
+    state = _addable(states, m.add.player_id)
     return WaiverMove(
+        addable=state,
         add=_player(m.add),
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         weeks_left=m.weeks_left,
-        bid=m.bid,
+        bid=None if state == "now" else m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
         from_next_week=m.from_next_week,
@@ -430,7 +465,12 @@ def _player(p: LivePlayer) -> WaiverPlayer:
 def game_lines_of(app: FastAPI) -> GameLines:
     lines: GameLines | None = getattr(app.state, "game_lines", None)
     if lines is None:
-        lines = GameLines()
+        # The client is looked up at each read: the capture loop asks for the lines
+        # while the server is starting, before there is one.
+        async def times(season: int, week: int) -> Mapping[Matchup, datetime]:
+            return await sleeper_kickoffs(app.state.sleeper_client)(season, week)
+
+        lines = GameLines(times=times)
         app.state.game_lines = lines
     return lines
 
@@ -450,6 +490,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             in_season_form=app.state.settings.in_season_form,
             stand_in=getattr(app.state, "stand_in", None),
             wednesday=getattr(app.state, "wednesday", None),
+            lines=game_lines_of(app),
         )
         app.state.waivers = service
     return service
@@ -484,7 +525,7 @@ async def league_waivers(
         advice = await service.advice(
             league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
         )
-        return await _streamed(advice, lines, advice.guillotine)
+        return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -641,7 +682,7 @@ async def espn_waivers_from_snapshot(
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
-    return await _streamed(advice, lines, guillotine_view(snapshot))
+    return await streamed(advice, lines, guillotine_view(snapshot))
 
 
 async def _keep_numbers(
@@ -1031,4 +1072,4 @@ async def espn_waivers_kept(
             get_espn_store_of(request.app).refreshed(
                 _caller_key(request), kept, advice, started, settled=settled
             )
-    return await _streamed(advice, lines, kept.guillotine)
+    return await streamed(advice, lines, kept.guillotine)

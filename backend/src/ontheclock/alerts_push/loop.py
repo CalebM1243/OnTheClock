@@ -27,7 +27,16 @@ from ontheclock.alerts_push.decide import (
     alert_for,
 )
 from ontheclock.alerts_push.store import League, PushStore, Told
+from ontheclock.alerts_push.sunday import (
+    UNCHECKED,
+    sunday_kickoff,
+    waiver_lines,
+)
+from ontheclock.alerts_push.sunday import (
+    UNCHECKED_MINUTES as WAIVERS_UNCHECKED_MINUTES,
+)
 from ontheclock.alerts_push.webpush import Delivery, Sender
+from ontheclock.api.waivers import WaiverAdvice, streamed
 from ontheclock.lineups.advice import advise
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
@@ -48,6 +57,8 @@ STALE = timedelta(minutes=10)
 """A read older than this means Sleeper can't be read now."""
 MAX_LINES = 12
 PLATFORMS = {"sleeper": "Sleeper", "espn": "ESPN"}
+WAIVER_MARK = 0.5
+"""Added to a kickoff to keep what was sent about waivers apart from the lineup's."""
 
 
 @dataclass(frozen=True)
@@ -59,12 +70,60 @@ class Read:
     """``False`` with no week: there is nothing to alert about (season over, team gone)."""
     missing: bool = False
     """ESPN: no read of this NFL week to look at, so the person is told."""
+    outdated: bool = False
+    """With ``missing``: the extension sent this week's league without the set lineup, so
+    opening the league again won't help until it is updated."""
     note: str = ""
     """A last line for any alert from this read (how old an ESPN read is)."""
 
 
 Reader = Callable[[int, League, Slate], Awaitable[Read]]
 """``(account, league, the week)``."""
+
+
+@dataclass(frozen=True)
+class WaiverRead:
+    """The Waivers tab's answer for a league as just read, or why there isn't one."""
+
+    advice: WaiverAdvice | None = None
+    failed: bool = False
+
+
+WaiverReader = Callable[[int, League, Slate], Awaitable[WaiverRead]]
+
+
+class SleeperWaiverReader:
+    def __init__(
+        self,
+        waivers: WaiverService,
+        lines: GameLines,
+        owner: Callable[[int], bool] = lambda _: False,
+    ) -> None:
+        """``owner``: whether the account is the server's owner (as for the page)."""
+        self._waivers = waivers
+        self._lines = lines
+        self._owner = owner
+
+    async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                live = await self._waivers.advice(
+                    league.league_id,
+                    league.username,
+                    lines=self._lines,
+                    owner=self._owner(account),
+                )
+                advice = await streamed(live, self._lines, live.guillotine)
+        except (LeagueNotReadyError, NotFoundError):
+            return WaiverRead()
+        except Exception as exc:
+            log.warning("phone alerts: a league's waivers weren't read (%s)", type(exc).__name__)
+            return WaiverRead(failed=True)
+        read_at = advice.projections_at
+        stale = read_at is not None and self._lines.now() - read_at > STALE
+        if advice.week != slate.week or stale:
+            return WaiverRead(failed=True)
+        return WaiverRead(advice)
 
 
 class SleeperReader:
@@ -138,12 +197,14 @@ class AlertLoop:
         *,
         active: Callable[[int], bool],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        waiver_readers: dict[str, WaiverReader] | None = None,
     ) -> None:
         """``active``: whether the account may still use the server."""
         self.store = store
         self.sender = sender
         self.lines = lines
         self.readers = readers
+        self.waiver_readers = waiver_readers or {}
         self.active = active
         self.clock = clock
 
@@ -167,7 +228,8 @@ class AlertLoop:
 
     async def _account(self, account: int, slate: Slate) -> None:
         due: list[_Due] = []
-        for league in await asyncio.to_thread(self.store.leagues, account):
+        leagues = await asyncio.to_thread(self.store.leagues, account)
+        for league in leagues:
             reader = self.readers.get(league.platform)
             if reader is None:
                 continue
@@ -178,10 +240,64 @@ class AlertLoop:
                 log.exception("phone alerts: a league's check failed")
         if due:
             await self._send(account, due)
+        await self._waivers(account, slate)
+
+    async def _waivers(self, account: int, slate: Slate) -> None:
+        """The Sunday waiver alert: each league is looked at once, and all with
+        something to do share one notification."""
+        kickoff = sunday_kickoff(slate, self.clock())
+        if kickoff is None:
+            return
+        mark = kickoff.timestamp() + WAIVER_MARK
+        due: list[_Due] = []
+        # Read again: the lineup check may have saved what it read of each league.
+        for league in await asyncio.to_thread(self.store.leagues, account):
+            reader = self.waiver_readers.get(league.platform)
+            if not league.waivers or reader is None:
+                continue
+            told = await asyncio.to_thread(self.store.told, account, league, mark)
+            if told.count:
+                continue
+            try:
+                read = await reader(account, league, slate)
+                lines = [] if read.advice is None else waiver_lines(read.advice)
+            except Exception:
+                log.exception("phone alerts: a league's waiver check failed")
+                continue
+            if read.failed:
+                if kickoff - self.clock() > timedelta(minutes=WAIVERS_UNCHECKED_MINUTES):
+                    continue
+                lines = [UNCHECKED]
+            done = Told(1, checked=True)
+            if lines:
+                due.append(_Due(league, kickoff, tuple(lines), done, told))
+            else:
+                await asyncio.to_thread(self.store.tell, account, league, mark, done)
+        if due:
+            await self._send_waivers(account, due)
+
+    async def _send_waivers(self, account: int, due: list[_Due]) -> None:
+        kickoff = due[0].kickoff
+        lines = list(dict.fromkeys(line for item in due for line in item.lines))
+        if len(lines) > MAX_LINES:
+            lines = [*lines[: MAX_LINES - 1], "More on your Waivers tab."]
+        await self._remember(account, due, WAIVER_MARK)
+        await self._deliver(
+            account,
+            due,
+            {
+                "title": "Waivers before kickoff",
+                "body": "\n".join(lines),
+                "url": _link(due[0].league, "waivers"),
+                "tag": f"waivers-{int(kickoff.timestamp())}",
+            },
+            kickoff,
+            WAIVER_MARK,
+        )
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
         if read.missing:
-            return self._missing(league, slate)
+            return self._missing(league, slate, read.outdated)
         if read.week is None:
             return await self._unread(account, league, slate) if read.failed else []
         now = self.clock()
@@ -205,7 +321,7 @@ class AlertLoop:
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
 
-    def _missing(self, league: League, slate: Slate) -> list[_Due]:
+    def _missing(self, league: League, slate: Slate, outdated: bool) -> list[_Due]:
         """Once a week, before the first kickoff that matters: nothing was checked."""
         stamp = slate.season * 100 + slate.week
         if league.warned == stamp:
@@ -216,6 +332,11 @@ class AlertLoop:
                 continue
             name = PLATFORMS.get(league.platform, league.platform)
             line = f"Couldn't check your {name} lineup, open the league on {name}."
+            if outdated:
+                line = (
+                    f"Couldn't check your {name} lineup. Update the OnTheClock extension, "
+                    f"then open the league on {name}."
+                )
             told = Told()
             return [_Due(replace(league, warned=stamp), kickoff, (line,), told, told, warned=True)]
         return []
@@ -240,29 +361,47 @@ class AlertLoop:
         return out
 
     async def _send(self, account: int, due: list[_Due]) -> None:
-        """One notification for everything due, saved before it goes."""
-        for item in due:
-            if item.warned:
-                await asyncio.to_thread(self.store.remember, account, item.league)
-            else:
-                await asyncio.to_thread(
-                    self.store.tell, account, item.league, item.kickoff.timestamp(), item.told
-                )
+        """One notification for everything due at kickoffs, saved before it goes."""
+        await self._remember(account, due)
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
         minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
             lines = [*lines[: MAX_LINES - 1], "More in your lineup."]
-        payload = json.dumps(
+        await self._deliver(
+            account,
+            due,
             {
                 "title": f"Kickoff in {minutes} min",
                 "body": "\n".join(lines),
-                "url": _link(first.league),
+                "url": _link(first.league, "lineup"),
                 "tag": f"kickoff-{int(first.kickoff.timestamp())}-{first.told.count}",
-            }
-        ).encode()
-        ttl = max(60, int((first.kickoff - now).total_seconds()))
+            },
+            first.kickoff,
+        )
+
+    async def _remember(self, account: int, due: list[_Due], mark: float = 0.0) -> None:
+        """Save what is about to be said (``mark``: see :data:`WAIVER_MARK`)."""
+        for item in due:
+            if item.warned:
+                await asyncio.to_thread(self.store.remember, account, item.league)
+            else:
+                at = item.kickoff.timestamp() + mark
+                await asyncio.to_thread(self.store.tell, account, item.league, at, item.told)
+
+    async def _deliver(
+        self,
+        account: int,
+        due: list[_Due],
+        message: dict[str, str],
+        until: datetime,
+        mark: float = 0.0,
+    ) -> None:
+        """Send what was saved as said; it lives on the push service until ``until``.
+        When nothing gets through it is left due again."""
+        payload = json.dumps(message).encode()
+        ttl = max(60, int((until - self.clock()).total_seconds()))
         outcomes = []
         for device in await asyncio.to_thread(self.store.devices, account):
             outcome = await self.sender.send(device, payload, ttl=ttl)
@@ -272,17 +411,12 @@ class AlertLoop:
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item in due:
+                at = item.kickoff.timestamp() + mark
                 if item.warned:
                     unwarned = replace(item.league, warned=0)
                     await asyncio.to_thread(self.store.remember, account, unwarned)
                 else:
-                    await asyncio.to_thread(
-                        self.store.tell,
-                        account,
-                        item.league,
-                        item.kickoff.timestamp(),
-                        item.before,
-                    )
+                    await asyncio.to_thread(self.store.tell, account, item.league, at, item.before)
 
     async def run(self) -> None:
         await asyncio.sleep(FIRST_DELAY_SECONDS)
@@ -296,9 +430,9 @@ class AlertLoop:
             await asyncio.sleep(max(1.0, INTERVAL_SECONDS - (loop.time() - started)))
 
 
-def _link(league: League) -> str:
-    """What a tap opens: the league's Lineup tab (clients/src/league/deep-link.ts)."""
-    path = f"/app/league/#lineup/{league.platform}/{quote(league.league_id, safe='')}"
+def _link(league: League, tab: str) -> str:
+    """What a tap opens: the league's ``tab`` (clients/src/league/deep-link.ts)."""
+    path = f"/app/league/#{tab}/{league.platform}/{quote(league.league_id, safe='')}"
     return f"{path}/{quote(league.username, safe='')}" if league.username else path
 
 

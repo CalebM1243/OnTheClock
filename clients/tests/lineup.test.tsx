@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import { Lineup, LineupView, chance, chanceChange, standingText } from "../src/league/Lineup";
+import {
+  Lineup,
+  LineupView,
+  chance,
+  chanceChange,
+  deadline,
+  standingText,
+} from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 import { LINEUP_409, loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
@@ -13,7 +20,7 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  const range = { low: 3, high: 18, locked: false, scored: null, counted: null };
+  const range = { low: 3, high: 18, locked: false, scored: null, counted: null, kickoff: null };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
@@ -386,5 +393,112 @@ describe("the Lineup tab's data", () => {
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls).toBe(3));
+  });
+});
+
+describe("by when", () => {
+  const at = (name: string, kickoff: string): LineupPlayerOut => ({ ...p(name), kickoff });
+  const early = "2026-12-27T18:00:00Z";
+  const late = "2026-12-28T01:20:00Z";
+
+  it("is the first kickoff that locks a player in the change", () => {
+    expect(deadline([at("A", late), at("B", early), null])).toBe(early);
+    expect(deadline([p("A"), null, at("B", "not a time")])).toBeNull();
+  });
+
+  it("is shown under each hole and change that has one", () => {
+    const text = view({
+      ...QUIET,
+      holes: [
+        {
+          slot: "RB",
+          player: at("Hurt", late),
+          reason: "Out",
+          fix: {
+            start: at("Fresh", early),
+            sit: null,
+            pointsChange: 9,
+            oddsChange: 0.1,
+            moves: [],
+          },
+        },
+      ],
+      changes: [
+        { start: at("Good", late), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
+      ],
+    });
+    expect(text.match(/Do this before (Sun|Mon) \d/g)).toHaveLength(2);
+  });
+
+  it("is left out when no kickoff is known", () => {
+    expect(view(LINEUP)).not.toContain("Do this before");
+  });
+
+  it("says when an ESPN lineup was read, and nothing of the kind for Sleeper", () => {
+    const said = (platform: "espn" | "sleeper"): string =>
+      render(<LineupView lineup={QUIET} platform={platform} now={NOW} onRefresh={() => {}} />)
+        .container.textContent ?? "";
+    expect(said("espn")).toMatch(/Your ESPN lineup as read (Mon|Tue) \d/);
+    expect(said("sleeper")).not.toContain("as read");
+  });
+
+  it("says nothing of a lineup read when none was sent", () => {
+    const lineup = { ...QUIET, startersKnown: false };
+    const { container } = render(
+      <LineupView lineup={lineup} platform="espn" now={NOW} onRefresh={() => {}} />,
+    );
+    expect(container.textContent).not.toContain("as read");
+  });
+
+  it("says it on the tab itself for an ESPN league", async () => {
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, QUIET));
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="espn"
+        leagueId="11111111"
+        username={null}
+        now={() => NOW}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText(/Your ESPN lineup as read/)).toBeTruthy());
+  });
+
+  // The hour of 18:00Z on the 27th, in whatever zone the tests run.
+  const clock = new Date(early).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const deadlineShown = (lineup: LineupOut): string =>
+    /Do this before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
+
+  it.each(["hurt", "fill"])("takes a hole's time from the %s player", (first) => {
+    const hole = {
+      slot: "RB",
+      player: at("Hurt", first === "hurt" ? early : late),
+      reason: "Out",
+      fix: {
+        start: at("Fill", first === "fill" ? early : late),
+        sit: null,
+        pointsChange: 9,
+        oddsChange: 0.1,
+        moves: [],
+      },
+    };
+    expect(deadlineShown({ ...QUIET, holes: [hole] })).toBe(clock);
+  });
+
+  it.each(["start", "sit", "moved"])("takes a change's time from the %s player", (first) => {
+    const when = (who: string): string => (who === first ? early : late);
+    const change = {
+      start: at("In", when("start")),
+      sit: at("Out", when("sit")),
+      pointsChange: 2,
+      oddsChange: 0.01,
+      moves: [{ player: at("Shift", when("moved")), slot: "FLEX" }],
+    };
+    expect(deadlineShown({ ...QUIET, changes: [change] })).toBe(clock);
   });
 });

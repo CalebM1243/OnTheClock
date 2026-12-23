@@ -118,10 +118,10 @@ def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
 
 
 def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
-    """The players with ``pid`` as if he were healthy: his projection undone for the
-    chance of playing (Sleeper's weekly number already weighs a doubt; an ``unmarked``
-    number is left as it is). One who can't play (chance 0: ruled out, or Doubtful) is
-    worth the larger of this week's number and ``per_game``."""
+    """The players with ``pid`` as if he were healthy. A Questionable player's number
+    from either platform is a healthy one (``unmarked``) and stays; one that isn't (the
+    stand-in's) is undone for the chance of playing. One who can't play (chance 0: ruled
+    out, or Doubtful) is worth the larger of this week's number and ``per_game``."""
     p = players[pid]
     if p.chance == 0.0:
         this_week = max(p.this_week, per_game)

@@ -13,8 +13,8 @@ read from day-old projections should look day-old.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import (
@@ -27,6 +27,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers import reserve
+from ontheclock.waivers.addable import Add
 from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
 from ontheclock.waivers.ir_slots import activate
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
@@ -44,6 +45,7 @@ from ontheclock.waivers.strategies import top_free
 if TYPE_CHECKING:
     from ontheclock.waivers.alerts import LiveAlert
     from ontheclock.waivers.elimination import GuillotineView
+    from ontheclock.waivers.matchup import WeekLines
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -55,6 +57,16 @@ STATUS_CHANCE: Mapping[str, float] = {
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
+QUESTIONABLE_SHARE = 0.63
+"""What a Questionable player is worth this week of the number his platform shows for
+him, until the inactive list is out. Neither ESPN nor Sleeper marks it down: ESPN leaves
+it at 98% of his healthy number (issue #590), Sleeper at 97.5% (issue #739). He is worth
+61% of a healthy player (2018-2023: played 70% of the time, scoring about 13% less when
+he did). Measured in docs/WAIVERS.md."""
+QUESTIONABLE_PLAYS = 0.72
+"""The chance a Questionable player plays this week (for win odds)."""
+INACTIVES_OUT = timedelta(minutes=90)
+"""How long before kickoff the inactive list is out: from then the doubt is gone."""
 RESERVE_RETURN = (0.07, 0.15, 0.24, 0.33, 0.40, 0.45, 0.49, 0.53, 0.56)
 """Share of players on injured reserve who really played 1, 2, ... weeks later (the
 last number also for every week after), 2022-2024 (issue #459)."""
@@ -118,8 +130,8 @@ class LivePlayer:
     plays: float = 1.0
     """With ``share`` below 1, the chance he plays (for win odds)."""
     unmarked: bool = False
-    """``this_week`` is a healthy player's number despite ``injury`` (ESPN doesn't mark
-    a Questionable player down)."""
+    """``this_week`` is a healthy player's number despite ``injury`` (neither platform
+    marks a Questionable player down)."""
     body_part: str | None = None
     """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
     not known."""
@@ -164,6 +176,31 @@ class LivePlayer:
         return table[min(max(1, ahead), len(table)) - 1]
 
 
+def with_doubt(
+    player: LivePlayer, kickoff: datetime | None, read_at: datetime | None
+) -> LivePlayer:
+    """A Questionable player counts for less than the number his platform shows, unless
+    that number was read once the inactive list was out (no known kickoff: it wasn't).
+    ``read_at``: when the number was read, not when it is asked for."""
+    if player.status != "questionable":
+        return player
+    if kickoff is not None and read_at is not None and read_at >= kickoff - INACTIVES_OUT:
+        return replace(player, unmarked=True)
+    return replace(player, unmarked=True, share=QUESTIONABLE_SHARE, plays=QUESTIONABLE_PLAYS)
+
+
+def with_doubts(
+    players: Mapping[str, LivePlayer], games: WeekLines | None, read_at: datetime | None
+) -> dict[str, LivePlayer]:
+    """:func:`with_doubt` for everyone, by his team's kickoff in ``games`` (``None``:
+    the schedule couldn't be read)."""
+    kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
+    return {
+        pid: with_doubt(p, None if p.team is None else kickoffs.get(p.team), read_at)
+        for pid, p in players.items()
+    }
+
+
 class LiveOutlook(Outlook, Protocol):
     """A live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
 
@@ -186,8 +223,8 @@ class LiveKnowledge:
 
     def expected(self, player_id: str, week: int) -> float:
         player = self.players.get(player_id)
-        # Sleeper's weekly projection already weighs a doubtful or questionable
-        # player; only a player ruled out is set to nothing here.
+        # A questionable player's doubt is in ``counted`` (:func:`with_doubt`); one
+        # who can't play is worth nothing whatever his number says.
         return 0.0 if player is None or player.chance == 0.0 else player.counted
 
     def outlook(self, player_id: str, week: int, now: int) -> float:
@@ -396,6 +433,9 @@ class LiveAdvice:
     when the statuses are ESPN's own."""
     guillotine: GuillotineView | None = None
     """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
+    addable: Mapping[str, Add] = field(default_factory=dict)
+    """For each free player, whether he can be added now or only claimed
+    (:mod:`ontheclock.waivers.addable`)."""
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
@@ -449,6 +489,8 @@ def advise(
     budget_total: int | None = None,
     started: frozenset[str] = frozenset(),
     locked: Mapping[str, RosterSlot] | None = None,
+    addable: Mapping[str, Add] | None = None,
+    add_now_first: bool = False,
     lineup: LiveOutlook | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
@@ -467,8 +509,12 @@ def advise(
     no longer be there; they are counted as on the roster again. ``stash``: players of
     ``roster`` who may go to IR, and ``open_ir`` the IR slots empty now.
     ``budget_total``: the league's full FAAB budget, which sets the size of bids
-    (``None``: $100). ``lineup``: what this week's starters are picked from, when not
-    ``knowledge`` (the Wednesday forecast values moves; it doesn't set the lineup)."""
+    (``None``: $100). ``addable``: who can be added now or only claimed; with
+    ``add_now_first`` (Sunday before the games) the moves that can be made now are
+    picked from those alone and listed first. ``lineup``: what this week's starters are
+    picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
+    set the lineup)."""
+    addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
     players = with_unlisted(players, unlisted, [*roster, *returning])
@@ -476,6 +522,10 @@ def advise(
         knowledge = LiveKnowledge(week, players)
     if helper is None:
         helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
+    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
+    if add_now_first:
+        # A claim runs after today's games, so it is worth nothing this week.
+        started = started | (waiting - frozenset(roster))
     before_kickoff = knowledge
     if started:
         knowledge = AfterKickoff(knowledge, week, started)
@@ -504,7 +554,9 @@ def advise(
         gone = replace(view, free=view.free & started, knowledge=before_kickoff)
         view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
-    moves = _moves(view, players, budget_left, helper, started)
+    moves = _moves(
+        view, players, budget_left, helper, started, waiting if add_now_first else frozenset()
+    )
     listed = [*roster, *returning]
     today = knowledge if lineup is None else lineup
     worth = {p: today.expected(p, week) for p in listed}
@@ -536,6 +588,7 @@ def advise(
         ir_returns=ir_returns,
         stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted),
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
+        addable=addable,
     )  # fmt: skip
 
 
@@ -631,19 +684,49 @@ def _moves(
     budget_left: int | None,
     helper: Helper,
     started: frozenset[str],
+    waiting: frozenset[str],
 ) -> tuple[LiveMove, ...]:
     """The helper's claims, each checked against the roster the ones before it leave.
     The helper with the lower floor keeps its own limit: more was not tested."""
     roster = set(view.roster)
     out = []
-    shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
-    for claim in replace(helper, max_moves=shown).claims(view):
+    for claim in _claims(view, helper, waiting):
         roster.discard(claim.to_ir or "")
         limit = over_limit(view, roster, claim.add, claim.drop)
         out.append(_move(claim, players, budget_left, limit, started))
         roster.add(claim.add)
         roster.discard(claim.drop or "")
     return tuple(out)
+
+
+def _claims(view: SeatView, helper: Helper, waiting: frozenset[str]) -> list[Claim]:
+    """Up to :data:`MOVES_SHOWN` of the helper's claims (the helper with the lower floor
+    keeps its own limit: more was not tested). With players in ``waiting``
+    (they can't be added now), the helper first runs without them, so that what can be
+    done at once comes first; then on the roster that leaves, with everyone."""
+    shown = helper.max_moves if helper == SMALL_MOVES_HELPER else MOVES_SHOWN
+    helper = replace(helper, max_moves=shown)
+    if not waiting & view.free:
+        return list(helper.claims(view))
+    now = replace(
+        view, free=view.free - waiting, played=tuple(p for p in view.played if p not in waiting)
+    )
+    first = list(helper.claims(now))
+    roster = set(view.roster)
+    for claim in first:
+        roster.discard(claim.to_ir or "")
+        roster.discard(claim.drop or "")
+        roster.add(claim.add)
+    added = {c.add for c in first}
+    moved = {c.to_ir for c in first}
+    rest = replace(
+        view,
+        roster=frozenset(roster),
+        free=view.free - added,
+        played=tuple(p for p in view.played if p not in added),
+        stash=tuple(p for p in view.stash if p not in moved),
+    )
+    return [*first, *replace(helper, max_moves=shown - len(first)).claims(rest)]
 
 
 def _move(

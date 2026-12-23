@@ -30,6 +30,7 @@ function move(id: string, name: string, gain: number): WaiverMove {
     toIr: null,
     weeksLeft: null,
     fromNextWeek: false,
+    addable: null,
   };
 }
 
@@ -43,6 +44,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     budgetLeft: null,
     projectionsAt: null,
     resting: [],
+    lookAgain: null,
     trending: [],
     trendingAt: null,
     newsWindow: null,

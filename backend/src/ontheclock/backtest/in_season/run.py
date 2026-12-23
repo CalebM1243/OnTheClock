@@ -10,12 +10,12 @@ import logging
 import shutil
 import subprocess
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 import ontheclock
-from ontheclock.backtest.in_season import jobs, report
+from ontheclock.backtest.in_season import jobs, props, report
 from ontheclock.backtest.in_season.checks import data_checks
 from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
 from ontheclock.backtest.in_season.rows import Rows
@@ -40,6 +40,18 @@ LEAGUE_WAIT_S = 900.0
 MIN_COMMIT = 12
 """Fewest characters of a commit id that ``--freeze`` takes."""
 REPORT = "report.txt"
+PROPS_REPORT = "props.txt"
+"""Question 6, written after the other five so that it can't hold them up."""
+
+
+@dataclass(frozen=True)
+class PropsPaths:
+    quotes: Path
+    projections: Path
+    """Sleeper's weekly projections, ``<year>-wNN.json``."""
+    frozen: Path
+    weeks: str
+    """The weeks counted, named before any price file is opened."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +66,10 @@ class Options:
     """2025's leagues and projections, replayed before the seal is opened."""
     limit: int | None = None
     """At most this many leagues a stage (the rehearsal)."""
+    props: PropsPaths | None = None
+    rehearsal_props: PropsPaths | None = None
+    only_props: bool = False
+    """Question 6 alone: for when it was not ready for the one run."""
 
 
 # ---------------------------------------------------------------- the workers
@@ -96,6 +112,8 @@ def _stage[J](
     work: Callable[[J], tuple[str, dict[str, Any]]],
     season: Season,
     workers: int,
+    start: Callable[..., None] | None = None,
+    state: tuple[Any, ...] | None = None,
 ) -> None:
     if rows.finished:
         return
@@ -108,19 +126,37 @@ def _stage[J](
         if done[0] % 100 == 0:
             log.warning("%s: %d leagues done", name, done[0])
 
+    start = start or _start
+    state = state or (season,)
     if not workers:
-        _start(season)
+        start(*state)
     run_jobs(
         pending(saved),
         take,
         here=work,
         workers=workers,
-        initializer=_start,
-        initargs=(season,),
+        initializer=start,
+        initargs=state,
         wait_s=LEAGUE_WAIT_S,
         stuck=lambda: RuntimeError(f"a league took over {LEAGUE_WAIT_S:.0f} s: stuck"),
     )
     rows.finish()
+
+
+_priced: props.Inputs | None = None
+
+
+def _start_props(season: Season, data: props.Inputs) -> None:
+    global _priced
+    _priced = data
+    _start(season)
+
+
+def _props(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
+    _, stats = _ready()
+    if _priced is None:
+        raise RuntimeError("the worker was not started")
+    return league.league_hash, props.league_rows(league, _priced, stats)
 
 
 # ------------------------------------------------------------------ the stages
@@ -204,6 +240,39 @@ def stages(options: Options, season: Season) -> str:
     )
 
 
+def _given(options: Options) -> PropsPaths:
+    if options.props is None:
+        raise SystemExit("question 6 needs --props")
+    return options.props
+
+
+def props_stage(options: Options, season: Season) -> str:
+    """Question 6's stage and text, saved beside the others'."""
+    options.out.mkdir(parents=True, exist_ok=True)
+    found = _given(options)
+    data = props.load_inputs(
+        options.paths,
+        options.year,
+        season.reports,
+        props=found.quotes,
+        projections=found.projections,
+        frozen=found.frozen,
+        weeks=found.weeks,
+    )
+    rows = Rows(options.out, "props")
+
+    def pending(saved: set[str]) -> Iterator[LeagueSeason]:
+        usable_ = (
+            s
+            for s in leagues(options.paths, options.year, sealed=options.open_seal)
+            if props.usable(s)
+        )
+        return (s for s in _limited(usable_, options.limit) if s.league_hash not in saved)
+
+    _stage(rows, "props", pending, _props, season, options.workers, _start_props, (season, data))
+    return props.text(list(rows.read()), data.weeks, sealed=options.open_seal)
+
+
 # ------------------------------------------------------------------ the guard
 
 
@@ -242,7 +311,17 @@ def code_hash() -> str:
     return digest.hexdigest()
 
 
-def _same_run(options: Options, commit: str | None) -> None:
+def _props_manifest(options: Options) -> dict[str, object]:
+    found = _given(options)
+    return props.manifest(found.quotes, found.projections, found.frozen, found.weeks)
+
+
+def _same_run(
+    options: Options,
+    commit: str | None,
+    name: str = "run.json",
+    more: dict[str, object] | None = None,
+) -> None:
     """Saved rows are only gone on from by the same run over the same files."""
     manifest = {
         "season": options.year,
@@ -250,9 +329,9 @@ def _same_run(options: Options, commit: str | None) -> None:
         "commit": commit,
         "code": code_hash(),
         "limit": options.limit,
-        "inputs": fingerprint(options.paths),
+        "inputs": fingerprint(options.paths) if more is None else more,
     }
-    path = options.out / "run.json"
+    path = options.out / name
     wanted = json.loads(json.dumps(manifest))
     if path.is_file():
         if json.loads(path.read_text("utf-8")) != wanted:
@@ -279,7 +358,20 @@ def rehearse(options: Options) -> None:
         workers=options.workers,
         limit=REHEARSAL_LEAGUES,
     )
-    stages(practice, load(practice.paths, practice.year))
+    season = load(practice.paths, practice.year)
+    if options.props is not None:
+        if options.rehearsal_props is None:
+            raise SystemExit("--open-seal with --props needs --rehearsal-props")
+        priced = replace(practice, props=options.rehearsal_props)
+        text = "question 6's rehearsal failed; run without --props and give it --only-props later"
+        try:
+            props_stage(priced, season)
+        except SystemExit as exc:
+            raise SystemExit(f"{text}: {exc}") from exc
+    if options.only_props:
+        shutil.rmtree(folder)
+        return
+    stages(practice, season)
     for rows in _rows(folder):
         found = list(rows.read())
         if len(found) < REHEARSAL_LEAGUES or not any(row.get(jobs.VERDICT) for row in found):
@@ -291,15 +383,21 @@ def rehearse(options: Options) -> None:
 
 
 def run(options: Options) -> str:
-    """The text to print. The report is also written into ``--out``."""
+    """The text to print. The reports are also written into ``--out``."""
     shut = options.year in ONE_LOOK_SEASONS
     commit = None
+    if options.only_props and options.props is None:
+        raise SystemExit("--only-props needs --props")
     if options.open_seal:
         if not shut:
             raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
         if options.freeze is None:
             raise SystemExit("--open-seal needs --freeze <commit>")
-        if (options.out / REPORT).exists():
+        # A run that wrote the five and died in question 6 goes on; nothing else does.
+        unfinished = options.props is not None and not (options.out / PROPS_REPORT).exists()
+        if (options.out / PROPS_REPORT).exists() or (
+            (options.out / REPORT).exists() and not unfinished
+        ):
             raise SystemExit(f"{options.out} already holds a report: the seal is opened once")
         if options.limit is not None:
             raise SystemExit("--open-seal reads every sealed league it needs: no limit")
@@ -310,6 +408,13 @@ def run(options: Options) -> str:
     if options.open_seal:
         rehearse(options)
     _same_run(options, commit)
-    text = stages(options, season)
-    (options.out / REPORT).write_text(text, "utf-8")
-    return text
+    printed = ""
+    if not options.only_props:
+        printed = stages(options, season)
+        (options.out / REPORT).write_text(printed, "utf-8")
+    if options.props is not None:
+        _same_run(options, commit, "run-props.json", _props_manifest(options))
+        sixth = props_stage(options, season)
+        (options.out / PROPS_REPORT).write_text(sixth, "utf-8")
+        printed = f"{printed}\n{sixth}" if printed else sixth
+    return printed

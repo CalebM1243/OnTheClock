@@ -32,6 +32,26 @@ not sent twice, even across a restart; a second one for a kickoff only when anot
 starter is out, never a third. If a league could not be read at all by 20 minutes before,
 you are told it wasn't checked. A guillotine team that is out gets nothing.
 
+## The Sunday waiver alert
+
+A second checkbox, **Also tell me about waiver moves on Sunday**, off at first. Looking
+again on Sunday was worth +2.01 [+1.65, +2.38] points a week over moving only on Wednesday
+(docs/WAIVERS.md, "What the Sunday look is worth"); it is not proven to beat competitive
+managers.
+
+Once a week, 65 to 30 minutes before the day's first kickoff at or after 12:30 PM Eastern
+(11 AM Central in a normal week; a London morning game doesn't count, and a Sunday without
+such a game has no alert). It names what the Waivers tab's own answer says can still be
+done: up to 2 moves and 1 defense swap for players who can be added now (docs/WAIVERS.md,
+"Who can be added now"), never one "from next week". One that can't be told is named with
+"Check that Player A isn't on waivers". "Waivers before kickoff: Add Player A, drop Player B
+(+7.4 over the next weeks)." A tap opens that league's Waivers tab.
+
+Nothing to do means no notification. A league still unreadable 35 minutes before gets
+"Couldn't check your waivers". All leagues share one notification, apart from the lineup
+alert and its limit of two a kickoff. A guillotine team that is out gets nothing; one still
+in is told only of players it can certainly add. Sleeper only.
+
 ## ESPN leagues
 
 The server can't read ESPN itself, so it uses what the extension sent the last time the
@@ -45,6 +65,8 @@ It never stays silent about a league it could not check:
 
 * no read of this week's lineup: once a week, before the first kickoff your last known
   players play in, "Couldn't check your ESPN lineup, open the league on ESPN.";
+* a read of this week with no set lineup in it (an old copy of the extension): the same, once
+  a week, but saying to update the extension, then open the league;
 * Sleeper's news can't be had and the read is more than 15 minutes old: the same
   "wasn't checked" message as for Sleeper, 20 minutes before kickoff.
 
@@ -56,6 +78,7 @@ It never stays silent about a league it could not check:
 | Service worker: shows a push, opens its link. No cache, answers no request | `clients/src/dashboard/public/sw.js` |
 | The card | `clients/src/league/PhoneAlerts.tsx`, `phone-alerts.ts`; the link a tap opens in `deep-link.ts` |
 | Whether to alert, and the words | `backend/src/ontheclock/alerts_push/decide.py` |
+| The Sunday waiver alert's time and words | `backend/src/ontheclock/alerts_push/sunday.py` |
 | The five-minute loop and the Sleeper read | `backend/src/ontheclock/alerts_push/loop.py` |
 | The ESPN read | `backend/src/ontheclock/alerts_push/espn.py` |
 | Routes (`/api/v1/alerts`) | `backend/src/ontheclock/api/alerts.py` |

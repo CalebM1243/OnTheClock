@@ -114,6 +114,14 @@ active managers is behind. One season, tune part only.
 The first figure published for this (-0.98 against active managers, PR #688) let claims
 read the kickoff number.
 
+**`ontheclock backtest lineups`** asks the lineup part alone: the best lineup by the week's
+number against the one each real manager set. Its range resamples leagues and players, and
+each swapped start counts against the player's own number for that week. Until 23 December
+2026 it counted against an average starter at the position, which made the range too wide
+(1.3 to 1.7 times in made-up seasons where the right width is known; now 1.2 to 1.3 times,
+so still on the careful side). The averages did not change. On real 2022 to 2025 rosters
+of active managers the range against the manager shrinks by about an eighth.
+
 ## The backtest
 
 ```powershell
@@ -994,6 +1002,59 @@ roster is valued as before. ESPN's kept answer is worked out again when more gam
 started since. When the schedule can't be read, answers are as before. The news alerts
 use the same numbers.
 
+**Moved games.** The NFL moves games late in the season, and the schedule file can trail
+the announcement, so for weeks with a game from a week back to two ahead the kickoff
+times are taken from Sleeper's scores feed (`api.sleeper.com/scores/nfl/regular/...`,
+unpublished; `waivers/kickoff_times.py`), read every 3 hours. Everything that asks
+whether a game has started goes by these times: phone alerts, locks, the defense
+suggestion and the captures. If the feed can't be read (or fewer than half a week's games
+in it can), the times last read stand for 12 hours, else the file's.
+
+### Who can be added now
+
+Everyone on no roster counts as free for valuing players, but not all of them can simply
+be added (`waivers/addable.py`). Each move, defense swap and trending player says which
+(`addable`): **add now** (no bid), **claim**, **can't be added today**, or, when it can't
+be told, **check that the player isn't on waivers**
+(the page names the added player).
+
+* **Sleeper.** A player whose game has kicked off since the league's last weekly run
+  (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
+  Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
+  kickoff. `disable_adds` allows no adds. So is one dropped less than `waiver_clear_days` days ago,
+  from this week's and last week's `/transactions`, unless he was added as a free agent
+  under 24 hours before the drop. A chopped guillotine team's players still listed on it
+  are unknown. With `daily_waivers`, today's (Pacific) digit of
+  `daily_waivers_days` (seven base-4 digits, Monday first; undocumented, worked out from
+  516 leagues): 0 free agents, 1 claims all day, 2 locked, 3 claims until the run, then
+  free agents. Missing settings, unreadable transactions or no schedule: unknown.
+* **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
+  `waiverProcessDate` that has passed since the read counts as free. A free agent whose
+  game has started since the read, and any read from an older extension, is unknown.
+  ESPN's rule is not rebuilt.
+
+**Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
+moves from those who can be added now, or can't be told, and lists them first; claims
+follow, valued on the roster those leave and from next week, and the defense swap leaves
+claims out. Other days the order is unchanged. Wednesday to
+Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
+in the reader's time zone.
+
+**What the Sunday look is worth.** One confirming run, rule and pass mark written first,
+2,605 teams of competitive managers in real 2022-2025 Sleeper redraft leagues no waiver
+test had used (points a week, leagues and players resampled):
+
+| | Points a week | By season |
+|---|---|---|
+| Wednesday, then again Sunday noon Eastern, less Wednesday only | **+2.01 [+1.65, +2.38]** | +2.07 +1.35 +1.95 +2.66 |
+| The same, less the real manager | **-1.20 [-2.20, -0.18]** | -0.07 -2.06 -1.20 -1.48 |
+
+So looking again is worth about 2 points a week, and we are still behind competitive
+managers. It is the same four seasons as the tuning leagues: other leagues, not other
+years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1.90
+[+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
+rival.
+
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
 injury status) more often when news moves fast (`waivers/news.py`, US Eastern time):
@@ -1002,7 +1063,8 @@ injury status) more often when news moves fast (`waivers/news.py`, US Eastern ti
   league's `waiver_day_of_week`, Monday = 0; on 40 crawled 2025 leagues 80% of claims ran
   Wednesday 3 AM, and day-1 leagues ran Tuesday 3 AM), plus the six hours before each
   3 AM run in leagues with daily waivers;
-* game days: Thursday and Monday 5-9 PM, Sunday 8 AM-9 PM.
+* game days: Thursday, Friday and Saturday 11 AM-9 PM, Sunday 8 AM-9 PM, Monday 5-9 PM.
+  The Lineup and Trades tabs read at this pace too.
 
 In a window this week's projections are read again after 5 minutes (else 30), the
 answer says which window it is (`newsWindow`, `refreshSeconds`), and the page asks
@@ -1026,8 +1088,53 @@ the best drop, from the same helper. A fast-rising add count is often the first 
 news, so the page shows it even when the move isn't worth a claim; if the trending read
 fails, the list is left empty and the advice still answers. The page credits Sleeper
 for the trending data, as Sleeper's API terms ask.
-Expected points: projection x chance of playing from the injury status (Out, IR, PUP, NA,
-Suspended 0; Doubtful 0.25; Questionable 0.75).
+Expected points this week: Sleeper's projection; 0 for Out, IR, PUP, NA, Suspended and
+Doubtful; 0.63 of the projection for Questionable until the inactive list is out ("Questionable
+players on Sleeper leagues", below). The chance to play (Questionable 0.75) sets later weeks.
+
+**Questionable players on Sleeper leagues** (issue #739). Sleeper doesn't mark one down, so
+his number counts for 0.63, the share set on ESPN leagues (issue #590). The page still shows
+Sleeper's number, and beside it what he is counted as. From 90 minutes before his team's
+kickoff he counts in full, if the projections were read by then (a copy kept from before the
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0, and his
+win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
+and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
+and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
+
+Dated copies of Sleeper's weekly projections, 2026 weeks 11 to 15, number against number:
+
+| Players (5+ points on Tuesday) | n | Last copy 95+ minutes before kickoff, share of Tuesday's number |
+|---|---|---|
+| Not on the injury report | (comparison) | 101% |
+| Questionable, number above 0 | 62 | 99%, or 97.5% [95.4, 99.4] of the players not on the report |
+| Questionable against his own healthy weeks | 27 | 94% [89, 99] |
+
+A Questionable player whom news rules out goes straight to 0, usually from 3 hours to 1 hour
+before kickoff: in weeks 14 and 15, 7 of 30 by 95 minutes before (3 of them already tagged
+Out or IR) and 5 more by kickoff. Three full Saturday copies from weeks 1 and 2 say the same
+(16 readings, none at 0, together 99 to 103% of their number for another week; Out and
+Doubtful always 0).
+
+Real 2022-2025 Sleeper leagues (tune parts), rosters of the most active, competitive
+managers, lineup checked before every kickoff, changed only for 1+ expected point. Points a
+week, leagues and players resampled:
+
+| | Gain over counting him in full | 2022 / 23 / 24 / 25 |
+|---|---|---|
+| 0.63, checked before every kickoff (main test) | +0.26 [+0.12, +0.39] | +0.30 +0.21 +0.33 +0.19 |
+| 0.63, Sunday noon and 3 PM Central | +0.27 [+0.12, +0.43] | +0.40 +0.13 +0.36 +0.20 |
+| 0.63, Sunday noon only | +0.39 [+0.19, +0.62] | +0.45 +0.28 +0.47 +0.38 |
+| Same markdown dealt to healthy players, 10 times | -0.16 on average, best -0.07 | |
+
+Against the manager's own lineup the app gains +0.51 [+0.25, +0.78] without the markdown and
++0.77 [+0.51, +1.03] with it. The size hardly matters (0.55, 0.72 and 0.80 give +0.24, +0.23,
++0.20; chances by practice status +0.25). If 3 of 8 scratched players are already at 0 at the
+last look: +0.24 [+0.10, +0.37]. Limits: these leagues were explored before, so this is not a
+fresh confirmation; only lineups were replayed, not waiver moves or trades; and the plain
+lineup rule alone did not clear zero on held-out leagues (+0.39 [-0.74, +1.04]).
+
+ESPN leagues average ESPN's number with Sleeper's before applying 0.63. Neither is marked
+down, so that stays as it is.
 
 **Byes** (Sleeper and ESPN, issue #505). The season's schedule (nflverse, the file
 read for the betting lines) gives every team its bye, and a player is worth 0 in that
@@ -1213,8 +1320,8 @@ what the server made of it.
   Played by last practice, 2021-2025: full 90%, limited 73%, none 53% (we have no
   practice reports live, so the factor goes by status alone). Doubtful, all players:
   1 of 265. In a replay of real 2025 lineups the factor gained +0.70 points a week
-  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper's
-  numbers for Questionable players are not measured yet.
+  [+0.2, +1.3] for a lineup set once, +0.33 [+0.1, +0.7] with late swaps. Sleeper
+  leagues do the same: "Questionable players on Sleeper leagues" above.
 * **Injury news** (`waivers/espn_news.py`): the rosters are ESPN's, from
   the last read; the injury statuses are Sleeper's where Sleeper has news about the player
   since that read (a read newer than the news wins; only Sleeper's news time counts, not a
@@ -1488,11 +1595,11 @@ February) and needs `ONTHECLOCK_OWN_WEEK_DIR`. Three sources are overwritten, so
 copies: each Wednesday's lines, each dated rank list, and the preseason projections. **It
 must be running from August**: the preseason ranks are only online until week 1.
 
-**Cost.** About 1.5 s and 115 MB of memory while it is made, once per week and data copy
-(not once per league); the 12-hourly refresh's own work (the play by play download
-and distilling it) takes a few seconds and adds about 10 MB; the forecast it then makes
-ahead is the 115 MB. Measured on a
-cloud machine, not on the server.
+**Cost.** About 1.5 s, once per week and data copy (not once per league). The job reads
+only the roster columns it uses; reading all of them took about 100 MB more. Measured
+on a cloud machine as a local server limited to 512 MB, over four refreshes: its
+processes peaked at 320 MB with the job and 265 MB without it, with no draft running.
+The server itself has not been measured.
 
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
 `WednesdayStore.week` asks only on the owner's behalf.

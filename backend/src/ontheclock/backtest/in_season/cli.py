@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from ontheclock.backtest.in_season.inputs import Paths
-from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, run
+from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, PropsPaths, run
 from ontheclock.nflverse.cli import DEFAULT_OUT
 
 
@@ -43,6 +44,21 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     test.add_argument(
         "--rehearsal-projections", type=Path, help="with --open-seal: 2025's preseason payload"
     )
+    sixth = test.add_argument_group("question 6, player props (all four, or none)")
+    sixth.add_argument(
+        "--props", type=Path, help="folder of the season's price quotes (*.csv), private"
+    )
+    sixth.add_argument(
+        "--weekly-projections", type=Path, help="Sleeper's weekly projections, <season>-wNN.json"
+    )
+    sixth.add_argument("--frozen-props", type=Path, help="the fitted weights (frozen-props.json)")
+    sixth.add_argument("--props-weeks", help='the weeks counted, named beforehand, e.g. "2-15"')
+    sixth.add_argument("--rehearsal-props", type=Path, help="with --open-seal: 2025's price quotes")
+    sixth.add_argument(
+        "--only-props",
+        action="store_true",
+        help="question 6 alone, for when it was not ready for the one run",
+    )
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -56,6 +72,16 @@ def run_command(args: argparse.Namespace) -> int:
             args.nflverse,
             args.games,
         )
+    priced, practice = None, None
+    given = (args.props, args.weekly_projections, args.frozen_props, args.props_weeks)
+    if any(given):
+        if not all(given):
+            raise SystemExit(
+                "question 6 needs --props, --weekly-projections, --frozen-props and --props-weeks"
+            )
+        priced = PropsPaths(*given)
+        if args.rehearsal_props:
+            practice = replace(priced, quotes=args.rehearsal_props)
     options = Options(
         paths,
         args.season,
@@ -64,6 +90,9 @@ def run_command(args: argparse.Namespace) -> int:
         open_seal=args.open_seal,
         freeze=args.freeze,
         rehearsal=rehearsal,
+        props=priced,
+        rehearsal_props=practice,
+        only_props=args.only_props,
     )
     print(run(options))
     return 0
