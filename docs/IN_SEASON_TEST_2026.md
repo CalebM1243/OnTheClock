@@ -287,6 +287,20 @@ dies is started again with the same command and goes on, unless the code or an i
 changed since. No verdict is printed before all five are done. The job queue has no entry for
 it, so it can't be opened by a queued job.
 
+Question 6 is added to either run with four more, and writes `props.txt` after `report.txt`:
+
+```
+  --props <folder of the season's price quotes, *.csv> \
+  --weekly-projections <folder of Sleeper's <season>-wNN.json projections> \
+  --frozen-props <frozen-props.json> --props-weeks 3-15
+```
+
+With `--open-seal` add `--rehearsal-props <2025 price quotes>`. The quote files have the
+columns season, week, event_id, bookmaker, market, player_id (gsis), line, over_odds,
+under_odds, commence_time and snapshot_time. They are private and never committed. If they
+are not ready for the one run, leave these out and add `--only-props` with them later, to the
+same `--out`.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
