@@ -279,7 +279,7 @@ good file is also kept on the server's volume (`schedule.json.gz` in the kept-co
 so a restart while GitHub is down still has it: for kickoffs, venues and byes it is used up
 to 7 days old, with Sleeper's kickoff times laid over it as always. Betting lines still go
 after 12 hours, so an old copy never suggests a defense. With no file and no copy the week's
-kickoffs come from Sleeper's scores feed (a list under 13 games isn't used): alerts and the
+kickoffs come from Sleeper's scores feed (a list under 13 games isn't used; an answer is kept 3 hours, a failure only 1 minute, so the week returns within a minute of the feed coming back): alerts and the
 Lineup tab's locks work, with no venues, so no rain rule. With none of the three the loop has
 nothing to go by: one warning a day in the log, and `/healthz` shows `schedule: failed` with
 `scheduleLastOk`, the time of the last good read of the file.

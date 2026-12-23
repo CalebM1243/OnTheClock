@@ -62,6 +62,8 @@ KEEP_SECONDS = 7 * 86400.0
 """How old the copy on disk (or a kept read) may be and still give kickoffs, venues and
 byes when the file can't be read again: Sleeper's kickoff times are laid over it anyway.
 Betting lines go by :data:`STALE_SECONDS`."""
+FEED_RETRY_SECONDS = 60.0
+"""With no file to go by, how soon after a failure Sleeper's feed is tried again."""
 WARN_SECONDS = 86400.0
 """One warning a day while nothing at all gives the week's games."""
 RETRY_SECONDS = 5 * 60.0
@@ -467,7 +469,7 @@ class GameLines:
         self._warned: float | None = None
         self._sleeper: dict[object, tuple[float, Any]] = {}
         """What Sleeper's feed last said with no file to go by, by what was asked (a
-        week, or ``"current"``): kept :data:`TTL_SECONDS`, a failure :data:`RETRY_SECONDS`,
+        week, or ``"current"``): kept :data:`TTL_SECONDS`, a failure :data:`FEED_RETRY_SECONDS`,
         so a page never waits on a feed that is down."""
         self._moved: dict[tuple[int, int], tuple[float, Mapping[Matchup, datetime]]] = {}
         """By season and week: when read (monotonic) and the times."""
@@ -610,7 +612,7 @@ class GameLines:
         held = self._sleeper.get(key)
         if held is not None:
             at, value = held
-            if self._monotonic() - at < (RETRY_SECONDS if value is None else TTL_SECONDS):
+            if self._monotonic() - at < (FEED_RETRY_SECONDS if value is None else TTL_SECONDS):
                 return value  # type: ignore[no-any-return]
         try:
             value = await asyncio.wait_for(ask(), TIMES_SECONDS)
