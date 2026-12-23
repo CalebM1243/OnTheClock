@@ -160,7 +160,7 @@ def league() -> Any:
             WaiverService(sleeper, monotonic=clock, in_season_form=False),  # type: ignore[arg-type]
             SleeperPlayerList(players, PlayerListLimits(min_players=0)),
             monotonic=clock,
-            read_seconds=0.5,
+            read_seconds=2.0,  # 0.5 ran out on a loaded CI runner; under the slow test's 3 s
         )
         app.state.espn_waivers = EspnWaiverStore(monotonic=clock)
         yield League(client, sleeper, clock)
