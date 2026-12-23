@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from ontheclock.adapters.sleeper.projections import (
     SleeperStatRow,
@@ -402,6 +402,11 @@ class StreamPool:
     """Whether the roster has no open spot (an add then needs a drop)."""
     mine: tuple[LivePlayer, ...]
     free: tuple[LivePlayer, ...]
+    frozen: frozenset[str] = frozenset()
+    """Players who may not be dropped now."""
+
+
+LockHold = Literal["", "ir", "drops"]
 
 
 @dataclass(frozen=True)
@@ -433,6 +438,10 @@ class LiveAdvice:
     when the statuses are ESPN's own."""
     guillotine: GuillotineView | None = None
     """Set for a Sleeper guillotine league (ESPN's is kept beside its advice)."""
+    lock_hold: LockHold = ""
+    """Why there is no move when ESPN's locked roster spots are the reason: ``ir`` (a
+    player who must leave injured reserve can't yet), ``drops`` (an add would help, but
+    nobody it could drop is unlocked)."""
     addable: Mapping[str, Add] = field(default_factory=dict)
     """For each free player, whether he can be added now or only claimed
     (:mod:`ontheclock.waivers.addable`)."""
@@ -492,6 +501,7 @@ def advise(
     addable: Mapping[str, Add] | None = None,
     add_now_first: bool = False,
     lineup: LiveOutlook | None = None,
+    frozen: frozenset[str] = frozenset(),
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -513,7 +523,7 @@ def advise(
     ``add_now_first`` (Sunday before the games) the moves that can be made now are
     picked from those alone and listed first. ``lineup``: what this week's starters are
     picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
-    set the lineup)."""
+    set the lineup). ``frozen``: players who may not be dropped or moved now."""
     addable = dict(addable or {})
     seats = lineup_seats(roster_positions)
     unlisted = unlisted or {}
@@ -547,16 +557,28 @@ def advise(
         position_limits=position_limits or {},
         budget_total=budget_total,
         locked=locked,
+        frozen=frozen,
     )
     if started:
         # A free agent who has played scores nothing more this week, so ranking by
         # this week would never look at him; the best of them may still be a claim.
         gone = replace(view, free=view.free & started, knowledge=before_kickoff)
         view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
-    view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
-    moves = _moves(
-        view, players, budget_left, helper, started, waiting if add_now_first else frozenset()
-    )
+    # A locked player can't be moved, in or out of injured reserve.
+    movable = [p for p in returning if p not in frozen]
+    stash = [p for p in stash if p not in frozen]
+    view, ir_returns = _activate(view, movable, stash, open_ir, players, helper)
+    ahead = waiting if add_now_first else frozenset[str]()
+    moves = _moves(view, players, budget_left, helper, started, ahead)
+    stuck = len(movable) < len(returning)
+    lock_hold: LockHold = ""
+    if stuck:
+        # Nobody can be added until he is out of injured reserve.
+        moves, lock_hold = (), "ir"
+    elif frozen and not moves:
+        unlocked = replace(view, frozen=frozenset())
+        if _moves(unlocked, players, budget_left, helper, started, ahead):
+            lock_hold = "drops"
     listed = [*roster, *returning]
     today = knowledge if lineup is None else lineup
     worth = {p: today.expected(p, week) for p in listed}
@@ -582,11 +604,13 @@ def advise(
             *rising_alerts(view=view, trends=trends, helper=helper, last_week=end),
         ]
     )
+    pool = None if stuck else _stream_pool(roster_positions, roster, view, players, unlisted)
     return LiveAdvice(
         week, tuple(starters), known, moves, budget_left, projections_at, trends,
         None if trending is None else trending.read_at, alerts=alerts, season=season,
         ir_returns=ir_returns,
-        stream_pool=_stream_pool(roster_positions, roster, view.free, players, unlisted),
+        stream_pool=pool,
+        lock_hold=lock_hold,
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
         addable=addable,
     )  # fmt: skip
@@ -624,7 +648,7 @@ def _activate(
 def _stream_pool(
     roster_positions: Sequence[str],
     roster: Sequence[str],
-    free: frozenset[str],
+    view: SeatView,
     players: Mapping[str, LivePlayer],
     unlisted: Mapping[str, LivePlayer],
 ) -> StreamPool:
@@ -633,7 +657,8 @@ def _stream_pool(
         sum(1 for s in roster_positions if s == Position.DEF.value),
         len(roster) >= sum(1 for s in roster_positions if s not in NOT_ROSTER),
         tuple(p for p in mine if p is not None and p.position is Position.DEF),
-        tuple(players[p] for p in sorted(free) if players[p].position is Position.DEF),
+        tuple(players[p] for p in sorted(view.free) if players[p].position is Position.DEF),
+        view.frozen,
     )
 
 

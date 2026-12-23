@@ -80,6 +80,7 @@ describe("a knocked-out team", () => {
     weeklySource: "sleeper",
     smallMoves: false,
     wednesdayForecast: false,
+    lockHold: "",
   };
 
   const hurt = {

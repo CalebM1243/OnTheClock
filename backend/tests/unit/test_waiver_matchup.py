@@ -348,3 +348,13 @@ def test_no_settled_seeds_from_a_file_that_cannot_be_had() -> None:
     source = Source()
     source.answer = source.down
     assert asyncio.run(source.lines.settled_clubs(2026)) is None
+
+
+def test_a_locked_defense_is_neither_dropped_nor_replaced() -> None:
+    mine = [_def("ARI"), _def("DEN")]
+    free = [_def("KC")]
+    [swap] = picks(LINES, 1, mine, free, NOW)
+    assert swap.drop == "ARI"  # the spare
+    [swap] = picks(LINES, 1, mine, free, NOW, frozen={"ARI"})
+    assert swap.drop == swap.current == "DEN"  # the spare is locked: the starter goes
+    assert picks(LINES, 1, mine, free, NOW, frozen={"DEN"}) == []

@@ -9953,6 +9953,16 @@
       ],
       "title": "Linesat"
      },
+     "lockHold": {
+      "default": "",
+      "enum": [
+       "",
+       "ir",
+       "drops"
+      ],
+      "title": "Lockhold",
+      "type": "string"
+     },
      "lookAgain": {
       "anyOf": [
        {

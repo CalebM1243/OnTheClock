@@ -22,7 +22,7 @@ import io
 import logging
 import math
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -205,10 +205,12 @@ def picks(
     mine: Sequence[Candidate],
     free: Sequence[Candidate],
     now: datetime,
+    frozen: Collection[str] = (),
 ) -> list[Pick]:
     """The swaps worth making: per starting DEF spot, the best free one whose game
     hasn't started against the roster's, when at least :data:`MIN_EDGE` better. A spot
-    is left alone when its defense has started or its game has no line."""
+    is left alone when its defense has started or its game has no line. ``frozen``:
+    the roster's players who may not be dropped or moved now."""
     if spots < 1:
         return []
     held = [(lines.points(c.team), c) for c in mine]
@@ -217,7 +219,9 @@ def picks(
     starters: list[tuple[float | None, Candidate] | None] = list(held[:spots])
     starters += [None] * (spots - len(starters))
     # The one to drop: a spare beyond the starting spots if there is one.
-    spare = [c for _, c in held[spots:] if not lines.started(c.team, now)]
+    spare = [
+        c for _, c in held[spots:] if c.player_id not in frozen and not lines.started(c.team, now)
+    ]
     open_ = sorted(
         (
             (value, c)
@@ -234,7 +238,10 @@ def picks(
         if not open_:
             break
         value, current = (0.0, None) if starter is None else starter
-        if value is None or (current is not None and lines.started(current.team, now)):
+        if value is None or (
+            current is not None
+            and (current.player_id in frozen or lines.started(current.team, now))
+        ):
             continue
         if open_[0][0] - value < MIN_EDGE:
             continue

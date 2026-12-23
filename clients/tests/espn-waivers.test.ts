@@ -152,6 +152,22 @@ describe("startingLineup", () => {
 });
 
 describe("ESPN league pages", () => {
+  it("marks the person's own players whose roster spot ESPN has locked", () => {
+    const locked = (id: number) => ({
+      lineupSlotId: 20,
+      playerPoolEntry: { player: espnPlayer(id, 2, 14, 238), rosterLocked: true },
+    });
+    const [mine, other] = LEAGUE.teams;
+    const teams = [
+      { ...mine, roster: { entries: [locked(1), entry(espnPlayer(2, 2, 14, 238))] } },
+      { ...other, roster: { entries: [locked(11)] } },
+    ];
+    const answer = waiverSnapshot({ ...LEAGUE, teams }, FREE_AGENTS, 3, 2026);
+    if (!("snapshot" in answer)) throw new Error(answer.problem);
+    const flags = new Map(answer.snapshot.players.map((p) => [p.id, p.rosterLocked]));
+    expect([flags.get(1), flags.get(2), flags.get(11)]).toEqual([true, undefined, undefined]);
+  });
+
   it("sends the league's scoring rules, leaving out what isn't one", () => {
     const answer = waiverSnapshot(
       {

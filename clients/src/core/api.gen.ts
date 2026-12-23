@@ -1890,6 +1890,7 @@ export interface WaiverAdvice {
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
+  readonly lockHold: "" | "ir" | "drops";
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;

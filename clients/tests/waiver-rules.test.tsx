@@ -65,6 +65,7 @@ const ADVICE: WaiverAdvice = {
   weeklySource: "sleeper",
   smallMoves: false,
   wednesdayForecast: false,
+  lockHold: "",
   irReturns: [],
   lookAgain: null,
   guillotine: null,
@@ -106,5 +107,22 @@ describe("position limits and defensive players", () => {
     cleanup();
     render(<AdviceView advice={{ ...ADVICE, hasDefenders: true }} now={0} onRefresh={() => {}} />);
     expect(screen.getByText(line)).toBeTruthy();
+  });
+});
+
+describe("ESPN's locked roster spots", () => {
+  it.each([
+    ["ir", /injured reserve has to come out/],
+    ["drops", /you would drop have games that have started/],
+  ] as const)("says why there is no move (%s)", (lockHold, why) => {
+    render(<AdviceView advice={{ ...ADVICE, moves: [], lockHold }} now={0} onRefresh={() => {}} />);
+    expect(screen.getByText(why).textContent).toContain("Look again on Tuesday.");
+    expect(screen.queryByText(/No add beats your roster/)).toBeNull();
+  });
+
+  it("says no add is worth it when the locks aren't the reason", () => {
+    render(<AdviceView advice={{ ...ADVICE, moves: [] }} now={0} onRefresh={() => {}} />);
+    screen.getByText(/No add beats your roster/);
+    expect(screen.queryByText(/Look again on Tuesday/)).toBeNull();
   });
 });
