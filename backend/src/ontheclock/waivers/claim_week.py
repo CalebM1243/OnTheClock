@@ -1,8 +1,9 @@
 """Which NFL week a waiver run came before, from the time it ran.
 
 Sleeper files a claim under a week (``leg``) that turns over between Wednesday's and
-Thursday's runs, so one offset can't place every claim: Wednesday's runs are filed one
-week behind the games they come before, Thursday's to Sunday's under their own week.
+Thursday's runs, so one offset can't place every claim: Tuesday's and Wednesday's
+runs are filed one week behind the games they come before, Thursday's to Monday's under
+their own week.
 The run's time says which: a run belongs to the week of the next Thursday kickoff, and
 the week turns over on Tuesday morning (Eastern), after Monday night's game.
 

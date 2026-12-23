@@ -123,6 +123,33 @@ def test_the_check_reports_time_placed_and_fallback_claims() -> None:
     )  # fmt: skip
     check = leg_offset_check([season])
     assert (check.claims, check.by_time) == (3, 2)
-    # The no-time claim is placed in week 2 (offset 0) but is only on the roster from 3.
-    assert check.placed_on_roster == 2
+    # The no-time claim is placed with the best offset (1): week 3, where he is on the roster.
+    assert check.placed_on_roster == 3
     assert "2 of 3 claims placed by time" in check.summary()
+
+
+class _Reports:
+    """The two things the second look reads of the news: who plays late, and where."""
+
+    late_teams = (frozenset({"LATE"}),) * 4
+
+    def team(self, player: str, week: int) -> str:
+        return "LATE"
+
+
+def test_the_second_look_treats_thursday_claims_and_wednesday_claims_as_gone() -> None:
+    from ontheclock.waivers.replay import _left_over
+
+    stats = make_stats()
+    season = make_season(
+        stats,
+        claims=[
+            _move(2, minutes(2025, 9, 17, 8), "w9"),  # Wednesday: week 3 main run
+            _move(3, minutes(2025, 9, 19, 15), "w10"),  # Friday: week 3 later run
+        ],
+    )
+    league = ReplayLeague.build(season, stats)
+    left = _left_over(league, _Reports(), 3, frozenset())  # type: ignore[arg-type]
+    assert not {"w9", "w10"} & left
+    # In a week with no claims on them both are open (nobody holds them in the draft).
+    assert {"w9", "w10"} <= _left_over(league, _Reports(), 2, frozenset())  # type: ignore[arg-type]

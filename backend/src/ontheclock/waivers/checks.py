@@ -27,8 +27,11 @@ class LegCheck:
     claims: int
     same_week: int
     next_week: int
-    placed_on_roster: int = 0
-    """Claims on the team's roster in the week their run was placed before."""
+    timed_on_roster: int = 0
+    """Claims placed by time that are on the team's roster in the week they were placed
+    before."""
+    fallback_on_roster: tuple[int, int] = (0, 0)
+    """The same for claims with no usable time, placed with offset 0 and with offset 1."""
     by_time: int = 0
     """Claims placed by the time their run ran (the rest took the filed week plus the
     offset)."""
@@ -36,6 +39,12 @@ class LegCheck:
     @property
     def best_offset(self) -> int:
         return 0 if self.same_week >= self.next_week else 1
+
+    @property
+    def placed_on_roster(self) -> int:
+        """Claims on the roster in the week they are placed in, a claim with no time
+        placed with :attr:`best_offset`."""
+        return self.timed_on_roster + self.fallback_on_roster[self.best_offset]
 
     def summary(self) -> str:
         if not self.claims:
@@ -52,6 +61,7 @@ class LegCheck:
 
 def leg_offset_check(seasons: Iterable[LeagueSeason]) -> LegCheck:
     claims = same = later = timed = right = 0
+    fallback = [0, 0]
     for season in seasons:
         rosters = {(t.roster_id, w.week): set(t.players) for w in season.weeks for t in w.teams}
         for week in season.weeks:
@@ -60,16 +70,21 @@ def leg_offset_check(seasons: Iterable[LeagueSeason]) -> LegCheck:
                     continue
                 if move.status is not TransactionStatus.COMPLETE:
                     continue
-                where = place(int(season.season), move, 0)
-                timed += len(move.adds) * where.by_time
+                where = [place(int(season.season), move, offset) for offset in (0, 1)]
+                timed += len(move.adds) * where[0].by_time
                 for player, team in move.adds.items():
                     claims += 1
-                    right += player in rosters.get((team, where.week), ())
+                    for offset, placed in enumerate(where):
+                        if player in rosters.get((team, placed.week), ()):
+                            if placed.by_time:
+                                right += offset == 0
+                            else:
+                                fallback[offset] += 1
                     if player in rosters.get((team, move.week), ()):
                         same += 1
                     elif player in rosters.get((team, move.week + 1), ()):
                         later += 1
-    return LegCheck(claims, same, later, right, timed)
+    return LegCheck(claims, same, later, right, (fallback[0], fallback[1]), timed)
 
 
 @dataclass(frozen=True)
