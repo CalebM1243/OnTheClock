@@ -1605,10 +1605,12 @@ def test_health_in_august_owes_this_years_season_projections_daily() -> None:
     assert judge(spring, datetime(2027, 8, 4, 8, tzinfo=UTC)).status == "late"
     # 27 August, last copy 3 days old: late; a copy from yesterday: ok.
     cutoff = datetime(2027, 8, 27, 14, tzinfo=UTC)
-    old = judge([sp(cutoff - timedelta(days=3))], cutoff)
+    read0 = capture("state", "nfl", cutoff - HOUR, "2026 off 0")
+    old = judge([sp(cutoff - timedelta(days=3)), read0], cutoff)
     assert old.status == "late"
     assert "2027 season projections not saved in 50 h" in old.note
-    assert judge([sp(cutoff - timedelta(hours=26))], cutoff).status == "ok"
+    read = capture("state", "nfl", cutoff - HOUR, "2026 off 0")
+    assert judge([sp(cutoff - timedelta(hours=26)), read], cutoff).status == "ok"
     # Nothing ever saved, 6 September: late. Last year's copy doesn't count.
     assert judge([], datetime(2027, 9, 6, tzinfo=UTC)).status == "late"
     last_year = [capture("season-projections", "2026", datetime(2027, 9, 5, tzinfo=UTC))]
@@ -1671,3 +1673,136 @@ def test_the_workflow_runs_in_every_month_health_can_ask_for_copies() -> None:
         day += timedelta(days=1)
     assert owed, "health asks for nothing all year?"
     assert owed <= months, f"months with copies owed but no check: {sorted(owed - months)}"
+
+
+def test_health_in_august_wants_the_calendar_read_after_the_first_days() -> None:
+    projections = capture("season-projections", "2027", datetime(2027, 8, 26, 20, tzinfo=UTC))
+    now = datetime(2027, 8, 27, 14, tzinfo=UTC)
+    # No calendar ever, or one read 37 hours ago: late, with the calendar named.
+    for entries in (
+        [projections],
+        [projections, capture("state", "nfl", now - timedelta(hours=37), "2027 off 0")],
+    ):
+        found = judge(entries, now)
+        assert found.status == "late"
+        assert "Sleeper's NFL calendar not read" in found.note
+    stale = capture("state", "nfl", now - timedelta(hours=35), "2027 off 0")
+    assert judge([projections, stale], now).status == "ok"
+    # Not in the first three days (the spring copy and the old calendar still count).
+    copy = capture("season-projections", "2027", datetime(2027, 7, 29, 12, tzinfo=UTC))
+    assert judge([copy], datetime(2027, 8, 3, 23, tzinfo=UTC)).status == "ok"
+    assert "calendar" in judge([copy], datetime(2027, 8, 4, 1, tzinfo=UTC)).note
+
+
+def test_health_keeps_owing_player_status_after_a_pre_even_if_the_calendar_goes_stale() -> None:
+    now = datetime(2027, 8, 27, 14, tzinfo=UTC)
+    projections = capture("season-projections", "2027", now - HOUR)
+    pre = capture("state", "nfl", now - timedelta(days=3), "2027 pre 1")
+    found = judge([projections, pre], now)
+    assert found.status == "late"
+    assert "calendar not read" in found.note
+    assert "player status not saved" in found.note
+    # Old (not missing) player status is late too; last year's pre does not count.
+    old_players = capture("players", "nfl", now - timedelta(hours=51))
+    assert "player status" in judge([projections, pre, old_players], now).note
+    fresh_players = capture("players", "nfl", now - timedelta(hours=49))
+    assert "player status" not in judge([projections, pre, fresh_players], now).note
+    last_year = capture("state", "nfl", now - HOUR, "2026 pre 1")
+    assert judge([projections, last_year], now) == Health(
+        "ok", "2027 season projections saved 2027-08-27"
+    )
+
+
+def test_health_with_last_years_regular_calendar_in_august_is_still_the_preseason_check() -> None:
+    now = datetime(2027, 8, 27, 14, tzinfo=UTC)
+    entries = [
+        capture("season-projections", "2027", now - HOUR),
+        capture("state", "nfl", now - HOUR, "2026 regular 17"),
+    ]
+    assert judge(entries, now).status == "ok"
+
+
+def test_a_stale_regular_calendar_in_early_september_is_late_by_name() -> None:
+    now = datetime(2027, 9, 5, 14, tzinfo=UTC)
+    entries = [
+        capture("season-projections", "2027", now - HOUR),
+        capture("state", "nfl", now - timedelta(hours=40), "2027 regular 1"),
+    ]
+    found = judge(entries, now)
+    assert found.status == "late"
+    assert "calendar not read" in found.note
+    assert "player status not saved" in found.note
+
+
+@pytest.mark.parametrize(
+    ("day", "expected"),
+    [
+        (datetime(2027, 7, 31, 23, tzinfo=UTC), "ok"),  # spring: players not owed
+        (datetime(2027, 8, 1, 0, 30, tzinfo=UTC), "late"),  # preseason: players owed
+        (datetime(2027, 9, 7, 23, tzinfo=UTC), "late"),  # 3-day-old copy
+        (datetime(2027, 9, 8, 0, 30, tzinfo=UTC), "ok"),  # the ordinary rules: Sleeper says pre
+    ],
+)
+def test_the_august_health_window_runs_from_1_august_to_7_september(
+    day: datetime, expected: str
+) -> None:
+    entries = [
+        capture("season-projections", "2027", day - timedelta(days=3)),
+        capture("state", "nfl", day - HOUR, "2027 pre 1"),
+    ]
+    if day.month == 9:
+        entries.append(capture("players", "nfl", day - HOUR))
+    assert judge(entries, day).status == expected
+
+
+def test_the_spring_copy_counts_only_in_the_first_three_days_of_august() -> None:
+    copy = capture("season-projections", "2027", datetime(2027, 8, 27, 12, tzinfo=UTC))
+    read = capture("state", "nfl", datetime(2027, 9, 2, 11, tzinfo=UTC), "2027 pre 1")
+    players = capture("players", "nfl", datetime(2027, 9, 2, 11, tzinfo=UTC))
+    # 6 days old on 2 September: late (the 9-day grace is for 1 to 3 August only).
+    assert judge([copy, read, players], datetime(2027, 9, 2, 12, tzinfo=UTC)).status == "late"
+
+
+def test_the_store_says_full_before_the_disks_floor_stops_saving(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+    from collections import namedtuple
+
+    usage = namedtuple("usage", "total used free")
+    store = CaptureStore(tmp_path, min_free_bytes=100_000_000)
+    now = datetime(2027, 10, 1, tzinfo=UTC)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _p: usage(500_000_000, 0, 119_000_000))
+    found = health(store, now)
+    assert found.status == "full"
+    assert "disk has 119 MB free" in found.note
+    assert "100 MB" in found.note
+    monkeypatch.setattr(shutil, "disk_usage", lambda _p: usage(500_000_000, 0, 121_000_000))
+    assert health(store, now).status != "full"
+
+
+# Edges of the August capture window.
+
+
+@pytest.mark.parametrize(
+    ("day", "calls"),
+    [
+        (datetime(2027, 7, 31, 23, tzinfo=UTC), ["season"]),
+        (datetime(2027, 8, 1, tzinfo=UTC), ["state", "season"]),
+        (datetime(2027, 9, 7, 23, tzinfo=UTC), ["state", "season"]),
+        (datetime(2027, 9, 8, tzinfo=UTC), ["state"]),
+    ],
+)
+def test_the_august_capture_window_edges(tmp_path: Path, day: datetime, calls: list[str]) -> None:
+    reader = Reader(state=state("off", 0, "2026"), season=dynasty_rows())
+    run(reader, CaptureStore(tmp_path), Clock(day))
+    assert reader.calls == calls
+
+
+def test_a_regular_calendar_for_this_year_in_early_september_is_the_ordinary_run(
+    tmp_path: Path,
+) -> None:
+    reader = Reader(state=state("regular", 1, "2027"), season=week_rows(None))
+    lines = run(reader, CaptureStore(tmp_path), Clock(datetime(2027, 9, 5, 14, tzinfo=UTC)))
+    assert any(line.startswith("week-projections 2027/w01: saved") for line in lines)
+    assert any(line.startswith("players nfl: saved") for line in lines)
