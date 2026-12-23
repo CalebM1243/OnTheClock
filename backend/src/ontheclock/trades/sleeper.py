@@ -91,6 +91,7 @@ class TradeService:
             week,
             [{"players": list(players)}],
             lines=self._lines,
+            doubt=False,
         )
         rows = await self._waivers.season_rows(str(season))
         return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)

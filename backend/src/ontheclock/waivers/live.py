@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
 from ontheclock.adapters.sleeper.projections import (
@@ -45,6 +45,7 @@ from ontheclock.waivers.strategies import top_free
 if TYPE_CHECKING:
     from ontheclock.waivers.alerts import LiveAlert
     from ontheclock.waivers.elimination import GuillotineView
+    from ontheclock.waivers.matchup import WeekLines
 
 STATUS_CHANCE: Mapping[str, float] = {
     "out": 0.0,
@@ -56,6 +57,16 @@ STATUS_CHANCE: Mapping[str, float] = {
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
+QUESTIONABLE_SHARE = 0.63
+"""What a Questionable player is worth this week of the number his platform shows for
+him, until the inactive list is out. Neither ESPN nor Sleeper marks it down: ESPN leaves
+it at 98% of his healthy number (issue #590), Sleeper at 97.5% (issue #739). He is worth
+61% of a healthy player (2018-2023: played 70% of the time, scoring about 13% less when
+he did). Measured in docs/WAIVERS.md."""
+QUESTIONABLE_PLAYS = 0.72
+"""The chance a Questionable player plays this week (for win odds)."""
+INACTIVES_OUT = timedelta(minutes=90)
+"""How long before kickoff the inactive list is out: from then the doubt is gone."""
 RESERVE_RETURN = (0.07, 0.15, 0.24, 0.33, 0.40, 0.45, 0.49, 0.53, 0.56)
 """Share of players on injured reserve who really played 1, 2, ... weeks later (the
 last number also for every week after), 2022-2024 (issue #459)."""
@@ -119,8 +130,8 @@ class LivePlayer:
     plays: float = 1.0
     """With ``share`` below 1, the chance he plays (for win odds)."""
     unmarked: bool = False
-    """``this_week`` is a healthy player's number despite ``injury`` (ESPN doesn't mark
-    a Questionable player down)."""
+    """``this_week`` is a healthy player's number despite ``injury`` (neither platform
+    marks a Questionable player down)."""
     body_part: str | None = None
     """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
     not known."""
@@ -165,6 +176,31 @@ class LivePlayer:
         return table[min(max(1, ahead), len(table)) - 1]
 
 
+def with_doubt(
+    player: LivePlayer, kickoff: datetime | None, read_at: datetime | None
+) -> LivePlayer:
+    """A Questionable player counts for less than the number his platform shows, unless
+    that number was read once the inactive list was out (no known kickoff: it wasn't).
+    ``read_at``: when the number was read, not when it is asked for."""
+    if player.status != "questionable":
+        return player
+    if kickoff is not None and read_at is not None and read_at >= kickoff - INACTIVES_OUT:
+        return replace(player, unmarked=True)
+    return replace(player, unmarked=True, share=QUESTIONABLE_SHARE, plays=QUESTIONABLE_PLAYS)
+
+
+def with_doubts(
+    players: Mapping[str, LivePlayer], games: WeekLines | None, read_at: datetime | None
+) -> dict[str, LivePlayer]:
+    """:func:`with_doubt` for everyone, by his team's kickoff in ``games`` (``None``:
+    the schedule couldn't be read)."""
+    kickoffs = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
+    return {
+        pid: with_doubt(p, None if p.team is None else kickoffs.get(p.team), read_at)
+        for pid, p in players.items()
+    }
+
+
 class LiveOutlook(Outlook, Protocol):
     """A live league's :class:`~ontheclock.waivers.knowledge.Outlook`."""
 
@@ -187,8 +223,8 @@ class LiveKnowledge:
 
     def expected(self, player_id: str, week: int) -> float:
         player = self.players.get(player_id)
-        # Sleeper's weekly projection already weighs a doubtful or questionable
-        # player; only a player ruled out is set to nothing here.
+        # A questionable player's doubt is in ``counted`` (:func:`with_doubt`); one
+        # who can't play is worth nothing whatever his number says.
         return 0.0 if player is None or player.chance == 0.0 else player.counted
 
     def outlook(self, player_id: str, week: int, now: int) -> float:

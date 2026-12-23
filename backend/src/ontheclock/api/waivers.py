@@ -92,7 +92,7 @@ class WaiverPlayer(DomainModel):
     """ESPN: ``projected`` is the average of ESPN's and Sleeper's numbers."""
     counted: float | None = None
     """What the advice counts him for this week where that isn't ``projected`` (a
-    Questionable ESPN player); ``None`` when the same."""
+    Questionable player before the inactive list is out); ``None`` when the same."""
 
 
 AddState = Literal["now", "claim", "no", "unknown"]
@@ -490,6 +490,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             in_season_form=app.state.settings.in_season_form,
             stand_in=getattr(app.state, "stand_in", None),
             wednesday=getattr(app.state, "wednesday", None),
+            lines=game_lines_of(app),
         )
         app.state.waivers = service
     return service

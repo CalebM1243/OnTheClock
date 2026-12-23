@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import Field, model_validator
@@ -26,7 +26,14 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
 from ontheclock.waivers.addable import add_now_first, espn_addable
-from ontheclock.waivers.live import HELPER, MAX_SEATS, LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import (
+    HELPER,
+    MAX_SEATS,
+    LiveAdvice,
+    LivePlayer,
+    advise,
+    with_doubt,
+)
 from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
     DEFAULT_PLAYOFF_TEAMS,
@@ -76,18 +83,6 @@ class SleeperStatus:
     """What a player on reserve hurt."""
     missed: int | None = None
     """Team games in a row a player on reserve had missed before this week."""
-
-
-ESPN_QUESTIONABLE_SHARE = 0.63
-"""What a Questionable player is worth of the number ESPN shows for him. ESPN leaves it
-at 98% of his healthy number; he is worth 61% of a healthy player (2018-2023: played 70%
-of the time, scoring about 13% less when he did). 0.61 / 0.98; of 1, 0.9, 0.73, 0.65,
-0.63 and 0.55 it had the lowest error on 2024, 2025 and 2026 to week 15 (issue #590,
-docs/WAIVERS.md)."""
-ESPN_QUESTIONABLE_PLAYS = 0.72
-"""The chance a Questionable player plays (for win odds)."""
-INACTIVES_OUT = timedelta(minutes=90)
-"""How long before kickoff the inactive list is out: from then the doubt is gone."""
 
 
 AVERAGED = frozenset({Position.QB, Position.RB, Position.WR, Position.TE})
@@ -335,21 +330,7 @@ def live_player(
         if news.newer:
             now = _with_status(read, news)
         now = replace(now, body_part=news.body_part, missed=news.missed)
-    return _with_doubt(now, None if game is None else game.kickoff, read_at)
-
-
-def _with_doubt(
-    player: LivePlayer, kickoff: datetime | None, read_at: datetime | None
-) -> LivePlayer:
-    """A Questionable player counts for less than the number ESPN shows, until the
-    inactive list is out (no known kickoff: it isn't)."""
-    if player.status != "questionable":
-        return player
-    if kickoff is not None and read_at is not None and read_at >= kickoff - INACTIVES_OUT:
-        return replace(player, unmarked=True)
-    return replace(
-        player, unmarked=True, share=ESPN_QUESTIONABLE_SHARE, plays=ESPN_QUESTIONABLE_PLAYS
-    )
+    return with_doubt(now, None if game is None else game.kickoff, read_at)
 
 
 def _with_status(read: LivePlayer, news: SleeperStatus) -> LivePlayer:
