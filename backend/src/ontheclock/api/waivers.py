@@ -28,6 +28,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
+from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, is_owner, limit_client, require_token
@@ -38,6 +39,7 @@ from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.sessions.advice import AdviceService
+from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
@@ -66,6 +68,7 @@ from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
+from ontheclock.waivers.sleeper_average import SleeperAverage
 
 router = APIRouter(
     prefix="/api/v1",
@@ -486,6 +489,19 @@ def get_game_lines(request: Request) -> GameLines:
 Lines = Annotated[GameLines, Depends(get_game_lines)]
 
 
+def _sleeper_average(app: FastAPI) -> SleeperAverage | None:
+    """ESPN's number for Sleeper lineups; ``None``: switched off
+    (``sleeper_projection_average``)."""
+    if not app.state.settings.sleeper_projection_average:
+        return None
+
+    def players() -> SleeperPlayerList | None:
+        advice: AdviceService | None = getattr(app.state, "advice", None)
+        return None if advice is None else advice.players
+
+    return SleeperAverage(EspnProjections(), players)
+
+
 def get_waivers_of(app: FastAPI) -> WaiverService:
     service: WaiverService | None = getattr(app.state, "waivers", None)
     if service is None:
@@ -495,6 +511,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             stand_in=getattr(app.state, "stand_in", None),
             wednesday=getattr(app.state, "wednesday", None),
             lines=game_lines_of(app),
+            average=_sleeper_average(app),
         )
         app.state.waivers = service
     return service

@@ -141,6 +141,9 @@ class LineupLiveOut(DomainModel):
     """A game is in progress, so the odds are rough."""
 
 
+AVERAGED_NOTE = "This week: average of Sleeper's and ESPN's projections."
+
+
 class LineupOut(DomainModel):
     week: int
     team: str
@@ -265,7 +268,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         team=week.mine.label,
         opponent=None if week.opponent is None else week.opponent.label,
         no_odds=week.no_odds,
-        notes=list(advice.notes),
+        notes=[*advice.notes, *([AVERAGED_NOTE] if week.averaged else [])],
         starters_known=advice.starters_known,
         odds_set=odds(advice.odds_set),
         odds_best=odds(advice.odds_best),

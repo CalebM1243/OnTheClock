@@ -2249,6 +2249,11 @@ payload names it).
   everything read from it is validated in one module, the rest of the code only sees
   `Baseline`, and another source can be put in its place. The host is also a second one
   for the server's network rules (`api.sleeper.com`, next to `api.sleeper.app`).
+* **A second source, for Sleeper lineups only.** The Lineup tab and the kickoff alert of a
+  Sleeper league average Sleeper's number with ESPN's for the week
+  (`adapters/espn/projections.py`, `waivers/sleeper_average.py`; docs/LINEUP.md). The server
+  reads ESPN's public projections itself, one shared read for all leagues, from
+  `lm-api-reads.fantasy.espn.com`, with a timeout and a fallback to Sleeper's number.
 * **Scoring a league's own settings.** A row's `stats` use the same keys as a league's
   `scoring_settings`. League points start from Sleeper's own standard-scoring total and
   add, per stat, what the league pays differently:

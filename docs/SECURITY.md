@@ -39,6 +39,17 @@ Secrets: `ONTHECLOCK_ADMIN_TOKEN`, `ONTHECLOCK_MODELS_TOKEN`, `ONTHECLOCK_STATUS
 pull request and push, plus every commit a pull request adds; a fake in a test goes in `KNOWN_FAKES` by exact
 text and file, and is allowed nowhere else) or printed by any command.
 
+## Sites the server reads on its own
+
+* **Sleeper** (`api.sleeper.app`, `api.sleeper.com`): leagues, rosters, projections, player list.
+* **ESPN's public fantasy site** (`lm-api-reads.fantasy.espn.com`, since 23 December 2026):
+  this week's projections for Sleeper lineups (docs/LINEUP.md, "ESPN's number in Sleeper
+  leagues"). One GET with the same fixed filter for everyone: no login, no cookie, and no
+  user, league or account data is sent. The answer is parsed off the event loop with a
+  size limit (40 MB), a 30 s timeout and a 10-minute keep, and a wrong, slow or missing
+  answer only means Sleeper's number is used. Off with
+  `ONTHECLOCK_SLEEPER_PROJECTION_AVERAGE=false`. Nothing from ESPN's answer is stored.
+
 ## Removing someone, on request
 
 The public notice at `<server>/app/privacy/` tells people they can ask. Do every step
