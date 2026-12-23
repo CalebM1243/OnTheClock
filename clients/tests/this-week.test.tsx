@@ -210,9 +210,9 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     await screen.findByRole("heading", { name: "Do now, week 16" });
     const list = rows();
     expect(list).toHaveLength(4);
-    expect(list[0]).toMatch(/^Fix RB: Start Fresh Back\.\+10\.2 pts/);
+    expect(list[0]).toMatch(/^Fix RB: Hurt Back \(Out\)\. Start Fresh Back\.\+10\.2 pts/);
     expect(list[1]).toMatch(/^Start Good One, sit Poor One\.\+3\.4 pts/);
-    expect(list[2]).toMatch(/^Add Cal Pickup, drop Ben Bench\.\+8\.3 pts/);
+    expect(list[2]).toMatch(/^Add Cal Pickup, drop Ben Bench\.\+8\.3 ptsOver the next weeks$/);
     expect(list[3]).toMatch(/^Add Def A, drop Def B\.8\.1 ptsFor this week only/);
     // The deadline comes from the first kickoff, only where the Lineup tab has one.
     expect(list[0]).toMatch(/Before \w{3} \d{1,2}:\d{2} (AM|PM)$/);
@@ -390,6 +390,140 @@ describe.each([["sleeper"], ["espn"]] as const)("the This week tab on %s", (plat
     app(ok(), platform);
     await screen.findByText(/How sure: not proven to beat competitive managers/);
     expect(document.querySelectorAll(".otl-sure")).toHaveLength(2);
+  });
+});
+
+describe("the This week tab keeps the caution the other tabs give", () => {
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+  const none = { ...ADVICE, moves: [], streams: [] };
+
+  it("does not say nothing to do when the set ESPN lineup was not read, and shows its note", async () => {
+    app(
+      ok({ ...quiet, startersKnown: false, notes: ["We could not read your set lineup."] }, none),
+      "espn",
+    );
+    await screen.findByText("We could not read your set lineup.");
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("puts a player who must leave IR first, and does not say nothing to do", async () => {
+    const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    app(ok(LINEUP, { ...ADVICE, irReturns: [back] }));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    expect(rows()[0]).toMatch(
+      /^Move Iris Reserve out of IR\.You can't add anyone until this is done$/,
+    );
+    cleanup();
+    app(ok(quiet, { ...none, irReturns: [back] }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("says why the moves are held back by locked players, not nothing to do", async () => {
+    app(ok(quiet, { ...none, lockHold: "drops" }));
+    await screen.findByText(/The players you would drop have games that have started/);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+    cleanup();
+    app(ok(quiet, { ...none, lockHold: "ir" }));
+    await screen.findByText(/A player in injured reserve has to come out/);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
+  });
+
+  it("starts a claim with Claim and the bid, and says when a pickup can't be added today", async () => {
+    const moves = [
+      { ...move("Cal Claim", "Ben Bench", 8), addable: "claim" as const, bid: 12 },
+      { ...move("Nan Never", "Dan Bench", 7), addable: "no" as const },
+      { ...move("Una Unsure", "Eve Bench", 6), addable: "unknown" as const },
+      { ...move("Now Nate", "Fay Bench", 5), addable: "now" as const },
+    ];
+    app(ok(LINEUP, { ...ADVICE, moves: moves.slice(0, 3), streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    expect(rows()[2]).toMatch(/^Claim Cal Claim \(bid \$12\), drop Ben Bench\./);
+    expect(rows()[3]).toMatch(
+      /Add Nan Never.*Nan Never can't be added today · Over the next weeks$/,
+    );
+    expect(rows()[4]).toMatch(/Add Una Unsure.*check that Una Unsure isn't on waivers/);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Add Now Nate, drop Fay Bench\./);
+  });
+
+  it("says the same for the defense, and when the roster is full", async () => {
+    const streams = [{ ...STREAM, addable: "claim" as const, bid: 3 }];
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Claim Def A \(bid \$3\), drop Def B\./);
+    cleanup();
+    const full = [{ ...STREAM, drop: null, needsDrop: true, addable: "no" as const }];
+    app(ok(LINEUP, { ...ADVICE, moves: [], streams: full }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(rows()[2]).toMatch(/^Add Def A\./);
+    expect(rows()[2]).toContain("Def A can't be added today");
+    expect(rows()[2]).toContain("Your roster is full, so drop someone to make room");
+  });
+
+  it("counts only changes that can be made for the chance after the changes", async () => {
+    const stuck = {
+      ...LINEUP,
+      changes: [],
+      holes: [{ slot: "K", player: null, reason: "empty", fix: null }],
+    };
+    app(ok(stuck, none));
+    await screen.findByText(/K is empty, and nobody on your bench can start there/);
+    expect(document.querySelector(".otl-odds-line")?.textContent).toBe("65% to win this week.");
+  });
+
+  it("shows when the ESPN lineup was read, and the lineup's own notes", async () => {
+    app(ok({ ...LINEUP, notes: ["Check the weather."] }), "espn");
+    await screen.findByText(/Your ESPN lineup as read \w{3} \d{1,2}:\d{2} (AM|PM)\./);
+    expect(screen.getByText("Check the weather.")).toBeTruthy();
+  });
+
+  it("asks once more for the rain forecast, as the Lineup tab does", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = (url) => {
+      if (url.includes("/lineup")) {
+        calls += 1;
+        const body = calls === 1 ? { ...LINEUP, changes: [], rainPending: true } : LINEUP;
+        return Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
+      }
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(ADVICE) });
+    };
+    app(fetch);
+    await screen.findByRole("heading", { name: "Do now, week 16" });
+    await waitFor(() => expect(calls).toBe(2), { timeout: 6000 });
+    // The second answer replaces the first: its lineup change is now listed.
+    await waitFor(() => expect(rows().some((r) => r.startsWith("Start Good One"))).toBe(true));
+  }, 10000);
+
+  it("shows no pickups for a knocked-out team or a league that is over", async () => {
+    const guillotine = {
+      finalWeek: 16,
+      outWeek: null,
+      over: false,
+      teams: [],
+      teamsOut: 3,
+      usesFaab: false,
+      weeksLeft: 1,
+      youAreOut: true,
+    };
+    app(ok(LINEUP, { ...ADVICE, guillotine }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
+    await screen.findByText("This league is over, so there are no more moves to make.");
+    cleanup();
+    const back = { player: wp("Iris Reserve"), drop: null, toIr: null, noRoom: false };
+    app(ok(LINEUP, { ...ADVICE, irReturns: [back], guillotine }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows().some((r) => r.includes("out of IR"))).toBe(false);
+    cleanup();
+    app(ok(LINEUP, { ...ADVICE, guillotine: { ...guillotine, youAreOut: false, over: true } }));
+    await screen.findByText("This league is over, so there are no more moves to make.");
+    expect(rows().some((r) => r.startsWith("Add"))).toBe(false);
+    expect(screen.queryByText("Nothing to do right now.")).toBeNull();
   });
 });
 

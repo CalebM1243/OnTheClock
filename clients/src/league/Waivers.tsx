@@ -581,7 +581,7 @@ function TrendItem(props: {
 
 /** ESPN locks a roster spot once that player's game starts: say so when it is why
  * there is no move. */
-function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
+export function LockNote(props: { hold: WaiverAdvice["lockHold"] }) {
   if (props.hold === "ir") {
     return (
       <p>

@@ -306,7 +306,7 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
 
 /** ESPN's lineup is only as new as the extension's last read; `projectionsAt` is its time.
  * Without the set lineup (an old extension), no lineup was read to speak of. */
-function ReadAt(props: {
+export function ReadAt(props: {
   readonly lineup: LineupOut;
   readonly platform: Platform | undefined;
 }): JSX.Element | null {

@@ -9,18 +9,56 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { HowSure } from "./HowSure";
-import { chance } from "./Lineup";
+import { chance, RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
 import { Stale } from "./Stale";
-import { lineupJobs, pickupJobs, type Job, type Pickups } from "./this-week";
+import {
+  hasChange,
+  irJobs,
+  LEAGUE_OVER,
+  lineupJobs,
+  nothingToDo,
+  pickupJobs,
+  type Job,
+  type Pickups,
+} from "./this-week";
 import type { LeagueTab, TabProps } from "./types";
-import { lookAgainText } from "./Waivers";
+import { lookAgainText, LockNote } from "./Waivers";
 
 export const END_OF_SEASON = "The regular season is over, so there are no more moves to make.";
+
+/** The rain forecast was still being read: ask once more, by itself, in a few seconds,
+ * as the Lineup tab does, so a row here does not differ from its tab. */
+function useRainRetry(
+  props: TabProps,
+  leagueId: string,
+  lineup: LoadedLineup | null,
+  replace: (next: LoadedLineup) => void,
+): void {
+  const { serverUrl, fetch, token, platform, storage } = props;
+  const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
+  const pending = lineup?.kind === "ok" && lineup.lineup.rainPending;
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (!pending || asked) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      void loadLineup(fetch, serverUrl, token, platform, leagueId, username).then((r) => {
+        if (!live) return;
+        if (r.kind === "ok") replace(r);
+        setAsked(true);
+      });
+    }, RAIN_RETRY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [pending, asked, fetch, serverUrl, token, platform, leagueId, username]);
+}
 
 /** Both answers, each as it arrives (null while it is on the way). */
 function useAnswers(props: TabProps, leagueId: string) {
@@ -47,6 +85,7 @@ function useAnswers(props: TabProps, leagueId: string) {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  useRainRetry(props, leagueId, lineup, setLineup);
   return { lineup, advice, again: () => setAttempt((n) => n + 1) };
 }
 
@@ -188,6 +227,7 @@ function Head(props: {
   readonly week: number | undefined;
   readonly mine: LineupOut | null;
   readonly todo: boolean;
+  readonly platform: TabProps["platform"];
 }): JSX.Element {
   const { mine } = props;
   return (
@@ -197,6 +237,12 @@ function Head(props: {
       </h2>
       {mine !== null && <Odds lineup={mine} todo={props.todo} />}
       {mine !== null && mine.best.length === 0 && <p class="otl-note">{outLine(mine)}</p>}
+      {mine !== null && <ReadAt lineup={mine} platform={props.platform} />}
+      {mine?.notes.map((note) => (
+        <p key={note} class="otl-note">
+          {note}
+        </p>
+      ))}
     </>
   );
 }
@@ -231,6 +277,8 @@ function Foot(props: {
   const again = theirs?.lookAgain ?? null;
   return (
     <>
+      {theirs !== null && <LockNote hold={theirs.lockHold} />}
+      {theirs?.guillotine?.over === true && <p class="otl-note">{LEAGUE_OVER}</p>}
       {again !== null && <p class="otl-window">{lookAgainText(again)}</p>}
       <Sure lineup={props.mine} advice={theirs} platform={props.platform} />
     </>
@@ -251,11 +299,10 @@ function workOut(lineup: LoadedLineup | null, advice: Loaded | null) {
     mine,
     theirs,
     picked,
-    todo: jobs.length > 0,
-    all: [...jobs, ...(picked?.pickups ?? [])],
+    todo: mine !== null && hasChange(mine),
+    all: [...(theirs === null ? [] : irJobs(theirs)), ...jobs, ...(picked?.pickups ?? [])],
     week: weekOf(mine, theirs),
     waiting: theirs !== null && lineup === null,
-    bothIn: mine !== null && mine.best.length > 0 && theirs !== null,
   };
 }
 
@@ -272,12 +319,14 @@ export function ThisWeekView(props: {
   const w = workOut(lineup, advice);
   return (
     <section class="ots-card otl-week" aria-labelledby="otl-week-title">
-      <Head week={w.week} mine={w.mine} todo={w.todo} />
+      <Head week={w.week} mine={w.mine} todo={w.todo} platform={props.platform} />
       <Rows all={w.all} picked={w.picked} onOpen={props.onOpen} />
       {w.waiting && <Loading>Checking pickups against your lineup…</Loading>}
       <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
       <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
-      {w.bothIn && w.all.length === 0 && <p class="otl-nothing">Nothing to do right now.</p>}
+      {nothingToDo(w.mine, w.theirs, w.all.length) && (
+        <p class="otl-nothing">Nothing to do right now.</p>
+      )}
       <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
     </section>
   );

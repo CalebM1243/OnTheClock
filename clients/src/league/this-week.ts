@@ -64,12 +64,14 @@ const by = (players: readonly (LineupPlayerOut | null)[]): string | null => {
 
 function holeJob(hole: LineupHoleOut, i: number): Job {
   const key = `hole-${hole.slot}-${i}`;
+  const who =
+    hole.player === null
+      ? `${hole.slot} is empty`
+      : `${hole.slot}: ${hole.player.name} (${hole.reason})`;
   if (hole.fix === null) {
-    const empty =
-      hole.player === null ? `${hole.slot} is empty` : `${hole.slot}: ${hole.player.name}`;
     return {
       key,
-      text: `${empty}, and nobody on your bench can start there.`,
+      text: `${who}, and nobody on your bench can start there.`,
       points: null,
       by: null,
       from: "lineup",
@@ -77,7 +79,7 @@ function holeJob(hole: LineupHoleOut, i: number): Job {
   }
   return {
     key,
-    text: `Fix ${hole.slot}: ${sentence(swapParts({ ...hole.fix, sit: null }))}`,
+    text: `Fix ${who}. ${sentence(swapParts({ ...hole.fix, sit: null }))}`,
     points: gain(hole.fix.pointsChange),
     by: by([hole.player, ...swapPlayers(hole.fix)]),
     from: "lineup",
@@ -109,10 +111,29 @@ function keptByLineup(lineup: LineupOut): Set<string> {
   );
 }
 
-function weeksText(weeks: number | null | undefined): string | null {
-  if (typeof weeks !== "number") return null;
+function weeksText(weeks: number | null | undefined): string {
+  if (typeof weeks !== "number") return "Over the next weeks";
   return weeks === 1 ? "This week" : `Over ${weeks} weeks`;
 }
+
+type Addable = WaiverMove["addable"];
+
+/** "Claim" when it can only be claimed; otherwise "Add". */
+const verb = (addable: Addable | undefined): string => (addable === "claim" ? "Claim" : "Add");
+
+/** The small-line words for a pickup that can't be added at once. */
+function howNote(addable: Addable | undefined, name: string): string | null {
+  if (addable === "no") return `${name} can't be added today`;
+  if (addable === "unknown") return `check that ${name} isn't on waivers`;
+  return null;
+}
+
+const bidText = (bid: number | null): string => (bid === null ? "" : ` (bid $${bid})`);
+
+const joined = (parts: readonly (string | null)[]): string | null => {
+  const kept = parts.filter((part): part is string => part !== null);
+  return kept.length === 0 ? null : kept.join(" · ");
+};
 
 function moveJob(move: WaiverMove): Job {
   const what =
@@ -123,22 +144,62 @@ function moveJob(move: WaiverMove): Job {
         : "";
   return {
     key: `add-${move.add.playerId}`,
-    text: `Add ${move.add.name}${what}.`,
+    text: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}.`,
     points: `+${move.gain.toFixed(1)} pts`,
-    by: move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
+    by: joined([
+      howNote(move.addable, move.add.name),
+      move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
+    ]),
     from: "waivers",
   };
 }
 
 function streamJob(stream: WaiverStream): Job {
-  const out = stream.drop ?? stream.current;
+  const full = stream.needsDrop && stream.drop === null;
+  const drop = stream.drop === null ? "" : `, drop ${stream.drop.name}`;
   return {
     key: `stream-${stream.add.playerId}`,
-    text: `Add ${stream.add.name}${out === null ? "" : `, drop ${out.name}`}.`,
+    text: `${verb(stream.addable)} ${stream.add.name}${bidText(stream.bid)}${drop}.`,
     points: `${stream.addPoints.toFixed(1)} pts`,
-    by: "For this week only",
+    by: joined([
+      howNote(stream.addable, stream.add.name),
+      full ? "Your roster is full, so drop someone to make room" : null,
+      "For this week only",
+    ]),
     from: "waivers",
   };
+}
+
+/** A knocked-out team, or a league that is over, has no pickups to make. */
+function isOver(advice: WaiverAdvice): boolean {
+  return advice.guillotine?.youAreOut === true || advice.guillotine?.over === true;
+}
+
+/** The players to take out of IR, before any pickup: nobody can be added until it is done. */
+export function irJobs(advice: WaiverAdvice): Job[] {
+  if (isOver(advice)) return [];
+  return (advice.irReturns ?? []).map((back) => {
+    const dropHim = back.drop?.playerId === back.player.playerId;
+    const room = back.noRoom
+      ? "Your roster is full: choose who goes yourself"
+      : back.toIr !== null
+        ? `Move ${back.toIr.name} to IR to make room`
+        : back.drop !== null && !dropHim
+          ? `Drop ${back.drop.name} to make room`
+          : null;
+    return {
+      key: `ir-${back.player.playerId}`,
+      text: dropHim ? `Drop ${back.player.name}.` : `Move ${back.player.name} out of IR.`,
+      points: null,
+      by: joined([room, "You can't add anyone until this is done"]),
+      from: "waivers" as const,
+    };
+  });
+}
+
+/** Whether the lineup has anything to change: a hole nobody can fill is not a change. */
+export function hasChange(lineup: LineupOut): boolean {
+  return lineup.changes.length > 0 || lineup.holes.some((hole) => hole.fix !== null);
 }
 
 /** The lineup's jobs. Nothing for a knocked-out team (no seats): its tab says why. */
@@ -150,13 +211,14 @@ export function lineupJobs(lineup: LineupOut): Job[] {
 /** The pickups, worked out apart from the lineup: one that would drop a player a listed
  * lineup change starts is left out and counted. Without a lineup answer, none is left out. */
 export function pickupJobs(advice: WaiverAdvice, lineup: LineupOut | null): Pickups {
+  if (isOver(advice)) return { pickups: [], leftOut: 0, more: 0 };
   const kept = lineup === null ? new Set<string>() : keptByLineup(lineup);
   const clashes = (drop: { readonly playerId: string } | null): boolean =>
     drop !== null && kept.has(drop.playerId);
   const moves = advice.moves.filter((move) => !clashes(move.drop));
   // A server from before the stream sends no betting lines: no defense swap then.
   const streams = advice.linesAt ? advice.streams : [];
-  const stream = streams.find((s) => !clashes(s.drop ?? s.current));
+  const stream = streams.find((s) => !clashes(s.drop));
   const leftOut =
     advice.moves.length - moves.length + (streams.length > 0 && stream === undefined ? 1 : 0);
   return {
@@ -167,4 +229,18 @@ export function pickupJobs(advice: WaiverAdvice, lineup: LineupOut | null): Pick
     leftOut,
     more: Math.max(0, moves.length - MAX_PICKUPS),
   };
+}
+
+export const LEAGUE_OVER = "This league is over, so there are no more moves to make.";
+
+/** "Nothing to do" is only true when both answers are in, the set lineup is known, no
+ * move is held back by locked players, and nothing is listed. */
+export function nothingToDo(
+  lineup: LineupOut | null,
+  advice: WaiverAdvice | null,
+  rows: number,
+): boolean {
+  if (lineup === null || advice === null || rows > 0) return false;
+  const quiet = lineup.best.length > 0 && lineup.startersKnown;
+  return quiet && advice.lockHold === "" && advice.guillotine?.over !== true;
 }
