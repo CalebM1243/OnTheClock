@@ -466,6 +466,8 @@ the quote file prints how many games that happens to.
 **23 December 2026 (no 2026 league had been crawled): question 7 added.** Known then: the version
 had passed on 2,605 teams of 2022 to 2025 (+3.24 [+2.49, +4.09]), and nobody had scored it on 2026.
 
+**23 December 2026 (no 2026 league had been crawled), issue #834: a small lean in the replay.** The replay leaves players the real manager added between Wednesday and Sunday open to our side. On 2022 to 2025 that is worth about 0.15 a week to the first step (at most 0.3) and about 0.05 to the second. Both steps, their pass lines and the code stay as they are. The reported row against the real manager is read 0.15 to 0.3 lower: its range must be above +0.3, not above 0, before an issue is filed.
+
 ### 7. Does the new waiver version beat advice read only on Wednesday?
 
 Questions 1 and 5 test the helper as every page but Caleb's Sleeper leagues uses it: a floor of 6
