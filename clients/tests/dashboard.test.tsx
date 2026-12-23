@@ -484,9 +484,9 @@ describe("the dashboard", () => {
     });
     fireEvent.click(within(group).getByRole("radio", { name: "Here" }));
     // The person picks another team before the answer comes: it is about the old one.
-    fireEvent.change(screen.getByRole("combobox", { name: "Your team" }), {
-      target: { value: "4" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /My team:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Not my team?" }));
+    fireEvent.click(screen.getByRole("button", { name: /Fourth and Long/ }));
     await waitFor(() => expect(last().options.hello).toMatchObject({ slot: 4 }));
     last().feed({ picksMade: 26, slot: 4 });
     answer();

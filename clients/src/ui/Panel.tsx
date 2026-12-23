@@ -28,17 +28,16 @@ import type {
   FindingView,
   NewsView,
   LikelyView,
-  MyTeamView,
   OddsView,
   OnBlockView,
   OpponentRow,
   OpponentsView,
   OptionRow,
   PanelView,
-  TeamChoice,
   UpcomingView,
 } from "../core/view";
 import { Empty, Logo, Notes } from "./common";
+import { MySheet, TeamFooter, useTeamSheet } from "./MyTeam";
 import { ReportTab } from "./ReportTab";
 
 export { Logo };
@@ -543,6 +542,7 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             <span>team value</span>
           </div>
         </div>
+        {best.tossUp === null ? null : <p class="otc-tossup">{best.tossUp}</p>}
         <ul class="otc-reasons">
           {best.reasons.map((reason) => (
             <li key={reason}>
@@ -550,6 +550,11 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
             </li>
           ))}
         </ul>
+        {best.changedFrom === null ? null : (
+          <p class="otc-was" role="status">
+            Was {best.changedFrom} a moment ago.
+          </p>
+        )}
         <RowFindings findings={best.findings} named />
       </section>
       <OptionRows rows={advice.others} label={advice.oddsLabel} />
@@ -840,19 +845,31 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
-export function Panel(props: PanelProps): JSX.Element {
-  const { view } = props;
-  const [chosen, setTab] = useTab(view, props.initialTab);
-  const ids = `otc${useId()}`;
+/** What the panel shows, from the view and the tab the person chose. */
+function panelParts(view: PanelView, chosen: TabId) {
   const tabs = tabsFor(view);
   // A tab the board doesn't have (the remembered "who lasts", in an auction) shows advice.
   const tab = tabs.some((item) => item.id === chosen) ? chosen : "advice";
   const needsTeam = view.hasBoard && view.me === null && view.teams.length > 0;
   const hasTabs = view.hasBoard && (!needsTeam || view.report !== null);
   const stale = (tab === "advice" && !view.advice.fresh) || (tab === "odds" && !view.odds.fresh);
+  return { tabs, tab, needsTeam, hasTabs, stale };
+}
+
+export function Panel(props: PanelProps): JSX.Element {
+  const { view } = props;
+  const [chosen, setTab] = useTab(view, props.initialTab);
+  const ids = `otc${useId()}`;
+  const { tabs, tab, needsTeam, hasTabs, stale } = panelParts(view, chosen);
+  const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
 
   return (
-    <section class="otc" data-testid="otc-panel" aria-label="OnTheClock">
+    <section
+      class="otc"
+      data-testid="otc-panel"
+      aria-label="OnTheClock"
+      onKeyDown={sheet.onKeyDown}
+    >
       <Header
         connection={view.connection}
         onOpenSettings={props.onOpenSettings}
@@ -866,7 +883,12 @@ export function Panel(props: PanelProps): JSX.Element {
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
 
-      <div class="otc-body" {...bodyRole(ids, hasTabs ? tab : null)} data-stale={String(stale)}>
+      <div
+        class="otc-body"
+        {...bodyRole(ids, hasTabs ? tab : null)}
+        data-stale={String(stale)}
+        hidden={sheet.open}
+      >
         {stale ? (
           <div class="otc-updating" role="status">
             <span class="otc-spinner" data-size="small" aria-hidden="true" />
@@ -885,9 +907,15 @@ export function Panel(props: PanelProps): JSX.Element {
         )}
       </div>
 
-      {view.me !== null ? (
-        <TeamFooter me={view.me} teams={view.teams} onChooseSlot={props.onChooseSlot} />
+      {view.me !== null && sheet.open ? (
+        <MySheet
+          me={view.me}
+          sheet={sheet}
+          picker={<TeamPicker view={view} onChooseSlot={props.onChooseSlot} />}
+        />
       ) : null}
+
+      {view.me !== null ? <TeamFooter me={view.me} sheet={sheet} /> : null}
     </section>
   );
 }
@@ -1169,35 +1197,13 @@ function CopyDiagnostics(props: { readonly onCopy: (() => Promise<boolean>) | un
   );
 }
 
-/** What the person's team still needs, and the choice of team. */
-function TeamFooter(props: {
-  readonly me: MyTeamView;
-  readonly teams: readonly TeamChoice[];
-  readonly onChooseSlot: (slot: number) => void;
-}) {
-  const { me } = props;
-  return (
-    <footer class="otc-foot">
-      <span class="otc-foot-text" title={me.needs.join(", ")}>
-        {me.needs.length === 0 ? "Lineup filled" : `Need ${me.needs.join(", ")}`}
-      </span>
-      <select
-        class="otc-select"
-        aria-label="Your team"
-        value={String(me.slot)}
-        onChange={(event) => {
-          const slot = Number(event.currentTarget.value);
-          if (Number.isInteger(slot)) props.onChooseSlot(slot);
-        }}
-      >
-        {props.teams.map((team) => (
-          <option value={String(team.slot)} key={team.slot}>
-            {team.slot}. {team.name}
-          </option>
-        ))}
-      </select>
-    </footer>
-  );
+/** "You're up: NAME" for the folded panel on the person's turn, once the advice is for
+ * the board on screen (an auction's sheet has no one pick, so it stays as it was). */
+function youAreUp(view: PanelView): string | null {
+  const { clock, advice } = view;
+  if (clock?.mode !== "mine" || advice.status !== "ready" || !advice.fresh) return null;
+  if (advice.auction !== null || advice.best === null) return null;
+  return `You're up: ${advice.best.name}`;
 }
 
 /** The collapsed panel: a small button that says whose turn it is. */
@@ -1217,9 +1223,10 @@ export function Pill(props: {
         : boardBehind
           ? "Board may be behind"
           : null;
+  const up = youAreUp(props.view);
   const text = ready
     ? "Draft report ready"
-    : (trouble ?? (clock === null ? connection.label : clock.headline));
+    : (trouble ?? up ?? (clock === null ? connection.label : clock.headline));
   return (
     <button
       type="button"

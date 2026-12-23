@@ -12,6 +12,7 @@ export const PERMISSIONS = {
     storage: "keeps the settings, the sign-in and the panel's layout on this computer",
     identity: "Sign in with Google (chrome.identity.launchWebAuthFlow)",
     activeTab: "the toolbar button shows help for the page it is clicked on",
+    alarms: "wakes the extension every few minutes to refresh ESPN leagues the user has opened",
 };
 
 /** The only sites whose pages the extension runs on. */
@@ -19,6 +20,13 @@ export const PAGE_HOSTS = ["sleeper.com", "sleeper.app", "fantasy.espn.com"];
 
 /** OnTheClock's own server, the one host it may reach from install on. */
 export const SERVER_HOST = "ontheclock-production.up.railway.app";
+
+/** ESPN's data host. With a host permission for it, the worker's own requests carry the
+ * person's ESPN login, so a league they opened stays current with no tab open. */
+export const ESPN_API_HOST = "lm-api-reads.fantasy.espn.com";
+
+/** The hosts the extension may reach from install on. */
+export const INSTALL_HOSTS = [SERVER_HOST, ESPN_API_HOST];
 
 /** Addresses only a developer's own server uses: asked for when needed, not at install. */
 const LOCAL_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
@@ -111,8 +119,10 @@ export function storeProblems(manifest, files, iconSizes = {}) {
             problems.push(`permission "${permission}" is not one the store build may ask for`);
     for (const host of manifest.host_permissions ?? []) {
         const parsed = hostOf(host);
-        if (parsed === null || parsed.scheme !== "https" || parsed.host !== SERVER_HOST)
-            problems.push(`host permission ${host} at install: only ${SERVER_HOST} may be`);
+        if (parsed === null || parsed.scheme !== "https" || !INSTALL_HOSTS.includes(parsed.host))
+            problems.push(
+                `host permission ${host} at install: only ${INSTALL_HOSTS.join(", ")} may be`,
+            );
     }
     for (const host of manifest.optional_host_permissions ?? []) {
         const parsed = hostOf(host);

@@ -29,6 +29,17 @@ news task, rebuilds the extension, queues the waiting training jobs (`deploy/pc-
 and, after asking, sets the two keys of step 5 if they are missing. It ends with what only
 you can do. It is safe to run again.
 
+Once the job runner task is registered it keeps the other PC tasks registered and queues
+new files of `deploy/pc-jobs` by itself, and the daily news and snapshot tasks run the
+latest code (`deploy/pc-tasks.json`; backend README, "The PC looks after itself"), so
+`home-setup.ps1` is needed once more after this change and then only for the keys and the
+steps only you can do. Create `data\tasks\OFF` to pause that.
+
+Trust: the task list and the task scripts come from `main`, and the job runner tick registers
+whatever `main` lists, so anything merged to `main` runs on this PC unattended, as you and
+without admin rights. Jobs have their own allowlist; the task scripts do not. The safeguard
+is who can merge, so keep merging to the reviewed flow.
+
 ## What it costs
 
 Prices as of December 2026 ([Railway pricing](https://docs.railway.com/pricing/plans)):

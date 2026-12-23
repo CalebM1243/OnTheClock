@@ -497,7 +497,17 @@ def espn_advice(
         for p in snapshot.players
         if str(p.id) not in rostered
     }
+    set_lineup = (
+        None
+        if snapshot.lineup is None
+        else frozenset(
+            str(s.player_id)
+            for s in snapshot.lineup
+            if LINEUP_SLOTS.get(s.slot_id) not in (None, Slot.BENCH)
+        )
+    )
     return advise(
+        set_lineup=set_lineup,
         addable=espn_addable(free, read_at, now or read_at, games),
         add_now_first=add_now_first(now or read_at, games),
         helper=helper,

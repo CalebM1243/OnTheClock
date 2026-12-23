@@ -988,6 +988,35 @@ async def check_league(
         except Exception as exc:  # an answer of the wrong shape is a finding, not a crash
             context.bad("unreadable-answer", name, failure(exc))
         report.passed[label] += len(report.problems) == before
+    await check_user_leagues(context, api)
+
+
+async def check_user_leagues(context: Context, api: httpx.AsyncClient) -> None:
+    """The League page's list of a user's leagues (``/sleeper/users/{username}/leagues``):
+    the league being checked is one of the user's, and no entry is longer than promised."""
+    url = f"/api/v1/sleeper/users/{context.league.user_id}/leagues"
+    try:
+        response = await asyncio.wait_for(api.get(url), ROUTE_SECONDS)
+    except TimeoutError:
+        context.bad("too-slow", "user-leagues", f"over {ROUTE_SECONDS:.0f} s")
+        return
+    if response.status_code != 200:
+        context.bad("status", "user-leagues", str(response.status_code))
+        return
+    try:
+        listed = _dicts(response.json())
+        ids = {entry["leagueId"] for entry in listed}
+        names = [entry["name"] for entry in listed]
+        ok = (
+            context.league.league_id in ids
+            and len(listed) <= 50
+            and all(isinstance(n, str) and 0 < len(n) <= 100 for n in names)
+        )
+    except Exception as exc:  # an answer of the wrong shape is a finding, not a crash
+        context.bad("unreadable-answer", "user-leagues", failure(exc))
+        return
+    if not ok:
+        context.bad("wrong-answer", "user-leagues", "the league is missing or a name is too long")
 
 
 def playing_teams(recorder: Recorder, season: str, week: int) -> frozenset[str]:

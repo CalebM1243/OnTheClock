@@ -189,4 +189,6 @@ def test_the_same_line_in_two_leagues_is_said_once(store: PushStore) -> None:  #
     for league in ("1", "2"):
         world.watch(league, Read(week(a_out(), ["A"])))
     world.run_to(SUNDAY)
-    assert world.bodies == ["Player A is out. Start Player B (+8.4)."]
+    # Two leagues: each block under its own name (equal lines merge only inside one league).
+    out = "Player A is out. Start Player B (+8.4)."
+    assert world.bodies == [f"Sleeper league 1:\n{out}\nSleeper league 2:\n{out}"]

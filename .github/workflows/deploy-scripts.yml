@@ -121,6 +121,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/news-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current
+        # Stand-ins only: registration, the job queue and the daily tasks' program choice.
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./deploy/tests/pc-tasks-lib.tests.ps1
       - name: The captures copy task script parses
         shell: pwsh
         run: |
@@ -177,6 +182,10 @@ jobs:
         shell: powershell
         timeout-minutes: 3
         run: .\deploy\tests\job-runner-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current, under Windows PowerShell
+        shell: powershell
+        timeout-minutes: 5
+        run: .\deploy\tests\pc-tasks-lib.tests.ps1
       - name: The one-command home setup, under Windows PowerShell
         # What the owner runs: real git, .cmd programs, a key sent on stdin without a
         # byte-order mark, at a path with an apostrophe and a space.

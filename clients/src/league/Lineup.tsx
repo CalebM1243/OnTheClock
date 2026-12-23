@@ -23,6 +23,7 @@ import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform 
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
+import { NeedsKey } from "./NeedsKey";
 
 export interface LineupProps {
   readonly serverUrl: string;
@@ -50,13 +51,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
   if (loaded === null) return <p class="ots-status">Working out your lineup…</p>;
+  if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">
-          {loaded.kind === "needs-key"
-            ? "Enter your access key on the Waivers tab first."
-            : loaded.message}
+          {loaded.message}
         </p>
         <button type="button" class="ot-btn" onClick={again}>
           Try again
@@ -200,23 +200,49 @@ export function standingText(live: LineupLiveOut): string | null {
   if (live.opponentPoints === null) return null;
   const margin = live.points - live.opponentPoints;
   const left = `${live.left} of your players left`;
+  if (live.unscored || live.ended) return null; // the scores of some games aren't in, so no margin
   if (Math.abs(margin) < 0.05) return `You're level with ${left}.`;
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
+/** What the odds leave out when the ESPN visit is older than some games. */
+function oddsScope(live: LineupLiveOut | null | undefined): string {
+  if (!live) return "";
+  if (live.unscored) return ", leaving out games that began after your visit";
+  return live.ended ? ", as of your visit (some games have ended since)" : "";
+}
+
 function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   const { live } = props;
+  const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return (
     <>
-      <p class="otl-score">
-        So far <strong>{live.points.toFixed(1)}</strong>
-        {live.opponentPoints !== null && (
-          <>
-            {" "}
-            to <strong>{live.opponentPoints.toFixed(1)}</strong>
-          </>
-        )}
-      </p>
+      {live.ended && !live.unscored && (
+        <p class="otl-note">
+          Games have ended since your ESPN visit{read === "" ? "" : ` (${read})`}, so their final
+          scores aren't counted. Open the league on ESPN on your computer to see them.
+        </p>
+      )}
+      {live.unscored && (
+        <p class="otl-note">
+          Games have started since your ESPN visit{read === "" ? "" : ` (${read})`}, so their scores
+          aren't counted. Open the league on ESPN on your computer to see them.
+        </p>
+      )}
+      {live.known && (
+        <p class="otl-score">
+          {live.unscored || live.ended
+            ? `So far, as of ${read === "" ? "your visit" : read} `
+            : "So far "}
+          <strong>{live.points.toFixed(1)}</strong>
+          {live.opponentPoints !== null && (
+            <>
+              {" "}
+              to <strong>{live.opponentPoints.toFixed(1)}</strong>
+            </>
+          )}
+        </p>
+      )}
       <p class="otl-note">
         Players still to finish: {live.left} of yours
         {live.opponentLeft !== null && `, ${live.opponentLeft} of theirs`}.
@@ -268,6 +294,7 @@ function Summary(props: {
           <p class="otl-odds">
             <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
             {lineup.opponent}
+            {oddsScope(lineup.live)}
           </p>
           {todo && (
             <p class="otl-odds-after">
