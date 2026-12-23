@@ -1526,11 +1526,11 @@ February) and needs `ONTHECLOCK_OWN_WEEK_DIR`. Three sources are overwritten, so
 copies: each Wednesday's lines, each dated rank list, and the preseason projections. **It
 must be running from August**: the preseason ranks are only online until week 1.
 
-**Cost.** About 1.5 s and 115 MB of memory while it is made, once per week and data copy
-(not once per league); the 12-hourly refresh's own work (the play by play download
-and distilling it) takes a few seconds and adds about 10 MB; the forecast it then makes
-ahead is the 115 MB. Measured on a
-cloud machine, not on the server.
+**Cost.** About 1.5 s, once per week and data copy (not once per league). The job reads
+only the roster columns it uses; reading all of them took about 100 MB more. Measured
+on a cloud machine as a local server limited to 512 MB, over four refreshes: its
+processes peaked at 320 MB with the job and 265 MB without it, with no draft running.
+The server itself has not been measured.
 
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
 `WednesdayStore.week` asks only on the owner's behalf.
