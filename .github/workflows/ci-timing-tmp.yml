@@ -1,0 +1,85 @@
+# Temporary: measures the timed draft test and four test parts. Not for main.
+name: ci timing (temporary)
+on:
+  push:
+    branches: [claude/project-thread-cjxbap]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: backend
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      OTC_CHAOS_CLIENT: ${{ github.workspace }}/../chaos-client/client.mjs
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - run: uv sync --locked
+      - run: uv run python -c "from ontheclock.recommend import planner; planner.warm()"
+      - working-directory: clients
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/build-chaos-client.mjs "$GITHUB_WORKSPACE/../chaos-client"
+      - name: As today, beside the chaos tests
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          OTC_CHAOS_SERVER_CPUS: worker
+          OTC_DBG: /tmp/together
+        run: uv run pytest -m chaos -n 4 -v -p no:cacheprovider
+      - name: On its own
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          OTC_DBG: /tmp/alone
+        run: uv run pytest -m chaos tests/load -v -p no:cacheprovider
+      - name: Times
+        if: always()
+        run: |
+          lscpu | grep "Model name"
+          for f in together alone; do echo "WAITS $f"; awk '{print $1, $3}' /tmp/$f | sort -k1,1 -k2,2n | awk '{a[$1]=a[$1]" "$2} END{for(k in a)print "W " k ":" a[k]}'; done
+  parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+        round: [1, 2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: Test
+        timeout-minutes: 10
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          OMP_NUM_THREADS: "1"
+          COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+          OTC_TEST_SHARD: ${{ matrix.shard }}/4
+        run: uv run pytest -n auto --dist loadfile -m "not replay and not chaos" --cov --cov-report= --durations=15 --junitxml=j.xml
+      - run: lscpu | grep "Model name"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: junit-${{ matrix.shard }}-${{ matrix.round }}
+          path: backend/j.xml
+          retention-days: 1
