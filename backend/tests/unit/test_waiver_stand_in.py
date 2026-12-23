@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -184,12 +185,15 @@ def test_a_broken_week_is_stood_in_for_the_owner(
 @pytest.mark.parametrize("down", [False, True])
 def test_only_sleepers_numbers_are_mixed_into_later_weeks(tmp_path: Path, down: bool) -> None:
     client = _Client()
-    if down:
-        client.week_rows = None
+    pid = sleeper("r1")
+    mine = {"player_id": pid, "stats": {"pts_std": 30.0}, "player": {"position": "RB"}}
+    client.week_rows = None if down else [*_week_rows(MIN_PROJECTED), mine]
     service = WaiverService(client, stand_in=_stand_in(tmp_path, client))  # type: ignore[arg-type]
-    outlook = _ask(service)[2]
+    players, _, outlook, *_ = _ask(service)
     assert isinstance(outlook, LiveForm)
-    assert outlook.mix_this_week is not down
+    assert players[pid].this_week > 0
+    no_mix = replace(outlook, mix_this_week=False).per_game(pid, WEEK + 1)
+    assert (outlook.per_game(pid, WEEK + 1) == pytest.approx(no_mix)) is down
 
 
 def test_nobody_else_gets_the_stand_in(tmp_path: Path) -> None:
