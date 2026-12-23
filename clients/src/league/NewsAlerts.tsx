@@ -113,6 +113,8 @@ export const ALERTS_CSS = `
 .otl-alert-back { border-left: 4px solid var(--ot-link); }
 .otl-alert-rising .otl-gain { color: var(--ot-good); }
 .otl-alert-injury .otl-gain { color: var(--ot-bad); }
+/* Side by side on a phone, a long verdict squeezes the player name onto three lines. */
+@media (max-width: 480px) { .otl-alert .otl-gain { grid-column: 1 / -1; text-align: left; } }
 .otl-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--ot-raised); color: var(--ot-text-2); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .otl-tag-new { background: var(--ot-accent); color: var(--ot-accent-ink); }
 `;

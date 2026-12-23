@@ -26,7 +26,7 @@ from ontheclock.adapters.sleeper.projections import position_of as row_position
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
-from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.rules import IDP_SLOTS, over_limit
@@ -70,6 +70,8 @@ RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
 covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
 they are taken to come back as players ruled out do."""
 HELPER = Helper()
+PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
+"""The helper on :class:`LiveKnowledge`."""
 MOVES_SHOWN = 5
 TRENDING_SHOWN = 5
 """How many of the players most added across Sleeper, and free in this league, are
@@ -93,6 +95,8 @@ class LivePlayer:
     """Season projection per game."""
     plays_next_week: bool | None = None
     """``False`` when his team has no game next week; ``None`` if not known."""
+    bye_week: int | None = None
+    """His team's bye this season, from the schedule; ``None`` if it wasn't read."""
     updated_at: datetime | None = None
     """When Sleeper last updated his projection for this week (``None`` if not
     given): how old the numbers behind a suggestion about him are."""
@@ -121,6 +125,13 @@ class LivePlayer:
     @property
     def chance(self) -> float:
         return STATUS_CHANCE.get(self.status, 1.0)
+
+    def no_game(self, week: int, now: int) -> bool:
+        """Whether his team has no game in ``week``, a later one than ``now``. The
+        schedule's bye decides; without it, only next week's is known."""
+        if self.bye_week is not None:
+            return week == self.bye_week
+        return week == now + 1 and self.plays_next_week is False
 
     def return_chance(self, ahead: int) -> float | None:
         """For a player who can't play this week, the chance he plays ``ahead`` (1 or
@@ -161,7 +172,7 @@ class LiveKnowledge:
             return 0.0
         if week <= now:
             return self.expected(player_id, now)
-        if week == now + 1 and player.plays_next_week is False:
+        if player.no_game(week, now):
             return 0.0
         chance = player.return_chance(week - now)
         if chance is None:
@@ -170,6 +181,18 @@ class LiveKnowledge:
 
     def healthy(self, players: Mapping[str, LivePlayer], player_id: str) -> LiveKnowledge:
         return replace(self, players=players)
+
+
+def with_byes(
+    players: Mapping[str, LivePlayer], byes: Mapping[str, int] | None
+) -> dict[str, LivePlayer]:
+    """``players`` with their team's bye week; unchanged when ``byes`` is ``None``."""
+    if byes is None:
+        return dict(players)
+    return {
+        pid: player if player.team is None else replace(player, bye_week=byes.get(player.team))
+        for pid, player in players.items()
+    }
 
 
 def live_players(
@@ -381,7 +404,7 @@ def advise(
     budget_left: int | None,
     projections_at: datetime | None,
     trending: Trending | None = None,
-    helper: Helper = HELPER,
+    helper: Helper | None = None,
     last_week: int | None = None,
     season: int | None = None,
     unlisted: Mapping[str, LivePlayer] | None = None,
@@ -404,7 +427,8 @@ def advise(
     ``season_end``: the last week of the fantasy season, playoffs included; no move is
     valued on a week after it. ``knowledge``: what each player is expected to score,
     built from ``players`` already filled in by :func:`with_unlisted`, or it won't know
-    them (``None``: :class:`LiveKnowledge`).
+    them (``None``: :class:`LiveKnowledge`). ``helper`` (``None``): :data:`HELPER`, or
+    :data:`PLAIN_HELPER` on :class:`LiveKnowledge`.
 
     ``roster``: the players outside IR. ``returning``: players in an IR slot who may
     no longer be there; they are counted as on the roster again. ``stash``: players of
@@ -416,6 +440,8 @@ def advise(
     players = with_unlisted(players, unlisted, [*roster, *returning])
     if knowledge is None:
         knowledge = LiveKnowledge(week, players)
+    if helper is None:
+        helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
     before_kickoff = knowledge
     if started:
         knowledge = AfterKickoff(knowledge, week, started)

@@ -75,6 +75,11 @@ uv run ontheclock sleeper crawl --seed <your_sleeper_username> \
     --out data/sleeper --max-drafts 20000 --max-hours 3
 ```
 
+* `--from-day 08-20 --to-day 09-09` keeps only drafts started between those days of
+  their season (UTC), to collect preseason drafts of past years without spending calls on
+  the rest. Each pick keeps the player's injury status as it stood when he was taken, and
+  `uv run ontheclock sleeper statuses --corpus <dir> --out <dir>` writes it as one table
+  per season, with the share of the first 150 players that have one.
 * It stays at 600 requests a minute by default (`--per-minute`, at most 900; Sleeper asks
   for under 1,000). About 190 drafts a minute.
 * It stops at `--max-drafts`, `--max-requests`, `--max-hours`, after 20 failures in a
@@ -740,6 +745,22 @@ slots.
   room will pay more for than they are worth to the team. `pricesMissing` counts sales
   whose price the board does not have (every price is then too high by their share).
   `top` limits these options too.
+* **Expert ranks are optional, and off by default.** `ONTHECLOCK_ADVICE_CONSENSUS=true`
+  mixes FantasyPros' consensus ranks into the projections a draft is advised on: the
+  player the experts rank k-th at his position gets Sleeper's k-th highest projection
+  there, and his points become 75% his own and 25% that (QB, RB, WR, TE; a player
+  listed as out is never raised). Measured on dated August projections of 2019, 2020,
+  2021 and 2024, the mix minus the site alone was +25 points a season [+6, +43] on
+  NFL.com's numbers, +20 [-1, +41] on CBS's and +2 [-19, +22] on ESPN's (issue #634);
+  on Sleeper's +34 in 2025 and -13 over 13 weeks of 2026 (#310). Probably a small gain,
+  not a proven one. The server reads the ranks from DynastyProcess' public files at
+  start and daily, never making a pick wait. Ranks over 14 days old, of another season,
+  or unreadable are left out, as is the whole mix while last season's projections stand
+  in; `projections.expertRanks` says which. Waivers, trades, other league pages and the
+  saved projection copies keep Sleeper's numbers. **The ranks are for personal,
+  non-commercial use only** (credit FantasyPros): keep the switch off on a public or
+  paid server (issue #222). To turn it on for your own server, add the variable to the
+  service's variables and redeploy.
 * **Research is optional.** Set `ONTHECLOCK_RESEARCH_DIR` to the folder a research run
   filled (`research run --dir`, `data/research` unless told) and the server applies
   the findings in it to the projections. It runs the check above by itself each time
@@ -965,6 +986,8 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_PER_CLIENT` | `2` | Simulations one client address may have running or waiting at once (1 to 64). Raise it if a proxy makes every client look like one address |
 | `ONTHECLOCK_ADVICE_PROJECTIONS` | `off` | `sleeper`: give pick advice, from Sleeper's season projections (an endpoint outside its published API). `off`: no advice |
 | `ONTHECLOCK_SLEEPER_PROJECTIONS_URL` | `https://api.sleeper.com` | Where those projections are read |
+| `ONTHECLOCK_ADVICE_CONSENSUS` | `false` | `true`: mix FantasyPros' expert ranks into the projections drafts are advised on (below). Personal, non-commercial use only |
+| `ONTHECLOCK_ADVICE_CONSENSUS_WEIGHT` | `0.25` | The ranks' share of that mix (0 to 1) |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
 | `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |

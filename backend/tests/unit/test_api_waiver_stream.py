@@ -35,12 +35,12 @@ class Lines:
     def now(self) -> datetime:
         return SUNDAY - timedelta(days=2)
 
+    async def byes(self, season: int) -> None:
+        return None
+
     async def week(self, season: int, week: int) -> WeekLines | None:
         self.asked.append((season, week))
         return self.answer
-
-    async def byes(self, season: int) -> dict[str, int]:
-        return {}
 
 
 WEEK = WeekLines(
@@ -222,3 +222,23 @@ def test_an_empty_spot_says_whether_someone_must_go(full: bool) -> None:
     [stream] = _answer(replace(advice, stream_pool=pool)).streams
     assert stream.drop is None
     assert stream.needs_drop is full
+
+
+class Rested(Lines):
+    """Kansas City's seed is settled."""
+
+    def __init__(self) -> None:
+        super().__init__(None)
+
+    async def settled_clubs(self, season: int) -> frozenset[str]:
+        return frozenset({"KC"})
+
+
+@pytest.mark.parametrize(
+    ("week", "lines"),
+    [(18, ["The Chiefs' seed is settled: their starters may sit."]), (17, [])],
+)
+def test_week_18_says_whose_seed_is_settled(week: int, lines: list[str]) -> None:
+    advice = replace(_advice(), week=week, roster=(_player("KC"), _player("BUF")))
+    out = asyncio.run(_streamed(advice, Rested()))  # type: ignore[arg-type]
+    assert out.resting == lines

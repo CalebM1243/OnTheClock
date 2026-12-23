@@ -23,12 +23,11 @@ from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.espn import (
     EspnSnapshotPlayer,
     EspnSnapshotScoringItem,
-    Today,
     live_player,
 )
 from ontheclock.waivers.espn_news import EspnNews, News, week_points
 from ontheclock.waivers.espn_store import EspnWaiverStore
-from ontheclock.waivers.live import LiveKnowledge
+from ontheclock.waivers.live import LiveKnowledge, LivePlayer
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import WaiverService
 
@@ -81,49 +80,58 @@ KICKOFF = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
 BEFORE = KICKOFF - timedelta(days=1)
 
 
-def _today(points: float | None = 12.0) -> Today:
-    return Today(kickoffs={TEAM: KICKOFF}, sleeper={} if points is None else {1: points})
+GAMES = WeekLines({TEAM: Game(None, None, True, KICKOFF)}, KICKOFF)
+
+
+def _live(
+    player: EspnSnapshotPlayer,
+    sleeper: float | None = 12.0,
+    read_at: datetime | None = BEFORE,
+    games: WeekLines | None = GAMES,
+) -> LivePlayer:
+    return live_player(player, WEEK, games=games, read_at=read_at, sleeper=sleeper)
 
 
 @pytest.mark.parametrize("position", [1, 2, 3, 4])
 def test_the_four_positions_are_averaged(position: int) -> None:
-    player = live_player(_espn(position), WEEK, _today(), BEFORE)
+    player = _live(_espn(position))
     assert (player.this_week, player.averaged) == (10.0, True)
 
 
 @pytest.mark.parametrize(
-    ("espn", "today", "read_at"),
+    ("espn", "sleeper", "read_at", "games"),
     [
-        (_espn(), _today(None), BEFORE),  # no sure match
-        (_espn(), _today(0.0), BEFORE),  # Sleeper has 0
-        (_espn(projected=0.0), _today(), BEFORE),  # ESPN has 0
-        (_espn(projected=None), _today(), BEFORE),  # ESPN has none
-        (_espn(5), _today(), BEFORE),  # a kicker
-        (_espn(16), _today(), BEFORE),  # a defense
-        (_espn(), _today(), KICKOFF),  # his game has started
-        (_espn(), Today(sleeper={1: 12.0}), BEFORE),  # no schedule
-        (_espn(), _today(), None),
+        (_espn(), None, BEFORE, GAMES),  # no sure match
+        (_espn(), 0.0, BEFORE, GAMES),  # Sleeper has 0
+        (_espn(projected=0.0), 12.0, BEFORE, GAMES),  # ESPN has 0
+        (_espn(projected=None), 12.0, BEFORE, GAMES),  # ESPN has none
+        (_espn(5), 12.0, BEFORE, GAMES),  # a kicker
+        (_espn(16), 12.0, BEFORE, GAMES),  # a defense
+        (_espn(), 12.0, KICKOFF, GAMES),  # his game has started
+        (_espn(), 12.0, BEFORE, None),  # no schedule
+        (_espn(), 12.0, None, GAMES),
     ],
 )
 def test_espns_number_stands_alone(
-    espn: EspnSnapshotPlayer, today: Today, read_at: datetime | None
+    espn: EspnSnapshotPlayer,
+    sleeper: float | None,
+    read_at: datetime | None,
+    games: WeekLines | None,
 ) -> None:
-    player = live_player(espn, WEEK, today, read_at)
+    player = _live(espn, sleeper, read_at, games)
     assert (player.this_week, player.averaged) == (espn.projected or 0.0, False)
 
 
 def test_a_questionable_player_is_marked_down_once() -> None:
-    player = live_player(
-        _espn(projected=14.0, injury_status="QUESTIONABLE"), WEEK, _today(10.0), BEFORE
-    )
+    player = _live(_espn(projected=14.0, injury_status="QUESTIONABLE"), 10.0)
     assert player.this_week == 12.0
     expected = LiveKnowledge(WEEK, {"1": player}).expected("1", WEEK)
     assert expected == pytest.approx(12.0 * 0.63)
 
 
 def test_later_weeks_do_not_change() -> None:
-    plain = live_player(_espn(season_per_game=9.0), WEEK, Today(), BEFORE)
-    mixed = live_player(_espn(season_per_game=9.0), WEEK, _today(), BEFORE)
+    plain = _live(_espn(season_per_game=9.0), None)
+    mixed = _live(_espn(season_per_game=9.0))
     assert mixed.per_game == plain.per_game
 
 

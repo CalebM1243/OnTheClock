@@ -21,6 +21,7 @@ function player(id: string, name: string, position: string): WaiverPlayer {
     updatedAt: null,
     statusChanged: false,
     averaged: false,
+    counted: null,
   };
 }
 
@@ -43,6 +44,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     moves: [],
     budgetLeft: 50,
     projectionsAt: null,
+    resting: [],
     trending: [],
     trendingAt: null,
     newsWindow: null,
@@ -61,6 +63,11 @@ function view(extra: Partial<WaiverAdvice>): void {
 const title = /Defense to stream in week 16/;
 
 describe("the defense stream block", () => {
+  it("says whose seed is settled, when the server does", () => {
+    view({ resting: ["The Bills' seed is settled: their starters may sit."] });
+    expect(screen.getByText(/The Bills' seed is settled/)).toBeTruthy();
+  });
+
   it("shows both numbers, the drop, the bid, the source and when it was read", () => {
     view({ streams: [SWAP] });
     const card = screen.getByRole("heading", { name: title }).parentElement;

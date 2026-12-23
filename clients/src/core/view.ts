@@ -13,9 +13,10 @@ import type {
   DraftPick,
   DraftSnapshot,
   DynastyView,
+  ExpertRanksUsed,
   Manager,
-  Option,
   OpponentOutlook,
+  Option,
   OptionFinding,
   Position,
   Presence,
@@ -919,6 +920,8 @@ function sourceNotes(served: ServedAdvice): string[] {
       );
     }
   }
+  const ranks = served.projections.expertRanks;
+  if (ranks !== null && ranks !== undefined) notes.push(expertRanksNote(ranks));
   const days = served.projections.daysOld;
   if (days !== null && days !== undefined) {
     notes.push(`These projections were read ${days} ${days === 1 ? "day" : "days"} ago.`);
@@ -932,6 +935,17 @@ function sourceNotes(served: ServedAdvice): string[] {
     notes.push(`No projection for ${unknown} of your players; they count as replacement level.`);
   }
   return notes;
+}
+
+/** Sent only by a server that mixes FantasyPros' expert ranks into draft advice. */
+function expertRanksNote(ranks: ExpertRanksUsed): string {
+  if (!ranks.used) {
+    const why = ranks.reason ?? "there are none";
+    return `FantasyPros expert ranks not used (${why}): Sleeper's projections alone.`;
+  }
+  const share = Math.round(ranks.weight * 100);
+  const dated = ranks.scraped === null ? "" : ` of ${ranks.scraped}`;
+  return `Projections: Sleeper ${100 - share}%, FantasyPros expert ranks${dated} ${share}%.`;
 }
 
 /** The heading of the odds column: the chance to last to the following pick when on

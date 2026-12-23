@@ -92,6 +92,15 @@ class Settings(BaseSettings):
     """Value the weeks after this one, on the live Sleeper waiver and trade pages, from
     this season's games (docs/WAIVERS.md, "The form estimate on a live league"). Off:
     from the season projection per game, which Sleeper leaves as it was at draft day."""
+    advice_consensus: bool = False
+    """Mix FantasyPros' expert consensus ranks into the projections a draft is advised
+    on (75/25 by position; :mod:`ontheclock.valuation.blend` has what that measured).
+    Read daily from DynastyProcess' public files; ranks over 14 days old are not used.
+    Waivers, trades and the saved copies keep Sleeper's numbers. Off by default: the
+    ranks are for personal, non-commercial use only, so a public or paid server must
+    keep this off until a licence is in place (issue #222)."""
+    advice_consensus_weight: float = Field(default=0.25, ge=0, le=1)
+    """The ranks' share of the mix."""
     advice_projections_hours: float = Field(default=6.0, gt=0, le=168)
     """How long a season's projections are used before they are read again."""
     advice_workers: int = Field(default=1, ge=0, le=8)

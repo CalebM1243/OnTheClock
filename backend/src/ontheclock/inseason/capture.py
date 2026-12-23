@@ -7,6 +7,11 @@ keep each in the :class:`~ontheclock.inseason.store.CaptureStore`.
 * preseason (``pre``): week 1's projections, the season projections, players, trending;
 * regular season: this week's projections (every :attr:`Gaps.this_week`) and next
   week's (every :attr:`Gaps.next_week`), plus the rest as in preseason;
+* **later weeks** (in season, this week + 2 to 18; in preseason, 2 to 18): Sleeper
+  projects every week left and rewrites them until kickoff. Each is read every
+  :attr:`Gaps.later_weeks`, at most :data:`LATER_WEEKS_PER_RUN` a run, oldest copy
+  first. Once the store is :data:`LATER_WEEKS_THIN_SHARE` full, only the first copy of
+  each in every NFL week;
 * anything else (``post``, ``off``): only the calendar itself.
 
 **Spring** (1 April to 31 July, :data:`SPRING_WINDOW`): dynasty drafts are held then,
@@ -56,6 +61,11 @@ MIN_PLAYERS = 500
 TRENDING_LIMIT = 100
 TRENDING_LOOKBACK_HOURS = 24
 LAST_REGULAR_WEEK = 18
+LATER_WEEKS_PER_RUN = 6
+"""Reads of later weeks in one run, so a run never makes 16 calls at once."""
+LATER_WEEKS_THIN_SHARE = 0.75
+"""From this share of the size limit, later weeks are kept once per NFL week, to leave
+the room for this week's and next week's."""
 SEASON_TYPES = ("pre", "regular", "post", "off")
 FANTASY_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DEF"})
 PLAYER_FIELDS = (
@@ -102,6 +112,7 @@ class Gaps:
     """The calendar is read on every run; it is *kept* this often, or when it changes."""
     this_week: timedelta = timedelta(hours=8)
     next_week: timedelta = timedelta(hours=23)
+    later_weeks: timedelta = timedelta(hours=47)
     season: timedelta = timedelta(hours=23)
     players: timedelta = timedelta(hours=23)
     """Sleeper asks that its player list be read at most once a day."""
@@ -305,10 +316,63 @@ def jobs_for(state: NflState, reader: Reader, gaps: Gaps) -> list[Job]:
     return found
 
 
+def later_weeks(state: NflState) -> range:
+    """The weeks after next week (in preseason, after week 1) that Sleeper projects."""
+    if state.season_type == "pre":
+        return range(2, LAST_REGULAR_WEEK + 1)
+    if state.season_type == "regular":
+        now = min(max(1, state.week), LAST_REGULAR_WEEK)
+        return range(now + 2, LAST_REGULAR_WEEK + 1)
+    return range(0)
+
+
+def later_jobs(
+    state: NflState, reader: Reader, store: CaptureStore, gaps: Gaps, now: datetime
+) -> tuple[list[Job], str]:
+    """The later weeks this run reads, the longest without a copy first, and a note for
+    the log if the store is filling up and they are being kept less often."""
+    weeks = later_weeks(state)
+    if not weeks:
+        return [], ""
+    note = ""
+    week_began: datetime | None = None
+    entries = store.entries()
+    if store.stored_bytes() >= LATER_WEEKS_THIN_SHARE * store.max_bytes:
+        note = (
+            f"the store is over {LATER_WEEKS_THIN_SHARE:.0%} of its limit: "
+            "keeping one copy of each later week per NFL week"
+        )
+        week_began = min(
+            (c.taken_at for c in entries if c.kind == "state" and c.info == state.info),
+            default=None,
+        )
+    newest: dict[str, datetime] = {}
+    for capture in entries:
+        if capture.kind == "week-projections":
+            newest[capture.key] = max(capture.taken_at, newest.get(capture.key, capture.taken_at))
+    due: list[tuple[datetime, int]] = []
+    for week in weeks:
+        last = newest.get(_week_key(state.season, week))
+        if last is not None:
+            if now - last < gaps.later_weeks:
+                continue
+            if week_began is not None and last >= week_began:
+                continue
+        due.append((last or datetime.min.replace(tzinfo=UTC), week))
+    return [
+        _week_job(reader, state.season, week, gaps.later_weeks)
+        for _, week in sorted(due)[:LATER_WEEKS_PER_RUN]
+    ], note
+
+
+def _week_key(season: str, week: int) -> str:
+    return f"{season}/w{week:02d}"
+
+
 def _week_job(reader: Reader, season: str, week: int, gap: timedelta) -> Job:
     return Job(
         "week-projections",
-        f"{season}/w{week:02d}",
+        _week_key(season, week),
         gap,
         partial(reader.get_raw_week_projections, season, week),
         partial(check_projections, season=season, week=week),
@@ -375,6 +439,18 @@ async def capture_once(
         outcomes = [await asyncio.to_thread(_keep_state, store, checked, clock, gaps)]
         for job in jobs_for(state, reader, gaps):
             outcomes.append(await _run(job, store, clock, timeout_seconds))
+        # Last, so that a slow Sleeper can't use up the run's time before the rest.
+        try:
+            later, note = await asyncio.to_thread(
+                later_jobs, state, reader, store, gaps, utc(clock())
+            )
+        except (CaptureError, OSError) as exc:
+            outcomes.append(Outcome("week-projections", "later", "failed", str(exc)[:200]))
+        else:
+            if note:
+                outcomes.append(Outcome("week-projections", "later", "too soon", note))
+            for job in later:
+                outcomes.append(await _run(job, store, clock, timeout_seconds))
     return outcomes
 
 

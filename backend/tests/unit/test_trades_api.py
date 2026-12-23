@@ -119,19 +119,34 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     assert mine["gets"][0]["playerId"] == "r2"
     assert mine["value"] > 0 > theirs["value"]
     assert mine["pointsDelta"] == pytest.approx(-theirs["pointsDelta"], abs=0.2)
-    assert mine["pointsDelta"] == pytest.approx(mine["pointsGot"] - mine["pointsGiven"], abs=0.11)
+    # changes are shown scaled; the raw totals they come from are not
+    raw = mine["pointsGot"] - mine["pointsGiven"]
+    assert mine["pointsDelta"] == pytest.approx(0.71 * raw, abs=0.11)
     assert mine["pointsGot"] == theirs["pointsGiven"]
     blend = mine["lineupDelta"] + body["sumWeight"] * mine["pointsDelta"]
     assert mine["value"] == pytest.approx(blend, abs=0.11)
     assert mine["lineupDelta"] == pytest.approx(
-        mine["lineupAfter"] - mine["lineupBefore"], abs=0.11
+        0.71 * (mine["lineupAfter"] - mine["lineupBefore"]), abs=0.11
     )
     assert not {"oddsBefore", "oddsAfter"} & mine.keys()  # odds stay off
     sure = body["confidence"]
     assert sure["favoured"] == mine["teamId"]
     assert sure["gap"] == pytest.approx(mine["value"] - theirs["value"], abs=0.11)
-    assert sure["rate"] == pytest.approx(confidence(sure["gap"], 6, 2), abs=0.001)
+    assert sure["rate"] == pytest.approx(confidence(sure["gap"] / 0.71, 6, 2), abs=0.001)
     assert body["weeksCounted"] == 6
+
+
+def test_scaling_the_points_shown_changes_no_winner_and_no_confidence() -> None:
+    league = make_league()
+    result = analyze_trade(league, "1", "2", ["r1"], ["r2"])
+    out = trades_api.analysis_out(league, result)
+    assert out.confidence.favoured == result.favoured.team_id
+    assert out.confidence.rate == result.confidence
+    assert out.confidence.gap == round(0.71 * result.gap, 1)
+    for side, raw in zip(out.sides, result.sides, strict=True):
+        assert side.value == round(0.71 * raw.value, 1)
+        assert side.lineup_delta == round(0.71 * raw.lineup_delta, 1)
+        assert side.points_delta == round(0.71 * raw.points_delta, 1)
 
 
 @pytest.mark.parametrize(
@@ -193,7 +208,7 @@ def test_an_espn_league_is_kept_for_the_analyzer() -> None:
         body = api.get(f"{route}/trade-league").json()
         assert [t["label"] for t in body["teams"]] == ["Team 3", "Team 5"]
         assert body["teams"][0]["mine"] is True
-        assert body["teams"][0]["record"] == "6.5-2.5"
+        assert body["teams"][0]["record"] == "6-2-1"
         names = {p["name"] for p in body["teams"][0]["players"]}
         assert "Player 2" in names
         trade = {"teamA": "3", "teamB": "5", "aGives": ["2"], "bGives": ["11"]}
@@ -350,6 +365,23 @@ def test_an_espn_trade_deadline_reaches_the_page() -> None:
             assert out["deadlineWeek"] is None
 
 
+def test_a_record_with_ties_reads_as_the_platforms_write_it(league: FakeSleeperAPI) -> None:
+    """A 4-9-1 team read "4.5-9.5" here and "4-9-1" on every other page."""
+    rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["settings"].update(wins=4, losses=9, ties=1)
+    with _api() as api:
+        body = api.get(f"{ROUTE}/trade-league").json()
+    assert [t["record"] for t in body["teams"]] == ["4-9-1", "5-3"]
+
+
+def test_an_espn_record_with_ties_reads_the_same_way() -> None:
+    raw = _snapshot()
+    raw["teams"][0].update(wins=4, losses=9, ties=1)
+    read = espn_trade_league(EspnWaiverSnapshot.model_validate(raw), AT)
+    assert read.teams[0].record == "4-9-1"
+    assert (read.teams[0].wins, read.teams[0].losses) == (4.5, 9.5)
+
+
 # --------------------------------------------------------------------- trade ideas
 
 
@@ -395,8 +427,8 @@ def test_trade_ideas_are_worked_out_once_until_something_changes(
         [idea] = first["ideas"]
         assert (idea["teamId"], idea["label"]) == ("2", "Them")
         assert [p["playerId"] for p in idea["drops"]] == ["w1"]
-        assert idea["yourWeekly"] == round(sides[0].value / 7, 1)
-        assert idea["theirWeekly"] == round(sides[1].value / 7, 1)
+        assert idea["yourWeekly"] == round(0.71 * sides[0].value / 7, 1)
+        assert idea["theirWeekly"] == round(0.71 * sides[1].value / 7, 1)
         league.responses[f"/league/{LEAGUE}/rosters"][0]["players"].append("fa")
         api.post(f"{ROUTE}/trade-ideas", json={"team": "1"})
         assert asked == ["1", "1"]

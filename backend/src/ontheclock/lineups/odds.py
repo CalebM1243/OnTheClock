@@ -28,7 +28,7 @@ Z_LOW = -1.2816
 Z_HIGH = 1.2816
 """The 10th and 90th percentile of a normal curve."""
 MIN_SHAPE = 0.4
-_SYMMETRIC = frozenset({Position.QB, Position.K})
+SYMMETRIC = frozenset({Position.QB, Position.K})
 
 
 @dataclass(frozen=True)
@@ -78,14 +78,20 @@ def win_chance(mine: Spread, theirs: Spread) -> float:
 
 
 def likely_range(position: Position | None, points: float) -> tuple[float, float]:
-    """The 10th and 90th percentile of a player's score. Quarterbacks and kickers score
-    close to a bell curve; the others' scores lean low with a long upside (a gamma
-    curve, by the Wilson-Hilferty formula)."""
-    spread = player_spread(position, points)
+    """The 10th and 90th percentile of a player's score."""
+    return spread_range(position, player_spread(position, points))
+
+
+def spread_range(position: Position | None, spread: Spread) -> tuple[float, float]:
+    """The 10th and 90th percentile of a score with this mean and variance. Quarterbacks
+    and kickers score close to a bell curve; the others' scores lean low with a long
+    upside (a gamma curve, by the Wilson-Hilferty formula)."""
     mean, sd = spread.mean, math.sqrt(spread.variance)
     if mean == 0.0:
         return 0.0, 0.0
-    if position in _SYMMETRIC:
+    if sd == 0.0:
+        return mean, mean
+    if position in SYMMETRIC:
         return mean + Z_LOW * sd, mean + Z_HIGH * sd
     shape = max((mean / sd) ** 2, MIN_SHAPE)
 

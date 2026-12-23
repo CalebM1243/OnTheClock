@@ -1,0 +1,51 @@
+name: sleeper league pages
+
+# Every Sleeper League route of this commit's server on a few real public leagues that
+# are in season (issue #610, docs/SLEEPER_MOCK_TEST.md). Daily from September to
+# January; outside weeks 1 to 17 it ends green with "no season". Read-only, no account,
+# nothing from our live server, about 350 calls a run.
+#
+# The logs of a public repository are public and these are strangers' leagues: the
+# check prints only counts, kinds of league, setting names and route names, and this
+# workflow uploads nothing. A pull request that touches the check runs it as
+# information only.
+
+on:
+  schedule:
+    # 16:23 UTC: 10:23 AM Central in winter, after Sleeper's weekly rollover.
+    - cron: "23 16 * 1,9-12 *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/sleeper-leagues.yml"
+      - "backend/tests/sleeper_live/leagues.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sleeper-leagues-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  leagues:
+    name: check the League pages on real Sleeper leagues
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install the server
+        working-directory: backend
+        timeout-minutes: 5
+        run: uv sync --locked
+      - name: Every League route on real leagues
+        # On a pull request: information only (strangers' leagues and Sleeper's own
+        # hiccups must not block it).
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        working-directory: backend
+        timeout-minutes: 20
+        run: uv run python -m tests.sleeper_live.leagues

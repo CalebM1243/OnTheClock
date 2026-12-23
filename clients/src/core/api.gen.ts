@@ -495,6 +495,16 @@ export interface EspnPracticeLeague {
   readonly yourTeam: string | null;
 }
 
+/**
+ * Whether expert ranks are mixed into the projections behind an advice.
+ */
+export interface ExpertRanksUsed {
+  readonly reason: string | null;
+  readonly scraped: string | null;
+  readonly used: boolean;
+  readonly weight: number;
+}
+
 export interface FeedStarted {
   readonly context: DraftContext;
   readonly feedId: string;
@@ -746,6 +756,17 @@ export interface LineupHoleOut {
   readonly slot: string;
 }
 
+/**
+ * Where the week stands once games have started.
+ */
+export interface LineupLiveOut {
+  readonly left: number;
+  readonly opponentLeft: number | null;
+  readonly opponentPoints: number | null;
+  readonly points: number;
+  readonly rough: boolean;
+}
+
 export interface LineupMoveOut {
   readonly player: LineupPlayerOut;
   readonly slot: string;
@@ -756,6 +777,7 @@ export interface LineupOut {
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
   readonly holes: readonly LineupHoleOut[];
+  readonly live: LineupLiveOut | null;
   readonly noOdds: string | null;
   readonly notes: readonly string[];
   readonly oddsBest: number | null;
@@ -774,13 +796,16 @@ export interface LineupOut {
 }
 
 export interface LineupPlayerOut {
+  readonly counted: number | null;
   readonly high: number;
   readonly injury: string | null;
+  readonly locked: boolean;
   readonly low: number;
   readonly name: string;
   readonly playerId: string;
   readonly position: string | null;
   readonly projected: number;
+  readonly scored: number | null;
   readonly team: string | null;
 }
 
@@ -834,6 +859,7 @@ export interface LiveDraft {
  */
 export interface LuckOut {
   readonly medianGame?: boolean;
+  readonly standingsDiffer?: boolean;
   readonly teams: readonly LuckTeamOut[];
   readonly weeks: readonly number[];
 }
@@ -1160,6 +1186,7 @@ export type Presence = (typeof Presence_VALUES)[number];
 export interface ProjectionsUsed {
   readonly asOf: string | null;
   readonly daysOld: number | null;
+  readonly expertRanks?: ExpertRanksUsed | null;
   readonly players: number;
   readonly readAt: string | null;
   readonly rulesNotApplied: Readonly<Partial<Record<string, number>>>;
@@ -1818,6 +1845,7 @@ export interface WaiverAdvice {
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
+  readonly resting: readonly string[];
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
   readonly streams: readonly WaiverStream[];
@@ -1864,6 +1892,7 @@ export interface WaiverMove {
 
 export interface WaiverPlayer {
   readonly averaged: boolean;
+  readonly counted: number | null;
   readonly injury: string | null;
   readonly name: string;
   readonly perGame: number;

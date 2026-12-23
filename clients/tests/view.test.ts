@@ -247,6 +247,21 @@ describe("buildView: what can be missing or wrong", () => {
       "Could not read the 2027 projections. Using 2026's for now.",
       "These projections were read 1 day ago.",
     ]);
+    // A server that mixes in expert ranks names both sources, or says why it could not.
+    const mixed = structuredClone(advice);
+    const expertRanks = { used: true, weight: 0.25, scraped: "2027-08-20", reason: null };
+    mixed.projections = { ...mixed.projections, expertRanks };
+    expect(buildView({ ...state, advice: mixed }, 7, NOW).advice.notes).toContain(
+      "Projections: Sleeper 75%, FantasyPros expert ranks of 2027-08-20 25%.",
+    );
+    mixed.projections.expertRanks = {
+      ...expertRanks,
+      used: false,
+      reason: "the newest are more than 14 days old",
+    };
+    expect(buildView({ ...state, advice: mixed }, 7, NOW).advice.notes).toContain(
+      "FantasyPros expert ranks not used (the newest are more than 14 days old): Sleeper's projections alone.",
+    );
     early.projections = { ...early.projections, unread: false, daysOld: 3 };
     expect(buildView({ ...state, advice: early }, 7, NOW).advice.notes).toContain(
       "These projections were read 3 days ago.",

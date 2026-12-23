@@ -13,6 +13,11 @@ ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--si
                         [--model ID] [--teams KC NONE] [--dry-run]
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
+ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FILE_OR_URL]
+    the newest whole expert ranking dated at the cutoff (FantasyPros, personal use only)
+ontheclock news arms --season 2027 --cutoff TIME --events FILE [FILE ...] --out DIR
+                     [--snapshots DIR] [--captures DIR] [--evidence data/news] [--ranks FILE]
+    write the 2027 test's forecast files and print the ``news seal`` command for them
 ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news leak-check --questions FILE --out DIR --model ID
 ontheclock news leak-check --score DIR --key FILE
@@ -20,6 +25,9 @@ ontheclock news leak-check --score DIR --key FILE
 ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry-run]
     a second model judges a sample of the runs' events against the text they quote, and
     looks for events missed in items nothing was taken from
+ontheclock news score-2026 --events FILE ... --projections FILE --ranks FILE --playerids FILE
+                           (--check | --results DIR --events-sha256 HASH ...)
+    the 2026 test's one scoring run (docs/NEWS_TEST_2026.md)
 ontheclock news list                         the sources, their terms, when checked
 ontheclock news coverage --data data/nflverse --season 2025 --from 2025-03-01 --to 2025-08-20
     how many of the 32 teams each source mentions in a past offseason window (scores
@@ -37,9 +45,10 @@ import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from ontheclock.adapters import consensus
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
 from ontheclock.domain.nfl import NFL_TEAMS
-from ontheclock.news import audit_run, seal_cli
+from ontheclock.news import arms, audit_run, ranks, score2026, seal_cli
 from ontheclock.news.agent import AgentError
 from ontheclock.news.anchor import AUTHORITIES
 from ontheclock.news.audit import SEED
@@ -47,10 +56,18 @@ from ontheclock.news.audit_run import JUDGE_MODEL
 from ontheclock.news.batches import NO_TEAM
 from ontheclock.news.collect import NewsDays, collect
 from ontheclock.news.coverage import coverage
-from ontheclock.news.events import EventError, EvidenceIndex, check_evidence, known_by, parse_events
+from ontheclock.news.effects import EffectError
+from ontheclock.news.events import (
+    Confidence,
+    EventError,
+    EvidenceIndex,
+    check_evidence,
+    known_by,
+    parse_events,
+)
 from ontheclock.news.evidence import EvidenceError, EvidenceStore
 from ontheclock.news.extract import DEFAULT_MODEL, Request, dry_run, extract
-from ontheclock.news.fetch import Fetcher
+from ontheclock.news.fetch import Fetcher, FetchError
 from ontheclock.news.fit import (
     FIRST_SEASON,
     FitError,
@@ -134,6 +151,34 @@ def _add_leak_and_audit(commands: argparse._SubParsersAction[argparse.ArgumentPa
     auditing.add_argument("--dry-run", action="store_true", help="count; call nothing")
 
 
+def _season(text: str) -> str:
+    if not re.fullmatch(r"\d{4}", text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a season like 2027")
+    return text
+
+
+def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    ranked = commands.add_parser("ranks", help="write the dated expert ranks")
+    ranked.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
+    ranked.add_argument("--out", type=Path, required=True, help="the file to write")
+    ranked.add_argument("--source", default=ranks.SOURCE_URL, help="db_fpecr.parquet")
+    ranked.add_argument("--ids", default=consensus.IDS_URL, help="db_playerids.csv")
+    command = commands.add_parser("arms", help="write the 2027 test's forecast files")
+    command.add_argument("--season", type=_season, required=True)
+    command.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
+    command.add_argument("--events", type=Path, nargs="+", required=True, help="events files")
+    command.add_argument("--out", type=Path, required=True, help="where to write the files")
+    command.add_argument("--evidence", type=Path, default=DEFAULT_EVIDENCE)
+    command.add_argument("--snapshots", type=Path, help="the folder of `sleeper snapshot`")
+    command.add_argument("--captures", type=Path, help="the folder of `admin captures pull`")
+    command.add_argument("--effects", type=Path, help="an effect map (default: the packaged one)")
+    command.add_argument("--ranks", type=Path, help="dated expert ranks: adds the two ranks arms")
+    command.add_argument(
+        "--minimum", choices=[c.value for c in Confidence], default=Confidence.MEDIUM.value
+    )
+    command.add_argument("--deadline", type=_aware, help="only printed in the seal command")
+
+
 def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     news = platforms.add_parser("news", help="the news layer's evidence log")
     commands = news.add_subparsers(dest="command", required=True)
@@ -191,6 +236,8 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
     extraction.add_argument("--dry-run", action="store_true", help="count; call nothing")
     _add_leak_and_audit(commands)
+    _add_arms(commands)
+    score2026.add_parser(commands, DEFAULT_EVIDENCE)
     seal_cli.add_parser(commands, DEFAULT_EVIDENCE, _aware, _checkpoint)
     commands.add_parser("list", help="the sources and their terms")
     cover = commands.add_parser("coverage", help="teams covered per source in a past window")
@@ -225,8 +272,14 @@ def run(args: argparse.Namespace) -> int:
         return _audit(args)
     if args.command == "extract":
         return _extract(args)
+    if args.command == "score-2026":
+        return score2026.run(args, _now)
     if args.command == "leak-check":
         return _leak_check(args)
+    if args.command == "arms":
+        return _arms(args)
+    if args.command == "ranks":
+        return _ranks(args)
     if args.command == "fit-effects":
         return _fit_effects(args)
     return _collect(args)
@@ -339,6 +392,47 @@ def _audit(args: argparse.Namespace) -> int:
     for line in outcome.lines:
         print(line)
     return outcome.code
+
+
+def _ranks(args: argparse.Namespace) -> int:
+    if args.cutoff > _now():
+        print("failed: the cutoff has not passed: run this after it", file=sys.stderr)
+        return 1
+    try:
+        done = ranks.build(args.cutoff, args.out, args.source, args.ids, Fetcher())
+    except (ranks.RanksError, FetchError, OSError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in done.lines:
+        print(line)
+    return 0
+
+
+def _arms(args: argparse.Namespace) -> int:
+    if args.cutoff > _now():
+        print("failed: the cutoff has not passed: run this after it", file=sys.stderr)
+        return 1
+    request = arms.Request(
+        args.season,
+        args.cutoff.astimezone(UTC),
+        tuple(args.events),
+        args.evidence,
+        args.out,
+        args.snapshots,
+        args.captures,
+        args.effects,
+        Confidence(args.minimum),
+        args.deadline,
+        args.ranks,
+    )
+    try:
+        done = arms.build(request)
+    except (EffectError, EventError, EvidenceError, SnapshotError, OSError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in done.lines:
+        print(line)
+    return 0
 
 
 def _size_of(root: Path) -> int:

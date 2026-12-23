@@ -120,6 +120,7 @@ from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError, DraftAdvice, advise_draft
 from ontheclock.recommend.picks import AdviceSettings
+from ontheclock.sessions.consensus import ExpertMix, ExpertRanksUsed
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUsed
 from ontheclock.sessions.hub import DraftSession
@@ -222,6 +223,9 @@ class Payload:
     """Loaded from the copy on disk at start, and not read again since."""
     unread: bool = False
     """Standing in for a season that could not be read."""
+    expert_ranks: ExpertRanksUsed | None = None
+    """Set when the server mixes expert ranks into draft advice (:mod:`.consensus`):
+    whether these rows have them. ``None``: the server doesn't."""
 
     @property
     def projected(self) -> int:
@@ -437,6 +441,11 @@ class ProjectionStore:
             self._payloads.popitem(last=False)
         return payload
 
+    def new_stamp(self) -> int:
+        """A stamp no other payload has, for rows made from one of the store's."""
+        self._stamp += 2
+        return self._stamp
+
     def board(self, payload: Payload, scoring: ScoringSettings) -> ProjectionBoard:
         """The payload in one league's scoring (:meth:`BoardCache.board`)."""
         return self._boards.board(payload, scoring)
@@ -472,6 +481,13 @@ class ProjectionsUsed(DomainModel):
     out)."""
     days_old: int | None = None
     """Whole days since the platform was read, when that is one or more."""
+    expert_ranks: ExpertRanksUsed | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        json_schema_extra={"x-omitted": True},
+    )
+    """Whether FantasyPros' expert ranks are mixed into these projections. Sent only by
+    a server that has the mix switched on."""
 
     @classmethod
     def of(cls, board: ProjectionBoard, payload: Payload, draft_season: str) -> ProjectionsUsed:
@@ -489,6 +505,7 @@ class ProjectionsUsed(DomainModel):
             stands_in_for=draft_season if draft_season != payload.season else None,
             unread=payload.unread,
             days_old=days if days >= 1 else None,
+            expert_ranks=payload.expert_ranks,
         )
 
 
@@ -824,6 +841,7 @@ class AdviceService:
         timed: Callable[[float], None] | None = None,
         espn_places: Callable[[DraftContext], Mapping[str, float] | None] | None = None,
         news: NewsChecks | None = None,
+        experts: ExpertMix | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
         ``espn_places``: ESPN's own ranking for an ESPN draft, which prices its auction
@@ -835,10 +853,14 @@ class AdviceService:
         it: the dynasty view then shows no ages).
         ``timed``: told how many seconds people waited for advice on a new board
         (:meth:`waited`; the server's monitor, ``ontheclock.monitor``).
+        ``experts``: FantasyPros' expert ranks, mixed into the projections a draft is
+        advised on (:meth:`inputs`), never into the store's.
         ``news``: the live news checks between picks (:mod:`.news`), which the live
         channel starts from the advice it sends and closed with this service. They
         never hold the advice up."""
         self.news = news
+        self.experts = experts
+        """Expert ranks to mix into what a draft is advised on (none without it)."""
         self.limits = limits or (projections.limits if projections else AdviceLimits())
         self._today = today if today is not None else _today
         self._projections = projections
@@ -1016,7 +1038,21 @@ class AdviceService:
         the same checks as :meth:`advice`. The draft report uses the same numbers."""
         context = session.engine.context
         self._check(context)
-        return await self._inputs_of(context.season, live=live)
+        inputs = await self._inputs_of(context.season, live=live)
+        if self.experts is None:
+            return inputs
+        payload = inputs.payload
+        mixed = await self.experts.mixed(
+            payload.rows,
+            payload.stamp,
+            rows_season=payload.season,
+            draft_season=context.season,
+            today=self._today(),
+            new_stamp=inputs.store.new_stamp,
+        )
+        return inputs._replace(
+            payload=replace(payload, rows=mixed.rows, stamp=mixed.stamp, expert_ranks=mixed.ranks)
+        )
 
     async def _inputs_of(self, season: str, *, live: bool = False) -> Inputs:
         store = self._projections
@@ -1310,6 +1346,8 @@ class AdviceService:
             await self._findings.close()
         if self.news is not None:
             await self.news.close()
+        if self.experts is not None:
+            await self.experts.close()
         self._kept.clear()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)
