@@ -68,6 +68,7 @@ export interface AuctionAdvice {
   readonly maxBid: number;
   readonly myDollarsPerPoint: number;
   readonly nominate: readonly AuctionOption[];
+  readonly onBlock: AuctionOption | null;
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;
@@ -1854,6 +1855,7 @@ export interface TradeIdeaOut {
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
   readonly teamId: string;
+  readonly tendency: string | null;
   readonly theirWeekly: number;
   readonly yourWeekly: number;
 }
@@ -1925,6 +1927,7 @@ export interface TradeTeamOut {
   readonly record: string;
   readonly reserve: readonly string[];
   readonly teamId: string;
+  readonly tendency: string | null;
 }
 
 /**
@@ -2038,8 +2041,10 @@ export interface WaiverIrReturn {
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly after: readonly WaiverPlayer[];
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
+  readonly dropStarts: boolean;
   readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;

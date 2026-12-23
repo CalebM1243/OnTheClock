@@ -73,6 +73,8 @@ const ADVICE: WaiverAdvice = {
       gain: 8.25,
       toIr: null,
       fromNextWeek: false,
+      after: [],
+      dropStarts: false,
       addable: null,
     },
   ],

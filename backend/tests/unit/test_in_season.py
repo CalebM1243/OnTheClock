@@ -353,9 +353,9 @@ def test_a_rehearsal_that_fails_opens_nothing(
 
     monkeypatch.setattr(jobs, "idea_rows", broken)
     _quick_waivers(monkeypatch)
-    with pytest.raises(KeyError):
+    with pytest.raises(SystemExit, match="a league failed: KeyError at"):
         run.run(_opened(world, tmp_path / "out"))
-    assert seen == {"2025"}
+    assert seen == {"2025"}  # any failure of the rehearsal stops it, nothing sealed read
 
 
 def _repo(tmp_path: Path) -> tuple[Path, str]:

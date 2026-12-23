@@ -95,6 +95,13 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
+/** The request counts below are of lineup reads: a spot nobody can fill also asks the
+ * Waivers tab (tests/lineup-cover.test.tsx), which these don't look at. */
+function lineupOnly(inner: LeagueFetch): LeagueFetch {
+  return (url, init) =>
+    url.includes("/waivers") ? Promise.resolve(answer(404)) : inner(url, init);
+}
+
 function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
@@ -487,7 +494,7 @@ describe("the Lineup tab's data", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -521,7 +528,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -547,7 +554,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -572,7 +579,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -604,7 +611,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}

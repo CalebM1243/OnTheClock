@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -36,6 +37,8 @@ from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.trades.store import get_trade_store_of
+from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -46,6 +49,7 @@ from ontheclock.transactions.espn import (
     espn_schedule,
     season_is_over,
     team_names,
+    tendency_events,
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
@@ -511,6 +515,8 @@ class _Graded:
     odds: OddsReport | None
     over: bool = False
     """The league's whole season is in the history: it is kept for months."""
+    events: Sequence[Event] = ()
+    """Trades and moves by team number (who tends to trade)."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -552,6 +558,7 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         weeks_from_espn(snapshot),
         odds,
         season_is_over(snapshot, read_at),
+        events=tendency_events(snapshot),
     )
 
 
@@ -572,6 +579,7 @@ def _keep_history_reads(
         caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
     )
     keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
+    get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:

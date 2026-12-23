@@ -10,12 +10,9 @@ import type { LeagueTab, TabProps } from "./types";
 import { ESPN_CHOICE_KEY } from "./Waivers";
 
 export function OpponentsGate(
-  props: TabProps & {
-    readonly tab?: LeagueTab | undefined;
-    readonly onOpen?: ((id: string) => void) | undefined;
-  },
+  props: TabProps & { readonly tab?: LeagueTab | undefined },
 ): JSX.Element {
-  const { tab, onOpen, ...shared } = props;
+  const { tab, ...shared } = props;
   const { serverUrl, storage, fetch, token, platform } = shared;
   const check = tab?.needsOpponents === true;
   const sleeperId = platform === "sleeper" ? (loadChoice(storage)?.leagueId ?? null) : null;
@@ -51,11 +48,7 @@ export function OpponentsGate(
     );
   }
   if (tab !== undefined && DRAFT_GATED.has(tab.id)) {
-    return (
-      <DraftGate {...shared} onOpen={onOpen}>
-        {() => tab.panel(shared)}
-      </DraftGate>
-    );
+    return <DraftGate {...shared}>{() => tab.panel(shared)}</DraftGate>;
   }
   return <>{tab?.panel(shared)}</>;
 }

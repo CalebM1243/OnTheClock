@@ -41,10 +41,6 @@ export function TiersView(props: ListProps): JSX.Element {
   return (
     <section class="ots-card otb-section" aria-labelledby="otb-tiers-title">
       <h2 id="otb-tiers-title">{position === "all" ? "Overall tiers" : `${position} tiers`}</h2>
-      <p class="ots-meaning">
-        Players in a tier are close enough in value that taking any of them is fine. When a tier is
-        nearly gone, the next pick matters more.
-      </p>
       <div class="otb-filters">
         <div class="otb-chips" role="group" aria-label="Position">
           {(["all", ...POSITIONS] as const).map((p) => (
@@ -60,9 +56,10 @@ export function TiersView(props: ListProps): JSX.Element {
           ))}
         </div>
         <label class="otb-search">
-          <span>Find a player or team</span>
+          <span class="otb-search-label">Find a player or team</span>
           <input
             type="search"
+            placeholder="Find a player or team"
             maxLength={40}
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}

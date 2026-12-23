@@ -135,18 +135,13 @@ function BeforeDraft(props: {
   );
 }
 
-export function DraftGate(
-  props: TabProps & {
-    readonly children: () => JSX.Element;
-    readonly onOpen?: ((id: string) => void) | undefined;
-  },
-): JSX.Element {
-  const { children, onOpen, ...shared } = props;
+export function DraftGate(props: TabProps & { readonly children: () => JSX.Element }): JSX.Element {
+  const { children, ...shared } = props;
   const known = useLeagueState(shared);
   if (known === null) return <p class="ots-status">Reading the league…</p>;
   const { state } = known;
   if (state === null || state.kind === "drafted") return children();
-  if (state.kind === "over") return <SeasonOver onOpen={onOpen} />;
+  if (state.kind === "over") return <SeasonOver onOpen={shared.onOpenTab} />;
   const leagueId =
     shared.platform === "sleeper" ? (loadChoice(shared.storage)?.leagueId ?? null) : null;
   return <BeforeDraft state={state} platform={shared.platform} leagueId={leagueId} />;

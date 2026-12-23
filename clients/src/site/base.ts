@@ -120,5 +120,23 @@ const BITS = `
 }
 `;
 
+/** The "Your league" bar the draft prep pages share (see LeagueBar.tsx). */
+const LEAGUE_BAR = `
+.ots-league { border: 1px solid var(--ot-line); border-radius: var(--ot-radius-lg); background: var(--ot-surface); padding: var(--ot-space-2) var(--ot-space-3); display: flex; flex-direction: column; gap: var(--ot-space-3); }
+.ots-league-line { display: flex; align-items: center; gap: var(--ot-space-3); min-height: var(--ot-control); }
+.ots-league-line > div { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ot-space-2); }
+.ots-league-line strong { font-size: var(--ot-text-sm); color: var(--ot-muted); font-weight: 600; }
+.ots-league-line span { font-size: var(--ot-text-sm); color: var(--ot-text); min-width: 0; overflow-wrap: anywhere; }
+.ots-league-line button { flex: none; }
+.ots-league-note { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.ots-league-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--ot-space-3); padding-bottom: var(--ot-space-2); }
+.ots-league-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.ots-league-fill { display: flex; flex-direction: column; gap: var(--ot-space-2); border-top: 1px solid var(--ot-line); padding-top: var(--ot-space-3); }
+.ots-league-fill form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--ot-space-2); align-items: end; }
+.ots-league-fill label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
+`;
+
 /** The tokens and the shared look, for the top of every dashboard page's styles. */
-export const SITE_CSS = TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + SITE_NAV_CSS;
+export const SITE_CSS =
+  TOKENS_CSS + SHELL + BUTTONS + FIELDS + SWITCHES + BITS + LEAGUE_BAR + SITE_NAV_CSS;

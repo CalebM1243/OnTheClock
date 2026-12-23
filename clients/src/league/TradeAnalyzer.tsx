@@ -248,6 +248,10 @@ function Suggestions(
 
 const WEEK_MS = 7 * 86_400_000;
 
+/** Said in the deadline week only: trades that week ran 1.83x those of the week before
+ * (up in each of the 4 seasons checked; docs/TRADES.md, "Who trades, and when"). */
+const DEADLINE_RUSH = "Managers make almost twice as many trades this week as the week before.";
+
 /** What to say about the league's trade deadline at `now` (epoch ms), or null: there is
  * none, or it is more than seven days away. A day is shown in the reader's time zone. */
 export function deadlineNotice(league: TradeLeagueOut, now: number): string | null {
@@ -261,13 +265,15 @@ export function deadlineNotice(league: TradeLeagueOut, now: number): string | nu
       month: "long",
       day: "numeric",
     });
-    return `Trades close ${day}.`;
+    return `Trades close ${day}. ${DEADLINE_RUSH}`;
   }
   // Sleeper gives only a week: trades stay open through that week's last game.
   const week = league.deadlineWeek;
   if (typeof week !== "number") return null;
   if (league.week > week) return passed;
-  return league.week === week ? `Trades close after the last game of week ${week}.` : null;
+  return league.week === week
+    ? `Trades close after the last game of week ${week}. ${DEADLINE_RUSH}`
+    : null;
 }
 
 function TeamPicker(props: {
@@ -305,6 +311,9 @@ function TeamPicker(props: {
             ))}
         </select>
       </label>
+      {team?.tendency !== undefined && team.tendency !== null && (
+        <p class="otl-note otl-tend">{team.tendency}</p>
+      )}
       <ul class="otl-trade-players">
         {(team?.players ?? []).map((p) => (
           <li key={p.playerId}>

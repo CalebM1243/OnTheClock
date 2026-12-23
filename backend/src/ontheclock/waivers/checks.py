@@ -13,8 +13,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason, TransactionStatus, TransactionType
 from ontheclock.waivers.claim_week import place
 from ontheclock.waivers.stats import SeasonStats
@@ -98,13 +99,50 @@ def leg_offset_check(seasons: Iterable[LeagueSeason]) -> LegCheck:
     return LegCheck(claims, same, later, right, (fallback[0], fallback[1]), timed)
 
 
+CORE_POSITIONS = (Position.QB, Position.RB, Position.WR, Position.TE, Position.K, Position.DEF)
+"""The positions the in-season test's scoring check judges (docs/IN_SEASON_TEST_2026.md)."""
+IDP_POSITIONS = (Position.DL, Position.LB, Position.DB)
+POSITION_FLOOR = 0.90
+"""A core position under this share is named in the report."""
+
+
 @dataclass(frozen=True)
 class ScoringCheck:
     compared: int
     matched: int
+    """Every position together (what ``sleeper`` commands print)."""
+    by_position: dict[str, tuple[int, int]] = field(default_factory=dict)
+    """Position -> (compared, matched), when the check was made with positions."""
+    idp_leagues: int = 0
+    """Leagues with an individual defensive player in the comparison."""
 
     def __add__(self, other: ScoringCheck) -> ScoringCheck:
-        return ScoringCheck(self.compared + other.compared, self.matched + other.matched)
+        merged = dict(self.by_position)
+        for name, (compared, matched) in other.by_position.items():
+            before = merged.get(name, (0, 0))
+            merged[name] = (before[0] + compared, before[1] + matched)
+        return ScoringCheck(
+            self.compared + other.compared,
+            self.matched + other.matched,
+            merged,
+            self.idp_leagues + other.idp_leagues,
+        )
+
+    def core(self) -> tuple[int, int]:
+        """(compared, matched) over QB, RB, WR, TE, K and DEF only: what the verdict
+        counts. Without positions (an older caller), everything."""
+        if not self.by_position:
+            return self.compared, self.matched
+        found = [self.by_position.get(p.value, (0, 0)) for p in CORE_POSITIONS]
+        return sum(c for c, _ in found), sum(m for _, m in found)
+
+    def core_share(self) -> float:
+        compared, matched = self.core()
+        return matched / compared if compared else 0.0
+
+    def idp(self) -> tuple[int, int]:
+        found = [self.by_position.get(p.value, (0, 0)) for p in IDP_POSITIONS]
+        return sum(c for c, _ in found), sum(m for _, m in found)
 
     def summary(self) -> str:
         if not self.compared:
@@ -114,14 +152,50 @@ class ScoringCheck:
             f" of {self.compared} player-weeks (within {SCORING_TOLERANCE})"
         )
 
+    def verdict_lines(self) -> list[str]:
+        """The core positions' share (the verdict's), each position apart, and the
+        individual defensive players outside it."""
+        compared, matched = self.core()
+        if not compared:
+            return ["scoring: nothing to compare"]
+        names = ", ".join(p.value for p in CORE_POSITIONS)
+        lines = [
+            f"scoring: replay points match the platform's for {matched / compared:.1%} of "
+            f"{compared} player-weeks of {names} (within {SCORING_TOLERANCE})"
+        ]
+        for position in CORE_POSITIONS:
+            seen, hit = self.by_position.get(position.value, (0, 0))
+            if not seen:
+                continue
+            line = f"  {position.value}: {hit / seen:.1%} of {seen} player-weeks"
+            if hit / seen < POSITION_FLOOR:
+                line += " -- under 90%: explain in #247 before the seal is opened"
+            lines.append(line)
+        seen, hit = self.idp()
+        if seen:
+            lines.append(
+                f"  individual defensive players (outside the verdict): {hit / seen:.1%} of "
+                f"{seen} player-weeks in {self.idp_leagues} leagues"
+            )
+        return lines
+
 
 def scoring_check(season: LeagueSeason, stats: SeasonStats) -> ScoringCheck:
     compared = matched = 0
+    by_position: dict[str, list[int]] = {}
     for week in season.weeks:
         ours = stats.week_points(week.week)
         for team in week.teams:
             for player, theirs in team.player_points.items():
                 if player in ours:
+                    hit = abs(ours[player] - theirs) <= SCORING_TOLERANCE
                     compared += 1
-                    matched += abs(ours[player] - theirs) <= SCORING_TOLERANCE
-    return ScoringCheck(compared, matched)
+                    matched += hit
+                    position = stats.positions.get(player)
+                    if position is not None:
+                        count = by_position.setdefault(position.value, [0, 0])
+                        count[0] += 1
+                        count[1] += hit
+    found = {name: (c, m) for name, (c, m) in by_position.items()}
+    idp = any(found.get(p.value, (0, 0))[0] for p in IDP_POSITIONS)
+    return ScoringCheck(compared, matched, found, int(idp))

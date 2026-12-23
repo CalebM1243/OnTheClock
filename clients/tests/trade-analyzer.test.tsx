@@ -27,6 +27,7 @@ import {
 
 afterEach(cleanup);
 
+const RUSH = "Managers make almost twice as many trades this week as the week before.";
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
@@ -49,6 +50,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
       label: "Little Lambs",
       mine: true,
       record: "6-2",
+      tendency: null,
       reserve: [],
       players: [p("r1", "Star Back", "RB", 120), p("w1", "Wide One", "WR", 80)],
     },
@@ -57,6 +59,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
       label: "Rams",
       mine: false,
       record: "3-5",
+      tendency: null,
       reserve: ["w2"],
       players: [p("r2", "Other Back", "RB", 90), { ...p("w2", "Hurt Guy", "WR", 0), injury: "IR" }],
     },
@@ -338,8 +341,8 @@ describe("trade analyzer page", () => {
   });
 
   it.each([
-    ["America/Los_Angeles", "Trades close Wednesday, December 2."],
-    ["Pacific/Auckland", "Trades close Thursday, December 3."],
+    ["America/Los_Angeles", "Trades close Wednesday, December 2. " + RUSH],
+    ["Pacific/Auckland", "Trades close Thursday, December 3. " + RUSH],
   ])("names the closing day in the reader's own time zone (%s)", (zone, expected) => {
     vi.stubEnv("TZ", zone);
     try {
@@ -348,6 +351,21 @@ describe("trade analyzer page", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("says the deadline week is busy only in the deadline week", () => {
+    const sleeper = { ...TRADE_LEAGUE, deadlineWeek: 9 }; // the league is in week 9
+    expect(deadlineNotice(sleeper, 0)).toBe("Trades close after the last game of week 9. " + RUSH);
+    expect(deadlineNotice({ ...sleeper, deadlineWeek: 10 }, 0)).toBeNull(); // the week before
+    expect(deadlineNotice({ ...sleeper, deadlineWeek: 8 }, 0)).toBe(
+      "Your league's trade deadline has passed.",
+    ); // after it
+    const espn = { ...TRADE_LEAGUE, deadlineAt: "2026-12-02T17:00:00Z" };
+    expect(deadlineNotice(espn, Date.parse("2026-12-01T12:00:00Z"))).toContain(RUSH);
+    expect(deadlineNotice(espn, Date.parse("2026-11-20T12:00:00Z"))).toBeNull(); // 12 days away
+    expect(deadlineNotice(espn, Date.parse("2026-12-03T12:00:00Z"))).toBe(
+      "Your league's trade deadline has passed.",
+    );
   });
 
   it("says nothing without a deadline, or with one over a week away", () => {
@@ -401,6 +419,7 @@ const IDEAS: TradeIdeasOut = {
       drops: [],
       yourWeekly: 2.5,
       theirWeekly: -1.2,
+      tendency: null,
     },
   ],
 };
@@ -522,6 +541,77 @@ describe("trades worth offering", () => {
       "1",
     );
     expect(odd).toMatchObject({ kind: "problem" });
+  });
+});
+
+describe("who tends to trade", () => {
+  const LABELLED: TradeLeagueOut = {
+    ...TRADE_LEAGUE,
+    teams: [
+      { ...TRADE_LEAGUE.teams[0]!, tendency: "Less likely to trade" },
+      { ...TRADE_LEAGUE.teams[1]!, tendency: "More likely to trade" },
+    ],
+  };
+
+  function show(league: TradeLeagueOut, ideas: TradeIdeasOut) {
+    const fetchFn: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? ideas : league));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it("shows the label beside the team picked and beside the team in an idea", async () => {
+    show(LABELLED, {
+      ...IDEAS,
+      ideas: [{ ...IDEAS.ideas[0]!, tendency: "More likely to trade" }],
+    });
+    await screen.findByText("Rams: More likely to trade");
+    // the picker: me on the left (Less likely to trade), the Rams on the right
+    expect(screen.getAllByText("Less likely to trade")).toHaveLength(1);
+    expect(screen.getAllByText("More likely to trade")).toHaveLength(1);
+    expect(screen.getByText(/It says who to ask, not who will say yes/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/chance (of|that).*accept|likely to accept/i);
+  });
+
+  it("shows no label and no explanation without labels", async () => {
+    show(TRADE_LEAGUE, IDEAS);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+    expect(screen.queryByText(/who to ask/)).toBeNull();
+  });
+
+  it("says how fast offers are accepted, under the ideas", async () => {
+    show(TRADE_LEAGUE, IDEAS);
+    await screen.findByText(
+      /Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within three. After three days, try another offer./,
+    );
+  });
+
+  it("changes neither the ideas nor their order", async () => {
+    const two: TradeIdeasOut = {
+      ...IDEAS,
+      ideas: [
+        { ...IDEAS.ideas[0]!, label: "Rams", tendency: "Less likely to trade" },
+        { ...IDEAS.ideas[0]!, teamId: "3", label: "Cats", gets: [p("c1", "Cat Back", "RB", 70)] },
+      ],
+    };
+    show(LABELLED, two);
+    await screen.findByText("Cats", { exact: false });
+    const order = screen
+      .getAllByRole("button", { name: /^Open in the analyzer/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(order).toEqual([
+      "Open in the analyzer: Wide One for Other Back",
+      "Open in the analyzer: Wide One for Cat Back",
+    ]);
   });
 });
 

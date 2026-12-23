@@ -682,6 +682,77 @@ def test_options_are_cut_to_the_most_worth_to_the_team() -> None:
     assert len(advice.options) == AUCTION_OPTIONS
 
 
+def test_a_player_past_the_list_has_the_row_the_whole_list_would_give_him() -> None:
+    many = [
+        Baseline(player_id=f"sleeper:w{n}", name=f"W{n}", position=WR, points=200.0 - n)
+        for n in range(10, 120)
+    ]
+    kicker = Baseline(player_id="sleeper:k9", name="K9", position=K, points=120.0)
+    baselines = [*BASELINES, *many, kicker]
+    whole, *_ = advise_auction(DraftEngine(auction()), "m1", baselines, adp=ADP, options=1000)
+    cut, *_ = advise_auction(DraftEngine(auction()), "m1", baselines, adp=ADP)
+    assert len(whole.options) > AUCTION_OPTIONS
+    # The listed rows and their order are what they were.
+    assert cut.options == whole.options[:AUCTION_OPTIONS]
+    # Every player past the list has the row the whole list gave him.
+    past = whole.options[AUCTION_OPTIONS:]
+    assert past
+    assert cut.unlisted == past
+    for row in whole.options:
+        assert cut.row_of(row.player_id) == row
+    assert cut.row_of("sleeper:nobody") is None
+    assert cut.on_block is None
+    # Never sent with the advice: the page keeps its length.
+    assert "unlisted" not in cut.model_dump()
+
+
+def test_no_lot_of_a_recorded_auction_is_missing_from_the_sheet() -> None:
+    """The first 60 sales of a real 10-team auction, each seen as the lot goes up (every
+    fifth, to keep it quick): the player has a row whatever his rank, equal to the one a
+    list as long as the pool gives him, and the listed rows are the list's first ones."""
+    folder = Path(__file__).parent.parent / "fixtures" / "sleeper" / "auction_real_10x15"
+    sales = json.loads((folder / "sales.json").read_text(encoding="utf-8"))[:60]
+    rows = json.loads((folder / "projections_2026.json").read_text(encoding="utf-8"))
+    baselines, adp = [], {}
+    for row in rows:
+        stats = row["stats"]
+        points = stats.get("pts_ppr", stats.get("pts_std"))
+        if points is None:
+            continue
+        position = Position(row["player"]["position"])
+        key = f"sleeper:{row['player_id']}"
+        name = f"{row['player']['first_name']} {row['player']['last_name']}"
+        baselines.append(Baseline(player_id=key, name=name, position=position, points=points))
+        adp[key] = float(stats.get("adp_ppr", 999.0))
+    lineup = [
+        *[RosterSlot.QB, RosterSlot.RB, RosterSlot.RB, RosterSlot.WR, RosterSlot.WR],
+        *[RosterSlot.TE, RosterSlot.FLEX, RosterSlot.FLEX, RosterSlot.K, RosterSlot.DEF],
+        *[RosterSlot.BENCH] * 5,
+    ]
+    context = make_context(
+        teams=10, rounds=15, draft_type=DraftType.AUCTION, budget=200, lineup=lineup
+    )
+    by_id = {row["player_id"]: row["player"]["position"] for row in rows}
+    engine = DraftEngine(context)
+    unlisted = 0
+    for pick_no, sale in enumerate(sales, start=1):
+        key = f"sleeper:{sale['playerId']}"
+        if pick_no % 5 == 1:
+            cut, *_ = advise_auction(engine, "m1", baselines, adp=adp, options=30)
+            whole, *_ = advise_auction(engine, "m1", baselines, adp=adp, options=1000)
+            assert cut.options == whole.options[:30]
+            want = next((o for o in whole.options if o.player_id == key), None)
+            assert want is not None, f"{key} has no row at all"
+            assert cut.row_of(key) == want
+            unlisted += want not in cut.options
+        player = make_player(sale["playerId"], Position(by_id[sale["playerId"]]))
+        pick = make_pick(
+            context, pick_no, player, manager_id=f"m{sale['slot']}", amount=sale["amount"]
+        )
+        engine.apply(PickMade(pick=pick))
+    assert unlisted > 0  # the recording does put up players past the list
+
+
 # ---------------------------------------------------------------------- refusals
 
 
