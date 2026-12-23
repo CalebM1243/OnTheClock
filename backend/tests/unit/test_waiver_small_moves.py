@@ -13,15 +13,21 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.backtest.scoring import league_scoring
+from ontheclock.config import Settings
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.main import create_app
 from ontheclock.waivers import service as service_module
 from ontheclock.waivers.helper import Helper
+from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     HELPER,
     SMALL_MOVES_HELPER,
@@ -29,7 +35,7 @@ from ontheclock.waivers.live import (
     LivePlayer,
     advise,
 )
-from ontheclock.waivers.live_form import LiveForm
+from ontheclock.waivers.live_form import LiveForm, form_stats
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.replay import NOT_ROSTER, SeatView, lineup_seats
 from ontheclock.waivers.service import WaiverService
@@ -188,6 +194,63 @@ def test_who_keeps_todays_numbers() -> None:
 @pytest.mark.parametrize("tag", ["Out", "Doubtful", "IR", "PUP", "Sus", "NA"])
 def test_every_tag_that_rules_him_out_overrides_the_forecast(tag: str) -> None:
     assert _outlook(a=tag).expected("a", 5) == 5.0
+
+
+@dataclass(frozen=True)
+class Weekly:
+    """Form points per game by player, different in each week, over several positions."""
+
+    points: Mapping[int, Mapping[str, float]]
+    positions: Mapping[str, Position]
+
+    @property
+    def stats(self) -> Stats:
+        return Stats(self.positions)
+
+    def per_game(self, player_id: str, week: int) -> float:
+        return self.points.get(week, {}).get(player_id, 0.0)
+
+
+def test_the_positions_factor_is_its_best_thirty_by_their_form_deciding_week_two() -> None:
+    # 30 good receivers, 5 poor ones listed first, and backs that must not count.
+    poor = {f"poor{i}": 3.0 for i in range(5)}
+    good = {f"good{i:02d}": 10.0 for i in range(30)}
+    backs = {f"back{i}": 50.0 for i in range(3)}
+    mine = {"edge": 2.0, "own": 10.0}
+    ppr_two = {**poor, **good, **backs, "own": 4.0, "edge": 1.0}
+    league_two = {
+        **dict.fromkeys(poor, 3.0),
+        **dict.fromkeys(good, 7.0),
+        **dict.fromkeys(backs, 50.0),
+    }
+    positions = {p: Position.WR for p in (*poor, *good, *mine)}
+    positions |= dict.fromkeys(backs, Position.RB)
+    # In week 5, the deciding one, "own" and "edge" score half of their PPR form.
+    ppr = Weekly({2: ppr_two, 5: {"own": 10.0, "edge": 2.0}}, positions)
+    league = Weekly({2: league_two, 5: {"own": 5.0, "edge": 1.0}}, positions)
+    players = {p: _player(p, Position.WR) for p in ("own", "edge", "good00")}
+    four: tuple[float | None, ...] = (10.0,) * 4
+    made = made_of(dict.fromkeys(players, four), dict.fromkeys(players, four))
+    outlook = WednesdayOutlook(Today(), 5, players, made, league, ppr)  # type: ignore[arg-type]
+    level = 0.7
+    assert outlook.expected("good00", 5) == pytest.approx(10.0 * level)  # no PPR form now
+    assert outlook.expected("own", 5) == pytest.approx(10.0 * 0.5)  # this week's form
+    assert outlook.expected("edge", 5) == pytest.approx(10.0 * 0.5)  # 2.0 is enough
+
+
+def test_only_the_four_forecast_positions_use_it() -> None:
+    players = {p.value: _player(p.value, p) for p in Position}
+    four: tuple[float | None, ...] = (30.0,) * 4
+    made = made_of(dict.fromkeys(players, four), dict.fromkeys(players, four))
+    form = Form(dict.fromkeys(players, 10.0))
+    outlook = WednesdayOutlook(Today(), 5, players, made, form, form)  # type: ignore[arg-type]
+    assert outlook.used == {"QB", "RB", "WR", "TE"}
+
+
+def test_each_healed_player_stays_healed() -> None:
+    outlook = _outlook()
+    healed = outlook.healthy(outlook.players, "a").healthy(outlook.players, "up")
+    assert healed.expected("a", 5) == healed.expected("up", 5) == 5.0
 
 
 def test_another_deciding_week_and_a_healed_player_are_todays() -> None:
@@ -377,7 +440,7 @@ class Reader:
         self.asked: list[tuple[str, int]] = []
 
     def use_weekly(self, weekly: object) -> None:
-        pass
+        self.weekly = weekly
 
     async def week(self, season: str, week: int) -> Forecast | None:
         self.asked.append((season, week))
@@ -385,26 +448,36 @@ class Reader:
 
 
 FORECAST = made_of({"fa": (20.0,) * 4}, {"fa": (8.0,) * 4})
+BENCH = made_of({"fa": (20.0,) * 4, "bench": (60.0,) * 4}, {"fa": (8.0,) * 4, "bench": (2.0,) * 4})
 
 
-def _sleeper(fake: FakeSleeperAPI, week: int, kind: int = 0) -> None:
+def _sleeper(
+    fake: FakeSleeperAPI,
+    week: int,
+    kind: int = 0,
+    *,
+    mine: tuple[str, ...] = ("q1", "r1", "w1"),
+    extra: list[dict[str, Any]] | None = None,
+    rec: float = 1.0,
+) -> None:
+    projected = [*PROJECTED, *(extra or [])]
     fake.responses.update({
         f"/league/{LEAGUE_ID}": {
             "league_id": LEAGUE_ID, "season": "2026",
             "roster_positions": ["QB", "RB", "WR", "FLEX", "BN"],
-            "scoring_settings": {"rec": 1.0}, "settings": {"type": kind},
+            "scoring_settings": {"rec": rec}, "settings": {"type": kind},
         },
         f"/league/{LEAGUE_ID}/rosters": [
-            {"roster_id": 1, "owner_id": ME, "players": ["q1", "r1", "w1"]},
+            {"roster_id": 1, "owner_id": ME, "players": list(mine)},
             {"roster_id": 2, "owner_id": "2", "players": ["x"]},
         ],
         f"/league/{LEAGUE_ID}/users": [],
         "/state/nfl": {"season": "2026", "season_type": "regular", "week": week},
         "/user/me_user": {"user_id": ME, "username": "me_user"},
     })  # fmt: skip
-    season = [{**p, "stats": {k: 17 * v for k, v in p["stats"].items()}} for p in PROJECTED]
+    season = [{**p, "stats": {k: 17 * v for k, v in p["stats"].items()}} for p in projected]
     for base, payload in (
-        (DEFAULT_WEEKLY_PROJECTIONS_URL, PROJECTED),
+        (DEFAULT_WEEKLY_PROJECTIONS_URL, projected),
         (DEFAULT_PROJECTIONS_URL, season),
     ):
         fake.router.get(url__startswith=f"{base}/projections/").mock(
@@ -413,10 +486,18 @@ def _sleeper(fake: FakeSleeperAPI, week: int, kind: int = 0) -> None:
 
     def stats(request: httpx.Request) -> httpx.Response:
         number = int(request.url.path.rsplit("/", 1)[1])
-        rows = [{**p, "week": number} for p in PROJECTED]
+        rows = [
+            {**p, "week": number, "stats": {**p["stats"], "rec": _catches(p["player_id"])}}
+            for p in projected
+        ]
         return httpx.Response(200, json=rows)
 
     fake.router.get(url__startswith=f"{DEFAULT_PROJECTIONS_URL}/stats/").mock(side_effect=stats)
+
+
+def _catches(player_id: str) -> float:
+    """Receptions a week, unlike from player to player, so scorings differ."""
+    return {"fa": 8.0, "r1": 1.0, "x": 3.0}.get(player_id, 2.0)
 
 
 @pytest.fixture
@@ -506,17 +587,56 @@ def test_an_early_first_game_ends_the_forecasts_time(
     assert (after.wednesday_forecast, after.small_moves) == (False, True)
 
 
+def test_the_outlook_reads_this_leagues_scoring_and_ppr(
+    fake_sleeper: FakeSleeperAPI, seen: list[dict[str, Any]]
+) -> None:
+    _sleeper(fake_sleeper, 4, rec=0.5)
+    _ask(Lines(KICKOFF - HOUR, (KICKOFF,)), Reader(FORECAST))
+    outlook = seen[0]["knowledge"]
+    assert isinstance(outlook, WednesdayOutlook)
+    rows = [
+        SleeperStatRow.model_validate(
+            {**p, "week": w, "stats": {**p["stats"], "rec": _catches(p["player_id"])}}
+        )
+        for w in (1, 2, 3)
+        for p in PROJECTED
+    ]
+    weekly = [rows[i : i + len(PROJECTED)] for i in range(0, len(rows), len(PROJECTED))]
+    season = [
+        SleeperStatRow.model_validate({**p, "stats": {k: 17 * v for k, v in p["stats"].items()}})
+        for p in PROJECTED
+    ]
+    half, full = (
+        Knowledge(
+            form_stats(4, weekly, season, league_scoring(rec)),
+            News.RESULTS,
+            estimate=Estimate.FORM,
+        )
+        for rec in (0.5, 1.0)
+    )
+    own = half.per_game("fa", 4) / full.per_game("fa", 4)
+    best = sorted(("fa", "r1", "x"), key=lambda p: -full.per_game(p, 2))
+    level = sum(half.per_game(p, 2) for p in best) / sum(full.per_game(p, 2) for p in best)
+    factor = min(2.0 * level, max(0.5 * level, own))
+    assert factor < 0.9  # half PPR scores a catching back clearly lower
+    assert outlook.expected("fa", 4) == pytest.approx(20.0 * factor)
+
+
 def test_the_forecast_values_the_move_but_not_the_lineup(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:
-    _sleeper(fake_sleeper, 4)
+    mine = ("q1", "r1", "w1", "w2", "bench")
+    extra = [_projection("w2", "WR", 7), _projection("bench", "RB", 2)]
+    _sleeper(fake_sleeper, 4, mine=mine, extra=extra)
     lines = Lines(KICKOFF - 24 * HOUR, (KICKOFF,))
     without = _ask(lines, Reader(None))
-    with_it = _ask(lines, Reader(FORECAST))
+    with_it = _ask(lines, Reader(BENCH))
     gain = {m.add.player_id: m.gain for m in with_it.moves}["fa"]
     assert gain > 20
     assert gain > max((m.gain for m in without.moves if m.add.player_id == "fa"), default=0.0)
+    assert "bench" not in without.starters
     assert with_it.starters == without.starters
+    assert with_it.roster == without.roster
 
 
 @pytest.mark.parametrize(
@@ -560,6 +680,28 @@ def test_stand_in_numbers_keep_the_usual_floor(
     assert advice.weekly_source != "sleeper"
     assert seen[0]["helper"] is None
     assert (advice.small_moves, reader.asked) == (False, [])
+
+
+def test_the_reader_shares_the_services_weekly_stats() -> None:
+    reader = Reader(None)
+    service = WaiverService(SleeperClient(), wednesday=reader)  # type: ignore[arg-type]
+    assert reader.weekly is service._weekly is not None
+
+
+def test_the_route_reads_the_apps_forecast_and_says_so(fake_sleeper: FakeSleeperAPI) -> None:
+    _sleeper(fake_sleeper, 4)
+    reader = Reader(FORECAST)
+    app = create_app(Settings(environment="test", api_requests_per_minute=100_000))
+    with TestClient(app) as api:
+        app.state.wednesday = reader
+        app.state.game_lines = Lines(KICKOFF - HOUR, (KICKOFF,))
+        response = api.get(
+            f"/api/v1/sleeper/leagues/{LEAGUE_ID}/waivers", params={"user": "me_user"}
+        )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["smallMoves"], body["wednesdayForecast"]) == (True, True)
+    assert reader.asked == [("2026", 4)]
 
 
 def test_a_forecast_for_nobody_here_changes_nothing(
