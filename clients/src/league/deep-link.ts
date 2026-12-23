@@ -1,6 +1,6 @@
 /**
- * The address a tapped alert opens: `/app/league/#lineup`, or with the league,
- * `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. It is after the `#`,
+ * The address a tapped alert opens: `/app/league/#lineup` (or `#waivers`), with the
+ * league as `#lineup/sleeper/{league}/{username}` or `#lineup/espn/{league}`. It is after the `#`,
  * so no league or username reaches a server's request log. No browser globals here.
  */
 import {
@@ -12,7 +12,7 @@ import {
 } from "./load";
 
 export interface DeepLink {
-  readonly tab: "lineup";
+  readonly tab: "lineup" | "waivers";
   readonly platform: "sleeper" | "espn" | null;
   readonly leagueId: string | null;
   readonly username: string | null;
@@ -20,7 +20,7 @@ export interface DeepLink {
 
 export function parseDeepLink(hash: string): DeepLink | null {
   const [tab, platform, leagueId, username] = hash.replace(/^#/, "").split("/");
-  if (tab !== "lineup") return null;
+  if (tab !== "lineup" && tab !== "waivers") return null;
   const none = { tab, platform: null, leagueId: null, username: null } as const;
   if (platform === "sleeper") {
     if (leagueId === undefined || leagueIdFromInput(leagueId) !== leagueId) return none;

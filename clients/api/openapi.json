@@ -3938,6 +3938,11 @@
       "pattern": "^[A-Za-z0-9_]{0,40}$",
       "title": "Username",
       "type": "string"
+     },
+     "waivers": {
+      "default": false,
+      "title": "Waivers",
+      "type": "boolean"
      }
     },
     "required": [
@@ -10561,11 +10566,16 @@
       ],
       "title": "Platform",
       "type": "string"
+     },
+     "waivers": {
+      "title": "Waivers",
+      "type": "boolean"
      }
     },
     "required": [
      "platform",
-     "leagueId"
+     "leagueId",
+     "waivers"
     ],
     "title": "WatchedOut",
     "type": "object"

@@ -354,7 +354,7 @@ class WaiverAdvice(DomainModel):
         )
 
 
-async def _streamed(
+async def streamed(
     advice: LiveAdvice, lines: GameLines, view: GuillotineView | None = None
 ) -> WaiverAdvice:
     """The answer with this week's defense swaps, picked as it is asked for (a game
@@ -524,7 +524,7 @@ async def league_waivers(
         advice = await service.advice(
             league_id, user, refresh=refresh, lines=lines, owner=is_owner(request)
         )
-        return await _streamed(advice, lines, advice.guillotine)
+        return await streamed(advice, lines, advice.guillotine)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:
@@ -681,7 +681,7 @@ async def espn_waivers_from_snapshot(
     await keep_copy(request, league_id, Kind.WAIVERS, raw, read_at)
     await _keep_numbers(request, league_id, snapshot, read_at, lines)
     await forget_if_deleted(request.app, _caller_account(request))
-    return await _streamed(advice, lines, guillotine_view(snapshot))
+    return await streamed(advice, lines, guillotine_view(snapshot))
 
 
 async def _keep_numbers(
@@ -1071,4 +1071,4 @@ async def espn_waivers_kept(
             get_espn_store_of(request.app).refreshed(
                 _caller_key(request), kept, advice, started, settled=settled
             )
-    return await _streamed(advice, lines, kept.guillotine)
+    return await streamed(advice, lines, kept.guillotine)

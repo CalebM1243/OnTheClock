@@ -15,7 +15,7 @@ from ontheclock.adapters.sleeper.client import (
     DEFAULT_PROJECTIONS_URL,
     DEFAULT_WEEKLY_PROJECTIONS_URL,
 )
-from ontheclock.api.waivers import _streamed
+from ontheclock.api.waivers import streamed
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool, Trending, advise
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -186,14 +186,14 @@ def test_in_the_final_week_the_betting_line_still_picks_the_defense() -> None:
     assert advice.moves == ()
     assert advice.trending[0].gain == 3.5
     assert not advice.trending[0].worth_claim
-    [stream] = asyncio.run(_streamed(advice, Lines(week))).streams  # type: ignore[arg-type]
+    [stream] = asyncio.run(streamed(advice, Lines(week))).streams  # type: ignore[arg-type]
     assert stream.add.player_id == "BUF"
     assert stream.drop is not None
     assert stream.drop.player_id == "KC"
 
 
 def _answer(advice: LiveAdvice) -> Any:
-    return asyncio.run(_streamed(advice, Lines(WEEK)))  # type: ignore[arg-type]
+    return asyncio.run(streamed(advice, Lines(WEEK)))  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -240,5 +240,5 @@ class Rested(Lines):
 )
 def test_week_18_says_whose_seed_is_settled(week: int, lines: list[str]) -> None:
     advice = replace(_advice(), week=week, roster=(_player("KC"), _player("BUF")))
-    out = asyncio.run(_streamed(advice, Rested()))  # type: ignore[arg-type]
+    out = asyncio.run(streamed(advice, Rested()))  # type: ignore[arg-type]
     assert out.resting == lines

@@ -314,7 +314,7 @@ def test_a_league_is_switched_on_and_off(
 ) -> None:
     jake = keys["jake"]
     league = {"platform": "sleeper", "leagueId": "123456789", "username": "jake_s", "on": True}
-    on = [{"platform": "sleeper", "leagueId": "123456789"}]
+    on = [{"platform": "sleeper", "leagueId": "123456789", "waivers": False}]
     assert api.post(f"{ALERTS}/leagues", json=league, headers=jake).json() == {"leagues": on}
     assert api.get(ALERTS, headers=jake).json()["leagues"] == on
     assert api.get(ALERTS, headers=keys["sam"]).json()["leagues"] == []
@@ -322,6 +322,10 @@ def test_a_league_is_switched_on_and_off(
     for path in app.state.alerts_store.path.parent.glob(PUSH_FILE + "*"):
         assert b"123456789" not in path.read_bytes()
         assert b"jake_s" not in path.read_bytes()
+    sunday = {**league, "waivers": True}
+    assert api.post(f"{ALERTS}/leagues", json=sunday, headers=jake).json() == {
+        "leagues": [{**on[0], "waivers": True}]
+    }
     off = {**league, "username": "", "on": False}
     assert api.post(f"{ALERTS}/leagues", json=off, headers=jake).json() == {"leagues": []}
 
