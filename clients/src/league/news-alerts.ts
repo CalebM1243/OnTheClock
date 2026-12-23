@@ -118,11 +118,22 @@ const BEFORE_KICKOFF = "Check the inactives about 90 minutes before his kickoff"
 /** `inLineup` is "he'd start if healthy": a player in doubt can still be left out.
  * `inSet` is whether he is in the lineup the person set (`undefined`: a server from before
  * it was sent, worded as it always was; `null`: not known). */
-function watchText(inLineup: boolean, benched: boolean, inSet: boolean | null | undefined): string {
+function watchText(
+  inLineup: boolean,
+  benched: boolean,
+  inSet: boolean | null | undefined,
+  inactivesOut: boolean | undefined,
+): string {
   if (!inLineup) {
     if (inSet === true) return "He's in your lineup. See the Lineup tab.";
     if (inSet === null) return "See the Lineup tab.";
     return "Bench player: no change needed.";
+  }
+  // The inactive list is out and he is still projected to play: nothing left to check.
+  if (inactivesOut === true) {
+    return benched
+      ? "The inactives are out and he is still projected to play."
+      : "He still starts. The inactives are out and he is still projected to play.";
   }
   return benched
     ? `He is left out of your best lineup while in doubt. ${BEFORE_KICKOFF}: if he is cleared, he may be worth starting.`
@@ -136,37 +147,49 @@ function nextWeek(move: WaiverMove): string {
   return `, from next week${played ? ` (${move.add.name}'s game has started)` : ""}`;
 }
 
-/** Ruled out: bench him, unless the lineup he is in isn't the best one. */
-function sitText(alert: WaiverAlert): string {
-  if (alert.inLineup) return "Bench him. No free agent beats your bench by enough to claim.";
-  if (alert.inSetLineup === true) return "He's in your lineup but ruled out. See the Lineup tab.";
-  return "Keep him on the bench.";
+/** The first sentence for a player who is ruled out: it follows where he sits in the
+ * lineup the person set (`undefined`: a server from before it was sent; `null`: not known).
+ * With no word on that he is told to sit only if he'd start healthy, else kept on the bench. */
+function sitFirst(alert: WaiverAlert): string {
+  if (alert.inSetLineup === true) return "Bench him.";
+  if (alert.inSetLineup === false) return "He's already on your bench.";
+  return alert.inLineup ? "Bench him." : "Keep him on the bench.";
 }
 
-/** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out. */
+/** What follows it: a pickup at his position, else the pickups the page lists, else none. */
+function sitRest(
+  alert: WaiverAlert,
+  label: (p: WaiverPlayer) => string,
+  hasMoves: boolean,
+): string {
+  const move = alert.replacement;
+  if (move !== null) {
+    const drop =
+      move.drop !== null
+        ? `, dropping ${label(move.drop)}`
+        : move.toIr
+          ? `, moving ${label(move.toIr)} to IR`
+          : "";
+    const limit = limitText(move.overLimit, move.add);
+    return `Best pickup: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${nextWeek(move)}).${limit && ` ${limit}`}`;
+  }
+  return hasMoves ? "See the pickups below." : "No free agent is worth a claim right now.";
+}
+
+/** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out.
+ * `hasMoves`: the page lists at least one pickup. */
 export function actionText(
   alert: WaiverAlert,
   label: (p: WaiverPlayer) => string,
   benched = false,
+  hasMoves = false,
 ): string {
   switch (alert.action) {
-    case "replace": {
-      const move = alert.replacement;
-      if (move === null) return "Bench him.";
-      const drop =
-        move.drop !== null
-          ? `, dropping ${label(move.drop)}`
-          : move.toIr
-            ? `, moving ${label(move.toIr)} to IR`
-            : "";
-      const limit = limitText(move.overLimit, move.add);
-      const when = nextWeek(move);
-      return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${when}).${limit && ` ${limit}`}`;
-    }
+    case "replace":
     case "sit":
-      return sitText(alert);
+      return `${sitFirst(alert)} ${sitRest(alert, label, hasMoves)}`;
     case "watch":
-      return watchText(alert.inLineup, benched, alert.inSetLineup);
+      return watchText(alert.inLineup, benched, alert.inSetLineup, alert.inactivesOut);
     case "played":
       return "His game has started, so only the weeks after this one count.";
     case "claim": {

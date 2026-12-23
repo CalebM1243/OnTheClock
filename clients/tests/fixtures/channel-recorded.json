@@ -1323,11 +1323,12 @@
   "dynasty": null,
   "injuries": {},
   "noOddsBecause": null,
+  "planPending": false,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T23:31:45.381059Z",
+   "readAt": "2026-12-23T15:06:16.636649Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2632,11 +2633,12 @@
   "dynasty": null,
   "injuries": {},
   "noOddsBecause": null,
+  "planPending": false,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T23:31:45.381059Z",
+   "readAt": "2026-12-23T15:06:16.636649Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -3988,11 +3990,12 @@
   "dynasty": null,
   "injuries": {},
   "noOddsBecause": null,
+  "planPending": false,
   "projections": {
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T23:31:45.381059Z",
+   "readAt": "2026-12-23T15:06:16.636649Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4023,13 +4026,15 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-22T23:31:45.424865Z",
+  "nominatingSlot": null,
+  "sentAt": "2026-12-23T15:06:16.684820Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-22T23:31:45.425018Z",
+  "nominatingSlot": null,
+  "sentAt": "2026-12-23T15:06:16.685032Z",
   "type": "block"
  },
  {
@@ -4037,7 +4042,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T23:31:45.428416Z",
+   "readAt": "2026-12-23T15:06:16.690745Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",

@@ -4,7 +4,8 @@ Today's advice is served as always. When it is for the pick **on the clock** in 
 redraft, a plan is started for that exact board. Once it is in, the draft is notified,
 and the advice asked for then is today's with the options in the planner's order
 (``ordered_by``). Nothing ever waits for it, and whatever goes wrong with it, today's
-advice stands:
+advice stands. While a plan is being worked out the advice says so (``plan_pending``),
+and the draft is notified when it ends, whether or not it made one, so that flag clears:
 
 * one thread works out all plans, one at a time, at a lower priority than the rest of
   the server; at most one plan per draft and team, and at most :data:`MAX_WAITING` at
@@ -249,6 +250,12 @@ class _State:
     plan: Plan | None = None
     applied: tuple[ServedAdvice, ServedAdvice] | None = None
     """(today's advice, the same reordered), so that it is made once."""
+    running: bool = False
+    """The plan is being worked out: from its start until it ends, however it ends."""
+    marked: tuple[ServedAdvice, ServedAdvice] | None = None
+    """(today's advice, the same marked ``plan_pending``), so that it is made once."""
+    limit: asyncio.TimerHandle | None = None
+    """Ends ``running`` at the time limit, also for a plan still waiting for the thread."""
 
 
 def _low_priority() -> None:
@@ -281,6 +288,15 @@ class Planning:
             self.ready = None
         self.plans = 0
         """How many were started (for tests and logs)."""
+        self.finished = self.late = self.failed = self.dropped = 0
+        """How every started plan ended, since the server started: a plan in time, one
+        over its limit, one that raised, one whose board moved on (or that was cancelled
+        at shutdown). Each started plan ends in exactly one of them."""
+        self.skipped_busy = self.skipped_memory = 0
+        """Boards that got no plan because too many waited, or memory was high."""
+        self.last_seconds: float | None = None
+        self.slowest_seconds: float | None = None
+        """Time of the latest and the slowest plan that finished in time."""
 
     def _warm(self) -> None:
         """Load the compiled planner before any draft needs it."""
@@ -298,6 +314,35 @@ class Planning:
             time.monotonic() - started,
             "compiled code from the cache" if cached else "compiled now",
         )
+
+    def health(self) -> dict[str, str | int]:
+        """What ``/healthz`` shows (docs/MONITORING.md): counts and times only, nothing
+        about a draft, a league or a person; the text of ``_broken`` can hold a path, so
+        only the state says it."""
+        if self._pool is None:
+            state = "off"
+        elif self._broken is not None:
+            state = "broken"
+        elif self.ready is None or not self.ready.done():
+            state = "loading"
+        else:
+            state = "ok"
+
+        def seconds(value: float | None) -> str:
+            return "" if value is None else f"{value:.2f}"
+
+        return {
+            "planner": state,
+            "plannerStarted": self.plans,
+            "plannerFinished": self.finished,
+            "plannerLate": self.late,
+            "plannerFailed": self.failed,
+            "plannerDropped": self.dropped,
+            "plannerSkippedBusy": self.skipped_busy,
+            "plannerSkippedMemory": self.skipped_memory,
+            "plannerLastSeconds": seconds(self.last_seconds),
+            "plannerSlowestSeconds": seconds(self.slowest_seconds),
+        }
 
     @property
     def pending(self) -> int:
@@ -367,21 +412,39 @@ class Planning:
                 self._states.popitem(last=False)[1].stop.set()
             if why is None and len(self._waiting) >= MAX_WAITING:
                 why = "too many plans waiting"
+                self.skipped_busy += 1
             if why is None and (memory_share() or 0.0) > MEMORY_CEILING:
                 why = "the server's memory is high"
+                self.skipped_memory += 1
             if why is not None:
                 log.info("no plan for draft %s, version %d: %s", key[0], version, why)
                 return served
             assert known is not None  # noqa: S101 - why is None
             assert report is not None  # noqa: S101
-            self._start(state, request(known, report))
-            return served
+            try:
+                work = request(known, report)
+            except Exception:
+                # Asked for but never made: started and failed, so it shows in /healthz.
+                self.plans += 1
+                self.failed += 1
+                raise
+            self._start(state, work)
+            return self._marked(state, served)
         self._states.move_to_end(key)
         if state.plan is None:
-            return served
+            return self._marked(state, served)
         if state.applied is None or state.applied[0] is not served:
             state.applied = (served, reordered(served, state.plan))
         return state.applied[1]
+
+    @staticmethod
+    def _marked(state: _State, served: ServedAdvice) -> ServedAdvice:
+        """``served``, saying so while a plan for its board is being worked out."""
+        if not state.running:
+            return served
+        if state.marked is None or state.marked[0] is not served:
+            state.marked = (served, served.model_copy(update={"plan_pending": True}))
+        return state.marked[1]
 
     def _start(self, state: _State, request: PlanRequest) -> None:
         assert self._pool is not None  # noqa: S101 - apply() checked
@@ -395,18 +458,35 @@ class Planning:
             )
 
         self.plans += 1
+        state.running = True
+        # All plans share one thread, so this one may wait behind another: the flag
+        # still ends at the limit, since a result that late is thrown away.
+        state.limit = asyncio.get_running_loop().call_later(self.seconds, self._expired, state)
         work = asyncio.wrap_future(self._pool.submit(make_plan, request, stop))
         self._waiting.add(work)
         work.add_done_callback(lambda done: self._finished(state, done, asked))
 
+    @staticmethod
+    def _expired(state: _State) -> None:
+        """The time limit passed with the plan still running: "checking" is over."""
+        if state.running and not state.stop.is_set():
+            state.running = False
+            state.session.notify()
+
     def _finished(self, state: _State, done: asyncio.Future[Plan], asked: float) -> None:
         self._waiting.discard(done)
+        if state.limit is not None:
+            state.limit.cancel()
+        told = not state.running  # the limit already said "checking" is over
+        state.running = False
         draft_id = state.session.draft_id
         if done.cancelled():
+            self.dropped += 1
             return
         error = done.exception()
         took = self._clock() - asked
         if state.stop.is_set() or state.session.engine.version != state.version:
+            self.dropped += 1
             log.info("plan for draft %s dropped: the board moved on", draft_id)
             return
         stopped = error is not None and (
@@ -414,14 +494,18 @@ class Planning:
             or type(error).__name__ == "PlanStopped"
         )
         if stopped or (error is None and took > self.seconds):
+            self.late += 1
             log.warning(
                 "no plan for draft %s, version %d: over the time limit (%.2f s)",
                 draft_id,
                 state.version,
                 took,
             )
+            if not told:
+                state.session.notify()  # "checking" is over: whoever watches asks again
             return
         if error is not None:
+            self.failed += 1
             log.warning(
                 "no plan for draft %s, version %d: it failed (%s)",
                 draft_id,
@@ -429,8 +513,15 @@ class Planning:
                 type(error).__name__,
                 exc_info=error,
             )
+            if not told:
+                state.session.notify()
             return
         state.plan = done.result()
+        self.finished += 1
+        self.last_seconds = took
+        self.slowest_seconds = (
+            took if self.slowest_seconds is None else max(self.slowest_seconds, took)
+        )
         log.info("plan for draft %s, version %d: %.2f s", draft_id, state.version, took)
         state.session.notify()  # whoever is watching asks again and gets it
 
@@ -438,6 +529,8 @@ class Planning:
         self._closed = True
         for state in self._states.values():
             state.stop.set()
+            if state.limit is not None:
+                state.limit.cancel()
         self._states.clear()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)

@@ -95,6 +95,13 @@ function answer(status: number, body: unknown = {}) {
   return { status, json: () => Promise.resolve(body) };
 }
 
+/** The request counts below are of lineup reads: a spot nobody can fill also asks the
+ * Waivers tab (tests/lineup-cover.test.tsx), which these don't look at. */
+function lineupOnly(inner: LeagueFetch): LeagueFetch {
+  return (url, init) =>
+    url.includes("/waivers") ? Promise.resolve(answer(404)) : inner(url, init);
+}
+
 function view(lineup: LineupOut): string {
   const { container } = render(<LineupView lineup={lineup} now={NOW} onRefresh={() => {}} />);
   return container.textContent ?? "";
@@ -285,11 +292,11 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: stale });
-    expect(text).toContain("Games have started since your ESPN visit (");
+    expect(text).toContain("Games have started since ESPN was read (");
     expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
     expect(text).not.toContain("So far");
     expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
-    expect(text).toContain("to win against Rams, leaving out games that began after your visit");
+    expect(text).toContain("to win against Rams, leaving out games that began after ESPN was read");
     expect(standingText(stale)).toBeNull();
   });
 
@@ -306,10 +313,10 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: ended });
-    expect(text).toContain("Games have ended since your ESPN visit (");
+    expect(text).toContain("Games have ended since ESPN was read (");
     expect(text).toContain("final scores aren't counted");
     expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
-    expect(text).toContain("as of your visit (some games have ended since)");
+    expect(text).toContain("as of ESPN's last read (some games have ended since)");
     expect(standingText(ended)).toBeNull();
   });
 
@@ -327,7 +334,7 @@ describe("the Lineup tab's words", () => {
     };
     const text = view({ ...LINEUP, live: some });
     expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
-    expect(text).toContain("Games have started since your ESPN visit");
+    expect(text).toContain("Games have started since ESPN was read");
   });
 
   it("words a lead, a tie and a league with no opponent", () => {
@@ -488,7 +495,7 @@ describe("the Lineup tab's data", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -522,7 +529,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -548,7 +555,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -573,7 +580,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}
@@ -605,7 +612,7 @@ describe("the rain forecast still being read", () => {
     render(
       <Lineup
         serverUrl={SERVER}
-        fetch={fetch}
+        fetch={lineupOnly(fetch)}
         token={TOKEN}
         platform="sleeper"
         leagueId={LEAGUE}

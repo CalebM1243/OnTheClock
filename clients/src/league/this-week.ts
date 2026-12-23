@@ -6,6 +6,7 @@
  * Order: lineup holes, then lineup changes, then at most 3 waiver moves, then the defense
  * to stream. Within a group the server's order is kept.
  */
+import { orderText } from "./order";
 import type {
   LineupHoleOut,
   LineupOut,
@@ -147,6 +148,7 @@ function moveJob(move: WaiverMove): Job {
     text: `${verb(move.addable)} ${move.add.name}${bidText(move.bid)}${what}.`,
     points: `+${move.gain.toFixed(1)} pts`,
     by: joined([
+      orderText(move) || null,
       howNote(move.addable, move.add.name),
       move.fromNextWeek ? "From next week" : weeksText(move.weeksLeft),
     ]),
@@ -215,20 +217,31 @@ export function pickupJobs(advice: WaiverAdvice, lineup: LineupOut | null): Pick
   const kept = lineup === null ? new Set<string>() : keptByLineup(lineup);
   const clashes = (drop: { readonly playerId: string } | null): boolean =>
     drop !== null && kept.has(drop.playerId);
-  const moves = advice.moves.filter((move) => !clashes(move.drop));
+  const listed: WaiverMove[] = [];
+  let leftOut = 0;
+  let more = 0;
+  for (const move of advice.moves) {
+    if (clashes(move.drop)) leftOut += 1;
+    else if (listed.length >= MAX_PICKUPS) more += 1;
+    else if (!waitsOnlyForListed(move, listed)) leftOut += 1;
+    else listed.push(move);
+  }
   // A server from before the stream sends no betting lines: no defense swap then.
   const streams = advice.linesAt ? advice.streams : [];
   const stream = streams.find((s) => !clashes(s.drop));
-  const leftOut =
-    advice.moves.length - moves.length + (streams.length > 0 && stream === undefined ? 1 : 0);
+  if (streams.length > 0 && stream === undefined) leftOut += 1;
   return {
-    pickups: [
-      ...moves.slice(0, MAX_PICKUPS).map(moveJob),
-      ...(stream === undefined ? [] : [streamJob(stream)]),
-    ],
+    pickups: [...listed.map(moveJob), ...(stream === undefined ? [] : [streamJob(stream)])],
     leftOut,
-    more: Math.max(0, moves.length - MAX_PICKUPS),
+    more,
   };
+}
+
+/** A pickup that only makes sense after another is listed only below the ones it waits
+ * for, so nobody drops a player (their only quarterback) for an add that isn't made yet. */
+function waitsOnlyForListed(move: WaiverMove, listed: readonly WaiverMove[]): boolean {
+  const after = (move as { readonly after?: WaiverMove["after"] }).after ?? [];
+  return after.every((player) => listed.some((l) => l.add.playerId === player.playerId));
 }
 
 export const LEAGUE_OVER = "This league is over, so there are no more moves to make.";

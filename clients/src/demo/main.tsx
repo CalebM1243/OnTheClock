@@ -5,7 +5,8 @@
  */
 import { render } from "preact";
 
-import type { Presence } from "../core/api.gen";
+import { Position_VALUES, type Position, type Presence } from "../core/api.gen";
+import type { FinderState } from "../core/finder";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
@@ -27,6 +28,14 @@ const tabParam = params.get("tab");
 const tab: TabId =
   tabParam === "odds" || tabParam === "opponents" || tabParam === "report" ? tabParam : "advice";
 const frozen = params.get("frozen") === "1";
+/** `?find=jeff&pos=WR`: the finder already filled in (for stills and the browser tests). */
+const posParam = params.get("pos");
+const finderStart: FinderState = {
+  query: (params.get("find") ?? "").slice(0, 60),
+  position: (Position_VALUES as readonly string[]).includes(posParam ?? "")
+    ? (posParam as Position)
+    : null,
+};
 const FROZEN_NOW = Date.parse("2027-08-28T18:00:38Z");
 const now = frozen ? () => FROZEN_NOW : Date.now;
 
@@ -136,6 +145,21 @@ const SPECIAL_STATES: Record<string, ((live: Live, options: Options) => void) | 
   stale: (live, options) => feedStale(live, options, options.picksMade ?? 0),
 };
 
+const AUCTION_STATES = new Set(["auction", "auctionbuy", "nominate", "nominating"]);
+
+/** The auction: a player on the block, or (`nominate`, `nominating`) nobody up and the
+ * draft saying whose turn it is to put one up: the person's, or team 4's. */
+function feedAuction(options: Parameters<typeof demoMessages>[0]): void {
+  const messages = demoAuctionMessages(options, state === "auctionbuy");
+  for (const message of messages) store.dispatch({ kind: "message", message });
+  if (state === "nominate" || state === "nominating") {
+    const nominatingSlot = state === "nominate" ? (slot ?? 7) : 4;
+    store.dispatch({ kind: "block", news: { block: null, at: now(), nominatingSlot } });
+    return;
+  }
+  store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
+}
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
@@ -143,10 +167,8 @@ function feed(): void {
     feedGone({ ...options, picksMade });
     return;
   }
-  if (state === "auction" || state === "auctionbuy") {
-    const messages = demoAuctionMessages(options, state === "auctionbuy");
-    for (const message of messages) store.dispatch({ kind: "message", message });
-    store.dispatch({ kind: "block", news: demoAuctionBlock(messages[1], now()) });
+  if (AUCTION_STATES.has(state)) {
+    feedAuction(options);
     return;
   }
   const [live, availability, advice] = demoMessages(options);
@@ -160,6 +182,14 @@ function feed(): void {
   store.dispatch({ kind: "message", message: availability });
   if (state === "tossup") {
     feedTossUp(advice);
+    return;
+  }
+  if (state === "checking") {
+    // The first answer on the turn; the whole-draft check has not finished.
+    store.dispatch({
+      kind: "message",
+      message: { ...advice, planPending: true },
+    });
     return;
   }
   store.dispatch(
@@ -222,6 +252,7 @@ function show(): void {
         slot={slot}
         collapsed={collapsed}
         initialTab={tab}
+        initialFinder={finderStart}
         now={now}
         onChooseSlot={(chosen) => {
           slot = chosen;

@@ -51,7 +51,7 @@ numbers don't change. An older extension sends no deadline: the page says nothin
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
 got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsDelta`,
-`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (equal to `lineupDelta`; `pointsDelta` stays in the answer, the page doesn't show it). Sleeper and ESPN use the same code; ESPN has no accuracy measurement of its own.
+`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (equal to `lineupDelta`; `pointsDelta` stays in the answer, the page doesn't show it), then `starts` and `weekly` ([below](#who-starts-more-or-less-781-23-dec-2026)) and, for the whole answer, `byesKnown`. Sleeper and ESPN use the same code; ESPN has no accuracy measurement of its own.
 
 ## How the numbers are made
 
@@ -425,7 +425,7 @@ range is above 0, a rule written before the run):
   used the form estimate for every week.
 * Later waiver moves are not in the payoff: rosters stay as at the trade.
 
-**Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team}`: `ideas` (each
+**Route.** `POST /api/v1/sleeper/leagues/{id}/trade-ideas`, body `{team, get?, give?}` (see [offers for one player](#offers-for-one-player-778-23-dec-2026)): `ideas` (each
 `teamId`, `label`, `gives`, `gets`, `drops` (who you'd have to drop), `yourWeekly`, `theirWeekly`), `hidden`, and
 `unavailable` (why there can be none). Worked out off the event loop, one at a time per
 account, given up after 30 seconds (503), and kept until the week, a roster or a rostered
@@ -508,6 +508,128 @@ season, from the weekly copies of ESPN's numbers (issue #602).
 
 **Route.** `POST /api/v1/espn/leagues/{id}/trade-ideas`, body `{team}`: the same answer,
 limits and time limit as the Sleeper route, for the league the extension last sent.
+
+## Offers for one player (#778, 23 Dec 2026)
+
+Next to each skill-position player in the analyzer's two lists is a button: "Find offers
+for him" on another team's player, "Find a trade for him" on the person's own. It asks the
+same server route, `POST .../trade-ideas`, with one more field, `get` (a player on another
+team) or `give` (a player on the person's own team), never both: 422 for both, for a
+player who isn't where he has to be, or for an unknown player. On ESPN leagues the player
+is named by ESPN's own id and mapped to Sleeper's the way the usual ideas are; a player
+that cannot be matched gets a plain message instead of offers.
+
+**What it does.** Same shortlist, same checks and the same limits as the usual ideas (1-1,
+2-1 and 1-2 trades that look like trades managers make, never worse for the person, at most
+2 points a week against the other team, no player dropped that the trade receives), but only
+trades that contain the named player. Up to three different offers are shown, best first for
+the person, and they may all be with one team (the usual ideas show one per team). A
+simpler trade that stands in for one that drops a player must still contain him. Naming
+nobody changes nothing: the default first idea is the same one as before. Marks and the
+list of offers already made (#780) apply here too. Asking costs no more time than the usual
+ideas: only trades with him are valued.
+
+**What was measured** (2,841 named players, past seasons, same method as the usual ideas;
+the number of offers that pass is not the number of offers anyone would accept):
+
+- A passing offer exists for 74% of named players.
+- Planned: +1.9 points a week for the person, -1.5 for the other team.
+- Real: +0.57 [-0.15, +1.31] for the person, -0.33 [-1.04, +0.45] for the other team.
+
+The range for the person includes 0, so the gain is not proven, and it is smaller than for
+the ideas we pick, which is why the page says "about half a point a week" and nothing
+stronger. When nothing passes, the page says so: "No offer for X passes our checks: each
+one hurts you, costs them more than 2 points a week, or doesn't look like trades people
+make." No new data is kept, and nothing is ever sent to the league.
+
+## Who starts more or less (#781, 23 Dec 2026)
+
+The analyzer's number says how much a lineup changes, not where. Under each side's number
+the page now lists who starts more and who starts less, and the change in each week. It is
+for judging the trade yourself and explaining it to the other manager. It changes no
+number: `value`, `favoured`, the confidence and the drops are the same as before (a test
+compares them with the same trade worked out without the detail).
+
+**How.** `Lineups.detail(roster)` works the best lineup out again for each week counted
+and each of the 16 availability draws (the same draws and the same lineup code as
+`Lineups.points`, so nothing can differ), and keeps who started. A player's share is the
+weeks he starts, averaged over the draws, out of the weeks counted: a player on his bye
+has no start that week, and one who misses games in some draws starts a little less than
+every week. The weekly lineup points of the roster before and after the trade differ by
+the week's change, and **the weekly changes add up to `lineupDelta`** (tested on the three
+lineup shapes, including the two-flex shape that fills seats one week at a time). The
+finder does not ask for the detail, so it is no slower.
+
+**Answer.** Per side, `starts`: each player whose share changes by 0.1 or more **and whose weeks started, rounded as the page shows them, differ** (with 3 weeks left a 0.1 change is a third of a week and would read "3 of 3 weeks, was 3"; a player
+who leaves starts less, one who arrives starts more, and a player already on the team whose
+role changes shows too), with `before` and `after` (0 to 1), biggest change first; and
+`weekly`: `week`, `change` (scaled by the same 0.71, so the weeks add up to the shown
+`lineupDelta` within rounding) and `bye`, the names of players in the trade whose team is
+on a bye that week. `byesKnown` says whether the season's schedule was read.
+
+**Page.** "Starts more" and "Starts less" ("7 of 9 weeks, was 2": the share times the weeks
+counted, rounded) and "Change each week": a small bar per week with its number beside it,
+so the bars need no other text alternative, and a week with a traded player on bye says
+so. The note under the result no longer says anything about byes after next week: it says
+byes are in the numbers, or, when `byesKnown` is false, that they are missing because the
+schedule couldn't be read (at most next week's bye is known).
+
+**Cost.** The detail's lineup totals are the ones the number is made of (`detail` fills
+the lineup cache), so no lineup is worked out twice: a test counts the lineup passes of an
+analysis with and without the detail and finds the same number, for both code paths. On a
+12-team league that is about 12 ms either way (+2% measured; no clock test, since a
+clock on a busy machine is not stable). A roster that had to be cut to the roster limit (a drop) costs one extra
+pass, for the cut roster's weekly numbers.
+
+## Who trades, and when (#779, 23 Dec 2026)
+
+A trade needs a yes, and refusals are in no data we have. What completed trades do show
+are patterns in who trades and when (2022 to 2025 tune leagues, about 133,000 team-weeks,
+95% ranges over leagues):
+
+| Pattern | Trades, against otherwise |
+|---|---|
+| Likeliest third of managers by trades and moves so far (2022-24, not used in the fit) | 1.40x the average team [1.30, 1.50] |
+| Least likely third | 0.66x [0.58, 0.75] |
+| Week of the trade deadline, against the week before | 1.83x [1.49, 2.27], up in 4 of 4 seasons |
+| Team two or more games under .500, weeks 4-10 | 1.13x [1.06, 1.20] |
+| Accepted trades: time from offer to done | 39% within an hour, 72% within a day, 95% within 3 days |
+
+**None of this is a chance of yes, and none of it gets a better price.** Ranking our ideas
+by it gave no gain, so it only says who and when to ask, and it changes neither which ideas
+are shown nor their order (a test finds the same ideas, in the same order, with and without
+labels).
+
+**The label** (`trades/tendency.py`). Per team, the trades completed and the moves made or
+tried (waiver claims, adds and drops; Sleeper counts a claim whatever became of it, ESPN's
+history keeps only the ones that were carried out) in the weeks before this one:
+score = 0.716 x ln(1 + trades) + 0.452 x ln(1 + moves), fitted on 2025. The likeliest third
+of the league by score gets "More likely to trade", the least likely third "Less likely to trade",
+the middle third nothing; a team tied across a third's edge goes to the middle, and nobody
+is labelled before week 4 or in a league of fewer than three teams. The words say "more
+likely to trade" (about what comes later), not "trades more": the score mixes trades and
+moves, so a team with many moves and no trade can rank above one that traded twice, and a
+test holds that league.
+
+- **Sleeper:** the league's `transactions/{week}` for weeks 1 to this week less one, read
+  side by side with the server's other week reads (the report card's kept copies, at most
+  ten minutes old), and given three seconds. A week that can't be read, or a read that
+  takes longer, means no labels and nothing else changes.
+- **ESPN:** the trades and moves of the league history the extension sent for the League
+  page (the kept copy, a week at most), kept with its season: a look at an older season
+  sends that season's history too, which never replaces a newer one and never labels this
+  season's teams; without one of this season, no label.
+- `trade-league` answers `tendency` per team and each idea answers the other team's.
+
+**No manager or account name** is read, sent or stored: only counts by team number, held
+with the kept league and dropped with the account.
+
+**On the page.** The label beside the team picked in each list and under the idea cards,
+with a note that it says who to ask, not who will say yes. In the deadline week the notice
+adds "Managers make almost twice as many trades this week as the week before." (Sleeper:
+the league's week is the deadline week; ESPN: the deadline is within seven days). Under the
+ideas: "Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20
+within three. After three days, try another offer."
 
 ## Remembering offers (#780, 23 Dec 2026)
 

@@ -3,6 +3,7 @@ Sunday's alerts are untouched. Clock-driven: nothing really waits."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -199,7 +200,7 @@ def test_the_weekend_the_clocks_change_is_still_8_pm_on_the_wall(store: PushStor
 def test_espn_fresh_old_and_no_read(store: PushStore) -> None:  # noqa: F811
     world = World(store, both_sunday(), SATURDAY - timedelta(minutes=30))
     store.add(1, device("p"))
-    note = "As of your ESPN visit Sat 6:10 PM."
+    note = "As of ESPN at Sat 6:10 PM."
     world.reads["f"] = Read(week(swap_squad(3.0), ["A"]), note=note)
     world.reads["o"] = Read(week(swap_squad(3.0), ["A"]))
     world.reads["n"] = Read(missing=True)
@@ -334,3 +335,70 @@ def test_every_swap_is_named_and_the_message_opens_the_lineup_tab(
     assert len(world.sent) == 1
     assert world.bodies[0].count("Start Player") == 2
     assert world.sent[0]["url"] == "/app/league/#lineup/sleeper/1/someone"
+
+
+def _zero_questionable(cover: float, read_at: datetime = SATURDAY) -> list[str]:
+    """ESPN has the Questionable starter at 0, Sleeper 17.9 (issue #932): he counts 17.9 x 0.63
+    = 11.3, as the Lineup tab does, and a cover is named by the ordinary swap rule."""
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
+    star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=17.9)
+    star = replace(star, this_week=17.9, averaged=False)
+    squad = [with_doubt(p, SUNDAY, read_at) for p in (star, player("B", "MIA", cover))]
+    found = week(squad, ["A"])
+    advice = advise(found)
+    assert advice.holes == ()
+    return saturday_lines(found, advice, kickoffs)
+
+
+def test_a_cover_is_worth_what_it_adds_to_his_63_percent() -> None:
+    assert _zero_questionable(12.9) == ["Start Player B over Player A (+1.6)."]
+
+
+@pytest.mark.parametrize("cover", [11.9, 9.9, 0.0])
+def test_a_cover_that_adds_too_little_is_never_named(cover: float) -> None:
+    assert _zero_questionable(cover) == []
+
+
+def test_the_rain_share_counts_too() -> None:
+    """In rain he is worth less (17.9 x 0.504 = 9.0), so 10.5 adds 1.5."""
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
+    star = replace(player("A", "BUF", 0.0, "Questionable"), sleeper_number=17.9)
+    marked = with_doubt(replace(star, this_week=17.9, averaged=False), SUNDAY, SATURDAY)
+    wet = replace(marked, share=marked.share * 0.8, rain=True)
+    found = week([wet, player("B", "MIA", 10.5)], ["A"])
+    (line,) = saturday_lines(found, advise(found), kickoffs)
+    assert line.startswith("Start Player B over Player A (+1.")
+
+
+@pytest.mark.parametrize("injury", ["Out", "Doubtful"])
+def test_out_and_doubtful_keep_todays_words_and_numbers(injury: str) -> None:
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
+    star = replace(player("A", "BUF", 0.0, injury), sleeper_number=17.9)
+    found = week([star, player("B", "MIA", 12.9)], ["A"])
+    (line,) = saturday_lines(found, advise(found), kickoffs)
+    assert line.endswith("Start Player B (+12.9).")
+    assert "ESPN projects 0" not in line
+
+
+def _star(number: float | None, team: str = "BUF") -> list[LivePlayer]:
+    star = replace(player("A", team, 0.0, "Questionable"), sleeper_number=number)
+    return [with_doubt(star, SUNDAY, SATURDAY)]
+
+
+@pytest.mark.parametrize("number", [None, 0.0])
+def test_without_a_sleeper_number_todays_words_and_numbers_stay(number: float | None) -> None:
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs
+    found = week([*_star(number), player("B", "MIA", 12.9)], ["A"])
+    assert saturday_lines(found, advise(found), kickoffs) == [
+        "Player A isn't projected to score. Start Player B (+12.9)."
+    ]
+    alone = week(_star(number), ["A"])
+    assert saturday_lines(alone, advise(alone), kickoffs) == []  # nobody to say it beside
+
+
+def test_a_questionable_starter_on_a_bye_keeps_todays_words_and_numbers() -> None:
+    kickoffs = slate(BUF=SUNDAY, MIA=SUNDAY).kickoffs  # KC has no game this week
+    found = week([*_star(17.9, "KC"), player("B", "MIA", 12.9)], ["A"])
+    assert saturday_lines(found, advise(found), kickoffs) == [
+        "Player A has no game this week. Start Player B (+12.9)."
+    ]

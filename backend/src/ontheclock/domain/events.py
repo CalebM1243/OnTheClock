@@ -85,6 +85,9 @@ class AuctionBlockChanged(DomainModel):
     running)."""
     at: datetime | None
     """The platform's time for the action that left the block so, if it gave one."""
+    nominating_slot: int | None = Field(default=None, ge=1, le=64)
+    """With nobody up: the board column of the team choosing whom to put up, when the
+    platform says. ``None``: not known (and always ``None`` while somebody is up)."""
 
 
 DraftEvent = (

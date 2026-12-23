@@ -104,9 +104,13 @@ class AuctionRoom:
         rng: np.random.Generator,
         heat: float | None = None,
         names: Callable[[str], str] = lambda manager_id: manager_id,
+        extra: Sequence[PlayerRef] = (),
     ) -> None:
         """``players``: everyone the room may put up, best on the room's board first.
-        ``room_adp``: the room's own 12-team ADP by player key."""
+        ``room_adp``: the room's own 12-team ADP by player key. ``extra``: players the
+        advice can name that the board lacks: only the person can put them up (the
+        computer seats never do, so the room plays as it would without them) unless
+        the board runs out."""
         self.context = context
         self.me = me
         self.engine = engine
@@ -114,7 +118,12 @@ class AuctionRoom:
         """What happened since the holder last took it, for the draft's source (made on
         a worker thread; the source is told on the event loop)."""
         self._players = list(players)
+        known = {p.player_key for p in self._players}
+        self._extra = [p for p in extra if p.player_key not in known]
+        late = max(room_adp.values(), default=0.0) + 1.0
         self._room_adp = dict(room_adp)
+        for rank, player in enumerate(self._extra):
+            self._room_adp.setdefault(player.player_key, late + rank / 1000)
         self._rng = rng
         self.heat = heat if heat is not None else math.exp(rng.normal(0.0, HEAT_SPREAD))
         self._names = names
@@ -145,9 +154,12 @@ class AuctionRoom:
     def _teams(self) -> dict[str, TeamState]:
         return {team.manager_id: team for team in self.engine.snapshot().teams}
 
-    def _left(self) -> list[PlayerRef]:
+    def _left(self, *, extra: bool = False) -> list[PlayerRef]:
+        """The players left the room may put up; with ``extra``, the ones only the person
+        can name too."""
         taken = self.engine.taken_player_keys()
-        return [p for p in self._players if p.player_key not in taken]
+        pool = [*self._players, *self._extra] if extra else self._players
+        return [p for p in pool if p.player_key not in taken]
 
     # ------------------------------------------------------------------ running
 
@@ -158,9 +170,9 @@ class AuctionRoom:
             nominator = self._next_nominator(teams)
             if nominator == self.me.platform_id:
                 self.phase, self.sale = "nominate", None
-                self._show(None)
+                self._show(None, choosing=self._my_slot())
                 return
-            left = self._left()
+            left = self._left() or self._left(extra=True)
             if not left:
                 raise LookupError("the players ran out before the rosters filled")
             player = self._nominate(teams[nominator], left)
@@ -177,16 +189,20 @@ class AuctionRoom:
         """The person puts ``player_id`` up, willing to pay up to ``most``."""
         if self.phase != "nominate":
             raise AuctionTurnError("it is not your turn to put a player up")
-        left = {p.platform_id: p for p in self._left()}
+        left = {p.platform_id: p for p in self._left(extra=True)}
         player = left.get(player_id)
         if player is None:
             raise AuctionTurnError("that player is not available")
         teams = self._teams()
         self._check_bid(teams, most, opening=True)
+        # The room's prices are worked out from the board's own players (plus him, if he
+        # is one only the person can name), so naming a player the board lacks moves nothing.
+        base = self._left()
+        priced = base if any(p.platform_id == player_id for p in base) else [*base, player]
         self.sale = Sale(
             player,
             self.me.platform_id,
-            self._room_bids(teams, list(left.values()), player, self.me.platform_id),
+            self._room_bids(teams, priced, player, self.me.platform_id),
         )
         self._sell(most)
         self.run()
@@ -274,11 +290,17 @@ class AuctionRoom:
         self._advance_turn()  # the next seat puts a player up, as in a real room
         self.out.append(PickMade(pick=pick))
 
-    def _show(self, sale: Sale | None) -> None:
-        """Tell the panel who is on the block (nobody: ``None``)."""
+    def _my_slot(self) -> int:
+        return next(
+            s for s, m in self.context.slot_to_manager_id.items() if m == self.me.platform_id
+        )
+
+    def _show(self, sale: Sale | None, *, choosing: int | None = None) -> None:
+        """Tell the panel who is on the block (nobody: ``None``, and with it, the slot
+        of the seat whose turn it is to put a player up, when it is the person's)."""
         at = datetime.now(UTC)
         if sale is None:
-            self.out.append(AuctionBlockChanged(block=None, at=at))
+            self.out.append(AuctionBlockChanged(block=None, at=at, nominating_slot=choosing))
             return
         slot = next(s for s, m in self.context.slot_to_manager_id.items() if m == sale.nominator)
         block = AuctionBlockChanged(

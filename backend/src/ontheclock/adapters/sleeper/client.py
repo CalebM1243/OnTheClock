@@ -246,8 +246,38 @@ class SleeperClient:
         return summaries
 
     async def get_user_leagues(self, user_id: str, season: str) -> list[SleeperLeague]:
+        """The user's leagues for a season, read league by league: one league with an odd
+        field no longer hides the rest. An odd league keeps its id, name, status and
+        sport (so it is still listed and its alerts keep running) and loses the rest;
+        one with no readable id is left out. Either way it is logged without a value.
+        An answer that is not a list, or whose every league is unreadable, is still an
+        error, never an empty list."""
         data = await self._get_json(f"/user/{user_id}/leagues/nfl/{season}")
-        return _parse_list(_LEAGUES, data, "user leagues", private=True)
+        if not isinstance(data, list):
+            return _parse_list(_LEAGUES, data, "user leagues", private=True)
+        leagues: list[SleeperLeague] = []
+        odd = 0
+        for entry in data:
+            try:
+                leagues.append(_parse_one(SleeperLeague, entry, "user league", private=True))
+                continue
+            except UnexpectedPayloadError as exc:
+                reason = str(exc)
+            odd += 1
+            bare = _bare_league(entry, season)
+            log.warning(
+                "sleeper user leagues: one league read with only its basics (%s)"
+                if bare
+                else "sleeper user leagues: one league left out, no readable id (%s)",
+                reason,
+            )
+            if bare:
+                leagues.append(bare)
+        if data and odd == len(data) and not leagues:
+            raise UnexpectedPayloadError(
+                "could not parse Sleeper user leagues (no league readable)"
+            )
+        return leagues
 
     async def get_season_projections(
         self, season: str, positions: Sequence[str] = SEASON_POSITIONS
@@ -523,6 +553,27 @@ def _parse_one[M: BaseModel](model: type[M], data: Any, what: str, *, private: b
         error = _unparsable(what, exc, private)
     # Raised outside the handler: a chained cause would print the payload in a traceback.
     raise error
+
+
+def _bare_league(entry: Any, season: str) -> SleeperLeague | None:
+    """An odd league entry reduced to the fields a list needs, or ``None`` with no id."""
+    if not isinstance(entry, dict):
+        return None
+
+    def text(key: str) -> str | None:
+        value = entry.get(key)
+        return value if isinstance(value, str) else None
+
+    try:
+        return SleeperLeague(
+            league_id=entry.get("league_id"),  # type: ignore[arg-type]  # validated below
+            season=text("season") or season,
+            name=text("name"),
+            status=text("status"),
+            sport=text("sport"),
+        )
+    except ValidationError:
+        return None
 
 
 def _parse_list[T](

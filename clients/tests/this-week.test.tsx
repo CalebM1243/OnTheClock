@@ -106,6 +106,8 @@ function move(add: string, drop: string | null, gain: number): WaiverMove {
   return {
     add: wp(add),
     drop: drop === null ? null : wp(drop),
+    after: [],
+    dropStarts: false,
     bid: null,
     overLimit: null,
     weeksLeft: null,
@@ -580,5 +582,38 @@ describe("every row is on the tab it came from, with the same points", () => {
     expect(container.textContent).toContain("Def A");
     // Defense: the same number the Waivers tab shows, and who it replaces.
     expect(container.textContent).toContain("8.1 pts");
+  });
+});
+
+describe("This week and a pickup that only makes sense after another", () => {
+  const newQb = move("New QB", "Bench Guy", 6);
+  const oldQb = { ...move("Backup RB", "Old QB", 5), after: [wp("New QB")], dropStarts: true };
+  const quiet = { ...LINEUP, holes: [], changes: [] };
+
+  it("says what it waits for, on the row", async () => {
+    app(ok(quiet, { ...ADVICE, moves: [newQb, oldQb], streams: [] }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(rows()[0]).not.toContain("Only after");
+    expect(rows()[1]).toContain("Only after you get New QB: until then you need Old QB.");
+  });
+
+  it("never lists it without the pickup it waits for", async () => {
+    app(ok(quiet, { ...ADVICE, moves: [oldQb], streams: [] }));
+    await screen.findByText("See Waivers for one more pickup.");
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("leaves it out when the pickup it waits for is left out", () => {
+    // New QB would drop a player the lineup change starts, so it is left out, and so is its follower.
+    const starts = { ...newQb, drop: wp(LINEUP.changes[0]?.start?.playerId ?? "x") };
+    const picked = pickupJobs({ ...ADVICE, moves: [starts, oldQb], streams: [] }, LINEUP);
+    expect(picked.pickups).toHaveLength(0);
+    expect(picked.leftOut).toBe(2);
+  });
+
+  it("lists it only below the pickup it waits for", () => {
+    const picked = pickupJobs({ ...ADVICE, moves: [oldQb, newQb], streams: [] }, quiet);
+    expect(picked.pickups.map((p) => p.key)).toEqual(["add-New QB"]);
+    expect(picked.leftOut).toBe(1);
   });
 });

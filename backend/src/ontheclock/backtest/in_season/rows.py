@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -46,9 +47,48 @@ class Rows:
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps({"league": league, **row}) + "\n")
 
-    def read(self) -> Iterator[dict[str, Any]]:
-        """Every league's row, by league, whatever order they were worked out in."""
+    def _all(self) -> list[dict[str, Any]]:
         if not self.path.is_file():
-            return
+            return []
         lines = self.path.read_text("utf-8").splitlines()
-        yield from sorted((json.loads(x) for x in lines), key=lambda r: r["league"])
+        return sorted((json.loads(x) for x in lines), key=lambda r: r["league"])
+
+    def read(self) -> Iterator[dict[str, Any]]:
+        """Every league's row, by league, whatever order they were worked out in. A league
+        that raised an error (:func:`failure`) has no row here: it is left out."""
+        yield from (row for row in self._all() if FAILED not in row)
+
+    def failures(self) -> list[dict[str, str]]:
+        """What each failed league raised: ``{"type": ..., "at": "file.py:line"}``."""
+        return [row[FAILED] for row in self._all() if FAILED in row]
+
+
+def compare(first: Rows, second: Rows) -> tuple[int, int]:
+    """How many leagues that worked in both runs have the same row, and how many differ.
+    Nothing of a row is returned or printed."""
+    before = {row["league"]: row for row in first.read()}
+    same = differ = 0
+    for row in second.read():
+        if (other := before.get(row["league"])) is not None:
+            same += other == row
+            differ += other != row
+    return same, differ
+
+
+FAILED = "failed"
+"""The key of a league's saved row when it raised an error."""
+
+
+def failure(exc: BaseException) -> dict[str, Any]:
+    """A failed league's row: the error's type and where it was raised, never its message
+    (which can hold numbers)."""
+    where = "unknown"
+    root = Path(__file__).resolve().parents[2]  # the ontheclock package
+    frames = traceback.extract_tb(exc.__traceback__)
+    if frames:
+        inside = [f for f in frames if Path(f.filename).resolve().is_relative_to(root)]
+        last = (inside or frames)[-1]
+        name = Path(last.filename).resolve()
+        shown = name.relative_to(root).as_posix() if name.is_relative_to(root) else name.name
+        where = f"{shown}:{last.lineno}"
+    return {FAILED: {"type": type(exc).__name__, "at": where}}

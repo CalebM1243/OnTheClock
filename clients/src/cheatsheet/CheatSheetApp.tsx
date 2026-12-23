@@ -5,15 +5,9 @@
  * the server already works out for the draft panel.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import type {
-  DraftSnapshot,
-  EspnLeagueKept,
-  Sheet as SheetBody,
-  SheetSettings,
-} from "../core/api.gen";
-import { loadEspnLeagues } from "../league/load";
+import type { DraftSnapshot, Sheet as SheetBody, SheetSettings } from "../core/api.gen";
 import { draftIdFromInput } from "../core/sleeper";
 import { projectionNotes } from "../core/view";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
@@ -35,9 +29,10 @@ import {
   type Window,
 } from "./sheet";
 import { SettingsForm } from "./SettingsForm";
-import { loadSettings, saveSettings } from "./settings";
 import { PageHeader } from "../site/PageHeader";
 import { KeyForm } from "../site/KeyForm";
+import { LeagueBar, type LeagueBarProps } from "../site/LeagueBar";
+import { loadSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface CheatSheetProps {
@@ -72,7 +67,13 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [text, setText] = useState(() => loadRemembered(storage).draftId ?? "");
   const [step, setStep] = useState<Step>({ kind: "idle" });
   const [mode, setMode] = useState<Mode>("settings");
-  const espn = useEspnLeagues(props, token);
+  const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
+  const changeSetup = (next: LeagueSetup): void => {
+    // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
+    // is checked, so a lineup with no starters is saved as ESPN's usual one.
+    saveSetup(storage, next);
+    setSetup(next);
+  };
   const server = (): Server => ({
     fetch: props.fetch,
     baseUrl: props.serverUrl,
@@ -105,7 +106,6 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setStep(await build(server(), draftId, slot));
   };
   const fromSettings = async (settings: SheetSettings): Promise<void> => {
-    saveSettings(storage, settings);
     setStep({ kind: "working", what: "Working out your sheet (this can take a few seconds)" });
     const answer = await loadSheetFromSettings(server(), settings);
     if (answer.kind !== "ok") {
@@ -131,27 +131,13 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           setStep({ kind: "idle" });
         }}
         onSettings={fromSettings}
-        espnLeagues={espn}
+        setup={setup}
+        onSetup={changeSetup}
+        bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
       />
       <SiteFooter />
     </div>
   );
-}
-
-/** The ESPN leagues the extension read, to fill the settings in from. Quietly none
- * when there are none, or the server wants a key first. */
-function useEspnLeagues(props: CheatSheetProps, token: string): readonly EspnLeagueKept[] {
-  const [espn, setEspn] = useState<readonly EspnLeagueKept[]>([]);
-  useEffect(() => {
-    let live = true;
-    void loadEspnLeagues(props.fetch, props.serverUrl, token).then((loaded) => {
-      if (live && loaded.kind === "ok") setEspn(loaded.leagues);
-    });
-    return () => {
-      live = false;
-    };
-  }, [token]);
-  return espn;
 }
 
 async function build(server: Server, draftId: string, slot: number): Promise<Step> {
@@ -172,7 +158,9 @@ interface StepProps {
   readonly mode: Mode;
   readonly onMode: (mode: Mode) => void;
   readonly onSettings: (settings: SheetSettings) => Promise<void>;
-  readonly espnLeagues: readonly EspnLeagueKept[];
+  readonly setup: LeagueSetup;
+  readonly onSetup: (setup: LeagueSetup) => void;
+  readonly bar: Pick<LeagueBarProps, "serverUrl" | "token" | "fetch">;
 }
 
 function ModeSwitch(props: { readonly mode: Mode; readonly onMode: (mode: Mode) => void }) {
@@ -207,12 +195,13 @@ function StepView(props: StepProps): JSX.Element {
           <p class="cs-hint">
             Players are ordered by Sleeper's ADP for the format; an ESPN room's own list can differ.
           </p>
-          <SettingsForm
-            key={props.espnLeagues.length}
-            initial={loadSettings(props.storage)}
-            onMake={props.onSettings}
-            espnLeagues={props.espnLeagues}
+          <LeagueBar
+            setup={props.setup}
+            onChange={props.onSetup}
+            storage={props.storage}
+            {...props.bar}
           />
+          <SettingsForm setup={props.setup} onSetup={props.onSetup} onMake={props.onSettings} />
         </>
       ) : (
         <form

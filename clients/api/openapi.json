@@ -376,6 +376,16 @@
       "title": "Nominate",
       "type": "array"
      },
+     "onBlock": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AuctionOption"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "options": {
       "default": [],
       "items": {
@@ -512,6 +522,17 @@
         "type": "null"
        }
       ]
+     },
+     "nominatingSlot": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nominatingslot"
      },
      "sentAt": {
       "format": "date-time",
@@ -2861,6 +2882,11 @@
      "season": {
       "title": "Season",
       "type": "integer"
+     },
+     "seasonOver": {
+      "default": false,
+      "title": "Seasonover",
+      "type": "boolean"
      },
      "slots": {
       "additionalProperties": {
@@ -8645,6 +8671,11 @@
       ],
       "title": "Nooddsbecause"
      },
+     "planPending": {
+      "default": false,
+      "title": "Planpending",
+      "type": "boolean"
+     },
      "projections": {
       "$ref": "#/components/schemas/ProjectionsUsed"
      },
@@ -9178,6 +9209,30 @@
     "title": "SpeedRow",
     "type": "object"
    },
+   "StartOut": {
+    "additionalProperties": false,
+    "description": "A player whose starts change with the trade.",
+    "properties": {
+     "after": {
+      "title": "After",
+      "type": "number"
+     },
+     "before": {
+      "title": "Before",
+      "type": "number"
+     },
+     "player": {
+      "$ref": "#/components/schemas/TradePlayerOut"
+     }
+    },
+    "required": [
+     "player",
+     "before",
+     "after"
+    ],
+    "title": "StartOut",
+    "type": "object"
+   },
    "Status": {
     "enum": [
      "offered",
@@ -9535,6 +9590,10 @@
    "TradeAnalysisOut": {
     "additionalProperties": false,
     "properties": {
+     "byesKnown": {
+      "title": "Byesknown",
+      "type": "boolean"
+     },
      "confidence": {
       "$ref": "#/components/schemas/ConfidenceOut"
      },
@@ -9571,7 +9630,8 @@
      "weeksCounted",
      "sides",
      "projectionsAt",
-     "confidence"
+     "confidence",
+     "byesKnown"
     ],
     "title": "TradeAnalysisOut",
     "type": "object"
@@ -9615,6 +9675,17 @@
      "teamId": {
       "title": "Teamid",
       "type": "string"
+     },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
      },
      "theirWeekly": {
       "title": "Theirweekly",
@@ -9700,6 +9771,32 @@
    "TradeIdeasRequest": {
     "additionalProperties": false,
     "properties": {
+     "get": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Get"
+     },
+     "give": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Give"
+     },
      "team": {
       "pattern": "^\\d{1,4}$",
       "title": "Team",
@@ -9938,6 +10035,13 @@
       "title": "Pointsgot",
       "type": "number"
      },
+     "starts": {
+      "items": {
+       "$ref": "#/components/schemas/StartOut"
+      },
+      "title": "Starts",
+      "type": "array"
+     },
      "teamId": {
       "title": "Teamid",
       "type": "string"
@@ -9945,6 +10049,13 @@
      "value": {
       "title": "Value",
       "type": "number"
+     },
+     "weekly": {
+      "items": {
+       "$ref": "#/components/schemas/WeekOut"
+      },
+      "title": "Weekly",
+      "type": "array"
      }
     },
     "required": [
@@ -9959,7 +10070,9 @@
      "lineupBefore",
      "lineupAfter",
      "lineupDelta",
-     "value"
+     "value",
+     "starts",
+     "weekly"
     ],
     "title": "TradeSideOut",
     "type": "object"
@@ -9996,6 +10109,17 @@
      "teamId": {
       "title": "Teamid",
       "type": "string"
+     },
+     "tendency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tendency"
      }
     },
     "required": [
@@ -10514,6 +10638,11 @@
       ],
       "title": "Insetlineup"
      },
+     "inactivesOut": {
+      "default": false,
+      "title": "Inactivesout",
+      "type": "boolean"
+     },
      "kind": {
       "enum": [
        "injury",
@@ -10635,6 +10764,13 @@
       ],
       "title": "Addable"
      },
+     "after": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "After",
+      "type": "array"
+     },
      "bid": {
       "anyOf": [
        {
@@ -10655,6 +10791,11 @@
         "type": "null"
        }
       ]
+     },
+     "dropStarts": {
+      "default": false,
+      "title": "Dropstarts",
+      "type": "boolean"
      },
      "fromNextWeek": {
       "title": "Fromnextweek",
@@ -10997,6 +11138,33 @@
      "waivers"
     ],
     "title": "WatchedOut",
+    "type": "object"
+   },
+   "WeekOut": {
+    "additionalProperties": false,
+    "properties": {
+     "bye": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Bye",
+      "type": "array"
+     },
+     "change": {
+      "title": "Change",
+      "type": "number"
+     },
+     "week": {
+      "title": "Week",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "week",
+     "change",
+     "bye"
+    ],
+    "title": "WeekOut",
     "type": "object"
    },
    "WhatIfByeOut": {
@@ -12173,7 +12341,7 @@
   },
   "/api/v1/espn/leagues": {
    "get": {
-    "description": "The ESPN leagues the extension sent for this person, most recent first.",
+    "description": "The ESPN leagues the extension sent for this person, most recent first, then those\nwhose season is over and only the look-back history is kept (issue #813).",
     "operationId": "espn_leagues_kept_api_v1_espn_leagues_get",
     "responses": {
      "200": {

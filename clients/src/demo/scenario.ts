@@ -567,6 +567,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
     },
     projections: { ...DEMO_PROJECTIONS, players: DEMO_PLAYERS.length },
     noOddsBecause: null,
+    planPending: false,
     research: { ...DEMO_RESEARCH },
     dynasty: null,
   };
@@ -789,7 +790,7 @@ export function demoAuctionMessages(
           dollarsPerPoint: 0.4,
           myDollarsPerPoint: 0.38,
           roomHeat: 1.2,
-          pricesMissing: 0,
+          ...{ pricesMissing: 0, onBlock: null },
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
           nominate: late ? [] : sheet.filter((row) => row.price > row.worth).slice(0, 3),
         },

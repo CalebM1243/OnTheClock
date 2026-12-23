@@ -915,6 +915,27 @@ position, if that move still adds the helper's floor. If none does, the move is
 shown with "Your league allows N at QB. Check that this fits." It is a warning, not a
 block: teams in Sleeper's data did sometimes go over (issue 540). ESPN limits aren't read.
 
+## A pickup that only makes sense after another (issue #941)
+
+The helper values each move on the roster the ones above it leave. The Waivers tab and the
+evening and Sunday phone messages used to show them as separate choices, so a later move
+could tell you to drop your starting quarterback for a kicker with nothing saying that
+the first pickup has to come first.
+
+Each move after the first is now also valued on **today's** roster (the same add and the
+same drop alone, by the same number and floor, `Helper.depends_on`). One that falls below
+its floor alone gets `after`: the players added by the fewest earlier moves that make it
+hold (the earliest ones when sizes tie, since the first is the bigger gain; all of them if no smaller set does). `drop_starts`
+is set when the player dropped is in this week's best lineup. Which moves are listed, their
+order, points and bids do not change, and the check adds about 1% to the answer's time.
+
+* Page: under the move, in the warning colour, "Only after you get C.J. Stroud." and, when
+  `drop_starts`, ": until then you need Sam Darnold." An answer without the fields (an
+  older server) shows no line.
+* Phone messages: the same words at the end of the move's line. A dependent move whose
+  earlier move is not named in the same message is left out, never sent bare.
+* Late guillotine bids keep their own text.
+
 ## The waiver page
 
 `/app/league/` on the dashboard (works on a phone): type your Sleeper username and pick
@@ -1140,7 +1161,7 @@ his number counts for 0.63, the share set on ESPN leagues (issue #590). The page
 shows what he is counted as, and beside it his number if he plays ("10.5 (Questionable,
 16.7 if he plays)"; on a move or trending card, "(8.8 this week, 14.0 if he plays)"). From 90 minutes before his team's
 kickoff he counts in full, if the projections were read by then (a copy kept from before the
-inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issue #809: once Sleeper settles a Questionable player with ESPN at 0, Sleeper's number counts), and his
+inactives still has the doubt). Unknown kickoff: marked down. A number of 0 stays 0 (but see issues #809 and #932: a Questionable player with ESPN at 0 and a Sleeper number counts Sleeper's number, at 0.63 of it until the inactives are out), and his
 win odds use a 0.72 chance to play. The League page, Lineup tab, trade analyzer, Sunday look
 and phone alerts all use this. Not the stand-in forecast (it already uses the injury report),
 and not the owner's Wednesday forecast, which replaces Sleeper's number for moves.
@@ -1285,6 +1306,36 @@ what the server made of it.
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
   ESPN:** whether ESPN answers a request from the worker (no `Origin` or referrer); the
   visit-based way above keeps working either way.
+* **Keeps reading with Chrome closed** (`clients/src/extension/keep-running.ts`, issue
+  #802): Chrome's `background` permission makes Chrome start when the person signs in to the
+  computer and keep running with no window (in the tray), so the reads above go on with every
+  window closed. It is an optional permission, never asked at install: a switch on the
+  settings page, off at first and shown only when at least one league is kept up to date (or
+  the permission is already on), asks for it when ticked (Chrome needs the click) and gives it
+  back when unticked; a "no" leaves it off with a line saying so. Switching "Keep my ESPN
+  leagues up to date" off takes the switch away and gives the permission back. `tests/webstore.test.ts`
+  allows `background` only as optional. **Not verified until a live check on the owner's PC:**
+  that Chrome on Windows honours it for an unpacked extension (with the switch on and all
+  windows closed for an hour, a league's "last sent" on the settings page moves). The
+  alerts' ESPN reminder (docs/ALERTS.md) needs a read from the last 20 minutes, which is what
+  the background reading gives.
+* **Says when it needs something** (`clients/src/extension/freshness.ts`, issue #801): a "!"
+  on the toolbar button and a line at the top of the settings page, so silence means all is
+  well and nobody reloads it "just in case". Three causes. (1) A development build older
+  than the server's: the dashboard build writes `/app/build-id.json`, a sha256 of
+  `clients/src/**` and `package-lock.json` (sorted paths, LF line endings,
+  `scripts/source-fingerprint.mjs`); the extension build bakes in the same; checked every 6
+  hours and when the settings page opens, and a difference older than 24 hours (kept with the
+  build it was seen on, so a merge inside the 24 hours doesn't restart the count and an update
+  does) says "run the home setup command, then press Reload". A server that can't be reached
+  or answers something else says nothing; a store build never asks. (2) The server refused the
+  key or sign-in (`/api/v1/access` answers 401 or 403): "Sign in again."; only a 2xx (or no
+  saved key at all) clears it, a 429 or 5xx keeps what was known, and saving a new key or
+  server looks again at once. (3) A background ESPN league that ESPN refused the login for
+  (a visit ends that): "Open league N on ESPN once." Not for a deleted league or one without
+  your team (a visit can't end those), not past the season's end, and not while the
+  background reading is switched off. The mark goes away by itself when the cause does and is
+  put back when the worker starts. No notification, no new permission.
 * **How many free agents**: 250, in one request (about 0.9 MB from ESPN, at most every 30
   minutes). Replaying 218 Sleeper leagues of 2025 as a stand-in (most owned across 240
   leagues; 4,153 team-weeks with a suggested move), the helper's best pickup was outside
@@ -1382,21 +1433,39 @@ what the server made of it.
   **After an old ESPN visit** (issue #759). "Out" is decided by when ESPN was read, and the
   visit is often from the day before. So for a player matched to Sleeper whose status,
   with the newer news in, is Questionable, a Sleeper read from 90 minutes before his
-  kickoff until his kickoff (`news.read_at`) settles the doubt: Sleeper has a number above
+  kickoff, or any time after it (`news.read_at`), settles the doubt: Sleeper has a number above
   0 for him: he counts in full (no mark-down); Sleeper has a row for him this week with a
   number of 0 or none: he is not playing, counted 0 and shown Out, as one ruled out since
   the read (a hole in the Lineup tab, the alert says so). Sleeper's number can reach 0
   before his tag moves (4 of 12 scratched players in weeks 14 and 15 of 2026, up to about
   1.6 hours). Whether Sleeper has a number does not depend on the league's scoring or on
   `ONTHECLOCK_ESPN_PROJECTION_AVERAGE`. No sure match, no row, an unknown kickoff, Sleeper
-  down, a Sleeper read before the inactives or after kickoff: as before.
+  down, a Sleeper read before the inactives: as before.
+
+  **After his kickoff** (issue #893). The same read settles the doubt once his game has
+  started, so his number, and his win odds, don't drop back to ESPN's at kickoff: the
+  inactive list is long out, and Sleeper keeps projecting a player whose game is under way:
+  in saved copies of its 2026 projections (weeks 14 and 15) every QB, RB, WR and TE with 5+
+  points before kickoff still had his number in all 786 readings within 3 hours after it,
+  and the one number withdrawn later went 27 hours after kickoff, for a player tagged Out.
+  So a missing number then means he was scratched. No change was seen between a read just before and just after
+  kickoff, for ESPN at 0 or above 0 (a fresh visit during the game too: he has points
+  left, not "final"). Sleeper leagues already counted a read after kickoff in full. The
+  news alert for a Questionable player whose doubt is settled with a number above 0
+  (`inactivesOut`) says "The inactives are out and he is still projected to play." and
+  doesn't ask to check them; a number of 0 keeps the old wording.
 
   **ESPN at 0** (issue #809). ESPN sometimes projects 0 for a Questionable player who
   plays (4 of 34 among the 400 most owned, Sleeper above 10). When the read above settles
   him and ESPN's number is 0, Sleeper's number in the league's scoring is his number
   (a fresh ESPN visit after the inactives with Sleeper read after them too gives the same).
-  Before the inactives he stays 0, and the Lineup tab and the alert name both numbers
-  ("Questionable: ESPN projects 0, Sleeper 16.7"). Without scoring rules, Sleeper at 0 or
+  Before the inactives (issue #932) he counts the Questionable share, 0.63, of Sleeper's
+  number (and the rain share), as every Questionable player does, instead of 0: one number
+  for the Lineup tab, Waivers, trades and the alerts, and he is an ordinary starter, not a
+  hole. The Lineup tab keeps both numbers in view ("Questionable: ESPN projects 0, Sleeper
+  16.7. Counted at 63% of Sleeper's number until the inactives are out."). The 0.63 is not
+  measured for the few players ESPN has at 0: this is consistency with every other
+  Questionable player, not a gain. Without scoring rules, Sleeper at 0 or
   no row, Out, Doubtful, IR: unchanged. The read time and
   the answer ride in the kept news statuses (`SleeperStatus.word_at`, `number`), so every
   page (Lineup tab, kickoff alert, waivers, trades) and a league restored after a restart
@@ -1525,6 +1594,21 @@ competitive managers. ESPN's own projections couldn't be used (none exist from b
 2026), and these are not leagues held back to confirm it. The lower floor and the forecast
 stay off in ESPN leagues: they passed on Sleeper leagues, but under ESPN's rules the gain is
 not shown.
+
+## After the league's last week (issue #813)
+
+Once the league's last week is behind us the waiver and lineup tabs say so in one
+plain sentence ("This league's season ended after week N. The look-back tabs still work.",
+a 409) instead of advising on week 18, and the phone alerts stay silent. ESPN leagues
+are judged from the schedule (the last week in it) or, when the extension hasn't sent
+one, from ESPN's own week passing the end; Sleeper leagues from `playoff_week_start`
+and `playoff_teams` (a league that says neither is never judged over; guillotine
+leagues keep their own rules; `playoff_week_start` 0 means no playoffs, so never over).
+`GET /espn/leagues` also lists a finished league whose waivers read has expired but whose
+history is still kept, and its Waivers, Lineup and Trade tabs answer with the plain
+"season ended" 409. The "visit is old" mark is kept per account key. The look-back tabs (moves, power rankings, playoff odds)
+keep their copy 180 days once the season is over (7 before), so they still open after
+the season; a visit older than that shows "Your last ESPN visit is more than a week old".
 
 ## Guillotine leagues: late-season bids
 

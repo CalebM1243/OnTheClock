@@ -156,6 +156,7 @@ export const PANEL_CSS = `
 .otc-rank { font-size: 12px; color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; }
+.otc-sofar { font-size: 12px; font-weight: 600; color: var(--muted); }
 .otc-name-line { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 2px; min-width: 0; }
 .otc-name-line > .otc-player-name, .otc-name-line > .otc-best-name { min-width: 0; }
 .otc .otc-injury { position: relative; flex: none; margin: 0; font: inherit; font-size: 11px; font-weight: 700; line-height: 1.4; padding: 1px 6px; border-radius: 6px; border: 1px solid #ff8a7a; color: #ff8a7a; background: #2e1614; cursor: pointer; }
@@ -176,6 +177,19 @@ export const PANEL_CSS = `
 
 .otc-notes { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--faint); padding: 0 10px; overflow-wrap: anywhere; }
 .otc-more { align-self: center; }
+.otc-finder { display: flex; flex-direction: column; gap: 6px; }
+.otc-finder-top { display: flex; gap: 6px; align-items: center; }
+.otc-find-input { flex: 1 1 auto; min-width: 0; height: 34px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 16px; }
+.otc-find-input::placeholder { color: var(--muted); }
+.otc-find-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.otc-find-input:focus-visible, .otc-find-btn:focus-visible { outline: 2px solid var(--accent-line, #8ab8ff); outline-offset: 1px; }
+.otc-find-pos { display: flex; flex-wrap: wrap; gap: 4px; }
+.otc-find-btn { height: 30px; min-width: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--soft); font-size: 12.5px; font-weight: 600; }
+.otc-find-btn[aria-pressed="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.otc-found-note { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--mid); }
+.otc-gonelist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.otc-gonelist li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 10px; background: var(--row); }
+.otc-gone-by { font-size: 12.5px; font-weight: 600; color: var(--mid); text-align: right; overflow-wrap: anywhere; }
 
 .otc-opp { border-radius: 12px; background: var(--raised); border: 1px solid var(--line); padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; }
 .otc-opp[data-clock="true"] { border-color: var(--accent-line); }
@@ -309,6 +323,8 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
   .otc button, .otc select { -webkit-tap-highlight-color: transparent; }
   .otc-tab { height: 44px; font-size: 14px; }
   .otc-btn, .otc-select { height: 44px; }
+  .otc-find-input { height: 44px; }
+  .otc-find-btn { height: 40px; }
   .otc-icon-btn { width: 44px; height: 44px; }
   .otc-picker button { height: 48px; }
   .otc-row { padding-top: 12px; padding-bottom: 12px; }

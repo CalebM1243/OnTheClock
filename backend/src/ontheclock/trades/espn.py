@@ -52,6 +52,7 @@ def espn_trade_league(
     rostered = frozenset(p for t in teams for p in t.players)
     return TradeLeague(
         week=snapshot.period,
+        season=snapshot.season,
         regular_weeks=regular,
         playoff_teams=playoff_teams,
         playoff_weeks=playoffs,

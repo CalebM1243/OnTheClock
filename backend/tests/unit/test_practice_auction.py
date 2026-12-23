@@ -8,7 +8,9 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
+from ontheclock.domain.enums import Position
 from ontheclock.domain.events import AuctionBlockChanged, PickMade, StatusChanged
+from ontheclock.domain.models import PlayerRef
 from ontheclock.engine import DraftEngine
 from ontheclock.practice.auction import AuctionRoom, AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
@@ -98,6 +100,18 @@ async def test_the_source_tells_every_sale_the_block_and_the_end() -> None:
     assert shown, "the person saw the room's players on the block"
     assert all(b.bid == 1 and b.nominator_slot != 2 for b in shown)
     assert blocks[-1].block is None
+
+
+async def test_the_source_names_the_persons_seat_when_it_is_their_turn_to_nominate() -> None:
+    draft = await auction()
+    await play(draft)
+    events = [e async for e in draft.source.events()]
+    blocks = [e for e in events if isinstance(e, AuctionBlockChanged)]
+    named = [b for b in blocks if b.nominating_slot is not None]
+    assert named, "the person's turns to put a player up were said"
+    assert all(b.block is None and b.nominating_slot == AUCTION.slot for b in named)
+    assert blocks[-1].block is None
+    assert blocks[-1].nominating_slot is None  # not at the end of the draft
 
 
 async def at_a_bid(draft: PracticeAuction) -> AuctionView:
@@ -280,3 +294,112 @@ def test_the_turn_to_put_a_player_up_passes_after_every_sale() -> None:
         while order[(order.index(before) + step) % len(order)] not in seats:
             step += 1
         assert now == order[(order.index(before) + step) % len(order)]
+
+
+async def test_the_person_may_put_up_a_player_only_the_advice_names() -> None:
+    async def added(_season: str) -> list[PlayerRef]:
+        return [
+            PlayerRef(
+                platform_id="x00",
+                player_key="sleeper:x00",
+                name="Extra Kicker",
+                position=Position.K,
+                nfl_team="DAL",
+            )
+        ]
+
+    first = PracticeSettings(teams=4, bench=6, slot=1, draft_type="auction", budget=200)
+    draft = await drafts(extra_players=added).create(first, owner=None, client="c")
+    assert isinstance(draft, PracticeAuction)
+    assert [p.player_id for p in await draft.available(query="Extra Kicker")] == ["x00"]
+    view = await draft.view()
+    assert view.your_turn
+    view = await draft.nominate("x00", 1)
+    assert view.auction is not None
+    on_block = view.auction.block is not None and view.auction.block.platform_id == "x00"
+    sold = any(pick.player.platform_id == "x00" for pick in draft.engine.picks)
+    assert on_block or sold
+
+
+def _kickers(count: int = 5) -> list[PlayerRef]:
+    return [
+        PlayerRef(
+            platform_id=f"x{i:02d}",
+            player_key=f"sleeper:x{i:02d}",
+            name=f"Extra Kicker {i}",
+            position=Position.K,
+            nfl_team="DAL",
+        )
+        for i in range(count)
+    ]
+
+
+def _whole_auction(sales: AuctionRoom) -> list[tuple[str, int | None]]:
+    sales.run()
+    while not sales.engine.is_complete():
+        if sales.phase == "nominate":
+            sales.nominate(sales._left()[0].platform_id, 3)
+        else:
+            sales.bid(3)
+    return [(p.player.platform_id, p.auction_amount) for p in sales.engine.picks]
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_players_only_the_advice_names_change_nothing_in_the_room(seed: int) -> None:
+    """The computer seats never put them up and the prices are the board's own: the same
+    seed sells the same players for the same money with or without them."""
+    assert _whole_auction(room(seed, extra=_kickers())) == _whole_auction(room(seed))
+
+
+def test_the_computer_seats_never_put_up_an_added_player_while_the_board_has_players() -> None:
+    sales = room(4, extra=_kickers())
+    sold = _whole_auction(sales)
+    assert not any(player.startswith("x") for player, _ in sold)
+
+
+def test_added_players_are_listed_late_and_only_the_person_may_name_them() -> None:
+    sales = room(5, extra=_kickers(3))
+    sales.run()
+    assert sales.phase == "nominate"
+    assert {p.platform_id for p in sales._left()}.isdisjoint({"x00", "x01", "x02"})
+    assert {"x00", "x01", "x02"} <= {p.platform_id for p in sales._left(extra=True)}
+    late = max(a for key, a in sales._room_adp.items() if not key.startswith("sleeper:x"))
+    assert all(sales._room_adp[f"sleeper:x{i:02d}"] > late for i in range(3))
+
+
+def test_a_player_on_the_board_and_in_the_added_list_is_one_player() -> None:
+    twice = PlayerRef(
+        platform_id="p000",
+        player_key="sleeper:p000",
+        name="Player 0",
+        position=Position.RB,
+        nfl_team=None,
+    )
+    sales = room(6, extra=[twice])
+    assert sales._extra == []
+    assert [p.platform_id for p in sales._left(extra=True)].count("p000") == 1
+
+
+def test_a_room_whose_board_runs_out_goes_on_with_the_added_players() -> None:
+    sales = room(7, extra=_kickers(60))
+    sales._players = sales._players[:2]  # the board has two players for four rosters
+    sales.run()
+    while not sales.engine.is_complete():
+        if sales.phase == "nominate":
+            sales.nominate(sales._left(extra=True)[0].platform_id, 1)
+        else:
+            sales.bid(0)
+    assert any(p.player.platform_id.startswith("x") for p in sales.engine.picks)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_even_a_highly_ranked_added_player_is_neither_put_up_nor_priced_by_the_room(
+    seed: int,
+) -> None:
+    """Were the added players counted in the room's prices or open to its seats, one
+    ranked first would move the sales; the room plays as it would without him."""
+    with_one = room(seed, extra=_kickers(1))
+    with_one._room_adp["sleeper:x00"] = 0.1
+    sold = _whole_auction(with_one)
+    assert sold == _whole_auction(room(seed))
+    assert not any(player == "x00" for player, _ in sold)

@@ -674,6 +674,18 @@ def test_an_auctions_block_is_served_as_the_feed_reads_it(fake_sleeper: FakeSlee
         assert (nobody.json()["block"], nobody.json()["at"]) == (None, None)
         draft = fake_sleeper.responses[draft_path]
         fake_sleeper.responses[draft_path] = draft | {
+            "status": "drafting",
+            "metadata": draft["metadata"]
+            | {
+                "nominated_player_id": None,
+                "nominating_slot": "6",
+                "last_action_at": "1797120600000",
+            },
+        }
+        said = wait_for(lambda: api.get(block), lambda r: r.json()["nominatingSlot"] is not None)
+        assert (said.json()["block"], said.json()["nominatingSlot"]) == (None, 6)
+        draft = fake_sleeper.responses[draft_path]
+        fake_sleeper.responses[draft_path] = draft | {
             "metadata": draft["metadata"]
             | {
                 "nominated_player_id": "4034",
@@ -2035,3 +2047,37 @@ def test_healthz_shows_a_late_stand_in_and_survives_a_damaged_status_file(
         answer = client.get("/healthz")
         assert answer.status_code == 200
         assert answer.json()["weeklyFiles"] in ("ok", "late")
+
+
+PLANNER_FIELDS = {
+    "planner",
+    "plannerStarted",
+    "plannerFinished",
+    "plannerLate",
+    "plannerFailed",
+    "plannerDropped",
+    "plannerSkippedBusy",
+    "plannerSkippedMemory",
+    "plannerLastSeconds",
+    "plannerSlowestSeconds",
+}
+
+
+def test_healthz_says_whether_the_planner_finishes_its_plans() -> None:
+    with TestClient(create_app(Settings())) as client:
+        body = client.get("/healthz").json()
+        assert body.keys() >= PLANNER_FIELDS
+        assert body["plannerStarted"] == 0
+        planning = client.app.state.advice.planning  # type: ignore[attr-defined]
+        planning.plans, planning.finished = 2, 1
+        planning.late = 1
+        body = client.get("/healthz").json()
+        assert (body["plannerStarted"], body["plannerFinished"], body["plannerLate"]) == (2, 1, 1)
+
+
+def test_healthz_shows_the_planner_only_to_a_reader_with_the_status_token() -> None:
+    settings = Settings(environment="test", status_token=STATUS)  # type: ignore[arg-type]
+    with TestClient(create_app(settings)) as api:
+        assert api.get("/healthz").json() == {"status": "ok"}
+        with_token = api.get("/healthz", headers={"Authorization": "Bearer " + STATUS}).json()
+    assert with_token.keys() >= PLANNER_FIELDS

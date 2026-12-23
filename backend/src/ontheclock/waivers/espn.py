@@ -260,6 +260,16 @@ def season_shape(snapshot: EspnWaiverSnapshot) -> tuple[int, int, int]:
     return regular, teams, playoff_weeks(min(teams, len(snapshot.teams)) or 2)
 
 
+def season_ended(snapshot: EspnWaiverSnapshot, week_now: int | None = None) -> bool:
+    """Whether the league's last scoring period (``final_scoring_period``) is behind the
+    read's period or behind the NFL week now (``week_now``; ``None``: not known). A
+    league that doesn't say (an older extension) is never over."""
+    final = snapshot.final_scoring_period
+    if final is None:
+        return False
+    return snapshot.period > final or (week_now is not None and week_now > final)
+
+
 def roster_positions(counts: Mapping[int, int]) -> list[str]:
     """ESPN's lineup slot counts as the engine's slot names (IR kept as ``IR``, slots
     we have no use for left out)."""
@@ -342,13 +352,16 @@ def live_player(
         now = replace(now, body_part=news.body_part, missed=news.missed)
     kickoff = None if game is None else game.kickoff
     word_at = None if news is None else news.word_at
-    # Sleeper read once the inactive list was out, before his game, settles the doubt
-    # that an old ESPN visit leaves (docs/WAIVERS.md, "Questionable players").
+    # Sleeper read once the inactive list was out settles the doubt that an old ESPN visit
+    # leaves (docs/WAIVERS.md, "Questionable players"), and so does a read since his game
+    # started: the inactive list is long out and Sleeper keeps projecting a man who plays
+    # (so a missing number then means he was scratched), so the number doesn't drop back
+    # to ESPN's at kickoff (issue #893).
     if (
         now.status == "questionable"
         and kickoff is not None
         and word_at is not None
-        and kickoff - INACTIVES_OUT <= word_at < kickoff
+        and kickoff - INACTIVES_OUT <= word_at
     ):
         if news is not None and news.number:
             read_at = word_at if read_at is None else max(read_at, word_at)
@@ -359,7 +372,14 @@ def live_player(
         else:
             now = _with_status(now, SleeperStatus("Out", projected=False))
     if now.status == "questionable" and not now.this_week and sleeper and sleeper > 0:
-        now = replace(now, sleeper_number=sleeper)
+        # Before the inactives are out ESPN's 0 isn't a verdict on a man Sleeper projects
+        # (issue #932): he counts at the Questionable share of Sleeper's number, as every
+        # Questionable player does, instead of 0. ``sleeper_number`` keeps both numbers
+        # in view (the Lineup tab says "ESPN projects 0, Sleeper 17.9").
+        now = replace(now, this_week=sleeper, averaged=False, sleeper_number=sleeper)
+        # The number is Sleeper's, so its doubt is judged by when Sleeper was read, not
+        # ESPN (an older Sleeper number stays marked down, whenever ESPN was read).
+        read_at = word_at
     return with_doubt(now, kickoff, read_at)
 
 

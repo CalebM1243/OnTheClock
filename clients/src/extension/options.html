@@ -160,6 +160,15 @@
                 padding: 14px 16px;
                 gap: 6px;
             }
+            #attention {
+                border: 1px solid #ff8a5c;
+                border-radius: 12px;
+                padding: 14px 16px;
+                gap: 6px;
+            }
+            #attention h2 {
+                color: #ff8a5c;
+            }
             #hint h2 {
                 color: #ffcf70;
             }
@@ -248,6 +257,10 @@
                 </svg>
                 OnTheClock
             </h1>
+            <section id="attention" aria-labelledby="attention-title" hidden>
+                <h2 id="attention-title">Needs a look</h2>
+                <div id="attention-lines"></div>
+            </section>
             <section id="hint" aria-labelledby="hint-title" hidden>
                 <h2 id="hint-title"></h2>
                 <div id="hint-lines"></div>
@@ -306,7 +319,8 @@
             </section>
             <section class="expect" aria-labelledby="expect-title">
                 <h2 id="expect-title">
-                    <span class="step-number" aria-hidden="true">3</span>Open your draft room
+                    <span class="step-number" aria-hidden="true">3</span>Open your draft room, or
+                    your league
                 </h2>
                 <ul>
                     <li>
@@ -316,13 +330,24 @@
                     <li>
                         <strong>ESPN:</strong> join the draft room from your league page. The panel
                         finds your team from the room. It uses your ESPN login, which stays in this
-                        browser, to read your league's settings.
+                        browser, to read your league's settings. In the season, open your league
+                        page on ESPN (your team or the league home): a note in the corner says when
+                        OnTheClock has read it, and
+                        <a href="https://ontheclock-production.up.railway.app/app/league/"
+                            >the League page</a
+                        >
+                        then shows it. For a Sleeper league, use the website.
                     </li>
                     <li>
                         The panel has three tabs: <strong>Advice</strong> (who to take now and why),
                         <strong>Who lasts</strong> (the chance each player is still there at your
                         next pick) and <strong>Opponents</strong> (what the teams before you are
                         likely to do).
+                    </li>
+                    <li>
+                        The bar at the bottom of the panel shows what your team still needs. Tap it
+                        to open <strong>My team</strong>. A <strong>!</strong> on OnTheClock's
+                        toolbar button means this page has something for you to do.
                     </li>
                     <li>
                         Mock drafts work too, and are the best way to try it before your real draft.
@@ -347,11 +372,22 @@
                     background while Chrome is running, so alerts and the Lineup and Waivers tabs
                     stay current. It uses your ESPN login without ever seeing or saving it, reads
                     only leagues you opened this season (at most 10), and stops when you sign out.
+                    With the second switch below (off at first), Chrome also starts with your
+                    computer and keeps reading with no window open; turning it off gives that
+                    permission back.
                 </p>
                 <label class="check">
                     <input id="espn-on" type="checkbox" checked />
                     Keep my ESPN leagues up to date
                 </label>
+                <div id="espn-closed-box" hidden>
+                    <label class="check">
+                        <input id="espn-closed" type="checkbox" />
+                        Keep my ESPN leagues current when Chrome is closed. Chrome will start with
+                        your computer and stay in the tray.
+                    </label>
+                    <p id="espn-closed-result" role="status"></p>
+                </div>
                 <ul id="espn-leagues" class="plain"></ul>
                 <p id="espn-empty">
                     No league yet. Open one of your leagues on fantasy.espn.com and it appears here.

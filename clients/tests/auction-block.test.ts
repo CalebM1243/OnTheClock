@@ -7,6 +7,7 @@ import {
   SLEEPER_BLOCK,
   blockFromDraft,
   blockFromFrame,
+  blockFromServer,
   readBlockMessage,
   readSleeperDraft,
   type Fetcher,
@@ -52,10 +53,10 @@ describe("blockFromFrame, on a recorded Sleeper auction", () => {
     expect(told).toEqual([
       ["heartbeat reply", null],
       ["draft started: no one up yet", { block: null, at: 0 }],
-      ["team 1 (the person) to nominate", { block: null, at: 1797120571168 }],
+      ["team 1 (the person) to nominate", { block: null, at: 1797120571168, nominatingSlot: 1 }],
       [
         "team 1 hovers a player before nominating: still no one up",
-        { block: null, at: 1797120583719 },
+        { block: null, at: 1797120583719, nominatingSlot: 1 },
       ],
       [
         GIBBS_UP,
@@ -71,7 +72,10 @@ describe("blockFromFrame, on a recorded Sleeper auction", () => {
         },
       ],
       ["9221 sold to team 1 for $1", null],
-      ["after the sale: team 2 to nominate, no one up", { block: null, at: 1797120677282 }],
+      [
+        "after the sale: team 2 to nominate, no one up",
+        { block: null, at: 1797120677282, nominatingSlot: 2 },
+      ],
       [
         CMC_UP,
         {
@@ -133,6 +137,37 @@ describe("blockFromFrame, on a recorded Sleeper auction", () => {
       `"description":"${"x".repeat(MAX_HINT_SCAN_CHARS)}"`,
     );
     expect(blockFromFrame(huge, DRAFT)).toBeNull();
+  });
+});
+
+describe("blockFromServer", () => {
+  const now = (block: unknown, nominatingSlot: number | null) =>
+    ({
+      block,
+      nominatingSlot,
+      at: "2026-12-13T00:11:18Z",
+      sentAt: "2026-12-13T00:11:19Z",
+    }) as never;
+  const up = {
+    platformId: "4034",
+    playerKey: "sleeper:4034",
+    bid: 1,
+    bidderSlot: 2,
+    nominatorSlot: 2,
+    endsAt: "2026-12-13T00:12:48Z",
+  };
+
+  it("carries the choosing team only with nobody up", () => {
+    expect(blockFromServer(now(null, 4))).toEqual({
+      block: null,
+      at: Date.parse("2026-12-13T00:11:18Z"),
+      nominatingSlot: 4,
+    });
+    expect("nominatingSlot" in blockFromServer(now(null, null))).toBe(false);
+    // Somebody is up: the block says who put him up, whatever else the server said.
+    const told = blockFromServer(now(up, 3));
+    expect(told.block?.playerId).toBe("4034");
+    expect("nominatingSlot" in told).toBe(false);
   });
 });
 

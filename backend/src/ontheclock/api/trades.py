@@ -22,16 +22,16 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterator
+from collections.abc import Callable, Collection, Hashable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from weakref import WeakValueDictionary
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import (
@@ -113,6 +113,9 @@ class TradeTeamOut(DomainModel):
     """Best expected points first; injured-reserve players last."""
     reserve: list[str]
     """Ids of the players in an injured-reserve or taxi slot."""
+    tendency: str | None = None
+    """"More likely to trade" or "Less likely to trade" (the likeliest and least likely third
+    of the league by trades and moves so far), else ``None``. Not a chance of yes."""
 
 
 class TradeLeagueOut(DomainModel):
@@ -134,6 +137,24 @@ class TradeRequest(DomainModel):
     team_b: Annotated[str, Field(pattern=r"^\d{1,4}$")]
     a_gives: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=20)]
     b_gives: Annotated[list[Annotated[str, Field(max_length=40)]], Field(max_length=20)]
+
+
+class StartOut(DomainModel):
+    """A player whose starts change with the trade."""
+
+    player: TradePlayerOut
+    before: float
+    """Share of the weeks counted (0 to 1) he is in the team's best lineup before the trade."""
+    after: float
+
+
+class WeekOut(DomainModel):
+    week: int
+    change: float
+    """The week's change in best-lineup points, scaled like ``lineupDelta`` (the weeks
+    add up to it, within rounding)."""
+    bye: list[str]
+    """Names of players in the trade whose team is on a bye that week."""
 
 
 class TradeSideOut(DomainModel):
@@ -158,6 +179,11 @@ class TradeSideOut(DomainModel):
     value: float
     """The side's number: the change in its best lineup's projected points, scaled
     (equal to ``lineupDelta``)."""
+    starts: list[StartOut]
+    """Who starts more or less: players whose share of the weeks counted in the best
+    lineup changes by 0.1 or more, biggest change first."""
+    weekly: list[WeekOut]
+    """The lineup change in each week counted."""
 
 
 class ConfidenceOut(DomainModel):
@@ -178,6 +204,9 @@ class TradeAnalysisOut(DomainModel):
     sides: list[TradeSideOut]
     projections_at: datetime | None
     confidence: ConfidenceOut
+    byes_known: bool
+    """Whether the schedule's byes are in the numbers (false: only next week's bye is
+    known, or none)."""
 
 
 def _player(points: PlayerPoints, player_id: str) -> TradePlayerOut:
@@ -206,6 +235,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
                 record=team.record,
                 players=[_player(points, p) for p in ordered],
                 reserve=sorted(away),
+                tendency=league.tendency.get(team.team_id),
             )
         )
     return TradeLeagueOut(
@@ -236,6 +266,18 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             lineup_after=round(s.lineup_after, 1),
             lineup_delta=round(shown(s.lineup_delta), 1),
             value=round(shown(s.value), 1),
+            starts=[
+                StartOut(player=_player(points, t.player_id), before=t.before, after=t.after)
+                for t in sorted(s.starts, key=lambda t: (-abs(t.after - t.before), t.player_id))
+            ],
+            weekly=[
+                WeekOut(
+                    week=week,
+                    change=round(shown(change), 2),
+                    bye=_on_bye(league, week, (*s.gives, *s.gets)),
+                )
+                for week, change in zip(points.weeks, s.weekly, strict=False)
+            ],
         )
 
     return TradeAnalysisOut(
@@ -248,7 +290,21 @@ def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
             rate=result.confidence,
         ),
         projections_at=league.projections_at,
+        byes_known=byes_known(league),
     )
+
+
+def byes_known(league: TradeLeague) -> bool:
+    """Whether the season's schedule was read, so every bye is in the numbers."""
+    return any(p.bye_week is not None for p in league.players.values())
+
+
+def _on_bye(league: TradeLeague, week: int, players: Collection[str]) -> list[str]:
+    return [
+        known.name
+        for p in players
+        if (known := league.players.get(p)) is not None and known.bye_week == week
+    ]
 
 
 def _slot(app: FastAPI) -> asyncio.Semaphore:
@@ -348,6 +404,48 @@ IDEAS_KEPT = 64
 
 class TradeIdeasRequest(DomainModel):
     team: Annotated[str, Field(pattern=r"^\d{1,4}$")]
+    get: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    """Only offers that get this player (he is on another team)."""
+    give: Annotated[str, Field(min_length=1, max_length=40)] | None = None
+    """Only offers that give this player (he is on the person's team)."""
+
+    @model_validator(mode="after")
+    def _one_player(self) -> TradeIdeasRequest:
+        if self.get is not None and self.give is not None:
+            raise ValueError("name a player to get or to give, not both")
+        return self
+
+
+NO_MATCH = (
+    "That player couldn't be matched to Sleeper's player list, so no offers can be worked "
+    "out for him."
+)
+
+
+def _named_finder(find: Any, get: str | None, give: str | None) -> Any:
+    """``find`` asked for one named player; unnamed, ``find`` itself (so nothing changes)."""
+    if get is not None:
+        return partial(find, get=get)
+    if give is not None:
+        return partial(find, give=give)
+    return find
+
+
+def _check_named(league: TradeLeague, body: TradeIdeasRequest) -> None:
+    """422 unless the named player is where he has to be: on another team to get him, on
+    the person's own to give him."""
+    if body.get is None and body.give is None:
+        return
+    me = league.team(body.team)
+    if me is None:
+        raise HTTPException(status_code=422, detail="that team is not in the league")
+    mine = {*me.players, *me.reserve}
+    if body.give is not None and body.give not in mine:
+        raise HTTPException(status_code=422, detail="that player is not on your team")
+    if body.get is not None:
+        theirs = {p for t in league.teams if t is not me for p in (*t.players, *t.reserve)}
+        if body.get not in theirs:
+            raise HTTPException(status_code=422, detail="that player is not on another team")
 
 
 class TradeIdeaOut(DomainModel):
@@ -360,6 +458,8 @@ class TradeIdeaOut(DomainModel):
     your_weekly: float
     """Planned change for the person's team, points a week, by the analyzer's value."""
     their_weekly: float
+    tendency: str | None = None
+    """The other team's label, as on :class:`TradeTeamOut`."""
 
 
 class OfferOut(DomainModel):
@@ -466,6 +566,7 @@ def ideas_out(
                 drops=[_player(points, p) for p in i.sides[0].dropped],
                 your_weekly=round(shown(i.mine_per_week), 1),
                 their_weekly=round(shown(i.theirs_per_week), 1),
+                tendency=league.tendency.get(i.team_id),
             )
             for i in ideas
         ],
@@ -533,12 +634,14 @@ async def sleeper_trade_ideas(
         league = await _sleeper_league(service, league_id, None, owner=is_owner(request))
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
+    _check_named(league, body)
     marks = await _marks(request, "sleeper", league_id, league, body.team)
     if (why := unavailable(league)) is not None:
         return ideas_out(league, [], why, marks.view)
-    key = (_ideas_key(league_id, body.team, league), marks.blocked)
+    key = (_ideas_key(league_id, body.team, league), marks.blocked, body.get, body.give)
+    named = _named_finder(find_trades, body.get, body.give) if body.get or body.give else None
     async with _account_lock(app, _caller_key(request)):
-        ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, None))
+        ideas = await _worked_out(app, key, league, body.team, find=_worked_with(marks, named))
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)
 
 
@@ -771,7 +874,7 @@ async def _kept(request: Request, league_id: str) -> TradeLeague:
 @router.get(
     "/espn/leagues/{league_id}/trade-league",
     response_model=TradeLeagueOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_league(request: Request, league_id: EspnId) -> TradeLeagueOut:
     return await asyncio.to_thread(league_out, await _kept(request, league_id))
@@ -795,7 +898,7 @@ NO_PLAYER_LIST = "Sleeper's player list couldn't be read. Try later."
 @router.post(
     "/espn/leagues/{league_id}/trade-ideas",
     response_model=TradeIdeasOut,
-    dependencies=[restored(Kind.WAIVERS)],
+    dependencies=[restored(Kind.WAIVERS, Kind.HISTORY)],
 )
 async def espn_trade_ideas(
     request: Request,
@@ -811,15 +914,25 @@ async def espn_trade_ideas(
         raise HTTPException(status_code=404, detail=NO_ESPN_READ)
     snapshot = read.snapshot
     byes = await get_game_lines(request).byes(snapshot.season)
-    league = as_trade_league(snapshot, read.read_at, read.statuses, byes)
+    league = get_trade_store_of(app).labelled(
+        caller, league_id, as_trade_league(snapshot, read.read_at, read.statuses, byes)
+    )
     if league.team(body.team) is None:
         raise HTTPException(status_code=422, detail="that team is not in the league")
+    _check_named(league, body)
     scoring = scoring_of(snapshot)
     marks = await _marks(request, "espn", league_id, league, body.team)
     if (why := blocked(league)) is not None or scoring is None:
         return ideas_out(league, [], why or NO_SCORING, marks.view)
     # Kept per account: two people's reads of one ESPN league are not shared.
-    key = (caller, read.read_at, _ideas_key(league_id, body.team, league), marks.blocked)
+    key = (
+        caller,
+        read.read_at,
+        _ideas_key(league_id, body.team, league),
+        marks.blocked,
+        body.get,
+        body.give,
+    )
     async with _account_lock(app, caller):
         if (ideas := _kept_ideas(app).get(key)) is None:
             advice = getattr(app.state, "advice", None)
@@ -836,6 +949,8 @@ async def espn_trade_ideas(
                     matches.sleeper,
                     superflex=superflex,
                 )
+            if any(p is not None and p not in matches.ids for p in (body.get, body.give)):
+                return ideas_out(league, [], NO_MATCH, marks.view)
             made = espn_finder_league(league, matches, board, adp)
             if (why := unavailable(made.league, made.board)) is not None:
                 return ideas_out(league, [], why, marks.view)
@@ -855,7 +970,11 @@ async def espn_trade_ideas(
                 partial(espn_ideas, matches=matches),
                 _worked_with(
                     _Marks(marks.view, skip),
-                    partial(find_trades, board=made.board, untradeable=made.untradeable),
+                    _named_finder(
+                        partial(find_trades, board=made.board, untradeable=made.untradeable),
+                        None if body.get is None else matches.ids[body.get],
+                        None if body.give is None else matches.ids[body.give],
+                    ),
                 ),
             )
     return await asyncio.to_thread(ideas_out, league, ideas, None, marks.view)

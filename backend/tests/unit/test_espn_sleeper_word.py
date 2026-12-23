@@ -198,7 +198,7 @@ def test_the_boundaries_are_exact() -> None:
     at_90 = _week(_news(read=KICKOFF - INACTIVES_OUT))
     at_kickoff = _week(_news(read=KICKOFF))
     assert _counted(at_90) == 14.0  # exactly 90 minutes before kickoff settles it
-    assert _counted(at_kickoff) == pytest.approx(8.82)  # exactly at kickoff does not
+    assert _counted(at_kickoff) == 14.0  # nor does his game starting: the number stays (#893)
 
 
 def test_an_early_read_with_no_number_leaves_him_alone() -> None:
@@ -286,11 +286,6 @@ def test_an_unknown_kickoff_changes_nothing() -> None:
     assert _counted(week) == pytest.approx(8.82)
 
 
-def test_once_his_game_started_nothing_changes() -> None:
-    week = _week(_news(0.0, "Questionable", read=KICKOFF + timedelta(minutes=30)))
-    assert _counted(week) == pytest.approx(8.82)
-
-
 def test_it_works_with_the_average_off() -> None:
     snapshot = _snapshot()
     sleeper = _from_sleeper(_app(average=False), snapshot, _news(0.0), VISIT)
@@ -347,6 +342,9 @@ class Service:
     async def read(self, season: int, week: int, max_age: float) -> News:
         return self.news
 
+    async def week_now(self, season: int) -> int | None:
+        return None
+
 
 @pytest.mark.parametrize(("number", "counted"), [(14.0, 14.0), (0.0, 0.0)])
 def test_every_page_agrees_also_after_a_restart(number: float, counted: float) -> None:
@@ -385,3 +383,60 @@ def test_every_page_agrees_also_after_a_restart(number: float, counted: float) -
         assert lineup["changes"] == []
         [hole] = lineup["holes"]
         assert (hole["player"]["playerId"], hole["fix"]["start"]["playerId"]) == ("1", "2")
+
+
+def _starter(espn: float) -> dict[str, Any]:
+    return {
+        "players": [_player(1, espn, "QUESTIONABLE"), _player(2, 12.0), _player(3, 10.0)],
+        # The league's scoring: without it Sleeper's number is not the league's.
+        "scoringItems": [
+            {"statId": 3, "points": 0.04},
+            {"statId": 4, "points": 4},
+            {"statId": 53, "points": 1},
+        ],
+    }
+
+
+@pytest.mark.parametrize("espn", [0.0, 15.0])
+def test_his_number_is_the_same_a_minute_before_and_after_kickoff(espn: float) -> None:
+    """Issue #893: nothing changed but the kickoff, so the number didn't either."""
+    before = _week(_news(14.0, read=KICKOFF - timedelta(minutes=1)), **_starter(espn))
+    after = _week(_news(14.0, read=KICKOFF + timedelta(minutes=1)), **_starter(espn))
+    assert _counted(before) == _counted(after) > 0
+    assert before.players["1"].doubt_settled
+    assert after.players["1"].doubt_settled
+    assert after.players["1"].plays == 1.0
+
+
+def test_with_no_read_before_kickoff_a_number_after_it_still_counts() -> None:
+    week = _week(_news(14.0, read=KICKOFF + timedelta(hours=1)), **_starter(0.0))
+    assert _counted(week) == 14.0
+
+
+def test_a_fresh_visit_during_the_game_has_points_left() -> None:
+    visit = KICKOFF + timedelta(minutes=30)
+    snapshot = _snapshot(**_starter(0.0))
+    news = _news(14.0, read=visit)
+    sleeper = _from_sleeper(_app(), snapshot, news, visit)
+    week = espn_week(snapshot, visit, sleeper.statuses, {}, _games(), sleeper.points)
+    assert _counted(week) == 14.0
+    assert not week.players["1"].averaged
+
+
+def test_ruled_out_is_0_before_and_after_kickoff() -> None:
+    for read in (KICKOFF - timedelta(minutes=1), KICKOFF + timedelta(minutes=1)):
+        week = _week(_news(None, "Out", read=read), **_starter(15.0))
+        assert _counted(week) == 0.0
+        assert week.players["1"].status == "out"
+
+
+def test_no_number_after_kickoff_means_he_was_scratched() -> None:
+    """Sleeper keeps projecting a man who plays, so no number is a man who doesn't."""
+    week = _week(_news(None, "Questionable", read=KICKOFF + timedelta(minutes=30)))
+    assert _counted(week) == 0.0
+    assert week.players["1"].status == "out"
+
+
+def test_the_doubt_is_not_settled_before_the_inactives() -> None:
+    week = _week(_news(14.0, read=KICKOFF - INACTIVES_OUT - timedelta(minutes=1)))
+    assert not week.players["1"].doubt_settled

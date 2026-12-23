@@ -21,6 +21,8 @@ import pytest
 from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.api.channel import BAD_HELLO, GOING_DOWN, ChannelLimits
 from ontheclock.domain import Presence
+from ontheclock.domain.events import AuctionBlock, AuctionBlockChanged
+from ontheclock.recommend.auction import AuctionAdvice, AuctionOption
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.research.client import ModelReply, ModelRequest
 from ontheclock.research.costs import LIST_PRICES, Usage
@@ -255,6 +257,7 @@ async def test_a_client_that_asks_gets_its_teams_advice_with_the_board(advised: 
         "advice",
         "projections",
         "noOddsBecause",
+        "planPending",
         "injuries",
         "research",
         "dynasty",
@@ -939,3 +942,154 @@ async def test_a_check_that_never_returns_holds_nothing_up(advised: Advised) -> 
     source = advised.world.source("d1")
     source.send(source.pick(1))
     await socket.until(lambda: len(socket.of("advice")) >= 2, "advice for the next board")
+
+
+# ------------------------------------------------------------ an auction's player on the block
+
+
+def row(key: str, worth: int) -> AuctionOption:
+    return AuctionOption.model_validate(
+        {
+            "player_id": key,
+            "name": key.upper(),
+            "position": "WR",
+            "points": 100.0,
+            "gain": 10.0,
+            "worth": worth,
+            "price": worth * 2,
+            "bid_up_to": worth,
+        }
+    )
+
+
+async def auction_advice() -> ServedAdvice:
+    """An auction's advice: two listed rows, two more that rank past the list."""
+    served = await real_advice(0)
+    sheet = AuctionAdvice(
+        budget_left=200,
+        spots_left=10,
+        max_bid=190,
+        others_max_bid=190,
+        room_money=1500,
+        dollars_per_point=0.3,
+        my_dollars_per_point=0.3,
+        options=(row("sleeper:a", 30), row("sleeper:b", 20)),
+        unlisted=(row("sleeper:4034", 7), row("espn:77", 6)),
+    )
+    advice = served.advice.model_copy(update={"auction": sheet})
+    return served.model_copy(update={"advice": advice})
+
+
+def up(player_key: str, platform_id: str) -> AuctionBlockChanged:
+    block = AuctionBlock(platform_id=platform_id, player_key=player_key, bid=1)
+    return AuctionBlockChanged(block=block, at=None)
+
+
+async def joined(room: Room) -> FakeSocket:
+    """A client asking for one option, once the draft is followed."""
+    socket = room.connect({**HELLO, "adviceTop": 1})
+    await socket.until(lambda: socket.of("availability"))
+    return socket
+
+
+def sheets(socket: FakeSocket) -> list[dict[str, Any]]:
+    return [message["advice"]["auction"] for message in socket.of("advice")]
+
+
+async def test_the_row_of_a_player_past_the_list_comes_with_the_advice(room: Room) -> None:
+    Adviser(await auction_advice()).into(room)
+    socket = await joined(room)
+    source = room.world.source("d1")
+    source.send(up("sleeper:4034", "4034"))
+    await socket.until(lambda: socket.of("block"))
+    await socket.until(
+        lambda: any(s["onBlock"] is not None for s in sheets(socket)), "no row for him"
+    )
+    sheet = next(s for s in sheets(socket) if s["onBlock"] is not None)
+    assert [o["playerId"] for o in sheet["options"]] == ["sleeper:a"]  # the list is cut
+    assert "unlisted" not in sheet
+    assert (sheet["onBlock"]["playerId"], sheet["onBlock"]["worth"]) == ("sleeper:4034", 7)
+    assert (sheet["onBlock"]["price"], sheet["onBlock"]["bidUpTo"]) == (14, 7)
+
+
+async def test_a_player_the_list_cut_from_the_middle_still_has_his_row(room: Room) -> None:
+    Adviser(await auction_advice()).into(room)
+    socket = await joined(room)
+    room.world.source("d1").send(up("sleeper:b", "b"))  # listed, but past the page's one row
+    await socket.until(lambda: any(s["onBlock"] for s in sheets(socket)))
+    row_sent = [s for s in sheets(socket) if s["onBlock"]][-1]["onBlock"]
+    assert (row_sent["playerId"], row_sent["worth"]) == ("sleeper:b", 20)
+
+
+async def test_the_row_follows_the_block_with_no_new_advice(room: Room) -> None:
+    Adviser(await auction_advice()).into(room)
+    socket = await joined(room)
+    source = room.world.source("d1")
+    await socket.until(lambda: socket.of("advice"))
+    assert sheets(socket)[-1]["onBlock"] is None  # nobody is up
+    source.send(up("sleeper:a", "a"))  # a listed player first
+    await socket.until(lambda: sheets(socket)[-1]["onBlock"] is not None)
+    # Then an unlisted one, with no sale between: the row comes at once, from the same
+    # advice (the service is not asked again).
+    source.send(up("sleeper:4034", "4034"))
+    await socket.until(lambda: sheets(socket)[-1]["onBlock"]["playerId"] == "sleeper:4034")
+    assert {a["advice"]["engineVersion"] for a in socket.of("advice")} == {0}
+    # A raised bid on him is the same block player: no repeat.
+    sent = len(socket.of("advice"))
+    raised = AuctionBlock(platform_id="4034", player_key="sleeper:4034", bid=3)
+    source.send(AuctionBlockChanged(block=raised, at=None))
+    await socket.until(lambda: len(socket.of("block")) >= 3)
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert len(socket.of("advice")) == sent
+    # Nobody up: the row goes.
+    source.send(AuctionBlockChanged(block=None, at=None))
+    await socket.until(lambda: sheets(socket)[-1]["onBlock"] is None)
+
+
+async def test_an_espn_player_up_for_bids_has_his_row_too(room: Room) -> None:
+    Adviser(await auction_advice()).into(room)
+    socket = await joined(room)
+    room.world.source("d1").send(up("espn:77", "espn:77"))
+    await socket.until(lambda: any(s["onBlock"] for s in sheets(socket)))
+    assert [s["onBlock"]["playerId"] for s in sheets(socket) if s["onBlock"]][-1] == "espn:77"
+
+
+async def test_a_player_with_no_row_is_sent_none(room: Room) -> None:
+    Adviser(await auction_advice()).into(room)
+    socket = await joined(room)
+    room.world.source("d1").send(up("sleeper:9999", "9999"))
+    await socket.until(lambda: socket.of("block"))
+    await asyncio.sleep(3 * QUICK.tick_seconds)
+    assert all(s["onBlock"] is None for s in sheets(socket))
+
+
+async def test_a_player_up_before_the_new_advice_is_ready_gets_it_with_his_row(
+    room: Room,
+) -> None:
+    """A sale moves the board and the next player (past the list) goes up before the new
+    advice is ready: the old advice is not sent again for him, and the new one carries
+    his row."""
+    before = await auction_advice()
+    after = before.model_copy(
+        update={"advice": before.advice.model_copy(update={"engine_version": 1})}
+    )
+    adviser = Adviser(before, after).into(room)
+    socket = await joined(room)
+    source = room.world.source("d1")
+    await socket.until(lambda: socket.of("advice"))
+    adviser.gate.clear()  # the advice for the next board is slow
+    source.send(source.pick(1))
+    await socket.until(lambda: len(socket.of("availability")) == 2)
+    sent = len(socket.of("advice"))
+    source.send(up("sleeper:4034", "4034"))
+    await socket.until(lambda: socket.of("block"))
+    await asyncio.sleep(5 * QUICK.tick_seconds)
+    assert len(socket.of("advice")) == sent  # the old advice is not sent again for him
+    adviser.gate.set()
+    await socket.until(
+        lambda: any(
+            m["advice"]["engineVersion"] == 1 and m["advice"]["auction"]["onBlock"]
+            for m in socket.of("advice")
+        ),
+        "the advice for the new board has no row",
+    )

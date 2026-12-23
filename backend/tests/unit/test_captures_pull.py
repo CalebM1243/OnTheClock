@@ -58,11 +58,20 @@ class Stand:
         self.store = store
         self.page = page
         self.calls: list[str] = []
+        self.other_calls: list[tuple[str, str]] = []
+        """The routes for the other two stores and the copy's time (#862); an older
+        server answers 404 to all of them."""
+        self.other: Callable[[httpx.Request], httpx.Response] = lambda _: httpx.Response(404)
         self.files: list[str] = []
         self.override: Callable[[httpx.Request], httpx.Response | None] = lambda _: None
         self.edit_page: Callable[[dict[str, Any]], None] = lambda _: None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if not path.startswith("/api/v1/admin/captures") or path.endswith("/copied"):
+            assert request.headers["authorization"] == f"Bearer {TOKEN}"
+            self.other_calls.append((request.method, path))
+            return self.other(request)
         self.calls.append(request.url.path)
         assert request.headers["authorization"] == f"Bearer {TOKEN}"
         forced = self.override(request)

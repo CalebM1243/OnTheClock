@@ -31,6 +31,7 @@ import {
     practiceState,
     tradeAnalysis,
     tradeIdeas,
+    tradeIdeasNamed,
     tradeIdeasWithOffers,
     tradeLeague,
     transactionsCard,
@@ -229,10 +230,63 @@ async function openTab(page, label) {
     await page.getByRole("button", { name: label, exact: true }).click();
 }
 
+/** The league bar shows whole (#937: another tab's `.otl-bar` rule cut it to 10 px, and a
+ * click on the clipped button still worked, so only the sizes can tell). */
+async function leagueBarShowsWhole(page) {
+    const bar = page.locator("section.otl-bar");
+    await bar.waitFor();
+    const { client, scroll } = await bar.evaluate((el) => ({
+        client: el.clientHeight,
+        scroll: el.scrollHeight,
+    }));
+    if (client < scroll || client < 40)
+        throw new Error(`the league bar is cut: ${client} px shown of ${scroll}`);
+    const button = await page.getByRole("button", { name: "Switch league" }).boundingBox();
+    if (button === null || button.height < 40) throw new Error("Switch league is cut");
+}
+
 /** A platform picked in the chooser the league bar opens. */
 async function switchTo(page, platform) {
+    await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: "Switch league" }).click();
+    await leagueBarShowsWhole(page);
     await page.getByRole("button", { name: platform, exact: true }).click();
+}
+
+/** The Playoff odds page on a phone: the chance is on screen at once and the chart and
+ * table open on the newest week, not the oldest. */
+async function oddsProblems(page, device, extremes) {
+    const out = [];
+    const width = device.viewport.width;
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1) return ["odds: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    // The extreme league name (about 100 W's) fills many lines above the card: only an
+    // ordinary league must show the chance on the first screen.
+    if (!extremes && width <= 420 && (box === null || box.y + box.height > 664))
+        out.push(
+            "odds: the chance and its sentence are not on screen without scrolling at 390 x 664",
+        );
+    const atEnd = (locator) =>
+        locator.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft <= 1);
+    const chart = page.locator(".otl-scroll").first();
+    if (!(await atEnd(chart))) out.push("odds: the chart does not open on the newest week");
+    await page.getByText("Show as a table").click();
+    await page.waitForTimeout(100);
+    if (!(await atEnd(page.locator(".otl-scroll").nth(1))))
+        out.push("odds: the table does not open on the newest week");
+    const shown = (await now.locator(".otl-now-num").textContent())
+        ?.trim()
+        .replace("over 99%", ">99%")
+        .replace("under 1%", "<1%");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox && numBox.height > 60) out.push("odds: the big number breaks across lines");
+    const last = await page
+        .locator(".otl-odds-table tbody tr")
+        .evaluateAll((rows) => rows.map((r) => [r.textContent, r.lastElementChild?.textContent]));
+    if (!last.some(([, cell]) => cell?.trim() === shown))
+        out.push(`odds: the number ${shown} is not the last value in the table`);
+    return out;
 }
 
 /** The screens: a page, what to do on it, and what shows it has its data. */
@@ -244,6 +298,8 @@ function screens() {
                 name: `league-${id}${extremes ? "-extremes" : ""}`,
                 path: "/league/",
                 extremes,
+                verify:
+                    id === "odds" ? (page, device) => oddsProblems(page, device, extremes) : null,
                 act: async (page) => {
                     await openTab(page, label);
                     if (id === "trade") {
@@ -259,13 +315,17 @@ function screens() {
                         await page.getByRole("heading", { name: shown }).waitFor();
                     } else if (id === "waivers") {
                         // A remembered league is one bar; the chooser opens on request.
+                        await leagueBarShowsWhole(page);
                         await page.getByRole("button", { name: shown }).click();
+                        await leagueBarShowsWhole(page);
                         await page.getByLabel("Or paste a league link").fill(LEAGUE);
                         await page.getByLabel("Your Sleeper username").fill("someone");
                         await page.getByRole("button", { name: "Use this league" }).click();
                         await page.getByRole("heading", { name: /waiver moves/ }).waitFor();
                     } else {
                         await page.locator(".ots-frame h2").first().waitFor();
+                        if (id === "odds")
+                            await page.locator(".otl-now, .otl-now-none").first().waitFor();
                         if (shown !== null)
                             await page.getByRole("heading", { name: shown }).waitFor();
                     }
@@ -279,9 +339,11 @@ function screens() {
             act: async (page) => {
                 await page.getByRole("button", { name: "Lineup", exact: true }).click();
                 await page.getByRole("button", { name: "Switch league" }).click();
+                await leagueBarShowsWhole(page);
                 await page.getByLabel("Your Sleeper username").fill("someone");
                 await page.getByRole("button", { name: "Find my leagues" }).click();
                 await page.getByRole("list", { name: "Your Sleeper leagues" }).waitFor();
+                await leagueBarShowsWhole(page);
             },
         });
     for (const extremes of [false, true])
@@ -296,6 +358,26 @@ function screens() {
                 await openTab(page, "Trade analyzer");
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-trade-named${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) =>
+                    route.request().postData()?.includes('"get"')
+                        ? json(route, tradeIdeasNamed(extremes))
+                        : json(route, tradeIdeas(extremes)),
+                );
+                await openTab(page, "Trade analyzer");
+                await page
+                    .getByRole("button", { name: /^Find offers for him/ })
+                    .first()
+                    .click();
+                await page.getByRole("heading", { name: /^Offers for / }).waitFor();
+                await page.getByRole("button", { name: "Back to the usual ideas" }).waitFor();
             },
         });
     list.push({
@@ -435,6 +517,7 @@ async function main() {
                         ...errors,
                         ...(await pageProblems(page, null, settings)),
                         ...(await brokenHeadings(page)),
+                        ...(screen.verify ? await screen.verify(page, settings) : []),
                     ];
                     for (const line of found) problems.push(`${screen.name} ${device}: ${line}`);
                     if (SHOTS !== null)

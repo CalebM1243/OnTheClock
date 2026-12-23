@@ -18,7 +18,16 @@ import {
   readLeagues,
   withLeague,
 } from "./espn-background-state";
-import { hintText, PAGE_HINT_KEY, readHint } from "./page-hint";
+import { ATTENTION_KEY, CHECK_MESSAGE, type Attention } from "./freshness";
+import {
+  BACKGROUND_PERMISSION,
+  isOn,
+  switchShown,
+  turnOff,
+  turnOn,
+  type KeepRunningDeps,
+} from "./keep-running";
+import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
 import { DEFAULT_SERVER_URL, loadServerSettings } from "./settings";
 
 // See background.ts: the worker closes the saved settings to content scripts when it
@@ -138,14 +147,15 @@ async function refresh(show: { fields: boolean }): Promise<void> {
 async function showHint(): Promise<void> {
   let kept: Record<string, unknown>;
   try {
-    kept = await chrome.storage.session.get(PAGE_HINT_KEY);
-    await chrome.storage.session.remove(PAGE_HINT_KEY);
+    kept = await chrome.storage.session.get([PAGE_HINT_KEY, PAGE_READ_KEY]);
+    await chrome.storage.session.remove([PAGE_HINT_KEY, PAGE_READ_KEY]);
   } catch {
     return;
   }
   const hint = readHint(kept[PAGE_HINT_KEY]);
   if (hint === null) return;
-  const text = hintText(hint);
+  const read = kept[PAGE_READ_KEY];
+  const text = hintText(hint, typeof read === "number" ? read : "never");
   element("hint-title", HTMLHeadingElement).textContent = text.title;
   const lines = element("hint-lines", HTMLDivElement);
   lines.replaceChildren(
@@ -229,6 +239,12 @@ async function showEspnLeagues(): Promise<void> {
   const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
   element("espn-on", HTMLInputElement).checked = kept[ENABLED_KEY] !== false;
   const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
+  const reading = kept[ENABLED_KEY] !== false;
+  // With the reading switched off nothing is read, so Chrome isn't kept running for it.
+  let closed = await isOn(keepRunning);
+  if (!reading && closed) closed = (await turnOff(keepRunning)).on;
+  element("espn-closed", HTMLInputElement).checked = closed;
+  element("espn-closed-box", HTMLElement).hidden = !switchShown(rows, closed, reading);
   element("espn-empty", HTMLParagraphElement).hidden = rows.length > 0;
   element("espn-leagues", HTMLUListElement).replaceChildren(
     ...rows.map((row) => {
@@ -257,6 +273,22 @@ async function showEspnLeagues(): Promise<void> {
   );
 }
 
+const keepRunning: KeepRunningDeps = {
+  contains: () => chrome.permissions.contains({ permissions: [BACKGROUND_PERMISSION] }),
+  request: () => chrome.permissions.request({ permissions: [BACKGROUND_PERMISSION] }),
+  remove: () => chrome.permissions.remove({ permissions: [BACKGROUND_PERMISSION] }),
+};
+element("espn-closed", HTMLInputElement).addEventListener("change", (event) => {
+  const box = event.target as HTMLInputElement;
+  // The request must start in this click, so it is the first thing the handler does.
+  const done = box.checked ? turnOn(keepRunning) : turnOff(keepRunning);
+  void done.then((outcome) => {
+    box.checked = outcome.on;
+    element("espn-closed-result", HTMLParagraphElement).textContent = outcome.message;
+  });
+});
+chrome.permissions.onAdded.addListener(() => void showEspnLeagues());
+chrome.permissions.onRemoved.addListener(() => void showEspnLeagues());
 element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
   void chrome.storage.local.set({ [ENABLED_KEY]: (event.target as HTMLInputElement).checked });
 });
@@ -264,3 +296,23 @@ chrome.storage.onChanged.addListener((_changes, area) => {
   if (area === "local") void showEspnLeagues();
 });
 void showEspnLeagues();
+
+/** The line at the top saying what needs doing (from freshness.ts); empty when all is well. */
+async function showAttention(): Promise<void> {
+  const kept = await chrome.storage.local.get([ATTENTION_KEY]);
+  const lines = Array.isArray(kept[ATTENTION_KEY]) ? (kept[ATTENTION_KEY] as Attention[]) : [];
+  element("attention", HTMLElement).hidden = lines.length === 0;
+  element("attention-lines", HTMLDivElement).replaceChildren(
+    ...lines.map((line) => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = line.text;
+      return paragraph;
+    }),
+  );
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && ATTENTION_KEY in changes) void showAttention();
+});
+void showAttention();
+// A look at the server now, as the page opens; the line appears when the worker has written it.
+void chrome.runtime.sendMessage({ kind: CHECK_MESSAGE }).catch(() => undefined);

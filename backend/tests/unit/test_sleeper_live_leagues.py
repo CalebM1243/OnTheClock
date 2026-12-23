@@ -349,3 +349,67 @@ def test_standings_the_weekly_scores_disagree_with_are_what_the_luck_tab_shows()
     report = _run(off)
     assert report.problems == []
     assert not [n for n in report.notes if "differ" in n]
+
+
+# ---------------------------------------------------------- leagues whose season is over
+
+
+def _over(*ids: str, week: int | None = None, plays_on: bool = False) -> Handler:
+    """The made-up Sleeper in which the leagues ``ids`` ended their season in week 8 (the
+    playoffs start in week 7, four teams) but Sleeper still says ``post_season``; the
+    server answers 409 for them. ``plays_on``: they still play, yet answer 409 on waivers."""
+
+    def change(value: Any) -> Any:
+        if isinstance(value, list):
+            return [change(v) for v in value]
+        if isinstance(value, dict) and str(value.get("league_id")) in ids:
+            settings = {**value["settings"], "playoff_week_start": 7, "playoff_teams": 4}
+            return {**value, "status": "post_season", "settings": settings}
+        if isinstance(value, dict) and week is not None and value.get("season_type"):
+            return {**value, "week": week}
+        return value
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        response = fake_leagues.handle(request)
+        if response.status_code == 200 and not plays_on:
+            return httpx.Response(200, json=change(response.json()))
+        return response
+
+    return handle
+
+
+def test_a_league_whose_season_is_over_is_not_picked_and_the_run_is_ok() -> None:
+    report = _run(_over(LEAGUES[0]))
+    assert report.problems == []
+    assert set(report.tried) == {"L1"}  # the other league (it still plays) is the one checked
+    assert report.passed == report.tried
+
+
+def test_a_league_that_is_picked_and_answers_409_still_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If the check thought the league still plays while the server says it is over, the
+    409 is a failure, as it was: only a finished league is left out."""
+    monkeypatch.setattr(leagues, "finished", lambda *_: False)
+    report = _run(_over(LEAGUES[0]))
+    assert any("[waivers]" in line and "409" in line for line in report.problems)
+
+
+def test_a_league_without_playoffs_or_a_guillotine_league_is_still_picked_in_week_17() -> None:
+    base = fake_leagues.league(LEAGUES[0])
+    none = {**base, "settings": {**base["settings"], "playoff_week_start": 0}}
+    chop = {**base, "settings": {**base["settings"], "type": 3, "playoff_week_start": 7}}
+    late = {**base, "settings": {**base["settings"], "playoff_week_start": 7, "playoff_teams": 4}}
+    assert leagues.usable(none, fake_leagues.SEASON, 17)
+    assert leagues.usable(chop, fake_leagues.SEASON, 17)
+    assert not leagues.usable(late, fake_leagues.SEASON, 17)
+    assert leagues.usable(late, fake_leagues.SEASON, None)
+
+
+def test_with_every_league_over_it_is_a_pass_from_week_17_and_a_fault_before() -> None:
+    both = _over(*LEAGUES, week=17)
+    report = _run(both)
+    assert report.problems == []
+    assert any("no-league-still-playing" in line for line in report.notes)
+    early = _run(_over(*LEAGUES, week=9))
+    assert early.problems == ["run [-] no-leagues-found"]

@@ -7,6 +7,8 @@
  * once and clears it. Only the kind of page is kept, never its address.
  */
 import { draftRoomFromUrl } from "../core/espn";
+import { ago } from "./espn-background-state";
+import { leaguePageFromUrl } from "../core/espn-waivers";
 import { draftIdFromUrl } from "../core/sleeper";
 
 export type PageHint =
@@ -16,13 +18,17 @@ export type PageHint =
   | "draft"
   /** Sleeper, but not a draft page. */
   | "sleeper"
-  /** ESPN fantasy, but not the draft room. */
+  /** One of the person's ESPN league pages: read for the Lineup and Waivers pages. */
+  | "espn-league"
+  /** ESPN fantasy, but not the draft room or a league page. */
   | "espn"
   /** Any other page (or one the browser would not name). */
   | "other";
 
 export const PAGE_HINT_KEY = "pageHint";
-const HINTS: readonly PageHint[] = ["welcome", "draft", "sleeper", "espn", "other"];
+/** When the league on the page was last read (epoch ms), or "never"; session storage. */
+export const PAGE_READ_KEY = "pageHintRead";
+const HINTS: readonly PageHint[] = ["welcome", "draft", "sleeper", "espn-league", "espn", "other"];
 
 /** What kind of page `href` is, for the toolbar button. */
 export function hintForPage(href: string | undefined): PageHint {
@@ -35,7 +41,7 @@ export function hintForPage(href: string | undefined): PageHint {
     return "other";
   }
   if (host === "sleeper.com" || host === "sleeper.app") return "sleeper";
-  if (host === "fantasy.espn.com") return "espn";
+  if (host === "fantasy.espn.com") return leaguePageFromUrl(href) === null ? "espn" : "espn-league";
   return "other";
 }
 
@@ -50,14 +56,14 @@ export interface HintText {
 }
 
 /** What the settings page says for a hint. Plain text: rendered with textContent. */
-export function hintText(hint: PageHint): HintText {
+export function hintText(hint: PageHint, read?: number | "never", now = Date.now()): HintText {
   switch (hint) {
     case "welcome":
       return {
         title: "Welcome to OnTheClock",
         lines: [
           "Two steps and you're ready: sign in below, then check your setup.",
-          "After that, open your draft room on Sleeper or ESPN and the panel appears on its own.",
+          "After that, open your draft room on Sleeper or ESPN and the panel appears on its own. In the season, open your ESPN league page and OnTheClock reads it for the Lineup and Waivers pages (Sleeper: use the website).",
         ],
       };
     case "draft":
@@ -75,18 +81,29 @@ export function hintText(hint: PageHint): HintText {
           "Open the draft itself: in your league, choose Draft, or go to an address like sleeper.com/draft/nfl/1234567890. A mock draft works too.",
         ],
       };
+    case "espn-league":
+      return {
+        title: "This is your ESPN league",
+        lines: [
+          "OnTheClock reads it for the Lineup and Waivers pages, and keeps it up to date while Chrome is open.",
+          read === undefined || read === "never"
+            ? "It hasn't been read yet. Sign in below if you haven't, then reload this page."
+            : `Last read ${ago(read, now)}.`,
+          "For a draft, open the draft room (Join Draft Room); its address starts with fantasy.espn.com/football/draft.",
+        ],
+      };
     case "espn":
       return {
         title: "This ESPN page isn't the draft room",
         lines: [
-          "Open the draft room from your league page (Join Draft Room). Its address starts with fantasy.espn.com/football/draft. ESPN's mock draft rooms work too.",
+          "Open the draft room from your league page (Join Draft Room), or open your league's page to have it read. A draft room's address starts with fantasy.espn.com/football/draft. ESPN's mock draft rooms work too.",
         ],
       };
     case "other":
       return {
-        title: "OnTheClock works in draft rooms only",
+        title: "OnTheClock works in draft rooms and ESPN league pages",
         lines: [
-          "It runs on Sleeper draft pages (sleeper.com/draft/nfl/…) and ESPN fantasy football draft rooms (fantasy.espn.com/football/draft…).",
+          "It runs on Sleeper draft pages (sleeper.com/draft/nfl/…), ESPN fantasy football draft rooms (fantasy.espn.com/football/draft…) and your ESPN league pages (fantasy.espn.com/football/…).",
         ],
       };
   }

@@ -325,7 +325,7 @@ export function ThisWeekView(props: {
       <Missing name="lineup" loaded={lineup} onAgain={props.onAgain} />
       <Missing name="waiver moves" loaded={advice} onAgain={props.onAgain} />
       {nothingToDo(w.mine, w.theirs, w.all.length) && (
-        <p class="otl-nothing">Nothing to do right now.</p>
+        <p class="otl-week-nothing">Nothing to do right now.</p>
       )}
       <Foot mine={w.mine} theirs={w.theirs} platform={props.platform} />
     </section>
@@ -347,7 +347,7 @@ function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Elemen
       lineup={lineup}
       advice={advice}
       platform={props.platform}
-      onOpen={props.onOpen ?? (() => undefined)}
+      onOpen={props.onOpenTab ?? (() => undefined)}
       onAgain={again}
     />
   );

@@ -214,6 +214,7 @@ season can't show them. Each has a better place to be settled.
 | Defense stream | +0.6 | 2.8 | 13 seasons of betting lines (docs/WAIVERS.md) |
 | Whom to drop (PR 546) | +0.5 | 1.4 | It fixed an arbitrary choice and stays |
 | Trade value against adding up points | +1.0 points of winner rate | 3.3 | #487; the blend stays |
+| ESPN waiver package against today's ESPN advice (#795) | +0.80 on teams it was found on | 1.0 to 1.9 | Pooled with 2027, under a rule written before 2027 is read. It is closed and not built |
 
 With #487's three older seasons the helper-against-managers spread would fall from 3.4 to
 about 1.7, which shows a gap of about 5 points.
@@ -256,10 +257,18 @@ Each step waits for the one before it.
    call, since it would keep the same leagues twice under other names, and could put a sealed
    league in the open part. A folder made before the check existed only gets a warning.
 5. **Data checks on the open part**, no comparison: our scoring matches Sleeper's points on at
-   least 97% of player-weeks (2025: 98.4%), which week a waiver run comes before, weeks
+   least 97% of QB, RB, WR, TE, K and DEF player-weeks (2025: 98.3%; each position is printed
+   on its own line, and individual defensive players, with their share and number of leagues,
+   outside the verdict), which week a waiver run comes before, weeks
    present, leagues by kind and size, and at least 1,900 sealed leagues with a redraft trade
    expected from the open part's share. If a check fails, the reader is fixed and the checks
    repeated. If leagues are short, the crawl goes on in the same folder.
+5b. **A pass for errors** (`--smoke`, 2026 only, without `--open-seal`): every stage over the
+   open part, in a temporary folder that is always deleted. It prints only, for each stage, how
+   many leagues finished and failed and each error's type and place (file and line), never a
+   message, a point, a comparison or a report; logs from the workers get the same treatment.
+   Every stage is run to its end, and a stage that failed on more than 1% of its leagues says that the real run would have stopped there. It never reads a sealed league. After it, a fix may only stop a crash, rows of leagues that
+   already worked must stay identical on 2025, and the new commit goes into #247.
 6. **The run**, once, on the sealed part. The whole output goes into #247 whatever it says.
    Its pull request takes 2026 off the `ONE_LOOK_SEASONS` list and adds the results here.
 7. An issue for each change a verdict calls for.
@@ -285,7 +294,8 @@ ontheclock backtest in-season --season 2025 --seasons <2025 sleeper seasons> \
 
 That is the dry run and the reference of step 3: the tune part only (about 4 hours with 3
 workers on a 4-core machine, 23 December 2026). For 2026 give its leagues
-and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else.
+and projections. Without `--open-seal` it runs the data checks of step 5 and nothing else. With `--smoke` (2026 only) it runs step 5b instead: every stage over the open part, printing only
+how many leagues finished and failed and each error's type and place.
 Step 6 adds:
 
 ```
@@ -298,7 +308,19 @@ report. It checks every input (each row of the right season and kind) and runs 2
 of 2025 through every stage before it reads anything sealed; it stops if a stage gets fewer
 than 20 leagues or nothing out of them. Rows are saved league by league in `--out`. A run that
 dies is started again with the same command and goes on, unless the code or an input file has
-changed since. No verdict is printed before all five are done. The job queue has no entry for
+changed since.
+Every input that is given is read and checked first, before the rehearsal and before any
+sealed league is asked for (and in the data checks, which print one line for each: found, and
+the weeks it covers; nothing is compared). Question 6's prices and question 7's weekly
+numbers, lines and forecast stop the run if they can't be read, naming the file. The
+nflverse injury and roster tables must reach week 17: `ontheclock nflverse fetch` keeps a
+file that is already there, so one fetched in December can stop at week 15; the run then says
+to fetch again with `--force`. Question 6 is guarded like question 7: if it fails, the run
+prints "6. DID NOT RUN: ..." and goes on with question 7 and the reported-only rows (with
+`--only-props` it still stops). A stage that has saved no row may be started again with other
+files, and its manifest (`run-props.json`, `run-q7.json`, `run-sunday.json`, `run-espn.json`)
+is replaced; with a saved row a changed file is still refused. Input files must not be
+changed while a run is under way. No verdict is printed before all five are done. The job queue has no entry for
 it, so it can't be opened by a queued job.
 
 Question 6 is added to either run with four more, and writes `props.txt` after `report.txt`:
@@ -348,7 +370,8 @@ after the others:
   (`player,week,ahead,app,new`), both in the project files under `swarm-1222/q7/`. The fit
   sorts its rows first, so it gives the same file every time, and the report prints the
   SHA-256 of the verdict forecast. The two scripts are pinned here:
-  `panel_q7.py` `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`,
+  `panel_q7.py` `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (changed
+  23 December 2026, see "Changes before step 5"),
   `forecast_q7.py` `6941e56064496086283d00ef80eeb4d93da324ff0c1c7aa1cc3e5ff93a9ce990`.
 * Add `--own-numbers` if the leak check hasn't called weeks 15 to 17 `time-safe` by the freeze.
 * With `--open-seal` add `--rehearsal-lines <2025 lines>` and `--rehearsal-forecast <2025
@@ -363,12 +386,70 @@ and question 7's files together also writes `sunday-props.txt`: question 7's ver
 props in pickup and lineup minus the same with props in the lineup only, over question 7's
 leagues. It decides nothing and its failure stops nothing. A result below 0 closes #731.
 
+**Reported only, #795** (the ESPN waiver package). A run given question 7's files also writes
+`espn-package.txt`, last: the package (floor 2 and up to 4 moves, question 7's Wednesday forecast,
+backup claims, a drop price of 4 points times the share of leagues that roster the player) minus
+today's ESPN advice, and each of the two minus the manager's real roster, in question 7's leagues
+that ESPN's stock league can be played on. It decides nothing and its failure stops nothing. First
+the run counts every redraft league of the season (who holds whom when a week opens, who adds whom
+in a week and between the looks); those counts, and no later number, give the shares and the
+chances. With `--own-numbers` neither side reads Sleeper's number at the Sunday look. Give question
+7's files later with the same `--out` to add it. At the freeze the module's commit goes into #247
+with the SHA-256 of question 7's verdict forecast.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
+
+**23 December 2026, issue #849 (no 2026 league had been read; the test's owner agreed to all of
+this the same day).**
+
+* **Scoring check.** The 97% counts QB, RB, WR, TE, K and DEF only. On 2025 the old all-player
+  check gave 91.3% (30 leagues) and 94.7% (130 leagues) on good data: the misses are leagues
+  that start individual defensive players, whose points we don't match. On the six positions
+  alone it is 98.3%. Each position is printed on its own line; individual defensive players are
+  printed with their share and number of leagues, outside the verdict; a position under 90%
+  prints "explain in #247 before the seal is opened".
+* **A pass for errors** on the open part, `--smoke` (step 5b), described under "Order of work".
+* **A league that raises an error in the sealed run** is saved as failed (league hash, type, code
+  line) and left out of that stage for every version; no other league takes its place, and a
+  restart doesn't try it again. The run stops when more than 1% of a stage's leagues failed,
+  judged from the 200th league tried on and again at the stage's end; if it stops, no verdict has
+  been printed or written. The number failed per stage stands above the verdicts (a line in the
+  header of `report.txt`; in the other reports when there were any). Stuck workers, memory
+  failures and missing files still stop the run at once. The same rule holds for the 2025
+  reference run; in the rehearsal any failure stops it.
+* After the pass for errors a fix may only stop a crash; rows of leagues that already worked must
+  stay identical on 2025, and the new commit goes into #247.
+* **After a stop in the sealed run** (agreed by the test's owner on 23 December): the fix may only
+  stop a crash, rows of leagues that already worked must stay identical on 2025, and the new
+  commit goes into #247. The run is repeated into a **new `--out`**, with `--repeat-of <the first
+  --out>`; the first `--out` is kept and named in the report. `--repeat-of` refuses a folder that already holds the report of the question repeated, or whose season, seal or input hashes differ from this run's, so it can't be used for a second look at a finished result. The stop wrote no report, but the
+  saved rows hold sealed results, so nobody opens or summarises the rows of the first `--out`:
+  the fault is found from the error type and code line, and tried on 2025 or open 2026 leagues;
+  if it only shows on a sealed league, that one league may be run to reproduce the crash,
+  printing no points. The repeat uses the same leagues, seeds, inputs (same SHA-256s) and the
+  same 1% rule. After it, a program compares the rows of every league that worked in both runs
+  and prints only how many are the same and how many differ; if any differ, the report says so
+  above the verdicts and the reason goes in #247. The first run's verdict is never worked out.
+  Every stop of the first run is listed in the repeat's report with its stage, the number of
+  failed leagues and the error types, however many there are. A stop in question 6 or 7 is
+  repeated for that question alone (`--only-props` or `--only-question-7`), also into a new
+  `--out` if the code changed; questions 1 to 5 are not run again and their report stands as
+  printed (a stop in question 6 or 7 does not touch them).
+* Question 7's forecast: `panel_q7.py` now has the SHA-256
+  `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (the old one,
+  `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`, is out of the pinned list).
+  It reads 2026's ranks, fits 2026's rank curve on 2020 to 2025 only, stops when 2026 lacks ranks
+  in any week 2 to 17, and doesn't print 2026's mean result. The private builder had dropped every
+  rank after 15 January 2026 without a word, so question 7's forecast had no expert ranks for
+  2026. All rows of 2020 to 2025 came out the same as before.
+* Known and left alone: Sleeper's own points in the saved results of 2024 and 2025 are 1 too low
+  for a defense that allowed 14 to 20 points (148 of 149 such games in 2024, 128 of 129 in 2025,
+  none of 87 in 2026). 2025's reference carries it, alike in every version.
 
 **23 December 2026, issue #758 (PR 786), made after reading only 2022 to 2025 results (the
 held-out rows of the trade study included) and before any 2026 league was crawled or compared.**
@@ -526,3 +607,53 @@ aren't ready or it fails, the others go ahead and it runs once later, under this
 **How the results are judged.** With seven questions, the chance that at least one passes by luck
 is about 1 in 6 (it was 1 in 8 with five). The second step adds nothing to that, because it is read
 only after a pass. No question's range is widened for it: each decides its own thing on the page.
+
+**23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
+
+* The row compares one waiver version under ESPN's stock rules (floor 2 with 4 moves, question 7's
+  Wednesday forecast, backup claims, and a drop price of 4 points times the share of leagues that
+  roster the player) with today's ESPN advice, and each of the two with competitive managers' real
+  rosters.
+* Known then: the version was found after about 12 rows (+0.88 points a week [+0.19, +1.59]), then
+  missed its one check on teams it was not found on (+0.65 [-0.04, +1.43]). It is closed and not
+  built. Against managers it was level: +0.17 [-0.94, +1.22] with the replay's final rules, which
+  include the teams it was found on. The two gains over today's advice were measured before two pool
+  rules were made stricter on the same day; that moves them little (+0.88 to +0.80 [+0.15, +1.53] on
+  the 1,525 teams in leagues with a kicker and a defense).
+* One season is not expected to settle it. From 2022 to 2025, one season's spread is about 0.4 to 0.7
+  for the version minus today's advice (smallest effect 1.0 to 1.9) and about 0.7 to 1.5 against
+  managers' rosters (2.0 to 4.2).
+* It decides nothing. No 2026 result builds or reopens the version by itself. It counts only pooled
+  with 2027, under a rule written before 2027 is read.
+
+**How the replay is built** (`backtest/in_season/version/espn_replay.py`, `espn_package.py`). Leagues:
+those of question 7's with one quarterback and no superflex, 10 or 12 teams and 13 to 17 draft
+rounds, played with ESPN's standard scoring, the lineup QB, RB, RB, WR, WR, TE, FLEX, K, DEF with 7
+bench and 1 IR, no bids and one-day waivers that clear at 4 AM Eastern. A player whose game has
+started can't be dropped, by the helper or the defense stream. A claim is lost only to a rival who
+stands ahead of us (worst record first, points as the tie-break); after a claim of ours went through
+in a week we are last for the rest of it.
+
+* Rule A: the manager's completed trades happen on both sides at their minute, if we still hold
+  everyone he gave; otherwise the trade is skipped.
+* Rule B: a player the manager picked up in an earlier week may still be in the pool. For each week
+  since he is taken by someone with the chance that busy leagues of the same size (drafts under 150
+  picks, 150 to 169, 170 or more; all sizes together when fewer than 15 leagues) where he was free
+  added him that week (a hash draw, the same in every arm). Busy: moves per team at or above the
+  season's median.
+* Rule C: a player the manager added between the Wednesday and the Sunday look is taken out of our
+  Sunday pool with the chance that busy leagues of that size where he was free on Wednesday noon had
+  added him by Sunday noon.
+* The chances of B and C see later adds, so they shape the pool only and never reach the advice. The
+  share of leagues that roster a player is counted for each week from the leagues holding him when
+  the week opened (240 minutes after the last kickoff of the week before; week 1: after the draft).
+* Rows, points a week, competitive seats: the package minus today's advice; each minus the
+  manager's real roster played with our lineup rule, only in leagues with a kicker and a defense;
+  and the dummy (the package with the shares dealt among the same week's players) minus today's
+  advice, then the package minus the dummy. The dummy is not a zero check: it keeps the floor of
+  2, the new forecast and the backup claims, so it does about as well as the package when only
+  those matter (over 2022 to 2025 it did, +1.3 against about +1.2). The package minus the dummy
+  is what the real shares add. The report prints seats, leagues, the spread and the smallest
+  effect one season can show. Means here weigh every team equally; the research figures in #795
+  weigh seasons equally, which is why +0.70 against the manager's roster stands where #795 has
+  +0.37.

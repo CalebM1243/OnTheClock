@@ -623,9 +623,11 @@ export function tradeLeague() {
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
         maxPlayers: 10,
+        deadlineWeek: 10,
         teams: NAMES.map((label, i) => ({
             teamId: String(i + 1),
             label,
+            tendency: [null, "More likely to trade", "Less likely to trade"][i % 3],
             mine: i === 2,
             record: `${7 - (i % 7)}-${2 + (i % 7)}`,
             reserve: [`${i + 1}-5`],
@@ -651,6 +653,25 @@ export function tradeIdeas(extremes = false) {
             drops: extremes ? [team.players[i + 1]] : [],
             yourWeekly: extremes ? 123.4 : 3.2 - i,
             theirWeekly: -1.4,
+            tendency: team.tendency,
+        })),
+    };
+}
+/** Offers for one named player (the first on the first other team): all with his team. */
+export function tradeIdeasNamed(extremes = false) {
+    const [mine, team] = tradeLeague().teams;
+    const found = tradeIdeas(extremes);
+    return {
+        ...found,
+        ideas: [1, 2, 3].map((k) => ({
+            teamId: team.teamId,
+            label: team.label,
+            gives: [mine.players[k]],
+            gets: [team.players[0]],
+            drops: [],
+            yourWeekly: 2.4 - k * 0.5,
+            theirWeekly: -0.9 - k * 0.3,
+            tendency: team.tendency,
         })),
     };
 }
@@ -695,12 +716,21 @@ export function tradeAnalysis(extremes = false) {
         lineupAfter: tenth(1400 + delta),
         lineupDelta: delta,
         value: delta,
+        starts: gets
+            .map((p) => ({ player: p, before: 0, after: 0.86 }))
+            .concat(gives.map((p) => ({ player: p, before: 0.93, after: 0 }))),
+        weekly: Array.from({ length: 7 }, (_, k) => ({
+            week: 10 + k,
+            change: tenth((delta / 7) * (1 + (k % 3 === 1 ? -1.6 : 0.3 * (k % 3)))),
+            bye: k === 3 ? [gets[0].name] : [],
+        })),
     });
     const big = extremes ? 1234.5 : 30;
     return {
         week: 10,
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
+        byesKnown: true,
         confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),

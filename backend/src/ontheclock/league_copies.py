@@ -39,6 +39,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 
+from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.sealing import DataKey, SealError
 from ontheclock.sqlite_erase import erase_deleted, erase_earlier, erase_log
 
@@ -57,6 +58,8 @@ BUSY_TIMEOUT_MS = 2000
 class Kind(StrEnum):
     WAIVERS = "waivers"
     HISTORY = "history"
+    HISTORY_OVER = "history_over"
+    """The same upload from a league whose season is over (issue #813): kept for months."""
     RIVALRIES = "rivalries"
     SCOUTING = "scouting"
     PRACTICE = "practice"
@@ -65,11 +68,24 @@ class Kind(StrEnum):
 KEEP_SECONDS: Mapping[Kind, float] = {
     Kind.WAIVERS: 7 * DAY,
     Kind.HISTORY: 7 * DAY,
+    Kind.HISTORY_OVER: SEASON_OVER_SECONDS,
     Kind.RIVALRIES: 7 * DAY,
     Kind.SCOUTING: 7 * DAY,
     Kind.PRACTICE: 14 * DAY,
 }
 """The same as the memory stores keep them."""
+
+_FAMILY: Mapping[Kind, frozenset[Kind]] = {
+    Kind.HISTORY: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
+    Kind.HISTORY_OVER: frozenset({Kind.HISTORY, Kind.HISTORY_OVER}),
+}
+"""Kinds that are one upload, saved under whichever fits its season: the newest of them
+replaces the others, and a route that reads one reads both."""
+
+
+def family(kind: Kind) -> frozenset[Kind]:
+    return _FAMILY.get(kind, frozenset({kind}))
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS copies (
@@ -186,6 +202,11 @@ class LeagueCopies:
                 return
             with self._writing() as db:
                 self._expire(db)
+                for other in family(kind) - {kind}:
+                    db.execute(
+                        "DELETE FROM copies WHERE account = ? AND league = ? AND kind = ?",
+                        (account, league, other),
+                    )
                 db.execute(
                     "INSERT OR REPLACE INTO copies VALUES (?, ?, ?, ?, ?)",
                     (account, league, kind, read_at.timestamp(), data),
@@ -345,10 +366,11 @@ class Restorer:
         self._forgotten: dict[int, int] = {}
 
     def fresh(self, account: int, league_id: str, kind: Kind) -> None:
-        self._current.add((account, league_id, kind))
         tag = self.store.tag(league_id)
-        if tag is not None:
-            self._pending.get(account, set()).discard((tag, kind))
+        for one in family(kind):
+            self._current.add((account, league_id, one))
+            if tag is not None:
+                self._pending.get(account, set()).discard((tag, one))
 
     def forget(self, account: int) -> int:
         self._forgotten[account] = self._forgotten.get(account, 0) + 1
@@ -356,9 +378,16 @@ class Restorer:
         return self.store.delete_account(account)
 
     async def restore(
-        self, app: FastAPI, account: int, league_id: str | None, kinds: Collection[Kind]
+        self,
+        app: FastAPI,
+        account: int,
+        league_id: str | None,
+        kinds: Collection[Kind],
+        *,
+        exact: bool = False,
     ) -> None:
-        """Restore what a route reads: these ``kinds``, of one league or of all."""
+        """Restore what a route reads: these ``kinds``, of one league or of all. Kinds that
+        stand for the same upload are restored together unless ``exact``."""
         async with self._locks.setdefault(account, asyncio.Lock()):
             generation = self._forgotten.get(account, 0)
             pending = self._pending.get(account)
@@ -368,7 +397,8 @@ class Restorer:
                     return
                 self._pending[account] = pending
             tag = None if league_id is None else self.store.tag(league_id)
-            wanted = {row for row in pending if row[1] in kinds and tag in (None, row[0])}
+            wide = set(kinds) if exact else {one for kind in kinds for one in family(kind)}
+            wanted = {row for row in pending if row[1] in wide and tag in (None, row[0])}
             if not wanted:
                 return
             copies = await asyncio.to_thread(self.store.load, account, wanted)
@@ -422,6 +452,17 @@ async def keep_copy(
         return
     restorer.fresh(account, league_id, kind)
     await asyncio.to_thread(restorer.store.save, account, league_id, kind, payload, read_at)
+
+
+async def restore_kinds(
+    request: Request, league_id: str | None, *kinds: Kind, exact: bool = False
+) -> None:
+    """Restore these kinds now, from a route that found it needs them (see
+    :func:`restored` for one that always does)."""
+    restorer: Restorer | None = getattr(request.app.state, "league_restorer", None)
+    account = _account_id(request)
+    if restorer is not None and account is not None:
+        await restorer.restore(request.app, account, league_id, kinds, exact=exact)
 
 
 def restored(*kinds: Kind) -> Any:

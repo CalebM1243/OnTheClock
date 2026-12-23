@@ -22,7 +22,7 @@ from ontheclock.accounts import AccountStore
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.alerts_push import espn
 from ontheclock.alerts_push import loop as alert_loop
-from ontheclock.alerts_push.espn import EspnReader, visit_note
+from ontheclock.alerts_push.espn import EspnReader, read_note
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.api.lineup import lineup_out
@@ -124,7 +124,8 @@ def read(found: Kept | None, told: News | None) -> Read:
 def test_a_fresh_read_says_how_old_it_is() -> None:
     found = read(kept(), news())
     assert found.week is not None
-    assert found.note == "As of your ESPN visit Sat 8:10 PM."
+    assert found.note == "As of ESPN at Sat 8:10 PM."
+    assert found.read_at == kept().read_at
 
 
 def test_newer_sleeper_news_is_applied() -> None:
@@ -189,10 +190,10 @@ def test_a_read_that_breaks_is_a_failed_read() -> None:
 
 
 def test_the_time_is_the_persons_or_eastern_and_says_so() -> None:
-    assert visit_note(SATURDAY_NIGHT, "America/Chicago").endswith("Sat 8:10 PM.")
-    assert visit_note(SATURDAY_NIGHT, "").endswith("Sat 9:10 PM ET.")
-    assert visit_note(SATURDAY_NIGHT, "Nowhere/Town").endswith("Sat 9:10 PM ET.")
-    assert visit_note(at("2027-10-02", "00:05"), "America/New_York").endswith("Sat 12:05 AM.")
+    assert read_note(SATURDAY_NIGHT, "America/Chicago").endswith("Sat 8:10 PM.")
+    assert read_note(SATURDAY_NIGHT, "").endswith("Sat 9:10 PM ET.")
+    assert read_note(SATURDAY_NIGHT, "Nowhere/Town").endswith("Sat 9:10 PM ET.")
+    assert read_note(at("2027-10-02", "00:05"), "America/New_York").endswith("Sat 12:05 AM.")
 
 
 @pytest.fixture
@@ -266,7 +267,7 @@ def test_that_message_is_tried_again_if_it_does_not_get_out(store: PushStore) ->
 def test_an_alert_from_a_read_ends_with_its_age(store: PushStore) -> None:
     from tests.unit.test_alerts_loop import a_out, week
 
-    note = "As of your ESPN visit Sat 9:10 PM."
+    note = "As of ESPN at Sat 9:10 PM."
     world = _world(store, Read(week(a_out(), ["A"]), note=note))
     world.run_to(SUNDAY)
     assert world.bodies == [f"Player A is out. Start Player B (+8.4).\n{note}"]
@@ -304,7 +305,7 @@ def test_the_servers_reader_finds_what_the_extension_sent(tmp_path: Path) -> Non
             # No injury news here, and the read was made just now.
             assert found.week is not None
             assert found.week.mine.starters is not None
-            assert found.note.startswith("As of your ESPN visit")
+            assert found.note.startswith("As of ESPN at")
 
 
 BENCH_RECEIVER = 4600981

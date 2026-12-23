@@ -258,13 +258,15 @@ def test_last_weeks_moves_are_never_shown(
     league.sleeper.kind = kind
     league.sleeper.week = WEEK + week
     league.clock.now += 3600.0
-    assert league.client.get(f"{LEAGUE}/trade-league").status_code == 200
+    # Once the NFL playoffs are on (or a new season) the league's own season is over (#813).
+    over = kind == "post" or season == 1
+    assert league.client.get(f"{LEAGUE}/trade-league").status_code == (409 if over else 200)
     for answer in (
         league.client.get(f"{LEAGUE}/waivers"),
         league.client.get(f"{LEAGUE}/lineup"),
     ):
         assert answer.status_code == 409
-        assert "open it on ESPN again" in answer.json()["detail"]
+        assert ("season ended" if over else "open it on ESPN again") in answer.json()["detail"]
     # Opening the league on ESPN again (a new read, in the new week) brings it back.
     league.sleeper.season, league.sleeper.kind, league.sleeper.week = str(SEASON), "regular", WEEK
     league.post()

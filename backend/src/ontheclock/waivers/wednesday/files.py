@@ -126,6 +126,11 @@ def write_copy(path: Path, data: object) -> None:
         Path(name).unlink(missing_ok=True)
 
 
+FILE_NAME = re.compile(r"wednesday-(?:lines|ranks|hurt)-\d{4}\.json")
+"""The dated files that are the only record (their sources overwrite them): what the
+server lists for the PC's copy (#862)."""
+
+
 def lines_path(root: Path, season: int) -> Path:
     return root / f"wednesday-lines-{season}.json"
 

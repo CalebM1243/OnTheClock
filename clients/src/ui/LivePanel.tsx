@@ -1,10 +1,11 @@
 /** The panel wired to a store: it follows the store's state and ticks once a second
  * while it is shown, so the clock estimate moves. */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { DraftStore } from "../core/state";
-import { buildView, type Refind } from "../core/view";
+import type { FinderState } from "../core/finder";
+import type { DraftState, DraftStore } from "../core/state";
+import { buildView, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { Panel, Pill, type SayPresence, type TabId } from "./Panel";
 import { TagsContext } from "./tags";
@@ -26,10 +27,14 @@ export interface LivePanelProps {
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** The keeper page's address, for the hint before a keeper league's draft. */
   readonly keepersPage?: string;
+  /** Drawn right under the panel, from the view it shows (the practice page's button
+   * that takes the advised player). */
+  readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
   /** For tests and still pictures: the time to show instead of the real one. */
   readonly now?: () => number;
 }
@@ -70,8 +75,10 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
         {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
         {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+        {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
         {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
       />
+      {props.below?.(view, state)}
     </TagsContext.Provider>
   );
 }

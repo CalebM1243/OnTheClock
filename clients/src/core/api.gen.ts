@@ -68,6 +68,7 @@ export interface AuctionAdvice {
   readonly maxBid: number;
   readonly myDollarsPerPoint: number;
   readonly nominate: readonly AuctionOption[];
+  readonly onBlock: AuctionOption | null;
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;
@@ -94,6 +95,7 @@ export interface AuctionBlock {
 export interface AuctionBlockNow {
   readonly at: string | null;
   readonly block: AuctionBlock | null;
+  readonly nominatingSlot: number | null;
   readonly sentAt: string;
 }
 
@@ -524,6 +526,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }
@@ -1652,6 +1655,7 @@ export interface ServedAdvice {
   readonly dynasty: DynastyView | null;
   readonly injuries: Readonly<Partial<Record<string, string>>>;
   readonly noOddsBecause: string | null;
+  readonly planPending: boolean;
   readonly projections: ProjectionsUsed;
   readonly research: ResearchUsed | null;
 }
@@ -1755,6 +1759,15 @@ export interface SpeedRow {
   readonly turns: number;
 }
 
+/**
+ * A player whose starts change with the trade.
+ */
+export interface StartOut {
+  readonly after: number;
+  readonly before: number;
+  readonly player: TradePlayerOut;
+}
+
 export const Status_VALUES = ["offered", "accepted", "refused", "not_interested"] as const;
 export type Status = (typeof Status_VALUES)[number];
 
@@ -1818,6 +1831,7 @@ export interface TeamState {
 }
 
 export interface TradeAnalysisOut {
+  readonly byesKnown: boolean;
   readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
@@ -1834,6 +1848,7 @@ export interface TradeIdeaOut {
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
   readonly teamId: string;
+  readonly tendency: string | null;
   readonly theirWeekly: number;
   readonly yourWeekly: number;
 }
@@ -1849,6 +1864,8 @@ export interface TradeIdeasOut {
 }
 
 export interface TradeIdeasRequest {
+  readonly get: string | null;
+  readonly give: string | null;
   readonly team: string;
 }
 
@@ -1890,8 +1907,10 @@ export interface TradeSideOut {
   readonly pointsDelta: number;
   readonly pointsGiven: number;
   readonly pointsGot: number;
+  readonly starts: readonly StartOut[];
   readonly teamId: string;
   readonly value: number;
+  readonly weekly: readonly WeekOut[];
 }
 
 export interface TradeTeamOut {
@@ -1901,6 +1920,7 @@ export interface TradeTeamOut {
   readonly record: string;
   readonly reserve: readonly string[];
   readonly teamId: string;
+  readonly tendency: string | null;
 }
 
 /**
@@ -1991,6 +2011,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
+  readonly inactivesOut: boolean;
   readonly kind: "injury" | "rising";
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;
@@ -2013,8 +2034,10 @@ export interface WaiverIrReturn {
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly after: readonly WaiverPlayer[];
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
+  readonly dropStarts: boolean;
   readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;
@@ -2069,6 +2092,12 @@ export interface WatchedOut {
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
   readonly waivers: boolean;
+}
+
+export interface WeekOut {
+  readonly bye: readonly string[];
+  readonly change: number;
+  readonly week: number;
 }
 
 export interface WhatIfByeOut {

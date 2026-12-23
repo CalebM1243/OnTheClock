@@ -15,6 +15,12 @@ export const PERMISSIONS = {
     alarms: "wakes the extension every few minutes to refresh ESPN leagues the user has opened",
 };
 
+/** Permissions asked for later, from a switch on the settings page, never at install. */
+export const OPTIONAL_PERMISSIONS = {
+    background:
+        "lets Chrome start with the computer and keep running with no window, so ESPN leagues stay current when Chrome is closed; asked only when the user turns that switch on",
+};
+
 /** The only sites whose pages the extension runs on. */
 export const PAGE_HOSTS = ["sleeper.com", "sleeper.app", "fantasy.espn.com"];
 
@@ -117,6 +123,11 @@ export function storeProblems(manifest, files, iconSizes = {}) {
     for (const permission of manifest.permissions ?? [])
         if (!(permission in PERMISSIONS))
             problems.push(`permission "${permission}" is not one the store build may ask for`);
+    for (const permission of manifest.optional_permissions ?? [])
+        if (!(permission in OPTIONAL_PERMISSIONS))
+            problems.push(
+                `optional permission "${permission}" is not one the store build may ask for`,
+            );
     for (const host of manifest.host_permissions ?? []) {
         const parsed = hostOf(host);
         if (parsed === null || parsed.scheme !== "https" || !INSTALL_HOSTS.includes(parsed.host))

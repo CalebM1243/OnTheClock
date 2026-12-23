@@ -23,6 +23,7 @@ import { build } from "vite";
 
 import { ICON_SIZES } from "./icons.mjs";
 import { outFolder } from "./out-folder.mjs";
+import { sourceFingerprint } from "./source-fingerprint.mjs";
 import { forWebStore } from "./webstore.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -33,6 +34,8 @@ const store = webstore || process.argv.includes("--store");
 // Chrome loads unpacked), as packaging does, so a package never replaces that build.
 // It must lie inside dist/: the folder is deleted first (see out-folder.mjs).
 const out = outFolder(root, process.argv.slice(2));
+// The source this build was made from (a store build is updated by the store: none).
+const sourceId = store ? null : sourceFingerprint(root);
 const buildId = store ? null : `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
 
 rmSync(out, { recursive: true, force: true });
@@ -55,6 +58,7 @@ for (const [name, entry, format] of [
         define: {
             "process.env.NODE_ENV": JSON.stringify("production"),
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
+            __OTC_SOURCE__: JSON.stringify(sourceId),
         },
         build: {
             outDir: out,

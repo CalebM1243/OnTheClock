@@ -27,6 +27,7 @@ import {
 
 afterEach(cleanup);
 
+const RUSH = "Managers make almost twice as many trades this week as the week before.";
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
@@ -49,6 +50,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
       label: "Little Lambs",
       mine: true,
       record: "6-2",
+      tendency: null,
       reserve: [],
       players: [p("r1", "Star Back", "RB", 120), p("w1", "Wide One", "WR", 80)],
     },
@@ -57,6 +59,7 @@ const TRADE_LEAGUE: TradeLeagueOut = {
       label: "Rams",
       mine: false,
       record: "3-5",
+      tendency: null,
       reserve: ["w2"],
       players: [p("r2", "Other Back", "RB", 90), { ...p("w2", "Hurt Guy", "WR", 0), injury: "IR" }],
     },
@@ -77,6 +80,8 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
     lineupAfter: 570,
     lineupDelta: -30,
     value: -30,
+    starts: [],
+    weekly: [],
     ...over,
   };
 }
@@ -85,6 +90,7 @@ const ANALYSIS: TradeAnalysisOut = {
   week: 9,
   weeksCounted: 6,
   projectionsAt: null,
+  byesKnown: true,
   confidence: { favoured: "2", gap: 75, rate: 0.79 },
   sides: [
     side({}),
@@ -335,8 +341,8 @@ describe("trade analyzer page", () => {
   });
 
   it.each([
-    ["America/Los_Angeles", "Trades close Wednesday, December 2."],
-    ["Pacific/Auckland", "Trades close Thursday, December 3."],
+    ["America/Los_Angeles", "Trades close Wednesday, December 2. " + RUSH],
+    ["Pacific/Auckland", "Trades close Thursday, December 3. " + RUSH],
   ])("names the closing day in the reader's own time zone (%s)", (zone, expected) => {
     vi.stubEnv("TZ", zone);
     try {
@@ -345,6 +351,21 @@ describe("trade analyzer page", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("says the deadline week is busy only in the deadline week", () => {
+    const sleeper = { ...TRADE_LEAGUE, deadlineWeek: 9 }; // the league is in week 9
+    expect(deadlineNotice(sleeper, 0)).toBe("Trades close after the last game of week 9. " + RUSH);
+    expect(deadlineNotice({ ...sleeper, deadlineWeek: 10 }, 0)).toBeNull(); // the week before
+    expect(deadlineNotice({ ...sleeper, deadlineWeek: 8 }, 0)).toBe(
+      "Your league's trade deadline has passed.",
+    ); // after it
+    const espn = { ...TRADE_LEAGUE, deadlineAt: "2026-12-02T17:00:00Z" };
+    expect(deadlineNotice(espn, Date.parse("2026-12-01T12:00:00Z"))).toContain(RUSH);
+    expect(deadlineNotice(espn, Date.parse("2026-11-20T12:00:00Z"))).toBeNull(); // 12 days away
+    expect(deadlineNotice(espn, Date.parse("2026-12-03T12:00:00Z"))).toBe(
+      "Your league's trade deadline has passed.",
+    );
   });
 
   it("says nothing without a deadline, or with one over a week away", () => {
@@ -398,6 +419,7 @@ const IDEAS: TradeIdeasOut = {
       drops: [],
       yourWeekly: 2.5,
       theirWeekly: -1.2,
+      tendency: null,
     },
   ],
 };
@@ -519,6 +541,310 @@ describe("trades worth offering", () => {
       "1",
     );
     expect(odd).toMatchObject({ kind: "problem" });
+  });
+});
+
+describe("who tends to trade", () => {
+  const LABELLED: TradeLeagueOut = {
+    ...TRADE_LEAGUE,
+    teams: [
+      { ...TRADE_LEAGUE.teams[0]!, tendency: "Less likely to trade" },
+      { ...TRADE_LEAGUE.teams[1]!, tendency: "More likely to trade" },
+    ],
+  };
+
+  function show(league: TradeLeagueOut, ideas: TradeIdeasOut) {
+    const fetchFn: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? ideas : league));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  it("shows the label beside the team picked and beside the team in an idea", async () => {
+    show(LABELLED, {
+      ...IDEAS,
+      ideas: [{ ...IDEAS.ideas[0]!, tendency: "More likely to trade" }],
+    });
+    await screen.findByText("Rams: More likely to trade");
+    // the picker: me on the left (Less likely to trade), the Rams on the right
+    expect(screen.getAllByText("Less likely to trade")).toHaveLength(1);
+    expect(screen.getAllByText("More likely to trade")).toHaveLength(1);
+    expect(screen.getByText(/It says who to ask, not who will say yes/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/chance (of|that).*accept|likely to accept/i);
+  });
+
+  it("shows no label and no explanation without labels", async () => {
+    show(TRADE_LEAGUE, IDEAS);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+    expect(screen.queryByText(/who to ask/)).toBeNull();
+  });
+
+  it("says how fast offers are accepted, under the ideas", async () => {
+    show(TRADE_LEAGUE, IDEAS);
+    await screen.findByText(
+      /Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within three. After three days, try another offer./,
+    );
+  });
+
+  it("changes neither the ideas nor their order", async () => {
+    const two: TradeIdeasOut = {
+      ...IDEAS,
+      ideas: [
+        { ...IDEAS.ideas[0]!, label: "Rams", tendency: "Less likely to trade" },
+        { ...IDEAS.ideas[0]!, teamId: "3", label: "Cats", gets: [p("c1", "Cat Back", "RB", 70)] },
+      ],
+    };
+    show(LABELLED, two);
+    await screen.findByText("Cats", { exact: false });
+    const order = screen
+      .getAllByRole("button", { name: /^Open in the analyzer/ })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(order).toEqual([
+      "Open in the analyzer: Wide One for Other Back",
+      "Open in the analyzer: Wide One for Cat Back",
+    ]);
+  });
+});
+
+describe("who starts more or less", () => {
+  const WITH_DETAIL: TradeAnalysisOut = {
+    ...ANALYSIS,
+    sides: [
+      side({
+        starts: [
+          { player: p("r2", "Other Back", "RB", 90), before: 0, after: 5 / 6 },
+          { player: p("r1", "Star Back", "RB", 120), before: 1, after: 0 },
+          { player: p("w1", "Wide One", "WR", 80), before: 2 / 6, after: 3 / 6 },
+        ],
+        weekly: [
+          { week: 9, change: -10, bye: [] },
+          { week: 10, change: 4.5, bye: ["Other Back"] },
+          { week: 11, change: 0, bye: [] },
+        ],
+      }),
+      ANALYSIS.sides[1]!,
+    ],
+  };
+
+  async function shown(analysis: TradeAnalysisOut) {
+    const fetchFn: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-analysis") ? analysis : TRADE_LEAGUE));
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+    await screen.findByText("Trade analyzer");
+    fireEvent.click(screen.getByLabelText(/Star Back/));
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await screen.findByText("What this trade changes");
+  }
+
+  it("lists who starts more and who starts less, out of the weeks counted", async () => {
+    await shown(WITH_DETAIL);
+    expect(screen.getByRole("heading", { name: "Starts more" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Starts less" })).toBeTruthy();
+    expect(screen.getByText(/5 of 6 weeks, was 0/).closest("li")?.textContent).toMatch(
+      /^Other Back: 5 of 6 weeks, was 0/,
+    );
+    expect(screen.getByText(/3 of 6 weeks, was 2/).closest("li")?.textContent).toMatch(/Wide One/);
+    const less = screen.getByText(/0 of 6 weeks, was 6/).closest("li");
+    expect(less?.textContent).toMatch(/^Star Back/);
+    // the second side has none to list
+    expect(screen.getAllByRole("heading", { name: "Starts more" })).toHaveLength(1);
+  });
+
+  it("shows the change each week with its number, and marks a bye", async () => {
+    await shown(WITH_DETAIL);
+    const rows = screen
+      .getAllByRole("listitem")
+      .filter((li) => /^Week \d+/.test(li.textContent ?? ""));
+    expect(rows.map((li) => li.textContent)).toEqual([
+      "Week 9-10.0",
+      "Week 10+4.5 bye: Other Back",
+      "Week 110.0",
+    ]);
+  });
+
+  it("adds nothing when no one's starts change and no weeks are given", async () => {
+    await shown(ANALYSIS);
+    expect(screen.queryByRole("heading", { name: /Starts (more|less)/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Change each week" })).toBeNull();
+  });
+
+  it("says byes are in the numbers, or that they are missing", async () => {
+    await shown(ANALYSIS);
+    expect(screen.getByText(/Byes are in the numbers \(from the season's schedule\)/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Byes after next week/);
+    cleanup();
+    await shown({ ...ANALYSIS, byesKnown: false });
+    expect(
+      screen.getByText(/Byes are missing from the numbers: the season's schedule couldn't be read/),
+    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Byes are in the numbers/);
+  });
+});
+
+describe("offers for one player", () => {
+  const NAMED: TradeIdeasOut = {
+    ...IDEAS,
+    ideas: [
+      {
+        ...IDEAS.ideas[0]!,
+        gives: [p("w1", "Wide One", "WR", 80)],
+        gets: [p("r2", "Other Back", "RB", 90)],
+      },
+      {
+        ...IDEAS.ideas[0]!,
+        gives: [p("r1", "Star Back", "RB", 120)],
+        gets: [p("r2", "Other Back", "RB", 90), p("w2", "Hurt Guy", "WR", 0)],
+        yourWeekly: 0.8,
+      },
+    ],
+  };
+
+  function served(ideas: (body: string) => unknown): { fetch: LeagueFetch; bodies: string[] } {
+    const bodies: string[] = [];
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.endsWith("/trade-ideas")) {
+        const body = String(init.body);
+        bodies.push(body);
+        return Promise.resolve(answer(200, ideas(body)));
+      }
+      return Promise.resolve(answer(200, TRADE_LEAGUE));
+    };
+    return { fetch, bodies };
+  }
+
+  function show(fetch: LeagueFetch) {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+
+  const usual = (body: string): unknown => (body.includes('"get"') ? NAMED : IDEAS);
+
+  it("has a button for each skill player, named after him, once ideas are shown", async () => {
+    const { fetch } = served(usual);
+    show(fetch);
+    await screen.findByRole("button", { name: "Find offers for him: Other Back" });
+    expect(screen.getByRole("button", { name: "Find a trade for him: Star Back" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Find a trade for him: Wide One" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Find offers for him: Hurt Guy" })).toBeTruthy();
+  });
+
+  it("has no buttons when no ideas are shown, and none for a kicker or defense", async () => {
+    show(served(() => ({ ...IDEAS, hidden: true, ideas: [] })).fetch);
+    await screen.findByRole("button", { name: "Analyze trade" });
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+    cleanup();
+    const league = {
+      ...TRADE_LEAGUE,
+      teams: [
+        { ...TRADE_LEAGUE.teams[0]!, players: [p("k1", "Kicker One", "K", 50)] },
+        { ...TRADE_LEAGUE.teams[1]!, players: [p("d2", "Their Defense", "DEF", 60)] },
+      ],
+    };
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(answer(200, url.endsWith("/trade-ideas") ? IDEAS : league));
+    show(fetch);
+    await screen.findByText(/can't tell whether yours will be accepted/);
+    expect(screen.queryByRole("button", { name: /Find (offers|a trade)/ })).toBeNull();
+  });
+
+  it("asks for one player to get, shows every offer for him, and goes back", async () => {
+    const { fetch, bodies } = served(usual);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByRole("heading", { name: "Offers for Other Back" });
+    await screen.findByText(/Offers for a player you name gained about half a point/);
+    expect(bodies.at(-1)).toBe('{"team":"1","get":"r2"}');
+    expect(screen.getAllByRole("button", { name: /^Open in the analyzer/ })).toHaveLength(2);
+    expect(document.body.textContent).not.toMatch(/helps both|win-win/i);
+    fireEvent.click(screen.getByRole("button", { name: "Back to the usual ideas" }));
+    await screen.findByRole("heading", { name: "Trades worth offering" });
+    expect(bodies.at(-1)).toBe('{"team":"1"}');
+  });
+
+  it("asks for one player to give", async () => {
+    const { fetch, bodies } = served(usual);
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find a trade for him: Wide One" }));
+    await screen.findByRole("heading", { name: "Offers for Wide One" });
+    expect(bodies.at(-1)).toBe('{"team":"1","give":"w1"}');
+  });
+
+  it("opens one of the offers in the analyzer", async () => {
+    show(served(usual).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Open in the analyzer: Star Back for Other Back and Hurt Guy",
+      }),
+    );
+    const checked = screen
+      .getAllByRole<HTMLInputElement>("checkbox")
+      .filter((box) => box.checked)
+      .map((box) => box.closest("label")?.textContent);
+    expect(checked).toHaveLength(3);
+  });
+
+  it("says so when no offer for him passes the checks", async () => {
+    show(served((b) => (b.includes('"get"') ? { ...IDEAS, ideas: [] } : IDEAS)).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByText(
+      "No offer for Other Back passes our checks: each one hurts you, costs them more than 2 points a week, or doesn't look like trades people make.",
+    );
+    expect(screen.getByRole("button", { name: "Back to the usual ideas" })).toBeTruthy();
+  });
+
+  it("shows the server's reason, and a way back, when his offers can't be worked out", async () => {
+    show(
+      served((b) =>
+        b.includes('"get"')
+          ? { ...IDEAS, ideas: [], unavailable: "He couldn't be matched." }
+          : IDEAS,
+      ).fetch,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Find offers for him: Other Back" }));
+    await screen.findByText("He couldn't be matched.");
+    fireEvent.click(screen.getByRole("button", { name: "Back to the usual ideas" }));
+    await screen.findByText(/can't tell whether yours will be accepted/);
+  });
+
+  it("marks the player being looked at", async () => {
+    show(served(usual).fetch);
+    const button = await screen.findByRole("button", { name: "Find offers for him: Other Back" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(button);
+    await screen.findByRole("heading", { name: "Offers for Other Back" });
+    expect(
+      screen
+        .getByRole("button", { name: "Find offers for him: Other Back" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 });
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason, read_seasons
+from ontheclock.nflverse.cache import Cache
 from ontheclock.prediction.corpus import shard_files
 from ontheclock.sealed import in_tune_part, is_left_out
 from ontheclock.waivers.cli import MAX_PAYLOAD_BYTES, _payload, _reports, _weekly
@@ -82,7 +83,26 @@ def load(paths: Paths, year: str) -> Season:
     _check_rows(preseason, year, "proj", "--projections")
     if any(row.week is not None for row in preseason):
         raise SystemExit("--projections: these are one week's numbers, not the preseason's")
-    return Season(year, weekly, preseason, _reports(paths.nflverse, year), lines)
+    reports = _reports(paths.nflverse, year)
+    _check_fresh(paths.nflverse, year)
+    return Season(year, weekly, preseason, reports, lines)
+
+
+def _check_fresh(root: Path, year: str) -> None:
+    """The injury and roster tables reach the last week played: ``nflverse fetch``
+    keeps a file that is already there, so one fetched in December may stop at week 15."""
+    cache = Cache(root)
+    for table in ("injuries", "weekly_rosters"):
+        last = max(
+            (int(row["week"]) for row in cache.rows(table, int(year)) if row["game_type"] == "REG"),
+            default=0,
+        )
+        if last < WEEKS_NEEDED:
+            raise SystemExit(
+                f"{root}: the {year} {table} table stops at week {last}; the run plays up to "
+                f"week {WEEKS_NEEDED}. Run: ontheclock nflverse fetch --out {root} "
+                f"--seasons {year} --tables injuries weekly_rosters --force"
+            )
 
 
 def _check_rows(rows: list[SleeperStatRow], year: str, category: str, what: str) -> None:

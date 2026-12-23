@@ -1,16 +1,23 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadPicked, PlayoffOdds, savePicked } from "../src/league/PlayoffOdds";
-import { saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
+import {
+  rememberEspnLeagues,
+  saveChoice,
+  savePlatform,
+  type LeagueFetch,
+} from "../src/league/load";
 import {
   CHART,
   chartSummary,
+  chanceWords,
   labelRows,
+  ownChance,
   pathOf,
   percent,
   swingText,
@@ -22,6 +29,13 @@ import { loadPlayoffOdds, looksLikeOdds } from "../src/league/oddsLoad";
 afterEach(cleanup);
 
 const TOKEN = "league-token-0123456789";
+
+function markSeen(
+  store: { getItem(k: string): string | null; setItem(k: string, v: string): void },
+  token: string,
+): void {
+  rememberEspnLeagues(store, { kind: "ok", leagues: [{ id: "1" } as never] }, token);
+}
 const LEAGUE = "1180208371531350016";
 
 const ODDS: Odds = {
@@ -66,10 +80,13 @@ describe("playoff odds chart helpers", () => {
   });
 
   it("writes chances people can read", () => {
-    expect(percent(0)).toBe("0%");
+    expect(percent(0)).toBe("<1%");
+    expect(percent(0, true)).toBe("0%");
+    expect(percent(1)).toBe(">99%");
+    expect(percent(1, true)).toBe("100%");
+    expect(percent(0.996, true)).toBe(">99%");
     expect(percent(0.004)).toBe("<1%");
     expect(percent(0.996)).toBe(">99%");
-    expect(percent(1)).toBe("100%");
     expect(percent(0.426)).toBe("43%");
   });
 
@@ -106,6 +123,116 @@ describe("playoff odds chart helpers", () => {
     expect(chartSummary(ODDS, "playoffs")).toContain("Team 1 at 90%");
     expect(chartSummary(ODDS, "title")).toContain("title chances");
     expect(chartSummary({ ...ODDS, teams: [] }, "title")).not.toContain("Highest");
+  });
+});
+
+describe("your own chance", () => {
+  const WEEKS5 = [1, 2, 3, 4, 5];
+  it("says a chance in words, and 'made it' or 'missed' only when the season is over", () => {
+    expect(chanceWords(0.294, false)).toBe("29%");
+    expect(chanceWords(0, false)).toBe("under 1%");
+    expect(chanceWords(0.004, false)).toBe("under 1%");
+    expect(chanceWords(1, false)).toBe("over 99%");
+    expect(chanceWords(0.996, false)).toBe("over 99%");
+    expect(chanceWords(0.007, false)).toBe("under 1%");
+    expect(chanceWords(0.012, false)).toBe("1%");
+    expect(chanceWords(0, true)).toBe("Missed");
+    expect(chanceWords(1, true)).toBe("Made it");
+    // a finished season whose number is not exactly 0 or 1 is not called settled
+    expect(chanceWords(0.998, true)).toBe("over 99%");
+    expect(chanceWords(0.5, true)).toBe("50%");
+  });
+
+  it("says the same as last week when both sides read under 1% or over 99%", () => {
+    const at = (curve: number[]) =>
+      ownChance(
+        { ...ODDS, mine: 3, teams: ODDS.teams.map((t) => ({ ...t, playoffs: curve })) },
+        "playoffs",
+        null,
+      );
+    expect(at([0.006, 0.004])?.detail.startsWith("Same as last week (under 1%).")).toBe(true);
+    expect(at([0.996, 0.993])?.detail.startsWith("Same as last week (over 99%).")).toBe(true);
+  });
+
+  it("gives the last value of the curve, the move since last week and the cut-off", () => {
+    const own = ownChance(ODDS, "playoffs", null);
+    expect(own?.team).toBe(2);
+    expect(own?.big).toBe("15%");
+    expect(own?.about).toBe("to make the playoffs, after week 3");
+    expect(own?.detail).toBe("Down from 20% last week. 2 of 4 make it. Title: 5%.");
+    expect(own?.spoken).toContain("Your chance");
+    const title = ownChance(ODDS, "title", null);
+    expect(title?.big).toBe("5%");
+    expect(title?.about).toBe("to win the title, after week 3");
+    expect(title?.detail).toBe("Down from 10% last week. Playoffs: 15%.");
+    const up = ownChance({ ...ODDS, mine: 1 }, "playoffs", null);
+    expect(up?.detail.startsWith("Up from 70% last week.")).toBe(true);
+    const flat = ownChance({ ...ODDS, mine: 4 }, "playoffs", null);
+    expect(flat?.detail.startsWith("Down from 50% last week.")).toBe(true);
+    const same = ownChance(
+      { ...ODDS, mine: 3, teams: ODDS.teams.map((t) => ({ ...t, playoffs: [0.5, 0.5, 0.504] })) },
+      "playoffs",
+      null,
+    );
+    expect(same?.detail.startsWith("Same as last week (50%).")).toBe(true);
+  });
+
+  it("leaves out last week when one week is played", () => {
+    const one: Odds = {
+      ...ODDS,
+      weeks: [1],
+      teams: ODDS.teams.map((t) => ({ ...t, playoffs: [0.5], title: [0.25] })),
+    };
+    expect(ownChance(one, "playoffs", null)?.detail).toBe("2 of 4 make it. Title: 25%.");
+  });
+
+  it("falls back to the picked team, and to nothing", () => {
+    const noMine = { ...ODDS, mine: null, teamNames: { "3": "Lambs" } };
+    expect(ownChance(noMine, "playoffs", null)).toBeNull();
+    expect(ownChance(noMine, "playoffs", 99)).toBeNull();
+    const picked = ownChance(noMine, "playoffs", 3);
+    expect(picked?.big).toBe("55%");
+    expect(picked?.about).toBe("Lambs: to make the playoffs, after week 3");
+    expect(picked?.spoken).toContain("Chance Lambs");
+    // a "mine" the answer has no team for does not count
+    expect(ownChance({ ...ODDS, mine: 9 }, "playoffs", null)).toBeNull();
+    expect(
+      ownChance(
+        { ...ODDS, weeks: [], teams: ODDS.teams.map((t) => ({ ...t, playoffs: [] })) },
+        "playoffs",
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it("says plainly where the maths is not proof, and where the season is over", () => {
+    const sim = (p: number): Odds => ({
+      ...ODDS,
+      weeks: WEEKS5.slice(0, 3),
+      teams: ODDS.teams.map((t) =>
+        t.team === 2 ? { ...t, playoffs: [0.4, 0.1, p], title: [0.1, 0.01, p / 10] } : t,
+      ),
+    });
+    expect(ownChance(sim(0), "playoffs", null)?.big).toBe("under 1%");
+    expect(ownChance(sim(1), "playoffs", null)?.big).toBe("over 99%");
+    const done = (p: number): Odds => ({ ...sim(p), inSeason: false });
+    const missed = ownChance(done(0), "playoffs", null);
+    expect(missed?.big).toBe("Missed");
+    expect(missed?.about).toBe("the playoffs, after week 3");
+    expect(missed?.spoken).toContain("missed the playoffs");
+    expect(missed?.detail).not.toContain("Title");
+    expect(ownChance(done(1), "playoffs", null)?.big).toBe("Made it");
+    expect(ownChance(done(1), "playoffs", null)?.spoken).toContain("made the playoffs");
+    // the title chance of a finished season is still a chance, not a verdict
+    expect(ownChance(done(1), "title", null)?.big).toBe("10%");
+    expect(ownChance(done(1), "title", null)?.about).toBe(
+      "to win the title, after week 3, before the playoffs started",
+    );
+    expect(ownChance(done(0.5), "playoffs", null)?.about).toBe(
+      "to make the playoffs, after week 3, before the playoffs started",
+    );
+    expect(ownChance(sim(0.5), "title", null)?.about).toBe("to win the title, after week 3");
+    expect(ownChance(done(0.5), "playoffs", null)?.big).toBe("50%");
   });
 });
 
@@ -250,6 +377,67 @@ describe("the playoff odds view", () => {
     expect(rows[1]?.textContent).toContain("90%");
   });
 
+  it("states your own chance first, and follows the Playoffs/Title switch", async () => {
+    const { container } = view(ok);
+    await screen.findByText("Playoff chances, week by week");
+    const now = container.querySelector(".otl-now");
+    expect(now?.textContent).toContain("15%");
+    expect(now?.textContent).toContain("to make the playoffs, after week 3");
+    expect(now?.textContent).toContain("Down from 20% last week. 2 of 4 make it. Title: 5%.");
+    expect(now?.getAttribute("aria-label")).toContain("Your chance to make the playoffs");
+    expect(now?.textContent).toContain("15%");
+    // it is above the chart and its buttons, and the explanation is below the chart
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(
+      heading.compareDocumentPosition(now as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const note = container.querySelector(".otl-note") as Element;
+    const chart = container.querySelector(".otl-chart") as Element;
+    expect(chart.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // the number equals the last value in the table
+    const row = screen.getAllByRole("row")[2] as HTMLElement;
+    expect(row.textContent).toContain("15%");
+    fireEvent.click(screen.getByRole("button", { name: "Title" }));
+    expect(container.querySelector(".otl-now-num")?.textContent).toBe("5%");
+    expect(container.querySelector(".otl-now")?.textContent).toContain("to win the title");
+  });
+
+  it("asks to pick a team when yours isn't known, then follows the pick", async () => {
+    const noMine = { ...ODDS, mine: null };
+    const { container } = view(() => Promise.resolve(answer(200, noMine)));
+    await screen.findByText("Pick your team below to see its chance.");
+    fireEvent.click(screen.getByRole("button", { name: "Team 3" }));
+    expect(container.querySelector(".otl-now-num")?.textContent).toBe("55%");
+    expect(container.querySelector(".otl-now")?.textContent).toContain("Team 3:");
+    fireEvent.click(screen.getByRole("button", { name: "Team 3" }));
+    expect(screen.getByText("Pick your team below to see its chance.")).toBeTruthy();
+  });
+
+  it("opens the chart and the table on the newest week", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    // jsdom does no layout, so scrollLeft would not keep what is set: record it.
+    const set = vi.fn<(v: number) => void>();
+    const was = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollLeft");
+    Object.defineProperty(HTMLElement.prototype, "scrollLeft", {
+      configurable: true,
+      get: () => 0,
+      set,
+    });
+    try {
+      const { container } = view(ok);
+      await screen.findByText("Playoff chances, week by week");
+      expect(container.querySelectorAll(".otl-scroll")).toHaveLength(2);
+      await waitFor(() => expect(set).toHaveBeenCalledWith(900));
+      // the table's box has no width while <details> is closed: it moves again on opening
+      set.mockClear();
+      container.querySelector("details")?.dispatchEvent(new Event("toggle"));
+      expect(set).toHaveBeenCalledWith(900);
+    } finally {
+      width.mockRestore();
+      if (was) Object.defineProperty(HTMLElement.prototype, "scrollLeft", was);
+    }
+  });
+
   it("shows a problem with a retry, and asks for the key", async () => {
     let calls = 0;
     const flaky: LeagueFetch = () => {
@@ -319,5 +507,15 @@ describe("the league page's playoff odds tab", () => {
     app(store, () => Promise.resolve(answer(200, [])));
     openTab("Playoff odds");
     await screen.findByText("No ESPN league yet: open your league on ESPN with the extension.");
+  });
+
+  it("says the visit is old when a league was known before", async () => {
+    const store = new Store();
+    savePlatform(store, "espn");
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    markSeen(store, TOKEN);
+    app(store, () => Promise.resolve(answer(200, [])));
+    openTab("Playoff odds");
+    await screen.findByText(/Your last ESPN visit is more than a week old/);
   });
 });
