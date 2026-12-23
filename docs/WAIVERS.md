@@ -978,6 +978,59 @@ roster is valued as before. ESPN's kept answer is worked out again when more gam
 started since. When the schedule can't be read, answers are as before. The news alerts
 use the same numbers.
 
+**Moved games.** The NFL moves games late in the season, and the schedule file can trail
+the announcement, so for weeks with a game from a week back to two ahead the kickoff
+times are taken from Sleeper's scores feed (`api.sleeper.com/scores/nfl/regular/...`,
+unpublished; `waivers/kickoff_times.py`), read every 3 hours. Everything that asks
+whether a game has started goes by these times: phone alerts, locks, the defense
+suggestion and the captures. If the feed can't be read (or fewer than half a week's games
+in it can), the times last read stand for 12 hours, else the file's.
+
+### Who can be added now
+
+Everyone on no roster counts as free for valuing players, but not all of them can simply
+be added (`waivers/addable.py`). Each move, defense swap and trending player says which
+(`addable`): **add now** (no bid), **claim**, **can't be added today**, or, when it can't
+be told, **check that the player isn't on waivers**
+(the page names the added player).
+
+* **Sleeper.** A player whose game has kicked off since the league's last weekly run
+  (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
+  Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
+  kickoff. `disable_adds` allows no adds. So is one dropped less than `waiver_clear_days` days ago,
+  from this week's and last week's `/transactions`, unless he was added as a free agent
+  under 24 hours before the drop. A chopped guillotine team's players still listed on it
+  are unknown. With `daily_waivers`, today's (Pacific) digit of
+  `daily_waivers_days` (seven base-4 digits, Monday first; undocumented, worked out from
+  516 leagues): 0 free agents, 1 claims all day, 2 locked, 3 claims until the run, then
+  free agents. Missing settings, unreadable transactions or no schedule: unknown.
+* **ESPN.** ESPN's own `status` for the player: `FREEAGENT` or `WAIVERS`. A
+  `waiverProcessDate` that has passed since the read counts as free. A free agent whose
+  game has started since the read, and any read from an older extension, is unknown.
+  ESPN's rule is not rebuilt.
+
+**Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
+moves from those who can be added now, or can't be told, and lists them first; claims
+follow, valued on the roster those leave and from next week, and the defense swap leaves
+claims out. Other days the order is unchanged. Wednesday to
+Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
+in the reader's time zone.
+
+**What the Sunday look is worth.** One confirming run, rule and pass mark written first,
+2,605 teams of competitive managers in real 2022-2025 Sleeper redraft leagues no waiver
+test had used (points a week, leagues and players resampled):
+
+| | Points a week | By season |
+|---|---|---|
+| Wednesday, then again Sunday noon Eastern, less Wednesday only | **+2.01 [+1.65, +2.38]** | +2.07 +1.35 +1.95 +2.66 |
+| The same, less the real manager | **-1.20 [-2.20, -0.18]** | -0.07 -2.06 -1.20 -1.48 |
+
+So looking again is worth about 2 points a week, and we are still behind competitive
+managers. It is the same four seasons as the tuning leagues: other leagues, not other
+years. Under ESPN's rules, on the tuning leagues only (not a confirming run): +1.90
+[+1.45, +2.36] over Wednesday only, or +1.13 [+0.77, +1.50] if no claim is ever lost to a
+rival.
+
 **News freshness.** Acting on news a week late cost the helper about 1.3 points a
 week in the backtest, so the server reads this week's projections (which carry Sleeper's
 injury status) more often when news moves fast (`waivers/news.py`, US Eastern time):
@@ -986,7 +1039,8 @@ injury status) more often when news moves fast (`waivers/news.py`, US Eastern ti
   league's `waiver_day_of_week`, Monday = 0; on 40 crawled 2025 leagues 80% of claims ran
   Wednesday 3 AM, and day-1 leagues ran Tuesday 3 AM), plus the six hours before each
   3 AM run in leagues with daily waivers;
-* game days: Thursday and Monday 5-9 PM, Sunday 8 AM-9 PM.
+* game days: Thursday, Friday and Saturday 11 AM-9 PM, Sunday 8 AM-9 PM, Monday 5-9 PM.
+  The Lineup and Trades tabs read at this pace too.
 
 In a window this week's projections are read again after 5 minutes (else 30), the
 answer says which window it is (`newsWindow`, `refreshSeconds`), and the page asks
