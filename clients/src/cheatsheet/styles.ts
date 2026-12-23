@@ -13,9 +13,6 @@ export const CHEATSHEET_CSS = `
 .cs-slots { grid-column: 1 / -1; display: grid; gap: var(--ot-space-2) var(--ot-space-3); grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); padding: var(--ot-space-3); margin: 0; }
 .cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 6px; }
 .cs-slots legend small { color: var(--ot-muted); }
-.cs-fill { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
-.cs-fill p { margin: 0; color: var(--ot-text-2); font-size: var(--ot-text-sm); flex-basis: 100%; }
-.cs-settings .cs-fill button { background: var(--ot-raised); color: var(--ot-text); border: 1px solid var(--ot-line-strong); font-weight: 600; }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: var(--ot-radius-md); padding: var(--ot-space-4) 18px; font-size: 13px; line-height: 1.35; }
 .cs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
