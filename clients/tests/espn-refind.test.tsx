@@ -9,6 +9,7 @@ import { demoMessages } from "../src/demo/scenario";
 import { App, loadRemembered, type ClientLike, type TextStore } from "../src/dashboard/app";
 import type { ReadFeeds } from "../src/dashboard/espn-drafts";
 import { matchingDraft, REFIND_EVERY_MS, REFIND_FOR_MS } from "../src/dashboard/espn-refind";
+import { REQUEST_MS } from "../src/dashboard/espn-drafts";
 import { demo } from "./helpers";
 
 const KEY = "ontheclock.dashboard.v1";
@@ -207,6 +208,53 @@ describe("after a server restart in an ESPN draft", () => {
     expect(read.mock.calls.length - asked).toBeLessThanOrEqual(
       Math.ceil(REFIND_FOR_MS / 15_000) + 1,
     );
+  });
+});
+
+describe("a read that is hanging", () => {
+  /** A feeds read that never answers; it fails when its signal is aborted. */
+  function hanging() {
+    const signals: AbortSignal[] = [];
+    const read = vi.fn<ReadFeeds>(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          signals.push(init.signal);
+          init.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+    return { read, signals };
+  }
+
+  /** Start by listing a draft (answered), then switch to the hanging read. */
+  async function lostWith(read: ReadFeeds) {
+    const first = server([feed(FIRST)]);
+    let current: ReadFeeds = first.read;
+    const { clients } = show((url, init) => current(url, init));
+    await followThenLose(read, clients);
+    current = read;
+    return clients;
+  }
+
+  it("is given up on after the request time, and the next look follows", async () => {
+    const { read, signals } = hanging();
+    await lostWith(read);
+    await pass(REFIND_EVERY_MS + 10);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]!.aborted).toBe(false);
+    await pass(REQUEST_MS + 10);
+    expect(signals[0]!.aborted).toBe(true);
+    await pass(REFIND_EVERY_MS + 10);
+    expect(signals).toHaveLength(2);
+  });
+
+  it("is aborted when the page is closed", async () => {
+    const { read, signals } = hanging();
+    await lostWith(read);
+    await pass(REFIND_EVERY_MS + 10);
+    expect(signals[0]!.aborted).toBe(false);
+    cleanup();
+    await pass(100); // preact runs effect cleanups a moment after unmounting
+    expect(signals[0]!.aborted).toBe(true);
   });
 });
 
