@@ -38,6 +38,7 @@ from ontheclock.waivers.elimination_sleeper import (
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.ir_slots import ir_allowed
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
@@ -685,33 +686,6 @@ def _active(roster: Mapping[str, Any]) -> list[str]:
     (never free) but are neither in the lineup nor offered as a drop."""
     away = set(_players(roster, "reserve")) | set(_players(roster, "taxi"))
     return [p for p in _players(roster) if p not in away]
-
-
-IR_ALWAYS = frozenset({"ir", "pup"})
-"""Sleeper statuses (lower case) every league lets sit in an IR slot."""
-IR_BY_SETTING: Mapping[str, str] = {
-    "out": "reserve_allow_out",
-    "doubtful": "reserve_allow_doubtful",
-    "sus": "reserve_allow_sus",
-    "na": "reserve_allow_na",
-    "cov": "reserve_allow_cov",
-    "dnr": "reserve_allow_dnr",
-}
-"""The other statuses, each allowed by the league setting named."""
-NEVER_IR = frozenset({"", "questionable"})
-
-
-def ir_allowed(status: str | None, settings: Mapping[str, float]) -> bool | None:
-    """Whether a player with this Sleeper injury status may sit in the league's IR
-    slots; ``None`` for a status we don't know, or one whose setting the league doesn't
-    send (nothing is said about him)."""
-    key = (status or "").strip().lower()
-    if key in IR_ALWAYS:
-        return True
-    if key in IR_BY_SETTING:
-        allow = settings.get(IR_BY_SETTING[key])
-        return None if allow is None else allow == 1
-    return False if key in NEVER_IR else None
 
 
 def _injured_reserve(
