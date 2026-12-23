@@ -2386,7 +2386,10 @@ The advice weighs this pick and the turns after it with one formula and the chan
 player lasts. The planner instead plays out the rest of the draft. On 600 real Sleeper
 boards no earlier test had used, scored on seasons made of real 2012 to 2024 results, the
 team it drafted scored 3.1 points a season more [0.8, 5.4] than the live advice's (of
-about 2,230; issue #682). No ESPN draft was replayed.
+about 2,230; issue #682). No ESPN draft was replayed. That range resamples drafts; with
+the result years resampled along with them it is [-0.7, 6.9], so season luck alone could
+account for it. The gain is only there on a pick whose plan arrives: a plan that misses
+the time limit adds nothing.
 
 1. The other teams are simulated to the end of the draft, 100 runs, our seat taking
    nobody (`LivePredictor.room_to_the_end`, with the beliefs the served odds use: past
@@ -2413,7 +2416,7 @@ agreeing with that order and `orderedBy` saying `planner`. Nothing else changes,
 nothing waits for a plan. A client that only polls `/advice` with `since` sees today's.
 
 **Fallback.** Today's advice stands, and the log says why, when the plan is not in within
-`ONTHECLOCK_PLANNER_SECONDS` (3; 0 turns the planner off), fails, numba is missing, the
+`ONTHECLOCK_PLANNER_SECONDS` (12; 0 turns the planner off), fails, numba is missing, the
 draft has no pick odds, or it is not a snake redraft (auction, linear, keeper, dynasty,
 guillotine and best ball were not tested). A plan stops itself at its next check when it
 is late or the board has moved on.

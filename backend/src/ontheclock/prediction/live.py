@@ -893,7 +893,7 @@ class LivePredictor:
         if manager_id not in live.teams:
             raise KeyError(f"no manager {manager_id!r} in draft {engine.context.draft_id}")
         said = {live.teams[m]: word for m, word in (presence or {}).items() if m in live.teams}
-        remaining = engine.remaining_picks()
+        remaining = list(engine.remaining_picks())
         first = next((p.pick_no for p in remaining if p.manager_id == manager_id), None)
         upcoming = [
             (live.teams[p.manager_id], p.pick_no)

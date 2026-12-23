@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 from pydantic import Field
 
 from ontheclock.domain.enums import DraftType, Platform, Position, RosterSlot
-from ontheclock.domain.models import DomainModel
+from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
@@ -198,6 +198,20 @@ def _within_reach(
     return replace(levels, points=points, waiver=waiver)
 
 
+def open_levels(
+    roster: RosterRequirements, teams: Sequence[TeamState], available: Iterable[Adjusted]
+) -> ReplacementLevels:
+    """The replacement and waiver levels of the board as it is: what the players still
+    ``available`` leave once every team's open spots are filled, before anything about
+    who will still be there later."""
+    demand = Demand.from_open_slots((state.open_slots for state in teams), roster)
+    return replacement_levels(
+        ((one.baseline.position, one.points) for one in available),
+        demand,
+        bench_filled=max(0, len(teams) * roster.slots.get(RosterSlot.BENCH, 0) - demand.bench),
+    )
+
+
 def room_left(
     teams: Iterable[TeamState],
     me: TeamState,
@@ -353,15 +367,7 @@ def advise_draft(
     everyone, stray = adjust(baselines, findings, combining)
     taken = gone_keys(engine, everyone)
     available = {key: one for key, one in everyone.items() if key not in taken}
-    demand = Demand.from_open_slots((state.open_slots for state in snapshot.teams), context.roster)
-    levels = replacement_levels(
-        ((one.baseline.position, one.points) for one in available.values()),
-        demand,
-        bench_filled=max(
-            0,
-            len(snapshot.teams) * context.roster.slots.get(RosterSlot.BENCH, 0) - demand.bench,
-        ),
-    )
+    levels = open_levels(context.roster, snapshot.teams, available.values())
     odds = {}
     if report is not None:
         # The odds name players by Sleeper id on every platform (the ADP tables are

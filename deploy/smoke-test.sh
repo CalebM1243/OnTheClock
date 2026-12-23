@@ -38,6 +38,14 @@ echo "--- blank token is no token: still closed"
 start -e ONTHECLOCK_API_TOKEN=
 [ "$(code "$context" -H 'Authorization: Bearer ')" = 503 ] || fail "blank token: expected 503"
 
+echo "--- the whole-draft planner loads the compiled code built into the image"
+for _ in $(seq 1 30); do
+    docker logs api 2>&1 | grep -q 'whole-draft planner ready\|no whole-draft plans' && break
+    sleep 1
+done
+docker logs api 2>&1 | grep -q 'whole-draft planner ready in .*(compiled code from the cache)' \
+    || fail "the planner did not load its compiled code from the image's cache"
+
 echo "--- production hides the docs; responses carry the security headers"
 [ "$(code "$base/docs")" = 404 ] || fail "/docs should not exist in production"
 [ "$(code "$base/openapi.json")" = 404 ] || fail "/openapi.json should not exist in production"

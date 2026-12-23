@@ -44,7 +44,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.simulate import SimulationStopped
-from ontheclock.recommend.live import advise_draft, room_left
+from ontheclock.recommend.live import advise_draft, open_levels, room_left
 from ontheclock.recommend.picks import AdviceSettings, Option
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.valuation.findings import Finding
@@ -172,7 +172,10 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
     snapshot = engine.snapshot()
     me = next(team for team in snapshot.teams if team.manager_id == manager_id)
     by_name = found_by_name(engine, snapshot.teams, everyone)
-    replacement = request.served.advice.replacement
+    available = {key: one for key, one in everyone.items() if key not in taken_keys}
+    # Not the advice's own levels: those are lowered by what will still be there at the
+    # next pick, which the planner plays out itself (and was tested without).
+    levels = open_levels(context.roster, snapshot.teams, available.values())
     mine: dict[str, tuple[Position | None, float]] = {}
     for entry in me.entries:
         player = entry.player
@@ -181,19 +184,15 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
             position, points = known.baseline.position or player.position, known.points
         else:
             position = player.position
-            points = 0.0 if position is None else replacement.get(position, 0.0)
+            points = levels.of(position)
         mine[player.player_key] = (position, points)
     inputs = planner.make_inputs(
         roster=context.roster,
-        available=[
-            (key, one.baseline.position, one.points)
-            for key, one in everyone.items()
-            if key not in taken_keys
-        ],
+        available=[(key, one.baseline.position, one.points) for key, one in available.items()],
         mine=list(mine.values()),
         picks=[p.pick_no for p in engine.remaining_picks() if p.manager_id == manager_id],
         room=room_left(snapshot.teams, me, context.roster.position_limits, request.report),
-        waiver=request.served.advice.waiver,
+        waiver=levels.waiver,
     )
     basis = request.basis
     predictor = basis.predictor_for(context)

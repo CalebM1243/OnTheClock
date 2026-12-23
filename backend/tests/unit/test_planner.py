@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -72,6 +73,13 @@ def test_a_room_that_does_not_match_the_board_is_refused() -> None:
     inputs, taken, *_ = saved(0)
     with pytest.raises(ValueError, match="board"):
         planner.rank(inputs, taken[:, :-1], np.random.default_rng(0))
+
+
+def test_more_places_than_a_drawn_week_holds_are_refused() -> None:
+    inputs, taken, *_ = saved(0)
+    too_many = replace(inputs, picks=np.arange(1, 200))
+    with pytest.raises(ValueError, match="roster"):
+        planner.rank(too_many, taken, np.random.default_rng(0))
 
 
 # ------------------------------------------------------------ rules of a whole draft

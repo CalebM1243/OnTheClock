@@ -109,7 +109,7 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
-    planner_seconds: float = Field(default=3.0, ge=0, le=30)
+    planner_seconds: float = Field(default=12.0, ge=0, le=30)
     """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
     reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
     advice_timeout_seconds: float = Field(default=10.0, gt=0, le=60)

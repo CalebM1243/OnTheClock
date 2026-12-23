@@ -976,7 +976,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_PREDICTION_RUNS` | `3000` | Simulated drafts per availability report (100 to 100,000) |
 | `ONTHECLOCK_PREDICTION_WORKERS` | `2` | Simulations running at once; each uses one processor core while it runs |
 | `ONTHECLOCK_PREDICTION_ROOM_LIST` | `true` | For a seat on autopick, rank players by the draft room's own list where it can be read (Sleeper drafts, with `ONTHECLOCK_ADVICE_PROJECTIONS=sleeper`) |
-| `ONTHECLOCK_PLANNER_SECONDS` | `3` | How long the whole-draft planner may take to reorder the advice for a pick on the clock in a snake redraft (docs/ARCHITECTURE.md). `0` turns it off |
+| `ONTHECLOCK_PLANNER_SECONDS` | `12` | How long the whole-draft planner may take to reorder the advice for a pick on the clock in a snake redraft (docs/ARCHITECTURE.md). `0` turns it off |
 | `ONTHECLOCK_PREDICTION_TIMEOUT_SECONDS` | `10` | How long a request waits for its report before it is told to ask again |
 | `ONTHECLOCK_PROFILE_EXCLUSIONS_FILE` | (none) | The list of accounts that asked not to be profiled (`sleeper exclude --exclusions` writes it). Served predictions use past drafts only if this is set; the file may not exist yet. The Docker image sets it to `/data/profile_exclusions` (and the salt to `/data/profile_salt`) when no deploy brought a list |
 | `ONTHECLOCK_PROFILE_SALT_FILE` | (none) | The secret the exclusion list is hashed with, if it is not in `ONTHECLOCK_PROFILE_SALT`. Must be the one the list was written with |

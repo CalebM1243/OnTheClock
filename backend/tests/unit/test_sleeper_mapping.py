@@ -788,3 +788,14 @@ def test_a_number_too_big_for_an_int_is_a_parse_error() -> None:
     }  # fmt: skip
     with pytest.raises(ValidationError):
         SleeperPick.model_validate(raw)
+
+
+@pytest.mark.parametrize(("flag", "expected"), [(None, False), (0, False), (1, True)])
+def test_a_best_ball_league_is_known_as_one(flag: int | None, expected: bool) -> None:
+    league = load_sleeper("league_snake_3rr", "league")
+    league["settings"]["best_ball"] = flag
+    ctx = build_context(
+        SleeperDraft.model_validate(load_sleeper("league_snake_3rr", "draft")),
+        league=SleeperLeague.model_validate(league),
+    )
+    assert ctx.best_ball is expected
