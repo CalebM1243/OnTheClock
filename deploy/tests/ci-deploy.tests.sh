@@ -104,7 +104,7 @@ run() {
     set +e
     out="$(cd "$repo" && env RAILWAY_TOKEN=test-token OTC_URL="http://127.0.0.1:$port/" \
         OTC_COMMIT="$commit" RAILWAY_BIN="$work/railway" OTC_HEALTH_TIMEOUT=2 \
-        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 "$@" timeout 60 bash "$script" 2>&1)"
+        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 OTC_BEFORE_WAIT=0.1 "$@" timeout 60 bash "$script" 2>&1)"
     code=$?
     set -e
 }
@@ -331,6 +331,53 @@ for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
     [ ! -e "$state/calls" ] || p+=("called Railway")
     check "commit '$bad' (not a full id in this checkout): stops" "${p[@]}"
 done
+
+# --- a stopped server (Railway trial ended) brought back: #1021 ---------------------
+# Nothing answers before the deploy; "none" makes the stand-in's server answer 503.
+scenario none "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back a healthy restart with an empty disk")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+echo "$out" | grep -q "::warning::" || p+=("should print a GitHub warning")
+echo "$out" | grep -q "railway-deploy.ps1 -Models" || p+=("should say how to load the models")
+check "stopped server, empty disk: accepted without models, warns, no rollback" "${p[@]}"
+
+scenario none "$(h NEW present)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+echo "$out" | grep -q "::warning::" && p+=("warned although the models are there")
+check "stopped server, disk kept: deployed as before, no warning" "${p[@]}"
+
+scenario none "$(h NEW unreadable)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback for unreadable models")
+check "stopped server, models unreadable: still rolls back" "${p[@]}"
+
+scenario none "$(h NEW missing)" 1
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+check "stopped server, empty disk, but railway up failed: fails" "${p[@]}"
+
+# Live with models then new without: rolls back (see above); same when it answered
+# without saying ("unknown", the old-server test above). One failed request before a
+# live server that had models must not switch the guard off:
+scenario "$(h "$c1" present)" "$(h NEW missing)"
+rm -f "$state/health"
+(sleep 0.25; cp "$state/before-health" "$state/health") &
+blip=$!
+run "$c2"
+wait "$blip"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("a failed first request switched the models guard off")
+check "one failed health request, then a live server with models: still live, rolls back" "${p[@]}"
 
 echo
 if [ "$failures" -gt 0 ]; then

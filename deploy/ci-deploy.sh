@@ -22,6 +22,9 @@
 #                        then it deploys anyway, so a tab left open on a paused draft
 #                        can't hold deploys back for ever)
 #   OTC_DRAFT_POLL       seconds between those looks (default 60)
+#   OTC_BEFORE_TRIES     how many times to ask /healthz before the deploy, while nothing
+#                        answers, before believing that nothing was running (default 6)
+#   OTC_BEFORE_WAIT      seconds between those looks (default 12: about a minute in all)
 #   OTC_FORCE            1: deploy at once, even mid-draft (default 0)
 #   OTC_CONFIG_CHECK     1: stop if the service's settings differ from .railway/railway.ts
 #                        (needs `npm ci --prefix .railway` first); 0: skip (default 1)
@@ -42,6 +45,8 @@ poll="${OTC_POLL_SECONDS:-5}"
 config_check="${OTC_CONFIG_CHECK:-1}"
 draft_wait="${OTC_DRAFT_WAIT:-14400}"
 draft_poll="${OTC_DRAFT_POLL:-60}"
+before_tries="${OTC_BEFORE_TRIES:-6}"
+before_wait="${OTC_BEFORE_WAIT:-12}"
 
 say() { echo "ci-deploy: $*"; }
 die() { echo "ci-deploy: $*" >&2; exit "${2:-1}"; }
@@ -112,11 +117,18 @@ wait_for() {
 }
 
 # --- 1. what is live now ------------------------------------------------------------
-before="$(health)"
+# One failed request must not pass for "nothing was running" (that would switch the
+# models guard in step 5 off), so ask a few times over about a minute first.
+before=""
+for ((try = 1; try <= before_tries; try++)); do
+    before="$(health)"
+    [ -z "$before" ] || break
+    [ "$try" -ge "$before_tries" ] || sleep "$before_wait"
+done
 before_commit="${before%% *}"
 before_models="$(echo "$before" | awk '{print $2}')"
 if [ -z "$before" ]; then
-    say "the live server does not answer /healthz; deploying anyway (nothing to roll back to that works)"
+    say "the live server did not answer /healthz in $before_tries looks (stopped?); deploying anyway (nothing to roll back to that works)"
 else
     say "live now: commit ${before_commit:0:12}, models $before_models"
 fi
@@ -210,8 +222,16 @@ problem=""
 if after="$(wait_for "$commit" "$health_timeout")"; then
     after_models="$(echo "$after" | awk '{print $2}')"
     # No models is only accepted when the live server had none either (a new service);
-    # an older server that does not say ("unknown") is taken to have had them.
-    if [ "$after_models" != present ] && [ "$before_models" != missing ]; then
+    # an older server that does not say ("unknown") is taken to have had them. It is
+    # also accepted when nothing answered before the deploy (a stopped server, e.g. a
+    # Railway trial that ended, brought back with an empty disk): rolling that back
+    # would take the site down again. Only "missing" counts: "unreadable" is still a fault.
+    if [ -z "$before" ] && [ "$after_models" = missing ] && [ "$up" = 0 ]; then
+        echo "::warning::The server is back, but its disk looks new (no models). Load the models once from the PC: deploy/railway-deploy.ps1 -Models <folder>. Then sign in again, turn phone alerts on again, and open each ESPN league once (docs/DEPLOY.md, 'Server back with an empty disk')."
+        say "WARNING: nothing answered before this deploy and the new server is healthy on commit $short, but has no models (a new disk?). Accepted, no rollback. Load them once from the PC: deploy/railway-deploy.ps1 -Models <folder>"
+        say "deployed commit $short: /healthz ok, models $after_models"
+        exit 0
+    elif [ "$after_models" != present ] && [ "$before_models" != missing ]; then
         problem="the new server has no models (the live one had them). Deploy from the PC once with -Models to keep them on the volume (docs/DEPLOY.md, 'Automatic deploys')"
     elif [ "$up" != 0 ]; then
         problem="railway up failed although the new server answers"

@@ -354,6 +354,17 @@ If the domain or the service's name ever changes, set the repository *variables*
 To turn automatic deploys off, delete the `RAILWAY_TOKEN` environment secret (or, in Railway,
 delete the token). New models still go up the usual way: step 7 with `-Models`.
 
+**Server back with an empty disk** (the trial or plan ended and the server stopped, and
+the volume came back empty): Actions > deploy > Run workflow brings it back. When nothing
+answered `/healthz` before the deploy (it asks six times over about a minute) and the new
+server is healthy on the right commit, the deploy accepts it without models, prints a
+warning, and does not roll back. A live server that had models, or that answered without
+saying, followed by one without still rolls back. Then, once:
+1. From the PC: `deploy\railway-deploy.ps1 -Models <folder>` to load the models.
+2. Sign in again (accounts are not copied anywhere).
+3. Turn phone alerts on again on each phone.
+4. Open each ESPN league once so its page is filled again.
+
 **Roll back by hand**: in Railway, the service's **Deployments**, an earlier one, the
 **...** menu, **Rollback** (or **Redeploy**). The next merge deploys `main` again; to
 stop that, turn automatic deploys off first. Railway keeps the old image for only 24
