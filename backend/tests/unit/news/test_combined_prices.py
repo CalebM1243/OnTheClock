@@ -149,9 +149,7 @@ def test_a_season_with_no_drafts_in_the_window_is_refused(tmp_path: Path) -> Non
         cp.read_picks(str(write_picks(tmp_path / "picks.csv")), [2027, 2028])
 
 
-@pytest.mark.parametrize(
-    "missing", ["draft_id", "draft_time", "tournament_round_number", "player_name"]
-)
+@pytest.mark.parametrize("missing", ["draft_time", "tournament_round_number", "player_name"])
 def test_a_file_without_a_pick_column_is_refused(tmp_path: Path, missing: str) -> None:
     header = [h for h in HEADER if h != missing]
     path = tmp_path / "picks.csv"
@@ -216,3 +214,10 @@ def test_the_window_is_21_to_27_august_inclusive() -> None:
     assert cp.in_window("2027-09-23 10:00:00", wanted) is None
     assert cp.in_window("2026-08-23 10:00:00", wanted) is None
     assert cp.in_window("not a date", wanted) is None
+
+
+def test_a_first_column_that_is_not_called_draft_id_is_the_draft(tmp_path: Path) -> None:
+    path = write_picks(tmp_path / "picks.csv", 10)
+    path.write_text(path.read_text().replace("draft_id,", "id,", 1), encoding="utf-8")
+    read = cp.read_picks(str(path), [2027])
+    assert {p.name: p.rooms for p in read.prices[2027]}["Star Back"] == 10

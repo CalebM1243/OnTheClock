@@ -78,6 +78,8 @@ def _columns(header: Sequence[str]) -> dict[str, int]:
     found: dict[str, int] = {}
     for key, options in COLUMNS.items():
         index = next((header.index(o) for o in options if o in header), None)
+        if index is None and key == "draft":
+            index = 0  # the released files start with the draft's id (the study read them so)
         if index is None:
             raise ScoreError(f"the picks file lacks a column for {key}: {' or '.join(options)}")
         found[key] = index
