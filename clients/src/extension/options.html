@@ -160,6 +160,15 @@
                 padding: 14px 16px;
                 gap: 6px;
             }
+            #attention {
+                border: 1px solid #ff8a5c;
+                border-radius: 12px;
+                padding: 14px 16px;
+                gap: 6px;
+            }
+            #attention h2 {
+                color: #ff8a5c;
+            }
             #hint h2 {
                 color: #ffcf70;
             }
@@ -248,6 +257,10 @@
                 </svg>
                 OnTheClock
             </h1>
+            <section id="attention" aria-labelledby="attention-title" hidden>
+                <h2 id="attention-title">Needs a look</h2>
+                <div id="attention-lines"></div>
+            </section>
             <section id="hint" aria-labelledby="hint-title" hidden>
                 <h2 id="hint-title"></h2>
                 <div id="hint-lines"></div>
