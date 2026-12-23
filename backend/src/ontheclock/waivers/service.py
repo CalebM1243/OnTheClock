@@ -304,6 +304,7 @@ class WaiverService:
         byes = await _byes(lines, season)
         players = with_byes(await self._players_of(numbers, season, week, table), byes)
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
+        listed = rostered  # on any roster, a chopped team's too
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
         # Filled in before the outlook is built, which reads ``players`` too.
@@ -328,12 +329,8 @@ class WaiverService:
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
         addable, sunday = await self._addable(
-            lines, league_id, int(season), week, players, rostered, settings
+            lines, league_id, int(season), week, players, rostered, listed, settings
         )
-        if chop is not None:
-            # A chopped team's players still listed on it can't be added by anyone.
-            listed = {p for r in rosters if isinstance(r, dict) for p in _players(r)}
-            addable = {p: Add.UNKNOWN if p in listed else s for p, s in addable.items()}
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -655,6 +652,7 @@ class WaiverService:
         week: int,
         players: Mapping[str, LivePlayer],
         rostered: frozenset[str],
+        listed: frozenset[str],
         settings: Mapping[str, float],
     ) -> tuple[dict[str, Add], bool]:
         """Who of the free players can be added now, and whether those come first (a
@@ -676,6 +674,8 @@ class WaiverService:
         free = [p for p in players if p not in rostered]
         teams = {p: players[p].team for p in free}
         states = sleeper_addable(free, teams, settings, transactions, weeks, now)
+        # A chopped team's players still listed on it can't be added by anyone.
+        states.update({p: Add.UNKNOWN for p in states.keys() & listed})
         return states, add_now_first(now, this)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:

@@ -500,3 +500,30 @@ def test_trending_players_and_swaps_say_it_too() -> None:
     [swap] = out.streams
     assert (swap.add.player_id, swap.addable, swap.bid) == ("SF", "now", None)
     assert {t.player.player_id: t.addable for t in out.trending} == {"BUF": "claim", "SF": "now"}
+
+
+def test_a_chopped_teams_listed_player_cant_be_told(league: FakeSleeperAPI) -> None:  # noqa: F811
+    info = league.responses[f"/league/{LEAGUE}"]
+    info["settings"] |= {"type": 3, "waiver_day_of_week": 2, "waiver_clear_days": 2}
+    league.responses[f"/league/{LEAGUE}/transactions/14"] = []
+    league.responses[f"/league/{LEAGUE}/transactions/15"] = []
+    games = lines(KC=at("2026-12-20", "13:00"))
+
+    class Lines:
+        def now(self) -> datetime:
+            return at("2026-12-20", "11:00")
+
+        async def byes(self, season: int) -> None:
+            return None
+
+        async def week(self, season: int, week: int) -> WeekLines | None:
+            return games if week == 15 else lines(KC=at("2026-12-13", "13:00"))
+
+    league.responses[f"/league/{LEAGUE}/rosters"].append(
+        {"roster_id": 9, "owner_id": "9", "players": ["fa"], "settings": {"eliminated": 1}}
+    )
+    with _api() as api:
+        api.app.state.game_lines = Lines()  # type: ignore[attr-defined]
+        body = api.get(ROUTE, params={"user": "me_user"}).json()
+    [move_] = [m for m in body["moves"] if m["add"]["playerId"] == "fa"]
+    assert move_["addable"] == "unknown"
