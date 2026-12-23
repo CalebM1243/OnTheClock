@@ -17,6 +17,7 @@ import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Presence } from "../core/api.gen";
 import { clockText, percent, points } from "../core/format";
 import type { InjuryView } from "../core/injury";
+import { DIAGNOSTICS_AFTER_SECONDS } from "../core/view";
 import type {
   AdviceView,
   DynastyBanner,
@@ -509,7 +510,11 @@ function AdviceTab({ advice, mine }: { readonly advice: AdviceView; readonly min
   return (
     <div class="otc-fade">
       <Dynasty banner={advice.dynasty} />
-      <section class="otc-card" data-mine={mine ? "true" : "false"} aria-label={advice.title}>
+      <section
+        class="otc-card"
+        data-mine={mine && !advice.connectionLost ? "true" : "false"}
+        aria-label={advice.title}
+      >
         <div class="otc-card-top">
           <span class="otc-label">{advice.title}</span>
           <span class="otc-card-role">{best.role}</span>
@@ -1020,14 +1025,31 @@ function Notices(props: {
   return (
     <>
       {connection.detail !== null && hasBoard ? (
-        <div class="otc-notice" role="alert">
-          <span>{connection.detail}</span>
+        <div
+          class="otc-notice"
+          role={connection.alert === undefined ? "alert" : undefined}
+          data-stacked="true"
+        >
+          {connection.alert !== undefined ? (
+            // The alert's words stay the same, so a screen reader says them once; the
+            // count changes every second and is not read out.
+            <span>
+              <span role="alert">{connection.alert}</span>{" "}
+              <span aria-live="off">{connection.counting}</span>
+            </span>
+          ) : (
+            <span>{connection.detail}</span>
+          )}
           {connection.canRetry ? (
             <button type="button" class="otc-btn" onClick={props.onRetry}>
-              Try again
+              {connection.retryLabel ?? "Try again"}
             </button>
           ) : null}
-          <CopyDiagnostics onCopy={props.onCopy} />
+          {(connection.lostFor ?? 0) >= DIAGNOSTICS_AFTER_SECONDS ? (
+            <div class="otc-notice-extra">
+              <CopyDiagnostics onCopy={props.onCopy} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {notices.map((notice) => (

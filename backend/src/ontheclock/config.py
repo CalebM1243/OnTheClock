@@ -16,7 +16,7 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE
+from ontheclock.adapters.ratelimit import MAX_ALLOWED_PER_MINUTE, SHARED_BURST
 from ontheclock.adapters.sleeper.history import MAX_SEASONS
 from ontheclock.adapters.sleeper.source import PollingConfig
 from ontheclock.prediction.simulate import MAX_RUNS
@@ -42,7 +42,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     sleeper_base_url: str = "https://api.sleeper.app/v1"
     sleeper_timeout_seconds: float = 10.0
-    sleeper_calls_per_minute: float = Field(default=600, gt=0, le=MAX_ALLOWED_PER_MINUTE)
+    sleeper_calls_per_minute: float = Field(
+        default=600, gt=0, le=MAX_ALLOWED_PER_MINUTE - SHARED_BURST
+    )
     """Budget for every Sleeper call this process makes, all users together. Sleeper
     blocks an IP above 1,000 a minute. The budget is per process: with several
     processes behind one address (uvicorn ``--workers``, replicas), divide it by their

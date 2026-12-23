@@ -1749,7 +1749,6 @@ export interface TradeAnalysisOut {
   readonly confidence: ConfidenceOut;
   readonly projectionsAt: string | null;
   readonly sides: readonly TradeSideOut[];
-  readonly sumWeight: number;
   readonly week: number;
   readonly weeksCounted: number;
 }
