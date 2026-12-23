@@ -376,6 +376,46 @@ def test_a_managers_own_starter_counts_against_the_app() -> None:
     assert [t.gained for t in others] == [0.0] * 3
 
 
+def test_a_player_swapped_in_one_week_and_out_in_another() -> None:
+    """Week 1 the app starts w2 for r1; week 2 the manager starts w2 and the app r1. Both
+    his points and his projections (9, then 4) must count with those signs."""
+    stats = make_stats()
+    table = numbers_table({1: {"r1": 0.0, "w2": 9.0}, 2: {"r1": 12.0, "w2": 4.0}})
+    season = make_season(stats, league_hash="a" * 16)
+    swapped = tuple(
+        week.model_copy(
+            update={
+                "teams": tuple(
+                    t.model_copy(
+                        update={"starters": tuple("w2" if p == "r1" else p for p in t.starters)}
+                    )
+                    if week.week == 2
+                    else t
+                    for t in week.teams
+                )
+            }
+        )
+        for week in season.weeks
+    )
+    report = run_lineup_check([season.model_copy(update={"weeks": swapped})], lambda _: table)
+    first = report.teams[0]
+    r1, w2 = base_points("r1"), base_points("w2")
+    assert first.swaps == {"r1": pytest.approx(-r1 + r1), "w2": pytest.approx(w2 - w2)}
+    assert first.expected == {"r1": pytest.approx(-0.0 + 12.0), "w2": pytest.approx(9.0 - 4.0)}
+    # One league, so each draw is the two players' weights on what is left over.
+    rng = np.random.default_rng(0)
+    draws = []
+    for _ in range(DRAWS):
+        league = rng.poisson(1.0, 1)[0]
+        weight = rng.poisson(1.0, 2)
+        total = league * (12.0 * (1 - weight[0]) + 5.0 * (1 - weight[1]))
+        draws.append(total / max(league * WEEKS * len(report.teams), 1.0))
+    low, high = np.percentile(draws, [2.5, 97.5])
+    found = report.difference()
+    assert found is not None
+    assert (found.mean, found.low, found.high) == pytest.approx((0.0, low, high))
+
+
 def test_teams_without_an_owner_or_a_full_lineup_are_left_out() -> None:
     season = make_season(make_stats(), league_hash="a" * 16)
     nobody = season.rosters[0].model_copy(update={"owner_hash": None})
