@@ -12,16 +12,25 @@ main that is ready, even when main has moved on past it again.
 
 A commit is
 
-- **ready** when its "backend" push run passed and every check run on it is complete and
-  passed (skipped and neutral count as passed);
-- **pending** while any of those is still running;
+- **ready** when its "backend" push run passed and every check the push started is
+  complete and passed (skipped and neutral count as passed);
+- **pending** while any of those is still running, or a push run has not made its checks
+  yet;
 - **bad** when one failed;
 - **no-ci** when "backend" never ran for it (a change outside what goes into the image:
   its image is an older commit's, so it is passed over).
 
-Check runs named ``deploy:`` (this workflow) or ``monitor:`` (the server health check,
-which runs on main's newest commit all day and may wait on a timer or find the server
-down) are not waited for.
+Only checks the push started count (12-23, #981). A scheduled run (the daily Sleeper
+league pages, the mock drafts, captures health, the weekly audit) attaches to whatever
+commit is newest on main; a Sleeper or ESPN that misbehaves must not stop a finished fix
+from going live, and each of those reports its own failure. So a GitHub Actions check
+counts only when its check suite belongs to one of the commit's push runs
+(``event=push``); a check from another app counts as before. A workflow that runs on
+both events (the dependency audit) counts by its push run alone.
+
+The push runs of this workflow and of the server health check, and check runs named
+``deploy:`` or ``monitor:`` (which run on main's newest commit all day and may wait on a
+timer or find the server down), are not waited for.
 
 The decision, made again every ``POLL`` seconds for ``WAIT`` at most:
 
@@ -58,6 +67,12 @@ MAX_COMMITS = 50
 NOT_WAITED_FOR = ("deploy:", "monitor:")
 PASSED = {"success", "skipped", "neutral"}
 BACKEND = "backend.yml"
+BACKEND_PATH = f".github/workflows/{BACKEND}"
+NOT_WAITED_FOR_WORKFLOWS = (
+    ".github/workflows/deploy.yml",
+    ".github/workflows/server-health.yml",
+)
+GITHUB_ACTIONS = "github-actions"
 
 
 @dataclass(frozen=True)
@@ -66,16 +81,47 @@ class State:
     detail: str = ""
 
 
-def classify(backend_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]) -> State:
-    """A commit's state from its "backend" push runs (newest first) and check runs."""
-    if not backend_runs:
+def _path(run: dict[str, Any]) -> str:
+    """A run's workflow file, without the ``@ref`` GitHub sometimes appends."""
+    return str(run.get("path", "")).split("@")[0]
+
+
+def classify(
+    push_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]]
+) -> State:
+    """A commit's state from its push workflow runs (newest first) and its check runs.
+
+    The "backend" run decides ready/bad/no-ci; any other push run still going, or a
+    check of the push still going, makes it pending. Checks of other runs (scheduled,
+    manual) are ignored."""
+    backend = next((r for r in push_runs if _path(r) == BACKEND_PATH), None)
+    if backend is None:
         return State("no-ci")
-    backend = backend_runs[0]
     if backend.get("status") != "completed":
         return State("pending", "backend is still running")
     if backend.get("conclusion") != "success":
         return State("bad", f"backend: {backend.get('conclusion')}")
-    waited = [r for r in check_runs if not str(r.get("name", "")).startswith(NOT_WAITED_FOR)]
+    counted: dict[
+        str, dict[str, Any]
+    ] = {}  # newest push run of each waited-for workflow
+    for run in push_runs:
+        if _path(run) not in NOT_WAITED_FOR_WORKFLOWS:
+            counted.setdefault(_path(run), run)
+    unfinished = [
+        str(r.get("name", _path(r)))
+        for r in counted.values()
+        if r.get("status") != "completed"
+    ]
+    suites = {r.get("check_suite_id") for r in counted.values()}
+
+    def counts(check: dict[str, Any]) -> bool:
+        if str(check.get("name", "")).startswith(NOT_WAITED_FOR):
+            return False
+        if (check.get("app") or {}).get("slug") != GITHUB_ACTIONS:
+            return True
+        return (check.get("check_suite") or {}).get("id") in suites
+
+    waited = [r for r in check_runs if counts(r)]
     bad = [
         f"{r.get('name')}: {r.get('conclusion')}"
         for r in waited
@@ -84,12 +130,15 @@ def classify(backend_runs: list[dict[str, Any]], check_runs: list[dict[str, Any]
     if bad:
         return State("bad", "; ".join(bad))
     pending = [str(r.get("name")) for r in waited if r.get("status") != "completed"]
+    pending += [f"{name} (workflow)" for name in unfinished]
     if pending:
         return State("pending", "still running: " + ", ".join(pending))
     return State("ready")
 
 
-def decide(commits: list[str], sha: str, state_of: Callable[[str], State]) -> tuple[str, str]:
+def decide(
+    commits: list[str], sha: str, state_of: Callable[[str], State]
+) -> tuple[str, str]:
     """('deploy', sha) | ('fail', why) | ('wait', why), from main's commits newest
     first (they include ``sha``)."""
     below = commits[commits.index(sha) :] if sha in commits else [sha]
@@ -100,7 +149,10 @@ def decide(commits: list[str], sha: str, state_of: Callable[[str], State]) -> tu
             anchor = commit
             break
     if anchor_state is None or anchor_state.status == "no-ci":
-        return "fail", f"no commit at or below {sha[:12]} in the last {len(below)} has checks"
+        return (
+            "fail",
+            f"no commit at or below {sha[:12]} in the last {len(below)} has checks",
+        )
     newer = commits[: commits.index(anchor)] if anchor in commits else []
     for commit in newer:
         if state_of(commit).status == "ready":
@@ -137,10 +189,16 @@ def state_from_github(github: GitHub) -> Callable[[str], State]:
         if commit in settled:
             return settled[commit]
         runs = github.call(
-            "GET", f"/actions/workflows/{BACKEND}/runs?head_sha={commit}&event=push&per_page=5"
+            "GET", f"/actions/runs?head_sha={commit}&event=push&per_page=100"
         )
         found = list((runs or {}).get("workflow_runs") or [])
-        checks = github.call("GET", f"/commits/{commit}/check-runs?per_page=100") if found else {}
+        if not any(_path(r) == BACKEND_PATH for r in found):
+            found = []
+        checks = (
+            github.call("GET", f"/commits/{commit}/check-runs?per_page=100")
+            if found
+            else {}
+        )
         state = classify(found, list((checks or {}).get("check_runs") or []))
         if state.status != "pending":
             settled[commit] = state
@@ -166,7 +224,10 @@ def pick(
         if verdict != "wait":
             return verdict, what
         if clock() >= deadline:
-            return "fail", f"checks still running after {wait / 60:.0f} minutes ({what})"
+            return (
+                "fail",
+                f"checks still running after {wait / 60:.0f} minutes ({what})",
+            )
         print(f"waiting: {what}", flush=True)
         sleep(poll)
 

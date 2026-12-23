@@ -36,12 +36,43 @@ def states(**by_letter: dt.State) -> Any:
     return lambda commit: table.get(commit, READY)
 
 
-def backend(status: str = "completed", conclusion: str | None = "success") -> dict[str, Any]:
-    return {"status": status, "conclusion": conclusion}
+BACKEND_PATH = ".github/workflows/backend.yml"
 
 
-def check(name: str, status: str = "completed", conclusion: str | None = "success") -> dict:
-    return {"name": name, "status": status, "conclusion": conclusion}
+def backend(
+    status: str = "completed", conclusion: str | None = "success"
+) -> dict[str, Any]:
+    return push_run(BACKEND_PATH, status, conclusion, suite=1)
+
+
+def push_run(
+    path: str,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    suite: int = 2,
+) -> dict[str, Any]:
+    return {
+        "path": path,
+        "name": path.rsplit("/", 1)[-1],
+        "status": status,
+        "conclusion": conclusion,
+        "check_suite_id": suite,
+    }
+
+
+def check(
+    name: str,
+    status: str = "completed",
+    conclusion: str | None = "success",
+    suite: int | None = 1,
+    app: str = "github-actions",
+) -> dict:
+    """A check run; by default one of the backend push run's (suite 1) made by Actions."""
+    out: dict[str, Any] = {"name": name, "status": status, "conclusion": conclusion}
+    out["app"] = {"slug": app}
+    if suite is not None:
+        out["check_suite"] = {"id": suite}
+    return out
 
 
 class Classify(unittest.TestCase):
@@ -49,7 +80,9 @@ class Classify(unittest.TestCase):
         self.assertEqual(dt.classify([], [check("lint")]).status, "no-ci")
 
     def test_backend_running_is_pending(self) -> None:
-        self.assertEqual(dt.classify([backend("in_progress", None)], []).status, "pending")
+        self.assertEqual(
+            dt.classify([backend("in_progress", None)], []).status, "pending"
+        )
 
     def test_backend_failed_is_bad(self) -> None:
         state = dt.classify([backend(conclusion="failure")], [])
@@ -70,7 +103,9 @@ class Classify(unittest.TestCase):
         self.assertEqual(dt.classify([backend()], checks).status, "ready")
 
     def test_a_failed_check_is_bad_and_named(self) -> None:
-        state = dt.classify([backend()], [check("lint"), check("replay", conclusion="failure")])
+        state = dt.classify(
+            [backend()], [check("lint"), check("replay", conclusion="failure")]
+        )
         self.assertEqual(state.status, "bad")
         self.assertIn("replay: failure", state.detail)
 
@@ -83,10 +118,106 @@ class Classify(unittest.TestCase):
         checks = [
             check("lint"),
             check("deploy: Railway", "in_progress", None),
-            check("monitor: start the next check after the wait timer", "waiting", None),
+            check(
+                "monitor: start the next check after the wait timer", "waiting", None
+            ),
             check("monitor: the live server is well", conclusion="failure"),
         ]
         self.assertEqual(dt.classify([backend()], checks).status, "ready")
+
+
+class ClassifyPushOnly(unittest.TestCase):
+    """#981: a scheduled check that attached itself to the commit must not block it."""
+
+    def test_a_failed_scheduled_check_does_not_block(self) -> None:
+        # 12-23: sleeper-leagues ran on schedule on a commit whose own checks all passed.
+        checks = [
+            check("lint"),
+            check("check the League pages", conclusion="failure", suite=99),
+        ]
+        self.assertEqual(dt.classify([backend()], checks).status, "ready")
+
+    def test_a_running_scheduled_check_does_not_hold_it_up(self) -> None:
+        checks = [check("lint"), check("mock draft", "in_progress", None, suite=99)]
+        self.assertEqual(dt.classify([backend()], checks).status, "ready")
+
+    def test_a_failed_push_check_is_bad_and_named(self) -> None:
+        checks = [
+            check("lint"),
+            check("replay", conclusion="failure"),
+            check("x", suite=99),
+        ]
+        state = dt.classify([backend()], checks)
+        self.assertEqual(state.status, "bad")
+        self.assertIn("replay: failure", state.detail)
+        self.assertNotIn("x:", state.detail)
+
+    def test_a_running_push_check_is_pending(self) -> None:
+        state = dt.classify([backend()], [check("chaos", "queued", None)])
+        self.assertEqual(state.status, "pending")
+
+    def test_another_push_run_with_no_checks_yet_is_pending(self) -> None:
+        clients = push_run(".github/workflows/clients.yml", "queued", None, suite=3)
+        state = dt.classify([backend(), clients], [check("lint")])
+        self.assertEqual(state.status, "pending")
+        self.assertIn("clients", state.detail)
+
+    def test_another_push_runs_checks_count(self) -> None:
+        clients = push_run(".github/workflows/clients.yml", suite=3)
+        checks = [check("lint"), check("tests", conclusion="failure", suite=3)]
+        self.assertEqual(dt.classify([backend(), clients], checks).status, "bad")
+        self.assertEqual(
+            dt.classify([backend(), clients], [check("lint")]).status, "ready"
+        )
+
+    def test_a_workflow_on_both_events_counts_by_its_push_run(self) -> None:
+        # The dependency audit runs on push and on a weekly schedule: the scheduled run's
+        # failure (suite 99) is ignored, the push run's (suite 3) counts.
+        audit = push_run(".github/workflows/audit.yml", suite=3)
+        scheduled_failure = check("audit", conclusion="failure", suite=99)
+        self.assertEqual(
+            dt.classify([backend(), audit], [scheduled_failure]).status, "ready"
+        )
+        push_failure = check("audit", conclusion="failure", suite=3)
+        self.assertEqual(dt.classify([backend(), audit], [push_failure]).status, "bad")
+
+    def test_a_failed_run_that_was_rerun_and_passed_is_ready(self) -> None:
+        # A re-run keeps the run and its suite; the run and its checks show the new result.
+        rerun = push_run(BACKEND_PATH, conclusion="success", suite=1)
+        self.assertEqual(
+            dt.classify([rerun], [check("lint"), check("tests")]).status, "ready"
+        )
+
+    def test_a_failed_check_from_another_app_still_blocks(self) -> None:
+        checks = [
+            check("lint"),
+            check("ci/other", conclusion="failure", suite=None, app="other"),
+        ]
+        state = dt.classify([backend()], checks)
+        self.assertEqual(state.status, "bad")
+        self.assertIn("ci/other", state.detail)
+
+    def test_a_running_check_from_another_app_is_pending(self) -> None:
+        checks = [check("ext", "in_progress", None, suite=77, app="other")]
+        self.assertEqual(dt.classify([backend()], checks).status, "pending")
+
+    def test_deploy_and_server_health_push_runs_are_not_waited_for(self) -> None:
+        runs = [
+            backend(),
+            push_run(".github/workflows/deploy.yml", "in_progress", None, suite=5),
+            push_run(".github/workflows/server-health.yml", "queued", None, suite=6),
+        ]
+        checks = [check("deploy: Railway", "in_progress", None, suite=5)]
+        self.assertEqual(dt.classify(runs, checks).status, "ready")
+
+    def test_no_backend_push_run_is_no_ci(self) -> None:
+        clients = push_run(".github/workflows/clients.yml")
+        self.assertEqual(dt.classify([clients], [check("lint")]).status, "no-ci")
+
+    def test_path_with_a_ref_suffix_still_matches(self) -> None:
+        run = backend()
+        run["path"] = BACKEND_PATH + "@refs/heads/main"
+        self.assertEqual(dt.classify([run], [check("lint")]).status, "ready")
 
 
 class Decide(unittest.TestCase):
@@ -113,7 +244,9 @@ class Decide(unittest.TestCase):
     def test_bad_anchor_but_a_newer_commit_ready_deploys_it(self) -> None:
         self.assertEqual(dt.decide(MAIN, C, states(e=NO_CI, c=BAD)), ("deploy", D))
 
-    def test_by_hand_on_a_docs_only_head_anchors_on_the_newest_with_checks(self) -> None:
+    def test_by_hand_on_a_docs_only_head_anchors_on_the_newest_with_checks(
+        self,
+    ) -> None:
         self.assertEqual(dt.decide(MAIN, E, states(e=NO_CI, d=PENDING))[0], "wait")
         self.assertEqual(dt.decide(MAIN, E, states(e=NO_CI)), ("deploy", D))
 
@@ -177,7 +310,11 @@ class Pick(unittest.TestCase):
 
         with redirect_stdout(io.StringIO()):
             result = dt.pick(
-                C, commits, states(d=PENDING, c=PENDING, e=READY), sleep=sleep, clock=lambda: 0.0
+                C,
+                commits,
+                states(d=PENDING, c=PENDING, e=READY),
+                sleep=sleep,
+                clock=lambda: 0.0,
             )
         self.assertEqual(result, ("deploy", E))
 
@@ -204,7 +341,9 @@ class FromGitHub(unittest.TestCase):
                 f"commits/{A}/check-runs": {"check_runs": [check("lint")]},
                 f"head_sha={B}": {"workflow_runs": [backend("in_progress", None)]},
                 f"commits/{B}/check-runs": {"check_runs": []},
-                f"head_sha={C}": {"workflow_runs": []},
+                f"head_sha={C}": {
+                    "workflow_runs": [push_run(".github/workflows/clients.yml")]
+                },
             }
         )
         state_of = dt.state_from_github(github)
@@ -214,7 +353,10 @@ class FromGitHub(unittest.TestCase):
             self.assertEqual(state_of(C).status, "no-ci")
         self.assertEqual(sum(A in c for c in github.calls), 2)  # once
         self.assertEqual(sum(B in c for c in github.calls), 6)  # every look
-        self.assertEqual(sum(C in c for c in github.calls), 1)  # no checks asked
+        self.assertEqual(
+            sum(C in c for c in github.calls), 1
+        )  # no backend run: no checks asked
+        self.assertTrue(all("event=push" in c for c in github.calls if "head_sha" in c))
 
 
 class MainCommitsFromGit(unittest.TestCase):
@@ -291,13 +433,19 @@ class Main(unittest.TestCase):
             finally:
                 dt.pick = original  # type: ignore[assignment]
             self.assertEqual(output.read_text(), f"target={D}\n")
-            self.assertIn("newest commit on main whose checks passed", summary.read_text())
+            self.assertIn(
+                "newest commit on main whose checks passed", summary.read_text()
+            )
             self.assertIn(C[:12], summary.read_text())
 
     def test_failure_is_an_error_and_no_target(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder, "out")
-            env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_TOKEN": "t", "GITHUB_OUTPUT": str(output)}
+            env = {
+                "GITHUB_REPOSITORY": "o/r",
+                "GITHUB_TOKEN": "t",
+                "GITHUB_OUTPUT": str(output),
+            }
             original = dt.pick
             dt.pick = lambda *a, **k: ("fail", "a check did not pass")  # type: ignore[assignment]
             try:
