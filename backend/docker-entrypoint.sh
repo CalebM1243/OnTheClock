@@ -108,6 +108,10 @@ fi
 if [ -z "${ONTHECLOCK_KEPT_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
     export ONTHECLOCK_KEPT_DIR="$volume/kept"
 fi
+# The files behind the stand-in for Sleeper's weekly numbers (docs/WAIVERS.md).
+if [ -z "${ONTHECLOCK_OWN_WEEK_DIR:-}" ] && [ -d "$volume" ] && [ -w "$volume" ]; then
+    export ONTHECLOCK_OWN_WEEK_DIR="$volume/own_week"
+fi
 # The commit is the image's own, never the volume's: it says which code is running.
 if [ -z "${ONTHECLOCK_DEPLOYED_COMMIT:-}" ] && [ -f "$bundle/commit" ]; then
     ONTHECLOCK_DEPLOYED_COMMIT="$(head -c 64 "$bundle/commit")"

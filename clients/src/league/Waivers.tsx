@@ -17,6 +17,7 @@ import { Counted } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
+  weeklySourceText,
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadAdvice,
@@ -221,6 +222,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
           now(),
         )}
       </p>
+      <AveragedNote loaded={loaded} />
       <Body
         loaded={loaded}
         now={now()}
@@ -230,6 +232,16 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       />
     </>
   );
+}
+
+function AveragedNote({ loaded }: { readonly loaded: Loaded | null }): JSX.Element | null {
+  if (loaded?.kind !== "ok" || !isAveraged(loaded.advice)) return null;
+  return <p class="otl-note">This week: average of ESPN's and Sleeper's projections.</p>;
+}
+
+/** Whether any number shown for this week has Sleeper's in it. */
+export function isAveraged(advice: WaiverAdvice): boolean {
+  return [...advice.roster, ...advice.moves.map((m) => m.add)].some((p) => p.averaged);
 }
 
 /** Where an ESPN league's answer comes from, and how old each part is. */
@@ -358,6 +370,7 @@ function MovesSection(props: {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
   const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
+  const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
       <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
@@ -369,6 +382,7 @@ function MovesSection(props: {
         </button>
       </p>
       {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       {advice.resting?.map((line) => (
         <p key={line} class="otl-window">
           {line}

@@ -29,6 +29,7 @@ const LINEUP: LineupOut = {
   oddsIfTheyFix: null,
   pointsSet: 96.4,
   pointsBest: 110.2,
+  weeklySource: "sleeper",
   opponentPoints: 118.6,
   holes: [
     {

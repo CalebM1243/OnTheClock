@@ -16,6 +16,7 @@ const QB: WaiverPlayer = {
   perGame: 20,
   updatedAt: null,
   statusChanged: false,
+  averaged: false,
   counted: null,
   projected: 21,
 };
@@ -51,6 +52,7 @@ const ADVICE: WaiverAdvice = {
   ],
   alerts: [],
   hasDefenders: false,
+  weeklySource: "sleeper",
   irReturns: [],
   guillotine: null,
 };

@@ -76,6 +76,7 @@ describe("a knocked-out team", () => {
     irReturns: [],
     guillotine: null,
     hasDefenders: false,
+    weeklySource: "sleeper",
   };
 
   const hurt = {
@@ -88,6 +89,7 @@ describe("a knocked-out team", () => {
     perGame: 0,
     updatedAt: null,
     statusChanged: false,
+    averaged: false,
     counted: null,
   };
   const irReturns = [{ player: hurt, drop: null, toIr: null, noRoom: false }];

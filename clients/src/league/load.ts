@@ -235,6 +235,18 @@ export function newsWindowText(window: string | null, refreshSeconds: number | n
   return `${what}: injury news is checked every ${minutes} min while this page is open.`;
 }
 
+/** What to say when this week's numbers are not Sleeper's. Missing from an answer saved
+ * or served before the field existed. */
+export function weeklySourceText(source: string | undefined): string {
+  if (source === "own") {
+    return "This week's numbers are our own estimates, not Sleeper's, and they haven't been compared with Sleeper's. Kickers and defenses use their season average.";
+  }
+  if (source === "form") {
+    return "Sleeper's weekly numbers aren't being used. This week's numbers are season averages.";
+  }
+  return "";
+}
+
 export function ageText(when: string | null, now: number): string {
   if (when === null) return "";
   const at = Date.parse(when);

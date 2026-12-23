@@ -119,6 +119,7 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.stand_in import StandIn
 
 log = logging.getLogger(__name__)
 
@@ -209,6 +210,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
+            _standing_in(app, _stand_in(settings, client)),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -938,6 +940,31 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).
     app.state.model_swapper = None
+
+
+def _stand_in(settings: Settings, client: SleeperClient) -> StandIn | None:
+    """The stand-in for Sleeper's weekly numbers, if the server keeps its files."""
+    if settings.own_week_dir is None or settings.weekly_source == "sleeper":
+        return None
+    return StandIn(
+        settings.own_week_dir,
+        client,
+        mode=settings.weekly_source,
+        kept=KeptCopies(settings.kept_dir),
+    )
+
+
+@asynccontextmanager
+async def _standing_in(app: FastAPI, stand_in: StandIn | None) -> AsyncIterator[None]:
+    """Keep the stand-in's files fresh while the server runs."""
+    app.state.stand_in = stand_in
+    if stand_in is not None:
+        stand_in.start()
+    try:
+        yield
+    finally:
+        if stand_in is not None:
+            stand_in.stop()
 
 
 def _capture_loop(

@@ -19,7 +19,7 @@ import type {
   TradeTeamOut,
 } from "../core/api.gen";
 import { ANALYZER_CSS } from "./analyzer.styles";
-import { loadChoice, type LeagueFetch, type Platform } from "./load";
+import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { TradeIdeas } from "./TradeIdeas";
 import {
@@ -152,8 +152,10 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
     void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then(setResult);
   };
   const deadline = deadlineNotice(league, Date.now());
+  const sourceLine = weeklySourceText(league.weeklySource);
   return (
     <>
+      {sourceLine !== "" && <p class="otl-note">{sourceLine}</p>}
       {deadline !== null && (
         <p class="otl-note" role="status">
           {deadline}
@@ -203,7 +205,7 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
   );
 }
 
-/** The trades worth offering, for a Sleeper league where the person's team is known.
+/** The trades worth offering, for a league where the person's team is known.
  * Opening one fills the analyzer and brings its button into view. */
 function Suggestions(
   props: TradeAnalyzerProps & {
@@ -212,8 +214,8 @@ function Suggestions(
   },
 ): JSX.Element | null {
   const mine = props.league.teams.find((t) => t.mine);
-  if (props.platform !== "sleeper" || mine === undefined) return null;
-  const { serverUrl, fetch, token, leagueId, onFill } = props;
+  if (mine === undefined) return null;
+  const { serverUrl, fetch, token, platform, leagueId, onFill } = props;
   const open = (idea: TradeIdeaOut): void => {
     onFill(idea);
     document.querySelector("[data-analyze]")?.scrollIntoView?.({ block: "center" });
@@ -223,6 +225,7 @@ function Suggestions(
       serverUrl={serverUrl}
       fetch={fetch}
       token={token}
+      platform={platform}
       leagueId={leagueId}
       teamId={mine.teamId}
       onOpen={open}

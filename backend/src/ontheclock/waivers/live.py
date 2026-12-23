@@ -102,6 +102,8 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
     status_changed: bool = False
     """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
+    averaged: bool = False
+    """ESPN leagues: ``this_week`` is the average of ESPN's and Sleeper's numbers."""
     share: float = 1.0
     """The part of ``this_week`` to count: below 1 for a doubt the platform's number
     doesn't include. ``this_week`` stays what the platform shows."""
@@ -372,6 +374,9 @@ class LiveAdvice:
     has_defenders: bool = False
     """The league starts individual defensive players: the page says they are never
     suggested as drops."""
+    weekly_source: str = "sleeper"
+    """Where this week's numbers came from: ``sleeper``, or the stand-in's ``own``
+    forecast or season estimate (``form``), see :mod:`ontheclock.waivers.stand_in`."""
 
 
 def with_unlisted(

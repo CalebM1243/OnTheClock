@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 
 import numpy as np
 
@@ -37,7 +38,7 @@ from ontheclock.trades.lookalike import (
     swapped_totals,
 )
 from ontheclock.trades.points import PlayerPoints
-from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.knowledge import Knowledge, Outlook
 from ontheclock.waivers.live_form import LiveForm
 from ontheclock.waivers.stats import SeasonStats
 
@@ -94,24 +95,44 @@ def hidden(league: TradeLeague) -> bool:
     """Whether the page shouldn't offer ideas for this league at all."""
     return (
         not league.redraft
-        or (league.deadline_week is not None and league.week > league.deadline_week)
+        or _closed(league)
         or league.regular_weeks - league.week + 1 < MIN_WEEKS_LEFT
     )
 
 
-def unavailable(league: TradeLeague) -> str | None:
-    """Why there are no ideas for this league, or ``None``."""
+def _closed(league: TradeLeague) -> bool:
+    """Whether trades have closed (Sleeper gives a week, ESPN a time)."""
+    if league.deadline_week is not None and league.week > league.deadline_week:
+        return True
+    return league.deadline_at is not None and datetime.now(UTC) > league.deadline_at
+
+
+def blocked(league: TradeLeague) -> str | None:
+    """Why the league itself can't have ideas now, before any stats are looked at."""
     if not league.redraft:
         return "Trade ideas are only for redraft leagues."
-    if league.deadline_week is not None and league.week > league.deadline_week:
+    if _closed(league):
         return "The trade deadline has passed."
     if league.regular_weeks - league.week + 1 < MIN_WEEKS_LEFT:
         return "The regular season is nearly over."
     if league.week < FIRST_WEEK:
         return f"Trade ideas start in week {FIRST_WEEK}, once there are games to go on."
-    if _season(league) is None:
+    return None
+
+
+def unavailable(league: TradeLeague, board: Outlook | None = None) -> str | None:
+    """Why there are no ideas for this league, or ``None``. ``board``: see
+    :func:`find_trades`."""
+    if (why := blocked(league)) is not None:
+        return why
+    if _season(_boarded(league, board)) is None:
         return "Trade ideas need this season's game stats, which couldn't be read. Try later."
     return None
+
+
+def _boarded(league: TradeLeague, board: Outlook | None) -> TradeLeague:
+    """``league`` as the look-alike model reads it."""
+    return league if board is None else replace(league, outlook=board)
 
 
 def _season(league: TradeLeague) -> tuple[SeasonStats, Callable[[str], float]] | None:
@@ -136,9 +157,14 @@ class _Table:
     """Replacement level per position in a typical week left."""
 
 
-def _table(league: TradeLeague, points: PlayerPoints, lineups: Lineups) -> _Table:
-    season = _season(league)
-    outlook = league.outlook
+def _table(
+    league: TradeLeague,
+    points: PlayerPoints,
+    lineups: Lineups,
+    board_outlook: Outlook | None = None,
+) -> _Table:
+    read = _boarded(league, board_outlook)
+    season, outlook = _season(read), read.outlook
     if season is None or outlook is None:
         raise TradeError("no game stats for this league")
     stats, chance_now = season
@@ -237,11 +263,18 @@ class _Quick:
 
 
 def _shortlist(
-    league: TradeLeague, table: _Table, me: TradeTeam, model: Model, until: float | None
+    league: TradeLeague,
+    table: _Table,
+    me: TradeTeam,
+    model: Model,
+    until: float | None,
+    untradeable: frozenset[str] = frozenset(),
 ) -> list[_Quick]:
-    """The best :data:`EVALUATED` candidates by the quick value, best first."""
+    """Every candidate that passes the quick value and looks real, best first."""
     board, expected = table.board, table.expected
     mine = board.rosters[me.team_id]
+    tradeable = np.array([p not in untradeable for p in table.ids], dtype=bool)
+    tradeable &= board.pos < TRADED_POSITIONS
     nobody = np.full((1, 1), NOTHING)
 
     def now(roster: Ints) -> float:
@@ -259,9 +292,7 @@ def _shortlist(
         theirs = board.rosters[team.team_id]
         if team.team_id == me.team_id or len(theirs) < MIN_ROSTER:
             continue
-        gives, gets = candidates(
-            mine[board.pos[mine] < TRADED_POSITIONS], theirs[board.pos[theirs] < TRADED_POSITIONS]
-        )
+        gives, gets = candidates(mine[tradeable[mine]], theirs[tradeable[theirs]])
         sums = SUM_WEIGHT * (added(gets) - added(gives))
         lineup = swapped_totals(expected, board.pos, mine, gives, gets, table.wire, board.seats)
         value = lineup - base + sums
@@ -282,7 +313,14 @@ def _shortlist(
                 )
             )
     found.sort(key=lambda c: -c.value)  # stable: ties stay in team and player order
-    return found[:EVALUATED]
+    return found
+
+
+_Key = tuple[str, tuple[str, ...], tuple[str, ...]]
+
+
+def _key(quick: _Quick) -> _Key:
+    return quick.team.team_id, quick.gives, quick.gets
 
 
 def _team_order(team: TradeTeam) -> tuple[int, str]:
@@ -300,28 +338,56 @@ def find_trades(
     *,
     until: float | None = None,
     model: Model | None = None,
+    board: Outlook | None = None,
+    untradeable: frozenset[str] = frozenset(),
 ) -> list[Idea]:
     """The trades worth offering for ``team_id``, best first: at most
     :data:`IDEAS_SHOWN`, each with a different team. Empty when none passes or when
     :func:`unavailable`. ``until``: a :func:`time.monotonic` time to give up at
-    (:class:`TimeoutError`)."""
+    (:class:`TimeoutError`). ``board``: what the look-alike model reads, where that
+    differs from the league's ``outlook`` (ESPN). ``untradeable``: players no idea may
+    name."""
     me = league.team(team_id)
     if me is None:
         raise TradeError("that team is not in the league")
-    if unavailable(league) is not None:
+    if unavailable(league, board) is not None:
         return []
     points = PlayerPoints(league)
     lineups = Lineups(points)
-    table = _table(league, points, lineups)
+    table = _table(league, points, lineups, board)
     if len(table.board.rosters[me.team_id]) < MIN_ROSTER:
         return []
     weeks = points.window()
+    found = _shortlist(league, table, me, model or load_model(), until, untradeable)
+    cleared = {_key(c): c for c in found}
+    tried: set[_Key] = set()
     passed: list[Idea] = []
-    for quick in _shortlist(league, table, me, model or load_model(), until):
+
+    def sides_of(quick: _Quick) -> tuple[SideResult, SideResult]:
         _in_time(until)
-        sides = trade_sides(lineups, me, quick.team, frozenset(quick.gives), frozenset(quick.gets))
+        tried.add(_key(quick))
+        return trade_sides(lineups, me, quick.team, frozenset(quick.gives), frozenset(quick.gets))
+
+    for quick in found[:EVALUATED]:
+        if _key(quick) in tried:
+            continue
+        sides = sides_of(quick)
+        # Nobody offers for a player only to drop them: offer the trade without that
+        # player instead, if it passes on its own.
+        if set(quick.gets) & set(sides[0].dropped):
+            kept = tuple(p for p in quick.gets if p not in sides[0].dropped)
+            simpler = cleared.get((quick.team.team_id, quick.gives, kept))
+            if simpler is None or _key(simpler) in tried:
+                continue
+            quick, sides = simpler, sides_of(simpler)
+            if set(quick.gets) & set(sides[0].dropped):
+                continue
         idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
-        if idea.mine_per_week > 0 and idea.theirs_per_week >= -OTHER_TEAM_COST:
+        if (
+            idea.mine_per_week > 0
+            and idea.theirs_per_week >= -OTHER_TEAM_COST
+            and not (untradeable and not untradeable.isdisjoint(sides[0].dropped))
+        ):
             passed.append(idea)
             if len(passed) == ENOUGH:
                 break

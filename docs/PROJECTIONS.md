@@ -1002,6 +1002,28 @@ Give `--events` the `events.json` of every extraction run of the season: a run r
 what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
 commit the block `seal` printed, before the deadline.
 
+## Scoring the 2027 tests (`ontheclock news score-2027`)
+
+Written before any 2027 result (#653), as [PRESEASON_TEST_2027.md](PRESEASON_TEST_2027.md) lays
+the tests down. `--check` runs everything that needs no results and opens no results file.
+
+```
+ontheclock news score-2027 weekly --captures data/server-captures --ranks data/score/db_fpecr.parquet --ids data/score/db_playerids.csv --schedule data/score/games.csv --results data/score/weekly
+ontheclock news score-2027 preseason --evidence data/news --results data/score/weekly
+```
+
+`--captures` is the server's copies (`admin captures pull`). `--ranks` and `--ids` are
+DynastyProcess' two files, `--schedule` is nflverse's `schedules/games.csv`, and `--results`
+holds one file a week of Sleeper's results, as `sleeper weekly` saves them (#611). The weekly
+test reads weeks 2 to 17. The preseason test needs weeks 1 to 18, runs `seal --verify` first and
+stops unless it passes, and reads the forecasts only from the sealed copies. `--pool DIR` with
+`--pool-protocol CUTOFF=DEADLINE` adds the 2028 seal; `--alone` scores 2028 by itself. For the
+weekly second look, give `--season 2027 --season 2028`.
+
+Each report starts with the version and SHA-256 of `news/score2027.py` and the SHA-256 of every
+input. The same inputs give the same report. After the merge, and before 7 September 2027, the
+script's hash goes into #428.
+
 ## Sealing the forecasts (`ontheclock news seal`)
 
 The prospective test (#426) is fair only if every arm's forecasts are fixed before the

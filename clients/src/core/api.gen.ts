@@ -795,6 +795,7 @@ export interface LineupOut {
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
+  readonly weeklySource: string;
 }
 
 export interface LineupPlayerOut {
@@ -1739,6 +1740,7 @@ export interface TradeLeagueOut {
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
   readonly week: number;
+  readonly weeklySource: string;
   readonly weeksCounted: number;
 }
 
@@ -1854,6 +1856,7 @@ export interface WaiverAdvice {
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
+  readonly weeklySource: string;
 }
 
 /**
@@ -1893,6 +1896,7 @@ export interface WaiverMove {
 }
 
 export interface WaiverPlayer {
+  readonly averaged: boolean;
   readonly counted: number | null;
   readonly injury: string | null;
   readonly name: string;

@@ -342,13 +342,13 @@ def test_the_advice_is_worked_out_off_the_event_loop(monkeypatch: pytest.MonkeyP
     seen: list[bool] = []
     real = elimination.league_advice
 
-    def spy(*args: Any) -> Any:
+    def spy(*args: Any, **kwargs: Any) -> Any:
         try:
             asyncio.get_running_loop()
             seen.append(True)  # on the event loop
         except RuntimeError:
             seen.append(False)
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr("ontheclock.api.waivers.league_advice", spy)
     with _api() as api:
