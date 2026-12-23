@@ -58,6 +58,53 @@ def test_the_rivalries_of_a_league_read_in_its_last_week_are_kept_for_months(
         assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
 
 
+def _lives(api: Any) -> list[float]:
+    """How long each kept rivalries read in memory lives (all callers, all leagues)."""
+    store = api.app.state.espn_rivalries
+    return [v.keep for leagues in store._by_caller.values() for v in leagues.values()]
+
+
+def test_the_memory_store_and_the_restore_use_the_long_life(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, 16)
+        assert _lives(api) == [SEASON_OVER_SECONDS]
+    with server(tmp_path) as api:  # a restart: brought back from the file
+        assert api.get(ROUTES + "rivalries", headers=jake).status_code == 200
+        assert _lives(api) == [SEASON_OVER_SECONDS]
+
+
+def test_the_games_sent_after_a_restart_still_follow_the_saved_history(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        said = api.post(ROUTES + "transactions", json=_history(16), headers=jake)
+        assert said.status_code == 200, said.text
+    with server(tmp_path) as api:  # memory is empty: the history comes back from the file
+        said = api.post(ROUTES + "rivalries", json=_snapshot("rivalries"), headers=jake)
+        assert said.status_code == 200, said.text
+        assert _lives(api) == [SEASON_OVER_SECONDS]
+    assert "rivalries_over" in _kinds(tmp_path)
+
+
+def test_another_seasons_games_do_not_borrow_this_seasons_long_history(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    games = _snapshot("rivalries")
+    for one in games["seasons"]:
+        one["season"] += 1  # the history above is 2026
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(16), headers=jake).status_code == 200
+        said = api.post(ROUTES + "rivalries", json=games, headers=jake)
+        assert said.status_code == 200, said.text
+        assert _lives(api) == [KEEP_SECONDS]
+    assert _kinds(tmp_path) == ["history_over", "rivalries"]
+
+
 def test_a_read_in_week_10_is_kept_for_a_week_only(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
