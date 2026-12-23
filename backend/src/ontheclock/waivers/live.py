@@ -49,7 +49,7 @@ STATUS_CHANCE: Mapping[str, float] = {
     "pup": 0.0,
     "sus": 0.0,
     "na": 0.0,
-    "doubtful": 0.25,
+    "doubtful": 0.0,  # 1 of 265 played, 2021-2025 (issue #590)
     "questionable": 0.75,
 }
 """Chance to play by Sleeper's injury status (lower case); anything else plays."""
@@ -62,6 +62,7 @@ RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
     "ir": RESERVE_RETURN,
     "pup": RESERVE_RETURN,
     "out": RULED_OUT_RETURN,
+    "doubtful": RULED_OUT_RETURN,
     "sus": RULED_OUT_RETURN,
     "na": RULED_OUT_RETURN,
 }
@@ -101,6 +102,19 @@ class LivePlayer:
     given): how old the numbers behind a suggestion about him are."""
     status_changed: bool = False
     """ESPN leagues: ``injury`` is Sleeper's, and differs from the ESPN read."""
+    share: float = 1.0
+    """The part of ``this_week`` to count: below 1 for a doubt the platform's number
+    doesn't include. ``this_week`` stays what the platform shows."""
+    plays: float = 1.0
+    """With ``share`` below 1, the chance he plays (for win odds)."""
+    unmarked: bool = False
+    """``this_week`` is a healthy player's number despite ``injury`` (ESPN doesn't mark
+    a Questionable player down)."""
+
+    @property
+    def counted(self) -> float:
+        """This week's points as the lineup, moves and trades count them."""
+        return self.this_week * self.share
 
     @property
     def status(self) -> str:
@@ -148,7 +162,7 @@ class LiveKnowledge:
         player = self.players.get(player_id)
         # Sleeper's weekly projection already weighs a doubtful or questionable
         # player; only a player ruled out is set to nothing here.
-        return 0.0 if player is None or player.chance == 0.0 else player.this_week
+        return 0.0 if player is None or player.chance == 0.0 else player.counted
 
     def outlook(self, player_id: str, week: int, now: int) -> float:
         player = self.players.get(player_id)

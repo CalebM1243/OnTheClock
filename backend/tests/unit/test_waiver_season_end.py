@@ -83,7 +83,8 @@ def test_the_real_league_counts_only_weeks_it_still_plays() -> None:
     # Week 17 alone counts, and a move then needs 3.1 points, not 10 (Helper.floor).
     # The Chiefs D/ST would add 3.3 to 3.5 for three more teams, but a defense still
     # needs all 10: the betting-line pick says which one to play this week.
-    assert _real(17) == [(3, "Tyler Higbee", 8.3)]
+    # Team 3's quarterback is Questionable, so his 16.4 counts as 10.4 (#595).
+    assert _real(17) == [(3, "Tyler Higbee", 8.3), (3, "Geno Smith", 6.7)]
     assert _real(18) == []
 
 

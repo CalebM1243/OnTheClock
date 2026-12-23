@@ -108,7 +108,7 @@ def test_a_bye_next_week_still_gives_nothing_to_an_injured_player() -> None:
         assert outlook.outlook("hot", 6, 4) > 0.0
 
 
-@pytest.mark.parametrize("tag", [None, "Questionable", "Doubtful"])
+@pytest.mark.parametrize("tag", [None, "Questionable"])
 def test_players_who_might_play_keep_the_old_rule_without_form(tag: str | None) -> None:
     player = _player("hot", injury=tag)
     later = LiveKnowledge(4, {"hot": player}).outlook("hot", 6, 4)

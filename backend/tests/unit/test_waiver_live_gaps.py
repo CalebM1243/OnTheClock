@@ -62,7 +62,7 @@ def test_trending_counts_must_be_whole_and_not_negative(count: object, kept: boo
 
 
 def test_this_weeks_outlook_is_the_expected_points_not_a_recovery_estimate() -> None:
-    knowledge = LiveKnowledge(10, {"1": _player(injury="Doubtful")})
+    knowledge = LiveKnowledge(10, {"1": _player(injury="Questionable")})
     assert knowledge.outlook("1", 10, 10) == knowledge.expected("1", 10) == 20.0
     assert knowledge.outlook("1", 9, 10) == 20.0  # a week already played reads the same
     assert knowledge.outlook("1", 11, 10) < 10.0  # next week: a chance times per-game

@@ -16,6 +16,7 @@ const QB: WaiverPlayer = {
   perGame: 20,
   updatedAt: null,
   statusChanged: false,
+  counted: null,
   projected: 21,
 };
 const NOTE = "Your league allows 2 at QB. Check that this fits.";

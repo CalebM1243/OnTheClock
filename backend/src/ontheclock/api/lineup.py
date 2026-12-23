@@ -22,7 +22,13 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
-from ontheclock.api.waivers import _caller_key, current_league, get_game_lines, get_waivers
+from ontheclock.api.waivers import (
+    _caller_key,
+    counted_if_less,
+    current_league,
+    get_game_lines,
+    get_waivers,
+)
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.lineups.advice import Advice, Swap, advise
@@ -56,6 +62,8 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores less than this."""
     high: float
     """1 in 10 weeks he scores more than this."""
+    counted: float | None = None
+    """What the advice counts him for where that isn't ``projected``."""
     locked: bool = Field(default=False, exclude_if=lambda v: not v)
     """His game has started, so he can't be moved."""
     scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -180,6 +188,8 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         low, high = spread_range(known.position, spread)
         if scored is not None:
             points, low, high = points + scored, low + scored, high + scored
+        elif known.plays < 0.9:  # more than 1 week in 10 he doesn't play
+            low = 0.0
         return LineupPlayerOut(
             player_id=player_id,
             name=known.name,
@@ -189,6 +199,7 @@ def lineup_out(week: LineupWeek) -> LineupOut:
             projected=round(points, 1),
             low=round(low, 1),
             high=round(high, 1),
+            counted=None if scored is not None else counted_if_less(known),
             locked=live is not None and player_id in live.started,
             scored=None if scored is None else round(scored, 2),
         )

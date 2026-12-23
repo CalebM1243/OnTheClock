@@ -4317,6 +4317,17 @@
    "LineupPlayerOut": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "high": {
       "title": "High",
       "type": "number"
@@ -10028,6 +10039,17 @@
    "WaiverPlayer": {
     "additionalProperties": false,
     "properties": {
+     "counted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Counted"
+     },
      "injury": {
       "anyOf": [
        {
