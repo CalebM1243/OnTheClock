@@ -141,8 +141,29 @@ of PR 688), so no sign that this flatters the app.
 
 The numbers know the inactives ([WAIVERS.md](WAIVERS.md), "Sleeper's own weekly
 numbers"), so this is for a lineup set just before kickoff. Which "active" rule is used
-decides whether the range clears 0. This is the tune part; the held-out part has not been
-read. Its pass rule (issue #337) is the second row's range above 0.
+decides whether the range clears 0. This table is the tune part.
+
+#### The held-out part, read once (23 December 2026)
+
+2025, held-out part, 4,235 leagues, the same command with `--part test` and no
+`--max-leagues`, run at commit d4b7ec92:
+
+| Managers | Gain | Team-weeks |
+|---|---|---|
+| All | +2.02 [+0.88, +3.25] | 609,029 |
+| Active (10+ adds, at most 3 starters not projected to play) | **+1.11 [+0.71, +1.54]** | 380,825 |
+| Active by the waiver replay's rule (at most 3 empty slots) | +0.13 [-0.60, +0.82] | 429,629 |
+
+The pass rule (issue #337, the second row's range above 0) passed. Do not read that as a
+proven edge over good managers:
+
+* The check sets the whole lineup at once, so a choice for a 1pm game already knows who
+  is out in the later games. That is kind to the app.
+* By the other "active" rule the gain is about zero.
+* A stricter test failed. It decided the lineup kickoff by kickoff, changed only swaps
+  worth more than 1 point, and counted competitive managers (picked by behaviour) in the
+  held-out parts of 2022-2025: +0.39 [-0.74, +1.04], seasons -0.47, +0.50, +0.76, +0.75.
+  It is a separate script, not part of `backtest lineups`.
 
 ### Win odds
 
