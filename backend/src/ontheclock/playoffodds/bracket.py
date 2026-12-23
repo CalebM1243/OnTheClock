@@ -391,6 +391,30 @@ def field_from_sleeper(
     reseed: bool,
     week_counts: Sequence[int],
 ) -> Parsed:
+    """``_sleeper_bracket`` with every way the answer can be odd turned into a ``ValueError``
+    (the caller then rebuilds the bracket from the seeds)."""
+    try:
+        parsed = _sleeper_bracket(raw, seed=seed, reseed=reseed, week_counts=week_counts)
+    except (TypeError, KeyError, AttributeError, IndexError) as error:
+        raise ValueError(f"the bracket is not readable: {error}") from error
+    named = set(parsed.out) | ({parsed.champion} if parsed.champion is not None else set())
+    if parsed.field is not None:
+        in_round = parsed.field.teams()
+        if len(in_round) != len(set(in_round)):
+            raise ValueError("a team is in the bracket twice")
+        named |= set(in_round)
+    if not named <= set(seed):
+        raise ValueError("the bracket names a team that is not in the league")
+    return parsed
+
+
+def _sleeper_bracket(
+    raw: object,
+    *,
+    seed: Mapping[int, int],
+    reseed: bool,
+    week_counts: Sequence[int],
+) -> Parsed:
     """The bracket Sleeper reports (``/league/{id}/winners_bracket``).
 
     Only the games that lead to the title are followed, back from the championship. A
@@ -410,6 +434,8 @@ def field_from_sleeper(
             raise ValueError("the bracket names a game it does not list")
         tree[m] = games[m]
         stack.extend(_feeders(games[m]))
+    if any(not isinstance(g.get("r"), int) for g in tree.values()):
+        raise ValueError("a game of the bracket has no round number")
     top = int(tree[final].get("r") or 0)
     low = min(int(g.get("r") or 0) for g in tree.values())
     if top < low or top - low >= 6:

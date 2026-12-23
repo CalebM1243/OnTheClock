@@ -155,8 +155,8 @@ def test_a_failed_bracket_read_is_rebuilt_from_the_seeds_and_says_so(fake_sleepe
     bracket = _get(fake_sleeper)["bracket"]
     teams = _by_team(bracket)
     assert bracket["round"] == "final"
-    assert "rebuilt from the seeds" in bracket["caveats"]
     assert "could not be read" in bracket["note"]
+    assert "rebuilt from the seeds" not in bracket["caveats"]  # the note says it once
     assert teams[1]["state"] == "in"
     assert teams[3]["state"] == "in"
     assert teams[4]["outRound"] == "semifinals"
@@ -195,3 +195,38 @@ def test_nothing_more_is_read_before_the_playoffs_start(fake_sleeper: Any) -> No
     _league(fake_sleeper, week=4, bracket=_bracket((None, None)))
     _get(fake_sleeper)
     assert f"/league/{LEAGUE}/matchups/5" not in fake_sleeper.calls
+
+
+@pytest.mark.parametrize(
+    "bracket",
+    [
+        [{"r": "two", "m": 1, "t1": 4, "t2": 1, "w": None, "l": None, "p": 1}],
+        [{"r": 1, "m": 1, "t1": 4, "t2": 99, "w": None, "l": None, "p": 1}],
+        [{"r": 1, "m": 1, "t1": 4, "t2": 4, "w": None, "l": None, "p": 1}],
+    ],
+    ids=["round-not-a-number", "team-not-in-league", "team-twice"],
+)
+def test_an_odd_bracket_is_rebuilt_not_an_error(fake_sleeper: Any, bracket: Any) -> None:
+    _league(fake_sleeper, week=4, bracket=bracket)
+    body = _get(fake_sleeper)
+    assert body["bracket"]["round"] == "semifinals"
+    assert "rebuilt from the seeds" in body["bracket"]["caveats"]
+    assert sum(t["title"] for t in body["bracket"]["teams"]) == pytest.approx(1.0)
+
+
+def test_a_week_that_is_over_but_not_decided_in_the_bracket_is_settled_from_the_points(
+    fake_sleeper: Any,
+) -> None:
+    _league(
+        fake_sleeper,
+        week=5,
+        semi_points={4: 80.0, 1: 130.0, 3: 120.0, 2: 100.0},
+        bracket=_bracket((None, None)),
+    )
+    bracket = _get(fake_sleeper)["bracket"]
+    teams = _by_team(bracket)
+    assert bracket["round"] == "final"
+    assert teams[4]["state"] == "out"
+    assert teams[2]["state"] == "out"
+    assert teams[1]["state"] == "in"
+    assert teams[3]["state"] == "in"

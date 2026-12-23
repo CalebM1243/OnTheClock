@@ -144,9 +144,11 @@ def parse_bracket(
     counts = fmt.weeks_per_round
     if raw is not None:
         try:
-            return field_from_sleeper(raw, seed=seed, reseed=reseed, week_counts=counts), False
+            parsed = field_from_sleeper(raw, seed=seed, reseed=reseed, week_counts=counts)
         except ValueError:
-            pass  # not a bracket we understand: rebuild it
+            parsed = None  # not a bracket we understand: rebuild it
+        if parsed is not None and not _round_is_over(parsed, fmt.regular_weeks, counts, done):
+            return parsed, False
     results: list[Mapping[int, float]] = []
     col = fmt.regular_weeks
     for length in counts:
@@ -167,6 +169,15 @@ def parse_bracket(
         results=results,
     )
     return parsed, True
+
+
+def _round_is_over(parsed: Parsed, regular: int, counts: Sequence[int], done: int) -> bool:
+    """The round Sleeper still shows as undecided has been played: its points are final
+    but the bracket has not caught up, so the games are settled from the points instead."""
+    field = parsed.field
+    if field is None or field.round_index >= len(counts):
+        return False
+    return regular + sum(counts[: field.round_index + 1]) <= done
 
 
 def _round_label(rounds: int, index: int) -> str:
@@ -193,7 +204,8 @@ def bracket_report(
     parsed, rebuilt = parse_bracket(games, ids, done, raw=raw, reseed=reseed)
     fmt = games.fmt
     rounds_total = fmt.rounds
-    caveats = (("rebuilt from the seeds",) if rebuilt else ()) + extra_caveats
+    told = note is not None and "rebuilt from the seeds" in note  # the note already says it
+    caveats = (("rebuilt from the seeds",) if rebuilt and not told else ()) + extra_caveats
     in_bracket = set(parsed.out)
     if parsed.field is None:
         champion = parsed.champion

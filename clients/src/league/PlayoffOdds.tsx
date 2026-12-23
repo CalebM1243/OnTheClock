@@ -113,16 +113,13 @@ function OddsView(props: {
     savePicked(storage, leagueId, team);
     setPickedState(team);
   };
-  const label = odds.bracket
-    ? "Before the playoffs started"
-    : metric === "title"
-      ? "Title chances"
-      : "Playoff chances";
+  const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title">{label}, week by week</h2>
+      <h2 id="otl-odds-title">{odds.bracket ? "Your title chance" : `${label}, week by week`}</h2>
       <OwnChance odds={odds} metric={metric} picked={picked} />
       <BracketList odds={odds} picked={picked} />
+      {odds.bracket ? <h3 class="otl-before">Before the playoffs started, week by week</h3> : null}
       <div class="otl-platforms" role="group" aria-label="Chances to show">
         {(["playoffs", "title"] as const).map((name) => (
           <button

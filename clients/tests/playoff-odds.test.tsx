@@ -653,7 +653,8 @@ describe("your chance once the playoffs have started", () => {
         username="a"
       />,
     );
-    await screen.findByText("Before the playoffs started, week by week");
+    await screen.findByRole("heading", { name: "Your title chance" });
+    await screen.findByRole("heading", { name: "Before the playoffs started, week by week" });
     expect(container.querySelector(".otl-now-num")?.textContent).toBe("31%");
     const rows = [...container.querySelectorAll(".otl-bk-row")].map((r) => r.textContent);
     expect(rows).toHaveLength(3);

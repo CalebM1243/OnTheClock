@@ -27,6 +27,7 @@ export const ODDS_CSS = `
 .otl-now-num { font-size: 2.25rem; line-height: 1.1; font-weight: 700; color: var(--ot-text); flex: none; white-space: nowrap; }
 .otl-now-text { flex: 1 1 11rem; min-width: 0; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .otl-now-about { color: var(--ot-text); font-weight: 600; }
+.otl-before { margin: var(--ot-space-4) 0 var(--ot-space-2); font-size: var(--ot-text-md); }
 .otl-now-none { margin: var(--ot-space-2) 0 var(--ot-space-3); color: var(--ot-text-2); }
 .otl-odds-table th[scope="row"] { position: sticky; left: 0; background: var(--ot-inset); text-align: left; }
 .otl-odds-table thead th:first-child { position: sticky; left: 0; background: var(--ot-inset); }

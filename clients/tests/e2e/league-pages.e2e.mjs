@@ -263,6 +263,9 @@ async function playoffsProblems(page, device) {
     const box = await now.boundingBox();
     if (device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
         out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox === null || numBox.height > 60)
+        out.push("odds playoffs: the big number breaks across lines");
     if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
         out.push("odds playoffs: the big number does not say it is the title chance");
     if ((await page.locator(".otl-bk-row").count()) !== 4)
