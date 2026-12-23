@@ -295,10 +295,11 @@ export function windowsOf(
     const here = chances[i];
     // "Gone by my next pick": the first later pick at least half a round away, so at a
     // turn of a snake (two picks in a row) both picks are judged against the next turn.
-    // With none that far (the end of the draft) the next pick, or none after the last.
+    // With none that far, this is the team's last turn: now or never, as at the last pick.
+    // (Without a team count `half` is 0: the next pick, as before.)
     const half = Math.floor(teams / 2);
     const farther = picks.findIndex((q, j) => j > i && q.pickNo - pick.pickNo >= half);
-    const later = chances[farther >= 0 ? farther : i + 1]?.map ?? null;
+    const later = (farther >= 0 ? chances[farther]?.map : undefined) ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
 }

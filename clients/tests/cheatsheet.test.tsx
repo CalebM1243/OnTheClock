@@ -988,6 +988,11 @@ describe("windows at the turn of a snake draft", () => {
     const picks = picksOf(6);
     expect(windowsOf(picks, board, null, 12)).toEqual(windowsOf(picks, board, null));
   });
+  it("names at least three at the last turn of 15 rounds from slot 1 (now or never)", () => {
+    const windows = windowsOf(picksOf(1, 12, 15), board, null, 12);
+    const turn = windows.find((w) => w.pickNo === 168);
+    expect(turn?.targets.length).toBeGreaterThanOrEqual(3);
+  });
   it("keeps the next-pick rule at the last pick and without a team count", () => {
     const last = windowsOf(picksOf(1).slice(-1), board, null, 12)[0];
     expect(last?.targets.length).toBeGreaterThan(0); // now or never
