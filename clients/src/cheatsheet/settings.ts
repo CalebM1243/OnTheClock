@@ -4,7 +4,6 @@
  * whatever was put there).
  */
 import type { RosterSlot, SheetSettings } from "../core/api.gen";
-import type { TextStore } from "../dashboard/remembered";
 
 export const SETTINGS_KEY = "ontheclock.cheatsheet.v1";
 
@@ -101,34 +100,4 @@ export function cleanSettings(raw: unknown): SheetSettings {
     slot: Math.min(whole(value.slot, LIMITS.slot, d.slot), teams),
     slots: cleanSlots(value.slots),
   };
-}
-
-export function loadSettings(store: TextStore): SheetSettings {
-  try {
-    return cleanSettings(JSON.parse(store.getItem(SETTINGS_KEY) ?? "null"));
-  } catch {
-    return ESPN_DEFAULTS;
-  }
-}
-
-export function saveSettings(store: TextStore, settings: SheetSettings): void {
-  try {
-    store.setItem(SETTINGS_KEY, JSON.stringify(cleanSettings(settings)));
-  } catch {
-    // Private browsing or a full store: the form just starts from the defaults.
-  }
-}
-
-/** The league's size and lineup from an ESPN league the extension read, over `settings`
- * (scoring isn't kept: it stays as chosen). */
-export function fromEspnLeague(
-  settings: SheetSettings,
-  league: { readonly teams: number | null; readonly slots: Slots },
-): SheetSettings {
-  return cleanSettings({
-    ...settings,
-    platform: "espn",
-    teams: league.teams ?? settings.teams,
-    slots: Object.keys(league.slots).length > 0 ? league.slots : settings.slots,
-  });
 }

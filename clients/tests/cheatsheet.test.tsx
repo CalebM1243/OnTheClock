@@ -14,10 +14,6 @@ import {
   cleanSlots,
   ESPN_DEFAULTS,
   ESPN_SLOTS,
-  fromEspnLeague,
-  loadSettings,
-  saveSettings,
-  SETTINGS_KEY,
   startersIn,
 } from "../src/cheatsheet/settings";
 import {
@@ -654,16 +650,6 @@ describe("league settings", () => {
     expect(cleanSlots("x")).toEqual(ESPN_SLOTS);
     expect(startersIn({ QB: 1, RB: 2, BN: 9 })).toBe(3);
   });
-  it("fills the size and lineup in from an ESPN league, keeping the scoring", () => {
-    const base = { ...ESPN_DEFAULTS, platform: "sleeper" as const, scoring: "half" as const };
-    const filled = fromEspnLeague(base, { teams: 12, slots: { QB: 1, RB: 2, WR: 3, BN: 6 } });
-    expect(filled).toMatchObject({ platform: "espn", teams: 12, scoring: "half" });
-    expect(filled.slots).toEqual({ QB: 1, RB: 2, WR: 3, BN: 6 });
-    expect(fromEspnLeague(base, { teams: null, slots: {} })).toMatchObject({
-      teams: 10,
-      slots: ESPN_SLOTS,
-    });
-  });
   it("keeps what is in range and drops the rest", () => {
     expect(cleanSettings(null)).toEqual(ESPN_DEFAULTS);
     const kept = cleanSettings({
@@ -693,21 +679,6 @@ describe("league settings", () => {
       platform: "espn",
     });
     expect(cleanSettings({ teams: 8, slot: 2.5 }).slot).toBe(1);
-  });
-  it("remembers the last settings, and survives a store that holds junk or fails", () => {
-    const store = memory();
-    expect(loadSettings(store)).toEqual(ESPN_DEFAULTS);
-    saveSettings(store, { ...ESPN_DEFAULTS, teams: 14 });
-    expect(loadSettings(store).teams).toBe(14);
-    store.setItem(SETTINGS_KEY, "{not json");
-    expect(loadSettings(store)).toEqual(ESPN_DEFAULTS);
-    const broken = {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("full");
-      },
-    };
-    expect(() => saveSettings(broken, ESPN_DEFAULTS)).not.toThrow();
   });
 });
 

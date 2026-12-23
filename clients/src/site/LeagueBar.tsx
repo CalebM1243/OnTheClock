@@ -10,12 +10,17 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { EspnLeagueKept } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
+import type { LeagueFormat } from "../core/api.gen";
 import { leagueIdFrom, readLeague, type KeepersFetch } from "../keepers/load";
+import { cleanSlots } from "../cheatsheet/settings";
 import { loadEspnLeagues, type LeagueFetch } from "../league/load";
 import {
+  MAX_TEAMS,
+  MIN_TEAMS,
   benchOf,
   cleanSetup,
   describeSetup,
+  scoringWords,
   flexOf,
   lineupOf,
   saveSetup,
@@ -48,21 +53,53 @@ export interface LeagueBarProps {
   readonly note?: string;
 }
 
-const SLOT_MAX = 20;
-
 function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void {
   return (patch) => {
-    const next = { ...props.setup, ...patch };
-    const teams = Math.max(2, Math.min(20, next.teams));
-    const merged = cleanSetup({ ...next, teams, slot: Math.max(1, next.slot) }, props.setup);
+    const merged = cleanSetup({ ...props.setup, ...patch }, props.setup);
     saveSetup(props.storage, merged);
     props.onChange(merged);
   };
 }
 
-function number(text: string, fallback: number): number {
-  const n = Number(text);
-  return Number.isFinite(n) && text.trim() !== "" ? Math.round(n) : fallback;
+/** A number box that keeps what is typed: the value is taken over once what stands in the
+ * box is a whole (or decimal) number in range, so typing "12" goes through "1" without
+ * the page rounding it up on the way, and the box shows the saved value again on leaving. */
+function NumberBox(props: {
+  readonly label: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly step?: number;
+  readonly onValue: (value: number) => void;
+}): JSX.Element {
+  const [text, setText] = useState(String(props.value));
+  // A league filled in (or any other change) shows in the box, unless it already says so.
+  useEffect(() => {
+    setText((typed) => (Number(typed) === props.value ? typed : String(props.value)));
+  }, [props.value]);
+  const decimal = props.step !== undefined && props.step < 1;
+  return (
+    <label>
+      {props.label}
+      <input
+        type="number"
+        inputMode={decimal ? "decimal" : "numeric"}
+        min={props.min}
+        max={props.max}
+        step={props.step ?? 1}
+        value={text}
+        onInput={(e) => {
+          const typed = e.currentTarget.value;
+          setText(typed);
+          const n = Number(typed);
+          const fine = decimal || Number.isInteger(n);
+          if (typed.trim() !== "" && Number.isFinite(n) && fine && n >= props.min && n <= props.max)
+            props.onValue(n);
+        }}
+        onBlur={() => setText(String(props.value))}
+      />
+    </label>
+  );
 }
 
 type Setter = { readonly set: (p: Partial<LeagueSetup>) => void };
@@ -81,17 +118,13 @@ function SizeFields(props: LeagueBarProps & Setter) {
   const lineup = lineupOf(setup.slots);
   return (
     <>
-      <label>
-        Teams
-        <input
-          type="number"
-          inputMode="numeric"
-          min={2}
-          max={20}
-          value={setup.teams}
-          onInput={(e) => set({ teams: number(e.currentTarget.value, setup.teams) })}
-        />
-      </label>
+      <NumberBox
+        label="Teams"
+        value={setup.teams}
+        min={MIN_TEAMS}
+        max={MAX_TEAMS}
+        onValue={(teams) => set({ teams })}
+      />
       <label>
         Scoring
         <select
@@ -116,40 +149,20 @@ function SizeFields(props: LeagueBarProps & Setter) {
           <option value="2qb">2 QB</option>
         </select>
       </label>
-      <label>
-        Flex spots
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={3}
-          value={flexOf(setup.slots)}
-          onInput={(e) =>
-            set({
-              slots: withSlots(setup.slots, {
-                flex: Math.max(0, Math.min(3, number(e.currentTarget.value, 0))),
-              }),
-            })
-          }
-        />
-      </label>
-      <label>
-        Bench
-        <input
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={30}
-          value={benchOf(setup.slots)}
-          onInput={(e) =>
-            set({
-              slots: withSlots(setup.slots, {
-                bench: Math.max(0, Math.min(30, number(e.currentTarget.value, 0))),
-              }),
-            })
-          }
-        />
-      </label>
+      <NumberBox
+        label="Flex spots"
+        value={flexOf(setup.slots)}
+        min={0}
+        max={3}
+        onValue={(flex) => set({ slots: withSlots(setup.slots, { flex }) })}
+      />
+      <NumberBox
+        label="Bench"
+        value={benchOf(setup.slots)}
+        min={0}
+        max={30}
+        onValue={(bench) => set({ slots: withSlots(setup.slots, { bench }) })}
+      />
     </>
   );
 }
@@ -158,17 +171,13 @@ function DraftFields(props: LeagueBarProps & Setter) {
   const { setup, set } = props;
   return (
     <>
-      <label>
-        Your draft spot
-        <input
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={Math.min(SLOT_MAX, setup.teams)}
-          value={setup.slot}
-          onInput={(e) => set({ slot: number(e.currentTarget.value, setup.slot) })}
-        />
-      </label>
+      <NumberBox
+        label="Your draft spot"
+        value={setup.slot}
+        min={1}
+        max={setup.teams}
+        onValue={(slot) => set({ slot })}
+      />
       <label>
         Draft type
         <select
@@ -189,21 +198,14 @@ function DraftFields(props: LeagueBarProps & Setter) {
           <option value="6">6 points</option>
         </select>
       </label>
-      <label>
-        TE premium
-        <input
-          type="number"
-          inputMode="decimal"
-          min={0}
-          max={2}
-          step={0.25}
-          value={setup.tePremium}
-          onInput={(e) => {
-            const n = Number(e.currentTarget.value);
-            if (Number.isFinite(n) && n >= 0 && n <= 2) set({ tePremium: n });
-          }}
-        />
-      </label>
+      <NumberBox
+        label="TE premium"
+        value={setup.tePremium}
+        min={0}
+        max={2}
+        step={0.25}
+        onValue={(tePremium) => set({ tePremium })}
+      />
     </>
   );
 }
@@ -217,10 +219,41 @@ function failureWords(
 }
 
 /** A league filled in from Sleeper: its link and your username. */
+function savedUser(storage: LeagueBarProps["storage"]): string {
+  try {
+    return storage.getItem(USER_KEY) ?? "";
+  } catch {
+    return ""; // storage that is blocked: the box starts empty
+  }
+}
+
+function sleeperSetup(l: LeagueFormat, id: string, slot: number): Partial<LeagueSetup> {
+  // From the usual lineup, not the last league's: Sleeper's answer has the quarterback
+  // lineup, flex spots (all kinds), bench and whether there is a kicker, nothing more.
+  const slots = withSlots(cleanSlots(undefined), {
+    lineup: l.lineup,
+    flex: l.flex,
+    bench: l.bench,
+  });
+  return {
+    source: { kind: "sleeper", id },
+    platform: "sleeper",
+    teams: l.teams,
+    scoring: l.scoring,
+    scoringChecked: true,
+    tePremium: l.tePremium,
+    passTd: 4,
+    auction: l.draftType === "auction",
+    budget: l.budget,
+    slot: l.slot !== null && l.slot > 0 ? l.slot : slot,
+    slots: l.kicker ? slots : { ...slots, K: 0 },
+  };
+}
+
 function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueSetup>) => void }) {
   const { storage, set } = props;
   const [link, setLink] = useState("");
-  const [user, setUser] = useState(() => storage.getItem(USER_KEY) ?? "");
+  const [user, setUser] = useState(() => savedUser(storage));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const fill = async (): Promise<void> => {
@@ -253,24 +286,10 @@ function SleeperFill(props: LeagueBarProps & { readonly set: (p: Partial<LeagueS
     } catch {
       // The username is only a convenience.
     }
-    const l = answer.value.league;
-    set({
-      source: { kind: "sleeper", id },
-      platform: "sleeper",
-      teams: l.teams,
-      scoring: l.scoring,
-      scoringChecked: true,
-      tePremium: l.tePremium,
-      auction: l.draftType === "auction",
-      budget: l.budget,
-      slot: l.slot ?? props.setup.slot,
-      slots: withSlots(l.kicker ? props.setup.slots : { ...props.setup.slots, K: 0, DEF: 0 }, {
-        lineup: l.lineup,
-        flex: l.flex,
-        bench: l.bench,
-      }),
-    });
-    setMessage("Filled in from your Sleeper league.");
+    set(sleeperSetup(answer.value.league, id, props.setup.slot));
+    setMessage(
+      "Filled in from your Sleeper league. Sleeper doesn't say how many RB, WR and TE start or what a passing touchdown pays: check those (4 points and the usual 2 RB, 2 WR, 1 TE are used).",
+    );
   };
   return (
     <form
@@ -358,15 +377,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
             {from}
           </span>
         </div>
-        <button
-          type="button"
-          class="ot-btn"
-          aria-expanded={open}
-          onClick={() => {
-            if (open && !setup.scoringChecked) set({ scoringChecked: true });
-            setOpen(!open);
-          }}
-        >
+        <button type="button" class="ot-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Done" : "Change"}
         </button>
       </div>
@@ -378,6 +389,16 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       {open ? (
         <>
+          {setup.scoringChecked ? null : (
+            <div class="ots-league-fill">
+              <p class="ots-league-note" role="status">
+                ESPN's scoring isn't read from your league. Choose it below, or confirm it.
+              </p>
+              <button type="button" class="ot-btn" onClick={() => set({ scoringChecked: true })}>
+                {scoringWords(setup.scoring)} is right
+              </button>
+            </div>
+          )}
           <Fields {...props} set={set} />
           <div class="ots-league-fill">
             <strong class="ots-league-note">Fill in from a league</strong>

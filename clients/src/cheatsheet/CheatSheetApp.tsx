@@ -69,8 +69,8 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
   const [mode, setMode] = useState<Mode>("settings");
   const [setup, setSetup] = useState<LeagueSetup>(() => loadSetup(storage));
   const changeSetup = (next: LeagueSetup): void => {
-    // Kept as typed (a lineup with no starters says so and can't be sent); saved only
-    // once it is a lineup.
+    // Kept as typed (a lineup with no starters says so and can't be sent); what is saved
+    // is checked, so a lineup with no starters is saved as ESPN's usual one.
     saveSetup(storage, next);
     setSetup(next);
   };

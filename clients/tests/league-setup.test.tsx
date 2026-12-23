@@ -87,6 +87,23 @@ describe("the saved setup", () => {
     expect(store.getItem("ontheclock.board.format.v1")).not.toBeNull();
   });
 
+  it("takes a field the first old save lacks (or has damaged) from the next one", () => {
+    const store = new Memory();
+    store.setItem(
+      "ontheclock.board.format.v1",
+      '{"scoring":"half","superflex":false,"teams":12,"passTd":6}',
+    );
+    store.setItem(
+      "ontheclock.cheatsheet.v1",
+      JSON.stringify({ teams: 99, scoring: "std", slots: "junk" }),
+    );
+    const got = loadSetup(store);
+    expect(got).toMatchObject({ scoring: "std", teams: 12, passTd: 6 });
+    expect(got.slots).toEqual(DEFAULT_SETUP.slots);
+    store.setItem("ontheclock.cheatsheet.v1", "{broken");
+    expect(loadSetup(store)).toMatchObject({ scoring: "half", teams: 12, passTd: 6 });
+  });
+
   it("survives storage that throws", () => {
     const blocked = {
       getItem: () => {
@@ -180,6 +197,61 @@ describe("the Your league bar", () => {
     expect(now().slot).toBe(6);
   });
 
+  it("lets a number be typed key by key", () => {
+    const { now } = bar({ slot: 7 });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const teams = screen.getByLabelText<HTMLInputElement>("Teams");
+    // Clear the box, then type 1 and 2: nothing is taken over or rounded up on the way.
+    for (const typed of ["", "1", "12"]) {
+      fireEvent.input(teams, { target: { value: typed } });
+      expect(teams.value).toBe(typed);
+    }
+    expect(now()).toMatchObject({ teams: 12, slot: 7 });
+    const tep = screen.getByLabelText<HTMLInputElement>("TE premium");
+    for (const typed of ["0", "0.", "0.5"]) fireEvent.input(tep, { target: { value: typed } });
+    expect(tep.value).toBe("0.5");
+    expect(now().tePremium).toBe(0.5);
+    // Out of range: shown while typed, not taken; the saved value returns on leaving.
+    fireEvent.input(teams, { target: { value: "30" } });
+    expect(now().teams).toBe(12);
+    fireEvent.blur(teams);
+    expect(teams.value).toBe("12");
+  });
+
+  it("takes only the sizes every page can use", () => {
+    const { now } = bar();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "3" } });
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "18" } });
+    expect(now().teams).toBe(10);
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "16" } });
+    expect(now().teams).toBe(16);
+  });
+
+  it("opens even when storage is blocked", () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    render(
+      <LeagueBar
+        setup={DEFAULT_SETUP}
+        onChange={() => undefined}
+        storage={blocked}
+        serverUrl="https://otc.example"
+        token=""
+        fetch={() => ok([])}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(screen.getByLabelText("Your Sleeper username")).toBeTruthy();
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
+  });
+
   it("says ESPN's scoring needs checking until it has been looked at", async () => {
     const espn = [
       {
@@ -196,8 +268,14 @@ describe("the Your league bar", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Use ESPN league 123456/ }));
     expect(now()).toMatchObject({ teams: 8, scoringChecked: false, source: { kind: "espn" } });
     expect(describeSetup(now())).toContain("scoring: check this");
+    // The note is there while the form is open, and Done does not count as checking it.
+    expect(screen.getByText(/scoring isn't read from your league/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(now().scoringChecked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: "PPR is right" }));
     expect(now().scoringChecked).toBe(true);
+    expect(describeSetup(now())).toContain("PPR");
   });
 
   it("fills in from a Sleeper league", async () => {
@@ -241,6 +319,80 @@ describe("the Your league bar", () => {
     expect(lineupOf(now().slots)).toBe("sf");
     expect(describeSetup(now())).toBe("10 teams · half PPR · superflex · snake");
     expect(asked.some((u) => u.includes("/keepers/sleeper/1180000000000000001"))).toBe(true);
+  });
+
+  it("starts a Sleeper fill from the usual lineup, not the last league's", async () => {
+    const read = {
+      league: {
+        teams: 12,
+        lineup: "1qb",
+        scoring: "ppr",
+        bench: 7,
+        flex: 1,
+        tePremium: 0,
+        kicker: true,
+        draftType: "snake",
+        slot: null,
+        budget: 200,
+        reversalRound: 0,
+        maxKeepers: 2,
+      },
+      players: [],
+      costSeason: null,
+      roundsEarlier: 0,
+    };
+    const fetch = ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never;
+    const { now } = bar(
+      { passTd: 6, slots: { QB: 1, RB: 3, WR: 3, TE: 1, WRRB_FLEX: 1, REC_FLEX: 1, BN: 4 } },
+      fetch,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "someone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(now().source.kind).toBe("sleeper"));
+    expect(now().slots).toEqual({ QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 7 });
+    expect(now().passTd).toBe(4);
+    await screen.findByText(/check those/);
+  });
+
+  it("keeps the defense when a Sleeper league has no kicker", async () => {
+    const read = {
+      league: {
+        teams: 10,
+        lineup: "1qb",
+        scoring: "ppr",
+        bench: 6,
+        flex: 1,
+        tePremium: 0,
+        kicker: false,
+        draftType: "snake",
+        slot: null,
+        budget: 200,
+        reversalRound: 0,
+        maxKeepers: 2,
+      },
+      players: [],
+      costSeason: null,
+      roundsEarlier: 0,
+    };
+    const { now } = bar({}, ((url: string) =>
+      ok(url.includes("/espn/leagues") ? [] : read)) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000001" },
+    });
+    fireEvent.input(screen.getByLabelText("Your Sleeper username"), {
+      target: { value: "someone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() => expect(now().source.kind).toBe("sleeper"));
+    expect(now().slots.K ?? 0).toBe(0);
+    expect(now().slots.DEF).toBe(1);
   });
 
   it("says when a Sleeper link isn't one", async () => {

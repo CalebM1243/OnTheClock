@@ -14,7 +14,7 @@ import {
   cleanSettings,
   cleanSlots,
   ESPN_DEFAULTS,
-  loadSettings,
+  ESPN_SLOTS,
   SETTINGS_KEY as CHEAT_SHEET_KEY,
   type Slots,
 } from "../cheatsheet/settings";
@@ -22,6 +22,11 @@ import {
 export const SETUP_KEY = "ontheclock.setup.v1";
 const KEEPERS_KEY = "ontheclock.keepers.format.v1";
 const BOARD_KEY = "ontheclock.board.format.v1";
+
+/** The sizes every prep page can use (the board and practice start at 4, the sheet stops at
+ * 16). */
+export const MIN_TEAMS = 4;
+export const MAX_TEAMS = 16;
 
 export type Source =
   | { readonly kind: "typed" }
@@ -114,51 +119,50 @@ function sourceOf(raw: unknown): Source {
   return DEFAULT_SETUP.source;
 }
 
-/** The fields that are plain choices, each checked on its own. */
-function choices(v: Record<string, unknown>, base: LeagueSetup) {
+/** The yes/no and small-choice fields of `v` that are good, and only those. */
+function flagFields(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  if (typeof v.scoringChecked === "boolean") out.scoringChecked = v.scoringChecked;
   const tep = v.tePremium;
-  return {
-    platform: v.platform === "espn" || v.platform === "sleeper" ? v.platform : base.platform,
-    scoring:
-      v.scoring === "ppr" || v.scoring === "half" || v.scoring === "std" ? v.scoring : base.scoring,
-    scoringChecked: typeof v.scoringChecked === "boolean" ? v.scoringChecked : base.scoringChecked,
-    tePremium: typeof tep === "number" && tep >= 0 && tep <= 2 ? tep : base.tePremium,
-    passTd: v.passTd === 4 || v.passTd === 6 ? v.passTd : base.passTd,
-    auction: typeof v.auction === "boolean" ? v.auction : base.auction,
-  };
+  if (typeof tep === "number" && tep >= 0 && tep <= 2) out.tePremium = tep;
+  if (v.passTd === 4 || v.passTd === 6) out.passTd = v.passTd;
+  if (typeof v.auction === "boolean") out.auction = v.auction;
+  return out;
 }
 
-/** A setup from whatever was stored: every field checked on its own, bad ones fall back to
- * `base`. */
-export function cleanSetup(raw: unknown, base: LeagueSetup = DEFAULT_SETUP): LeagueSetup {
+/** The whole-number fields of `v` that are in range, and only those. */
+function wholeFields(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  const teams = whole(v.teams, MIN_TEAMS, MAX_TEAMS, 0);
+  if (teams > 0) out.teams = teams;
+  const budget = whole(v.budget, 1, 1000, 0);
+  if (budget > 0) out.budget = budget;
+  const slot = whole(v.slot, 1, MAX_TEAMS, 0);
+  if (slot > 0) out.slot = slot;
+  return out;
+}
+
+/** The fields of `raw` that are good, and only those. */
+function validPart(raw: unknown): Partial<LeagueSetup> {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  const teams = whole(v.teams, 2, 20, base.teams);
-  return {
-    ...choices(v, base),
-    source: "source" in v ? sourceOf(v.source) : base.source,
-    teams,
-    budget: whole(v.budget, 1, 1000, base.budget),
-    slot: Math.min(whole(v.slot, 1, 20, base.slot), teams),
-    slots: "slots" in v ? cleanSlots(v.slots) : base.slots,
-  };
+  const out: { -readonly [K in keyof LeagueSetup]?: LeagueSetup[K] } = {};
+  if (v.platform === "espn" || v.platform === "sleeper") out.platform = v.platform;
+  if (v.scoring === "ppr" || v.scoring === "half" || v.scoring === "std") out.scoring = v.scoring;
+  Object.assign(out, flagFields(v), wholeFields(v));
+  if ("source" in v) out.source = sourceOf(v.source);
+  // `cleanSlots` answers ESPN's lineup itself for one that is no lineup: not a saved one.
+  const slots = cleanSlots(v.slots);
+  if ("slots" in v && slots !== ESPN_SLOTS) out.slots = slots;
+  return out;
+}
+
+/** The setup with `raw`'s good fields over `base`; the draft spot stays among the teams. */
+export function cleanSetup(raw: unknown, base: LeagueSetup = DEFAULT_SETUP): LeagueSetup {
+  const merged = { ...base, ...validPart(raw) };
+  return { ...merged, slot: Math.min(merged.slot, merged.teams) };
 }
 
 // ------------------------------------------------------------ the old keys
-
-/** What an older page saved, as a setup (null if it saved nothing usable). */
-function fromCheatSheet(store: TextStore): LeagueSetup | null {
-  if (store.getItem(CHEAT_SHEET_KEY) === null) return null;
-  const s = loadSettings(store);
-  return cleanSetup({
-    platform: s.platform,
-    teams: s.teams,
-    scoring: s.scoring,
-    tePremium: s.tePremium,
-    auction: s.auction,
-    slot: s.slot,
-    slots: s.slots,
-  });
-}
 
 function json(store: TextStore, key: string): Record<string, unknown> | null {
   try {
@@ -169,57 +173,51 @@ function json(store: TextStore, key: string): Record<string, unknown> | null {
   }
 }
 
-function fromKeepers(store: TextStore): LeagueSetup | null {
-  const v = json(store, KEEPERS_KEY);
-  if (v === null) return null;
-  const lineup: Lineup = v.lineup === "sf" || v.lineup === "2qb" ? v.lineup : "1qb";
-  const base = ESPN_DEFAULTS.slots ?? {};
-  let slots = withSlots(base, {
-    lineup,
+/** The good fields an older page saved, as setup fields. The cheat sheet's save has the
+ * same names; the keepers page's lineup, flex, bench and kicker are the lineup's slots. */
+function fromKeepers(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const part = validPart({ ...v, auction: v.draftType === "auction" });
+  const lineup = v.lineup === "sf" || v.lineup === "2qb" || v.lineup === "1qb" ? v.lineup : null;
+  if (lineup === null && !("flex" in v || "bench" in v || "kicker" in v)) return part;
+  let slots = withSlots(cleanSlots(undefined), {
+    lineup: lineup ?? "1qb",
     flex: whole(v.flex, 0, 3, 1),
     bench: whole(v.bench, 0, 30, 6),
   });
   if (v.kicker === false) slots = { ...slots, K: 0 };
-  return cleanSetup({
-    teams: v.teams,
-    scoring: v.scoring,
-    tePremium: v.tePremium,
-    auction: v.draftType === "auction",
-    budget: v.budget,
-    slot: v.slot,
-    slots,
-  });
+  return { ...part, slots };
 }
 
-function fromBoard(store: TextStore): LeagueSetup | null {
-  const v = json(store, BOARD_KEY);
-  if (v === null) return null;
-  return cleanSetup({
-    teams: v.teams,
-    scoring: v.scoring,
-    passTd: v.passTd,
-    slots: withSlots(cleanSlots(undefined), { lineup: v.superflex === true ? "sf" : "1qb" }),
-  });
+function fromBoard(v: Record<string, unknown>): Partial<LeagueSetup> {
+  const part = validPart(v);
+  if (typeof v.superflex !== "boolean") return part;
+  return {
+    ...part,
+    slots: withSlots(cleanSlots(undefined), { lineup: v.superflex ? "sf" : "1qb" }),
+  };
 }
 
-/** The setup to use: the saved one, else what an older page saved (the cheat sheet's,
- * then the keepers page's, then the board's), else ESPN's usual league. */
+/** The setup to use: the saved one, else what the older pages saved, field by field (the
+ * cheat sheet's first, then the keepers page's, then the board's: a field one of them
+ * lacks or has damaged comes from the next), else ESPN's usual league. */
 export function loadSetup(store: TextStore): LeagueSetup {
-  try {
-    const saved = json(store, SETUP_KEY);
-    if (saved !== null) return cleanSetup(saved);
-  } catch {
-    return DEFAULT_SETUP;
-  }
-  for (const old of [fromCheatSheet, fromKeepers, fromBoard]) {
+  const read = (key: string): Record<string, unknown> | null => {
     try {
-      const found = old(store);
-      if (found !== null) return found;
+      return json(store, key);
     } catch {
-      // Storage that can't be read: the next one, then the defaults.
+      return null;
     }
-  }
-  return DEFAULT_SETUP;
+  };
+  const saved = read(SETUP_KEY);
+  if (saved !== null) return cleanSetup(saved);
+  const sheet = read(CHEAT_SHEET_KEY);
+  const keepers = read(KEEPERS_KEY);
+  const board = read(BOARD_KEY);
+  return cleanSetup({
+    ...(board === null ? {} : fromBoard(board)),
+    ...(keepers === null ? {} : fromKeepers(keepers)),
+    ...(sheet === null ? {} : validPart(sheet)),
+  });
 }
 
 export function saveSetup(store: TextStore, setup: LeagueSetup): void {
@@ -250,23 +248,6 @@ export function sheetSettings(setup: LeagueSetup): SheetSettings {
   });
 }
 
-/** The setup with the cheat sheet's settings put in it. */
-export function withSheetSettings(setup: LeagueSetup, s: SheetSettings): LeagueSetup {
-  return cleanSetup(
-    {
-      ...setup,
-      platform: s.platform,
-      teams: s.teams,
-      scoring: s.scoring,
-      tePremium: s.tePremium,
-      auction: s.auction,
-      slot: s.slot,
-      slots: s.slots,
-    },
-    setup,
-  );
-}
-
 /** The prep board's format. */
 export function boardFormat(setup: LeagueSetup): {
   readonly scoring: Scoring;
@@ -288,6 +269,8 @@ const SCORING_WORDS: Record<Scoring, string> = {
   std: "standard",
 };
 const LINEUP_WORDS: Record<Lineup, string> = { "1qb": "1 QB", sf: "superflex", "2qb": "2 QB" };
+
+export const scoringWords = (scoring: Scoring): string => SCORING_WORDS[scoring];
 
 /** "10 teams · PPR · 1 QB · snake": the bar's one line. */
 export function describeSetup(setup: LeagueSetup): string {
