@@ -19,7 +19,7 @@ from tests.unit.test_espn_sleeper_word import (
 )
 
 SCORING = [{"statId": 42, "points": 0.1}]
-ZERO = {
+ZERO: dict[str, Any] = {
     "scoringItems": SCORING,
     "players": [_player(1, 0.0, "QUESTIONABLE"), _player(2, 2.4), _player(3, 10.0)],
 }
