@@ -95,6 +95,7 @@ from ontheclock.sessions.advice import (
     current_date,
     current_draft_season,
 )
+from ontheclock.sessions.consensus import ConsensusSource, ExpertMix, http_fetch
 from ontheclock.sessions.espn_players import FeedMatcher, SleeperPlayerList
 from ontheclock.sessions.findings import FindingsLimits, FindingsSource
 from ontheclock.sessions.history import (
@@ -1173,7 +1174,16 @@ def _advice_service(
         players=players,
         timed=timed,
         news=checks_from_settings(settings),
+        experts=_expert_mix(settings) if projections is not None else None,
     )
+
+
+def _expert_mix(settings: Settings) -> ExpertMix | None:
+    """FantasyPros' expert ranks mixed into draft advice, only when switched on (they
+    are for personal, non-commercial use)."""
+    if not settings.advice_consensus:
+        return None
+    return ExpertMix(ConsensusSource(http_fetch()), settings.advice_consensus_weight)
 
 
 def _advice_parts(
@@ -1189,6 +1199,8 @@ def _advice_parts(
     kept on the app (with the projections, which the dynasty trade chart reads too).
     ``timed`` is told how long each piece of advice took."""
     advice = _advice_service(settings, projections, predictions, client, timed)
+    if advice.experts is not None:
+        advice.experts.source.latest()  # read them now, ahead of the first draft
     reports = ReportService(advice)
     app.state.projections = projections
     app.state.advice = advice

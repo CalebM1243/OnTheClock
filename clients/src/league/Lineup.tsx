@@ -86,10 +86,12 @@ function pointsChange(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)} pts`;
 }
 
-/** The likely scores, or "final" once his game is over. */
+/** The likely scores, or "final" once his game is over. "3–12"; with a score below zero,
+ * "-4 to 8" so the signs don't run together. */
 function range(player: LineupPlayerOut): string {
   if (typeof player.scored === "number" && player.low === player.high) return "final";
-  return `${player.low.toFixed(0)}–${player.high.toFixed(0)}`;
+  const [a, b] = [player.low.toFixed(0), player.high.toFixed(0)];
+  return a.startsWith("-") || b.startsWith("-") ? `${a} to ${b}` : `${a}–${b}`;
 }
 
 function who(player: LineupPlayerOut): string {
@@ -104,14 +106,16 @@ function Swap(props: {
 }): JSX.Element {
   const { swap, goal } = props;
   const line = (label: string, player: LineupPlayerOut): JSX.Element => (
-    <p class="otl-line">
-      <span class="otl-verb">{label}</span> <strong>{who(player)}</strong>{" "}
-      <span class="otl-proj">{player.projected.toFixed(1)}</span>
-      {props.ranges === true && (
-        <span class="otl-range">
-          usually {player.low.toFixed(0)}–{player.high.toFixed(0)}
-        </span>
-      )}
+    <p class="otl-line otl-swapline">
+      <span class="otl-verb">{label}</span>{" "}
+      <span>
+        <strong>{who(player)}</strong> <span class="otl-proj">{player.projected.toFixed(1)}</span>
+        {props.ranges === true && (
+          <span class="otl-range">
+            {range(player) === "final" ? "final" : `usually ${range(player)}`}
+          </span>
+        )}
+      </span>
     </p>
   );
   return (
@@ -119,8 +123,11 @@ function Swap(props: {
       {swap.start !== null && line("Start", swap.start)}
       {swap.sit !== null && line("Sit", swap.sit)}
       {swap.moves.map((move) => (
-        <p key={move.player.playerId} class="otl-line">
-          <span class="otl-verb">Move</span> {move.player.name} to {move.slot.replace("_", " ")}
+        <p key={move.player.playerId} class="otl-line otl-swapline">
+          <span class="otl-verb">Move</span>{" "}
+          <span>
+            {move.player.name} to {move.slot.replace("_", " ")}
+          </span>
         </p>
       ))}
       <p class="otl-effect">
