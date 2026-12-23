@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
+from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -456,3 +459,32 @@ def test_a_suffix_is_dropped_only_after_another_word() -> None:
     assert search_form("Jr.") == "jr"
     assert search_form("Marvin Harrison Jr.") == "marvin harrison"
     assert not name_matches(".", "Player 1")
+
+
+_CASES = json.loads(
+    (
+        Path(__file__).resolve().parents[3]
+        / "clients"
+        / "tests"
+        / "fixtures"
+        / "name-search-cases.json"
+    ).read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", _CASES["forms"], ids=lambda case: repr(case["text"]))
+def test_search_form_gives_the_forms_the_panels_finder_is_tested_against(
+    case: dict[str, str],
+) -> None:
+    """The panel's finder (``clients/src/core/finder.ts``) reads names by the same rule:
+    both sides are tested against the one table of cases."""
+    assert search_form(case["text"]) == case["form"]
+
+
+@pytest.mark.parametrize(
+    "case", _CASES["matches"], ids=lambda case: f"{case['needle']!r} in {case['name']!r}"
+)
+def test_name_matches_gives_the_answers_the_panels_finder_is_tested_against(
+    case: dict[str, Any],
+) -> None:
+    assert name_matches(case["needle"], case["name"]) is case["match"]

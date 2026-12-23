@@ -3,7 +3,35 @@
  * (`espn-share-panel.ts`). */
 import { LeagueReader, READ_TIMEOUT_MS, type SnapshotMessage } from "./espn-league";
 import type { ShareAnswer, ShareRequest } from "./espn-share";
+import {
+  LEAGUE_PORT_NAME,
+  LeagueNotes,
+  retryable,
+  SignInWatch,
+  type NoteAnswer,
+  type NoteRequest,
+  type WatchPort,
+} from "./espn-league-note";
 import { SharePanel } from "./espn-share-panel";
+
+/** The port to the worker, as `SignInWatch` uses it; null if the extension was reloaded
+ * under this page. */
+function connectWorker(): WatchPort | null {
+  try {
+    const port = chrome.runtime.connect({ name: LEAGUE_PORT_NAME });
+    return {
+      onMessage: (callback) => port.onMessage.addListener(callback),
+      onDisconnect: (callback) =>
+        port.onDisconnect.addListener(() => {
+          void chrome.runtime.lastError;
+          callback();
+        }),
+      disconnect: () => port.disconnect(),
+    };
+  } catch {
+    return null;
+  }
+}
 
 /** One ESPN read with the page's login; null when it fails or takes too long. */
 async function read(url: string, headers: Record<string, string>): Promise<unknown> {
@@ -20,7 +48,19 @@ async function read(url: string, headers: Record<string, string>): Promise<unkno
 }
 
 if (window.top === window) {
-  new LeagueReader({
+  const panel = new SharePanel({
+    document,
+    href: () => location.href,
+    cookies: () => document.cookie,
+    read,
+    send: (request: ShareRequest) => chrome.runtime.sendMessage<ShareRequest, ShareAnswer>(request),
+    setInterval: (callback, ms) => setInterval(callback, ms),
+  });
+  const notes = new LeagueNotes({
+    panel: { setNote: (view, handlers) => panel.setNote(view, handlers) },
+    ask: (request) => chrome.runtime.sendMessage<NoteRequest, NoteAnswer>(request),
+  });
+  const reader = new LeagueReader({
     href: () => location.href,
     cookies: () => document.cookie,
     fetch: (url, init) => fetch(url, init),
@@ -32,13 +72,21 @@ if (window.top === window) {
     now: () => Date.now(),
     history: true,
     log: (text) => console.info(`OnTheClock ${text}`),
-  }).start();
-  new SharePanel({
-    document,
-    href: () => location.href,
-    cookies: () => document.cookie,
-    read,
-    send: (request: ShareRequest) => chrome.runtime.sendMessage<ShareRequest, ShareAnswer>(request),
-    setInterval: (callback, ms) => setInterval(callback, ms),
-  }).start();
+    onNote: (note, page) => {
+      void notes.reported(page.leagueId, page.season, note);
+      // Hold the port only while a sign-in or the server is what stops the read.
+      waiting = retryable(note);
+      if (waiting) watch.open();
+      else watch.close();
+    },
+  });
+  let waiting = false;
+  const watch = new SignInWatch({ connect: connectWorker, onSignedIn: () => reader.signedIn() });
+  watch.open(); // learns the worker's sign-in count, then lets go once the first read is fine
+  setInterval(() => {
+    if (waiting) watch.open(); // the worker may have stopped: ask for the count again
+  }, 20_000);
+  // The panel first, so a note has somewhere to go when the first read ends.
+  panel.start();
+  reader.start();
 }

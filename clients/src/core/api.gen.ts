@@ -68,6 +68,7 @@ export interface AuctionAdvice {
   readonly maxBid: number;
   readonly myDollarsPerPoint: number;
   readonly nominate: readonly AuctionOption[];
+  readonly onBlock: AuctionOption | null;
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;
@@ -1847,6 +1848,7 @@ export interface TradeIdeaOut {
   readonly gives: readonly TradePlayerOut[];
   readonly label: string;
   readonly teamId: string;
+  readonly tendency: string | null;
   readonly theirWeekly: number;
   readonly yourWeekly: number;
 }
@@ -1918,6 +1920,7 @@ export interface TradeTeamOut {
   readonly record: string;
   readonly reserve: readonly string[];
   readonly teamId: string;
+  readonly tendency: string | null;
 }
 
 /**

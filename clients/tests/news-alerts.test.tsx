@@ -129,8 +129,8 @@ describe("alert wording", () => {
   });
 
   it("says what to do", () => {
-    expect(actionText(OUT_ALERT, playerLabel)).toBe(
-      "Bench him. Best fix: claim Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
+    expect(actionText({ ...OUT_ALERT, inSetLineup: true }, playerLabel)).toBe(
+      "Bench him. Best pickup: claim Cal Pickup (RB, KC), dropping Ben Bench (RB, KC) " +
         "(+12.3 pts over the next weeks).",
     );
     const fix = OUT_ALERT.replacement;
@@ -143,11 +143,18 @@ describe("alert wording", () => {
     );
     const claimed = { ...late, replacement: { ...late.replacement, addable: "claim" as const } };
     expect(actionText(claimed, playerLabel)).toContain("over the next weeks, from next week).");
-    expect(actionText({ ...OUT_ALERT, replacement: null }, playerLabel)).toBe("Bench him.");
-    expect(actionText({ ...OUT_ALERT, action: "sit" }, playerLabel)).toMatch(/^Bench him\. No/);
-    expect(actionText({ ...OUT_ALERT, action: "sit", inLineup: false }, playerLabel)).toBe(
-      "Keep him on the bench.",
+    expect(actionText({ ...OUT_ALERT, replacement: null, inSetLineup: true }, playerLabel)).toBe(
+      "Bench him. No free agent is worth a claim right now.",
     );
+    expect(
+      actionText(
+        { ...OUT_ALERT, action: "sit", replacement: null, inSetLineup: true },
+        playerLabel,
+      ),
+    ).toBe("Bench him. No free agent is worth a claim right now.");
+    expect(
+      actionText({ ...OUT_ALERT, action: "sit", inLineup: false, replacement: null }, playerLabel),
+    ).toBe("He's already on your bench. No free agent is worth a claim right now.");
     expect(actionText({ ...OUT_ALERT, action: "watch" }, playerLabel)).toMatch(/inactives/);
     expect(actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel)).toMatch(
       /no change/,
@@ -188,16 +195,111 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true }, playerLabel),
     ).toBe("His game has started, so only the weeks after this one count.");
-    const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false };
+    const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false, replacement: null };
     expect(actionText({ ...ruledOut, inSetLineup: true }, playerLabel)).toBe(
-      "He's in your lineup but ruled out. See the Lineup tab.",
+      "Bench him. No free agent is worth a claim right now.",
     );
     expect(actionText({ ...ruledOut, inSetLineup: false }, playerLabel)).toBe(
-      "Keep him on the bench.",
+      "He's already on your bench. No free agent is worth a claim right now.",
     );
     expect(actionText(RISING, playerLabel)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
     );
+  });
+});
+
+describe("ruled-out wording follows the lineup and the pickups listed (issue #944)", () => {
+  const OUT = { ...OUT_ALERT, replacement: null };
+  const FIXED = OUT_ALERT;
+  const REST = {
+    none: "No free agent is worth a claim right now.",
+    other: "See the pickups below.",
+  };
+  const first = (sit: boolean | null | undefined, inLineup = true) => {
+    const { inSetLineup: _drop, ...bare } = OUT;
+    return sit === undefined
+      ? ({ ...bare, inLineup } as WaiverAlert)
+      : { ...OUT, inLineup, inSetLineup: sit };
+  };
+
+  it.each([
+    ["in the set lineup", true, true, "Bench him."],
+    ["already on the bench", false, true, "He's already on your bench."],
+    ["not known", null, false, "Keep him on the bench."],
+    ["not sent, and he'd not start", undefined, false, "Keep him on the bench."],
+    ["not sent, and he'd start", undefined, true, "Bench him."],
+  ])("opens with the lineup fact: %s", (_name, inSet, inLineup, opening) => {
+    for (const action of ["sit", "replace"] as const) {
+      const alert = { ...first(inSet, inLineup), action };
+      expect(actionText(alert, playerLabel, false, false)).toBe(`${opening} ${REST.none}`);
+      expect(actionText(alert, playerLabel, false, true)).toBe(`${opening} ${REST.other}`);
+    }
+  });
+
+  it("names the pickup at his position first, whether or not other moves exist", () => {
+    for (const hasMoves of [false, true]) {
+      const text = actionText({ ...FIXED, inSetLineup: false }, playerLabel, false, hasMoves);
+      expect(text).toMatch(/^He's already on your bench\. Best pickup: claim Cal Pickup/);
+      expect(text).not.toContain("No free agent");
+    }
+  });
+
+  it("never says 'No free agent' beside a listed pickup, or 'Bench him' for a benched player", () => {
+    const statuses = ["Out", "Doubtful", "IR", "Suspended"];
+    for (const injury of statuses)
+      for (const inSetLineup of [true, false, null, undefined])
+        for (const inLineup of [true, false])
+          for (const action of ["sit", "replace"] as const)
+            for (const replacement of [null, FIXED.replacement])
+              for (const hasMoves of [true, false]) {
+                const alert = {
+                  ...FIXED,
+                  action,
+                  inLineup,
+                  replacement,
+                  inSetLineup: inSetLineup as boolean | null,
+                  player: { ...FIXED.player, injury },
+                };
+                const text = actionText(
+                  alert,
+                  playerLabel,
+                  false,
+                  hasMoves || replacement !== null,
+                );
+                if (hasMoves || replacement !== null) expect(text).not.toContain("No free agent");
+                if (inSetLineup === false) expect(text).not.toContain("Bench him");
+                expect(text.length).toBeGreaterThan(0);
+              }
+  });
+
+  it("leaves a Questionable player's wording as it was", () => {
+    const q = {
+      ...OUT_ALERT,
+      action: "watch" as const,
+      player: { ...HURT, injury: "Questionable" },
+    };
+    for (const hasMoves of [true, false]) {
+      expect(actionText(q, playerLabel, false, hasMoves)).toMatch(/Check the inactives/);
+      expect(actionText(q, playerLabel, false, hasMoves)).not.toMatch(/pickups|free agent/);
+    }
+  });
+
+  it("shows it on the page, from the answer's own pickups", () => {
+    const base = { ...OUT_ALERT, replacement: null, inSetLineup: false };
+    const { container } = render(
+      <AdviceView
+        advice={advice({ alerts: [base], moves: [OUT_ALERT.replacement!] })}
+        now={0}
+        onRefresh={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain("He's already on your bench. See the pickups below.");
+    expect(container.textContent).not.toContain("No free agent");
+    cleanup();
+    const none = render(
+      <AdviceView advice={advice({ alerts: [base], moves: [] })} now={0} onRefresh={() => {}} />,
+    );
+    expect(none.container.textContent).toContain("No free agent is worth a claim right now.");
   });
 });
 
@@ -291,7 +393,7 @@ describe("the alerts card", () => {
       "3 new since your last visit",
     );
     expect(screen.getByText("-24.6 pts over 6 weeks")).toBeTruthy();
-    expect(screen.getByText(/Best fix: claim Cal Pickup/)).toBeTruthy();
+    expect(screen.getByText(/Best pickup: claim Cal Pickup/)).toBeTruthy();
     expect(screen.getByText(/No longer on the injury report/)).toBeTruthy();
     // The card serves both platforms, so its footnote must not name only one.
     expect(screen.getByText(/your league's site \(Sleeper or ESPN\)/)).toBeTruthy();

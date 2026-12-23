@@ -1,0 +1,285 @@
+{
+ "forms": [
+  {
+   "text": "",
+   "form": ""
+  },
+  {
+   "text": " ",
+   "form": ""
+  },
+  {
+   "text": "Marvin Harrison Jr.",
+   "form": "marvin harrison"
+  },
+  {
+   "text": "Amon-Ra St. Brown",
+   "form": "amon ra st brown"
+  },
+  {
+   "text": "D’Andre Swift",
+   "form": "dandre swift"
+  },
+  {
+   "text": "D'Andre Swift",
+   "form": "dandre swift"
+  },
+  {
+   "text": "José Ramírez",
+   "form": "jose ramirez"
+  },
+  {
+   "text": "Kenneth Walker III",
+   "form": "kenneth walker"
+  },
+  {
+   "text": "V",
+   "form": "v"
+  },
+  {
+   "text": "Jr.",
+   "form": "jr"
+  },
+  {
+   "text": "Jr",
+   "form": "jr"
+  },
+  {
+   "text": "Patrick Mahomes II",
+   "form": "patrick mahomes"
+  },
+  {
+   "text": "Odell Beckham Jr",
+   "form": "odell beckham"
+  },
+  {
+   "text": "  Justin   Jefferson ",
+   "form": "justin jefferson"
+  },
+  {
+   "text": "A.J. Brown",
+   "form": "aj brown"
+  },
+  {
+   "text": "AJ Brown",
+   "form": "aj brown"
+  },
+  {
+   "text": "Ja'Marr Chase",
+   "form": "jamarr chase"
+  },
+  {
+   "text": "JuJu Smith-Schuster",
+   "form": "juju smith schuster"
+  },
+  {
+   "text": "Gardner Minshew II",
+   "form": "gardner minshew"
+  },
+  {
+   "text": "Travis Etienne Jr.",
+   "form": "travis etienne"
+  },
+  {
+   "text": "Michael Pittman Jr.",
+   "form": "michael pittman"
+  },
+  {
+   "text": "Brian Thomas Jr.",
+   "form": "brian thomas"
+  },
+  {
+   "text": "Le`Veon Bell",
+   "form": "leveon bell"
+  },
+  {
+   "text": "Jean-Jacques",
+   "form": "jean jacques"
+  },
+  {
+   "text": "ÑÜÇ",
+   "form": "nuc"
+  },
+  {
+   "text": "Strauß",
+   "form": "strauss"
+  },
+  {
+   "text": "Ö",
+   "form": "o"
+  },
+  {
+   "text": "Sr III",
+   "form": "sr"
+  },
+  {
+   "text": "Sam Howell IV",
+   "form": "sam howell"
+  },
+  {
+   "text": "Lamar Jackson V",
+   "form": "lamar jackson"
+  },
+  {
+   "text": "Nico Collins Jr",
+   "form": "nico collins"
+  }
+ ],
+ "matches": [
+  {
+   "needle": "James Cook",
+   "name": "James Cook III",
+   "match": true
+  },
+  {
+   "needle": "James Cook III",
+   "name": "James Cook",
+   "match": true
+  },
+  {
+   "needle": "James Conner",
+   "name": "James Cook III",
+   "match": false
+  },
+  {
+   "needle": "Cook III Smith",
+   "name": "James Cook",
+   "match": false
+  },
+  {
+   "needle": "Amon-Ra St Brown",
+   "name": "Amon-Ra St. Brown",
+   "match": true
+  },
+  {
+   "needle": "Amon Ra St Brown",
+   "name": "Amon-Ra St. Brown",
+   "match": true
+  },
+  {
+   "needle": "DAndre Swift",
+   "name": "D'Andre Swift",
+   "match": true
+  },
+  {
+   "needle": "dandre swift",
+   "name": "D’Andre Swift",
+   "match": true
+  },
+  {
+   "needle": "Marvin Harrison",
+   "name": "Marvin Harrison Jr.",
+   "match": true
+  },
+  {
+   "needle": "Jose",
+   "name": "José Ramirez",
+   "match": true
+  },
+  {
+   "needle": "Kenneth Walker",
+   "name": "Kenneth Walker III",
+   "match": true
+  },
+  {
+   "needle": "aj brown",
+   "name": "A.J. Brown",
+   "match": true
+  },
+  {
+   "needle": "a.j.",
+   "name": "AJ Brown",
+   "match": true
+  },
+  {
+   "needle": "jefferson",
+   "name": "Justin Jefferson",
+   "match": true
+  },
+  {
+   "needle": "justin j",
+   "name": "Justin Jefferson",
+   "match": true
+  },
+  {
+   "needle": "tin jeff",
+   "name": "Justin Jefferson",
+   "match": true
+  },
+  {
+   "needle": "",
+   "name": "Justin Jefferson",
+   "match": false
+  },
+  {
+   "needle": ".",
+   "name": "Player 1",
+   "match": false
+  },
+  {
+   "needle": "-",
+   "name": "Player 1",
+   "match": false
+  },
+  {
+   "needle": "Jr",
+   "name": "Marvin Harrison Jr.",
+   "match": false
+  },
+  {
+   "needle": "Jr",
+   "name": "Player 1",
+   "match": false
+  },
+  {
+   "needle": "V",
+   "name": "Lamar Jackson V",
+   "match": false
+  },
+  {
+   "needle": "ja marr",
+   "name": "Ja'Marr Chase",
+   "match": false
+  },
+  {
+   "needle": "jamarr",
+   "name": "Ja'Marr Chase",
+   "match": true
+  },
+  {
+   "needle": "smith schuster",
+   "name": "JuJu Smith-Schuster",
+   "match": true
+  },
+  {
+   "needle": "ramirez",
+   "name": "José Ramírez",
+   "match": true
+  },
+  {
+   "needle": "JOSE RAMIREZ",
+   "name": "josé ramírez",
+   "match": true
+  },
+  {
+   "needle": "mahomes ii",
+   "name": "Patrick Mahomes",
+   "match": true
+  },
+  {
+   "needle": "mahomes",
+   "name": "Patrick Mahomes II",
+   "match": true
+  },
+  {
+   "needle": "brown st",
+   "name": "Amon-Ra St. Brown",
+   "match": false
+  },
+  {
+   "needle": "pat mahomes",
+   "name": "Patrick Mahomes",
+   "match": false
+  }
+ ]
+}
