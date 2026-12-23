@@ -23,8 +23,12 @@ from ontheclock.sealing import DataKey
 from ontheclock.waivers.addable import Add, add_now_first
 from ontheclock.waivers.live import SMALL_MOVES_HELPER, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, Slate, WeekLines
+from ontheclock.waivers.service import WaiverService
+from tests.conftest import FakeSleeperAPI
 from tests.unit.test_alerts_loop import at
+from tests.unit.test_alerts_sunday import Lines as SundayLines
 from tests.unit.test_alerts_sunday import Sunday, _moves, _player, _swap, tab
+from tests.unit.test_api_waivers import LEAGUE, ROUTE, _api, league  # noqa: F401
 
 SUN = "2027-10-03"
 MON = "2027-10-04"
@@ -532,3 +536,68 @@ def test_the_noon_alert_words_are_unchanged() -> None:
     from ontheclock.alerts_push.sunday import waiver_lines
 
     assert waiver_lines(_moves(Add.NOW))[0].startswith("Add Add0, drop Player B (+")
+
+
+def test_a_look_runs_when_no_lineup_kickoff_is_due(store: PushStore) -> None:
+    """Monday 7 PM: the game is 75 minutes away, so no lineup check is due then."""
+    from ontheclock.alerts_push.loop import due_kickoffs
+
+    only_monday = week_with(DAL=MONDAY)
+    assert due_kickoffs(only_monday, at(MON, "18:50")) == []
+    world = Late(store, only_monday, MONDAY_LOOK)
+    world.late("1", small())
+    world.run_to(at(MON, "19:00"))
+    assert [s["title"] for s in world.sent] == ["Waivers before Monday's game"]
+    # Sunday 3:45 PM with the late game 85 minutes away.
+    far = week_with(BUF=EARLY, MIA=at(SUN, "17:10"))
+    assert due_kickoffs(far, at(SUN, "15:40")) == []
+    other = Late(store, far, AFTERNOON)
+    other.late("2", small())
+    other.run_to(at(SUN, "15:45"))
+    assert [s["title"] for s in other.sent] == ["Waivers before the late games"]
+
+
+def test_a_league_told_at_noon_is_still_told_by_the_late_look(store: PushStore) -> None:
+    """The noon alert's record (kickoff + 0.5) can't be the late look's: here a game
+    kicks off at 3:45 PM sharp, so the noon alert's kickoff is the late look's end."""
+    world = Late(store, week_with(A=at(SUN, "15:45"), B=FOUR), at(SUN, "14:30"))
+    world.late("1", small())
+    world.waivers["1"] = small()
+    world.run_to(at(SUN, "15:45"))
+    assert [s["title"] for s in world.sent] == [
+        "Waivers before kickoff",
+        "Waivers before the late games",
+    ]
+
+
+def test_the_service_passes_the_left_out_positions_to_the_helper(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    live_advise = advise
+    seen: list[frozenset[Position]] = []
+
+    def spy(**kwargs: Any) -> LiveAdvice:
+        seen.append(kwargs["leave_out"])
+        return live_advise(**kwargs)
+
+    monkeypatch.setattr("ontheclock.waivers.service.advise", spy)
+    sunday = at("2026-12-20", "15:40")
+    info = league.responses[f"/league/{LEAGUE}"]
+    info["settings"] |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
+    for number in (14, 15):
+        league.responses[f"/league/{LEAGUE}/transactions/{number}"] = []
+    with _api() as api:
+        api.app.state.game_lines = SundayLines(sunday)  # type: ignore[attr-defined]
+        api.get(ROUTE, params={"user": "me_user"})
+        seen.clear()
+        service: WaiverService = api.app.state.waivers  # type: ignore[attr-defined]
+        service._clock = lambda: sunday
+        service.client._limiter = None
+        assert api.portal is not None
+        mine = League("sleeper", LEAGUE, "me_user")
+        slate = Slate(2026, 15, {"KC": at("2026-12-20", "16:25")})
+        reader = SleeperWaiverReader(service, SundayLines(sunday), lambda _: True)  # type: ignore[arg-type]
+        api.portal.call(reader.late, 1, mine, slate)
+        api.portal.call(reader, 1, mine, slate)
+    assert seen == [LEFT_OUT, frozenset()]
