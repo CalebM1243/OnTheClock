@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -434,5 +434,5 @@ def test_the_servers_practice_drafts_add_the_players_its_advice_can_name(tmp_pat
     """PR 898: without this wiring the practice pool lacks every player the table of the
     pick model doesn't list, and the advice names some of them."""
     with practice_api(tmp_path, api_token=None) as api:
-        state: Any = api.app.state
+        state: Any = cast(Any, api.app).state
         assert state.practice_drafts._extra_players == state.advice.projected_players

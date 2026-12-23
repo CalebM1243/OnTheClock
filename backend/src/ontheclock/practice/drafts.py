@@ -514,8 +514,8 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
 def search_form(text: str) -> str:
     """``text`` as a name search sees it: lower case, no accents, no periods or
-    apostrophes, hyphens as spaces, and no Jr./Sr./II/III/IV after a first word (the panel's spelling of a
-    name and the practice list's often differ in those)."""
+    apostrophes, hyphens as spaces, and no Jr./Sr./II/III/IV after a first word (the
+    panel's spelling of a name and the practice list's often differ in those)."""
     plain = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
     plain = plain.replace("-", " ")
