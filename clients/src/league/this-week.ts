@@ -124,7 +124,7 @@ const verb = (addable: Addable | undefined): string => (addable === "claim" ? "C
 /** The small-line words for a pickup that can't be added at once. */
 function howNote(addable: Addable | undefined, name: string): string | null {
   if (addable === "no") return `${name} can't be added today`;
-  if (addable === "unknown") return `check that ${name} isn't on waivers`;
+  if (addable === "unknown") return `Check that ${name} isn't on waivers`;
   return null;
 }
 

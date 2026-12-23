@@ -442,7 +442,7 @@ describe("the This week tab keeps the caution the other tabs give", () => {
     expect(rows()[3]).toMatch(
       /Add Nan Never.*Nan Never can't be added today · Over the next weeks$/,
     );
-    expect(rows()[4]).toMatch(/Add Una Unsure.*check that Una Unsure isn't on waivers/);
+    expect(rows()[4]).toMatch(/Add Una Unsure.*Check that Una Unsure isn't on waivers/);
     cleanup();
     app(ok(LINEUP, { ...ADVICE, moves: [moves[3] as WaiverMove], streams: [] }));
     await waitFor(() => expect(rows()).toHaveLength(3));
