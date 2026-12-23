@@ -593,3 +593,38 @@ def test_the_api_passes_on_the_old_visit_fields() -> None:
     )
     assert ended.live is not None
     assert ended.live.ended
+
+
+def test_a_visit_during_the_last_game_keeps_its_time_with_nothing_begun_after_it() -> None:
+    players = [_player("a", "THU", 10.0), _player("x", "THU", 10.0)]
+    week = _week(players, ("a",), ("x",), scored={"a": 12.0, "x": 9.0})
+    visit = THURSDAY + timedelta(hours=1)
+    week = replace(week, scored_at=visit)
+    board = advise(live_week(week, GAMES, THURSDAY + timedelta(hours=6))).scoreboard
+    assert board is not None
+    assert board.ended
+    assert not board.unscored
+    assert board.as_of == visit
+
+
+def test_a_bench_player_whose_game_ended_since_the_visit_brings_up_no_note() -> None:
+    players = [_player("a", "SNF", 10.0), _player("x", "MNF", 10.0), _player("bn", "THU", 5.0)]
+    week = _week(players, ("a",), ("x",), bench=("bn",), scored={"bn": 3.0})
+    week = replace(week, scored_at=THURSDAY + timedelta(hours=1))
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=6))).scoreboard
+    assert board is not None
+    assert not board.ended
+    assert not board.unscored
+
+
+def test_the_api_says_when_no_score_is_known() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    week = replace(
+        _week([_player("a", "THU", 10.0), _player("x", "EAR", 10.0)], ("a",), ("x",)),
+        scored_at=THURSDAY - timedelta(hours=3),
+    )
+    out = lineup_out(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1)))
+    assert out.live is not None
+    assert out.live.unscored
+    assert not out.live.known
