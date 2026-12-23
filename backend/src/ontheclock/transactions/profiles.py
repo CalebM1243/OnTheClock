@@ -26,9 +26,9 @@ from ontheclock.transactions.grade import (
     MoveGrade,
     MoveKind,
     SeasonData,
-    best_lineup_points,
     effective_week,
 )
+from ontheclock.transactions.regret import RegretCard, lineup_regret
 
 MIN_TRADES_FOR_BADGE = 3
 MIN_PICKUPS_FOR_BADGE = 4
@@ -79,8 +79,13 @@ class Profile:
 
 
 def profiles_of(
-    data: SeasonData, grades: tuple[MoveGrade, ...], names: Mapping[str, str]
+    data: SeasonData,
+    grades: tuple[MoveGrade, ...],
+    names: Mapping[str, str],
+    card: RegretCard | None = None,
 ) -> tuple[Profile, ...]:
+    """``card``: the Lineup regret tab's numbers, which the lineup figures here are
+    taken from, so the two tabs always agree (issue #814)."""
     teams = sorted({t for week in data.rosters.values() for t in week})
     trades = dict.fromkeys(teams, 0)
     net = dict.fromkeys(teams, 0.0)
@@ -103,11 +108,12 @@ def profiles_of(
                 side.team not in regrets or regret.points > regrets[side.team].points
             ):
                 regrets[side.team] = regret
-    efficiency, bench, weeks = _lineups(data, teams)
+    efficiency, bench, weeks = _lineups(card or lineup_regret(data, names))
     rows = [
         Profile(
             team, trades[team], round(net[team], 1), pickups[team], hits[team],
-            regrets.get(team), efficiency.get(team), round(bench[team], 1), weeks[team], (),
+            regrets.get(team), efficiency.get(team), round(bench.get(team, 0.0), 1),
+            weeks.get(team, 0), (),
         )
         for team in teams
     ]  # fmt: skip
@@ -137,26 +143,13 @@ def _regret(
 
 
 def _lineups(
-    data: SeasonData, teams: list[int]
+    regret: RegretCard,
 ) -> tuple[dict[int, float], dict[int, float], dict[int, int]]:
-    started = dict.fromkeys(teams, 0.0)
-    best = dict.fromkeys(teams, 0.0)
-    weeks = dict.fromkeys(teams, 0)
-    for week in data.weeks:
-        points = data.points.get(week, {})
-        for team, roster in data.rosters[week].items():
-            lineup = data.starters.get(week, {}).get(team)
-            if not lineup:
-                continue
-            # Like with like: the best lineup can only start players of a known
-            # position and never counts negative points, so neither does this.
-            started[team] += sum(
-                max(points.get(p, 0.0), 0.0) for p in lineup if p in data.positions
-            )
-            best[team] += best_lineup_points(data, week, roster)
-            weeks[team] += 1
-    efficiency = {t: min(started[t] / best[t], 1.0) for t in teams if best[t] > 0}
-    bench = {t: max(best[t] - started[t], 0.0) for t in teams}
+    """Lineup accuracy, bench points and weeks per team, from the Lineup regret tab's own
+    numbers (one function, the same weeks)."""
+    efficiency = {t.team: min(t.actual / t.best, 1.0) for t in regret.teams if t.best > 0}
+    bench = {t.team: t.regret for t in regret.teams}
+    weeks = {t.team: len(t.weeks) for t in regret.teams}
     return efficiency, bench, weeks
 
 

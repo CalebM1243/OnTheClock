@@ -118,6 +118,9 @@ def lineup_regret(
         played += 1
         points = data.points.get(week, {})
         started = data.starters.get(week, {})
+        # An empty lineup is one the platform didn't give us, not one the manager left
+        # empty: that week is not judged (the Managers tab reads the same weeks).
+        started = {team: lineup for team, lineup in started.items() if lineup}
         actual = {team: sum(points.get(p, 0.0) for p in lineup) for team, lineup in started.items()}
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
