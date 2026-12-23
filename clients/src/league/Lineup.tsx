@@ -231,7 +231,7 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
  * Without the set lineup (an old extension), no lineup was read to speak of. */
 function ReadAt(props: {
   readonly lineup: LineupOut;
-  readonly platform?: Platform;
+  readonly platform: Platform | undefined;
 }): JSX.Element | null {
   const { startersKnown, projectionsAt } = props.lineup;
   if (props.platform !== "espn" || !startersKnown || !projectionsAt) return null;
