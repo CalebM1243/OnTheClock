@@ -35,6 +35,8 @@ const STATES = [
     "lost",
     "tossup",
     "gone",
+    "firstlook",
+    "openspot",
     "checking",
     "nominate",
     "nominating",

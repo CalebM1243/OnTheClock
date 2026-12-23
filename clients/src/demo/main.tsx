@@ -41,7 +41,7 @@ const now = frozen ? () => FROZEN_NOW : Date.now;
 
 const store = new DraftStore();
 let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
-let picksMade = state === "waiting" ? 26 : state === "gone" ? 27 : 30;
+let picksMade = state === "waiting" || state === "firstlook" ? 26 : state === "gone" ? 27 : 30;
 let collapsed = false;
 
 /** The quick answer put one player first; the whole-draft check then put the other
@@ -54,6 +54,53 @@ function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
   const inner = { ...advice.advice.advice, options, orderedBy: "planner" as const };
   const planned = { ...advice, advice: { ...advice.advice, advice: inner } };
   store.dispatch({ kind: "message", message: planned });
+}
+
+/** Between turns, none of the first three likely to last and a later one who is: the
+ * list shows him apart ("If those three are gone…"). */
+function feedFirstLook(advice: ReturnType<typeof demoMessages>[2]): void {
+  const chances = [0.3, 0.4, 0.5, 0.6, 0.45, 0.85];
+  const options = advice.advice.advice.options.map((option, index) => ({
+    ...option,
+    pHere: chances[index] ?? 0.2,
+  }));
+  const inner = { ...advice.advice.advice, options };
+  store.dispatch({
+    kind: "message",
+    message: { ...advice, advice: { ...advice.advice, advice: inner } },
+  });
+}
+
+/** Late in the draft with a WR spot still open and a bench player the best pick: the
+ * card says why the open spot is passed over. */
+function feedOpenSpot(
+  live: ReturnType<typeof demoMessages>[0],
+  availability: ReturnType<typeof demoMessages>[1],
+  advice: ReturnType<typeof demoMessages>[2],
+): void {
+  const mine = advice.advice.managerId;
+  const teams = live.snapshot.teams.map((team) =>
+    team.managerId === mine
+      ? {
+          ...team,
+          openSlots: { WR: 1, BN: 1 },
+          entries: Array.from(
+            { length: 14 },
+            (_, at) => team.entries[at % team.entries.length] as (typeof team.entries)[number],
+          ),
+        }
+      : team,
+  );
+  store.dispatch({ kind: "message", message: { ...live, snapshot: { ...live.snapshot, teams } } });
+  store.dispatch({ kind: "message", message: availability });
+  const [first, ...rest] = advice.advice.advice.options;
+  if (first === undefined) return;
+  const bench = { ...first, role: "bench" as const, slot: null, replaces: null, depth: 2 };
+  const inner = { ...advice.advice.advice, options: [bench, ...rest], openSlots: ["WR" as const] };
+  store.dispatch({
+    kind: "message",
+    message: { ...advice, advice: { ...advice.advice, advice: inner } },
+  });
 }
 
 /** The player first on the list for pick 6.08 is taken by the next pick: the list is
@@ -177,9 +224,17 @@ function feed(): void {
     special(live, options);
     return;
   }
+  if (state === "openspot") {
+    feedOpenSpot(live, availability, advice);
+    return;
+  }
   store.dispatch({ kind: "message", message: live });
   if (slot === null) return;
   store.dispatch({ kind: "message", message: availability });
+  if (state === "firstlook") {
+    feedFirstLook(advice);
+    return;
+  }
   if (state === "tossup") {
     feedTossUp(advice);
     return;
