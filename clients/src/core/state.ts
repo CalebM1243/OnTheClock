@@ -59,6 +59,17 @@ export interface DraftState {
   /** What the server's live news checks found, by player id (empty on a server
    * without them). About the players, not the team: it stays when the team changes. */
   readonly news: Readonly<Record<string, NewsFlag>>;
+  /** The first choice first shown on the clock for one pick (kept until another pick
+   * is on the clock for the person), so a later answer that puts another player first
+   * can say so. Null until on-the-clock advice has come. */
+  readonly firstShown: FirstShown | null;
+}
+
+export interface FirstShown {
+  readonly managerId: string;
+  readonly pickNo: number;
+  readonly playerId: string;
+  readonly name: string;
 }
 
 /** Socket news kept for the clock: enough that one late or stale frame doesn't
@@ -83,6 +94,7 @@ export const EMPTY_STATE: DraftState = {
   block: null,
   sleeperLag: [],
   news: {},
+  firstShown: null,
 };
 
 export type StateEvent =
@@ -179,6 +191,22 @@ function statusHeard(state: DraftState, status: ChannelStatus, at: number | null
   return { ...state, connection: status, statusAt: at, troubleSince };
 }
 
+/** What was first shown on the clock for this pick: kept while answers for the same
+ * pick come, replaced when another pick is on the clock; advice that is not for the
+ * clock (a plan, an auction's sheet) changes nothing. */
+function shownFirst(before: FirstShown | null, served: ServedAdvice): FirstShown | null {
+  const draft = served.advice;
+  const first = draft.advice.options[0];
+  if (!draft.onTheClock || draft.pickNo === null || first === undefined) return before;
+  if (before?.managerId === draft.managerId && before.pickNo === draft.pickNo) return before;
+  return {
+    managerId: draft.managerId,
+    pickNo: draft.pickNo,
+    playerId: first.playerId,
+    name: first.name,
+  };
+}
+
 /** Take a word on the block. `heardAt` (this clock) and `sentAt` (Sleeper's, or the
  * server's) are two readings of about the same moment, for `sleeperLag`. */
 function blockHeard(
@@ -228,7 +256,16 @@ function liveHeard(state: DraftState, message: LiveMessage): DraftState {
   if (restarted) {
     const otherDraft = before?.context.draftId !== after.context.draftId;
     const news = otherDraft ? {} : state.news;
-    return { ...state, live: message, report: null, advice: null, news, said: null, saidAt: null };
+    return {
+      ...state,
+      live: message,
+      report: null,
+      advice: null,
+      news,
+      said: null,
+      saidAt: null,
+      firstShown: null,
+    };
   }
   return { ...state, live: message };
 }
@@ -250,7 +287,7 @@ function applyMessage(
       return { ...state, report: null, noReport: message.detail };
     case "advice": {
       const { type: _type, ...advice } = message;
-      return { ...state, advice, noAdvice: null };
+      return { ...state, advice, noAdvice: null, firstShown: shownFirst(state.firstShown, advice) };
     }
     case "adviceUnavailable":
       return { ...state, advice: null, noAdvice: message.detail };

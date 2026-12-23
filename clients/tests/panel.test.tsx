@@ -423,7 +423,7 @@ describe("Pill", () => {
     const onExpand = vi.fn();
     render(<Pill view={buildView(demoState(), 7, NOW)} onExpand={onExpand} />);
     fireEvent.click(
-      screen.getByRole("button", { name: "OnTheClock: You're on the clock. Open panel" }),
+      screen.getByRole("button", { name: "OnTheClock: You're up: Trey McBride. Open panel" }),
     );
     expect(onExpand).toHaveBeenCalled();
     cleanup();
