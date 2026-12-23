@@ -14,6 +14,14 @@ page) shares one look, defined in `clients/src/site/`:
   On a phone (720 px and below) the 11 links sit behind one "Menu" button on the title's
   row (`aria-expanded`/`aria-controls`, Escape closes it and returns focus to the button).
   The list opens in the page flow, one link per row, each 44 px high. Wider, nothing changes.
+  The title and the button always share one line (60 px or less): keep a page's title short
+  ("scouting", "dynasty"); one that still doesn't fit is cut with an ellipsis, not wrapped.
+- `SiteFooter` (in `SiteNav.tsx`, list `SITE_FOOTER`): Draft rewind, Account, Privacy, Terms,
+  last in every page's frame; hidden when printing. The guide, privacy and terms pages have no
+  script (their security policy allows none), so they carry the same menu (a row on desktop,
+  a `<details>` named "Menu" on a phone) and footer as plain HTML.
+  `tests/static-menu.test.ts` compares those links with `SITE_PAGES` and `SITE_FOOTER`, and
+  `tests/e2e/site-frame.e2e.mjs` opens every page and checks menu, footer and header height.
 
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
@@ -29,7 +37,8 @@ change (alert links use them). A new tab goes in one of the groups with its desc
 
 ## Rules for a new page or tab
 
-- Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards.
+- Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards, and end the
+  frame with `<SiteFooter />`.
 - No hex colours in a page's styles: use `var(--ot-...)`. `tests/site-tokens.test.ts`
   fails on a `--ot-` name that isn't defined.
 - Pieces to reuse before writing new CSS:

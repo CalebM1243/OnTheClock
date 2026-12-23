@@ -24,6 +24,7 @@ import {
 import { NotesView } from "./NotesView";
 import { GapsView, MoversView, TiersView, type NoteActions } from "./views";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface BoardAppProps {
   readonly serverUrl: string;
@@ -90,6 +91,7 @@ export function BoardApp(props: BoardAppProps): JSX.Element {
         onKey={useKey}
         onRetry={() => setAttempt((n) => n + 1)}
       />
+      <SiteFooter />
     </div>
   );
 }

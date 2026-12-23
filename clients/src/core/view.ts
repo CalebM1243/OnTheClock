@@ -66,6 +66,37 @@ export interface ConnectionView {
   /** The retry button's words when it is not "Try again": a wait that is running is
    * cut short with "Try now". */
   readonly retryLabel?: string;
+  /** The settings button's words when it is not "Open settings" (also shown over a
+   * board that is still on screen). */
+  readonly settingsLabel?: string;
+}
+
+/** An ESPN draft the phone has lost after a server restart: still looking for it
+ * again, or no longer looking. */
+export type Refind = "searching" | "lost";
+
+/** The connection while the page looks for its ESPN draft again (the extension
+ * starts a new feed after a restart), and once it has stopped looking. */
+export function refindView(refind: Refind): ConnectionView {
+  const plain = { canRetry: false };
+  return refind === "searching"
+    ? {
+        ...plain,
+        tone: "busy",
+        label: "Finding your draft again...",
+        detail:
+          "The server restarted. Looking for your ESPN draft again. The board shown is the last one seen.",
+        needsSettings: false,
+      }
+    : {
+        ...plain,
+        tone: "problem",
+        label: "ESPN draft not found",
+        detail:
+          "OnTheClock can't find your ESPN draft. Check that the ESPN draft room is open on your computer with the extension on, then choose the draft from the list.",
+        needsSettings: true,
+        settingsLabel: "Open the draft list",
+      };
 }
 
 /** From this long into the trouble a board's notice offers "Copy diagnostics": a
@@ -1969,18 +2000,56 @@ function answers(
   };
 }
 
-export function buildView(state: DraftState, slot: number | null, nowMs: number): PanelView {
+/** The channel has stopped for good with the draft still going: what is on screen is
+ * an old board, so it has no clock to show. */
+function followingStopped(state: DraftState): boolean {
+  const { connection } = state;
+  return (
+    connection.phase === "stopped" &&
+    connection.reason !== "finished" &&
+    state.live?.snapshot.status !== "complete"
+  );
+}
+
+/** The clock, unless the board on screen is an old one nothing is updating. */
+function shownClock(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  managerId: string | null,
+  nowMs: number,
+): ClockView | null {
+  return followingStopped(state) ? null : clockView(snapshot, managerId, nowMs);
+}
+
+/** Words for a chosen team that is not in the draft; null when it is, or none chosen. */
+function slotProblemOf(
+  slot: number | null,
+  managerId: string | null,
+  teams: number,
+): string | null {
+  return slot !== null && managerId === null && teams > 0
+    ? `There is no team ${slot} in this draft.`
+    : null;
+}
+
+export function buildView(
+  state: DraftState,
+  slot: number | null,
+  nowMs: number,
+  refind: Refind | null = null,
+): PanelView {
   const snapshot = state.live?.snapshot ?? null;
-  const connection = connectionView(state.connection, snapshot !== null, {
+  const base = connectionView(state.connection, snapshot !== null, {
     now: nowMs,
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
+  const connection = refind !== null ? refindView(refind) : base;
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
-  const clock = clockView(snapshot, managerId, nowMs);
+  const clock = shownClock(state, snapshot, managerId, nowMs);
   return {
     connection,
     hasBoard: true,
@@ -1988,10 +2057,7 @@ export function buildView(state: DraftState, slot: number | null, nowMs: number)
     league: snapshot.context.leagueName ?? null,
     teams,
     me: managerId === null || slot === null ? null : myTeam(snapshot, slot, managerId),
-    slotProblem:
-      slot !== null && managerId === null && teams.length > 0
-        ? `There is no team ${slot} in this draft.`
-        : null,
+    slotProblem: slotProblemOf(slot, managerId, teams.length),
     clock,
     ...answers(state, snapshot, managerId, teams.length > 0, nflTeams, {
       nowMs,

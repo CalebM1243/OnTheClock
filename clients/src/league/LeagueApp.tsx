@@ -28,6 +28,7 @@ import { FIRST_TAB, MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export type { LeagueAppProps } from "./types";
 export { AdviceView, autoRefreshMs, playerLabel, trendWorth } from "./Waivers";
@@ -173,6 +174,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
             onOpen={open}
           />
         )}
+        <SiteFooter />
       </div>
     </KeyContext.Provider>
   );

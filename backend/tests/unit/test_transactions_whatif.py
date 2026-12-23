@@ -277,3 +277,69 @@ def test_a_trade_lists_at_most_twelve_names_a_side() -> None:
     one, two = result.trades[0].sides
     assert one.gets == tuple(f"Player {p}" for p in many[:12])
     assert two.gives == one.gets
+
+
+def test_a_trade_for_picks_is_judged_like_the_trade_grade_does() -> None:
+    """Team 1 gives its third back for a pick (no player comes back). The what-if
+    doesn't cut the roster, so its effect is the same as the grade's."""
+    from ontheclock.transactions.grade import grade_move
+
+    base = {"star": 20.0, "mid": 9.0, "back": 9.0, "other": 8.0}
+    pts = {1: dict(base), 2: dict(base), 3: {**base, "mid": 0.0}}
+    rosters = {
+        1: {1: {"star", "mid", "back"}, 2: {"star", "mid"}, 3: {"star", "mid"}},
+        2: {1: {"other"}, 2: {"other", "back"}, 3: {"other", "back"}},
+    }
+    d = data(rosters, pts)
+    move = Move(
+        MoveKind.TRADE,
+        2,
+        (
+            Side(1, frozenset(), frozenset({"back"})),
+            Side(2, frozenset({"back"}), frozenset()),
+        ),
+    )
+    grade = grade_move(d, move).sides[0]
+    result = whatif_of(d, [move], schedule(Game(2, 1, 2, 1.0, 2.0), Game(3, 1, 2, 1.0, 2.0)), {})
+    assert result is not None
+    undone = sum(c.effects[1] for c in result.cells if c.team == 1)  # the effect of undoing it
+    assert -undone == grade.gain
+
+
+def test_a_many_for_one_trade_with_a_bye_week_is_cut_like_the_grade() -> None:
+    """Team 1 turns three bench players into a star; its old starter is on bye in week
+    2. Undoing the trade cuts the roster to the real size, as the trade grade does. A
+    second trade only gives a player for a pick: undone alone, nothing is cut."""
+    from ontheclock.transactions.grade import grade_move
+
+    base = {"star": 20.0, "other": 8.0, "bad1": 6.0, "bad2": 5.0, "bad3": 5.0, "mid": 7.0}
+    pts = {1: dict(base), 2: {**base, "other": 0.0}}
+    rosters = {
+        1: {1: {"other", "bad1", "bad2", "bad3", "mid"}, 2: {"mid"}},
+        2: {1: {"star", "other"}, 2: {"mid", "bad1", "bad2", "bad3"}},
+    }
+    many = Move(
+        MoveKind.TRADE,
+        2,
+        (
+            Side(1, frozenset({"star"}), frozenset({"bad1", "bad2", "bad3"})),
+            Side(2, frozenset({"bad1", "bad2", "bad3"}), frozenset({"star"})),
+        ),
+    )
+    picks = Move(
+        MoveKind.TRADE,
+        2,
+        (Side(1, frozenset(), frozenset({"mid"})), Side(2, frozenset({"mid"}), frozenset())),
+    )
+    rosters[1][2] = {"star", "other"}
+    d = data(rosters, pts, repl=4.0)
+    result = whatif_of(d, [many, picks], schedule(Game(2, 1, 2, 1.0, 2.0)), {})
+    assert result is not None
+    cell = next(c for c in result.cells if c.team == 1)
+    assert cell.trades == (0, 1)
+    # real: star 20 + a replacement 4 = 24 (other is on bye).
+    # many undone: cut to 2 (other, bad1) -> bad1 6 + 4 = 10: -14, the grade's number.
+    # picks undone alone: no cut, star 20 + mid 7 = 27: +3.
+    # both: cut to 2 (other, mid) -> mid 7 + 4 = 11: -13.
+    assert cell.effects == (0.0, -14.0, 3.0, -13.0)
+    assert cell.effects[1] == -grade_move(d, many).sides[0].gain

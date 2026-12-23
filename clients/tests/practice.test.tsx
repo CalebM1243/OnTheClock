@@ -233,7 +233,7 @@ describe("the practice page", () => {
         })}
       />,
     );
-    fireEvent.click(screen.getByRole("radio", { name: "My Sleeper league" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Sleeper league" }));
     const start = screen.getByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(true);
     fireEvent.input(screen.getByLabelText(/Sleeper league link/), {
@@ -438,7 +438,7 @@ describe("practicing an ESPN league", () => {
       return { status: 201, body: state() };
     });
     setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
     const choice = await screen.findByLabelText("Which ESPN league?");
     screen.getByRole("option", { name: "Work league (10 teams, snake, you: Tacos)" });
     fireEvent.change(choice, { target: { value: "22" } });
@@ -451,7 +451,7 @@ describe("practicing an ESPN league", () => {
   it("says how to send a league when there is none", async () => {
     const { fetch } = server(() => ({ status: 200, body: [] }));
     setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
     await screen.findByText(/Open your league on fantasy.espn.com/);
     const start = screen.getByRole("button", { name: "Start the practice draft" });
     expect((start as HTMLButtonElement).disabled).toBe(true);
@@ -460,7 +460,7 @@ describe("practicing an ESPN league", () => {
   it("says when the leagues can't be read", async () => {
     const { fetch } = server(() => ({ status: 401, body: {} }));
     setupPage(fetch);
-    fireEvent.click(await screen.findByRole("radio", { name: "My ESPN league" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "ESPN league" }));
     await screen.findByText(/Sign in first/);
   });
 

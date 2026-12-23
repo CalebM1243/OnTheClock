@@ -30,6 +30,7 @@ import {
   type KeepersFetch,
 } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface KeepersAppProps {
   readonly serverUrl: string;
@@ -95,6 +96,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
         candidates={candidates}
         onKeyProblem={setNeedsKey}
       />
+      <SiteFooter />
     </div>
   );
 }
