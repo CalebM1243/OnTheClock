@@ -7,6 +7,9 @@
    has: the board, the odds, the advice and (once the draft is over) the draft report.
 3. ``POST .../pick`` is the person's pick; the computer seats then run to their next
    turn. ``GET .../players`` lists who is left (name search, position filter).
+4. A draft started with ``mode: "byHand"`` has no computer seats: ``POST .../pick`` is
+   the pick of whichever team is on the clock, and ``POST .../undo`` takes the last
+   one back.
 
 Only the account that started a practice draft may see or change it. A practice draft
 lives in the server's memory only, ends when it is finished and left alone for a while
@@ -41,12 +44,15 @@ from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
+    DraftFullError,
     HeldDraft,
+    NothingToUndoError,
     NotYourTurnError,
     PlayerUnavailableError,
     PracticeDrafts,
     PracticeError,
     PracticeView,
+    StaleBoardError,
     TooManyPracticeDraftsError,
 )
 from ontheclock.practice.espn import EspnPracticeSnapshot
@@ -56,6 +62,8 @@ from ontheclock.prediction.live import PredictionUnavailableError
 log = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 4_096
+MAX_START_BYTES = 40_000
+"""A by-hand draft started again from the page's own copy of up to 600 picks."""
 PracticeId = Annotated[str, Path(pattern=PRACTICE_ID_PATTERN)]
 SleeperLeagueId = Annotated[str, Path(pattern=r"^\d{1,25}$")]
 EspnLeagueId = Annotated[str, Path(pattern=r"^\d{1,12}$")]
@@ -146,6 +154,13 @@ class PracticeState(DomainModel):
     """What the computer seats were started from (past drafts, or the average)."""
     auction: AuctionOut | None = None
     """Auction only: the money and who is up."""
+    by_hand: bool = False
+    """The person enters every team's pick (no computer seats)."""
+    entered: list[str] = Field(default=[])
+    """By hand only: every player on the board, in pick order (the page keeps a copy, to
+    start again from if the server loses the draft)."""
+    can_undo: bool = False
+    """By hand only: there is a pick to take back."""
 
 
 class PracticePlayer(DomainModel):
@@ -162,6 +177,15 @@ class PracticePlayers(DomainModel):
 
 class PracticePick(DomainModel):
     player_id: str = Field(min_length=1, max_length=40)
+    """By hand: ``unlisted`` is someone the list doesn't have."""
+    pick_no: int | None = Field(default=None, ge=1)
+    """By hand: the pick the page believes is next; if the board has moved on (another tab,
+    a lost answer) nothing changes and the answer is 409."""
+
+
+class PracticeUndo(DomainModel):
+    last_pick_no: int | None = Field(default=None, ge=1)
+    """The pick the page believes is the last; if it isn't, nothing changes (409)."""
 
 
 class PracticeNominate(DomainModel):
@@ -254,6 +278,9 @@ def _state(view: PracticeView) -> PracticeState:
         ],
         notes=list(view.notes),
         auction=_auction(view.auction),
+        by_hand=view.by_hand,
+        entered=list(view.entered),
+        can_undo=view.can_undo,
     )
 
 
@@ -304,7 +331,15 @@ def _mine(request: Request, drafts: PracticeDrafts, draft_id: str) -> HeldDraft:
 def _refused(exc: Exception) -> HTTPException:
     if isinstance(exc, TooManyPracticeDraftsError):
         return HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "60"})
-    if isinstance(exc, NotYourTurnError | PlayerUnavailableError | AuctionTurnError):
+    if isinstance(
+        exc,
+        NotYourTurnError
+        | PlayerUnavailableError
+        | AuctionTurnError
+        | DraftFullError
+        | NothingToUndoError
+        | StaleBoardError,
+    ):
         return HTTPException(status_code=409, detail=str(exc))
     if isinstance(exc, PredictionUnavailableError):
         return HTTPException(status_code=422, detail=str(exc))
@@ -318,7 +353,7 @@ def _refused(exc: Exception) -> HTTPException:
 )
 async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
-    settings = await _parse(request, PracticeSettings)
+    settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
     try:
         draft = await drafts.create(
@@ -401,7 +436,18 @@ async def practice_pick(request: Request, draft_id: PracticeId, drafts: Drafts) 
     body = await _parse(request, PracticePick)
     draft = _mine(request, drafts, draft_id)
     try:
-        return _state(await draft.pick(body.player_id))
+        return _state(await draft.pick(body.player_id, expected=body.pick_no))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/undo", response_model=PracticeState)
+async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """A draft entered by hand: take the last pick back. Other drafts refuse."""
+    body = _validate((await _body(request)) or b"{}", PracticeUndo)
+    draft = _mine(request, drafts, draft_id)
+    try:
+        return _state(await draft.undo(expected=body.last_pick_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 

@@ -14,12 +14,14 @@ import { teamLabelFor } from "./names";
 import { loadPlayoffOdds, type LoadedOdds } from "./oddsLoad";
 import {
   CHART,
+  chanceWords,
   chartSummary,
   curveOf,
   labelRows,
   ownChance,
   pathOf,
   percent,
+  roundText,
   swingText,
   xAt,
   yAt,
@@ -114,8 +116,10 @@ function OddsView(props: {
   const label = metric === "title" ? "Title chances" : "Playoff chances";
   return (
     <section class="ots-card" aria-labelledby="otl-odds-title">
-      <h2 id="otl-odds-title">{label}, week by week</h2>
+      <h2 id="otl-odds-title">{odds.bracket ? "Your title chance" : `${label}, week by week`}</h2>
       <OwnChance odds={odds} metric={metric} picked={picked} />
+      <BracketList odds={odds} picked={picked} />
+      {odds.bracket ? <h3 class="otl-before">Before the playoffs started, week by week</h3> : null}
       <div class="otl-platforms" role="group" aria-label="Chances to show">
         {(["playoffs", "title"] as const).map((name) => (
           <button
@@ -162,6 +166,70 @@ function OwnChance(props: {
         <div class="otl-now-about">{own.about}</div>
         <div class="otl-now-detail">{own.detail}</div>
       </div>
+    </div>
+  );
+}
+
+const CAVEATS: Readonly<Record<string, string>> = {
+  "rebuilt from the seeds":
+    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
+  "ESPN brackets are untested":
+    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
+};
+
+/** Who is still in once the playoffs have started, best chance first, and who is out. */
+function BracketList(props: {
+  readonly odds: Odds;
+  readonly picked: number | null;
+}): JSX.Element | null {
+  const { odds, picked } = props;
+  const bracket = odds.bracket;
+  if (!bracket) return null;
+  const name = (team: number): string => teamLabelFor(odds.teamNames, team, odds.mine);
+  const stillIn = bracket.teams.filter((t) => t.state !== "out");
+  const out = bracket.teams.filter((t) => t.state === "out" && t.outRound !== null);
+  return (
+    <div class="otl-bk">
+      {stillIn.length > 0 && (
+        <ul class="otl-bk-list" aria-label="Teams still in the playoffs, best chance first">
+          {stillIn.map((t) => (
+            <li
+              key={t.team}
+              class={
+                t.team === odds.mine || t.team === picked ? "otl-bk-row otl-bk-mine" : "otl-bk-row"
+              }
+            >
+              <span class="otl-bk-team">{name(t.team)}</span>
+              <span class="otl-bk-chance">
+                {t.state === "champion" ? "Champion" : chanceWords(t.title, false)}
+              </span>
+              {t.state === "in" && (
+                <span class="otl-bk-vs">
+                  {t.opponent === null ? "bye" : `vs ${name(t.opponent)}`}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {out.length > 0 && (
+        <ul class="otl-bk-out" aria-label="Teams out of the playoffs">
+          {out.map((t) => (
+            <li key={t.team}>
+              {name(t.team)}: out in {roundText(t.outRound ?? "")}
+            </li>
+          ))}
+        </ul>
+      )}
+      {bracket.round !== "done" && (
+        <p class="otl-note">Good to a few points. Lineups can still change.</p>
+      )}
+      {bracket.note !== null && <p class="otl-note">{bracket.note}</p>}
+      {bracket.caveats.map((c) => (
+        <p key={c} class="otl-note">
+          {CAVEATS[c] ?? c}
+        </p>
+      ))}
     </div>
   );
 }

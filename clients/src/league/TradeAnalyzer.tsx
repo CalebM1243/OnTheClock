@@ -66,6 +66,13 @@ function Problem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
   readonly onRetry: () => void;
 }): JSX.Element {
+  if (props.problem.kind === "over") {
+    return (
+      <div class="ots-status otl-stale">
+        <p>{props.problem.message}</p>
+      </div>
+    );
+  }
   const message =
     props.problem.kind === "needs-key"
       ? "Enter your access key on the Waivers tab first."
@@ -593,7 +600,7 @@ function Weekly(props: { readonly side: TradeSideOut }): JSX.Element | null {
  * league the extension last sent. */
 function TradePanel(props: TabProps): JSX.Element {
   const leagueId = useChosenLeague(props);
-  if (leagueId === undefined || leagueId === null) {
+  if (typeof leagueId !== "string") {
     return (
       <NoLeague
         leagueId={leagueId}

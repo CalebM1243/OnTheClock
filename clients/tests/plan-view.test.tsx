@@ -5,7 +5,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChannelMessage } from "../src/core/messages";
 import { reduce, type DraftState } from "../src/core/state";
-import { GONE_PICKS, LIKELY_YOURS, PLAN_ROWS, buildView, planOf } from "../src/core/view";
+import {
+  FIRST_LOOK_NOTE,
+  GONE_PICKS,
+  IF_GONE,
+  LIKELY_YOURS,
+  PLAN_ROWS,
+  buildView,
+  planOf,
+} from "../src/core/view";
 import { demoDynasty, demoMessages, demoNews } from "../src/demo/scenario";
 import { Panel } from "../src/ui/Panel";
 import { NOW, demo, demoState } from "./helpers";
@@ -44,38 +52,77 @@ describe("planOf", () => {
   });
 
   it.each([
-    [[22, 39, 90], [0, 1, 2], 2],
-    [[16, 38, 98], [0, 1, 2], 2],
-    [[19, 91], [0, 1], 1],
-    [[95], [0], 0],
-    [[75, 10], [0], 0],
-    [[74, 75], [0, 1], 1],
-    [[30, 40, 50], [0, 1, 2], null],
-    [[30], [0], null],
-    [[30, 40, 50, 60, 80, 90], [0, 1, 2, 4], 4],
-    [[30, 40, 50, 60, 70], [0, 1, 2], null],
-    [[], [], null],
-  ])("chances %j", (chances, rows, likely) => {
-    expect(planOf(chances)).toEqual({ rows, likely });
+    // always the first three; the first likely one among them is the marked one
+    [[95, 90, 80], [0, 1, 2], 0, false],
+    [[22, 39, 90], [0, 1, 2], 2, false],
+    [[40, 80, 99], [0, 1, 2], 1, false],
+    [[16, 38, 98], [0, 1, 2], 2, false],
+    [[75, 10], [0, 1], 0, false],
+    [[74, 75], [0, 1], 1, false],
+    [[19, 91], [0, 1], 1, false],
+    [[95], [0], 0, false],
+    // none of the three is likely: the first later one, set apart unless he is rank 4
+    [[30, 40, 50, 80, 90], [0, 1, 2, 3], 3, false],
+    [[30, 40, 50, 60, 80, 90], [0, 1, 2, 4], 4, true],
+    [[30, 40, 50, 60, 61, 62, 63, 64, 65, 80], [0, 1, 2, 9], 9, true],
+    [[30, 40, 50, 60, 70], [0, 1, 2], null, false],
+    [[30, 40], [0, 1], null, false],
+    [[30], [0], null, false],
+    [[], [], null, false],
+  ])("chances %j", (chances, rows, likely, apart) => {
+    expect(planOf(chances)).toEqual({ rows, likely, apart });
   });
 });
 
 describe("the short list in the advice", () => {
   it("opens with the first rows and marks the likely one", () => {
     const advice = view(between([22, 39, 90, 95, 99]));
-    expect(advice.plan?.heading).toBe("Take the first one still there");
+    expect(advice.plan?.heading).toBe("First look");
     expect(advice.plan?.rows.map((row) => row.rank)).toEqual([1, 2, 3]);
     expect(advice.plan?.likely).toBe(2);
     expect(advice.plan?.afterLabel).toBe("After them");
     expect(advice.others.map((row) => row.rank)).toEqual([4, 5]);
   });
 
-  it("is 'Likely still there' when the first row is the likely one, and 'After him'", () => {
-    const advice = view(between([95, 40, 30]));
-    expect(advice.plan?.heading).toBe("Likely still there");
+  it("keeps all three rows when the first is likely, marks the first likely one", () => {
+    const advice = view(between([95, 90, 30, 20]));
+    expect(advice.plan?.heading).toBe("First look");
+    expect(advice.plan?.rows.map((row) => row.rank)).toEqual([1, 2, 3]);
     expect(advice.plan?.likely).toBe(0);
+    expect(advice.plan?.afterLabel).toBe("After them");
+    expect(advice.others.map((row) => row.rank)).toEqual([4]);
+  });
+
+  it("is 'After him' after one row, when there is only one option", () => {
+    const advice = view(between([95]));
     expect(advice.plan?.afterLabel).toBe("After him");
-    expect(advice.others.map((row) => row.rank)).toEqual([2, 3]);
+    expect(advice.others).toEqual([]);
+  });
+
+  it("sets a later likely one apart unless he is rank 4", () => {
+    expect(view(between([30, 40, 50, 80])).plan?.apart).toBeNull();
+    const far = view(between([30, 40, 50, 60, 80, 90])).plan;
+    expect(far?.rows.map((row) => row.rank)).toEqual([1, 2, 3, 5]);
+    expect(far?.apart).toBe(3);
+    expect(view(between([95, 90, 80, 70])).plan?.apart).toBeNull();
+  });
+
+  it("says the whole-draft check comes on your turn, only where it runs", () => {
+    expect(view(between([22, 39, 90])).plan?.note).toBe(FIRST_LOOK_NOTE);
+    const state = between([22, 39, 90]);
+    for (const change of [
+      { bestBall: true },
+      { leagueKind: "keeper" as const },
+      { keepers: [{} as never] },
+      { settings: { ...state.live!.snapshot.context.settings, draftType: "linear" as const } },
+    ]) {
+      const other = structuredClone(state);
+      Object.assign(other.live!.snapshot.context, change);
+      expect(buildView(other, 7, NOW).advice.plan?.note).toBeNull();
+    }
+    const mock = structuredClone(state);
+    Object.assign(mock.live!.snapshot.context, { leagueKind: "mock" });
+    expect(buildView(mock, 7, NOW).advice.plan?.note).toBe(FIRST_LOOK_NOTE);
   });
 
   it("adds the first later likely one with his true rank when none of three is", () => {
@@ -140,8 +187,28 @@ describe("the Panel", () => {
     const rows = [...document.querySelectorAll(".otc-plan-row")];
     expect(rows).toHaveLength(3);
     expect(within(rows[2] as HTMLElement).getByText("Likely still there")).toBeTruthy();
-    expect(screen.getByText("Take the first one still there")).toBeTruthy();
+    expect(screen.getByText("First look")).toBeTruthy();
+    expect(screen.getByText(FIRST_LOOK_NOTE)).toBeTruthy();
+    expect(screen.queryByText(IF_GONE)).toBeNull();
     expect(screen.getByRole("table", { name: "After them" })).toBeTruthy();
+  });
+
+  it("says 'If those three are gone' above a later likely player, not above rank 4", () => {
+    const draw = (chances: number[]) =>
+      render(
+        <Panel
+          onChooseSlot={() => {}}
+          onRetry={() => {}}
+          view={buildView(between(chances), 7, NOW)}
+        />,
+      );
+    draw([30, 40, 50, 60, 80]);
+    const rows = [...document.querySelectorAll(".otc-plan-row")] as HTMLElement[];
+    expect(rows).toHaveLength(4);
+    expect(within(rows[3]!).getByText(IF_GONE)).toBeTruthy();
+    cleanup();
+    draw([30, 40, 50, 80]);
+    expect(screen.queryByText(IF_GONE)).toBeNull();
   });
 
   it("says who is gone", () => {
