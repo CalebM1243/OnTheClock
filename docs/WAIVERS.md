@@ -560,17 +560,57 @@ weeks come from ESPN's own numbers ("ESPN leagues" below).
 
 ### Coming back from injury
 
-For a player who can't play this week, the chance he plays a later week is the share of
-such players who really did (issue #459; ESPN leagues too):
+For a player who can't play this week, the chance he plays a later week comes from how
+such players really did (issue #459; ESPN leagues too).
+
+**Ruled out** (and suspended or not active, which weren't measured) is one table,
+2020-2024:
+
+| Weeks ahead | 1 | 2 | 3 | 4+ |
+|---|---|---|---|---|
+| Out, suspended, not active | .37 | .61 | .69 | .72 |
+
+**Injured reserve and PUP** (issue #679) goes by weeks ahead, the games he has missed in a
+row and what he hurt: a logistic fit on reserve weeks of quarterbacks, backs, receivers
+and tight ends with 40% or more of their team's offensive snaps, 2022-2024
+(`ontheclock backtest reserve-fit` prints it, from the public nflverse rosters, injury
+reports and snap counts). The injury is Sleeper's (`injury_body_part`), in three groups:
+hamstring, calf, groin, quadriceps; knee, Achilles, pectoral, shoulder; everything else,
+`Undisclosed` included. Chance of playing four weeks later:
+
+| Games missed, this week's included | 1 | 4 |
+|---|---|---|
+| Hamstring, calf, groin, quadriceps | .52 | .69 |
+| Knee, Achilles, pectoral, shoulder | .22 | .37 |
+| Everything else | .17 | .30 |
+
+A `Knee - ACL` or `Achilles` on reserve gets 0 for the rest of the season. That is a
+judgement, not measured: the NFL's injury reports only say "Knee".
+
+On 2025 and 2026 (110 player-seasons; ranges resample players), Brier score, lower is
+better:
+
+| Reserve players | One table (before) | Games missed | Games missed and injury |
+|---|---|---|---|
+| Next 4 weeks | .1042 | -.0093 [-.0117, -.0063] | -.0125 [-.0193, -.0047] |
+| All weeks left | .1856 | -.0209 [-.0306, -.0105] | -.0263 [-.0425, -.0088] |
+
+Part of the gain is only the level of the table, and the injury's part over games missed
+alone is not proven by itself. **No points gain shown:** in 216 made-up leagues over six
+seasons the waiver moves gained -0.03 points a week [-0.43, +0.37]. It changes the odds,
+and so what a player on reserve is worth in a trade.
+
+**Where one table still stands** for reserve (weeks ahead only, 2022-2024): when this
+season's weekly stats can't be read, or an ESPN player has no sure match.
 
 | Weeks ahead | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9+ |
 |---|---|---|---|---|---|---|---|---|---|
-| Injured reserve, PUP (2022-2024) | .07 | .15 | .24 | .33 | .40 | .45 | .49 | .53 | .56 |
-| Out, suspended, not active (2020-2024) | .37 | .61 | .69 | .72 | .72 | .72 | .72 | .72 | .72 |
+| Injured reserve, PUP | .07 | .15 | .24 | .33 | .40 | .45 | .49 | .53 | .56 |
 
-Suspended and not-active players weren't measured and use the second row. Against the
-earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the Brier score
-by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+Against the earlier rule (+0.15 a week), a curve fitted on the other seasons lowered the
+Brier score by 0.043 [0.028, 0.055] for reserve and 0.042 [0.027, 0.056] for ruled out.
+On ESPN leagues, what a reserve player hurt and the games he has missed come from Sleeper
+through the same player match as the injury news.
 
 ### Players without a projection
 

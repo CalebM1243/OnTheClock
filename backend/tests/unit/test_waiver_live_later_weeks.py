@@ -33,6 +33,7 @@ from ontheclock.waivers.live import (
     advise,
 )
 from ontheclock.waivers.live_form import LATEST_TTL_SECONDS, LiveForm, live_form
+from ontheclock.waivers.reserve import return_chance
 from ontheclock.waivers.service import WEEKLY_RETRY_SECONDS, WaiverService
 from tests.conftest import FakeSleeperAPI
 
@@ -97,6 +98,8 @@ def test_players_who_cannot_play_come_back_as_measured(tag: str, table: list[flo
     form = _form(players)
     for ahead, chance in enumerate(table, start=1):
         assert plain.outlook("hot", 4 + ahead, 4) == pytest.approx(chance * 10.0)
+        if tag in ("IR", "PUP"):  # this season's stats: he played all three weeks
+            chance = return_chance(None, ahead, 0)
         assert form.outlook("hot", 4 + ahead, 4) == pytest.approx(chance * form.per_game("hot", 4))
     assert plain.outlook("hot", 4, 4) == form.outlook("hot", 4, 4) == 0.0
 

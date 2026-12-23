@@ -26,6 +26,7 @@ from ontheclock.adapters.sleeper.projections import position_of as row_position
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import normalize_team
+from ontheclock.waivers import reserve
 from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
@@ -69,6 +70,9 @@ RETURN_CHANCES: Mapping[str, tuple[float, ...]] = {
 """Chance to play a later week for a player who can't play this one, by status. It
 covers exactly the statuses with chance 0 above. ``sus`` and ``na`` were not measured:
 they are taken to come back as players ruled out do."""
+RESERVE_STATUSES = frozenset({"ir", "pup"})
+"""On reserve, where the games missed and the injury set the chance
+(:mod:`ontheclock.waivers.reserve`)."""
 HELPER = Helper()
 PLAIN_HELPER = Helper(min_gain=UNCORRECTED_MIN_GAIN)
 """The helper on :class:`LiveKnowledge`."""
@@ -110,6 +114,12 @@ class LivePlayer:
     unmarked: bool = False
     """``this_week`` is a healthy player's number despite ``injury`` (ESPN doesn't mark
     a Questionable player down)."""
+    body_part: str | None = None
+    """What he hurt, in Sleeper's words (``Knee - ACL``, ``Hamstring``); ``None`` if
+    not known."""
+    missed: int | None = None
+    """Team games in a row he had missed before this week, where the player carries it
+    (ESPN leagues); a Sleeper league reads it from its own stats."""
 
     @property
     def counted(self) -> float:
@@ -131,11 +141,21 @@ class LivePlayer:
             return week == self.bye_week
         return week == now + 1 and self.plays_next_week is False
 
-    def return_chance(self, ahead: int) -> float | None:
+    def return_chance(self, ahead: int, missed: int | None = None) -> float | None:
         """For a player who can't play this week, the chance he plays ``ahead`` (1 or
-        more) weeks later; ``None`` for everyone else."""
+        more) weeks later; ``None`` for everyone else. ``missed``: team games in a row
+        he had missed before this week (default: :attr:`missed`); on reserve without
+        it, one table for everyone."""
         table = RETURN_CHANCES.get(self.status)
-        return None if table is None else table[min(max(1, ahead), len(table)) - 1]
+        if table is None:
+            return None
+        if self.status in RESERVE_STATUSES:
+            if reserve.season_over(self.body_part):
+                return 0.0
+            games = self.missed if missed is None else missed
+            if games is not None:
+                return reserve.return_chance(self.body_part, ahead, games)
+        return table[min(max(1, ahead), len(table)) - 1]
 
 
 class LiveOutlook(Outlook, Protocol):
@@ -223,6 +243,7 @@ def live_players(
             per_game=per_game.get(row.player_id, 0.0),
             plays_next_week=None if next_teams is None or team is None else team in next_teams,
             updated_at=_updated(row.updated_at),
+            body_part=p.injury_body_part,
         )
     return players
 

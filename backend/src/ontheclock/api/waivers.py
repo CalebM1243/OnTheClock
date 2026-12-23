@@ -48,7 +48,12 @@ from ontheclock.waivers.elimination import (
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs
-from ontheclock.waivers.espn_news import EspnNews, News, newer_statuses
+from ontheclock.waivers.espn_news import (
+    EspnNews,
+    News,
+    newer_statuses,
+    with_reserve_facts,
+)
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore, Kept, LeagueShape
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer
@@ -714,7 +719,8 @@ def _statuses(
     was nothing to check against)."""
     if news is None or news.moved_on or news.players is None:
         return {}, None
-    return newer_statuses(snapshot.players, news, read_at), news.read_at
+    statuses = newer_statuses(snapshot.players, news, read_at)
+    return with_reserve_facts(statuses, snapshot.players, news), news.read_at
 
 
 async def current_league(

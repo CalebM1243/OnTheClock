@@ -20,7 +20,8 @@ How the pieces combine:
   counts). Without this a starter activated this week is valued as still missing.
 * **Chance to play**: a player Sleeper tags out, IR, PUP, suspended or not active
   comes back in later weeks as such players really did
-  (:data:`~ontheclock.waivers.live.RETURN_CHANCES`); doubtful and questionable take
+  (:data:`~ontheclock.waivers.live.RETURN_CHANCES`; on reserve, by games missed and
+  injury, :mod:`ontheclock.waivers.reserve`); doubtful and questionable take
   the tag's chance this week. Everyone else takes the fitted chance from his run of
   missed games.
 * **This week's projection**: ``sleeper_weight`` blends Sleeper's weekly projection in
@@ -171,7 +172,7 @@ class LiveForm:
             return 0.0
         if player.no_game(week, now):
             return 0.0
-        chance = player.return_chance(week - now)
+        chance = player.return_chance(week - now, self._missed(player_id, now))
         if chance is None:
             streak, share = self._history(player_id, now)
             if streak and not player.status and player.this_week > 0:
@@ -188,6 +189,12 @@ class LiveForm:
         if player_id in self.healed:
             return 0, 1.0
         return self.knowledge.history(player_id, now)
+
+    def _missed(self, player_id: str, now: int) -> int | None:
+        """Games he has just missed, for the reserve fit; ``None`` when this season's
+        stats don't say (in week 1 nobody has missed one)."""
+        streak, _ = self._history(player_id, now)
+        return 0 if streak is None and now == 1 else streak
 
     def _chance_now(self, player: LivePlayer) -> float:
         if (player.injury or "").strip():

@@ -16,7 +16,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason, read_league_hashes, read_seasons
 from ontheclock.nflverse.cache import NflverseError
 from ontheclock.nflverse.cli import DEFAULT_OUT
-from ontheclock.waivers import reports_fit
+from ontheclock.waivers import reports_fit, reserve_fit
 from ontheclock.waivers.backtest import WaiverBacktestConfig, run_waiver_backtest
 from ontheclock.waivers.checks import ScoringCheck, leg_offset_check, scoring_check
 from ontheclock.waivers.helper import Helper
@@ -43,6 +43,7 @@ STRATEGIES: dict[str, Callable[[], Strategy]] = {
 def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     _add_projections_parser(commands)
     _add_chance_fit_parser(commands)
+    _add_reserve_fit_parser(commands)
     waivers = commands.add_parser(
         "waivers", help="replay real league seasons with waiver strategies vs real managers"
     )
@@ -132,6 +133,25 @@ def _add_chance_fit_parser(
         help="SEASON=preseason projections payload, for each of 2020-2024",
     )
     fit.add_argument("--nflverse", type=Path, default=DEFAULT_OUT, help="`nflverse fetch` folder")
+
+
+def _add_reserve_fit_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    fit = commands.add_parser(
+        "reserve-fit",
+        help="fit when players on injured reserve come back (waivers/reserve.py)",
+    )
+    fit.add_argument("--nflverse", type=Path, default=DEFAULT_OUT, help="`nflverse fetch` folder")
+
+
+def run_reserve_fit(args: argparse.Namespace) -> int:
+    try:
+        rows = reserve_fit.load(args.nflverse)
+    except NflverseError as exc:
+        raise SystemExit(str(exc)) from None
+    print(reserve_fit.report(rows))
+    return 0
 
 
 def run_chance_fit(args: argparse.Namespace) -> int:
