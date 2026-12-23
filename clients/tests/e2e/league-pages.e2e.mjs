@@ -26,6 +26,7 @@ import {
     lineupAdvice,
     playoffOdds,
     powerRankings,
+    rivalries,
     practicePlayers,
     practiceState,
     tradeAnalysis,
@@ -56,6 +57,7 @@ const TABS = [
     ["managers", "Managers", null],
     ["odds", "Playoff odds", null],
     ["draft", "Draft vs reality", null],
+    ["rivalries", "Rivalries", null],
     ["power", "Power rankings", null],
     ["trade", "Trade analyzer", "What this trade changes"],
 ];
@@ -81,6 +83,7 @@ async function answerAll(page, extremes, guillotine = false, fine = false) {
             if (path.endsWith("/lineup"))
                 return json(route, lineupAdvice(extremes, guillotine, fine));
             if (path.endsWith("/power")) return json(route, powerRankings(extremes));
+            if (path.endsWith("/rivalries")) return json(route, rivalries(extremes));
             if (path.endsWith("/playoff-odds")) return json(route, playoffOdds(extremes));
             if (path.endsWith("/trade-league")) return json(route, tradeLeague());
             if (path.endsWith("/trade-analysis")) return json(route, tradeAnalysis(extremes));

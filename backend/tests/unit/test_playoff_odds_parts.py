@@ -205,6 +205,7 @@ class FakeClient:
                  "co_owners": ["99"] if t == 2 else None, "settings": {}}
                 for t in range(teams)
             ],
+            f"/league/{LEAGUE}/users": [],
         }  # fmt: skip
         for w in (1, 2, 3):
             self.responses[f"/league/{LEAGUE}/matchups/{w}"] = [

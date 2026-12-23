@@ -11,6 +11,7 @@ import type { CardMoveOut, TransactionCard } from "../core/api.gen";
 import { Avatar, Avatars } from "./Avatars";
 import { Charts } from "./Charts";
 import { leaderboard, type Highlight } from "./insights";
+import { teamLabel } from "./names";
 import { Profiles } from "./Profiles";
 import { LuckPanel } from "./Luck";
 import { useRecapDraft } from "./DraftVsReality";
@@ -112,14 +113,6 @@ export function Transactions(props: TransactionsProps): JSX.Element {
 
 export function pickedUp(move: CardMoveOut): string {
   return move.sides.map((side) => side.gets.join(", ")).join(" / ");
-}
-
-/** The team's own name where the platform gave one, else "Team 3". */
-export function teamLabel(
-  names: Readonly<Partial<Record<string, string>>> | undefined,
-  team: number,
-): string {
-  return names?.[String(team)] ?? `Team ${team}`;
 }
 
 /** One side of a move in words: "Little Lambs got A, B for C" ("Team 3 got ..." if unnamed). */

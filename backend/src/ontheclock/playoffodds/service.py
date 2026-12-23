@@ -6,13 +6,14 @@ import asyncio
 import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.seasons import obj, to_league_season
+from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.playoffodds.convert import NotASeasonError, games_of
 from ontheclock.playoffodds.weekly import SeasonGames, TeamOdds, odds_after, swing_weeks
@@ -46,6 +47,8 @@ class OddsReport:
     swings: tuple[tuple[int, int, float], ...]
     """``(team, week, change)``: the biggest one-week moves of any team's playoff odds."""
     read_at: datetime
+    team_names: Mapping[int, str] = field(default_factory=dict)
+    """Team number -> the name its manager gave it; teams without one show as "Team N"."""
 
 
 def report_of(
@@ -226,7 +229,8 @@ class OddsService:
             sims=self._sims,
             now=datetime.now(UTC),
         )
-        return _Kept(report, _owners(rosters), self._monotonic())
+        names = await read_team_names(self._client, league_id, rosters)
+        return _Kept(replace(report, team_names=names), _owners(rosters), self._monotonic())
 
 
 def _week(value: Any) -> int | None:

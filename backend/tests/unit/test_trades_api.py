@@ -102,7 +102,7 @@ def test_the_sleeper_league_lists_teams_players_and_points(league: FakeSleeperAP
     assert body["weeksCounted"] == 6
     mine, theirs = body["teams"]
     assert (mine["label"], mine["mine"], mine["record"]) == ("Mine", True, "6-2")
-    assert (theirs["label"], theirs["mine"]) == ("Them", False)
+    assert (theirs["label"], theirs["mine"]) == ("Team 2", False)
     assert theirs["reserve"] == ["w2"]
     assert [p["playerId"] for p in theirs["players"]] == ["r2", "q2", "w2"]  # IR last
     assert theirs["players"][0]["rosPoints"] > theirs["players"][1]["rosPoints"] > 0
@@ -242,13 +242,16 @@ def test_sleeper_settings_decide_the_season() -> None:
     rosters = [{"roster_id": 1, "owner_id": "a", "players": ["x"]},
                {"roster_id": 2, "owner_id": "b", "players": [], "co_owners": ["c"]},
                {"roster_id": 3, "owner_id": "d", "players": []}]  # fmt: skip
+    users = [{"user_id": "c", "display_name": "Co", "metadata": {"team_name": "Co"}},
+             {"user_id": "d", "display_name": "SecretName"}]  # fmt: skip
     league = sleeper_league(
-        league=raw, rosters=rosters, users=[{"user_id": "c", "display_name": "Co"}],
+        league=raw, rosters=rosters, users=users,
         week=3, players={}, projections_at=None, user_id="c",
     )  # fmt: skip
     assert (league.regular_weeks, league.playoff_teams, league.playoff_weeks) == (15, 4, 2)
     assert [t.label for t in league.teams] == ["Team 1", "Co", "Team 3"]
     assert [t.mine for t in league.teams] == [False, True, False]
+    assert "SecretName" not in repr(league.teams)  # a manager's own name is never a label
     assert league.roster_cap == 3
     assert league.last_week == 17
 
