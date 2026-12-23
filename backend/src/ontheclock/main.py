@@ -40,8 +40,10 @@ from ontheclock.api import (
     account,
     admin,
     admin_captures,
+    admin_copied,
     admin_espn_numbers,
     admin_models,
+    admin_wednesday,
     alerts,
     auth,
     board,
@@ -94,6 +96,7 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
@@ -1064,10 +1067,19 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     (.github/workflows/captures-health.yml). Public: it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
-        return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
-            "captures": "disabled"
-        }
+        return dict.fromkeys(
+            (
+                "capturesNote",
+                "capturesHead",
+                "capturesLinesAt",
+                "capturesCopiedAt",
+                "capturesWatchedSince",
+            ),
+            "",
+        ) | {"captures": "disabled"}
     found = loop.health()
+    marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
+    since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
     # the record up to each logged head can't be rebuilt unnoticed (docs/CAPTURES.md).
     return {
@@ -1075,6 +1087,10 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesNote": found.note,
         "capturesHead": loop.head,
         "capturesLinesAt": loop.lines_at,
+        # When the operator's PC last finished copying the server's irreplaceable files,
+        # and since when the server has been looking (#862).
+        "capturesWatchedSince": since,
+        "capturesCopiedAt": copied,
     }
 
 
@@ -1231,6 +1247,9 @@ def _uploads_on(settings: Settings) -> bool:
 
 def _include_admin(app: FastAPI, settings: Settings) -> None:
     """The operator's routes, each only when its token is set."""
+    app.state.copy_marker = (
+        None if settings.captures_dir is None else CopyMarker(settings.captures_dir.parent)
+    )
     if settings.admin_token is not None:
         app.include_router(admin.router)
     if _uploads_on(settings):
@@ -1243,10 +1262,15 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_captures.router)
+        app.include_router(admin_copied.router)
     if settings.accounts_db is not None and (
         settings.admin_token is not None or settings.models_token is not None
     ):
         app.include_router(admin_espn_numbers.router)
+    if settings.own_week_dir is not None and (
+        settings.admin_token is not None or settings.models_token is not None
+    ):
+        app.include_router(admin_wednesday.router)
     # Set once the server has started.
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).

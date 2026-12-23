@@ -236,6 +236,43 @@ On the PC, `deploy\setup-pc.ps1 -Action Register` (or `deploy\captures-task.ps1 
 Register` after the model promote task has made the token) does this every day into
 `data\server-captures`; output goes to `task.log` there.
 
+### The other two files that exist nowhere else (#862)
+
+The same command, after the captures, also copies two stores into `espn-numbers/` and
+`wednesday/` of the `--out` folder: the weekly copies of ESPN's numbers and the dated ESPN
+draft lists (`/data/espn-numbers`, `GET /api/v1/admin/espn-numbers`, with `/file?path=`),
+and the Wednesday forecast's dated files `wednesday-lines-<season>.json`,
+`wednesday-ranks-<season>.json` and `wednesday-hurt-<season>.json` (`/data/own_week`,
+`GET /api/v1/admin/wednesday`, `/file?path=`; their sources overwrite them, so the volume
+holds the only record). No other file of those folders is ever listed or sent. The saved
+ESPN data and the expert ranks are for the owner only: `data\` is not in the repository,
+and the routes need the admin or models token.
+
+* Only files whose SHA-256 differs are fetched. A changed file replaces the copy and the
+  previous one stays once, as `<name>.prev`. A damaged download (size or hash differs from
+  the list) is refused and the pull stops with exit 1.
+* A file gone on the server stays on the PC. The exception is an account that was deleted:
+  the list names the accounts that exist, and a folder under `espn-numbers/` of an account
+  not in it is removed. Nothing is removed when the server names none of the accounts held
+  here (a rebuilt accounts file): the copies are then what is left.
+* An older server without the routes is skipped with one line; the exit code stays 0.
+* **To put the files back** after losing the volume: copy `espn-numbers\` to
+  `/data/espn-numbers` and the files of `wednesday\` to `/data/own_week` (a store opened
+  on the copy reads the same files; `test_store_copies.py` checks it). The captures come
+  back the way the section above describes.
+
+At the end of a complete pull the command posts `POST /api/v1/admin/captures/copied` (the
+admin or models token, no body). The server keeps only that time, in `captures-copied.json`
+beside the captures folder, with when it first looked, and shows them on `/healthz` as
+`capturesCopiedAt` and `capturesWatchedSince`. The PC task that already runs the pull
+daily (`deploy\captures-task.ps1`) needs no change (it is registered already).
+
+**The alarm.** `captures-health.yml` fails from August to January when `capturesCopiedAt`
+is more than 14 days old, or when it is empty 14 days after the server first looked. The
+message says: "Turn on the PC for an hour, or run `deploy\captures-task.ps1 -Action
+RunNow`." (GitHub emails the owner of a failed scheduled run.) The check's shell is tested
+on made-up answers in `deploy/tests/test_captures_copy_check.py`.
+
 ## Are past weekly projections safe to backtest on?
 
 Once a week's games are over (a day after the last), compare the captures taken before

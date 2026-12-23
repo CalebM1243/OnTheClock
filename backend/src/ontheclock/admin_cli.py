@@ -137,7 +137,10 @@ def _pull_captures(args: argparse.Namespace) -> int:
         f"{pulled.lines} new manifest lines, {pulled.files} files downloaded "
         f"({pulled.bytes // 1000} KB) into {args.out}"
         + (f"; head {pulled.head[:12]}" if pulled.head else "")
+        + f"; {pulled.stores} ESPN number and Wednesday files copied"
     )
+    for note in pulled.notes:
+        print(note)
     return code
 
 
