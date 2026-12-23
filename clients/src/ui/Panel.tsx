@@ -878,7 +878,12 @@ export function Panel(props: PanelProps): JSX.Element {
 
       {view.clock ? <Clock clock={view.clock} /> : null}
 
-      <Notices view={view} onRetry={props.onRetry} onCopy={props.onCopyDiagnostics} />
+      <Notices
+        view={view}
+        onRetry={props.onRetry}
+        onCopy={props.onCopyDiagnostics}
+        onOpenSettings={props.onOpenSettings}
+      />
       <KeeperHint query={view.keepers} page={props.keepersPage} />
 
       {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
@@ -1048,6 +1053,7 @@ function Notices(props: {
   readonly view: PanelView;
   readonly onRetry: () => void;
   readonly onCopy: (() => Promise<boolean>) | undefined;
+  readonly onOpenSettings?: (() => void) | undefined;
 }) {
   const { connection, hasBoard, notices } = props.view;
   return (
@@ -1071,6 +1077,11 @@ function Notices(props: {
           {connection.canRetry ? (
             <button type="button" class="otc-btn" onClick={props.onRetry}>
               {connection.retryLabel ?? "Try again"}
+            </button>
+          ) : null}
+          {connection.settingsLabel !== undefined && props.onOpenSettings ? (
+            <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
+              {connection.settingsLabel}
             </button>
           ) : null}
           {(connection.lostFor ?? 0) >= DIAGNOSTICS_AFTER_SECONDS ? (
@@ -1168,7 +1179,7 @@ function Start(props: {
         ) : null}
         {settings ? (
           <button type="button" class="otc-btn" onClick={props.onOpenSettings}>
-            Open settings
+            {connection.settingsLabel ?? "Open settings"}
           </button>
         ) : null}
         <CopyDiagnostics onCopy={props.onCopy} />

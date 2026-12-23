@@ -10,6 +10,16 @@ week both rosters field their best legal starting lineup by the real points thos
 players scored that week, and the side's *gain* is the sum over weeks of
 ``lineup(real) - lineup(counterfactual)``.
 
+**Lineups a manager could have set** (the rule since 23 Dec 2026, issue #777). Starters
+are picked by each player's average over the weeks he played this season (a missing entry
+or exactly 0 means he did not play that week: he can't start and the 0 does not enter
+his average), then paid what they really scored that week. Hindsight lineups made a deep
+bench look far more useful than any manager could make it (managers' real lineups caught
+about none of the extra points). The "never happened" roster is cut to the real roster's
+size, dropping its lowest averages, so a many-for-one trade does not compare a bigger
+roster with a smaller one. The old hindsight rule is :func:`hindsight_lineup_points`
+(still used by the draft grade and the trade backtest's second figure).
+
 Both lineups may also start a **replacement-level player** at any position (one per
 open slot): what a waiver streamer would have scored. A roster spot freed in a
 many-for-one trade is then filled at replacement level, and an empty slot never
@@ -28,6 +38,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from ontheclock.backtest.scoring import _assign
 from ontheclock.domain.enums import Position, RosterSlot
@@ -71,6 +82,7 @@ class SeasonData:
     """Week -> position -> what a replacement-level player scored."""
     starters: Mapping[int, Mapping[int, frozenset[str]]] = field(default_factory=dict)
     """Week -> team -> the players the team really started (empty slots left out)."""
+    _cache: dict[str, Any] = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @property
     def weeks(self) -> list[int]:
@@ -134,10 +146,16 @@ def grade_season(data: SeasonData, moves: Sequence[Move]) -> Report:
 
 
 def grade_move(
-    data: SeasonData, move: Move, real: dict[tuple[int, int], float] | None = None
+    data: SeasonData,
+    move: Move,
+    real: dict[tuple[int, int], float] | None = None,
+    *,
+    hindsight: bool = False,
 ) -> MoveGrade:
+    """``hindsight``: set every lineup in hindsight (the rule before issue #777), which
+    is the old report card the trade backtest still prints beside the new figure."""
     real = {} if real is None else real
-    sides = tuple(_grade_side(data, move, side, real) for side in move.sides)
+    sides = tuple(_grade_side(data, move, side, real, hindsight) for side in move.sides)
     if move.kind is MoveKind.TRADE and len(sides) == 2:
         a, b = sides
         swing = abs(a.gain - b.gain)
@@ -147,7 +165,11 @@ def grade_move(
 
 
 def _grade_side(
-    data: SeasonData, move: Move, side: Side, real_cache: dict[tuple[int, int], float]
+    data: SeasonData,
+    move: Move,
+    side: Side,
+    real_cache: dict[tuple[int, int], float],
+    hindsight: bool = False,
 ) -> SideGrade:
     first = effective_week(data, move, side)
     if first is None:
@@ -160,10 +182,17 @@ def _grade_side(
         if week < first or roster is None:
             continue
         key = (week, side.team)
-        if key not in real_cache:
-            real_cache[key] = _lineup_points(data, week, roster)
-        real = real_cache[key]
-        without = _lineup_points(data, week, (roster - side.gets) | side.gives)
+        alt = (roster - side.gets) | side.gives
+        if hindsight:
+            if key not in real_cache:
+                real_cache[key] = hindsight_lineup_points(data, week, roster)
+            real = real_cache[key]
+            without = hindsight_lineup_points(data, week, alt)
+        else:
+            if key not in real_cache:
+                real_cache[key] = lineup_points(data, week, roster)
+            real = real_cache[key]
+            without = lineup_points(data, week, alt, size=len(roster) if side.gets else None)
         gain += real - without
         weeks += 1
         trail.append(gain)
@@ -202,7 +231,70 @@ def best_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> f
     return float(sum(players[i][1] for i, _ in _assign(data.seats, players)))
 
 
-def _lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
+def season_averages(data: SeasonData) -> tuple[dict[str, float], dict[Position, float]]:
+    """Each player's average over the weeks he played (a missing entry or 0 is not a week
+    played), and each position's average replacement level over the season."""
+    cached = data._cache.get("averages")
+    if cached is not None:
+        return cached  # type: ignore[no-any-return]
+    total: dict[str, float] = defaultdict(float)
+    played: dict[str, int] = defaultdict(int)
+    for week_points in data.points.values():
+        for player, value in week_points.items():
+            if value != 0:
+                total[player] += value
+                played[player] += 1
+    repl_total: dict[Position, float] = defaultdict(float)
+    repl_weeks: dict[Position, int] = defaultdict(int)
+    for week_levels in data.replacement.values():
+        for position, level in week_levels.items():
+            repl_total[position] += level
+            repl_weeks[position] += 1
+    found = (
+        {p: total[p] / played[p] for p in played},
+        {p: repl_total[p] / repl_weeks[p] for p in repl_weeks},
+    )
+    data._cache["averages"] = found
+    return found
+
+
+def lineup_points(
+    data: SeasonData, week: int, roster: frozenset[str], size: int | None = None
+) -> float:
+    """What the lineup a manager could have set from ``roster`` scored in ``week``:
+    starters picked by their season averages (replacement-level players too, at that
+    position's season level), paid their real points that week. A player with no entry
+    or exactly 0 that week did not play and can't start. ``size``: cut the roster to this
+    many players first, dropping the lowest season averages (ties by id)."""
+    averages, levels = season_averages(data)
+    kept = sorted(roster)
+    if size is not None and len(kept) > size:
+        kept = sorted(kept, key=lambda p: (-averages.get(p, 0.0), p))[:size]
+    points = data.points.get(week, {})
+    picked: list[tuple[Position | None, float]] = []
+    paid: list[float] = []
+    for player in kept:
+        got = points.get(player)
+        if got is None or got == 0 or player not in averages:
+            continue
+        picked.append((data.positions.get(player), averages[player]))
+        paid.append(got)
+    repl = data.replacement.get(week, {})
+    counts: dict[Position, int] = defaultdict(int)
+    for seat in data.seats:
+        for position in seat.eligible:
+            counts[position] += 1
+    for position, count in sorted(counts.items()):
+        value = repl.get(position)
+        if value is not None and position in levels:
+            picked.extend([(position, levels[position])] * count)
+            paid.extend([value] * count)
+    return float(sum(paid[i] for i, _ in _assign(data.seats, picked)))
+
+
+def hindsight_lineup_points(data: SeasonData, week: int, roster: frozenset[str]) -> float:
+    """The old rule (before issue #777): the best lineup by what the players really
+    scored that week, replacement-level fill included."""
     points = data.points.get(week, {})
     players: list[tuple[Position | None, float]] = [
         (data.positions.get(p), points.get(p, 0.0)) for p in sorted(roster)

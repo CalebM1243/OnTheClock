@@ -513,7 +513,9 @@ session. The database keeps only hashes of sessions, like keys. Details:
   Free means switching to Hobby or lowering `ONTHECLOCK_PREDICTION_RUNS`.
 * **Alert "Data damaged"** (`data: damaged` on `/healthz`): one of the files beside the
   accounts file (`notes.sqlite3`, `imports.sqlite3` or `accounts.sqlite3`) was not a
-  database. The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
+  database, or its integrity check failed (`PRAGMA quick_check` also reports a NOT NULL or
+  CHECK violation, so a healthy file with one odd row is moved aside too: look in the
+  `.damaged-` file first). The server moved it aside as `<name>.damaged-<UTC time>` (at most two are
   kept per file, with their `-wal` and `-shm`) and started with a new empty one. Nothing
   to do for notes or imports unless someone wants them back (copy the aside file out with
   `railway ssh`, open it with `sqlite3` and read what is left). Alert stays for 7 days. A

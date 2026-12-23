@@ -15,6 +15,15 @@ from ontheclock.waivers.replay import SeatSeason
 KEEP_ABOVE = 1.6
 """A miss whose range tops out below this, half of what the version showed before, takes
 those leagues back to the floor of 6, 2 moves and no forecast."""
+FIRST_STEP_ABOVE = 0.3
+"""The first step passes only if its range is above this many points a week: the most the
+replay's small lean toward our side was worth to it (issue #834). It was 0."""
+SECOND_STEP_ABOVE = 0.1
+"""The second step passes only above this (the lean was worth about 0.05 to it). It was 0."""
+REAL_MANAGER_ABOVE = 0.3
+"""An issue about the real manager is filed only if that range is above this. It was 0."""
+DUMMY_ABOVE = 0.0
+"""The dummy keeps its line at 0, which is stricter for us."""
 
 
 @dataclass(frozen=True)
@@ -27,7 +36,7 @@ class Verdict:
 
     @property
     def passed(self) -> bool:
-        return self.first.low > 0 and not self.dummy_passes
+        return self.first.low > FIRST_STEP_ABOVE and not self.dummy_passes
 
     @property
     def second_judged(self) -> bool:
@@ -35,7 +44,7 @@ class Verdict:
 
     @property
     def dummy_passes(self) -> bool:
-        return self.dummy.low > 0
+        return self.dummy.low > DUMMY_ABOVE
 
 
 def _seasons(league: str, seat: Mapping[str, Any]) -> SeatResult:
@@ -105,7 +114,7 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
     out += [
         f"   first step, {found.arm} minus Wednesday only: {first.text()}",
         f"   smallest effect seen four times in five: {first.smallest_effect:.2f};"
-        f" chance to pass on a season like this: {first.chance_above(0.0):.0%}",
+        f" chance to pass on a season like this: {first.chance_above(FIRST_STEP_ABOVE):.0%}",
     ]
     if found.dummy_passes:
         out.append(
@@ -134,7 +143,7 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
     out.append(f"   dummy: {found.dummy.text()}: {dealt}")
     if found.second_judged:
         verdict = "PASS: the lower floor and the forecast held too"
-        if not second.low > 0:
+        if not second.low > SECOND_STEP_ABOVE:
             verdict = "not shown, and nothing changes"
         out.append(f"   second step, the version minus the plain Sunday look: {second.text()}")
         out.append(f"   smallest effect {second.smallest_effect:.2f}; VERDICT: {verdict}")
@@ -146,9 +155,10 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
     out.append("   reported beside it, deciding nothing:")
     real = difference(report, found.arm, lg.REAL)
     out.append(f"   {found.arm} minus the real manager: {real.text()}")
-    if real.low > 0:
+    if real.low > REAL_MANAGER_ABOVE:
         out.append(
-            "   its whole range is above 0: file an issue (this can't take 'not proven' off)"
+            f"   its whole range is above +{REAL_MANAGER_ABOVE}: file an issue (this can't take"
+            " 'not proven' off)"
         )
     out.append(f"   {found.arm} minus no moves: {difference(report, found.arm, lg.NOTHING).text()}")
     out.append(

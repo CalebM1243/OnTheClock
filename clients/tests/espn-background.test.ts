@@ -49,6 +49,7 @@ class Store {
 const THURSDAY = Date.UTC(2026, 11, 24, 15, 0);
 const WEDNESDAY = Date.UTC(2026, 11, 23, 15, 0);
 const MIN = 60_000;
+const HOUR_MS = 3_600_000;
 
 function report(kind: ReadKind, historySent = false): ReadReport {
   return { kind, text: kind, historySent };
@@ -322,6 +323,46 @@ describe("a stop that lasts, and old seasons", () => {
     // a later season does replace it
     await t.bg.visited({ leagueId: "111", season: 2027, teamId: 3 });
     expect(t.stored()[0]?.season).toBe(2027);
+  });
+});
+
+describe("a league does not outlive its sign-in", () => {
+  it("a wake an hour after the key changed reads nothing", async () => {
+    const t = setup();
+    await t.visit();
+    await t.bg.clear(); // what the worker does when another key or server is saved
+    t.advance(HOUR_MS);
+    expect(await t.bg.wake()).toBe("done");
+    expect(t.reads).toEqual([]);
+  });
+
+  it("a send answered after the sign-in changed leaves the list empty", async () => {
+    const t = setup();
+    let same = true;
+    const stillValid = () => Promise.resolve(same);
+    await t.bg.visited({ leagueId: "111", season: 2026, teamId: 3 }, true, stillValid);
+    expect(t.stored()).toHaveLength(1);
+    await t.bg.clear();
+    same = false; // the key changed while the send was under way
+    await t.bg.visited({ leagueId: "111", season: 2026, teamId: 3 }, true, stillValid);
+    await t.bg.historySentFromTab("111", 2026, stillValid);
+    expect(t.stored()).toEqual([]);
+  });
+
+  it("a read that finishes after the leagues were cleared adds nothing back", async () => {
+    const t = setup();
+    await t.visit();
+    t.advance(31 * MIN);
+    t.answer(async () => {
+      await t.bg.clear();
+      return report("sent", true);
+    });
+    await t.bg.wake();
+    expect(t.stored()).toEqual([]);
+    t.answer(() => report("auth"));
+    await t.visit("222");
+    await t.bg.clear();
+    expect(t.stored()).toEqual([]);
   });
 });
 

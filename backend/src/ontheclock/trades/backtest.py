@@ -261,7 +261,7 @@ def _check_trade(
     stats: SeasonStats,
     move: Move,
 ) -> TradeCheck | str:
-    grade = grade_move(data, move)
+    grade = grade_move(data, move, hindsight=True)
     firsts = {s.first_week for s in grade.sides}
     if len(firsts) != 1 or None in firsts:
         return "trade not seen in both rosters"

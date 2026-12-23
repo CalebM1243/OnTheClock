@@ -30,6 +30,7 @@ from ontheclock.adapters.errors import (
 from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.projections import listed_places
 from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.waivers import league_place
 from ontheclock.domain.enums import DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.recommend.keeper_league import (
@@ -336,7 +337,11 @@ def get_sleeper_client(request: Request) -> SleeperClient:
     return client
 
 
-@router.get("/keepers/sleeper/{league_id}", response_model=LeagueReadOut)
+@router.get(
+    "/keepers/sleeper/{league_id}",
+    response_model=LeagueReadOut,
+    dependencies=[Depends(league_place)],
+)
 async def read_sleeper_league(
     league_id: SleeperIdPath,
     user: Annotated[str, Query(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_]+$")],

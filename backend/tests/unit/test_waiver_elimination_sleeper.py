@@ -231,12 +231,14 @@ def test_the_shape_is_logged_once_without_values(
 
 @pytest.fixture
 def live(fake_sleeper: FakeSleeperAPI) -> FakeSleeperAPI:
-    def row(pid: str, pos: str, pts: float) -> dict[str, Any]:
-        player = {"first_name": "P", "last_name": pid, "position": pos, "team": "KC"}
+    def row(pid: str, pos: str, pts: float, status: str | None = None) -> dict[str, Any]:
+        player = {"first_name": "P", "last_name": pid, "position": pos, "team": "KC",
+                  "injury_status": status}  # fmt: skip
         return {"player_id": pid, "stats": {"pts_std": pts}, "player": player}
 
     projected = [row("q1", "QB", 20), row("r1", "RB", 5), row("fa", "RB", 9),
-                 row("chopped", "RB", 15), row("theirs", "RB", 30)]  # fmt: skip
+                 row("chopped", "RB", 15), row("theirs", "RB", 30),
+                row("hurt", "RB", 2, "Out")]  # fmt: skip
     fake_sleeper.responses.update({
         f"/league/{LEAGUE}": _league(last_scored_leg=14),
         f"/league/{LEAGUE}/rosters": [
@@ -295,6 +297,20 @@ def test_a_team_that_is_out_gets_no_advice(live: FakeSleeperAPI) -> None:
     assert body["guillotine"]["youAreOut"] is True
     assert body["moves"] == body["roster"] == body["starters"] == body["alerts"] == []
     assert body["budgetLeft"] is None
+
+
+def test_only_a_team_that_is_out_loses_its_alerts(live: FakeSleeperAPI) -> None:
+    rosters = live.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"].append("hurt")
+    with _api() as api:
+        alive = _advice(api, "me_user")
+    assert [a["player"]["playerId"] for a in alive["alerts"]] == ["hurt"]
+    rosters[0]["players"].remove("hurt")
+    rosters[2]["players"].append("hurt")
+    with _api() as api:
+        gone = _advice(api, "gone")
+    assert gone["guillotine"]["youAreOut"] is True
+    assert gone["alerts"] == []
 
 
 class _Sunday:

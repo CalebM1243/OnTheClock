@@ -274,3 +274,60 @@ def test_rollbacks_stay_possible_while_the_schemas_do_not_change() -> None:
         "that can run on the new schema (it must accept it without writing it), then "
         "the one that writes it, then update this test (issue #860, docs/DEPLOY.md)."
     )
+
+
+def _count_aside(folder: Path, name: str) -> int:
+    return len(list(folder.glob(f"{name}.damaged-*")))
+
+
+def test_a_file_damaged_in_the_middle_that_still_opens_is_moved_aside(tmp_path: Path) -> None:
+    """The first page is fine, so opening and reading the schema work: only the
+    integrity check (``verify``) sees it."""
+    folder, _ = _folder(tmp_path)
+    notes = NoteStore(folder / NOTES_FILE)
+    for n in range(400):
+        notes.put("account:1", f"p{n}", "target", "note " * 80)
+    notes.close()
+    path = folder / NOTES_FILE
+    data = bytearray(path.read_bytes())
+    assert len(data) > 4096 * 6
+    data[4096 * 3 : 4096 * 3 + 4096] = b"\xff" * 4096
+    path.write_bytes(bytes(data))
+    db = sqlite3.connect(path)
+    db.execute("SELECT name FROM sqlite_master").fetchall()  # it does open and read
+    with pytest.raises(sqlite3.DatabaseError):
+        damaged.verify(db)
+    db.close()
+    with _client(folder) as api:
+        assert api.get("/healthz").json()["data"] == "damaged"
+    assert _count_aside(folder, NOTES_FILE) == 1
+
+
+def test_numbers_are_also_found_in_phone_alerts_and_espn_copies(tmp_path: Path) -> None:
+    from ontheclock.alerts_push.store import PUSH_FILE, PushStore
+    from ontheclock.league_copies import COPIES_FILE, LeagueCopies
+
+    PushStore(tmp_path / PUSH_FILE, key=None).close()
+    LeagueCopies(tmp_path / COPIES_FILE, key=None).close()
+    assert damaged.highest_account_number(tmp_path) == 0
+    db = sqlite3.connect(tmp_path / PUSH_FILE)
+    db.execute("INSERT INTO sent VALUES (31, 'l', 1.0, x'00')")
+    db.commit()
+    db.close()
+    assert damaged.highest_account_number(tmp_path) == 31
+    db = sqlite3.connect(tmp_path / COPIES_FILE)
+    db.execute("INSERT INTO copies VALUES (47, 'l', 'k', 1.0, x'00')")
+    db.commit()
+    db.close()
+    assert damaged.highest_account_number(tmp_path) == 47
+
+
+def test_an_existing_smaller_sequence_is_raised_not_ignored(tmp_path: Path) -> None:
+    path = tmp_path / ACCOUNTS_FILE
+    with AccountStore(path) as store:
+        store.create("a")
+        store.delete("a")  # the sequence now holds 1
+    with AccountStore(path, first_number=20) as store:
+        assert store.create("b")[0].id == 21
+    with AccountStore(path, first_number=5) as store:  # never lowered
+        assert store.create("c")[0].id == 22
