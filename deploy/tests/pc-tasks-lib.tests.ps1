@@ -299,3 +299,4 @@ try {
 
 if ($script:failures.Count) { Write-Output "$($script:failures.Count) check(s) failed"; exit 1 }
 Write-Output "all pc-tasks checks passed"
+exit 0
