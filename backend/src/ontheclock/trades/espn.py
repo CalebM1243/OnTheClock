@@ -30,9 +30,10 @@ def espn_trade_league(
     news: Mapping[int, SleeperStatus] | None = None,
     byes: Mapping[str, int] | None = None,
     games: WeekLines | None = None,
+    sleeper: Mapping[int, float] | None = None,
 ) -> TradeLeague:
     positions = roster_positions(snapshot.lineup_slot_counts)
-    players = espn_players(snapshot, news, byes, games, read_at)
+    players = espn_players(snapshot, news, byes, games, read_at, sleeper)
     teams = tuple(
         TradeTeam(
             team_id=str(t.id),

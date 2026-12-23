@@ -66,6 +66,8 @@ class Kept:
     """Who had already kicked off when ``advice`` was worked out."""
     statuses: Mapping[int, SleeperStatus] | None = None
     """The injury news ``advice`` was worked out with, newer than the ESPN read."""
+    sleeper: Mapping[int, float] | None = None
+    """Sleeper's numbers ``advice`` was averaged with."""
     corrected: Mapping[str, float] | None = None
     """The kicker and defense values it was worked out with
     (:mod:`ontheclock.waivers.espn_form`)."""
@@ -97,6 +99,7 @@ class EspnWaiverStore:
         snapshot: EspnWaiverSnapshot | None = None,
         started: frozenset[str] = frozenset(),
         statuses: Mapping[int, SleeperStatus] | None = None,
+        sleeper: Mapping[int, float] | None = None,
         corrected: Mapping[str, float] | None = None,
     ) -> None:
         now = self._monotonic()
@@ -120,6 +123,7 @@ class EspnWaiverStore:
             snapshot,
             started,
             statuses,
+            sleeper,
             corrected,
         )
         leagues.move_to_end(league_id)
@@ -157,6 +161,7 @@ class EspnWaiverStore:
         advice: LiveAdvice,
         statuses: Mapping[int, SleeperStatus],
         started: frozenset[str],
+        sleeper: Mapping[int, float] | None = None,
     ) -> Kept | None:
         """``old``'s advice worked out again; its age and place are unchanged. ``None``
         when something newer has replaced ``old`` meanwhile."""
@@ -168,6 +173,7 @@ class EspnWaiverStore:
             advice=advice,
             checked=self._monotonic(),
             statuses=statuses,
+            sleeper=sleeper,
             started=started,
         )
         return new
