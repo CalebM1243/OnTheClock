@@ -151,6 +151,20 @@ PAGE_HEADROOM_SECONDS = 1.0
 free, so a draft that starts meanwhile finds its first poll a turn inside the limit."""
 
 
+async def _nothing() -> None:
+    return None
+
+
+async def _warm_up(app: FastAPI) -> None:
+    """Once after a start, in the regular season: read what the first League page would
+    (see :meth:`WaiverService.warm`). In the background, never raises, and ends with the
+    server."""
+    try:
+        await waivers.get_waivers_of(app).warm()
+    except Exception as exc:  # an extra: a page reads for itself
+        log.info("warm-up stopped (%s)", type(exc).__name__)
+
+
 def create_app(
     settings: Settings | None = None, *, polling: PollingConfig | None = None
 ) -> FastAPI:
@@ -293,9 +307,14 @@ def create_app(
                 app, settings, predictions, advice, reports
             )
             practice = _start_practice(app, settings, predictions, advice, client, reports)
+            warming = asyncio.create_task(
+                _warm_up(app) if settings.league_warm_up else _nothing(), name="league-warm-up"
+            )
             try:
                 yield
             finally:
+                warming.cancel()
+                await asyncio.gather(warming, return_exceptions=True)
                 # First the people watching: they are told, then nothing asks any more.
                 await channels.close()
                 await espn_channels.close()

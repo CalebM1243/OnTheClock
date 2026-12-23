@@ -23,7 +23,13 @@ from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
-from ontheclock.waivers.service import MAX_WEEK, LeagueNotReadyError, WaiverService
+from ontheclock.waivers.service import (
+    MAX_WEEK,
+    LeagueNotReadyError,
+    WaiverService,
+    settled,
+    value,
+)
 
 MAX_TEAMS = 32
 LABEL_LENGTH = 40
@@ -40,17 +46,27 @@ class TradeService:
         self, league_id: str, username: str | None, *, owner: bool = False
     ) -> TradeLeague:
         client = self._waivers.client
-        league = obj(await client.get_raw(f"/league/{league_id}"))
-        rosters = await client.get_raw(f"/league/{league_id}/rosters")
-        users = await client.get_raw(f"/league/{league_id}/users")
-        state = obj(await client.get_raw_nfl_state())
+
+        async def who() -> str | None:
+            return None if username is None else (await client.get_user(username)).user_id
+
+        # Side by side; their errors are raised in the order the reads used to run.
+        league_r, rosters_r, users_r, state_r, who_r = await settled(
+            client.get_raw(f"/league/{league_id}"),
+            client.get_raw(f"/league/{league_id}/rosters"),
+            client.get_raw(f"/league/{league_id}/users"),
+            client.get_raw_nfl_state(),
+            who(),
+        )
+        league, rosters = obj(value(league_r)), value(rosters_r)
+        users, state = value(users_r), obj(value(state_r))
         week = state.get("week")
         season = str(league.get("season") or "")
         if state.get("season_type") != "regular" or not isinstance(week, int):
             raise LeagueNotReadyError("trades are analyzed in the regular season")
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
-        user_id = None if username is None else (await client.get_user(username)).user_id
+        user_id = value(who_r)
         players, read_at, outlook, unseated, source = await self._waivers.league_players(
             league, season, week, rosters, lines=self._lines, owner=owner
         )

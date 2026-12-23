@@ -1658,3 +1658,28 @@ The server itself has not been measured.
 **Personal use.** The expert ranks may serve the owner's account only, so the caller of
 `WednesdayStore.week` asks only on the owner's behalf.
 
+
+## Opening Waivers and Lineup fast (issue 784)
+
+What a League tab waits for, in order of what it cost on a real 16-team league in week 16
+(Waivers' first open after a restart: 8.2 s, after 40 minutes: 3.1 s):
+
+- **Reads side by side.** League, rosters, users, NFL state, the user and the trending
+  list (`WaiverService.advice`, `LineupService.week`, `TradeService.league`) are read
+  together, as are this week's, next week's and the season's projections (`_numbers`), the
+  two weeks of transactions (`_addable`) and, on Lineup, the matchups beside the players.
+  `settled` waits for every read and `value` raises an answer's error where the sequential
+  code would have awaited it, so the error that won before still wins (unknown league or
+  user 404, out of season 409, bad data 502, Sleeper down 503) and no read is left running
+  unobserved. The weekly stats read is **not** in a group: a slow or failed one must fall
+  back on its own within `WEEKLY_READ_SECONDS`. At most 6 page reads run at once.
+- **Season stats rebuilt only when the rows change.** After 30 minutes the season
+  projections are read again. When the new rows equal the kept ones, `_rows` keeps the old
+  list and its `same_since` time, and `_season_stats` is keyed on that time, so the built
+  stats stay. `read_at` still shows the newest read.
+- **Warm-up after a start** (`ONTHECLOCK_LEAGUE_WARM_UP`, on by default). Once the server
+  is up, a background task (`WaiverService.warm`) reads this and next week's projections,
+  the season's, this season's weekly stats, the schedule and ESPN's week through the stores
+  the pages use. Regular season only, once, never blocks startup or `/healthz`, never
+  raises, and is cancelled at shutdown. What the first page still pays is CPU: building
+  the stats, the outlook and the lineup search.
