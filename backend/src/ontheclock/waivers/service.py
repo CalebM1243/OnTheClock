@@ -18,7 +18,7 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
@@ -407,7 +407,7 @@ class WaiverService:
         season, week = str(league.get("season") or ""), state.get("week")
         if why := not_in_season(state, season, week, "waiver advice is for the regular season"):
             raise LeagueNotReadyError(why)
-        assert isinstance(week, int)  # not_in_season has refused any other
+        week = cast(int, week)  # not_in_season has refused any other
         if not _SEASON.fullmatch(season):
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):

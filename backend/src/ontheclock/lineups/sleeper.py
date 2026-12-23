@@ -7,7 +7,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.seasons import obj
@@ -50,7 +50,7 @@ class LineupService:
         season = str(league.get("season") or "")
         if why := not_in_season(state, season, week, "lineup advice is for the regular season"):
             raise LeagueNotReadyError(why)
-        assert isinstance(week, int)  # not_in_season has refused any other
+        week = cast(int, week)  # not_in_season has refused any other
         if isinstance(rosters, list) and not is_guillotine(league):
             settings = finite_numbers(league.get("settings"))
             if over := sleeper_over(settings, week, len(rosters)):
