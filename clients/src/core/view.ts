@@ -1518,11 +1518,12 @@ function goneLine(
   if (gone === null || gone.managerId !== managerId) return null;
   const pick = snapshot.picks.find((candidate) => candidate.pickNo === gone.pickNo);
   if (pick === undefined || !pickIds(pick).includes(gone.playerId)) return null;
-  const latest = snapshot.picks.reduce((most, one) => Math.max(most, one.pickNo), 0);
+  const made = snapshot.picks.filter((one) => !one.isKeeper);
+  const latest = made.reduce((most, one) => Math.max(most, one.pickNo), 0);
   if (latest - gone.pickNo >= GONE_PICKS) return null;
   // The list he was first on was for a pick the person has since made.
   const since = (one: DraftPick) =>
-    one.pickNo > gone.pickNo && one.manager.platformId === managerId;
+    !one.isKeeper && one.pickNo > gone.pickNo && one.manager.platformId === managerId;
   if (snapshot.picks.some(since)) return null;
   const team = managerName(managers(snapshot).get(pick.manager.platformId), pick.draftSlot);
   const label = pickLabel(pick.pickNo, snapshot.context.settings.teams);

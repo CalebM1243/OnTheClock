@@ -340,6 +340,27 @@ describe("'is gone'", () => {
     expect(gone(redone)).toBeNull();
   });
 
+  it("is said in a keeper draft, where keepers sit on the board at much later picks", () => {
+    const state = takeFirst(between(null, 26), 27);
+    const live = structuredClone(state.live!) as LiveMessage;
+    const mine = state.advice!.advice.managerId;
+    const keeper = (pickNo: number, platformId: string, id: string) => ({
+      ...live.snapshot.picks[0]!,
+      pickNo,
+      isKeeper: true,
+      manager: { ...live.snapshot.picks[0]!.manager, platformId },
+      player: { ...live.snapshot.picks[0]!.player, platformId: id, playerKey: `espn:${id}` },
+    });
+    (live.snapshot as any).picks = [
+      ...live.snapshot.picks,
+      keeper(150, mine, "k1"),
+      keeper(151, "someone-else", "k2"),
+    ];
+    const kept = reduce(state, { kind: "message", message: live });
+    expect(gone(kept)).toBe(gone(state));
+    expect(gone(kept)).not.toBeNull();
+  });
+
   it("names the team that took him", () => {
     const state = takeFirst(between(null, 26), 27);
     const pick = state.live!.snapshot.picks.find((one) => one.pickNo === 27)!;
