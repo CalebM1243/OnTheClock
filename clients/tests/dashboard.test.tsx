@@ -181,10 +181,21 @@ describe("the dashboard", () => {
     expect(clients).toHaveLength(0);
   });
 
-  it("links to the privacy notice from the setup form", () => {
+  it("links to the privacy notice from the footer of the setup page", () => {
     show();
-    const link = screen.getByRole("link", { name: "What OnTheClock keeps about you" });
+    const link = screen.getByRole("link", { name: "Privacy" });
     expect(link.getAttribute("href")).toBe("/app/privacy/");
+  });
+
+  it("has the menu and footer, and only two links of its own under the form", () => {
+    show();
+    expect(screen.getByRole("navigation", { name: "OnTheClock pages" })).toBeTruthy();
+    expect(screen.getByRole("contentinfo")).toBeTruthy();
+    const form = document.querySelector("form.otd-setup") as HTMLElement;
+    expect([...form.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
+      "/app/league/",
+      "/app/board/",
+    ]);
   });
 
   it("follows a pasted draft link: the board first, then the chosen team's advice", async () => {

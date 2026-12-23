@@ -2,16 +2,15 @@
 export const PRACTICE_CSS = `
 #app:has(.otp-draft), #app:has(.otp-setup-wrap) { height: auto; min-height: 100dvh; }
 .otp-wait { margin: auto; color: var(--ot-muted); }
-.otp-setup-wrap { width: 100%; max-width: 560px; margin: 0 auto; padding: 24px 0; }
-.otp-title { margin: 0 22px; font-size: 26px; display: flex; gap: 10px; align-items: center; }
-.otp-title svg { color: var(--ot-accent); }
+.otp-setup-wrap { width: 100%; max-width: 560px; margin: 0 auto; }
 .otp-setup { max-width: 560px; }
+.otp-setup-wrap > .otd-setup { padding: var(--ot-space-2) 0 0; }
 .otp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .otp-setup select { height: 48px; border-radius: 12px; border: 1px solid var(--ot-line); background: var(--ot-surface); color: var(--ot-text); padding: 0 12px; font: inherit; }
 .otp-setup select:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otp-modes { display: flex; gap: 8px; }
-.otd-setup .otp-mode { flex: 1; height: 44px; background: var(--ot-surface); color: var(--ot-text); border: 1px solid var(--ot-line); font-weight: 600; }
-.otd-setup .otp-mode.otp-on { background: var(--ot-accent-bg); border-color: var(--ot-accent); color: var(--ot-accent-text); }
+.otp-modes { display: flex; align-self: stretch; }
+.otd-setup .otp-modes button { flex: 1 1 auto; min-width: 0; height: auto; min-height: 44px; padding: 0 var(--ot-space-2); border-radius: var(--ot-radius-sm); background: transparent; color: var(--ot-text-2); font-size: var(--ot-text-sm); white-space: nowrap; }
+.otd-setup .otp-modes button[aria-checked="true"] { background: var(--ot-text); color: var(--ot-bg); }
 .otd-setup .otp-secondary, .otp-secondary { height: 44px; border-radius: 12px; border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-league { display: flex; flex-direction: column; gap: 14px; }
 .otd-setup button:disabled { opacity: .55; cursor: default; }
