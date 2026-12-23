@@ -84,6 +84,7 @@ function standIn(asked) {
             });
             return;
         }
+        if (path.startsWith("/api/")) asked.push({ route: path, body: null });
         if (path.startsWith("/app/")) {
             let file = join(dashboard, normalize(path.slice("/app".length)));
             if (path.endsWith("/")) file = join(file, "index.html");
@@ -184,6 +185,7 @@ async function main() {
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).click();
         await page.getByRole("checkbox").check();
+        await page.getByRole("checkbox", { name: /waiver moves on Sunday/ }).check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(
@@ -230,6 +232,33 @@ async function main() {
         });
         await page.locator(".otl-alerts").waitFor();
         check(true, "a tap opens the Lineup tab");
+        check(
+            asked.some((a) => a.route === "/leagues" && a.body.waivers === true),
+            "the Sunday waiver alert is switched on",
+        );
+        if (SHOTS) {
+            await page
+                .locator(".otl-alerts")
+                .screenshot({ path: join(SHOTS, "alerts-sunday.png") });
+        }
+
+        // A tapped waiver alert: another league than the one shown, on the Waivers tab.
+        await worker.evaluate(async () => {
+            const [old] = await self.registration.getNotifications();
+            old?.close();
+            await self.registration.showNotification("Waivers before kickoff", {
+                data: { url: "/app/league/#waivers/sleeper/999999999999/other" },
+            });
+            const [notification] = await self.registration.getNotifications();
+            self.dispatchEvent(new NotificationEvent("notificationclick", { notification }));
+        });
+        const until = Date.now() + WAIT;
+        const linked = () =>
+            asked.some((a) => a.route === "/api/v1/sleeper/leagues/999999999999/waivers");
+        while (!linked() && Date.now() < until)
+            await new Promise((again) => setTimeout(again, 100));
+        check(linked(), "a tapped waiver alert opens that league's Waivers tab");
+        await page.getByRole("button", { name: "Lineup", exact: true }).click();
 
         await page.getByRole("button", { name: "Turn off" }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).waitFor();

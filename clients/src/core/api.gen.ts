@@ -740,6 +740,7 @@ export interface LeagueIn {
   readonly platform: "sleeper" | "espn";
   readonly timeZone: string;
   readonly username: string;
+  readonly waivers: boolean;
 }
 
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
@@ -1988,6 +1989,7 @@ export interface WaiverTrend {
 export interface WatchedOut {
   readonly leagueId: string;
   readonly platform: "sleeper" | "espn";
+  readonly waivers: boolean;
 }
 
 export interface WhatIfByeOut {

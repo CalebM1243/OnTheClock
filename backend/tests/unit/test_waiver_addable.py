@@ -475,7 +475,7 @@ def test_an_espn_league_on_sunday_lists_the_free_one_first() -> None:
 def test_trending_players_and_swaps_say_it_too() -> None:
     import asyncio
 
-    from ontheclock.api.waivers import _streamed
+    from ontheclock.api.waivers import streamed
     from ontheclock.waivers.live import Trending
 
     mine = LivePlayer("KC", "KC", Position.DEF, "KC", None, 5.0, 5.0)
@@ -510,7 +510,7 @@ def test_trending_players_and_swaps_say_it_too() -> None:
         addable={"SF": Add.NOW, "BUF": Add.CLAIM},
         add_now_first=True,
     )
-    out = asyncio.run(_streamed(advice, Lines()))  # type: ignore[arg-type]
+    out = asyncio.run(streamed(advice, Lines()))  # type: ignore[arg-type]
     [swap] = out.streams
     assert (swap.add.player_id, swap.addable, swap.bid) == ("SF", "now", None)
     assert {t.player.player_id: t.addable for t in out.trending} == {"BUF": "claim", "SF": "now"}
