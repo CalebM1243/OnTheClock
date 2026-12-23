@@ -771,7 +771,8 @@ NOT_QUEUEABLE: dict[str, set[str]] = {
     # The salt that hashes account ids stays the owner's, and so does the forgotten
     # list: a queued crawl always reads the owner's default one.
     "sleeper crawl": {"salt-file", "forgotten"},
-    "sleeper seasons": {"salt-file", "forgotten"},
+    # `--need-salt` goes with a salt file the queue never names.
+    "sleeper seasons": {"salt-file", "forgotten", "need-salt"},
     # The sealed final-test drafts are opened once, for a go/no-go decision Caleb makes,
     # so no queued job can open them on a session's say-so.
     "backtest run": {"open-seal"},

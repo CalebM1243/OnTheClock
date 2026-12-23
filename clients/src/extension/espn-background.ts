@@ -141,8 +141,11 @@ export class BackgroundLeagues {
   /** Change the kept list; changes run one after the other. */
   private update(
     change: (leagues: RememberedLeague[]) => RememberedLeague[],
+    stillValid?: () => Promise<boolean>,
   ): Promise<RememberedLeague[]> {
     const next = this.writing.then(async () => {
+      // Asked in turn, after every change queued before it (a clear included).
+      if (stillValid !== undefined && !(await stillValid())) return this.leagues();
       const after = change(await this.leagues());
       await this.deps.local.set({ [LEAGUES_KEY]: after });
       return after;
@@ -156,19 +159,29 @@ export class BackgroundLeagues {
   async visited(
     visit: { leagueId: string; season: number; teamId: number },
     newVisit = true,
+    stillValid?: () => Promise<boolean>,
   ): Promise<void> {
     if (!(await this.enabled())) return;
-    await this.update((leagues) => afterVisit(leagues, visit, this.deps.now(), newVisit));
+    await this.update(
+      (leagues) => afterVisit(leagues, visit, this.deps.now(), newVisit),
+      stillValid,
+    );
     await this.clearWait(visit.leagueId);
   }
 
   /** A league page's history reached the server (a read from here need not repeat it). */
-  async historySentFromTab(leagueId: string, season: number): Promise<void> {
+  async historySentFromTab(
+    leagueId: string,
+    season: number,
+    stillValid?: () => Promise<boolean>,
+  ): Promise<void> {
     // Only this season's history counts: a look at an older season sends that one too.
-    await this.update((leagues) =>
-      leagues.some((entry) => entry.leagueId === leagueId && entry.season === season)
-        ? withLeague(leagues, leagueId, { lastHistoryAt: this.deps.now() })
-        : leagues,
+    await this.update(
+      (leagues) =>
+        leagues.some((entry) => entry.leagueId === leagueId && entry.season === season)
+          ? withLeague(leagues, leagueId, { lastHistoryAt: this.deps.now() })
+          : leagues,
+      stillValid,
     );
   }
 

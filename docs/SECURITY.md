@@ -296,6 +296,24 @@ local server, with the push services stood in for.
   package (`pyarrow`) is not in the server's image. The secret scan of every commit is
   clean.
 
+### Rechecked on December 23
+
+The merges after PR 711 (through PR 835) were read, and the League page and phone alerts
+were run on a local server with a stand-in Sleeper.
+
+* **One account's data.** Four accounts on the same ESPN league number each got alerts
+  about their own copy only; a disabled and a deleted account got none.
+* **Opened ESPN leagues are read in the background** (PR 822). The extension asks for
+  one more site permission (ESPN's data host) and never for cookies: Chrome adds the
+  login, and only the league's number, season and team number are kept on the computer.
+* **The PC tasks** (PR 824) register themselves from `main`, which that PC already ran.
+  They need no admin rights and make no token; jobs still pass their allowlist. Whoever
+  can merge to `main` runs code on that PC ([DEPLOY.md](DEPLOY.md)).
+* **Taking turns** covers the list of a Sleeper user's leagues and the keeper league
+  read too. `tests/unit/test_league_places.py` fails on a new Sleeper league page without it.
+* **Team names** on Sleeper leagues are the names given to teams, never a manager's own.
+* **Dependencies and secrets.** `pip-audit`, `npm audit` and the secret scan find nothing.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

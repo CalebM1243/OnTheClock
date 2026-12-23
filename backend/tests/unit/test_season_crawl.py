@@ -38,7 +38,7 @@ from ontheclock.inseason.seasons import (
     to_minute,
     write_seasons,
 )
-from ontheclock.prediction.corpus import UserHasher
+from ontheclock.prediction.corpus import UserHasher, shard_files
 from ontheclock.prediction.forget import ForgottenList, forget_corpus
 from tests.conftest import FakeSleeperAPI
 from tests.season_graph import (
@@ -603,10 +603,114 @@ def test_the_command_writes_a_shard_and_resumes(
     assert "resuming: 1 seasons" in captured.err
     assert "0 seasons written" in captured.out
     assert len(list(read_seasons(out))) == 1
-    for shard in out.iterdir():
+    for shard in shard_files(out):
         text = gzip.decompress(shard.read_bytes()).decode()
         assert L1001 not in text
         assert U[0] not in text
+
+
+def _salt_args(tmp_path: Path, salt: str, *more: str) -> list[str]:
+    return [
+        "sleeper", "seasons", "--seed", "seeduser", "--season", "2025",
+        "--out", str(tmp_path / "seasons"), "--salt-file", str(tmp_path / salt),
+        "--forgotten", str(tmp_path / "forgotten"), "--per-minute", "900",
+        "--max-hours", "0.02", "--min-teams", "4", *more,
+    ]  # fmt: skip
+
+
+def _one_league(fake_sleeper: FakeSleeperAPI) -> None:
+    league = add_league(fake_sleeper, L1001, U[0:4], last_scored_leg=2)
+    list_leagues(fake_sleeper, U[0], "2025", [league])
+    fake_sleeper.responses["/user/seeduser"] = {"user_id": U[0], "username": "seeduser"}
+
+
+def test_the_same_salt_resumes_and_the_folder_keeps_a_salt_check(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    check = (tmp_path / "seasons" / "salt-check.txt").read_text()
+    assert len(check.strip()) == 16
+    assert (tmp_path / "salt").read_text().strip() not in check
+    assert cli.main(_salt_args(tmp_path, "salt", "--need-salt")) == 0
+    assert len(list(read_seasons(tmp_path / "seasons"))) == 1  # reader ignores the file
+
+
+def test_another_salt_is_refused_before_any_request(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    shards = shard_files(tmp_path / "seasons")
+    calls = len(fake_sleeper.calls)
+    (tmp_path / "other-salt").write_text("cd" * 32 + "\n")  # a salt file that exists
+    with pytest.raises(SystemExit, match="another salt file"):
+        cli.main(_salt_args(tmp_path, "other-salt"))
+    assert shard_files(tmp_path / "seasons") == shards  # no new shard
+    assert len(fake_sleeper.calls) == calls  # nothing was asked
+
+
+def test_a_folder_with_a_mark_and_a_missing_salt_file_refuses_without_making_one(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    calls = len(fake_sleeper.calls)
+    with pytest.raises(SystemExit, match="doesn't exist"):
+        cli.main(_salt_args(tmp_path, "wrong-path"))
+    assert not (tmp_path / "wrong-path").exists()
+    assert len(fake_sleeper.calls) == calls
+
+
+def test_a_first_crawl_into_a_new_folder_does_not_warn(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    assert "warning" not in capsys.readouterr().err.lower()
+
+
+def test_need_salt_accepts_the_salt_in_the_environment(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ONTHECLOCK_CORPUS_SALT", "ab" * 32)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "no-such-file", "--need-salt")) == 0
+    assert not (tmp_path / "no-such-file").exists()
+    assert len(list(read_seasons(tmp_path / "seasons"))) == 1
+
+
+def test_an_old_folder_without_the_check_warns_and_goes_on(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    (tmp_path / "seasons" / "salt-check.txt").unlink()
+    capsys.readouterr()
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    assert "warning" in capsys.readouterr().err
+    assert (tmp_path / "seasons" / "salt-check.txt").is_file()
+
+
+def test_need_salt_without_a_salt_refuses_and_creates_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    with pytest.raises(SystemExit, match="need-salt"):
+        cli.main(_salt_args(tmp_path, "salt", "--need-salt"))
+    assert not (tmp_path / "salt").exists()
+    assert not (tmp_path / "seasons").exists()
 
 
 @pytest.mark.parametrize(
