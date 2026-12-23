@@ -293,7 +293,12 @@ def test_nobody_waiting_leaves_the_moves_as_they_were() -> None:
     assert _advise(states, True).moves == _advise(None, False).moves
 
 
-def test_the_sleeper_page_says_how_each_move_is_made(league: FakeSleeperAPI) -> None:  # noqa: F811
+def test_the_sleeper_page_says_how_each_move_is_made(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Read the transactions again each time: the test changes them between pages.
+    monkeypatch.setattr("ontheclock.waivers.service.TRANSACTIONS_TTL_SECONDS", 0.0)
     info = league.responses[f"/league/{LEAGUE}"]
     info["settings"] |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
     league.responses[f"/league/{LEAGUE}/transactions/14"] = []
@@ -527,3 +532,44 @@ def test_a_chopped_teams_listed_player_cant_be_told(league: FakeSleeperAPI) -> N
         body = api.get(ROUTE, params={"user": "me_user"}).json()
     [move_] = [m for m in body["moves"] if m["add"]["playerId"] == "fa"]
     assert move_["addable"] == "unknown"
+
+
+def test_a_week_of_transactions_is_kept_a_minute_and_only_so_many() -> None:
+    import asyncio
+
+    from ontheclock.waivers.service import TRANSACTIONS_KEPT, WaiverService
+
+    clock = [0.0]
+    asked: list[str] = []
+    answer: list[object] = [[{"n": 1}]]
+
+    class Client:
+        async def get_raw(self, path: str) -> object:
+            asked.append(path)
+            return answer[0]
+
+    service = WaiverService(Client(), monotonic=lambda: clock[0])  # type: ignore[arg-type]
+
+    def read(name: str) -> list[object] | None:
+        return asyncio.run(service._transactions(name, 3))
+
+    assert read("a") == [{"n": 1}]
+    answer[0] = [{"n": 2}]
+    clock[0] = 59.0
+    assert read("a") == [{"n": 1}]
+    clock[0] = 60.0
+    assert read("a") == [{"n": 2}]
+    assert len(asked) == 2
+    answer[0] = "junk"
+    assert read("junk") is None
+    assert read("junk") is None  # an unreadable answer is not kept
+    assert len(asked) == 4
+    answer[0] = []
+    for n in range(TRANSACTIONS_KEPT - 1):
+        read(f"league-{n}")
+    before = len(asked)
+    assert read("a") == [{"n": 2}]  # 32 are held
+    assert len(asked) == before
+    read("one-more")
+    assert read("a") == []  # the oldest made room
+    assert len(asked) == before + 2

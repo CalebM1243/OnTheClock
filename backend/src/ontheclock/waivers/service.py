@@ -99,6 +99,8 @@ BUILDS_AT_ONCE = 2
 """Builds of season stats running at a time; the rest wait without holding a thread."""
 NFL_STATE_SECONDS = 5 * 60.0
 MAX_WEEK = 18
+TRANSACTIONS_TTL_SECONDS = 60.0
+TRANSACTIONS_KEPT = 32
 USERS_TTL_SECONDS = 24 * 3600.0
 """Team names (for the guillotine card) don't change within a week, so a day is fine."""
 USERS_KEPT = 200
@@ -159,6 +161,7 @@ class WaiverService:
         self._trending_lock = asyncio.Lock()
         self._trending_failed: float | None = None
         self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
+        self._moves_kept: OrderedDict[tuple[str, int], tuple[list[object], float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
         self._nfl: tuple[tuple[str, int] | None, float] | None = None
@@ -664,9 +667,8 @@ class WaiverService:
         weeks: list[WeekLines] | None = None
         if this is not None and (last is not None or week == 1):
             weeks = [w for w in (last, this) if w is not None]
-        moves = await asyncio.gather(
-            *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
-        )
+        # One at a time: a page waits in the shared line for Sleeper once, not twice.
+        moves = [await self._transactions(league_id, n) for n in (week - 1, week) if n >= 1]
         transactions: list[object] | None = None
         if all(m is not None for m in moves):
             transactions = [move for found in moves if found is not None for move in found]
@@ -679,11 +681,21 @@ class WaiverService:
         return states, add_now_first(now, this)
 
     async def _transactions(self, league_id: str, week: int) -> list[object] | None:
+        key = (league_id, week)
+        kept = self._moves_kept.get(key)
+        if kept is not None and self._monotonic() - kept[1] < TRANSACTIONS_TTL_SECONDS:
+            return kept[0]
         try:
             found = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
         except AdapterError:
             return None
-        return found if isinstance(found, list) else None
+        if not isinstance(found, list):
+            return None
+        self._moves_kept[key] = (found, self._monotonic())
+        self._moves_kept.move_to_end(key)
+        while len(self._moves_kept) > TRANSACTIONS_KEPT:
+            self._moves_kept.popitem(last=False)
+        return found
 
     async def _rows(
         self,
