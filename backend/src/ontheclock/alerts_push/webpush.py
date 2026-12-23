@@ -64,7 +64,8 @@ def allowed_endpoint(url: str) -> bool:
     host = parts.hostname
     if parts.scheme != "https" or host is None or port not in (None, 443):
         return False
-    if "@" in parts.netloc:
+    # A host name has neither: parsers disagree about what an encoded "/" or "@" ends.
+    if "@" in parts.netloc or "%" in parts.netloc:
         return False
     return host in PUSH_HOSTS or any(host.endswith(d) and host != d for d in PUSH_DOMAINS)
 

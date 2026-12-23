@@ -93,6 +93,9 @@ def test_the_browsers_push_services_are_accepted(url: str) -> None:
         "https://web.push.apple.com/a b",
         "https://web.push.apple.com/" + "a" * 1100,
         "https://[::1/abc",
+        "https://evil.example\\.push.apple.com/abc",
+        "https://example.com%2f.push.apple.com/abc",
+        "https://user%40evil.push.apple.com/abc",
         "",
     ],
 )
@@ -189,6 +192,25 @@ def test_what_is_sent_to_the_push_service() -> None:
 def test_what_each_answer_means(status: int, outcome: Delivery) -> None:
     reply = httpx.Response(status, headers={"Location": "https://example.com/"})
     assert _send(httpx.MockTransport(lambda _: reply)) is outcome
+
+
+def test_a_redirect_is_not_followed_even_by_a_client_that_would() -> None:
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        if str(request.url) == ENDPOINT:
+            return httpx.Response(307, headers={"Location": "https://example.com/"})
+        return httpx.Response(201)
+
+    async def run() -> Delivery:
+        transport = httpx.MockTransport(handle)
+        async with httpx.AsyncClient(transport=transport, follow_redirects=True) as client:
+            sender = Sender(VapidKey.new(), "https://example.test", client=client)
+            return await sender.send(_subscription(), b"{}", ttl=600)
+
+    assert asyncio.run(run()) is Delivery.FAILED
+    assert asked == [ENDPOINT]
 
 
 def test_a_network_failure_is_logged_without_the_address(

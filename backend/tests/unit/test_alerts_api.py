@@ -248,6 +248,25 @@ def test_deleting_the_account_removes_its_phones(
         assert db.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
 
 
+def test_a_phone_added_while_the_account_is_deleted_is_not_kept(
+    api: TestClient,
+    keys: dict[str, dict[str, str]],
+    app: FastAPI,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    add = app.state.alerts_store.add
+
+    def deleted_first(account: int, subscription: Subscription) -> None:
+        app.state.accounts.delete("jake")  # after the key was checked, before the write
+        add(account, subscription)
+
+    monkeypatch.setattr(app.state.alerts_store, "add", deleted_first)
+    answer = api.post(f"{ALERTS}/devices", json=_device(), headers=keys["jake"])
+    assert answer.status_code == 401
+    with contextlib.closing(sqlite3.connect(app.state.alerts_store.path)) as db:
+        assert db.execute("SELECT COUNT(*) FROM devices").fetchone()[0] == 0
+
+
 def test_a_changed_data_key_makes_a_new_signing_key(tmp_path: Path) -> None:
     path = tmp_path / PUSH_FILE
     device = Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH)
