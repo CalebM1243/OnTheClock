@@ -6,6 +6,8 @@
  * No browser globals here: the page passes its own `fetch`.
  */
 import type {
+  OfferIn,
+  OffersOut,
   TradeAnalysisOut,
   TradeIdeasOut,
   TradeLeagueOut,
@@ -36,6 +38,7 @@ async function call(
   path: string,
   body: string | null,
   timeoutMs: number,
+  method?: "PUT" | "DELETE",
 ): Promise<{ status: number; json: unknown; sent: string } | Problem> {
   const secure = checkServerUrl(baseUrl).ok;
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -48,7 +51,11 @@ async function call(
       headers,
       signal: controller.signal,
       credentials: "same-origin",
-      ...(body === null ? {} : { method: "POST" as const, body }),
+      ...(method !== undefined
+        ? { method, ...(body === null ? {} : { body }) }
+        : body === null
+          ? {}
+          : { method: "POST" as const, body }),
     });
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
     const json = answer.status === 200 || answer.status === 422 ? await answer.json() : null;
@@ -160,6 +167,7 @@ export function looksLikeIdeas(body: unknown): body is TradeIdeasOut {
   return (
     typeof value.hidden === "boolean" &&
     Array.isArray(value.ideas) &&
+    (value.offers === undefined || looksLikeOffers(value.offers)) &&
     value.ideas.every(
       (i) =>
         typeof i === "object" &&
@@ -169,6 +177,12 @@ export function looksLikeIdeas(body: unknown): body is TradeIdeasOut {
         Array.isArray((i as Record<string, unknown>).drops),
     )
   );
+}
+
+function looksLikeOffers(body: unknown): body is OffersOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return typeof value.available === "boolean" && Array.isArray(value.offers);
 }
 
 export function looksLikeTradeLeague(body: unknown): body is TradeLeagueOut {
@@ -198,4 +212,45 @@ export function looksLikeAnalysis(body: unknown): body is TradeAnalysisOut {
 export function signed(value: number): string {
   const rounded = value.toFixed(1);
   return value > 0 ? `+${rounded}` : rounded;
+}
+
+export const OFFERS_SIGNED_IN = "Offers are kept for signed-in accounts only.";
+
+export type Done = { readonly kind: "ok" } | Problem;
+
+/** Say what happened to an idea (or an analyzed trade): offered, accepted, refused or not
+ * interested. The app never sends an offer; this only remembers what the person did. */
+export async function markTradeOffer(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  offer: OfferIn,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Done> {
+  const path = `${base(platform, leagueId)}/trade-offers`;
+  const got = await call(fetchFn, baseUrl, token, path, JSON.stringify(offer), timeoutMs, "PUT");
+  if ("kind" in got) return got;
+  if (got.status === 403) return { kind: "problem", message: OFFERS_SIGNED_IN };
+  if (got.status !== 200) return failure(got.status, got.sent, got.json, platform);
+  return { kind: "ok" };
+}
+
+/** Take a mark back: the idea can be shown again. */
+export async function undoTradeOffer(
+  fetchFn: LeagueFetch,
+  baseUrl: string,
+  token: string,
+  platform: Platform,
+  leagueId: string,
+  id: string,
+  timeoutMs = LOAD_TIMEOUT_MS,
+): Promise<Done> {
+  const path = `${base(platform, leagueId)}/trade-offers/${encodeURIComponent(id)}`;
+  const got = await call(fetchFn, baseUrl, token, path, null, timeoutMs, "DELETE");
+  if ("kind" in got) return got;
+  if (got.status === 403) return { kind: "problem", message: OFFERS_SIGNED_IN };
+  if (got.status !== 204) return failure(got.status, got.sent, got.json, platform);
+  return { kind: "ok" };
 }

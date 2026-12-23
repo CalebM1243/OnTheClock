@@ -49,6 +49,7 @@ const CSP =
 /** The dashboard under /app/ and the alert routes, as the backend answers them. */
 function standIn(asked) {
     const held = new Set();
+    let all = null;
     return createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
         const json = (body, status = 200) => {
@@ -64,6 +65,11 @@ function standIn(asked) {
                 asked.push({ route, body });
                 if (route === "/devices") held.add(body.endpoint);
                 if (route === "/devices/remove") held.delete(body.endpoint);
+                if (route === "/all") {
+                    all = body.on;
+                    json({ on: body.on, found: 0, leftOut: [] });
+                    return;
+                }
                 if (route === "/leagues") {
                     json({ leagues: body.on ? [body] : [] });
                     return;
@@ -76,6 +82,9 @@ function standIn(asked) {
                               publicKey: KEY,
                               devices: held.size,
                               leagues: [],
+                              allLeagues: all,
+                              allWaivers: false,
+                              leftOut: [],
                           }
                         : route === "/test"
                           ? { sent: true }
@@ -184,9 +193,15 @@ async function main() {
         await page.goto(`${origin}/app/league/`);
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).click();
-        await page.getByRole("checkbox").check();
+        // One tap is enough: alerts for every league are on without ticking anything.
+        await page.getByRole("checkbox", { name: /all my leagues/ }).waitFor();
+        check(
+            asked.some((a) => a.route === "/all" && a.body.on === true),
+            "one tap on Turn on alerts switches alerts on for every league",
+        );
+        await page.getByRole("checkbox", { name: /before kickoff/ }).check();
         await page
-            .getByRole("checkbox", { name: /waiver moves on Sunday and Monday night/ })
+            .getByRole("checkbox", { name: /waiver moves on Sunday and Monday night$/ })
             .check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();

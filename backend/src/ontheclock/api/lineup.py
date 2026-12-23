@@ -21,6 +21,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
@@ -38,6 +39,7 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
+from ontheclock.lineups.rain import PLACES, rained
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
@@ -66,6 +68,8 @@ class LineupPlayerOut(DomainModel):
     """1 in 10 weeks he scores more than this."""
     counted: float | None = None
     """What the advice counts him for where that isn't ``projected``."""
+    rain: bool = Field(default=False, exclude_if=lambda v: not v)
+    """Rain is forecast at his open-air game, so ``counted`` is lower (docs/LINEUP.md)."""
     locked: bool = Field(default=False, exclude_if=lambda v: not v)
     """His game has started, so he can't be moved."""
     scored: float | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -182,6 +186,9 @@ class LineupOut(DomainModel):
     """Guillotine leagues with my team still in; left out of every other answer."""
     live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Once games have started and their scores are counted."""
+    rain_pending: bool = Field(default=False, exclude_if=lambda v: not v)
+    """The rain forecast was still being read, so this answer has no rain in it; ask again
+    in a few seconds."""
 
 
 def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None) -> LineupOut:
@@ -219,6 +226,7 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
             low=round(low, 1),
             high=round(high, 1),
             counted=None if scored is not None else counted_if_less(known),
+            rain=known.rain and scored is None,
             locked=live is not None and player_id in live.started,
             scored=None if scored is None else round(scored, 2),
             kickoff=None if known.team is None else (kickoffs or {}).get(known.team),
@@ -306,7 +314,19 @@ def lineup_out(week: LineupWeek, kickoffs: Mapping[str, datetime] | None = None)
         fine=advice.fine,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
+        rain_pending=week.rain_pending,
     )
+
+
+def hrrr_of(app: FastAPI) -> Hrrr | None:
+    """The shared forecast read; ``None`` when the rain rule is switched off (``rain``)."""
+    if not getattr(getattr(app.state, "settings", None), "rain", True):
+        return None
+    forecast: Hrrr | None = getattr(app.state, "hrrr", None)
+    if forecast is None:
+        forecast = Hrrr(PLACES)
+        app.state.hrrr = forecast
+    return forecast
 
 
 def _slot(app: FastAPI) -> asyncio.Semaphore:
@@ -333,6 +353,7 @@ async def _answer(request: Request, week: LineupWeek) -> LineupOut:
     lines = get_game_lines(request)
     games, now = await lines.week(week.season, week.week), lines.now()
     week = live_week(week, games, now)
+    week = await rained(week, games, hrrr_of(app), now)
     ahead = {} if games is None else {t: g.kickoff for t, g in games.games.items()}
     ahead = {t: kickoff for t, kickoff in ahead.items() if kickoff > now}
     async with _slot(app):

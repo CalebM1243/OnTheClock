@@ -290,7 +290,7 @@ describe("DynastyApp", () => {
     app(false, fetch, storage);
     const input = await screen.findByLabelText("Access key");
     fireEvent.input(input, { target: { value: TOKEN } });
-    fireEvent.click(screen.getByRole("button", { name: "Show the values" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this key" }));
     await screen.findByText("Player values");
     expect([...storage.data.values()].join("")).toContain(TOKEN);
   });

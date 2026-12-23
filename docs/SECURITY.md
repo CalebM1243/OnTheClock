@@ -50,6 +50,15 @@ text and file, and is allowed nowhere else) or printed by any command.
   answer only means Sleeper's number is used. Off with
   `ONTHECLOCK_SLEEPER_PROJECTION_AVERAGE=false`. Nothing from ESPN's answer is stored.
 
+* **NOAA's public HRRR files** (`noaa-hrrr-bdp-pds.s3.amazonaws.com`, since the rain rule,
+  December 2026): the rain forecast for the open-air stadiums (docs/LINEUP.md, "Rain"). GETs of an
+  `.idx` text file and byte ranges of a GRIB2 file, the same for everyone: no login, and only
+  a run time and forecast hour in the address, nothing about a user, league or account. A
+  field is limited to 4 MB, the whole read has a 15 s timeout, and the field is decoded by
+  our own numpy code (`adapters/grib2.py`), which refuses anything it does not recognise. A
+  wrong, slow or missing answer only means no rain adjustment. Off with
+  `ONTHECLOCK_RAIN=false`. Nothing from the answer is stored. Data credit: NOAA.
+
 ## Removing someone, on request
 
 The public notice at `<server>/app/privacy/` tells people they can ask. Do every step

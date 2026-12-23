@@ -9,6 +9,7 @@
     ontheclock admin accounts delete NAME       forget the account
     ontheclock admin models ...                 new models on the server (models_cli)
     ontheclock admin captures pull --out DIR    copy the server's in-season captures here
+    ontheclock admin trade-offers NAME --db F   what came of an account's marked trade offers
 
 The ``accounts`` commands talk to a server, ``--server https://...`` (or
 ``ONTHECLOCK_SERVER``), with the admin token from ``ONTHECLOCK_ADMIN_TOKEN``: never
@@ -31,8 +32,11 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from ontheclock import models_cli
+from ontheclock.account_data import caller_key
 from ontheclock.accounts import Account, AccountError, AccountStore
 from ontheclock.inseason import pull as captures_pull
+from ontheclock.sealing import DataKey
+from ontheclock.trades.offers import OFFERS_FILE, OfferStore, report
 
 TIMEOUT_SECONDS = 20.0
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -55,6 +59,11 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     where = accounts.add_mutually_exclusive_group()
     where.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     where.add_argument("--db", type=Path, help="work on this accounts file directly")
+    offers = commands.add_parser(
+        "trade-offers", help="print what came of one account's marked trade offers"
+    )
+    offers.add_argument("name", help="the account")
+    offers.add_argument("--db", type=Path, required=True, help="the server's accounts file")
     models_cli.add_parser(commands)
     captures = commands.add_parser("captures", help="copy the server's in-season captures")
     captures.add_argument("action", choices=("pull",))
@@ -73,6 +82,8 @@ def run(args: argparse.Namespace) -> int:
         return models_cli.run(args, _base_url(server))
     if args.command == "captures":
         return _pull_captures(args)
+    if args.command == "trade-offers":
+        return _trade_offers(args)
     if args.action not in NO_NAME and not args.name:
         raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
     if args.db is not None:
@@ -91,6 +102,28 @@ def run(args: argparse.Namespace) -> int:
             "$env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'admin token')"
         )
     return _remote(_base_url(server), token, args.action, args.name)
+
+
+def _trade_offers(args: argparse.Namespace) -> int:
+    """Offers by what the plan cost the other team (trades/offers.py). Reads the file
+    beside the accounts file with ONTHECLOCK_DATA_KEY, on the server's own computer."""
+    key = os.environ.get("ONTHECLOCK_DATA_KEY", "").strip()
+    if not key:
+        raise SystemExit("set ONTHECLOCK_DATA_KEY to the server's data key first")
+    try:
+        with AccountStore(args.db) as accounts:
+            account = accounts.get(args.name)
+    except AccountError as exc:
+        raise SystemExit(str(exc)) from exc
+    file = args.db.with_name(OFFERS_FILE)
+    if not file.exists():
+        raise SystemExit(f"no offers file beside {args.db}")
+    store = OfferStore(file, DataKey(key))
+    try:
+        print(report(store.offers(caller_key(account.id))))
+    finally:
+        store.close()
+    return 0
 
 
 def _base_url(server: str) -> str:

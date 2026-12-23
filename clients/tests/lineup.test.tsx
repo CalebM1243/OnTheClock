@@ -20,7 +20,15 @@ const LEAGUE = "1180208371531350016";
 const SERVER = "https://ontheclock.example";
 
 function p(name: string, projected = 10, injury: string | null = null): LineupPlayerOut {
-  const range = { low: 3, high: 18, locked: false, scored: null, counted: null, kickoff: null };
+  const range = {
+    low: 3,
+    high: 18,
+    locked: false,
+    rain: false,
+    scored: null,
+    counted: null,
+    kickoff: null,
+  };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
 
@@ -77,6 +85,7 @@ const LINEUP: LineupOut = {
   projectionsAt: "2026-12-15T12:00:00Z",
   survive: null,
   live: null,
+  rainPending: false,
 };
 
 const QUIET: LineupOut = { ...LINEUP, holes: [], changes: [], upside: null, closeCalls: [] };
@@ -105,6 +114,32 @@ describe("the Lineup tab's words", () => {
     expect(text.match(/8\.8/g)).toHaveLength(2);
     expect(text.match(/14\.0/g)).toHaveLength(2);
     expect(view(QUIET)).not.toContain("if he plays");
+  });
+
+  it("says a player is counted for less because of rain, and why, with the credit once", () => {
+    const wet = { ...p("Wet", 18), counted: 16.2, rain: true };
+    const both = { ...p("Both", 18, "Questionable"), counted: 10.2, rain: true };
+    const text = view({
+      ...LINEUP,
+      best: [
+        { slot: "WR", player: wet },
+        { slot: "FLEX", player: both },
+      ],
+      changes: [],
+      holes: [],
+      closeCalls: [],
+      upside: null,
+    });
+    expect(text).toContain("Wet (rain forecast, 18.0 if dry)");
+    expect(text).toContain("(rain forecast, 18.0 if he plays and it's dry)");
+    expect(text).not.toContain("18.0 if he plays)");
+    expect(text.match(/Rain is forecast at some games\./g)).toHaveLength(1);
+    expect(text).toContain("10% less there and running backs 5% less. Forecast: NOAA.");
+  });
+
+  it("shows no rain note when nobody shown is marked down", () => {
+    expect(view(LINEUP)).not.toContain("Rain is forecast");
+    expect(view(LINEUP)).not.toContain("if dry");
   });
 
   it("never calls a chance certain", () => {
@@ -467,6 +502,124 @@ describe("the Lineup tab's data", () => {
     await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(calls).toBe(3));
+  });
+});
+
+describe("the rain forecast still being read", () => {
+  it("says so, asks once more by itself, and shows the rain the second time", async () => {
+    const wet = { ...p("Wet", 18), counted: 16.2, rain: true };
+    const first = { ...LINEUP, rainPending: true };
+    const second = { ...LINEUP, best: [{ slot: "WR", player: wet }] };
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      const body = calls === 1 ? first : second;
+      // The second answer takes a while, as a real one does.
+      return new Promise((resolve) =>
+        setTimeout(() => resolve(answer(200, body)), calls === 1 ? 0 : 200),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={20}
+      />,
+    );
+    await waitFor(() =>
+      screen.getByText("Still reading the rain forecast. This page will update."),
+    );
+    await waitFor(() => expect(screen.getByText(/Rain is forecast at some games/)).toBeTruthy());
+    expect(calls).toBe(2);
+    expect(screen.queryByText(/Still reading the rain forecast/)).toBeNull();
+  });
+
+  it("asks only once more, even when it is still pending", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(answer(200, { ...LINEUP, rainPending: true }));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => expect(calls).toBe(2));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(calls).toBe(2);
+  });
+
+  it("keeps the lineup on screen when the second ask fails, and says to refresh", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1 ? answer(200, { ...LINEUP, rainPending: true }) : answer(503),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() =>
+      screen.getByText(
+        "The rain forecast isn't in yet, so this lineup leaves it out. Reload in a minute.",
+      ),
+    );
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Working out your lineup…")).toBeNull();
+  });
+
+  it("never blanks the page for the second ask", async () => {
+    let calls = 0;
+    const shown: boolean[] = [];
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      shown.push(screen.queryByText("Working out your lineup…") !== null);
+      return Promise.resolve(answer(200, calls === 1 ? { ...LINEUP, rainPending: true } : LINEUP));
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={fetch}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => expect(calls).toBe(2));
+    expect(shown[1]).toBe(false);
+  });
+
+  it("shows nothing about it when the forecast is not pending", () => {
+    expect(view(LINEUP)).not.toContain("Still reading the rain forecast");
   });
 });
 

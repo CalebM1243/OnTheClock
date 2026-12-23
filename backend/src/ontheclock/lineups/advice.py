@@ -308,6 +308,8 @@ def _reason(player: LivePlayer | None) -> str:
         return "empty"
     if player.chance == 0.0 and player.injury:
         return player.injury
+    if player.status == "questionable" and player.sleeper_number:
+        return f"Questionable: ESPN projects 0, Sleeper {player.sleeper_number:.1f}"
     return "no game or no points projected"
 
 

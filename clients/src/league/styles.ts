@@ -70,4 +70,13 @@ export const LEAGUE_CSS = `
 .ots-status.otl-stale button { border: 1px solid var(--ot-line-strong); background: var(--ot-raised); color: var(--ot-text); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-hurt { color: var(--ot-bad); font-weight: 600; }
 .ots-card .otl-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: var(--ot-space-3) 0 0; }
+.otl-tabs button { flex: 1 1 auto; padding: 0 var(--ot-space-2); }
+.otl-menu { display: flex; flex-direction: column; gap: var(--ot-space-4); }
+.otl-menu h2, .otl-menu h3 { margin: 0; }
+.otl-menu h3 { color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-menu-group { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ots-frame .otl-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--ot-control); padding: var(--ot-space-2) 0; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--ot-line); border-radius: 0; white-space: normal; background: transparent; color: var(--ot-text); font: inherit; text-align: left; cursor: pointer; }
+.otl-menu button span { overflow-wrap: anywhere; color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.otl-back { align-self: flex-start; }
 `;

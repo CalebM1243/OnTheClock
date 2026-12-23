@@ -331,3 +331,23 @@ def test_an_existing_smaller_sequence_is_raised_not_ignored(tmp_path: Path) -> N
         assert store.create("b")[0].id == 21
     with AccountStore(path, first_number=5) as store:  # never lowered
         assert store.create("c")[0].id == 22
+
+
+class _Rows:
+    """A connection whose quick_check answers with the given rows."""
+
+    def __init__(self, rows: list[tuple[str]]) -> None:
+        self._rows = rows
+
+    def execute(self, sql: str) -> _Rows:
+        assert sql == "PRAGMA quick_check"
+        return self
+
+    def fetchall(self) -> list[tuple[str]]:
+        return self._rows
+
+
+def test_verify_raises_on_a_problem_row_and_not_on_ok() -> None:
+    damaged.verify(_Rows([("ok",)]))  # type: ignore[arg-type]
+    with pytest.raises(sqlite3.DatabaseError):
+        damaged.verify(_Rows([("row 3 missing from index i",)]))  # type: ignore[arg-type]

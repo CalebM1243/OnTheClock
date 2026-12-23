@@ -133,6 +133,33 @@ def test_writes_need_the_feeds_key(fake_sleeper: FakeSleeperAPI) -> None:
         assert api.post(other, json={"writeKey": "x", "lines": []}).status_code == 404
 
 
+def test_the_goodbye_needs_the_feeds_key_and_changes_nothing_else(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    with espn_api() as api:
+        started = start(api)
+        url = f"{FEEDS}/{started['feedId']}/goodbye"
+        assert api.post(url, json={"writeKey": "nope"}).status_code == 403
+        assert api.post(url, json={"writeKey": ""}).status_code == 403
+        assert (
+            api.post(f"{FEEDS}/espn-{'0' * 32}/goodbye", json={"writeKey": "x"}).status_code == 404
+        )
+        assert api.post(url, content=b"x" * 5000).status_code == 413
+        feed = api.app.state.espn_feeds.get(started["feedId"])  # type: ignore[attr-defined]
+        assert feed.source._goodbye_at is None  # a refused goodbye leaves no mark
+        for _ in range(2):  # repeats are harmless
+            ok = api.post(url, json={"writeKey": started["writeKey"]})
+            assert ok.status_code == 204
+        assert feed.source._goodbye_at is not None
+        # The feed is still there and takes batches: only the board's trust changed.
+        pushed = api.post(
+            f"{FEEDS}/{started['feedId']}/frames",
+            json={"writeKey": started["writeKey"], "lines": []},
+        )
+        assert pushed.status_code == 200
+        assert feed.source._goodbye_at is None
+
+
 def test_a_feed_sending_too_fast_is_told_to_wait(fake_sleeper: FakeSleeperAPI) -> None:
     with espn_api() as api:
         started = start(api)
@@ -298,6 +325,7 @@ def test_openapi_lists_the_espn_routes(fake_sleeper: FakeSleeperAPI) -> None:
         paths = json.loads(api.get("/openapi.json").text)["paths"]
     assert f"{FEEDS}" in paths
     assert f"{FEEDS}/{{feed_id}}/frames" in paths
+    assert f"{FEEDS}/{{feed_id}}/goodbye" in paths
     assert f"{FEEDS}/{{feed_id}}/live" in paths
     assert f"{FEEDS}/mine" in paths
 

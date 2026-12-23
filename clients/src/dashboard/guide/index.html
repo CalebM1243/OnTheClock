@@ -78,9 +78,111 @@
             nav ol {
                 padding-left: 1.25rem;
             }
+
+            .site-bar {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 0.75rem 1.25rem 0;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0.25rem 1rem;
+                border-bottom: 1px solid #2a323c;
+            }
+            .site-bar .site-name {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+                font-weight: 700;
+                color: #e8edf2;
+                text-decoration: none;
+                padding: 0;
+            }
+            .site-bar nav a,
+            .site-foot a {
+                display: inline-flex;
+                align-items: center;
+                min-height: 44px;
+                padding: 0 0.6rem;
+                color: #b6c2cf;
+                text-decoration: none;
+            }
+            .site-bar a:hover,
+            .site-foot a:hover {
+                color: #e8edf2;
+            }
+            .site-bar a[aria-current="page"] {
+                color: #e8edf2;
+                font-weight: 650;
+            }
+            .site-fold {
+                display: none;
+                flex: 1 1 0;
+                min-width: 0;
+            }
+            .site-fold summary {
+                display: flex;
+                width: fit-content;
+                margin-left: auto;
+                align-items: center;
+                min-height: 44px;
+                padding: 0 0.9rem;
+                border: 1px solid #3a4552;
+                border-radius: 10px;
+                background: #1d242d;
+                cursor: pointer;
+            }
+            .site-fold nav {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+            }
+            .site-foot {
+                max-width: 44rem;
+                margin: 0 auto;
+                padding: 0 1.25rem 2rem;
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                border-top: 1px solid #2a323c;
+            }
+            @media (max-width: 720px) {
+                .site-row {
+                    display: none;
+                }
+                .site-fold {
+                    display: block;
+                }
+            }
+            @media print {
+                .site-bar,
+                .site-foot {
+                    display: none;
+                }
+            }
         </style>
     </head>
     <body>
+        <header class="site-bar">
+            <a class="site-name" href="/app/">OnTheClock</a>
+            <nav class="site-row" aria-label="OnTheClock pages">
+                <a href="/app/league/">League</a>
+                <a href="/app/">Draft</a>
+                <a href="/app/board/">Prep</a>
+                <a href="/app/stats/">Results</a>
+                <a href="/app/guide/" aria-current="page">Guide</a>
+            </nav>
+            <details class="site-fold">
+                <summary>Menu</summary>
+                <nav aria-label="OnTheClock pages">
+                    <a href="/app/league/">League</a>
+                    <a href="/app/">Draft</a>
+                    <a href="/app/board/">Prep</a>
+                    <a href="/app/stats/">Results</a>
+                    <a href="/app/guide/" aria-current="page">Guide</a>
+                </nav>
+            </details>
+        </header>
         <main>
             <h1>OnTheClock user guide</h1>
             <p class="updated">Last updated December 22, 2026.</p>
@@ -231,6 +333,11 @@
                 <li>
                     Before your turn the top card is headed <strong>Plan for</strong> and your next
                     pick's number: it is the advice as things stand, and it changes as others pick.
+                    It is a short list to work down:
+                    <strong>take the first one still there</strong>. Each row shows the chance he is
+                    still there at your pick, and the first player likely to last (75% or more) is
+                    marked <strong>Likely still there</strong>. When the player at the top of your
+                    list is taken, a line says who took him and at which pick.
                 </li>
                 <li>
                     <strong>Best pick now</strong> is the player who adds the most to your team if
@@ -344,24 +451,27 @@
 
             <h2 id="before">6. Before the draft</h2>
             <p>
-                Every page has a menu at the top that links to the others. Pages that use your
-                account ask you to sign in, or for your access key, the first time.
+                The menu at the top has five links: League, Draft, Prep, Results and Guide. Prep and
+                Results are groups: each page in them is still its own page, and a row of links
+                under the header moves between them. A footer has the rest (Dynasty trades, your
+                account, privacy and terms). Pages that use your account ask you to sign in, or for
+                your access key, the first time.
             </p>
+            <h3>Prep</h3>
             <ul>
+                <li>
+                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
+                    tiers for your scoring and league size, the players the room takes much earlier
+                    or later than our value (sleepers and overvalued), whose ADP has moved in the
+                    last week, and your own tags and notes, which show as badges in the draft panel.
+                    It asks for settings only, never a league link.
+                </li>
                 <li>
                     <a href="/app/practice/">Practice</a>: draft a whole league, snake or auction,
                     against computer teams, with the live panel helping you. Pick the settings
                     yourself, give a Sleeper league's link, or choose an ESPN league you have opened
                     with the extension. With a Sleeper league, the computer teams draft like your
                     real leaguemates did in past drafts.
-                </li>
-                <li>
-                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
-                    rookie picks, and a trade checker. Pick your league's format (1 QB or
-                    superflex), put players and picks on each side, and it says which side gets more
-                    and how often a lead that size held up on past seasons. A value is the points
-                    above a starter over three seasons; under a 10% lead it calls the trade about
-                    even. It has not been checked against real trades.
                 </li>
                 <li>
                     <a href="/app/keepers/">Keepers</a>: list the players you could keep with the
@@ -372,13 +482,6 @@
                     <strong>Chance still there</strong>
                     is the chance he would last to that pick anyway. Players kept together are
                     weighed together, so the best set can differ from the top surpluses.
-                </li>
-                <li>
-                    <a href="/app/board/">Prep board</a>: before the draft, every player in value
-                    tiers for your scoring and league size, the players the room takes much earlier
-                    or later than our value (sleepers and overvalued), whose ADP has moved in the
-                    last week, and your own tags and notes, which show as badges in the draft panel.
-                    It asks for settings only, never a league link.
                 </li>
                 <li>
                     <a href="/app/scouting/">Scouting</a>: before the draft, what each leaguemate
@@ -392,6 +495,13 @@
                     screen or connection fails mid-draft: tiers by position, who should still be
                     there at each of your picks, and in an auction what to pay.
                 </li>
+            </ul>
+            <h3>Results</h3>
+            <ul>
+                <li>
+                    <a href="/app/stats/">How it did</a> (the Stats page): how well the advice and
+                    the pick guesses did on real past drafts.
+                </li>
                 <li>
                     <a href="/app/strategies/">Strategies</a>: popular draft strategies (Robust RB,
                     late quarterback, early tight end and more), each tested on real drafts against
@@ -402,9 +512,16 @@
                     drafts with the advice in your seat, and compare the two teams on how the season
                     really went. Everyone else keeps their real picks.
                 </li>
+            </ul>
+            <h3>Also in the footer</h3>
+            <ul>
                 <li>
-                    <a href="/app/stats/">Stats</a>: how well the advice and the pick guesses did on
-                    real past drafts.
+                    <a href="/app/dynasty/">Dynasty trades</a>: values for dynasty players and
+                    rookie picks, and a trade checker. Pick your league's format (1 QB or
+                    superflex), put players and picks on each side, and it says which side gets more
+                    and how often a lead that size held up on past seasons. A value is the points
+                    above a starter over three seasons; under a 10% lead it calls the trade about
+                    even. It has not been checked against real trades.
                 </li>
             </ul>
 
@@ -431,6 +548,13 @@
                 OnTheClock. Unless it says otherwise, every number is
                 <strong>starting-lineup points</strong>: what a team's best lineup scored, with an
                 open spot filled by a typical waiver pickup.
+            </p>
+            <p>
+                The buttons under the league name are <strong>Lineup</strong>,
+                <strong>Waivers</strong>, <strong>Trades</strong> (the trade analyzer) and
+                <strong>More</strong>. More opens a list of the other pages in two groups, the race
+                for the title and looking back, each with a line on what it answers; pick one and
+                press <strong>‹ More</strong> to go back to the list. The page opens on Lineup.
             </p>
             <p>
                 An ESPN league's rosters and projections are from the last time you opened it on
@@ -597,5 +721,11 @@
                 <strong>Remove</strong> on it at chrome://extensions.
             </p>
         </main>
+        <footer class="site-foot" aria-label="More OnTheClock pages">
+            <a href="/app/dynasty/">Dynasty trades</a>
+            <a href="/app/account/">Account</a>
+            <a href="/app/privacy/">Privacy</a>
+            <a href="/app/terms/">Terms</a>
+        </footer>
     </body>
 </html>

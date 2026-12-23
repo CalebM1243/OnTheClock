@@ -279,6 +279,7 @@ export function powerRankings(extremes = false) {
         week: WEEKS,
         leagueAveragePoints: 112.4,
         leagueRecentPoints: 115.8,
+        includesPlayoffs: false,
         readAt: "2026-12-16T01:00:00Z",
         teams: order.map((i, r) => {
             const history = Array.from({ length: WEEKS }, (_, w) =>
@@ -641,6 +642,7 @@ export function tradeIdeas(extremes = false) {
         hidden: false,
         unavailable: null,
         projectionsAt: "2026-12-15T12:00:00Z",
+        offers: { available: false, offers: [] },
         ideas: others.slice(0, 3).map((team, i) => ({
             teamId: team.teamId,
             label: team.label,
@@ -650,6 +652,31 @@ export function tradeIdeas(extremes = false) {
             yourWeekly: extremes ? 123.4 : 3.2 - i,
             theirWeekly: -1.4,
         })),
+    };
+}
+/** The ideas page of an account that keeps offers: one offered, one turned down. */
+export function tradeIdeasWithOffers(extremes = false) {
+    const found = tradeIdeas(extremes);
+    const [first, second] = found.ideas;
+    const offer = (idea, status, n) => ({
+        id: String(n).repeat(64),
+        teamId: idea.teamId,
+        label: idea.label,
+        gives: idea.gives,
+        gets: idea.gets,
+        week: found.week,
+        yourWeekly: idea.yourWeekly,
+        theirWeekly: idea.theirWeekly,
+        status,
+        at: "2026-12-20T12:00:00Z",
+    });
+    return {
+        ...found,
+        ideas: found.ideas.slice(2),
+        offers: {
+            available: true,
+            offers: [offer(first, "offered", 1), offer(second, "refused", 2)],
+        },
     };
 }
 export function tradeAnalysis(extremes = false) {

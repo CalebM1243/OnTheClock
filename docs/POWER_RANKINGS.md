@@ -60,6 +60,14 @@ against the league average; "despite" joins them when the two point opposite way
 many made-up seasons that no note is blank and that every direction word matches the
 numbers.
 
+## Playoff weeks (issue #814)
+
+The ranking counts every week played, playoffs included (the Luck tab stops at the
+regular season). The answer carries `includesPlayoffs` (the ranking's week is past the
+league's regular season, from Sleeper's `playoff_week_start` or the ESPN history's
+`regularWeeks`; false when the league doesn't say) and the tab then adds "Includes
+playoff weeks."
+
 ## Routes and data
 
 - `GET /api/v1/sleeper/leagues/{id}/power`: the server reads the league's matchups,

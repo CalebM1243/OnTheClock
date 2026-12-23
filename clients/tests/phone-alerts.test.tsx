@@ -12,7 +12,13 @@ import {
   type Device,
   type PushBrowser,
 } from "../src/league/phone-alerts";
-import { BLOCKED, ESPN_NOTE, PhoneAlerts, TEST_SENT } from "../src/league/PhoneAlerts";
+import {
+  BLOCKED,
+  ESPN_NOTE,
+  PhoneAlerts,
+  SATURDAY_NOTE,
+  TEST_SENT,
+} from "../src/league/PhoneAlerts";
 
 afterEach(cleanup);
 
@@ -21,7 +27,16 @@ const DEVICE: Device = {
   endpoint: "https://web.push.apple.com/abc",
   keys: { p256dh: "p", auth: "a" },
 };
-const ON = { available: true, reason: null, publicKey: KEY, devices: 0, leagues: [] };
+const ON = {
+  available: true,
+  reason: null,
+  publicKey: KEY,
+  devices: 0,
+  leagues: [],
+  allLeagues: null,
+  allWaivers: false,
+  leftOut: [],
+};
 
 interface Sent {
   path: string;
@@ -91,7 +106,16 @@ describe("the phone alerts card", () => {
     fireEvent.click(screen.getByText("Turn off"));
     await screen.findByText("Turn on alerts");
     expect(unsubscribe).toHaveBeenCalled();
-    expect(sent.map((s) => s.path)).toEqual(["/devices", "/devices", "/test", "/devices/remove"]);
+    // One tap on "Turn on alerts" also switches on alerts for every league.
+    expect(sent.map((s) => s.path)).toEqual([
+      "/devices",
+      "/devices",
+      "/all",
+      "/devices",
+      "/test",
+      "/devices/remove",
+    ]);
+    expect(sent[2]?.body).toMatchObject({ on: true, waivers: false });
     expect(sent[0]?.body).toEqual(DEVICE);
   });
 
@@ -155,7 +179,7 @@ describe("the phone alerts card", () => {
 
 describe("alerts before kickoff for the league shown", () => {
   const held = browser({ current: () => Promise.resolve(DEVICE) });
-  const box = () => screen.findByRole<HTMLInputElement>("checkbox");
+  const box = () => screen.findByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
 
   it("turns them on and off", async () => {
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
@@ -210,7 +234,7 @@ describe("alerts before kickoff for the league shown", () => {
     });
     // Turning the league off takes the waiver alert with it.
     fireEvent.click(screen.getByRole("checkbox", { name: /before kickoff/ }));
-    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2));
     expect(sent.at(-1)?.body).toMatchObject({ on: false, waivers: false });
   });
 
@@ -240,6 +264,27 @@ describe("alerts before kickoff for the league shown", () => {
     await screen.findByText("Too many.");
     const kickoffs = screen.getByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
     expect(kickoffs.checked).toBe(true);
+  });
+
+  it("says a Saturday evening message comes too, only for a league that is on", async () => {
+    const on = { ...ON, leagues: [{ platform: "sleeper", leagueId: "123456" }] };
+    card(server(on).fetch, held);
+    await screen.findByRole("checkbox", { name: /before kickoff/ });
+    expect(screen.getByText(SATURDAY_NOTE)).toBeTruthy();
+    cleanup();
+    card(server(ON).fetch, held);
+    expect((await box()).checked).toBe(false);
+    expect(screen.queryByText(SATURDAY_NOTE)).toBeNull();
+  });
+
+  it("says it too when the one switch for all leagues is on, and not when it is off", async () => {
+    card(server({ ...ON, allLeagues: true }).fetch, held);
+    await screen.findByRole("checkbox", { name: /all my leagues/ });
+    expect(screen.getByText(SATURDAY_NOTE)).toBeTruthy();
+    cleanup();
+    card(server({ ...ON, allLeagues: false }).fetch, held);
+    await screen.findByRole("checkbox", { name: /all my leagues/ });
+    expect(screen.queryByText(SATURDAY_NOTE)).toBeNull();
   });
 
   it("says what ESPN alerts are checked against", async () => {
@@ -423,5 +468,56 @@ describe("the address a tapped alert opens", () => {
     expect(open).toHaveBeenCalledTimes(3);
     stop();
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe("alerts for all my leagues", () => {
+  const held = browser({ current: () => Promise.resolve(DEVICE) });
+
+  it("shows the switch, the waiver switch once on, and who was left out", async () => {
+    const { fetch, sent } = server({
+      ...ON,
+      allLeagues: true,
+      leftOut: [{ platform: "sleeper", leagueId: "9", name: "Late League" }],
+    });
+    card(fetch, held);
+    const all = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /all my leagues/,
+    });
+    expect(all.checked).toBe(true);
+    await screen.findByText(/Ten leagues is the most. Left out: Late League/);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /all leagues/ }));
+    await waitFor(() => expect(sent.some((s) => s.path === "/all")).toBe(true));
+    expect(sent.find((s) => s.path === "/all")?.body).toMatchObject({ on: true, waivers: true });
+  });
+
+  it("does not switch it on by itself once it was chosen off", async () => {
+    const { fetch, sent } = server({ ...ON, allLeagues: false });
+    card(fetch, held);
+    const all = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /all my leagues/,
+    });
+    expect(all.checked).toBe(false);
+    expect(sent.filter((s) => s.path === "/all")).toEqual([]);
+  });
+});
+
+describe("the first switch for all leagues fails", () => {
+  it("says so, and the phone stays on", async () => {
+    const { fetch } = server(ON, { "/all": [422, { detail: "Sleeper is slow." }] });
+    let held: Device | null = null;
+    card(
+      fetch,
+      browser({
+        current: () => Promise.resolve(held),
+        subscribe: () => {
+          held = DEVICE;
+          return Promise.resolve(DEVICE);
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText("Sleeper is slow.");
+    expect(screen.getByText("Send a test alert")).toBeTruthy();
   });
 });

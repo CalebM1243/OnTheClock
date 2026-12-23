@@ -28,6 +28,8 @@ import {
   type RewindFetch,
 } from "./load";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
+import { SiteFooter } from "../ui/SiteNav";
 
 export interface RewindAppProps {
   readonly serverUrl: string;
@@ -70,7 +72,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
   };
   return (
     <div class="ots-frame">
-      <PageHeader page={null} title="draft rewind" />
+      <PageHeader page="rewind" />
       <Intro />
       <UserForm user={user} onChoose={choose} />
       {user !== "" && chosen === null && (
@@ -91,6 +93,7 @@ export function RewindApp(props: RewindAppProps): JSX.Element {
           onBack={() => setChosen(null)}
         />
       )}
+      <SiteFooter />
     </div>
   );
 }
@@ -494,41 +497,5 @@ function PlayerLine(props: {
       </span>
       <span class="otw-pts">{player.seasonPoints.toFixed(1)} pts</span>
     </p>
-  );
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>Draft rewinds are open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Show my drafts</button>
-    </form>
   );
 }

@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -262,7 +263,7 @@ describe("the Rivalries tab", () => {
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
     );
-    fireEvent.click(screen.getByText("Rivalries"));
+    openTab("Rivalries");
     await waitFor(() => expect(screen.getByText("Biggest blowouts")).toBeTruthy());
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/rivalries`))).toBe(true);
   });

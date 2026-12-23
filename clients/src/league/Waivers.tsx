@@ -30,7 +30,7 @@ import {
 
 import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
 import { limitText } from "./news-alerts";
-import { KeyForm } from "./NeedsKey";
+import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { Stale } from "./Stale";

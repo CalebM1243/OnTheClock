@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -276,8 +277,145 @@ async def test_a_quiet_room_is_reported_then_given_up_on() -> None:
         source.push([])
 
 
+# ------------------------------------------- the draft tab goes away
+# The extension beats every 10 s and says goodbye when its tab's port closes, so a closed
+# tab or a sleeping computer is a warning within seconds, not after 90.
+
+
+async def degraded_after(source: EspnDraftSource, clock: Clock, seconds: float) -> bool:
+    """Whether the board is marked stale once ``seconds`` have passed, with no push."""
+    stream = cast(AsyncGenerator[DraftEvent], source.events())
+    await next_events(stream, 1)
+    clock.now += seconds
+    source.wake()
+    try:
+        async with asyncio.timeout(0.5):
+            event = await anext(stream)
+    except TimeoutError:
+        return False
+    finally:
+        await stream.aclose()
+    return isinstance(event, SourceDegraded)
+
+
+async def test_a_goodbye_then_three_quiet_seconds_marks_the_board_stale() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    source.goodbye()
+    source.goodbye()  # repeats don't move the time
+    assert source._trouble()[0] is None  # not yet: a reload may follow
+    clock.now += 2.9
+    assert source._trouble()[0] is None
+    clock.now += 0.2
+    trouble, _ = source._trouble()
+    assert trouble is not None
+    assert "tab was closed" in trouble
+    assert not source.closed  # the feed itself goes on
+
+
+async def test_a_goodbye_is_reported_by_the_event_stream_after_the_wait() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    source.goodbye()
+    assert not await degraded_after(source, clock, 1)
+    source2 = start(make_feeds(clock := Clock()))
+    source2.push([])
+    source2.goodbye()
+    assert await degraded_after(source2, clock, 3.5)
+
+
+async def test_a_later_goodbye_does_not_move_the_time() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    source.goodbye()
+    clock.now += 2
+    source.goodbye()
+    clock.now += 1.1  # 3.1 s since the first
+    assert source._trouble()[0] is not None
+
+
+async def test_a_goodbye_wakes_the_stream_by_itself_on_the_real_clock() -> None:
+    source = start(make_feeds(time.monotonic, goodbye_grace_seconds=0.3))  # type: ignore[arg-type]
+    stream = cast(AsyncGenerator[DraftEvent], source.events())
+    await next_events(stream, 1)
+    source.push([])
+    waiting = asyncio.ensure_future(anext(stream))
+    await asyncio.sleep(0.05)  # the stream is now asleep until its next timer
+    source.goodbye()
+    try:
+        async with asyncio.timeout(2):
+            event = await waiting
+    finally:
+        await stream.aclose()
+    assert isinstance(event, SourceDegraded)
+
+
+async def test_a_batch_after_the_goodbye_means_it_never_goes_stale() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    source.goodbye()
+    clock.now += 2
+    source.push([])  # the reloaded tab's first beat
+    clock.now += 60
+    source.push([])
+    clock.now += 5
+    assert source._trouble()[0] is None
+
+
+async def test_a_stale_board_after_a_goodbye_recovers_with_the_next_batch() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    stream = cast(AsyncGenerator[DraftEvent], source.events())
+    await next_events(stream, 1)
+    source.push([])
+    source.goodbye()
+    clock.now += 4
+    source.wake()
+    (degraded,) = await next_events(stream, 1)
+    assert isinstance(degraded, SourceDegraded)
+    source.push([])
+    (recovered,) = await next_events(stream, 1)
+    assert isinstance(recovered, SourceRecovered)
+    await stream.aclose()
+
+
+async def test_a_goodbye_to_an_ended_feed_is_ignored() -> None:
+    source = start(make_feeds(Clock()))
+    source.close()
+    source.goodbye()
+    assert source._goodbye_at is None
+
+
+async def test_without_a_goodbye_or_batch_the_board_is_stale_at_40_seconds() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    clock.now += 39
+    assert source._trouble()[0] is None
+    clock.now += 1.5
+    assert source._trouble()[0] is not None
+
+
+async def test_a_beat_every_30_seconds_never_goes_stale() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    for _ in range(20):  # an older extension's 30 s beat stays inside the 40 s
+        clock.now += 30
+        source.push([])
+        assert source._trouble()[0] is None
+
+
+def test_the_goodbye_grace_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="goodbye_grace_seconds"):
+        FeedLimits(goodbye_grace_seconds=0)
+
+
 # ------------------------------------------- a draft room the server can't read
-# The tab sends a heartbeat every 30 s whatever the room says, so "no batches" never
+# The tab sends a heartbeat every 10 s whatever the room says, so "no batches" never
 # fires when ESPN changes its draft room: the tap hears no socket it knows, or lines it
 # can't read. Without these checks the board froze with no warning while the advice
 # kept naming players already taken.
