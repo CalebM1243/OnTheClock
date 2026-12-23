@@ -56,6 +56,22 @@ export function onStorageChange(
   return true;
 }
 
+/** Whether the saved server and key are still the ones a send was made with (a sign-out
+ * or a new key meanwhile means the league isn't kept). `used` is null when the settings
+ * could not be read for the send. */
+export async function sameSignIn(
+  used: { serverUrl: string; token: string } | null,
+  load: () => Promise<{ serverUrl: string; token: string }>,
+): Promise<boolean> {
+  if (used === null) return false;
+  try {
+    const now = await load();
+    return now.serverUrl === used.serverUrl && now.token === used.token;
+  } catch {
+    return false;
+  }
+}
+
 /** A league page's send reached the server (or not): keep the league for the background
  * reads only when the server took its waivers. */
 export async function rememberFromSend(

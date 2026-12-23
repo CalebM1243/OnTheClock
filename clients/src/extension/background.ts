@@ -15,6 +15,7 @@ import {
   readInBackground,
   reloadBusy,
   rememberFromSend,
+  sameSignIn,
 } from "./espn-background-wiring";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
 import { callShare, shareMessage } from "./espn-share";
@@ -197,11 +198,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   // The sign-in this send is made under: a league is remembered only if it is still the
   // saved one when the answer comes (a sign-out or a new key meanwhile forgets it).
   let usedWith: { serverUrl: string; token: string } | null = null;
-  const stillTheSame = async (): Promise<boolean> => {
-    if (usedWith === null) return false;
-    const now = await loadServerSettings(chrome.storage.local);
-    return now.serverUrl === usedWith.serverUrl && now.token === usedWith.token;
-  };
+  const stillTheSame = () => sameSignIn(usedWith, () => loadServerSettings(chrome.storage.local));
   void loadServerSettings(chrome.storage.local)
     .then((settings) => {
       usedWith = { serverUrl: settings.serverUrl, token: settings.token };
