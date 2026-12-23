@@ -234,16 +234,15 @@ describe("loadAdvice", () => {
 
   it.each([
     [404, "wasn't found"],
-    [409, "starts with week 1"],
+    [409, "isn't ready yet"],
     [429, "Too many"],
     [503, "503"],
   ])("explains a %i", async (status, text) => {
     const { fetch } = server(status);
     const loaded = await loadAdvice(fetch, "https://x.test", TOKEN, LEAGUE, "me");
-    // Before week 1 is not a failure: calm, and nothing to try again.
+    // A 409 is not a failure: calm, with a way to look again.
     expect(loaded.kind).toBe(status === 409 ? "stale" : "problem");
     expect(loaded.kind !== "ok" && loaded.kind !== "needs-key" && loaded.message).toContain(text);
-    if (status === 409) expect(loaded).toMatchObject({ waiting: true });
   });
 
   it("refuses an answer of the wrong shape", async () => {

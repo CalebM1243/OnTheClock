@@ -11,7 +11,7 @@ import {
   standingText,
 } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
-import { LINEUP_409, loadLineup, looksLikeLineup } from "../src/league/lineup-load";
+import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
 afterEach(cleanup);
 
@@ -470,7 +470,6 @@ describe("the Lineup tab's data", () => {
       "me",
     );
     expect(got.kind).toBe(kind);
-    if (status === 409) expect(got).toMatchObject({ message: LINEUP_409 });
   });
 
   it("knows a lineup answer", () => {

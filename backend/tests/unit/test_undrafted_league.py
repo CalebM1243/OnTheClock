@@ -55,16 +55,36 @@ def _api() -> TestClient:
     return TestClient(create_app(Settings(environment="test", api_requests_per_minute=100_000)))
 
 
-@pytest.mark.parametrize("has_players", [True, False])
-def test_an_espn_league_says_whether_any_team_has_players(has_players: bool) -> None:
+def _drafted_after_post(*, empty: str, period: int) -> bool | None:
+    """The kept ``drafted`` after a read where ``empty`` says whose rosters are empty:
+    ``all``, ``some`` (the first team only) or ``none``."""
     raw = EspnWaiverSnapshot.model_validate(_espn_snapshot()).model_dump(by_alias=True)
-    if not has_players:
-        for team in raw["teams"]:
-            team["players"] = []
-            team["reserve"] = []
-            team["starters"] = None
+    raw["period"] = period
+    for i, team in enumerate(raw["teams"]):
+        if empty == "all" or (empty == "some" and i == 0):
+            team["players"], team["reserve"], team["starters"] = [], [], None
     with _api() as api:
         sent = api.post(f"/api/v1/espn/leagues/{ESPN_LEAGUE}/waivers", content=json.dumps(raw))
         assert sent.status_code == 200, sent.text
         listed = api.get("/api/v1/espn/leagues").json()
-    assert [(k["leagueId"], k["drafted"]) for k in listed] == [(ESPN_LEAGUE, has_players)]
+    assert [k["leagueId"] for k in listed] == [ESPN_LEAGUE]
+    drafted: bool | None = listed[0]["drafted"]
+    return drafted
+
+
+@pytest.mark.parametrize(
+    ("empty", "period", "drafted"),
+    [
+        ("none", 1, True),
+        ("none", 16, True),
+        ("some", 16, True),  # some teams full: drafted, whatever else is empty
+        ("some", 1, True),
+        ("all", 1, False),  # before week 2: not drafted
+        ("all", 2, None),  # an empty read in season says nothing
+        ("all", 16, None),
+    ],
+)
+def test_an_espn_league_is_called_undrafted_only_before_the_season(
+    empty: str, period: int, drafted: bool | None
+) -> None:
+    assert _drafted_after_post(empty=empty, period=period) is drafted

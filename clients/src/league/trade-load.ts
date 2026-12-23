@@ -15,13 +15,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
-import {
-  BEFORE_WEEK_ONE,
-  ESPN_404,
-  LOAD_TIMEOUT_MS,
-  type LeagueFetch,
-  type Platform,
-} from "./load";
+import { ESPN_404, LOAD_TIMEOUT_MS, notReady, type LeagueFetch, type Platform } from "./load";
 
 /** The server gives up looking for ideas after 30 seconds; wait a little longer. */
 export const IDEAS_TIMEOUT_MS = 40_000;
@@ -64,7 +58,10 @@ async function call(
           : { method: "POST" as const, body }),
     });
     if (answer.status === 401 && !secure) return { kind: "problem", message: NEEDS_HTTPS };
-    const json = answer.status === 200 || answer.status === 422 ? await answer.json() : null;
+    const json =
+      answer.status === 200 || answer.status === 422 || answer.status === 409
+        ? await answer.json().catch(() => null)
+        : null;
     return { status: answer.status, json, sent: secure ? token : "" };
   } catch {
     return { kind: "problem", message: UNREACHABLE };
@@ -83,7 +80,7 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
         message: platform === "espn" ? ESPN_404 : "That league, or your team in it, wasn't found.",
       };
     case 409:
-      return { kind: "problem", message: BEFORE_WEEK_ONE, waiting: true };
+      return notReadyProblem(json);
     case 422:
       return { kind: "problem", message: detail(json) ?? "That trade can't be analyzed." };
     case 429:
@@ -91,6 +88,13 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
     default:
       return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
   }
+}
+
+function notReadyProblem(json: unknown): Problem {
+  const said = notReady(json);
+  return said.waiting
+    ? { kind: "problem", message: said.message, waiting: true }
+    : { kind: "problem", message: said.message };
 }
 
 /** The server's reason for refusing a trade, when it is a plain sentence. */

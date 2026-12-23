@@ -5,7 +5,11 @@
  * league is told from what the extension last sent. No browser globals here.
  */
 import type { EspnLeagueKept } from "../core/api.gen";
-import { LOAD_TIMEOUT_MS, request, type LeagueFetch } from "./load";
+import { request, type LeagueFetch } from "./load";
+
+/** How long the tabs wait for the league's state: a slow or failing read must cost the
+ * tab next to nothing, and then it loads as before. */
+export const STATE_TIMEOUT_MS = 3_000;
 
 export type LeagueState =
   /** Not drafted yet (`draftId` null: Sleeper names no draft, or an ESPN league). */
@@ -28,7 +32,7 @@ export async function loadSleeperState(
   baseUrl: string,
   token: string,
   leagueId: string,
-  timeoutMs = LOAD_TIMEOUT_MS,
+  timeoutMs = STATE_TIMEOUT_MS,
 ): Promise<SleeperLeagueRead | null> {
   const result = await request<{ kind: "ok"; read: SleeperLeagueRead | null }>(
     fetchFn,

@@ -164,7 +164,7 @@ describe("trade analyzer data", () => {
     const cases: [number, string][] = [
       [401, "needs-key"],
       [404, "wasn't found"],
-      [409, "starts with week 1"],
+      [409, "isn't ready yet"],
       [429, "Wait a minute"],
       [500, "answered 500"],
     ];

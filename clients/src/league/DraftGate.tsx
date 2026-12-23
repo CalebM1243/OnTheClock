@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { espnState, loadSleeperState, type LeagueState } from "./draft-state";
+import { espnState, loadSleeperState, STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { ESPN_CHOICE_KEY, loadChoice, loadEspnLeagues, type LeagueFetch } from "./load";
 import type { TabProps } from "./types";
 
@@ -63,7 +63,7 @@ function useLeagueState(props: TabProps): Known | null {
         );
       }
     } else {
-      void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+      void loadEspnLeagues(fetch, serverUrl, token, STATE_TIMEOUT_MS).then((result) => {
         const chosen = storage.getItem(ESPN_CHOICE_KEY);
         const shown =
           result.kind === "ok"

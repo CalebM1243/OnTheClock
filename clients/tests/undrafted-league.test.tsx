@@ -1,9 +1,9 @@
 /** A league that hasn't drafted (issue #954): Lineup, Waivers and Trades lead to its draft
  * (or say the season is over, or that it starts with week 1) instead of an error. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { espnState, readState } from "../src/league/draft-state";
+import { espnState, readState, STATE_TIMEOUT_MS } from "../src/league/draft-state";
 import { DRAFT_GATED } from "../src/league/DraftGate";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
@@ -41,7 +41,8 @@ function server(format: unknown, rest = 409) {
   const fetch: LeagueFetch = (url) => {
     urls.push(url);
     if (url.endsWith("/format")) return reply(200, format);
-    return reply(rest, {});
+    // What the server says before the season begins.
+    return reply(rest, rest === 409 ? { detail: "this league is not playing this season" } : {});
   };
   return { urls, fetch };
 }
@@ -239,5 +240,83 @@ describe("the recap button", () => {
     open("lineup", sleeperStore(), fetch);
     fireEvent.click(await screen.findByRole("button", { name: "See the season recap" }));
     await waitFor(() => expect(screen.queryByText("This season is over")).toBeNull());
+  });
+});
+
+describe("what a 409 says", () => {
+  const SEASON_OVER = "This league's season ended after week 14. The look-back tabs still work.";
+  const REOPEN =
+    "The NFL week has moved on since this league was read: open it on ESPN again (with the extension) to see this week.";
+  const BEFORE = "Your season starts with week 1. This page opens then.";
+  const detailed = (detail: string | null) => (url: string) =>
+    url.endsWith("/format")
+      ? reply(200, { status: "in_season", draftId: "1" })
+      : reply(409, detail === null ? {} : { detail });
+
+  it.each(["lineup", "waivers", "trade"])(
+    "shows the server's own words on %s, not the week 1 sentence",
+    async (tab) => {
+      for (const detail of [SEASON_OVER, REOPEN]) {
+        cleanup();
+        open(tab, sleeperStore(), detailed(detail));
+        await screen.findByText(detail);
+        expect(screen.queryByText(BEFORE)).toBeNull();
+      }
+    },
+  );
+
+  it.each(["lineup", "waivers", "trade"])(
+    "keeps a way forward on %s unless the season is over",
+    async (tab) => {
+      open(tab, sleeperStore(), detailed(REOPEN));
+      await screen.findByText(REOPEN);
+      expect(screen.getAllByRole("button", { name: /Look again|Try again/ })).toHaveLength(1);
+      cleanup();
+      open(tab, sleeperStore(), detailed(SEASON_OVER));
+      await screen.findByText(SEASON_OVER);
+      expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
+    },
+  );
+
+  it.each([
+    ["lineup", "lineup advice is for the regular season"],
+    ["waivers", "waiver advice is for the regular season"],
+    ["trade", "trades are analyzed in the regular season"],
+    ["trade", "this league is not playing this season"],
+  ])("says week 1 calmly on %s only for the server's before-season words", async (tab, detail) => {
+    open(tab, sleeperStore(), detailed(detail));
+    await screen.findByText(BEFORE);
+    expect(screen.queryByRole("button", { name: /Look again|Try again/ })).toBeNull();
+  });
+
+  it("does not say week 1 when the server gave no reason", async () => {
+    open("waivers", sleeperStore(), detailed(null));
+    await screen.findByText(/isn't ready yet/);
+    expect(screen.queryByText(BEFORE)).toBeNull();
+  });
+});
+
+describe("a slow league-state read", () => {
+  it("costs the tab no more than a few seconds, then it loads as before", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const urls: string[] = [];
+      const fetch: LeagueFetch = (url, init) => {
+        urls.push(url);
+        if (!url.endsWith("/format")) return reply(503);
+        // The state read never answers; only giving up (the abort) ends it.
+        return new Promise((_, reject) =>
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+        );
+      };
+      open("lineup", sleeperStore(), fetch);
+      expect(await screen.findByText("Reading the league…")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(STATE_TIMEOUT_MS + 100);
+      await screen.findByRole("alert");
+      expect(urls.some((u) => u.endsWith("/lineup") || u.includes("/lineup?"))).toBe(true);
+      expect(STATE_TIMEOUT_MS).toBeLessThanOrEqual(3_000);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

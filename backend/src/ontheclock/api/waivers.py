@@ -865,6 +865,15 @@ async def _keep_numbers(
     await asyncio.to_thread(store.keep, account.id, league_id, snapshot, read_at, week)
 
 
+def _drafted(snapshot: EspnWaiverSnapshot) -> bool | None:
+    """Whether the league has drafted, as far as this read can say. Players on any team
+    mean yes. Teams with no players mean "not yet" only in scoring period 1 (ESPN
+    never goes lower): later, an empty read is a degraded one, and nothing is guessed."""
+    if any(team.players for team in snapshot.teams):
+        return True
+    return False if snapshot.period <= 1 else None
+
+
 def _keep_waivers(
     app: FastAPI,
     caller: str,
@@ -888,7 +897,7 @@ def _keep_waivers(
         teams=len(snapshot.teams),
         lineup_slot_counts=tuple(sorted(snapshot.lineup_slot_counts.items())),
         guillotine=is_guillotine(snapshot),
-        drafted=any(team.players for team in snapshot.teams),
+        drafted=_drafted(snapshot),
     )
     view = guillotine_view(snapshot)
     get_espn_store_of(app).put(

@@ -1834,14 +1834,17 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   dynasty league's rookie draft keeps its tabs; null when Sleeper can't say). The list at
   `/sleeper/users/{name}/leagues` carries `status` and `draftId` too. A league that can't be
   read gets its tabs as before: nothing is guessed.
-- **ESPN:** `/espn/leagues` has `drafted` (false when no team had a player at the last read, null
-  when an older read can't say). Only `false` shows the card, without a follow link.
+- **ESPN:** `/espn/leagues` has `drafted`: true when any team had a player, false only when none
+  did in scoring period 1 (before the season), else null (an empty read in season says nothing).
+  Only `false` shows the card, without a follow link.
+- The state read has a 3 second limit; if it fails or is slow the tab loads as before.
 - Before the draft: "Your draft hasn't happened yet" with "Follow this league's draft"
   (`/app/?draft=<id>`, left out with no draft id) and "Practice in this league"
   (`/app/practice/?league=<id>`). While drafting: "Your draft is on now", follow only. After the
   season (`complete`): "This season is over" and a button to the season recap.
-- A drafted league before week 1: the server's 409 is now calm text, "Your season starts with
-  week 1. This page opens then.", with no red and no button.
+- A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
+  again; only the server's before-the-season words ("... is for the regular season", "not playing
+  this season") become the calm "Your season starts with week 1. This page opens then.", no button.
 - The Draft page takes a league's link or number: a link to a Sleeper league, or a long number
   Sleeper knows as a league, follows that league's draft; any other number is a draft as before.
   A league chosen on the League page that hasn't finished drafting is offered by name above the box.

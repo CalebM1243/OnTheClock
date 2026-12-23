@@ -4,13 +4,13 @@
  */
 import type { LineupOut } from "../core/api.gen";
 import {
-  BEFORE_WEEK_ONE,
   ESPN_404,
   ESPN_REOPEN,
   failure,
   LOAD_TIMEOUT_MS,
   request,
   SLEEPER_404,
+  staleFrom,
   UNEXPECTED,
   type Failure,
   type LeagueFetch,
@@ -18,8 +18,6 @@ import {
 } from "./load";
 
 export type LoadedLineup = { readonly kind: "ok"; readonly lineup: LineupOut } | Failure;
-
-export const LINEUP_409 = BEFORE_WEEK_ONE;
 
 /** `username` (Sleeper) says whose team it is. Never throws. */
 export function loadLineup(
@@ -41,9 +39,8 @@ export function loadLineup(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
-        return platform === "espn"
-          ? { kind: "stale", message: ESPN_REOPEN }
-          : { kind: "stale", message: LINEUP_409, waiting: true };
+        if (platform === "espn") return { kind: "stale", message: ESPN_REOPEN };
+        return staleFrom(await answer.json().catch(() => null));
       }
       if (answer.status !== 200) {
         return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);

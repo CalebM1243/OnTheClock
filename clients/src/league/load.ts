@@ -38,6 +38,29 @@ export const LOAD_TIMEOUT_MS = 30_000;
 
 /** What a page says of a drafted league the server calls not ready (before week 1). */
 export const BEFORE_WEEK_ONE = "Your season starts with week 1. This page opens then.";
+
+/** What the server says (as `detail`) of a league that is drafted but not yet playing. */
+const BEFORE_SEASON_DETAILS = new Set([
+  "waiver advice is for the regular season",
+  "lineup advice is for the regular season",
+  "trades are analyzed in the regular season",
+  "trade ideas are for the current regular season",
+  "this league is not playing this season",
+]);
+
+/** A 409's words: the calm sentence only when the server says the season hasn't begun;
+ * otherwise the server's own words (the season ended, an ESPN read a week behind), which
+ * ask for nothing but a look again unless the season is over. */
+export function notReady(json: unknown): { message: string; waiting: boolean } {
+  const text = (json as { detail?: unknown } | null)?.detail;
+  if (typeof text !== "string" || text === "" || text.length > 300) {
+    return { message: "The server says this isn't ready yet. Try again soon.", waiting: false };
+  }
+  if (BEFORE_SEASON_DETAILS.has(text.trim().toLowerCase())) {
+    return { message: BEFORE_WEEK_ONE, waiting: true };
+  }
+  return { message: text, waiting: /season ended/i.test(text) };
+}
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
 const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
@@ -293,12 +316,21 @@ export const ESPN_HISTORY_404 =
 export const UNEXPECTED = "The server's answer wasn't what this page expects.";
 
 async function readAnswer(answer: Answer, token: string, notFound: string): Promise<Loaded> {
+  if (answer.status === 409) return staleFrom(await answer.json().catch(() => null));
   if (answer.status !== 200) return failure(answer.status, token, notFound);
   const body = await answer.json();
   if (!looksLikeAdvice(body)) return { kind: "problem", message: UNEXPECTED };
   // A server from before news alerts (mid-deploy) sends none: show none.
   const alerts = (body as { alerts?: unknown }).alerts;
   return { kind: "ok", advice: Array.isArray(alerts) ? body : { ...body, alerts: [] } };
+}
+
+/** A 409 as a calm line (with a way to look again unless there is nothing to wait for). */
+export function staleFrom(json: unknown): Failure {
+  const said = notReady(json);
+  return said.waiting
+    ? { kind: "stale", message: said.message, waiting: true }
+    : { kind: "stale", message: said.message };
 }
 
 export function failure(status: number, token: string, notFound: string): Failure {
@@ -308,7 +340,7 @@ export function failure(status: number, token: string, notFound: string): Failur
     case 404:
       return { kind: "problem", message: notFound };
     case 409:
-      return { kind: "stale", message: BEFORE_WEEK_ONE, waiting: true };
+      return { kind: "problem", message: notReady(null).message };
     case 429:
       return { kind: "problem", message: "Too many tries from here. Wait a minute." };
     default:
