@@ -61,6 +61,17 @@ def _few_draws(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rg, "DRAWS", 50)
 
 
+@pytest.fixture(autouse=True)
+def _no_espn_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #795's row has its own tests (test_in_season_espn.py)."""
+
+    def row(options: run.Options, commit: str | None, loaded: Any) -> str:
+        (options.out / run.ESPN_REPORT).write_text("")
+        return ""
+
+    monkeypatch.setattr(run, "_espn_row", row)
+
+
 # ------------------------------------------------------------------- the season
 
 

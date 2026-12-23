@@ -207,6 +207,7 @@ season can't show them. Each has a better place to be settled.
 | Defense stream | +0.6 | 2.8 | 13 seasons of betting lines (docs/WAIVERS.md) |
 | Whom to drop (PR 546) | +0.5 | 1.4 | It fixed an arbitrary choice and stays |
 | Trade value against adding up points | +1.0 points of winner rate | 3.3 | #487; the blend stays |
+| ESPN waiver package against today's ESPN advice (#795) | +0.80 on teams it was found on | 1.0 to 1.9 | Pooled with 2027, under a rule written before 2027 is read. It is closed and not built |
 
 With #487's three older seasons the helper-against-managers spread would fall from 3.4 to
 about 1.7, which shows a gap of about 5 points.
@@ -350,6 +351,17 @@ and question 7's files together also writes `sunday-props.txt`: question 7's ver
 props in pickup and lineup minus the same with props in the lineup only, over question 7's
 leagues. It decides nothing and its failure stops nothing. A result below 0 closes #731.
 
+**Reported only, #795** (the ESPN waiver package). A run given question 7's files also writes
+`espn-package.txt`, last: the package (floor 2 and up to 4 moves, question 7's Wednesday forecast,
+backup claims, a drop price of 4 points times the share of leagues that roster the player) minus
+today's ESPN advice, and each of the two minus the manager's real roster, in question 7's leagues
+that ESPN's stock league can be played on. It decides nothing and its failure stops nothing. First
+the run counts every redraft league of the season (who holds whom when a week opens, who adds whom
+in a week and between the looks); those counts, and no later number, give the shares and the
+chances. With `--own-numbers` neither side reads Sleeper's number at the Sunday look. Give question
+7's files later with the same `--out` to add it. At the freeze the module's commit goes into #247
+with the SHA-256 of question 7's verdict forecast.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
@@ -483,3 +495,47 @@ aren't ready or it fails, the others go ahead and it runs once later, under this
 **How the results are judged.** With seven questions, the chance that at least one passes by luck
 is about 1 in 6 (it was 1 in 8 with five). The second step adds nothing to that, because it is read
 only after a pass. No question's range is widened for it: each decides its own thing on the page.
+
+**23 December 2026 (no 2026 league had been crawled): a reported-only row for an ESPN waiver version.**
+
+* The row compares one waiver version under ESPN's stock rules (floor 2 with 4 moves, question 7's
+  Wednesday forecast, backup claims, and a drop price of 4 points times the share of leagues that
+  roster the player) with today's ESPN advice, and each of the two with competitive managers' real
+  rosters.
+* Known then: the version was found after about 12 rows (+0.88 points a week [+0.19, +1.59]), then
+  missed its one check on teams it was not found on (+0.65 [-0.04, +1.43]). It is closed and not
+  built. Against managers it was level: +0.17 [-0.94, +1.22] with the replay's final rules, which
+  include the teams it was found on. The two gains over today's advice were measured before two pool
+  rules were made stricter on the same day; that moves them little (+0.88 to +0.80 [+0.15, +1.53] on
+  the 1,525 teams in leagues with a kicker and a defense).
+* One season is not expected to settle it. From 2022 to 2025, one season's spread is about 0.4 to 0.7
+  for the version minus today's advice (smallest effect 1.0 to 1.9) and about 0.7 to 1.5 against
+  managers' rosters (2.0 to 4.2).
+* It decides nothing. No 2026 result builds or reopens the version by itself. It counts only pooled
+  with 2027, under a rule written before 2027 is read.
+
+**How the replay is built** (`backtest/in_season/version/espn_replay.py`, `espn_package.py`). Leagues:
+those of question 7's with one quarterback and no superflex, 10 or 12 teams and 13 to 17 draft
+rounds, played with ESPN's standard scoring, the lineup QB, RB, RB, WR, WR, TE, FLEX, K, DEF with 7
+bench and 1 IR, no bids and one-day waivers that clear at 4 AM Eastern. A player whose game has
+started can't be dropped, by the helper or the defense stream. A claim is lost only to a rival who
+stands ahead of us (worst record first, points as the tie-break); after a claim of ours went through
+in a week we are last for the rest of it.
+
+* Rule A: the manager's completed trades happen on both sides at their minute, if we still hold
+  everyone he gave; otherwise the trade is skipped.
+* Rule B: a player the manager picked up in an earlier week may still be in the pool. For each week
+  since he is taken by someone with the chance that busy leagues of the same size (drafts under 150
+  picks, 150 to 169, 170 or more; all sizes together when fewer than 15 leagues) where he was free
+  added him that week (a hash draw, the same in every arm). Busy: moves per team at or above the
+  season's median.
+* Rule C: a player the manager added between the Wednesday and the Sunday look is taken out of our
+  Sunday pool with the chance that busy leagues of that size where he was free on Wednesday noon had
+  added him by Sunday noon.
+* The chances of B and C see later adds, so they shape the pool only and never reach the advice. The
+  share of leagues that roster a player is counted for each week from the leagues holding him when
+  the week opened (240 minutes after the last kickoff of the week before; week 1: after the draft).
+* Rows, points a week, competitive seats: the package minus today's advice; each minus the
+  manager's real roster played with our lineup rule, only in leagues with a kicker and a defense;
+  and the dummy (the package with the shares dealt among the same week's players) minus today's
+  advice. The report prints seats, leagues, the spread and the smallest effect one season can show.

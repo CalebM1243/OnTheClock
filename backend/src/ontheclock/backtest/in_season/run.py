@@ -19,10 +19,10 @@ from ontheclock.backtest.in_season import jobs, props, report
 from ontheclock.backtest.in_season.checks import data_checks
 from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
 from ontheclock.backtest.in_season.rows import Rows
+from ontheclock.backtest.in_season.version import espn_package, espn_replay, sunday_props
 from ontheclock.backtest.in_season.version import inputs as version_inputs
 from ontheclock.backtest.in_season.version import league as version_league
 from ontheclock.backtest.in_season.version import report as version_report
-from ontheclock.backtest.in_season.version import sunday_props
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import ONE_LOOK_SEASONS
@@ -51,6 +51,8 @@ PROPS_REPORT = "props.txt"
 VERSION_REPORT = "question7.txt"
 SUNDAY_REPORT = "sunday-props.txt"
 """Question 7, written last for the same reason."""
+ESPN_REPORT = "espn-package.txt"
+"""Issue #795's row, written after all of them."""
 VERSION_LEAGUES = 1000
 """Question 7: the first this many leagues by hash that its replay can run."""
 
@@ -355,6 +357,105 @@ def sunday_stage(options: Options, season: Season) -> str:
     return sunday_props.text(list(rows.read()), sealed=options.open_seal)
 
 
+_counting: version_league.Season | None = None
+
+
+def _start_counting(data: version_league.Season) -> None:
+    global _counting
+    _counting = data
+
+
+def _count(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
+    if _counting is None:
+        raise RuntimeError("the worker was not started")
+    row = espn_package.count_row(league, _counting.table)
+    return league.league_hash, row if row is not None else {"skipped": "not a redraft league"}
+
+
+_espn_dealt: (
+    tuple[version_league.Season, version_league.Scorings, espn_replay.Crowd, bool] | None
+) = None
+
+
+def _start_espn(season: version_league.Season, crowd: espn_replay.Crowd, own_numbers: bool) -> None:
+    global _espn_dealt
+    _espn_dealt = season, version_league.Scorings(season), crowd, own_numbers
+
+
+def _espn(league: LeagueSeason) -> tuple[str, dict[str, Any]]:
+    if _espn_dealt is None:
+        raise RuntimeError("the worker was not started")
+    season, scorings, crowd, own_numbers = _espn_dealt
+    row = espn_package.league_rows(league, season, scorings, crowd, own_numbers=own_numbers)
+    return league.league_hash, row
+
+
+def _counts_of(rows: Rows) -> Iterator[dict[str, Any]]:
+    """Every counted league's row, one at a time and in no order."""
+    if not rows.path.is_file():
+        return
+    with rows.path.open(encoding="utf-8") as handle:
+        for line in handle:
+            row = json.loads(line)
+            if "skipped" not in row:
+                yield row
+
+
+def espn_stage(options: Options, season: Season) -> str:
+    """The reported-only row of issue #795: first every redraft league of the season
+    is counted (who holds whom, who adds whom), then question 7's leagues that fit ESPN's
+    league are replayed."""
+    given = options.version
+    if given is None:
+        raise SystemExit("#795's row needs question 7's files")
+    options.out.mkdir(parents=True, exist_ok=True)
+    data = version_inputs.load_version(options.paths, season, given)
+    counts = Rows(options.out, "espn-counts")
+    sealed = options.open_seal
+
+    def counted(saved: set[str]) -> Iterator[LeagueSeason]:
+        found = (
+            s
+            for s in leagues(options.paths, options.year, sealed=sealed)
+            if version_league.unfit(s, options.year) is None
+        )
+        return (s for s in found if s.league_hash not in saved)
+
+    _stage(
+        counts, "#795's counts", counted, _count, season, options.workers, _start_counting, (data,)
+    )
+    crowd = espn_replay.Crowd(lambda: _counts_of(counts), data.table.ids)
+    rows = Rows(options.out, "espn")
+
+    def pending(saved: set[str]) -> Iterator[LeagueSeason]:
+        chosen = _version_choice(options, data) - saved
+        for league in leagues(options.paths, options.year, sealed=sealed):
+            if league.league_hash in chosen and espn_replay.fits(league):
+                yield league
+
+    _stage(
+        rows, "#795's row", pending, _espn, season, options.workers, _start_espn,
+        (data, crowd, given.own_numbers),
+    )  # fmt: skip
+    return espn_package.text(list(rows.read()), sealed=sealed, own_numbers=given.own_numbers)
+
+
+def _espn_row(options: Options, commit: str | None, season: Season) -> str:
+    """#795's row. It decides nothing, so its failure never stops a run."""
+    assert options.version is not None  # noqa: S101 - checked by the caller
+    try:
+        _same_run(options, commit, "run-espn.json", version_inputs.manifest(options.version))
+        row = espn_stage(options, season)
+    except (Exception, SystemExit) as exc:
+        log.exception("#795's row failed")
+        return (
+            f"Reported only (#795): DID NOT RUN: {exc}. Give question 7's files later with the"
+            " same --out; the questions stand.\n"
+        )
+    (options.out / ESPN_REPORT).write_text(row, "utf-8")
+    return row
+
+
 def _sunday_row(options: Options, commit: str | None, season: Season) -> str:
     """#731's row. It decides nothing, so its failure never stops a run."""
     assert options.version is not None  # noqa: S101 - checked by the caller
@@ -508,6 +609,12 @@ def rehearse(options: Options) -> None:
             sunday_stage(row, season)
         except (Exception, SystemExit):  # it decides nothing, so it stops nothing
             log.exception("#731's row failed its rehearsal")
+    if options.version is not None:
+        espn = replace(practice, version=options.rehearsal_version)
+        try:
+            espn_stage(espn, season)
+        except (Exception, SystemExit):  # it decides nothing, so it stops nothing
+            log.exception("#795's row failed its rehearsal")
     if options.only_props or options.only_version:
         shutil.rmtree(folder, ignore_errors=True)
         return
@@ -536,6 +643,7 @@ def run(options: Options) -> str:
     sixth_wanted = options.props is not None and not options.only_version
     seventh_wanted = options.version is not None and not options.only_props
     row_wanted = options.props is not None and options.version is not None
+    espn_wanted = options.version is not None and not options.only_props
     if options.open_seal:
         if not shut:
             raise SystemExit(f"--open-seal is only for the one look at {sorted(ONE_LOOK_SEASONS)}")
@@ -547,7 +655,8 @@ def run(options: Options) -> str:
             seventh_wanted and not (options.out / VERSION_REPORT).exists()
         )
         unfinished = unfinished or (row_wanted and not (options.out / SUNDAY_REPORT).exists())
-        reports = (REPORT, PROPS_REPORT, VERSION_REPORT, SUNDAY_REPORT)
+        unfinished = unfinished or (espn_wanted and not (options.out / ESPN_REPORT).exists())
+        reports = (REPORT, PROPS_REPORT, VERSION_REPORT, SUNDAY_REPORT, ESPN_REPORT)
         written = [(options.out / n).exists() for n in reports]
         if any(written) and not unfinished:
             raise SystemExit(f"{options.out} already holds a report: the seal is opened once")
@@ -574,6 +683,8 @@ def run(options: Options) -> str:
         printed = f"{printed}\n{seventh}" if printed else seventh
     if row_wanted:
         row = _sunday_row(options, commit, season)
+        printed = f"{printed}\n{row}" if printed else row
+    if espn_wanted and (row := _espn_row(options, commit, season)):
         printed = f"{printed}\n{row}" if printed else row
     return printed
 
