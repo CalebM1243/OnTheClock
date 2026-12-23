@@ -42,13 +42,14 @@ import numpy as np
 
 from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
-from ontheclock.domain.enums import DraftType, Platform
+from ontheclock.domain.enums import DraftStatus, DraftType, Platform
 from ontheclock.domain.events import PickMade, PicksInvalidated
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
 from ontheclock.practice.auction import AuctionRoom, AuctionView
 from ontheclock.practice.espn import EspnPracticeLeagues, espn_practice_context
 from ontheclock.practice.league import (
+    MAX_HAND_PICKS,
     YOU,
     LeagueNotUsableError,
     PracticeSettings,
@@ -908,13 +909,7 @@ class PracticeDrafts:
         (no pick models for it) or an adapter error (Sleeper can't be read)."""
         self._prune()
         by_hand = settings.mode == "byHand"
-        # A client at its own limit gives up its oldest draft for the new one (never a
-        # by-hand draft for a practice draft), so a full registry still has room for it.
-        replaces = len(self._victims(client, by_hand=by_hand))
-        if len(self._drafts) - replaces >= self.limits.max_drafts:
-            raise TooManyPracticeDraftsError(
-                "the server is holding as many practice drafts as it allows; try again later"
-            )
+        self._check_room(client, by_hand=by_hand)
         if (
             by_hand
             and settings.slot is None
@@ -967,6 +962,76 @@ class PracticeDrafts:
             "practice draft %s started: %d teams, %d rounds",
             draft_id, context.settings.teams, context.settings.rounds,
         )  # fmt: skip
+        return draft
+
+    def _check_room(self, client: str, *, by_hand: bool) -> None:
+        """A client at its own limit gives up its oldest draft for the new one (never a
+        by-hand draft for a practice draft), so a full registry still has room for it."""
+        replaces = len(self._victims(client, by_hand=by_hand))
+        if len(self._drafts) - replaces >= self.limits.max_drafts:
+            raise TooManyPracticeDraftsError(
+                "the server is holding as many practice drafts as it allows; try again later"
+            )
+
+    async def from_board(
+        self,
+        live: DraftContext,
+        picks: Sequence[DraftPick],
+        manager_id: str,
+        *,
+        owner: object | None,
+        client: str,
+    ) -> HandDraft:
+        """A draft entered by hand that starts from the board of a draft being followed:
+        its settings, teams and order (traded picks too), and every pick so far. A pick
+        whose player the list doesn't have goes in as someone not on the list, so the count
+        stays right. Raises :class:`PracticeError` for a draft that can't be entered by hand
+        (an auction, keepers, a board with gaps) and :class:`TooManyPracticeDraftsError`."""
+        self._prune()
+        self._check_room(client, by_hand=True)
+        if live.settings.draft_type is not DraftType.SNAKE:
+            raise PracticeError("only snake drafts can be entered by hand")
+        if live.keepers or any(p.is_keeper for p in picks):
+            raise PracticeError("a draft with keepers can't be carried over to entering by hand")
+        if not live.slot_to_manager_id:
+            raise PracticeError("this draft's order isn't set yet")
+        if not any(m.platform_id == manager_id for m in live.managers):
+            raise PracticeError("that team is not in this draft")
+        ordered = sorted(picks, key=lambda p: p.pick_no)
+        if [p.pick_no for p in ordered] != list(range(1, len(ordered) + 1)):
+            raise PracticeError("the board has gaps (a pick is missing); try again in a moment")
+        if len(ordered) >= live.settings.total_picks:
+            raise PracticeError("every pick is already in; there is nothing left to enter")
+        if len(ordered) > MAX_HAND_PICKS:
+            raise PracticeError("too many picks to carry over")
+        draft_id = PRACTICE_PREFIX + secrets.token_hex(16)
+        espn = live.platform is not Platform.SLEEPER
+        context = live.model_copy(
+            update={
+                "draft_id": draft_id,
+                "platform": Platform.SLEEPER,
+                "league_id": None if espn else live.league_id,
+                "status": DraftStatus.DRAFTING,
+                "start_time": None,
+                "managers": tuple(
+                    m.model_copy(update={"display_name": YOU}) if m.platform_id == manager_id else m
+                    for m in live.managers
+                ),
+            }
+        )
+        me = context.manager(manager_id)
+        draft = await self._by_hand(context, me, owner, client, from_league=False)
+        # The players of the list by key; anyone else is "someone not on this list".
+        known = {p.player_key: p.platform_id for p, _ in draft._pool}
+        await draft.enter([known.get(p.player.player_key, UNLISTED) for p in ordered])
+        self._replace_oldest(client, by_hand=True)
+        self._drafts[draft_id] = draft
+        try:
+            await draft.start()
+        except BaseException:
+            self.end(draft_id)
+            raise
+        log.info("practice draft %s carried over %d picks", draft_id, len(ordered))
         return draft
 
     async def _snake(
