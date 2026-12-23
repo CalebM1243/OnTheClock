@@ -279,6 +279,7 @@ export function powerRankings(extremes = false) {
         week: WEEKS,
         leagueAveragePoints: 112.4,
         leagueRecentPoints: 115.8,
+        includesPlayoffs: false,
         readAt: "2026-12-16T01:00:00Z",
         teams: order.map((i, r) => {
             const history = Array.from({ length: WEEKS }, (_, w) =>
