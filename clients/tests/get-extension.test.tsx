@@ -42,7 +42,7 @@ describe("the extension page", () => {
     const link = screen.getByRole("link", { name: "Download the extension" });
     expect(link.getAttribute("href")).toBe("./ontheclock-extension.zip");
     expect(link.hasAttribute("download")).toBe(true);
-    await screen.findByText(/Version 0\.1\.0, 140 KB/);
+    await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
     expect(steps).toEqual(installList(`OnTheClock-${VERSION}`));
     // The text file in the zip carries the same steps (wrapped).
@@ -358,6 +358,8 @@ describe("a hand-installed copy that is out of date", () => {
 describe("the settings page waits for nobody", () => {
   it("waitFor sanity: the page renders in one pass", async () => {
     render(<GetExtensionApp origin="https://x.test" phone={false} fetch={fetchInfo} />);
-    await waitFor(() => expect(screen.getByText(/Version 0\.1\.0/)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}`))).toBeTruthy(),
+    );
   });
 });
