@@ -46,6 +46,14 @@ const STATES = [
     "report",
 ];
 const TABS = ["advice", "odds", "opponents"];
+/** The player finder, filled in: a name, a position, a name nobody has, and the list's tabs. */
+const FINDS = [
+    ["mine", "advice", "find=metcalf"],
+    ["mine", "advice", "pos=RB"],
+    ["mine", "advice", "find=zzzz"],
+    ["mine", "odds", "find=metcalf"],
+    ["auction", "advice", "pos=RB"],
+];
 /** The tabs a state shows: the draft report only once the draft is over. */
 const tabsOf = (state) => (state === "report" ? [...TABS, "report"] : TABS);
 const TYPES = {
@@ -867,6 +875,62 @@ async function main() {
                 }
                 screens += 1;
             }
+        // The finder, filled in: it passes the audit on the widest and the smallest
+        // screens, nothing sticks out sideways down to 320 px, and the best pick stays
+        // whole on screen over a laptop-sized window while a name is searched.
+        for (const [state, tab, find] of FINDS)
+            for (const [name, device] of [
+                ["desktop", DESKTOP],
+                ["phone", PHONE],
+            ]) {
+                const url = `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&${find}&frozen=1`;
+                for (const line of await audit(browser, url, device, "#overlay"))
+                    problems.push(`${state}/${tab}/${find}/${name}: ${line}`);
+                screens += 1;
+            }
+        for (const width of [320, 360, 400])
+            for (const [state, tab, find] of FINDS) {
+                const page = await browser.newPage({
+                    viewport: { width, height: 780 },
+                    hasTouch: true,
+                    isMobile: true,
+                });
+                try {
+                    await page.goto(
+                        `http://127.0.0.1:${demo.address().port}/index.html?state=${state}&tab=${tab}&${find}&frozen=1`,
+                    );
+                    await page.locator(".otc-find-input").waitFor();
+                    const wide = await page.evaluate(
+                        () =>
+                            [...document.querySelectorAll(".otc-body")].filter(
+                                (body) => body.scrollWidth > body.clientWidth + 1,
+                            ).length,
+                    );
+                    check(
+                        wide === 0,
+                        `${state}/${tab}/${find}: nothing sticks out sideways at ${width} px`,
+                    );
+                } finally {
+                    await page.close();
+                }
+            }
+        {
+            const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+            try {
+                await page.goto(
+                    `http://127.0.0.1:${demo.address().port}/index.html?state=mine&tab=advice&find=metcalf&frozen=1`,
+                );
+                const card = page.locator(".otc-best");
+                await card.waitFor();
+                const box = await card.boundingBox();
+                check(
+                    box !== null && box.y >= 0 && box.y + box.height <= 768,
+                    `the best pick is whole on screen at 1366x768 while a name is searched (${JSON.stringify(box)})`,
+                );
+            } finally {
+                await page.close();
+            }
+        }
         // A stale answer says so even when scrolled to the bottom: the "Updating" line
         // stays in view (it is the only cue; fading the rows failed contrast).
         for (const [name, device] of [

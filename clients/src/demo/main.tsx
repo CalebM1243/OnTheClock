@@ -5,7 +5,8 @@
  */
 import { render } from "preact";
 
-import type { Presence } from "../core/api.gen";
+import { Position_VALUES, type Position, type Presence } from "../core/api.gen";
+import type { FinderState } from "../core/finder";
 import { DraftStore } from "../core/state";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
@@ -27,6 +28,14 @@ const tabParam = params.get("tab");
 const tab: TabId =
   tabParam === "odds" || tabParam === "opponents" || tabParam === "report" ? tabParam : "advice";
 const frozen = params.get("frozen") === "1";
+/** `?find=jeff&pos=WR`: the finder already filled in (for stills and the browser tests). */
+const posParam = params.get("pos");
+const finderStart: FinderState = {
+  query: (params.get("find") ?? "").slice(0, 60),
+  position: (Position_VALUES as readonly string[]).includes(posParam ?? "")
+    ? (posParam as Position)
+    : null,
+};
 const FROZEN_NOW = Date.parse("2027-08-28T18:00:38Z");
 const now = frozen ? () => FROZEN_NOW : Date.now;
 
@@ -243,6 +252,7 @@ function show(): void {
         slot={slot}
         collapsed={collapsed}
         initialTab={tab}
+        initialFinder={finderStart}
         now={now}
         onChooseSlot={(chosen) => {
           slot = chosen;

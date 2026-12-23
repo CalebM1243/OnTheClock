@@ -190,6 +190,18 @@ function Found(props: {
           identical one.
         </p>
       )}
+      {found.ideas.some((i) => i.tendency !== null) && (
+        <p class="otl-note">
+          "More likely to trade" and "Less likely to trade" are the likeliest and least likely third
+          of the league by trades and moves so far this season. Managers like that made 1.4 and 0.7
+          times the average team's trades later on. It says who to ask, not who will say yes, and it
+          changes none of the ideas above.
+        </p>
+      )}
+      <p class="otl-note">
+        Most accepted offers are accepted fast: about 7 in 10 within a day and 19 in 20 within
+        three. After three days, try another offer.
+      </p>
       {props.platform === "espn" && (
         <p class="otl-note">
           The test numbers above come from Sleeper leagues. On ESPN leagues this was only tested on
@@ -221,6 +233,11 @@ function Idea(props: {
         Planned: {signed(idea.yourWeekly)} points a week for you, {signed(idea.theirWeekly)} for
         them
       </p>
+      {idea.tendency !== null && (
+        <p class="otl-trade-meta otl-tend">
+          {idea.label}: {idea.tendency}
+        </p>
+      )}
       <button
         type="button"
         class="otl-analyze"

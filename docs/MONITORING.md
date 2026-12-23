@@ -27,7 +27,33 @@ The in-season captures have their own daily check (`captures-health.yml`,
 
 `/healthz` is public, so it shows the server's own alerts only as short names:
 `"health": "ok"` or `"degraded"`, and `"alerts": ["errors", "slowAdvice"]`. It never
-shows counts, messages or draft ids. The details are in the server's logs.
+shows messages or draft ids (the planner's counts below are the only counts, and only
+for readers with the status token). The details are in the server's logs.
+
+## The whole-draft planner (#682, #931)
+
+`/healthz` also says whether the whole-draft planner finishes its plans, with counts since
+the server started (they restart from 0 with each deploy). Counts and seconds only: no
+draft id, league or account, and no error text. Like the other details, they follow the
+status token rule below.
+
+| Field | Meaning |
+|---|---|
+| `planner` | `off` (`ONTHECLOCK_PLANNER_SECONDS` is 0), `loading` (warm-up not over), `broken` (the compiler library can't run here; see the server log) or `ok` |
+| `plannerStarted` | plans started. Each ends in exactly one of the next four, or is still running |
+| `plannerFinished` | made a plan in time |
+| `plannerLate` | over its time limit (also one that waited behind another past it) |
+| `plannerFailed` | raised an error |
+| `plannerDropped` | the board moved on, or the server shut down, before it ended |
+| `plannerSkippedBusy` | boards that got no plan because one was running and one waiting |
+| `plannerSkippedMemory` | boards that got no plan because the container used over 85% of its memory |
+| `plannerLastSeconds`, `plannerSlowestSeconds` | time of the last and the slowest plan that finished in time, from the pick being asked for; empty until one has |
+
+Drafts the planner is never meant for (auction, keeper, dynasty, best ball, linear) and
+boards with no pick odds are counted nowhere. To settle #682, run one snake practice draft
+and read these once: if `plannerLate` or `plannerSkippedMemory` is most of
+`plannerStarted` plus the skips, plans mostly don't happen on this plan of the host. No
+alert is raised for it.
 
 ## The status token
 
