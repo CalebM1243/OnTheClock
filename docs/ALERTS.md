@@ -135,25 +135,32 @@ Tuesday evening.
   alerted before the main weekly run only, not every night. A setting that is missing or
   odd means no alert, never a guess of Wednesday.
 * **ESPN:** no league setting is read. The run is the `waiverProcessDate` still ahead that
-  most free players on waivers share in the extension's last read; none means no alert.
-  **Not verified:** how ESPN fills it across a whole live league (only test data).
+  is shared by at least a quarter of all free players in the extension's last read, so the
+  main run counts and the next day's date of a few recently dropped players does not
+  (checked on the real league in `tests/fixtures/espn/league/snapshots/waivers.json`: 93 of
+  100 free players share Wednesday 3 AM, 7 share Thursday). None means no alert.
 * **What:** the Waivers tab's own answer: up to 2 moves and 1 defense swap, players to
   claim named ("Claim", with the bid when the tab gives one; "Add" for one who can be added
   now). One that can't be told is worded as a claim. A guillotine team is only told of
   players it can certainly claim or add. The first move that can't be made ends the list.
   The week just being finished counts too (Monday evening, the slate already on next
-  week), and the defense swap is left out then. The last line says "Already put in your
+  week), and the defense swap is left out then. A defense that has to be claimed is named
+  only if its team's game is after the run. The last line says "Already put in your
   claims? We can't see them."
 * **Quiet when there is nothing worth doing:** only sent if at least one named line is a
   claim. If everything can simply be added now there is no run to beat, so nothing is sent.
 * **Can't be read:** tried again at each check until 8:30 PM, then silence: no "couldn't
   check" message.
-* **ESPN with no usable read** (none, or over 24 hours old): one line on Tuesday in the
-  same window, "Open your league on ESPN before tonight's waivers.", at most once a week; a
+* **ESPN with no usable read** (none, or over 24 hours old): once the season is under way
+  (week 2 or later, the week's first kickoff within 7 days, so not in June or before the
+  draft), one line on Tuesday in the same window, "Open your league on ESPN before tonight's waivers.", at most once a week; a
   fresh read inside the window brings the moves, as on Sunday. This is the one message that
   can come without a move to make.
+* **Time:** an account's leagues are read for at most 60 seconds (the first league always
+  is); what is due is sent and the rest are still due at the next check.
 * **Sending:** all leagues due share one notification, "Waiver claims run tonight", kept by
-  the push service until the earliest run. Its record is apart from the kickoff, Sunday and
+  the push service until the earliest run of the leagues it names (the "open your league"
+  line alone until midnight Eastern). Its record is apart from the kickoff, Sunday and
   late-look ones, saved before sending; a push that failed for every phone doesn't count
   as sent.
 

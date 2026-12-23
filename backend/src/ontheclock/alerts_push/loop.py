@@ -34,6 +34,8 @@ from ontheclock.alerts_push.evening import (
     finished_week,
     is_due,
     is_tuesday,
+    midnight,
+    season_under_way,
     tonight,
 )
 from ontheclock.alerts_push.names import JOINER as JOINER
@@ -89,6 +91,8 @@ WAIVER_MARK = 0.5
 LATE_MARK = 0.25
 """Added to the end of a late look's window to keep what was sent apart from the
 noon alert's and from the other late looks'."""
+EVENING_READ_SECONDS = 60.0
+"""Reading an account's leagues for the evening alert stops after this long."""
 EVENING_MARK = 0.125
 """Added to the end of an evening window to keep what was sent apart from the kickoff,
 Sunday and late-look marks."""
@@ -559,46 +563,63 @@ class AlertLoop:
         """The alert the evening before a league's main waiver run (8:00 to 8:30 PM
         Eastern, once per league and run; docs/ALERTS.md): each league is looked at
         once an evening, and all with a claim worth making share one notification. One
-        that can't be read is tried again at each check until 8:30, then dropped."""
+        that can't be read is tried again at each check until 8:30, then dropped. Reading
+        stops at a time budget (the first league always gets its turn) and what is due is
+        sent; a league not reached is still due at the next check."""
         now = self.clock()
         end = tonight(now)
         if end is None:
             return
-        mark, skip = end.timestamp() + EVENING_MARK, end.timestamp() + SKIP_MARK
         due: list[_Due] = []
-        runs: list[datetime] = []
+        runs: dict[tuple[str, str], datetime] = {}
+        clock = asyncio.get_running_loop().time
+        started, tried = clock(), 0
         for league in await asyncio.to_thread(self.store.leagues, account):
-            reader = self.evening_readers.get(league.platform)
-            if not league.waivers or reader is None:
-                continue
-            told = await asyncio.to_thread(self.store.told, account, league, mark)
-            if (
-                told.count
-                or (await asyncio.to_thread(self.store.told, account, league, skip)).count
-            ):
-                continue
+            if tried and clock() - started > EVENING_READ_SECONDS:
+                break
+            tried += 1
             try:
-                look = await reader(account, league, slate, now)
+                item, run = await self._evening_league(account, league, slate, now, end)
             except Exception:
                 log.exception("phone alerts: a league's evening check failed")
                 continue
-            if look.failed or (look.read is not None and look.read.failed):
-                continue
-            verdict, lines, done = _evening_words(look, told, slate, now)
-            if verdict == "skip":
-                # No run tonight, or nothing to alert about: not looked at again tonight.
-                await asyncio.to_thread(self.store.tell, account, league, skip, Told(1))
-                continue
-            if verdict == "wait":
-                continue
-            if look.run is not None:
-                runs.append(look.run)
-            if lines:
-                due.append(_Due(league, end, tuple(lines), done, told))
-            else:
-                await asyncio.to_thread(self.store.tell, account, league, mark, done)
+            if item is not None:
+                due.append(item)
+                if run is not None:
+                    runs[_key(league)] = run
         if due:
-            await self._send_evening(account, due, min(runs, default=end))
+            # Lives until the earliest run of the leagues named; "open your league" alone
+            # until midnight.
+            until = min(runs.values(), default=midnight(now))
+            await self._send_evening(account, due, until)
+
+    async def _evening_league(
+        self, account: int, league: League, slate: Slate, now: datetime, end: datetime
+    ) -> tuple[_Due | None, datetime | None]:
+        """One league's part of tonight's notification, and the run it is for."""
+        reader = self.evening_readers.get(league.platform)
+        if not league.waivers or reader is None:
+            return None, None
+        mark, skip = end.timestamp() + EVENING_MARK, end.timestamp() + SKIP_MARK
+        told = await asyncio.to_thread(self.store.told, account, league, mark)
+        settled = await asyncio.to_thread(self.store.told, account, league, skip)
+        if told.count or settled.count:
+            return None, None
+        look = await reader(account, league, slate, now)
+        if look.failed or (look.read is not None and look.read.failed):
+            return None, None
+        verdict, lines, done = _evening_words(look, told, slate, now)
+        if verdict == "skip":
+            # No run tonight, or nothing to alert about: not looked at again tonight.
+            await asyncio.to_thread(self.store.tell, account, league, skip, Told(1))
+            return None, None
+        if verdict == "wait":
+            return None, None
+        if not lines:
+            await asyncio.to_thread(self.store.tell, account, league, mark, done)
+            return None, None
+        named = None if SAID in done.out else look.run
+        return _Due(league, end, tuple(lines), done, told), named
 
     async def _send_evening(self, account: int, due: list[_Due], run: datetime) -> None:
         end = due[0].kickoff
@@ -815,7 +836,7 @@ def _evening_words(
         return "skip", [], told
     if read.say:
         # The one line, on a Tuesday, once a week; the moves follow a fresh read.
-        if not is_tuesday(now):
+        if not is_tuesday(now) or not season_under_way(slate, now):
             return "skip", [], told
         if SAID in told.out:
             return "wait", [], told
@@ -823,7 +844,9 @@ def _evening_words(
     advice = read.advice
     if advice is None:
         return "wait", [], told
-    lines = evening_lines(advice, defense=not finished_week(advice, slate))
+    lines = evening_lines(
+        advice, defense=not finished_week(advice, slate), slate=slate, run=look.run
+    )
     if lines and read.note:
         lines.append(read.note)
     return "go", lines, Told(1, checked=True)

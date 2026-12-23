@@ -55,15 +55,40 @@ def is_tuesday(now: datetime) -> bool:
     return now.astimezone(EASTERN).weekday() == TUESDAY
 
 
-def espn_run(dates: Iterable[int | None], now: datetime) -> datetime | None:
-    """ESPN: the ``waiverProcessDate`` (epoch ms) still ahead that most free players on
-    waivers share. A tie goes to the earlier."""
+SHARE = 4
+"""A run date counts as the league's main run only when at least one in this many of all
+free players in the read have it (the main date is shared by most; a few recently dropped
+players have the next day's)."""
+SEASON_STARTED_WEEK = 2
+UNDER_WAY_DAYS = 7
+
+
+def season_under_way(slate: Slate, now: datetime) -> bool:
+    """Whether a week of the season is being played: not before it (the file may already
+    list next season's week 1) and the week's first kickoff is within a week."""
+    ahead = [k for k in slate.kickoffs.values() if k >= now]
+    soon = bool(ahead) and min(ahead) - now <= timedelta(days=UNDER_WAY_DAYS)
+    return slate.week >= SEASON_STARTED_WEEK and soon
+
+
+def midnight(now: datetime) -> datetime:
+    """The end of the day, Eastern."""
+    day = now.astimezone(EASTERN).date() + timedelta(days=1)
+    return datetime.combine(day, time(0, 0), tzinfo=EASTERN)
+
+
+def espn_run(dates: Iterable[int | None], now: datetime, free: int) -> datetime | None:
+    """ESPN: the ``waiverProcessDate`` (epoch ms) still ahead that is shared by at least a
+    quarter of all ``free`` players in the read (so the main run, not the next day's for a
+    few recently dropped ones). A tie goes to the earlier."""
     ahead = Counter(
         d for d in dates if d is not None and d / 1000 > now.timestamp() and d < 4_102_444_800_000
     )
     if not ahead:
         return None
-    best = max(ahead.items(), key=lambda pair: (pair[1], -pair[0]))[0]
+    best, count = max(ahead.items(), key=lambda pair: (pair[1], -pair[0]))
+    if count * SHARE < free:
+        return None
     return datetime.fromtimestamp(best / 1000, tz=EASTERN)
 
 
@@ -91,10 +116,17 @@ def _stream(swap: WaiverStream) -> str:
     return f"{text}."
 
 
-def evening_lines(advice: WaiverAdvice, *, defense: bool = True) -> list[str]:
+def evening_lines(
+    advice: WaiverAdvice,
+    *,
+    defense: bool = True,
+    slate: Slate | None = None,
+    run: datetime | None = None,
+) -> list[str]:
     """What to say about one league; empty unless at least one named line is a claim
     (everything addable now has no run to beat). A move whose player's game has started
-    still counts: the run comes after those games."""
+    still counts: the run comes after those games. A defense that has to be claimed is
+    named only if its team's game is after the ``run`` (``slate`` and ``run`` given)."""
     chopped = advice.guillotine
     if chopped is not None and (chopped.you_are_out or chopped.over):
         return []
@@ -107,7 +139,16 @@ def evening_lines(advice: WaiverAdvice, *, defense: bool = True) -> list[str]:
             break  # each move assumes those above it
         lines.append(_line(move))
         claims += move.addable != "now"
-    swap = next((s for s in advice.streams if s.addable in open_), None) if defense else None
+
+    def plays_after(swap: WaiverStream) -> bool:
+        if swap.addable == "now" or slate is None or run is None:
+            return True
+        kickoff = slate.kickoffs.get(swap.add.team or "")
+        return kickoff is not None and kickoff > run
+
+    swap = None
+    if defense:
+        swap = next((s for s in advice.streams if s.addable in open_ and plays_after(s)), None)
     if swap is not None:
         lines.append(_stream(swap))
         claims += swap.addable != "now"

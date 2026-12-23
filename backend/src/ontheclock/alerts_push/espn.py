@@ -154,13 +154,9 @@ class EspnWaiverReader:
         if not recent or now - kept.read_at > TOO_OLD_FOR_WAIVERS or kept.snapshot is None:
             return say
         rostered = {p for team in kept.snapshot.teams for p in team.players}
+        free = [p for p in kept.snapshot.players if p.id not in rostered]
         run = espn_run(
-            (
-                p.waiver_process_date
-                for p in kept.snapshot.players
-                if p.id not in rostered and p.status == "WAIVERS"
-            ),
-            now,
+            (p.waiver_process_date for p in free if p.status == "WAIVERS"), now, len(free)
         )
         if run is None or not is_due(now, run):
             return EveningLook(run)

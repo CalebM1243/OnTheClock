@@ -20,6 +20,7 @@ from ontheclock.alerts_push.evening import (
     evening_lines,
     finished_week,
     is_due,
+    season_under_way,
     tonight,
     window_before,
 )
@@ -32,7 +33,7 @@ from ontheclock.alerts_push.loop import (
 )
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery
-from ontheclock.api.waivers import WaiverAdvice
+from ontheclock.api.waivers import WaiverAdvice, WaiverIrReturn
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.addable import Add, next_run, run_schedule
 from ontheclock.waivers.matchup import EASTERN, Slate
@@ -136,10 +137,10 @@ def test_esapn_run_is_the_date_most_free_players_on_waivers_share() -> None:
     ms = int(WEDNESDAY_RUN.timestamp() * 1000)
     later = ms + 86_400_000
     past = int((now - timedelta(days=1)).timestamp() * 1000)
-    assert espn_run([ms, ms, later, past, None], now) == WEDNESDAY_RUN
-    assert espn_run([past, None], now) is None
-    assert espn_run([], now) is None
-    assert espn_run([ms, later], now) == WEDNESDAY_RUN  # a tie goes to the earlier
+    assert espn_run([ms, ms, later, past, None], now, 5) == WEDNESDAY_RUN
+    assert espn_run([past, None], now, 2) is None
+    assert espn_run([], now, 0) is None
+    assert espn_run([ms, later], now, 2) == WEDNESDAY_RUN  # a tie goes to the earlier
 
 
 # ---------------------------------------------------------------- the words
@@ -200,7 +201,7 @@ def test_a_guillotine_team_is_not_told_of_unknown_and_an_out_team_gets_nothing()
     assert len(evening_lines(tab(Add.CLAIM).model_copy(update={"guillotine": _guillotine()}))) == 1
 
 
-def _guillotine(out: bool = False) -> Any:
+def _guillotine(out: bool = False, over: bool = False) -> Any:
     from ontheclock.api.waivers import Guillotine
 
     return Guillotine(
@@ -211,7 +212,7 @@ def _guillotine(out: bool = False) -> Any:
         you_are_out=out,
         out_week=None,
         uses_faab=True,
-        over=False,
+        over=over,
     )
 
 
@@ -579,3 +580,309 @@ def test_espn_with_no_read_at_all_says_to_open_the_league() -> None:
     found = asyncio.run(espn.evening(7, League("espn", "11"), Slate(2027, 4, {}), at(TUE, "20:10")))
     assert found.read is not None
     assert found.read.say == OPEN_ESPN
+
+
+# ---------------------------------------------------------------- the review of PR 895
+
+
+def test_the_season_must_be_under_way_for_the_open_your_league_line() -> None:
+    soon = Slate(2027, 5, {"BUF": at("2027-10-10", "13:00")})
+    assert season_under_way(soon, at(TUE, "20:10"))
+    assert not season_under_way(Slate(2027, 1, soon.kickoffs), at(TUE, "20:10"))  # before it
+    assert not season_under_way(soon, at("2027-06-15", "20:10"))  # the first kickoff is far off
+    assert not season_under_way(Slate(2027, 5, {}), at(TUE, "20:10"))  # no game ahead
+
+
+def test_a_league_left_on_in_june_is_not_told_to_open_it(store: PushStore) -> None:
+    world = Evening(store, at("2027-06-15", "19:55"), week=1)
+    world.want("9", say(), platform="espn")
+    world.run_to(at("2027-06-15", "20:40"))
+    assert world.sent == []
+
+
+def test_the_open_your_league_line_alone_lives_until_midnight_eastern(store: PushStore) -> None:
+    world = Evening(store, at(TUE, "19:55"))
+    world.want("9", say(), platform="espn")
+    world.run_to(at(TUE, "20:05"))
+    assert world.ttls == [4 * 3600]  # 8:00 PM to midnight
+
+
+def test_the_message_lives_until_the_earliest_run_of_the_leagues_it_names(
+    store: PushStore,
+) -> None:
+    world = Evening(store, at(TUE, "19:55"))
+    world.want("1", EveningLook(WEDNESDAY_RUN + timedelta(hours=3), read=WaiverRead(CLAIM)))
+    world.want("2", EveningLook(WEDNESDAY_RUN, read=WaiverRead(CLAIM)))
+    # Quiet league with the earliest run of all: it must not shorten the others.
+    quiet = EveningLook(WEDNESDAY_RUN - timedelta(hours=1), read=WaiverRead(tab(Add.NOW)))
+    world.want("3", quiet)
+    world.run_to(at(TUE, "20:05"))
+    assert world.ttls == [(WEDNESDAY_RUN - at(TUE, "20:00")).seconds]
+
+
+def test_lineups_are_not_read_on_an_evening_with_no_kickoff_near(store: PushStore) -> None:
+    world = Evening(store, at(TUE, "19:55"))
+    world.want("1", claim())
+    world.run_to(at(TUE, "20:40"))
+    assert world.asked == 0
+
+
+def test_a_swap_that_must_be_claimed_is_named_only_if_its_game_is_after_the_run() -> None:
+    advice = tab(Add.CLAIM).model_copy(update={"streams": [_swap(Add.CLAIM)]})
+    run = WEDNESDAY_RUN
+    after = Slate(2027, 4, {"BUF": run + timedelta(days=1)})
+    before = Slate(2027, 4, {"BUF": run - timedelta(hours=1)})
+    assert evening_lines(advice, slate=after, run=run)[-1].startswith("Defense")
+    assert not evening_lines(advice, slate=before, run=run)[-1].startswith("Defense")
+    assert not evening_lines(advice, slate=Slate(2027, 4, {}), run=run)[-1].startswith("Defense")
+    unknown = tab(Add.CLAIM).model_copy(update={"streams": [_swap(Add.UNKNOWN)]})
+    assert not evening_lines(unknown, slate=before, run=run)[-1].startswith("Defense")
+    free = tab(Add.CLAIM).model_copy(update={"streams": [_swap(Add.NOW)]})
+    assert evening_lines(free, slate=before, run=run)[-1].startswith("Defense")
+
+
+def test_a_swap_alone_does_not_send_when_its_game_is_over_before_the_run() -> None:
+    swap = _swap(Add.UNKNOWN)
+    advice = tab(Add.NOW).model_copy(update={"streams": [swap]})
+    before = Slate(2027, 4, {"BUF": WEDNESDAY_RUN - timedelta(hours=1)})
+    assert evening_lines(advice, slate=before, run=WEDNESDAY_RUN) == []
+
+
+def test_a_wide_account_sends_what_is_due_when_the_reading_time_runs_out(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontheclock.alerts_push.loop.EVENING_READ_SECONDS", 0.05)
+    world = Evening(store, at(TUE, "19:55"))
+    for n in range(1, 11):
+        world.want(str(n), claim())
+
+    inner = world.loop.evening_readers["sleeper"]
+
+    async def slow(account: int, league: League, slate: Slate, now: datetime) -> EveningLook:
+        await asyncio.sleep(0.04)
+        return await inner(account, league, slate, now)
+
+    world.loop.evening_readers = {"sleeper": slow}
+    world.run_to(at(TUE, "20:00"))  # one check
+    assert len(world.sent) == 1
+    first = len(world.looked)
+    assert 1 <= first < 10  # it stopped reading, not before the first league
+    world.run_to(at(TUE, "20:05"))  # the rest are still due at the next check
+    assert len(world.looked) > first
+    assert len(world.sent) == 2
+
+
+def test_the_first_league_is_read_even_with_no_time_left(
+    store: PushStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ontheclock.alerts_push.loop.EVENING_READ_SECONDS", 0.0)
+    world = Evening(store, at(TUE, "19:55"))
+    world.want("1", claim())
+    world.want("2", claim())
+    world.run_to(at(TUE, "20:00"))
+    assert len(world.looked) == 1
+    assert len(world.sent) == 1
+
+
+def test_the_two_hour_edge_is_in() -> None:
+    edge = datetime.fromisoformat(f"{WED}T22:30").replace(tzinfo=EASTERN)
+    assert window_before(edge)[0].date().isoformat() == WED
+    assert window_before(edge - timedelta(minutes=1))[0].date().isoformat() == TUE
+
+
+def test_a_move_to_ir_a_full_roster_and_the_ir_return_are_worded() -> None:
+    advice = tab(Add.CLAIM)
+    mine = advice.roster[0]
+    move = advice.moves[0].model_copy(update={"drop": None, "to_ir": mine})
+    ir = [WaiverIrReturn(player=mine, drop=None, to_ir=None)]
+    swap = _swap(Add.CLAIM).model_copy(update={"needs_drop": True, "bid": 0})
+    lines = evening_lines(
+        advice.model_copy(update={"moves": [move], "ir_returns": ir, "streams": [swap]})
+    )
+    assert lines[0] == f"First move {mine.name} out of IR."
+    assert lines[1].startswith(f"Claim Player N, move {mine.name} to IR")
+    assert lines[2] == "Defense this week: claim Bears, drop someone to make room, bid $0."
+
+
+def test_a_decided_guillotine_season_gets_nothing() -> None:
+    over = tab(Add.CLAIM).model_copy(update={"guillotine": _guillotine(over=True)})
+    assert evening_lines(over) == []
+
+
+# --- the Sleeper reader's week
+
+
+class Planned:
+    """What the Sleeper waiver service gives the reader."""
+
+    def __init__(self, week: int) -> None:
+        self.week = week
+        self.client = FakeClient({"settings": settings()})
+
+    async def advice(self, *args: Any, **kwargs: Any) -> Any:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(guillotine=None)
+
+
+def read_week(
+    week: int, slate_week: int, previous: bool, monkeypatch: pytest.MonkeyPatch
+) -> WaiverRead:
+    planned = Planned(week)
+
+    async def streamed(live: Any, lines: Any, guillotine: Any) -> WaiverAdvice:
+        return tab().model_copy(update={"week": week, "projections_at": None})
+
+    monkeypatch.setattr("ontheclock.alerts_push.loop.streamed", streamed)
+    made = SleeperWaiverReader(planned, None)  # type: ignore[arg-type]
+    asked = asyncio.run(
+        made._read(1, SLEEPER, Slate(2027, slate_week, {}), frozenset(), previous=previous)
+    )
+    return asked
+
+
+def test_last_weeks_answer_counts_on_monday_evening_only_for_the_evening_alert(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert read_week(3, 4, True, monkeypatch).advice is not None
+    assert read_week(3, 4, False, monkeypatch).failed
+    assert read_week(4, 4, False, monkeypatch).advice is not None
+    assert read_week(2, 4, True, monkeypatch).failed
+
+
+def test_a_league_not_in_season_has_nothing_to_alert_about(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.waivers.service import LeagueNotReadyError
+
+    class Draft(Planned):
+        async def advice(self, *args: Any, **kwargs: Any) -> Any:
+            raise LeagueNotReadyError("before the draft")
+
+    made = SleeperWaiverReader(Draft(4), None)  # type: ignore[arg-type]
+    done = asyncio.run(made._read(1, SLEEPER, Slate(2027, 4, {}), frozenset(), previous=True))
+    assert done == WaiverRead()
+
+
+# --- the ESPN reader on a real league
+
+
+def _real_snapshot() -> Any:
+    import json
+
+    from ontheclock.waivers.espn import EspnWaiverSnapshot
+
+    path = Path(__file__).parents[1] / "fixtures/espn/league/snapshots/waivers.json"
+    return EspnWaiverSnapshot.model_validate(json.loads(path.read_text()))
+
+
+def real_look(now: datetime) -> EveningLook:
+    from ontheclock.alerts_push.espn import EspnWaiverReader
+    from ontheclock.waivers.espn_store import Kept
+
+    snapshot = _real_snapshot()
+    kept = Kept(
+        "1",
+        snapshot.season,
+        None,  # type: ignore[arg-type]
+        now - timedelta(minutes=5),
+        0.0,
+        period=snapshot.period,
+        snapshot=snapshot,
+    )
+    advice = CLAIM.model_copy(update={"injuries_at": now})
+
+    async def tab_of(account: int, league_id: str) -> Any:
+        return advice, kept
+
+    espn = EspnWaiverReader(tab_of, clock=lambda: now)
+    slate_ = Slate(snapshot.season, snapshot.period, {})
+    return asyncio.run(espn.evening(7, League("espn", "1"), slate_, now))
+
+
+def test_on_a_real_league_the_main_run_is_alerted_and_the_next_evening_is_not() -> None:
+    tuesday = datetime.fromisoformat("2026-12-15T20:10").replace(tzinfo=EASTERN)
+    wednesday = tuesday + timedelta(days=1)
+    main = real_look(tuesday)
+    assert main.run is not None
+    assert main.run.astimezone(EASTERN).strftime("%a %H:%M") == "Wed 03:00"
+    assert main.read is not None
+    assert main.read.advice is not None
+    # Wednesday evening only the 7 players dropped since share the next day's date.
+    after = real_look(wednesday)
+    assert after.run is None
+    assert after.read is None
+
+
+def test_a_date_few_free_players_share_is_not_the_main_run() -> None:
+    now = at(TUE, "20:00")
+    ms = int(WEDNESDAY_RUN.timestamp() * 1000)
+    assert espn_run([ms] * 7, now, 100) is None
+    assert espn_run([ms] * 25, now, 100) == WEDNESDAY_RUN
+
+
+def test_espn_ignores_rostered_and_free_agent_dates_and_old_weeks() -> None:
+    from ontheclock.alerts_push.espn import EspnWaiverReader
+    from ontheclock.waivers.espn import EspnWaiverSnapshot
+    from ontheclock.waivers.espn_store import Kept
+
+    now = at(TUE, "20:10")
+    main = int(WEDNESDAY_RUN.timestamp() * 1000)
+    other = main + 86_400_000
+
+    def player(pid: int, **more: Any) -> dict[str, Any]:
+        return {
+            "id": pid, "fullName": f"P{pid}", "defaultPositionId": 2, "proTeamId": 2,
+            "projected": 5, "seasonProjected": 50, **more,
+        }  # fmt: skip
+
+    snapshot = EspnWaiverSnapshot.model_validate(
+        {
+            "season": 2027,
+            "period": 4,
+            "teamId": 1,
+            "lineupSlotCounts": {"2": 1, "20": 1},
+            "teams": [{"id": 1, "players": [1, 2, 3, 4]}],
+            "players": [
+                # Rostered, all on the later date: they don't count.
+                *(player(n, status="WAIVERS", waiverProcessDate=other) for n in (1, 2, 3, 4)),
+                # Free agents with the later date: not on waivers, they don't count.
+                *(player(n, status="FREEAGENT", waiverProcessDate=other) for n in (5, 6, 7)),
+                player(8, status="WAIVERS", waiverProcessDate=main),
+                player(9, status="WAIVERS", waiverProcessDate=main),
+            ],
+        }
+    )
+
+    def ask(period: int, injuries_at: datetime | None, slate_week: int = 4) -> EveningLook:
+        kept = Kept(
+            "11",
+            2027,
+            None,  # type: ignore[arg-type]
+            now - timedelta(minutes=20),
+            0.0,
+            period=period,
+            snapshot=snapshot,
+        )
+        advice = CLAIM.model_copy(update={"injuries_at": injuries_at})
+
+        async def tab_of(account: int, league_id: str) -> Any:
+            return advice, kept
+
+        espn = EspnWaiverReader(tab_of, clock=lambda: now)
+        return asyncio.run(espn.evening(7, League("espn", "11"), Slate(2027, slate_week, {}), now))
+
+    found = ask(4, now)
+    assert found.run == WEDNESDAY_RUN  # the free players' date, nobody else's
+    assert found.read is not None
+    assert found.read.advice is not None
+    last_week = ask(3, now)  # Monday evening: the slate is on week 4, the read from week 3
+    assert last_week.read is not None
+    assert last_week.read.advice is not None
+    long_ago = ask(2, now)
+    assert long_ago.read is not None
+    assert long_ago.read.say == OPEN_ESPN  # two weeks old: open it
+    old_news = ask(4, now - timedelta(hours=2))  # a read 20 minutes old, news 2 hours old
+    assert old_news.read is not None
+    assert old_news.read.failed
+    assert old_news.read.say == ""
