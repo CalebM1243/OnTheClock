@@ -474,3 +474,23 @@ describe("alerts for all my leagues", () => {
     expect(sent.filter((s) => s.path === "/all")).toEqual([]);
   });
 });
+
+describe("the first switch for all leagues fails", () => {
+  it("says so, and the phone stays on", async () => {
+    const { fetch } = server(ON, { "/all": [422, { detail: "Sleeper is slow." }] });
+    let held: Device | null = null;
+    card(
+      fetch,
+      browser({
+        current: () => Promise.resolve(held),
+        subscribe: () => {
+          held = DEVICE;
+          return Promise.resolve(DEVICE);
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByText("Turn on alerts"));
+    await screen.findByText("Sleeper is slow.");
+    expect(screen.getByText("Send a test alert")).toBeTruthy();
+  });
+});

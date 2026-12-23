@@ -15,12 +15,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from typing import Protocol
 
 from ontheclock.alerts_push.names import clean_title
-from ontheclock.alerts_push.store import Found, League, PushStore
+from ontheclock.alerts_push.store import (
+    LOOK_EVERY_SECONDS,
+    RETRY_SECONDS,
+    Found,
+    League,
+    PushStore,
+)
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.service import WaiverService
 
@@ -77,8 +84,21 @@ class AppFinder:
             return []
         season = max(k.season for k in kept)
         return [
-            Found("espn", k.league_id, "", ready=bool(k.upload)) for k in kept if k.season == season
+            Found("espn", k.league_id, "", ready=bool(k.upload), season=k.season)
+            for k in kept
+            if k.season == season
         ]
+
+
+async def look_failed(store: PushStore, account: int, now: float | None = None) -> None:
+    """A look that ran out of time counts as failed: the next one is due in an hour, not
+    at the next opening of the card."""
+    stamp = time.time() if now is None else now
+    await asyncio.to_thread(
+        store.update_setting,
+        account,
+        lambda s: replace(s, looked=stamp - LOOK_EVERY_SECONDS + RETRY_SECONDS),
+    )
 
 
 async def refresh(

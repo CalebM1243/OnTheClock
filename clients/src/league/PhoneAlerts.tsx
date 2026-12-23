@@ -130,17 +130,19 @@ function leagueBody(props: PhoneAlertsProps, on: boolean, waivers: boolean): obj
 /**
  * One tap is enough: someone who has chosen nothing yet gets alerts in every league.
  * Someone with leagues ticked by hand keeps exactly those until they use the switch.
- * True when the switch was sent on.
+ * `sent`: the switch was sent on; `problem`: what the server said when it wasn't taken.
  */
 async function chooseAll(
   props: PhoneAlertsProps,
   found: { readonly all: boolean | null; readonly watching: boolean },
   send: (path: "all", body: object) => Promise<string | null>,
-): Promise<boolean> {
-  if (found.all !== null || found.watching) return false;
+): Promise<{ readonly sent: boolean; readonly problem: string | null }> {
+  const no = { sent: false, problem: null };
+  if (found.all !== null || found.watching) return no;
   const status = await loadAlerts(fetch, props.serverUrl, props.token);
-  if (status.kind === "ok" && (status.status.leagues ?? []).length > 0) return false;
-  return (await send("all", allBody(props, true, false))) === null;
+  if (status.kind === "ok" && (status.status.leagues ?? []).length > 0) return no;
+  const problem = await send("all", allBody(props, true, false));
+  return { sent: problem === null, problem };
 }
 
 /** What the card shows and what its buttons do. */
@@ -183,10 +185,10 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
         return;
       }
       const found = await find(props);
-      setState(
-        found.kind === "on" && (await chooseAll(props, found, send)) ? await find(props) : found,
-      );
-      return;
+      const chose = found.kind === "on" ? await chooseAll(props, found, send) : null;
+      // The phone is on either way; say when the switch for every league was not taken.
+      if (chose?.problem !== null && chose?.problem !== undefined) setNote(chose.problem);
+      setState(chose?.sent === true ? await find(props) : found);
     });
   const turnOff = (device: Device): void =>
     act(async () => {

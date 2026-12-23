@@ -295,7 +295,13 @@ class AlertLoop:
 
     async def tick(self) -> None:
         now = self.clock()
-        await self._look(now)
+        try:
+            await self._alerts(now)
+        finally:
+            # After the alerts, so a slow Sleeper never holds back one that is due.
+            await self._look(now)
+
+    async def _alerts(self, now: datetime) -> None:
         slate = await self.lines.upcoming()
         if slate is None or not (due_kickoffs(slate, now) or late_look(slate, now)):
             return

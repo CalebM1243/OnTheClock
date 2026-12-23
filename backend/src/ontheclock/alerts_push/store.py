@@ -91,6 +91,9 @@ class League:
     auto: bool = False
     """Found by "Alert me for all my leagues" rather than ticked by the person: the daily
     look adds and drops these, and never touches a ticked one."""
+    season: int = 0
+    """ESPN: the season it was found for. A found ESPN league stays when a look finds
+    nothing (the extension's read expires after 7 days) until a newer season's are found."""
 
 
 @dataclass(frozen=True)
@@ -124,6 +127,8 @@ class Found:
     title: str = field(default="", repr=False)
     ready: bool = True
     """It has a set lineup to read (ESPN: a read of it with the lineup); listed first."""
+    season: int = 0
+    """ESPN: the season the league was read for."""
 
 
 @dataclass(frozen=True)
@@ -333,6 +338,7 @@ class PushStore:
                 "warned": league.warned,
                 "title": league.title,
                 "auto": league.auto,
+                "season": league.season,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
@@ -387,6 +393,7 @@ class PushStore:
                 warned=told.get("warned", 0),
                 title=str(told.get("title", "")),
                 auto=bool(told.get("auto", False)),
+                season=int(told.get("season", 0)),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")
@@ -514,12 +521,18 @@ class PushStore:
                 (account, self._sealed_setting(account, setting)),
             )
 
-    def update_setting(self, account: int, change: Callable[[Setting], Setting]) -> Setting:
-        """Read, change and save an account's setting in one step."""
+    def update_setting(
+        self, account: int, change: Callable[[Setting], Setting], *, create: bool = False
+    ) -> Setting:
+        """Read, change and save an account's setting in one step. Only an existing row
+        is changed unless ``create``: an account deleted meanwhile must not get its row
+        (and the Sleeper name in it) back. Without a row, the unchanged default comes back."""
         with self._writing() as db:
             row = db.execute(
                 "SELECT data FROM account_alerts WHERE account = ?", (account,)
             ).fetchone()
+            if row is None and not create:
+                return Setting()
             now = self._opened_setting(account, row[0]) if row is not None else Setting()
             new = change(now)
             db.execute(
@@ -579,7 +592,7 @@ class PushStore:
                 if found is None:
                     # Not looked up now: last time's leagues of that platform stay as they are.
                     candidates += [
-                        (t, Found(x.platform, x.league_id, x.title, True))
+                        (t, Found(x.platform, x.league_id, x.title, True, x.season))
                         for t, x in held.items()
                         if x.auto and x.platform == platform
                     ]
@@ -589,6 +602,21 @@ class PushStore:
                     if tag in setting.excluded or tag in manual:
                         continue
                     candidates.append((tag, item))
+                if platform == "espn":
+                    # ESPN forgets a league a week after its last read, so a look that
+                    # misses a found league doesn't mean it is gone: it stays until
+                    # leagues of a newer season are found (or the person leaves it out).
+                    newest = max((f.season for f in found), default=0)
+                    answered = {self._league_key(f.platform, f.league_id) for f in found}
+                    candidates += [
+                        (t, Found(x.platform, x.league_id, x.title, True, x.season))
+                        for t, x in held.items()
+                        if x.auto
+                        and x.platform == "espn"
+                        and t not in answered
+                        and t not in setting.excluded
+                        and x.season >= newest
+                    ]
             seen: set[str] = set()
             unique: list[tuple[str, Found]] = []
             for tag, item in candidates:
@@ -618,6 +646,7 @@ class PushStore:
                     warned=prev.warned if prev else 0,
                     title=(prev.title if prev and prev.title else item.title),
                     auto=True,
+                    season=item.season or (prev.season if prev else 0),
                 )
                 db.execute(
                     "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",

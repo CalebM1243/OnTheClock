@@ -200,9 +200,14 @@ zone.
   this season, skipping ones still in pre-draft, drafting or complete. ESPN: this
   season's leagues the extension has sent; an ESPN league is alerted as soon as it has a
   lineup to read (see below).
-* **Failure**: if Sleeper or the ESPN store can't be read, the list from last time stays
-  and the look tries again in an hour. A league you ticked by hand is never dropped or
-  replaced by a look.
+* **Failure**: if Sleeper or the ESPN store can't be read, or a look takes too long (12 s
+  when the page asked), the list from last time stays and the look tries again in an
+  hour. A league you ticked by hand is never dropped or replaced by a look.
+* **An ESPN league stays** when a look finds none of it (ESPN's read of a league expires
+  after 7 days without a visit): it stays, and says "couldn't check" as a ticked one does,
+  until ESPN leagues of a newer season are found or you leave it out.
+* **The look comes after the alerts** in each five-minute round, so a slow Sleeper never
+  holds back an alert that is due.
 * **Ten leagues is the most.** Ticked leagues come first, then leagues with a lineup
   ready, then the lowest league number. The rest are named on the card ("Left out").
 * **Leaving one out**: unticking a found league remembers that league (hashed) so a look

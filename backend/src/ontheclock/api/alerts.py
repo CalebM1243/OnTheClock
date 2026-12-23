@@ -17,6 +17,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,16 +25,16 @@ from pydantic import Field, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
-from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, refresh
+from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, look_failed, refresh
 from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
 
 log = logging.getLogger(__name__)
-LOOK_BUDGET = 40.0
-"""Looking an account's leagues up for a request is given this long, then the answer goes
-with what was found before."""
+LOOK_BUDGET = 12.0
+"""Looking an account's leagues up for a request is given this long (the page waits 30 s),
+then the answer goes with what was found before and the look counts as failed."""
 
 router = APIRouter(
     prefix="/api/v1/alerts",
@@ -216,6 +217,7 @@ async def alerts_status(request: Request) -> AlertsOut:
                 await refresh(alerts.store, alerts.finder, account.id)
         except Exception:  # the card still opens with what was found before
             log.warning("phone alerts: the leagues weren't looked up for the card")
+            await look_failed(alerts.store, account.id)
         setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AlertsOut(
         available=True,
@@ -243,7 +245,9 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
             looked=0.0,
         )
 
-    setting = await asyncio.to_thread(alerts.store.update_setting, account.id, change)
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
     if await forget_if_deleted(request.app, account):
         raise HTTPException(status_code=401, detail="That account was deleted.")
     if not setting.on:
@@ -252,8 +256,9 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
         try:
             async with asyncio.timeout(LOOK_BUDGET):
                 await refresh(alerts.store, alerts.finder, account.id)
-        except Exception:  # the daily look tries again
+        except Exception:  # the daily look tries again, in an hour
             log.warning("phone alerts: the leagues weren't looked up")
+            await look_failed(alerts.store, account.id)
     setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AllOut(
         all_leagues=setting.on,
