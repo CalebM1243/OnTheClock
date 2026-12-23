@@ -37,6 +37,7 @@ import {
   slotName,
   slotsByManager,
 } from "./format";
+import type { GoneHit } from "./finder";
 import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
@@ -280,6 +281,9 @@ export interface AdviceView {
   readonly connectionLost: boolean;
   readonly best: BestPick | null;
   readonly others: readonly OptionRow[];
+  /** Every option as a row, in rank order, whichever of the card, the plan and `others`
+   * show it: what the finder searches. Empty where there is no list of options. */
+  readonly listed: readonly OptionRow[];
   /** Heading of the odds column, e.g. "There at 4.06"; null when there are no odds. */
   readonly oddsLabel: string | null;
   readonly notes: readonly string[];
@@ -436,6 +440,16 @@ export interface PanelView {
   /** Before a keeper league's draft: the keeper page's query string for this draft's
    * format (`?teams=12&lineup=1qb...`), so the panel can link to it; else null. */
   readonly keepers: string | null;
+  /** What the finder needs of the board (see `finder.ts`). */
+  readonly finder: FinderBoard;
+}
+
+/** The board as the finder reads it: who has been taken, and a key that changes when a
+ * new pick puts the person on the clock (null while they are not), which clears a
+ * filter so that an old one can't hide the advice. */
+export interface FinderBoard {
+  readonly taken: readonly GoneHit[];
+  readonly mineKey: string | null;
 }
 
 /** Words shown in more than one place. */
@@ -1083,6 +1097,7 @@ function noAdvice(
     connectionLost: false,
     best: null,
     others: [],
+    listed: [],
     oddsLabel: null,
     notes,
     auction: null,
@@ -1286,10 +1301,13 @@ function withoutTaken<T extends { readonly playerId: string }>(
  * message is due by then: a block still there is one the page stopped telling. */
 export const BLOCK_GRACE_MS = 5_000;
 
-/** The player on the block as an option of the sheet, when he is on it. */
+/** The player on the block as an option of the sheet: the listed one, or the row the
+ * server sent for him when he ranks past the list (none from an older server). */
 function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
   const key = `sleeper:${playerId}`;
-  return sheet.options.find((o) => o.playerId === key || o.playerId === playerId) ?? null;
+  const is = (o: AuctionOption) => o.playerId === key || o.playerId === playerId;
+  const sent = sheet.onBlock ?? null;
+  return sheet.options.find(is) ?? (sent !== null && is(sent) ? sent : null);
 }
 
 /** The high bid and who holds it. */
@@ -1304,16 +1322,47 @@ function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | 
 
 type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
 
-/** A player who isn't on the sheet: worth no more to the person than its last one. */
-function offSheet(block: AuctionBlock, youLead: boolean, sheet: AuctionAdvice): Verdict {
+/** A player with no row on the sheet. From a server that sends rows (`onBlock` is
+ * null, not absent) he has no projection, so no number is given for him. From an older
+ * server (the field is absent) he is worth no more to the person than the last one
+ * listed: raise while the bid is under that, as far as the team can bid, and let go
+ * from there. */
+function offSheet(
+  block: AuctionBlock,
+  youLead: boolean,
+  sheet: AuctionAdvice,
+  maxBid: number | null,
+): Verdict {
+  if (youLead) {
+    return {
+      verdict: "lead",
+      headline: `You lead at $${block.bid}`,
+      detail: notListed(sheet),
+      bidUpTo: null,
+    };
+  }
+  if (sheet.onBlock === null) {
+    return {
+      verdict: "letGo",
+      headline: "No number for him",
+      detail: "No projection for him, or it is still being worked out",
+      bidUpTo: null,
+    };
+  }
   const most = sheet.options.at(-1)?.worth ?? 0;
-  const detail =
-    most > 0
-      ? `Not on your sheet: worth at most $${most} to you`
-      : "Not on your sheet: he adds nothing to your team";
-  return youLead
-    ? { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null }
-    : { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+  const cap = Math.min(most, maxBid ?? most);
+  const detail = notListed(sheet);
+  if (block.bid < cap) {
+    return { verdict: "bid", headline: `Bid up to $${cap} at most`, detail, bidUpTo: cap };
+  }
+  return { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+}
+
+function notListed(sheet: AuctionAdvice): string {
+  const most = sheet.options.at(-1)?.worth ?? 0;
+  return most > 0
+    ? `Not on your sheet: worth at most $${most} to you`
+    : "Not on your sheet: he adds nothing to your team";
 }
 
 /** A player on the sheet: raise while the bid is under the most to bid on him (his
@@ -1390,7 +1439,9 @@ function onBlockView(
   const option = sheetOption(sheet, block.playerId);
   const maxBid = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
   const verdict =
-    option === null ? offSheet(block, youLead, sheet) : onSheet(block, youLead, option, maxBid);
+    option === null
+      ? offSheet(block, youLead, sheet, maxBid)
+      : onSheet(block, youLead, option, maxBid);
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,
@@ -1733,12 +1784,12 @@ function listParts(
   served: ServedAdvice,
   rows: readonly OptionRow[],
   betweenTurns: boolean,
-): Pick<AdviceView, "others" | "plan" | "gone"> {
+): Pick<AdviceView, "others" | "listed" | "plan" | "gone"> {
   const ordinary = (served.dynasty ?? null) === null && served.noOddsBecause === null;
   const found = betweenTurns && ordinary ? planView(rows) : null;
-  if (found === null) return { others: rows.slice(1), plan: null, gone: null };
+  if (found === null) return { others: rows.slice(1), listed: rows, plan: null, gone: null };
   const gone = goneLine(state.gone, snapshot, served.advice.managerId);
-  return { others: found.rest, plan: found.plan, gone };
+  return { others: found.rest, listed: rows, plan: found.plan, gone };
 }
 
 /** Which chance the list shows: none for odds worked out for an earlier board; on the
@@ -2142,6 +2193,7 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
     notices: [],
     report: null,
     keepers: null,
+    finder: { taken: [], mineKey: null },
   };
 }
 
@@ -2306,6 +2358,26 @@ export function buildView(
     notices: boardNotices(state.live),
     report: reportView(state, slot),
     keepers: keeperQuery(snapshot, slot),
+    finder: finderBoard(snapshot, clock),
+  };
+}
+
+/** Who has been taken, for "Gone: Team 7, 6.04", and when the person's turn is new. */
+function finderBoard(snapshot: DraftSnapshot, clock: ClockView | null): FinderBoard {
+  const byId = managers(snapshot);
+  const teams = snapshot.context.settings.teams;
+  const taken = snapshot.picks.map((pick) => {
+    const team = managerName(byId.get(pick.manager.platformId), pick.draftSlot);
+    return {
+      playerId: pick.player.platformId,
+      name: pick.player.name,
+      position: pick.player.position,
+      by: pick.isKeeper ? `${team}, keeper` : `${team}, ${pickLabel(pick.pickNo, teams)}`,
+    };
+  });
+  return {
+    taken,
+    mineKey: clock?.mode === "mine" ? `${snapshot.context.draftId}:${snapshot.picks.length}` : null,
   };
 }
 

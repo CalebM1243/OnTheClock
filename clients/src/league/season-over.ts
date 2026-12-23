@@ -18,7 +18,12 @@ export function seasonOverSentence(json: unknown): string | null {
   const detail = (json as { detail?: unknown } | null)?.detail;
   if (typeof detail !== "string" || !detail.startsWith(SEASON_OVER_START)) return null;
   // Plain text only, and never more than a short sentence or two.
-  const clean = detail.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+  let clean = "";
+  for (let i = 0; i < detail.length; i++) {
+    const code = detail.charCodeAt(i);
+    clean += code < 32 || code === 127 ? " " : detail.charAt(i);
+  }
+  clean = clean.trim();
   return clean.length > MAX_LENGTH ? `${clean.slice(0, MAX_LENGTH - 1)}…` : clean;
 }
 

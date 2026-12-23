@@ -266,3 +266,24 @@ def test_a_new_seasons_first_weeks_replace_last_seasons_full_history(
 def test_a_short_history_read_from_12_january_is_kept_for_the_winter() -> None:
     assert not _winter(_history(10), datetime(2027, 1, 11, tzinfo=UTC))
     assert _winter(_history(10), datetime(2027, 1, 12, tzinfo=UTC))
+
+
+def test_a_league_read_without_its_final_says_it_ended_after_its_real_last_week(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    """Weeks 1 to 16 of a 17-week league, waivers read gone: "after week 17", not 16."""
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        assert api.post(ROUTES + "transactions", json=_history(16), headers=jake).status_code == 200
+        for run in range(2):  # the second time after a restart
+            for tab in ("waivers", "lineup", "trade-league"):
+                said = api.get(ROUTES + tab, headers=jake)
+                assert said.status_code == 409, tab
+                assert "season ended after week 17" in said.json()["detail"], tab
+            listed = api.get("/api/v1/espn/leagues", headers=jake).json()
+            assert [k["seasonOver"] for k in listed] == [True]
+            if run == 0:
+                break
+    with server(tmp_path) as api:
+        said = api.get(ROUTES + "lineup", headers=jake)
+        assert "season ended after week 17" in said.json()["detail"]

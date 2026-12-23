@@ -43,13 +43,16 @@ RULES: dict[str, tuple[str, str | None]] = {
         _under("backend/src/ontheclock/showcase", "backend/tests/fixtures/espn"),
     ),
     # pytest without chaos and replay. It reads the extension's manifest (the sign-in
-    # id), the privacy page (it must name all that is kept per account) and the deploy
-    # scripts (line endings).
+    # id), the privacy page (it must name all that is kept per account), the deploy
+    # scripts (line endings) and the table of name-search cases the panel's finder
+    # shares with the server.
     "backend-tests": (
         _under("clients", ".railway"),
         re.escape("clients/src/extension/manifest.json")
         + "|"
-        + re.escape("clients/src/dashboard/privacy/index.html"),
+        + re.escape("clients/src/dashboard/privacy/index.html")
+        + "|"
+        + re.escape("clients/tests/fixtures/name-search-cases.json"),
     ),
     # The real drafts in backend/tests, through the Python server and nothing else.
     "replay": (_under("clients", "deploy", ".railway") + r"|\.dockerignore", None),

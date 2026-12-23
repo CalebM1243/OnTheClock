@@ -214,6 +214,11 @@ with one waiting, and none is started while the container uses more than 85% of 
 memory. After a deploy, check the server's "plan for draft" lines on a practice draft, and
 set `ONTHECLOCK_PLANNER_SECONDS` to 0 if plans don't finish.
 
+Instead of reading the log, read the planner fields of `/healthz` after a practice draft
+(`plannerFinished`, `plannerLate`, `plannerSkippedMemory`, `plannerSlowestSeconds`; see
+[MONITORING.md](MONITORING.md)). The same check can be repeated after a change of hosting
+plan.
+
 ## Running it
 
 From `backend/`:

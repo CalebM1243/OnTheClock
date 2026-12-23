@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ExtensionModel
+from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
@@ -143,7 +144,7 @@ class EspnHistorySnapshot(ExtensionModel):
         return self
 
 
-def _last_week(snapshot: EspnHistorySnapshot) -> int:
+def league_last_week(snapshot: EspnHistorySnapshot) -> int:
     """The league's last week: its regular season plus the playoff rounds its size gives
     (capped at the NFL's last week)."""
     teams = len(snapshot.teams) or snapshot.playoff_teams or 2
@@ -160,7 +161,7 @@ def season_is_over(snapshot: EspnHistorySnapshot, read_at: datetime) -> bool:
     """Whether the league's whole season is in this history (issue #813): its last week
     (the regular season and the playoff rounds the league's size gives) has been played,
     or the NFL's regular season is over (the middle of January)."""
-    if last_week_in(snapshot) >= _last_week(snapshot):
+    if last_week_in(snapshot) >= league_last_week(snapshot):
         return True
     return read_at >= datetime(snapshot.season + 1, 1, 12, tzinfo=UTC)
 
@@ -169,7 +170,7 @@ def kept_for_the_winter(snapshot: EspnHistorySnapshot, read_at: datetime) -> boo
     """Whether a history is kept for months (issue #960): every week but the league's
     last is in it (the last visit is in the final week, when the final is not on ESPN yet
     and the extension may never read again), or the season is over."""
-    if last_week_in(snapshot) >= _last_week(snapshot) - 1:
+    if last_week_in(snapshot) >= league_last_week(snapshot) - 1:
         return True
     return season_is_over(snapshot, read_at)
 
@@ -254,3 +255,16 @@ def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,
     )
+
+
+def tendency_events(snapshot: EspnHistorySnapshot) -> list[Event]:
+    """The trades and moves of the history by team number, for who tends to trade
+    (:mod:`ontheclock.trades.tendency`): nothing else of the history is kept."""
+    return [
+        Event(
+            "trade" if move.kind == "trade" else "move",
+            move.week,
+            tuple(sorted({str(side.team) for side in move.sides})),
+        )
+        for move in snapshot.moves
+    ]

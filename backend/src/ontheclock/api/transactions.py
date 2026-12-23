@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
@@ -36,6 +37,8 @@ from ontheclock.luck.compute import LuckTable, luck_of
 from ontheclock.playoffodds.service import OddsReport
 from ontheclock.powerrank.espn import weeks_from_espn
 from ontheclock.powerrank.service import LeagueWeeks
+from ontheclock.trades.store import get_trade_store_of
+from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftCard, grade_draft
 from ontheclock.transactions.espn import (
     EspnHistorySnapshot,
@@ -46,7 +49,9 @@ from ontheclock.transactions.espn import (
     espn_schedule,
     kept_for_the_winter,
     last_week_in,
+    league_last_week,
     team_names,
+    tendency_events,
 )
 from ontheclock.transactions.grade import grade_season
 from ontheclock.transactions.regret import RegretCard, regret_of
@@ -521,8 +526,12 @@ class _Graded:
     odds: OddsReport | None
     over: bool = False
     """Every week but the league's last is in the history: it is kept for months."""
+    events: Sequence[Event] = ()
+    """Trades and moves by team number (who tends to trade)."""
     last_week: int = 0
     """The newest week in the history."""
+    final_week: int = 0
+    """The league's own last week (what "season ended after week N" says)."""
 
 
 async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
@@ -564,7 +573,9 @@ async def _grade(snapshot: EspnHistorySnapshot, read_at: datetime) -> _Graded:
         weeks_from_espn(snapshot),
         odds,
         kept_for_the_winter(snapshot, read_at),
-        last_week_in(snapshot),
+        events=tendency_events(snapshot),
+        last_week=last_week_in(snapshot),
+        final_week=league_last_week(snapshot),
     )
 
 
@@ -595,9 +606,17 @@ def _keep_history_reads(
     )
     # The power rankings tab reads the same upload (only team points per week are kept).
     get_power_store_of(app).put(
-        caller, league_id, graded.season, graded.weeks, read_at, age=age, keep=keep
+        caller,
+        league_id,
+        graded.season,
+        graded.weeks,
+        read_at,
+        age=age,
+        keep=keep,
+        final_week=graded.final_week,
     )
     keep_espn_odds(app, caller, league_id, graded.season, graded.odds, age=age, keep=keep)
+    get_trade_store_of(app).keep_events(caller, league_id, graded.season, graded.events, age=age)
 
 
 async def restore_history(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
