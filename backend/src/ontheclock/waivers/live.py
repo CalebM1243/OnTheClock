@@ -29,6 +29,7 @@ from ontheclock.domain.nfl import normalize_team
 from ontheclock.waivers import reserve
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.helper import UNCORRECTED_MIN_GAIN, Helper
+from ontheclock.waivers.ir_slots import activate
 from ontheclock.waivers.knowledge import PLAYED_LAST, RECOVERY_PER_WEEK, Outlook
 from ontheclock.waivers.replay import NOT_ROSTER, Claim, SeatView, best_lineup, lineup_seats
 from ontheclock.waivers.rules import IDP_SLOTS, over_limit
@@ -475,6 +476,10 @@ def advise(
         knowledge = LiveKnowledge(week, players)
     if helper is None:
         helper = PLAIN_HELPER if isinstance(knowledge, LiveKnowledge) else HELPER
+    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
+    if add_now_first:
+        # A claim runs after today's games, so it is worth nothing this week.
+        started = started | (waiting - frozenset(roster))
     before_kickoff = knowledge
     if started:
         knowledge = AfterKickoff(knowledge, week, started)
@@ -503,7 +508,6 @@ def advise(
         gone = replace(view, free=view.free & started, knowledge=before_kickoff)
         view = replace(view, played=tuple(top_free(gone, helper.candidates_per_position)))
     view, ir_returns = _activate(view, returning, stash, open_ir, players, helper)
-    waiting = frozenset(p for p, state in addable.items() if state in (Add.CLAIM, Add.NO))
     moves = _moves(
         view, players, budget_left, helper, started, waiting if add_now_first else frozenset()
     )
@@ -549,44 +553,25 @@ def _activate(
     players: Mapping[str, LivePlayer],
     helper: Helper,
 ) -> tuple[SeatView, tuple[IrReturn, ...]]:
-    """The view once every player who must leave IR has, and what that takes. Each
-    one frees his slot. Room on a full roster comes from moving someone to IR if
-    anyone may go, else from the drop that costs least."""
-    roster = set(view.roster)
-    free_slots = max(0, open_ir)
-    # Only those who can't score this week: nobody in IR does.
-    order = sorted(
-        p for p in stash if p not in view.locked and view.knowledge.expected(p, view.week) == 0.0
+    """:func:`~ontheclock.waivers.ir_slots.activate` on this week's numbers, with the
+    players the page shows."""
+    view, done = activate(
+        view,
+        returning,
+        stash,
+        open_ir,
+        lambda p: view.knowledge.expected(p, view.week) == 0.0,
+        helper.cheapest_drop,
     )
-    back: set[str] = set()
-    out = []
-    for pid in sorted(returning):
-        free_slots += 1
-        drop = to_ir = None
-        full = len(roster) >= view.roster_cap
-        if full:
-            to_ir = next((p for p in order if p in roster), None)
-            if to_ir is None:
-                # Never one just told to come out; it may be the player himself.
-                drop = helper.cheapest_drop(view, (roster - back) | {pid})
-        back.add(pid)
-        roster.add(pid)
-        if to_ir is not None:
-            # In IR he is like the others there: the team's, but out of the lineup.
-            roster.discard(to_ir)
-            free_slots -= 1
-        if drop is not None:
-            roster.discard(drop)
-        out.append(
-            IrReturn(
-                _known(players, pid),
-                None if drop is None else _known(players, drop),
-                None if to_ir is None else _known(players, to_ir),
-                no_room=full and drop is None and to_ir is None,
-            )
+    return view, tuple(
+        IrReturn(
+            _known(players, a.player),
+            None if a.drop is None else _known(players, a.drop),
+            None if a.to_ir is None else _known(players, a.to_ir),
+            no_room=a.no_room,
         )
-    waiting = tuple(p for p in order if p in roster)[:free_slots]
-    return replace(view, roster=frozenset(roster), stash=waiting), tuple(out)
+        for a in done
+    )
 
 
 def _stream_pool(

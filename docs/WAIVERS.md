@@ -148,6 +148,21 @@ player to the seat does not fall back to another claim (it keeps only the claims
 really filed), which favours the seat. Which week's games a run comes before is read from the data
 (`waiver runs:` line), since Sleeper's filing week (`leg`) is not documented.
 
+**IR slots** (issue 689). In `reports` news the seat has its league's IR slots
+(`reserve_slots`), by the rules of the live page (`ontheclock.waivers.ir_slots`). A
+player may go there if the official status allows it: reserve (which covers PUP)
+always, Out and Doubtful where the league's setting does, Questionable never. Claims on
+Wednesday read last week's status (a team on its bye files no report, so the week
+before it stands), the second look and the lineup this week's. He is moved only to make
+room for an add, and a player not on reserve only if he is less than even to play. When
+his status no longer allows it he takes a roster spot again, from the cheapest drop if
+the roster is full and nobody else may go. Other news modes know no official status and
+use no IR slot, and leagues without IR slots replay exactly as before. The `simple` rule always offers a drop, so it never
+uses an IR slot: "helper minus simple" now holds what the slots are worth as well. Two limits:
+nflverse does not mark suspensions, `NA`, `COV` or `DNR` apart, so those count as
+reserve or not at all; and runs made before this gave the seat no IR slot while the real
+managers used theirs, so their results against real managers lean against the app.
+
 **No future knowledge.** A strategy decides week `w` from the preseason projections
 (a payload taken before week 1), the games of weeks before `w`, and the schedule
 (which teams play), plus in `reports` news the reports named below. Its expected points for a player are his points per game times
@@ -890,10 +905,12 @@ be added (`waivers/addable.py`). Each move, defense swap and trending player say
 be told, **check that he isn't on waivers**.
 
 * **Sleeper.** A player whose game has kicked off since the league's last weekly run
-  (`waiver_day_of_week` at `daily_waivers_hour`, Pacific; 0 is the 3 AM Eastern run seen on
-  real leagues) is a claim. So is one dropped less than `waiver_clear_days` days ago,
+  (`waiver_day_of_week` at 3 AM Eastern; with daily waivers, `daily_waivers_hour`,
+  Pacific) is a claim; a player with no game that week (a bye) counts from the week's last
+  kickoff. `disable_adds` allows no adds. So is one dropped less than `waiver_clear_days` days ago,
   from this week's and last week's `/transactions`, unless he was added as a free agent
-  under 24 hours before the drop. With `daily_waivers`, today's digit of
+  under 24 hours before the drop. A chopped guillotine team's players still listed on it
+  are unknown. With `daily_waivers`, today's (Pacific) digit of
   `daily_waivers_days` (seven base-4 digits, Monday first; undocumented, worked out from
   516 leagues): 0 free agents, 1 claims all day, 2 locked, 3 claims until the run, then
   free agents. Missing settings, unreadable transactions or no schedule: unknown.
@@ -904,7 +921,8 @@ be told, **check that he isn't on waivers**.
 
 **Sunday.** On a Sunday (Eastern) with a game still to kick off, the helper first picks
 moves from those who can be added now, or can't be told, and lists them first; claims
-follow, valued on the roster those leave. Other days the order is unchanged. Wednesday to
+follow, valued on the roster those leave and from next week, and the defense swap leaves
+claims out. Other days the order is unchanged. Wednesday to
 Saturday the page says to look again on Sunday from noon Eastern (11 AM Central), shown
 in the reader's time zone.
 

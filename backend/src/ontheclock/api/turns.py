@@ -10,8 +10,9 @@ and the rest wait here, where waiting costs no thread. An account with
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 from weakref import WeakValueDictionary
 
@@ -21,6 +22,9 @@ from ontheclock.sessions.tasks import looked_at
 
 MAX_AT_ONCE = 2
 MAX_PER_ACCOUNT = 6
+PAGES_AT_ONCE = 2
+MAX_PAGES = 20
+"""Of one account, running or waiting (:class:`Places`)."""
 
 
 class TooManyWaiting(HTTPException):
@@ -69,6 +73,42 @@ class Turns:
         task.add_done_callback(self._tasks.discard)
         task.add_done_callback(looked_at)
         return await asyncio.shield(task)
+
+
+class Places:
+    """How many Sleeper league pages one account has worked out at a time. Leagues with
+    rules of their own each cost a second or so, on threads and a Sleeper budget that
+    everyone shares; a person's own page asks for a few at once and hardly waits."""
+
+    def __init__(self, at_once: int = PAGES_AT_ONCE, most: int = MAX_PAGES) -> None:
+        self._at_once = at_once
+        self._most = most
+        self._held: Counter[str] = Counter()
+        self._slots: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()
+
+    @contextlib.asynccontextmanager
+    async def place(self, caller: str) -> AsyncIterator[None]:
+        """Held while a page is worked out; :class:`TooManyWaiting` past the most."""
+        if self._held[caller] >= self._most:
+            raise TooManyWaiting
+        self._held[caller] += 1
+        try:
+            slots = self._slots.get(caller)
+            if slots is None:
+                slots = self._slots[caller] = asyncio.Semaphore(self._at_once)
+            async with slots:
+                yield
+        finally:
+            self._held[caller] -= 1
+            if not self._held[caller]:
+                del self._held[caller]
+
+
+def places_of(app: FastAPI) -> Places:
+    places: Places | None = getattr(app.state, "league_places", None)
+    if places is None:
+        places = app.state.league_places = Places()
+    return places
 
 
 def turns_of(app: FastAPI) -> Turns:

@@ -43,7 +43,7 @@ class Lineups:
 
 def _read(waivers: Waivers, lineups: Lineups) -> Read:
     reader = SleeperReader(waivers, lineups, clock=lambda: NOW)  # type: ignore[arg-type]
-    return asyncio.run(reader(League("sleeper", "777", "someone"), slate(BUF=SUNDAY)))
+    return asyncio.run(reader(1, League("sleeper", "777", "someone"), slate(BUF=SUNDAY)))
 
 
 def test_the_numbers_are_at_most_five_minutes_old() -> None:

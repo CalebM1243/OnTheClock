@@ -105,7 +105,10 @@ def test_last_weeks_players_are_on_waivers_until_the_run() -> None:
     assert state("p", now=tuesday) is Add.CLAIM
     assert state("p", now=at("2027-10-06", "02:59")) is Add.CLAIM
     assert state("p", now=at("2027-10-06", "03:00")) is Add.NOW
-    assert state("bye", now=tuesday) is Add.NOW
+    # No game that week: on waivers from its last kickoff, like everyone else.
+    assert state("bye", now=tuesday) is Add.CLAIM
+    assert state("none", now=tuesday) is Add.CLAIM
+    assert state("bye", now=at("2027-10-06", "03:00")) is Add.NOW
     assert state("p", now=at("2027-09-28", "12:00")) is Add.CLAIM
 
 
@@ -184,7 +187,7 @@ def test_a_daily_run_later_the_same_day() -> None:
         SETTINGS | {"waiver_day_of_week": 9.0},
         SETTINGS | {"waiver_clear_days": 1.5},
         SETTINGS | {"daily_waivers": 1.0},
-        SETTINGS | {"daily_waivers_hour": 24.0},
+        SETTINGS | {"daily_waivers": 1.0, "daily_waivers_days": 0.0, "daily_waivers_hour": 24.0},
     ],
 )
 def test_missing_or_odd_settings_cant_tell(settings: dict[str, float]) -> None:
@@ -295,7 +298,7 @@ def test_the_sleeper_page_says_how_each_move_is_made(league: FakeSleeperAPI) -> 
     info["settings"] |= {"waiver_day_of_week": 2, "waiver_clear_days": 2}
     league.responses[f"/league/{LEAGUE}/transactions/14"] = []
     league.responses[f"/league/{LEAGUE}/transactions/15"] = []
-    sunday = at("2026-12-20", "11:00")
+    sunday = at("2026-12-20", "11:00")  # the clock the stand-in below reads
     games = lines(KC=at("2026-12-20", "13:00"))
 
     class Lines:
@@ -317,6 +320,7 @@ def test_the_sleeper_page_says_how_each_move_is_made(league: FakeSleeperAPI) -> 
         [first, *_] = body["moves"]
         assert (first["add"]["playerId"], first["addable"], first["bid"]) == ("fa", "now", None)
         assert body["lookAgain"] is None
+        sunday = at("2026-12-19", "11:00")  # Saturday: a claim is listed as it was
         league.responses[f"/league/{LEAGUE}/transactions/15"] = [
             move(sunday - timedelta(hours=1), drops={"fa": 2})
         ]
@@ -325,3 +329,174 @@ def test_the_sleeper_page_says_how_each_move_is_made(league: FakeSleeperAPI) -> 
         league.broken[f"/league/{LEAGUE}/transactions/15"] = 500
         [first, *_] = get(api)["moves"]
         assert first["addable"] == "unknown"
+
+
+def test_a_left_over_hour_counts_only_with_daily_waivers() -> None:
+    left_over = SETTINGS | {"daily_waivers_hour": 21.0}
+    assert state("p", settings=left_over, now=at("2027-09-29", "09:00")) is Add.NOW
+
+
+def test_the_daily_digit_turns_at_midnight_pacific() -> None:
+    # Sunday's digit 1 (claims all day), Saturday's 0.
+    assert state("bye", settings=daily(1), now=at("2027-10-03", "02:59")) is Add.NOW
+    assert state("bye", settings=daily(1), now=at("2027-10-03", "03:00")) is Add.CLAIM
+
+
+def test_a_league_with_adds_off() -> None:
+    assert state(settings=SETTINGS | {"disable_adds": 1.0}) is Add.NO
+    assert state(settings=SETTINGS | {"disable_adds": 0.0}) is Add.NOW
+    assert state(settings={"disable_adds": 1.0}, weeks=None) is Add.NO
+
+
+@pytest.mark.parametrize(("hours", "expected"), [(23, Add.NOW), (24, Add.NOW), (25, Add.CLAIM)])
+def test_the_day_after_a_free_agent_add(hours: int, expected: Add) -> None:
+    drop_at = SUNDAY - timedelta(hours=2)
+    moves = [move(drop_at - timedelta(hours=hours), adds={"p": 3}), move(drop_at, drops={"p": 3})]
+    assert state(moves=moves) is expected
+
+
+@pytest.mark.parametrize("kind", ["trade", "waiver"])
+def test_an_add_followed_by_a_trade_or_claim_is_forgotten(kind: str) -> None:
+    drop_at = SUNDAY - timedelta(hours=2)
+    moves = [
+        move(drop_at - timedelta(hours=5), adds={"p": 3}),
+        move(drop_at - timedelta(hours=4), adds={"p": 3}, kind=kind),
+        move(drop_at, drops={"p": 3}),
+    ]
+    assert state(moves=moves) is Add.CLAIM
+
+
+def test_without_settings_an_old_kickoff_says_nothing() -> None:
+    old = lines(KC=SUNDAY - timedelta(days=5), BUF=SUNDAY + timedelta(hours=2))
+    assert state("thu", settings={}, weeks=[old]) is Add.UNKNOWN
+    assert state("thu", settings={}) is Add.CLAIM
+
+
+def test_on_sunday_a_claim_is_worth_nothing_this_week() -> None:
+    states = {"claim": Add.CLAIM, "now": Add.NOW}
+    saturday, sunday = _advise(states, False), _advise(states, True)
+    [before] = saturday.moves
+    after = next(m for m in sunday.moves if m.add.player_id == "claim")
+    assert not before.from_next_week
+    assert after.from_next_week
+    locked = _advise({"claim": Add.NO, "now": Add.NOW}, True)
+    assert next(m for m in locked.moves if m.add.player_id == "claim").from_next_week
+
+
+def test_no_more_moves_than_are_shown_across_both_passes() -> None:
+    rows = [_player("mine", 1, "QB"), _player("wr", 1, "WR"), _player("te", 1, "TE")]
+    rows += [_player("k", 1, "K"), _player("def", 1, "DEF"), _player("rb", 1)]
+    best = {"mine": "QB", "wr": "WR", "te": "TE", "k": "K", "def": "DEF", "rb": "RB"}
+    free = [_player(f"new-{k}", 30, v) for k, v in best.items()]
+    advice = advise(
+        week=4,
+        roster_positions=["QB", "WR", "TE", "K", "DEF", "RB"],
+        roster=[p.player_id for p in rows],
+        rostered=frozenset(p.player_id for p in rows),
+        players={p.player_id: p for p in (*rows, *free)},
+        budget_left=100,
+        projections_at=None,
+        addable={"new-rb": Add.CLAIM},
+        add_now_first=True,
+    )
+    ids = [m.add.player_id for m in advice.moves]
+    assert len(ids) == len(set(ids)) == 5
+    assert "new-rb" not in ids
+
+
+def test_a_claim_after_an_ir_move_uses_the_roster_it_leaves() -> None:
+    hurt = LivePlayer("hurt", "hurt", Position.RB, "BUF", "Out", 0.0, 8.0)
+    players = PLAYERS | {"hurt": hurt, "two": _player("two", 14, "WR")}
+    advice = advise(
+        week=4,
+        roster_positions=["RB", "WR", "BN"],
+        roster=["mine", "bench", "hurt"],
+        rostered=frozenset({"mine", "bench", "hurt"}),
+        players=players,
+        budget_left=100,
+        projections_at=None,
+        stash=["hurt"],
+        open_ir=1,
+        addable={"claim": Add.CLAIM},
+        add_now_first=True,
+    )
+    moved = [m for m in advice.moves if m.to_ir is not None]
+    assert len(moved) == 1  # the one IR slot is used once
+    added = [m.add.player_id for m in advice.moves]
+    assert len(added) == len(set(added))
+    assert added[-1] == "claim"
+
+
+def test_an_espn_league_on_sunday_lists_the_free_one_first() -> None:
+    from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice
+
+    def player(pid: int, points: float, **more: Any) -> dict[str, Any]:
+        return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 2, "proTeamId": 2,
+                "projected": points, "seasonProjected": points * 10, **more}  # fmt: skip
+
+    later = ms(at("2027-10-06", "03:00"))
+    snapshot = EspnWaiverSnapshot.model_validate(
+        {
+            "season": 2027,
+            "period": 4,
+            "teamId": 1,
+            "lineupSlotCounts": {"2": 1, "20": 1},
+            "teams": [{"id": 1, "players": [1, 2]}],
+            "players": [
+                player(1, 5),
+                player(2, 4),
+                player(3, 20, status="WAIVERS", waiverProcessDate=later),
+                player(4, 15, status="FREEAGENT"),
+            ],
+        }
+    )
+    games = lines(BUF=at("2027-10-03", "13:00"))
+    sunday = espn_advice(snapshot, at("2027-10-03", "08:00"), games, SUNDAY)
+    assert [m.add.player_id for m in sunday.moves][:1] == ["4"]
+    assert sunday.addable == {"3": Add.CLAIM, "4": Add.NOW}
+    saturday = espn_advice(snapshot, at("2027-10-02", "08:00"), games, at("2027-10-02", "09:00"))
+    assert [m.add.player_id for m in saturday.moves][:1] == ["3"]
+
+
+def test_trending_players_and_swaps_say_it_too() -> None:
+    import asyncio
+
+    from ontheclock.api.waivers import _streamed
+    from ontheclock.waivers.live import Trending
+
+    mine = LivePlayer("KC", "KC", Position.DEF, "KC", None, 5.0, 5.0)
+    other = LivePlayer("SF", "SF", Position.DEF, "SF", None, 8.0, 8.0)
+    held = LivePlayer("BUF", "BUF", Position.DEF, "BUF", None, 9.0, 9.0)
+    games = WeekLines(
+        {
+            "KC": Game(-1, 44, True, at("2027-10-03", "13:00")),
+            "SF": Game(8, 44, True, at("2027-10-03", "13:00")),
+            "BUF": Game(12, 44, True, at("2027-10-03", "13:00")),
+        },
+        SUNDAY,
+    )
+
+    class Lines:
+        def now(self) -> datetime:
+            return SUNDAY
+
+        async def week(self, season: int, week: int) -> WeekLines:
+            return games
+
+    advice = advise(
+        week=4,
+        roster_positions=["DEF", "BN"],
+        roster=["KC"],
+        rostered=frozenset({"KC"}),
+        players={p.player_id: p for p in (mine, other, held)},
+        budget_left=100,
+        projections_at=None,
+        season=2027,
+        trending=Trending({"SF": 3, "BUF": 9}, SUNDAY),
+        addable={"SF": Add.NOW, "BUF": Add.CLAIM},
+        add_now_first=True,
+    )
+    out = asyncio.run(_streamed(advice, Lines()))  # type: ignore[arg-type]
+    [swap] = out.streams
+    assert (swap.add.player_id, swap.addable, swap.bid) == ("SF", "now", None)
+    assert {t.player.player_id: t.addable for t in out.trending} == {"BUF": "claim", "SF": "now"}

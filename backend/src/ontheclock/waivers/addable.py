@@ -77,14 +77,16 @@ def _rules(settings: Mapping[str, float]) -> _Rules | None:
     """``None`` when a setting needed is missing or odd."""
     run_day = _whole(settings.get("waiver_day_of_week"), 0, 6)
     clear = _whole(settings.get("waiver_clear_days"), 0, 30)
-    hour = _whole(settings.get("daily_waivers_hour", 0), 0, 23)
-    if run_day is None or clear is None or hour is None:
+    if run_day is None or clear is None:
         return None
-    days = None
+    days, hour = None, 0
     if settings.get("daily_waivers"):
+        # Weekly leagues may keep a left-over hour: it counts for daily ones only.
         days = _whole(settings.get("daily_waivers_days"), 0, 4**7 - 1)
-        if days is None:
+        at = _whole(settings.get("daily_waivers_hour", 0), 0, 23)
+        if days is None or at is None:
             return None
+        hour = at
     return _Rules(run_day, hour, timedelta(days=clear), days)
 
 
@@ -143,6 +145,22 @@ def _played_since(
     return any(g is not None and since < g.kickoff <= now for g in games)
 
 
+def _locked_since(
+    team: str | None, weeks: Sequence[WeekLines], since: datetime, now: datetime
+) -> bool:
+    """Whether Sleeper put ``team``'s players on waivers after ``since``: at their own
+    kickoff, and at the week's last one for those with no game that week."""
+    for lines in weeks:
+        game = None if team is None else lines.games.get(team)
+        if game is not None:
+            kickoff: datetime | None = game.kickoff
+        else:
+            kickoff = max((g.kickoff for g in lines.games.values()), default=None)
+        if kickoff is not None and since < kickoff <= now:
+            return True
+    return False
+
+
 def sleeper_addable(
     free: Iterable[str],
     teams: Mapping[str, str | None],
@@ -156,6 +174,8 @@ def sleeper_addable(
     (``None``: unreadable). ``weeks``: last week's and this week's games (``None``: the
     schedule isn't known)."""
     players = list(free)
+    if settings.get("disable_adds") == 1:
+        return dict.fromkeys(players, Add.NO)
     if weeks is None:
         return dict.fromkeys(players, Add.UNKNOWN)
     rules = _rules(settings)
@@ -165,18 +185,17 @@ def sleeper_addable(
         this = weeks[-1:]
         start = now - timedelta(days=4)
         return {
-            p: Add.CLAIM if _played_since(teams.get(p), this, start, now) else Add.UNKNOWN
+            p: Add.CLAIM if _locked_since(teams.get(p), this, start, now) else Add.UNKNOWN
             for p in players
         }
     run = last_run(now, rules.run_day, rules.run_hour)
     today: str | None = None
     if rules.daily_days is not None:
-        local = now.astimezone(EASTERN)
+        # The day turns over at midnight Pacific.
+        local = now.astimezone(PACIFIC)
         today = str(day_digit(rules.daily_days, local.weekday()))
         if today == _Day.RUN_THEN_FREE:
-            todays = datetime.combine(
-                now.astimezone(PACIFIC).date(), time(rules.run_hour), tzinfo=PACIFIC
-            )
+            todays = datetime.combine(local.date(), time(rules.run_hour), tzinfo=PACIFIC)
             if now < todays:
                 today = _Day.WAIVERS
     dropped = None if transactions is None else _recent_drops(transactions)
@@ -184,7 +203,7 @@ def sleeper_addable(
     def state(player: str) -> Add:
         if today == _Day.LOCKED:
             return Add.NO
-        if today == _Day.WAIVERS or _played_since(teams.get(player), weeks, run, now):
+        if today == _Day.WAIVERS or _locked_since(teams.get(player), weeks, run, now):
             return Add.CLAIM
         if dropped is None:
             return Add.UNKNOWN
