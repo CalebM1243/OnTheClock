@@ -682,9 +682,10 @@ def _dropping(
     monkeypatch: pytest.MonkeyPatch,
     shortlist: list[_Trade],
     dropped: dict[_Trade, tuple[str, ...]],
+    exclude: tuple[tuple[frozenset[str], frozenset[str]], ...] = (),
 ) -> tuple[list[_Trade], list[_Trade]]:
     """The ideas, and the trades the analyzer ran on, when each trade in ``dropped``
-    makes the person drop those players."""
+    makes the person drop those players. ``exclude``: trades the person marked."""
     league, _ = season_league(week=6)
     weeks = PlayerPoints(league).window()
     other = league.team("2")
@@ -708,7 +709,7 @@ def _dropping(
     monkeypatch.setattr(finder, "_table", lambda *a: table)
     monkeypatch.setattr(finder, "_shortlist", lambda *a: found)
     monkeypatch.setattr(finder, "trade_sides", sides)
-    ideas = finder.find_trades(league, "1", model=_any_model())
+    ideas = finder.find_trades(league, "1", model=_any_model(), exclude=exclude)
     return [(i.gives, i.gets) for i in ideas], ran
 
 
@@ -730,6 +731,18 @@ def test_a_trade_already_analyzed_is_not_analyzed_again_as_the_simpler_one(
     ideas, ran = _dropping(monkeypatch, [_ONE, _TWO], {_TWO: ("y",)})
     assert ideas == [_ONE]
     assert ran == [_ONE, _TWO]
+
+
+def test_a_marked_trade_does_not_come_back_as_the_simpler_one_of_another(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    marked = ((frozenset({"a"}), frozenset({"x"})),)
+    # _TWO would drop y, so the one without him is offered instead; that one is marked
+    ideas, ran = _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)}, marked)
+    assert ideas == []
+    assert _ONE not in ran
+    # nothing marked: it is offered
+    assert _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)})[0] == [_ONE]
 
 
 def test_the_time_limit_holds_between_analyzer_runs(monkeypatch: pytest.MonkeyPatch) -> None:

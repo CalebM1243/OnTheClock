@@ -542,9 +542,9 @@ describe("remembering offers", () => {
   }
 
   /** A server that keeps marks: the ideas it returns leave out a marked idea. */
-  function keeping(available: boolean, putStatus = 200) {
+  function keeping(available: boolean, putStatus = 200, hidden = false, open = false) {
     const calls: string[] = [];
-    let offers: OfferOut[] = [];
+    let offers: OfferOut[] = open ? [marked("offered")] : [];
     const fetch: LeagueFetch = (url, init) => {
       calls.push(`${init.method ?? "GET"} ${url.replace(BASE, "")} ${init.body ?? ""}`.trim());
       if (init.method === "PUT") {
@@ -559,7 +559,7 @@ describe("remembering offers", () => {
       if (url.endsWith("/trade-ideas")) {
         const out: OffersOut = { available, offers };
         const ideas = offers.length === 0 ? IDEAS.ideas : [];
-        return Promise.resolve(answer(200, { ...IDEAS, ideas, offers: out }));
+        return Promise.resolve(answer(200, { ...IDEAS, ideas, hidden, offers: out }));
       }
       if (url.endsWith("/trade-analysis")) return Promise.resolve(answer(200, ANALYSIS));
       return Promise.resolve(answer(200, TRADE_LEAGUE));
@@ -656,6 +656,47 @@ describe("remembering offers", () => {
     await waitFor(() =>
       expect(document.body.textContent).toContain("Offers are kept for signed-in accounts only."),
     );
+  });
+
+  it("keeps the list when the ideas are hidden, so an open offer can still be answered", async () => {
+    const { fetch, calls } = keeping(true, 200, true, true);
+    show(fetch);
+    await screen.findByText("Your offers");
+    expect(screen.queryByText("Trades worth offering")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "They said no" }));
+    await waitFor(() => expect(calls.some((c) => c.includes('"status":"refused"'))).toBe(true));
+    await screen.findByText(/They said no\./);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(calls).toContain(`DELETE /trade-offers/${"a".repeat(64)}`));
+  });
+
+  it("shows a failed save in the list when the ideas are hidden", async () => {
+    show(keeping(true, 403, true, true).fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
+    await screen.findByText("Offers are kept for signed-in accounts only.");
+    expect(screen.getByText("Your offers")).toBeTruthy();
+  });
+
+  it("shows nothing for hidden ideas when there are no offers", async () => {
+    show(keeping(true, 200, true, false).fetch);
+    await screen.findByRole("button", { name: "Analyze trade" });
+    await waitFor(() => expect(screen.queryByText("Your offers")).toBeNull());
+  });
+
+  it("keeps the list while the ideas can't be loaded", async () => {
+    let calls = 0;
+    const inner = keeping(true, 200, false, true).fetch;
+    const fetch: LeagueFetch = (url, init) => {
+      if (url.endsWith("/trade-ideas")) {
+        calls += 1;
+        if (calls > 1) return Promise.resolve(answer(503, {}));
+      }
+      return inner(url, init);
+    };
+    show(fetch);
+    fireEvent.click(await screen.findByRole("button", { name: "They accepted" }));
+    await screen.findByText("The server couldn't look for trades just now.");
+    expect(screen.getByText("Your offers")).toBeTruthy();
   });
 
   it("never says the app sends an offer", async () => {

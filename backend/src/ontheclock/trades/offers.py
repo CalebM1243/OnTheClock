@@ -23,7 +23,7 @@ import json
 import sqlite3
 import threading
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
@@ -76,6 +76,9 @@ class Offer:
     theirs: float
     status: Status
     at: datetime
+    names: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)
+    """Each player's name and position as the league had them when the idea was marked,
+    for a player the league's data no longer holds."""
 
 
 Marked = tuple[frozenset[str], frozenset[str]]
@@ -139,15 +142,22 @@ class OfferStore:
         yours: float,
         theirs: float,
         status: Status,
+        names: Mapping[str, tuple[str, str | None]] | None = None,
         now: datetime | None = None,
     ) -> Offer:
-        """Save (replace) the status of an idea."""
+        """Save (replace) the status of an idea. ``names``: name and position of the
+        players, from the league the server holds."""
         if self._key is None:
             raise OffersOffError("no data key")
         if not 1 <= len(gives) + len(gets) <= 2 * MAX_PLAYERS:
             raise ValueError("an idea names between one and twenty players")
         at = now or datetime.now(UTC)
         idea = self.idea_tag(league, gives, gets)
+        named = {
+            p: (name[:60], None if position is None else position[:8])
+            for p, (name, position) in (names or {}).items()
+            if p in gives or p in gets
+        }
         offer = Offer(
             idea,
             team_id,
@@ -159,6 +169,7 @@ class OfferStore:
             theirs,
             status,
             at,
+            named,
         )
         blob = json.dumps(
             {
@@ -169,6 +180,7 @@ class OfferStore:
                 "week": week,
                 "yours": yours,
                 "theirs": theirs,
+                "names": named,
             }
         )
         sealed = self._key.seal(blob, self._context(account, league, idea))
@@ -253,6 +265,7 @@ class OfferStore:
                         float(body["theirs"]),
                         Status(status),
                         datetime.fromtimestamp(at, UTC),
+                        {p: (str(n[0]), n[1]) for p, n in body.get("names", {}).items()},
                     )
                 )
             except (SealError, ValueError, KeyError, TypeError):
@@ -292,7 +305,8 @@ class OfferStore:
         """Turn each ``offered`` idea into ``accepted`` once the rosters show it: every
         player the person was to get is on their team, and every player they were to give
         is on the other team. ``mine``: the person's roster; ``theirs_of``: each other
-        team's, by team id. Returns how many changed."""
+        team's, by team id. Returns how many changed. The rosters can't tell the offer from
+        a counter-offer: A for B offered, A for B and C agreed, reads as accepted."""
         changed = 0
         for offer in self.offers(account, league):
             if offer.status is not Status.OFFERED:
@@ -348,4 +362,8 @@ def report(offers: Iterable[Offer]) -> str:
     made = sum(r[0] for r in rows)
     answered = sum(r[1] + r[2] for r in rows)
     lines.append(f"{made} offers; {answered} answered, {sum(r[1] for r in rows)} accepted.")
+    lines.append(
+        "Accepted includes trades agreed with other players added (the rosters can't tell "
+        "an offer from a counter-offer)."
+    )
     return "\n".join(lines)

@@ -132,15 +132,28 @@ function entryOf(o: OfferOut): MarkEntry {
   };
 }
 
-/** The short list of what the person marked in this league. */
-export function OffersPanel(props: { readonly state: OffersState }): JSX.Element | null {
-  const { state } = props;
+/** Whether there is anything to show in the list: an account that keeps offers, with a
+ * mark to answer or a message about saving one. */
+export function hasOffers(state: OffersState): boolean {
   const offers = state.offers;
-  if (offers === null || !offers.available) return null;
-  if (offers.offers.length === 0 && state.problem === null) return null;
+  if (offers === null || !offers.available) return false;
+  return offers.offers.length > 0 || state.problem !== null;
+}
+
+/** The short list of what the person marked in this league. It shows whether or not the
+ * ideas do: an offer still open after the trade deadline still needs its answer. */
+export function OffersPanel(props: {
+  readonly state: OffersState;
+  /** Alone in its own card, so the title is a section heading. */
+  readonly alone?: boolean;
+}): JSX.Element | null {
+  const { state } = props;
+  const Title = props.alone === true ? "h2" : "h3";
+  const offers = state.offers;
+  if (offers === null || !hasOffers(state)) return null;
   return (
     <section class="otl-offers" aria-labelledby="otl-offers-title">
-      <h3 id="otl-offers-title">Your offers</h3>
+      <Title id="otl-offers-title">Your offers</Title>
       <p class="otl-note">
         Only what you tell us: nothing is sent to your league. An offer you made turns into "They
         accepted" by itself when the trade shows up on both rosters.

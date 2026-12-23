@@ -647,3 +647,109 @@ def test_deleting_the_account_removes_its_marks(league: FakeSleeperAPI, tmp_path
         assert holders.forget(1).counts["trade-offers"] == 1
         assert holders.counts(1)["trade-offers"] == 0
         assert holders.counts(2)["trade-offers"] == 1  # the other account keeps its own
+
+
+# ------------------------------------------------------------- review of PR 885
+
+
+def test_reserve_players_count_for_both_teams_when_offers_are_settled() -> None:
+    league = make_league(rosters={"1": ("q1", "r1"), "2": ("q2", "r2"), "3": (), "4": ()})
+    mine, other = league.team("1"), league.team("2")
+    assert mine is not None
+    assert other is not None
+    league = replace(
+        league,
+        teams=(
+            replace(mine, players=("q1",), reserve=("r1",)),
+            replace(other, players=("q2",), reserve=("r2",)),
+            *league.teams[2:],
+        ),
+    )
+    me = league.team("1")
+    assert me is not None
+    held, others = trades_api.rosters_of(league, me)
+    assert set(held) == {"q1", "r1"}
+    assert set(others["2"]) == {"q2", "r2"}
+    assert "1" not in others
+
+
+def test_a_player_the_league_no_longer_lists_keeps_the_name_saved_with_the_mark() -> None:
+    from ontheclock.trades.offers import Offer, Status
+
+    offer = Offer(
+        "i" * 64, "2", "Them", ("r1", "gone1"), ("gone2",), 9, 1.0, -1.0, Status.OFFERED, AT,
+        {"gone1": ("Old Guy", "RB"), "r1": ("Stale Name", "WR")},
+    )  # fmt: skip
+    [out] = trades_api.offers_out(make_league(), [offer])
+    by_id = {p.player_id: p for p in out.gives + out.gets}
+    assert (by_id["gone1"].name, by_id["gone1"].position) == ("Old Guy", "RB")
+    assert by_id["r1"].name == "R1"  # a player the league has is read from it
+    assert by_id["gone2"].name == "gone2"  # nothing saved: the id, as before
+
+
+def test_the_names_saved_come_from_the_league_not_the_request(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        body = _mark_body(gives=["r1", "ghost"], gets=["r2"])
+        assert client.put(OFFERS, json=body, headers=keys["jake"]).status_code == 200
+        assert (
+            client.put(OFFERS, json=body | {"names": {"r1": "x"}}, headers=keys["jake"]).status_code
+            == 422
+        )
+        [saved] = client.app.state.trade_offers.offers("account:1")  # type: ignore[attr-defined]
+    assert set(saved.names) == {"r1", "r2"}  # ghost isn't in the league
+    assert saved.names["r1"][0] == "P r1"
+    assert saved.names["r1"][1] == "RB"
+
+
+def test_a_caller_with_the_shared_key_keeps_no_offers_even_with_a_data_key(
+    league: FakeSleeperAPI,
+) -> None:
+    settings = Settings(
+        environment="test",
+        api_requests_per_minute=100_000,
+        data_key="d" * 43,  # type: ignore[arg-type]
+    )
+    with TestClient(create_app(settings)) as api:
+        assert api.get(OFFERS, params={"team": "1"}).json() == {"available": False, "offers": []}
+        assert api.put(OFFERS, json=_mark_body()).status_code == 403
+        assert api.delete(f"{OFFERS}/{'a' * 64}").status_code == 403
+
+
+def test_a_mark_is_dropped_again_when_the_account_was_deleted_meanwhile(
+    league: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[object] = []
+
+    async def after(app: Any, account: Any) -> bool:
+        asked.append(account)
+        return False
+
+    monkeypatch.setattr(trades_api, "forget_if_deleted", after)
+    client, keys = _accounts(tmp_path)
+    with client:
+        client.put(OFFERS, json=_mark_body(), headers=keys["jake"])
+    assert len(asked) == 1
+    assert getattr(asked[0], "name", None) == "jake"
+
+
+def test_the_offers_come_with_the_answer_when_there_can_be_no_ideas(
+    league: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    client, keys = _accounts(tmp_path)
+    with client:
+        jake = keys["jake"]
+        client.put(OFFERS, json=_mark_body(), headers=jake)
+        # no weekly stats could be read: "unavailable"
+        none = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert none["ideas"] == []
+        assert none["unavailable"] is not None
+        assert none["offers"]["available"] is True
+        assert [o["status"] for o in none["offers"]["offers"]] == ["offered"]
+        # a dynasty league hides the ideas altogether
+        league.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+        hidden = client.post(f"{ROUTE}/trade-ideas", json={"team": "1"}, headers=jake).json()
+        assert hidden["hidden"] is True
+        assert [o["status"] for o in hidden["offers"]["offers"]] == ["offered"]

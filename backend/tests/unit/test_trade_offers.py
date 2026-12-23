@@ -377,13 +377,14 @@ def test_the_report_groups_offers_by_what_the_plan_cost_the_other_team(
     put(6, -1.5, Status.REFUSED)
     put(7, -3.0, Status.OFFERED)
     text = report(store.offers("account:1", league))
-    rows = {line[:36].strip(): line[36:].split() for line in text.splitlines()[1:-1]}
+    rows = {line[:36].strip(): line[36:].split() for line in text.splitlines()[1:-2]}
     assert rows["other team gains"] == ["1", "1", "0", "0", "0"]
     assert rows["other team loses under 0.5 a week"] == ["2", "1", "1", "0", "0"]
     assert rows["loses 0.5 to 1"] == ["1", "0", "0", "1", "1"]
     assert rows["loses 1 to 2"] == ["1", "0", "1", "0", "0"]
     assert rows["loses over 2"] == ["1", "0", "0", "1", "0"]
-    assert text.splitlines()[-1] == "6 offers; 4 answered, 2 accepted."
+    assert text.splitlines()[-2] == "6 offers; 4 answered, 2 accepted."
+    assert "counter-offer" in text.splitlines()[-1]
 
 
 def test_the_command_prints_one_accounts_offers(
@@ -398,7 +399,97 @@ def test_the_command_prints_one_accounts_offers(
     file.close()
     monkeypatch.setenv("ONTHECLOCK_DATA_KEY", "k" * 44)
     assert cli_main(["admin", "trade-offers", "jake", "--db", str(db)]) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "1 offers; 0 answered, 0 accepted."
+    out = capsys.readouterr().out.splitlines()
+    assert out[-2] == "1 offers; 0 answered, 0 accepted."
+    assert "counter-offer" in out[-1]
     monkeypatch.delenv("ONTHECLOCK_DATA_KEY")
     with pytest.raises(SystemExit, match="data key"):
         cli_main(["admin", "trade-offers", "jake", "--db", str(db)])
+
+
+# ---------------------------------------------------------------- review of PR 885
+
+
+def test_an_idea_is_accepted_only_when_both_sides_have_moved(
+    store: OfferStore, league: str
+) -> None:
+    _mark(store, league, ("a1",), ("b1",))
+    # what they were to give is on their team, but nothing came to the person
+    assert store.settle("account:1", league, ["x"], {"2": ["a1"]}, NOW) == 0
+    # what the person was to get came, but their player isn't on the other team
+    assert store.settle("account:1", league, ["b1"], {"2": ["y"]}, NOW) == 0
+    assert store.offers("account:1", league)[0].status is Status.OFFERED
+
+
+def test_an_idea_with_nothing_on_one_side_is_never_settled_by_the_rosters(
+    store: OfferStore, league: str
+) -> None:
+    _mark(store, league, (), ("b1",))
+    _mark(store, league, ("a1",), ())
+    assert store.settle("account:1", league, ["b1"], {"2": ["a1"]}, NOW) == 0
+
+
+def test_a_mark_and_a_new_status_renew_the_time_the_four_weeks_count_from(
+    store: OfferStore, league: str
+) -> None:
+    long_ago = NOW - timedelta(days=RETURN_DAYS * 2)
+    _mark(store, league, ("a1",), ("b1",), Status.REFUSED, at=long_ago)
+    assert store.blocked("account:1", league, NOW) == frozenset()
+    _mark(store, league, ("a1",), ("b1",), Status.REFUSED, at=NOW)  # marked again
+    assert len(store.blocked("account:1", league, NOW + timedelta(days=1))) == 1
+    idea = _mark(store, league, ("a2",), ("b1",), Status.OFFERED, at=long_ago)
+    store.set_status("account:1", league, idea, Status.REFUSED, NOW)  # answered now
+    assert store.offers("account:1", league)[0].at == NOW
+    assert len(store.blocked("account:1", league, NOW + timedelta(days=1))) == 2
+
+
+def test_a_sealed_value_moved_to_another_row_or_account_does_not_open(
+    store: OfferStore, league: str
+) -> None:
+    first = _mark(store, league, ("a1",), ("b1",))
+    second = _mark(store, league, ("a2",), ("b2",))
+    store._db.execute(
+        "UPDATE offers SET data = (SELECT data FROM offers WHERE idea = ?) WHERE idea = ?",
+        (first, second),
+    )
+    assert [o.gives for o in store.offers("account:1", league)] == [("a1",)]
+    store._db.execute("UPDATE offers SET account = 'account:2' WHERE idea = ?", (first,))
+    assert store.offers("account:2", league) == []
+    other = store.league_tag("espn", "1")
+    store._db.execute("UPDATE offers SET league = ? WHERE idea = ?", (other, second))
+    assert store.offers("account:1", other) == []
+
+
+def test_an_undone_mark_leaves_no_bytes_in_the_file(tmp_path: Path) -> None:
+    import sqlite3
+
+    path = tmp_path / "offers.sqlite3"
+    kept = OfferStore(path, KEY)
+    league = kept.league_tag("sleeper", "1")
+    idea = _mark(kept, league, ("a1",), ("b1",))
+    reader = sqlite3.connect(path)
+    sealed = reader.execute("SELECT data FROM offers").fetchone()[0]
+    reader.close()
+    assert sealed.encode() in b"".join(p.read_bytes() for p in tmp_path.iterdir())
+    kept.undo("account:1", league, idea)
+    kept.close()
+    assert sealed.encode() not in b"".join(p.read_bytes() for p in tmp_path.iterdir())
+
+
+def test_a_players_name_is_kept_with_the_mark(store: OfferStore, league: str) -> None:
+    store.mark(
+        "account:1",
+        league,
+        team_id="2",
+        label="t",
+        gives=["a1"],
+        gets=["b1"],
+        week=9,
+        yours=1.0,
+        theirs=0.0,
+        status=Status.OFFERED,
+        names={"a1": ("Ann Arbor", "RB"), "b1": ("Bo Bunt", None), "zz": ("Not In It", "WR")},
+        now=NOW,
+    )
+    [offer] = store.offers("account:1", league)
+    assert offer.names == {"a1": ("Ann Arbor", "RB"), "b1": ("Bo Bunt", None)}

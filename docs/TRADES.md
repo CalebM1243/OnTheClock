@@ -542,11 +542,17 @@ did. The app never sends or withdraws an offer; the buttons only record.
   idea whose players are now where the trade would put them (every player the person was
   to get is on their roster, every player they were to give is on the other team's) turns
   `accepted`. This reads the rosters the page already has, on Sleeper and on ESPN, not the
-  league's list of moves.
+  league's list of moves. It can't tell an offer from a counter-offer: A for B offered, A for
+  B and C agreed, reads as accepted, so the acceptance rate can look better than it is (the
+  command says so).
+* **When the ideas are hidden** (after the deadline, the last weeks, dynasty or keeper), "Your
+  offers" still shows with its buttons: an offer still open then can be answered. The mark
+  keeps each player's name and position (from the league the server holds, not from the
+  request) for the day the league's data no longer lists him.
 * **Command**: `ontheclock admin trade-offers NAME --db accounts.sqlite3` (on the server's
   computer, with `ONTHECLOCK_DATA_KEY` set) prints, by how much the plan cost the other
   team (gains, under 0.5 a week, 0.5 to 1, 1 to 2, over 2), the offers made, accepted,
-  refused and unanswered, and the ideas passed over. One person makes 10 to 30 offers a
+  refused and unanswered, and the ideas passed over; accepted includes counter-offers. One person makes 10 to 30 offers a
   season, so this won't prove a rate soon; it can tell 5% from 50% within a season.
 
 ## Playoff and title odds (kept off the page)

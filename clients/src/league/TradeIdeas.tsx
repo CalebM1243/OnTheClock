@@ -13,7 +13,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TradeIdeaOut, TradeIdeasOut, TradePlayerOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import { loadTradeIdeas, signed, type LoadedTradeIdeas } from "./trade-load";
-import { MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
+import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 
 export interface TradeIdeasProps {
   readonly serverUrl: string;
@@ -46,7 +46,16 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, teamId, attempt, version, seen]);
-  if (loaded?.kind === "ok" && loaded.found.hidden) return null;
+  if (loaded?.kind === "ok" && loaded.found.hidden) {
+    // No ideas here (after the deadline, the last weeks, dynasty): the person's open
+    // offers still need their answers.
+    if (!hasOffers(props.offers)) return null;
+    return (
+      <div class="ots-card" aria-live="polite">
+        <OffersPanel state={props.offers} alone />
+      </div>
+    );
+  }
   return (
     <section class="ots-card" aria-labelledby="otl-ideas-title" aria-live="polite">
       <h2 id="otl-ideas-title">Trades worth offering</h2>
@@ -71,7 +80,7 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
           offers={props.offers}
         />
       )}
-      {loaded?.kind === "ok" && <OffersPanel state={props.offers} />}
+      <OffersPanel state={props.offers} />
     </section>
   );
 }
