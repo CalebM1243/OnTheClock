@@ -70,6 +70,7 @@ const ADVICE: WaiverAdvice = {
   refreshSeconds: null,
   alerts: [],
   irReturns: [],
+  resting: [],
   trending: [
     {
       player: player("8", "Dee Hot", { position: "WR", updatedAt: "2026-10-14T17:48:00Z" }),

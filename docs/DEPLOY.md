@@ -16,6 +16,19 @@ What you end up with:
 * **invite-only accounts**: nobody can sign up. Only someone you give a key to gets in.
   At first that is only you.
 
+## After time away: one command
+
+From the repository folder on your PC:
+
+```powershell
+git checkout main; git pull --ff-only; powershell -ExecutionPolicy Bypass -File .\deploy\home-setup.ps1
+```
+
+`home-setup.ps1` updates the clone and the backend, registers the PC tasks and the daily
+news task, rebuilds the extension, queues the waiting training jobs (`deploy/pc-jobs`)
+and, after asking, sets the two keys of step 5 if they are missing. It ends with what only
+you can do. It is safe to run again.
+
 ## What it costs
 
 Prices as of December 2026 ([Railway pricing](https://docs.railway.com/pricing/plans)):

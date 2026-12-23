@@ -5,11 +5,13 @@ analyzer's copy."""
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 
 from fastapi import FastAPI
 
-from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek
+from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
+from ontheclock.lineups.league import EMPTY, Knockout, LineupTeam, LineupWeek
 from ontheclock.trades.store import CallerLeagues
 from ontheclock.waivers.elimination import elimination_state, is_guillotine
 from ontheclock.waivers.espn import (
@@ -91,9 +93,29 @@ def espn_week(
             (t.name or "").strip() or f"Team {t.id}",
             tuple(str(p) for p in t.players if p not in away),
             starters,
+            ir=tuple(str(p) for p in t.reserve),
         )
 
     mine = next(t for t in snapshot.teams if t.id == snapshot.team_id)
+
+    def seated(t: LineupTeam) -> LineupTeam:
+        """My own starters in the seats ESPN has them in."""
+        if snapshot.lineup is None:
+            return t
+        left = [
+            (str(s.player_id), LINEUP_SLOTS.get(s.slot_id))
+            for s in snapshot.lineup
+            if str(s.player_id) in (t.starters or ())
+        ]
+        by_seat = []
+        for seat in seats:
+            found = next((x for x in left if x[1] is seat), None)
+            if found is not None:
+                left.remove(found)
+            by_seat.append(EMPTY if found is None else found[0])
+        # A starter in a slot these seats don't have would be lost: keep the list as sent.
+        return t if left else replace(t, starters=tuple(by_seat), in_slot_order=True)
+
     other = next(
         (
             t
@@ -126,10 +148,14 @@ def espn_week(
         week=snapshot.period,
         seats=seats,
         players=players,
-        mine=team(mine),
+        mine=seated(team(mine)),
         opponent=None if other is None else team(other),
         no_odds=no_odds,
         projections_at=read_at,
         out=out,
         knockout=knockout,
+        season=snapshot.season,
+        scored={str(p.id): p.actual or 0.0 for p in snapshot.players} if snapshot.actuals else None,
+        scored_at=read_at,
+        locked=frozenset(str(s.player_id) for s in snapshot.lineup or () if s.locked),
     )

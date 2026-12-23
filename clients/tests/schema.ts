@@ -75,8 +75,10 @@ function check(value: unknown, schema: Schema, where: string, problems: string[]
       if (schema.properties !== undefined) {
         const properties = schema.properties as Record<string, Schema>;
         for (const [key, property] of Object.entries(properties)) {
-          if (!(key in object)) problems.push(`${where}.${key}: missing`);
-          else check(object[key], property, `${where}.${key}`, problems);
+          if (!(key in object)) {
+            // Left out while the setting it describes is off.
+            if (!property["x-omitted"]) problems.push(`${where}.${key}: missing`);
+          } else check(object[key], property, `${where}.${key}`, problems);
         }
         for (const key of Object.keys(object)) {
           if (!(key in properties)) problems.push(`${where}.${key}: not in the schema`);

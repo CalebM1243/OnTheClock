@@ -20,8 +20,11 @@ from ontheclock.news import cli as news_cli
 from ontheclock.news.events import parse_event
 from ontheclock.news.evidence import EvidenceStore
 from ontheclock.news.fetch import Fetcher
+from ontheclock.news.ranks import RanksError, parse_ranks
 from ontheclock.news.reference import snapshot_history
 from ontheclock.nflverse.tables import BASE_URL
+from tests.unit.news.test_ranks import ids_csv, parquet
+from tests.unit.news.test_ranks import rows as ranking
 from tests.unit.news.test_seal import (  # noqa: F401 (pytest fixtures)
     Clock,
     Stamps,
@@ -52,6 +55,7 @@ def payload(points: dict[str, float] | None = None, season: str = "2027") -> lis
     rows: list[dict[str, Any]] = [
         {
             "player_id": player,
+            "player": {"position": "RB"},
             "season": season,
             "stats": {"pts_ppr": value, "rec": value / 10, "gp": 18.0, "adp_ppr": 12.0},
         }
@@ -115,6 +119,13 @@ class Setup:
             args += ["--captures", str(self.captures)]
         return main(args)
 
+    def ranks(self, ecr: dict[str, float], scraped: str = "2027-08-27") -> Path:
+        players = [{"playerId": p, "position": "RB", "ecr": v} for p, v in ecr.items()]
+        body = {"scrapeDate": scraped, "source": "made up", "sha256": "0" * 64}
+        path = self.root / "ranks.json"
+        path.write_text(json.dumps(body | {"players": players}), encoding="utf-8")
+        return path
+
     def points(self, arm: str, player: str) -> float:
         rows = json.loads((self.out / f"{arm}.json").read_bytes())
         return float(next(r for r in rows if r["player_id"] == player)["stats"]["pts_ppr"])
@@ -161,10 +172,18 @@ def test_rehearsal_from_collect_to_a_verified_seal(
     capture(setup.captures, BEFORE, payload())
     capture(setup.captures, NEWEST, payload())
     events = setup.events(SUSPENDED)
+    scrape = setup.root / "r.parquet"
+    ids = setup.root / "ids.csv"
+    parquet(scrape, ranking("2027-08-27"))
+    ids_csv(ids)
 
     clock.now = CUTOFF + timedelta(hours=1)
+    ranked = setup.root / "ranks.json"
+    args = ["news", "ranks", "--cutoff", CUTOFF.isoformat(), "--out", str(ranked)]
+    assert main([*args, "--source", str(scrape), "--ids", str(ids)]) == 0
     capsys.readouterr()
-    assert setup.run(events, more=("--deadline", DEADLINE.isoformat())) == 0
+    more = ("--deadline", DEADLINE.isoformat(), "--ranks", str(ranked))
+    assert setup.run(events, more=more) == 0
     printed = capsys.readouterr().out.strip().splitlines()[-1]
     assert printed.startswith("ontheclock news seal ")
     # run exactly the command that was printed
@@ -172,7 +191,7 @@ def test_rehearsal_from_collect_to_a_verified_seal(
     record = EvidenceStore(setup.evidence).records()[-1]
     verify = ["news", "seal", "--verify", "--out", str(setup.evidence)]
     verify += ["--protocol", f"{CUTOFF.isoformat()}={DEADLINE.isoformat()}"]
-    verify += ["--require", "sleeper", "sleeper-news"]
+    verify += ["--require", "sleeper", "sleeper-news", "sleeper-ranks", "sleeper-news-ranks"]
     assert main([*verify, "--expect", f"{record.seq}:{record.hash}"]) == 0
 
 
@@ -506,3 +525,127 @@ def test_the_cutoff_must_have_passed(
     assert setup.run(setup.events(SUSPENDED)) == 1
     assert "the cutoff has not passed" in capsys.readouterr().err
     assert not setup.out.exists()
+
+
+def line(player: str, position: str, points: float) -> dict[str, Any]:
+    stats = {"pts_ppr": points, "rec": points / 10, "gp": 18.0, "adp_ppr": 12.0}
+    who = {"position": position}
+    return {"player_id": player, "season": "2027", "player": who, "stats": stats}
+
+
+def five_backs() -> list[dict[str, Any]]:
+    backs = {"1": 200.0, "2": 180.0, JORDAN: 160.0, "4": 120.0, SAM: 100.0}
+    rows = [line(player, "RB", points) for player, points in backs.items()]
+    rows += [line("50", "WR", 90.0), line("60", "K", 130.0)]
+    return rows + [line(str(i), "DEF", float(i)) for i in range(100, 220)]
+
+
+def test_the_ranks_arms_on_a_hand_worked_position(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    setup.log()
+    capture(setup.captures, BEFORE, five_backs())
+    capture(setup.captures, NEWEST, five_backs())
+    # "2" has no rank; "4" and SAM tie, so the higher projection goes first
+    ranked = setup.ranks({JORDAN: 1, "4": 2, SAM: 2, "1": 3, "50": 9, "60": 1})
+    events = setup.events(SUSPENDED, event(SAM, "injury", detail="out_for_season"))
+    assert setup.run(events, more=("--ranks", str(ranked))) == 0
+    players = ["1", "2", JORDAN, "4", SAM, "50", "60"]
+    expected = {
+        "sleeper": [200, 180, 160, 120, 100, 90, 130],
+        "sleeper-news": [200, 180, 160 * 11 / 17, 120, 0, 90, 130],
+        "sleeper-ranks": [175, 180, 170, 130, 105, 90, 130],
+        "sleeper-news-ranks": [175, 180, 127.6471, 130, 0, 90, 130],
+    }
+    for arm, points in expected.items():
+        found = [setup.points(arm, player) for player in players]
+        assert found == pytest.approx(points, abs=1e-4), arm
+    ranked_backs = ["1", JORDAN, "4", SAM]
+    assert sum(setup.points("sleeper-ranks", p) for p in ranked_backs) == pytest.approx(580.0)
+    rows = json.loads((setup.out / "sleeper-ranks.json").read_bytes())
+    one = next(r for r in rows if r["player_id"] == "1")["stats"]
+    assert one["rec"] == pytest.approx(17.5)  # the whole line, by one factor
+    assert (one["gp"], one["adp_ppr"]) == (18.0, 12.0)
+    assert (setup.out / "ranks.json").read_bytes() == ranked.read_bytes()
+    printed = capsys.readouterr().out.strip().splitlines()[-1]
+    assert "--support ranks=" in printed
+    assert str(setup.out / "ranks.json") in printed
+    report = json.loads((setup.out / "report.json").read_bytes())
+    assert (report["ranks"]["playersMixed"], report["skippedArms"]) == (5, [])
+
+
+def test_without_ranks_their_arms_are_skipped_and_said_so(
+    setup: Setup, capsys: pytest.CaptureFixture[str]
+) -> None:
+    usual(setup)
+    assert setup.run(setup.events(SUSPENDED)) == 0
+    text = capsys.readouterr().out
+    assert "skipped sleeper-ranks, sleeper-news-ranks: no --ranks file" in text
+    assert not (setup.out / "sleeper-ranks.json").exists()
+    assert "--support ranks=" not in text.splitlines()[-1]
+    assert "--arm sleeper-ranks=" not in text.splitlines()[-1]
+
+
+def test_equal_ranks_go_to_the_higher_projection_then_the_lower_id() -> None:
+    rows = {
+        player: {"player_id": player, "player": {"position": "RB"}, "stats": {"pts_ppr": points}}
+        for player, points in {"10": 140.0, "9": 100.0, "8": 100.0, "7": 60.0}.items()
+    }
+    # "7" is ranked first. Then "10" by projection, though its id is the highest, and "8"
+    # before "9" by id: each gets the next number down
+    numbers = arms.rank_numbers(rows, {"10": 1.0, "9": 1.0, "8": 1.0, "7": 0.5})
+    assert numbers == {"7": 140.0, "10": 100.0, "8": 100.0, "9": 60.0}
+
+
+def test_the_cutoffs_day_is_its_utc_day() -> None:
+    # 20:00 five hours behind UTC on 27 August is 28 August
+    late = datetime.fromisoformat("2027-08-27T20:00:00-05:00")
+    body = {
+        "scrapeDate": "2027-08-28",
+        "source": "x",
+        "sha256": "y",
+        "players": [{"playerId": "1", "position": "RB", "ecr": 1}],
+    }
+    assert parse_ranks(json.dumps(body), late).scraped.day == 28
+    with pytest.raises(RanksError, match="more than 14 days old"):
+        parse_ranks(json.dumps(body | {"scrapeDate": "2027-08-13"}), late)
+
+
+@pytest.mark.parametrize(
+    ("scraped", "message"),
+    [
+        ("2027-08-28", "dated after the cutoff"),
+        ("2027-08-12", "more than 14 days old"),
+    ],
+)
+def test_ranks_from_the_wrong_time_write_nothing(
+    setup: Setup, capsys: pytest.CaptureFixture[str], scraped: str, message: str
+) -> None:
+    usual(setup)
+    ranked = setup.ranks({JORDAN: 1}, scraped)
+    assert setup.run(setup.events(SUSPENDED), more=("--ranks", str(ranked))) == 1
+    assert message in capsys.readouterr().err
+    assert not setup.out.exists()
+
+
+@pytest.mark.parametrize("scraped", ["2027-08-27", "2027-08-13"])
+def test_ranks_at_either_end_of_the_window_are_used(setup: Setup, scraped: str) -> None:
+    usual(setup)
+    ranked = setup.ranks({JORDAN: 1}, scraped)
+    assert setup.run(setup.events(), more=("--ranks", str(ranked))) == 0
+
+
+@pytest.mark.parametrize(
+    "players",
+    [
+        [],
+        [{"playerId": "1", "position": "K", "ecr": 1}],
+        [{"playerId": "1", "position": "RB", "ecr": 0}],
+        [{"playerId": "1", "position": "RB", "ecr": "1"}],
+        [{"playerId": "1", "position": "RB", "ecr": 1}] * 2,
+    ],
+)
+def test_a_bad_ranks_file_is_refused(players: list[dict[str, Any]]) -> None:
+    body = {"scrapeDate": "2027-08-27", "source": "x", "sha256": "y", "players": players}
+    with pytest.raises(RanksError):
+        parse_ranks(json.dumps(body), CUTOFF)

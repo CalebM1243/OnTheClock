@@ -17,6 +17,7 @@ from ontheclock.inseason.seasons import (
     TransactionType,
     Week,
 )
+from ontheclock.luck.compute import luck_of
 from ontheclock.transactions.grade import MoveKind, Side
 from ontheclock.transactions.season import (
     MIN_BENCH_SAMPLES,
@@ -179,6 +180,7 @@ def _games_season(**settings: float) -> LeagueSeason:
         ({"playoff_week_start": 2, "playoff_teams": 1}, 1, 1),
         ({"playoff_week_start": 1, "playoff_teams": 0}, 14, None),  # unset: the default
         ({}, 14, None),
+        ({"playoff_week_start": 0, "playoff_teams": 6}, 18, 6),  # no playoffs
     ],
 )
 def test_the_sleeper_schedule_splits_off_the_playoffs(
@@ -189,3 +191,23 @@ def test_the_sleeper_schedule_splits_off_the_playoffs(
     assert [(g.week, g.home, g.away, g.home_score, g.away_score) for g in schedule.games] == [
         (1, 1, 2, 10.0, 12.0)
     ]
+
+
+def test_a_league_without_playoffs_counts_every_week() -> None:
+    """A real median league with ``playoff_week_start`` 0 had played 15 weeks; only 14
+    were counted, so no team's record or points matched Sleeper's."""
+    weeks = [
+        Week(
+            week=number,
+            teams=(
+                TeamWeek(roster_id=1, matchup_id=1, points=10.0, starters=("a",)),
+                TeamWeek(roster_id=2, matchup_id=1, points=12.0, starters=("b",)),
+            ),
+        )
+        for number in range(1, 16)
+    ]
+    schedule = sleeper_schedule(_season(weeks, playoff_week_start=0))
+    table = luck_of(schedule)
+    assert table is not None
+    assert table.weeks == tuple(range(1, 16))
+    assert {t.team: (t.wins, t.points_for) for t in table.teams} == {1: (0, 150.0), 2: (15, 180.0)}

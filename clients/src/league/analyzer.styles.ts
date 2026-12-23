@@ -1,7 +1,7 @@
 /** The Trade analyzer tab's own styles (after the league page's shared ones). */
 export const ANALYZER_CSS = `
-.otl-trade-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 640px) { .otl-trade-cols { grid-template-columns: 1fr; } }
+.otl-trade-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 640px) { .otl-trade-cols { grid-template-columns: minmax(0, 1fr); } }
 .otl-trade-team { margin: 0; padding: 12px; border: 1px solid var(--ot-line); border-radius: 12px; background: var(--ot-inset); min-width: 0; }
 .otl-trade-team legend { padding: 0 6px; font-weight: 700; color: var(--ot-text); }
 .otl-trade-players { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
@@ -15,8 +15,8 @@ export const ANALYZER_CSS = `
 .otl-analyze { margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; border: 0; background: var(--ot-accent); color: var(--ot-accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 .otl-analyze:disabled { background: var(--ot-raised); color: var(--ot-muted); cursor: not-allowed; }
 .otl-analyze:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
-.otl-ideas { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
-.otl-trade-side { padding: 14px; border-radius: 12px; background: var(--ot-inset); border: 1px solid var(--ot-line); }
+.otl-ideas { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.otl-trade-side { padding: 14px; border-radius: 12px; background: var(--ot-inset); border: 1px solid var(--ot-line); min-width: 0; overflow-wrap: anywhere; }
 .otl-trade-side h3 { margin: 0 0 8px; font-size: 17px; }
 .ots-card .otl-trade-side p { margin: 0 0 8px; }
 .ots-card .otl-trade-delta { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
