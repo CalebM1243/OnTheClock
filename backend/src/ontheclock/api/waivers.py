@@ -288,9 +288,9 @@ class WaiverAdvice(DomainModel):
     """Moves may be worth as little as 2 points, up to 4 of them (the owner's Sleeper
     leagues, where that was tested)."""
     wednesday_forecast: bool = False
+    """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     lock_hold: LockHold = ""
     """ESPN: why there is no move, when locked roster spots are the reason."""
-    """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
     look_again: datetime | None = None

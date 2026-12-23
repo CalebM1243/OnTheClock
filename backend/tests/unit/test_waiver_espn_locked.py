@@ -160,3 +160,9 @@ def test_a_drop_forced_to_one_position_is_not_a_locked_player(
         frozen=frozenset(frozen),
     )
     assert drops(found) == dropped
+
+
+def test_a_locked_team_with_nothing_useful_to_add_is_told_no_add_is_worth_it() -> None:
+    mine = [player(1, 90, team=2), player(2, 80, team=2)]
+    found = bench(mine, at("2027-10-03", "21:00"))
+    assert (found.moves, found.lock_hold) == ((), "")

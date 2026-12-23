@@ -242,3 +242,44 @@ def test_week_18_says_whose_seed_is_settled(week: int, lines: list[str]) -> None
     advice = replace(_advice(), week=week, roster=(_player("KC"), _player("BUF")))
     out = asyncio.run(streamed(advice, Rested()))  # type: ignore[arg-type]
     assert out.resting == lines
+
+
+@pytest.mark.parametrize(("locked", "dropped"), [(False, "-16022"), (True, "-16012")])
+def test_an_espn_defense_with_only_the_flag_is_not_the_one_dropped(
+    locked: bool, dropped: str
+) -> None:
+    def player(pid: int, team: int, **more: Any) -> dict[str, Any]:
+        return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 16,
+                "proTeamId": team, "projected": 8, "seasonProjected": 100, **more}  # fmt: skip
+
+    snapshot = {
+        "season": 2026, "period": 15, "teamId": 1,
+        "lineupSlotCounts": {"16": 1, "20": 1},
+        "teams": [{"id": 1, "players": [-16012, -16022]}],
+        "players": [player(-16012, 12), player(-16022, 22, rosterLocked=locked),
+                    player(-16002, 2)],
+    }  # fmt: skip
+    with _api() as api:
+        api.app.state.game_lines = Lines(WEEK)  # type: ignore[attr-defined]
+        assert api.post("/api/v1/espn/leagues/78/waivers", json=snapshot).status_code == 200
+        [stream] = api.get("/api/v1/espn/leagues/78/waivers").json()["streams"]
+    assert stream["drop"]["playerId"] == dropped
+
+
+@pytest.mark.parametrize(("locked", "hold"), [(False, ""), (True, "drops")])
+def test_the_espn_tab_says_when_the_locks_are_why_there_is_no_move(locked: bool, hold: str) -> None:
+    def player(pid: int, points: float, **more: Any) -> dict[str, Any]:
+        return {"id": pid, "fullName": f"P{pid}", "defaultPositionId": 2, "proTeamId": 12,
+                "projected": points, "seasonProjected": points * 10, **more}  # fmt: skip
+
+    snapshot = {
+        "season": 2026, "period": 4, "teamId": 1, "lineupSlotCounts": {"2": 1},
+        "teams": [{"id": 1, "players": [1]}],
+        "players": [player(1, 5, rosterLocked=locked), player(9, 40, status="FREEAGENT")],
+    }  # fmt: skip
+    with _api() as api:
+        api.app.state.game_lines = Lines(WEEK)  # type: ignore[attr-defined]
+        assert api.post("/api/v1/espn/leagues/79/waivers", json=snapshot).status_code == 200
+        body = api.get("/api/v1/espn/leagues/79/waivers").json()
+    assert body["lockHold"] == hold
+    assert (body["moves"] == []) is locked

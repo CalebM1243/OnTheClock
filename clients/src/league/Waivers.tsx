@@ -397,7 +397,7 @@ function MovesSection(props: {
       <IrNotices returns={advice.irReturns} />
       <LockNote hold={advice.lockHold} />
       {advice.moves.length === 0 ? (
-        advice.lockHold === "" && (
+        !advice.lockHold && (
           <p>No add beats your roster by enough to be worth a claim this week.</p>
         )
       ) : (

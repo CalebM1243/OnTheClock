@@ -575,7 +575,7 @@ def advise(
     if stuck:
         # Nobody can be added until he is out of injured reserve.
         moves, lock_hold = (), "ir"
-    elif frozen and (any(r.no_room for r in ir_returns) or not moves):
+    elif frozen and not moves:
         unlocked = replace(view, frozen=frozenset())
         if _moves(unlocked, players, budget_left, helper, started, ahead):
             lock_hold = "drops"
