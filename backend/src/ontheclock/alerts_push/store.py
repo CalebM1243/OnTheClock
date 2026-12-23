@@ -3,7 +3,8 @@
 One SQLite file holds the server's signing key and each account's push subscriptions.
 Every value is sealed with ``ONTHECLOCK_DATA_KEY`` and bound to its row, and a device is
 named by a keyed hash of its address, so a copy of the volume shows no address. Without
-the data key there is no store, and the feature is off.
+the data key the feature is off; a file an earlier run made is still opened, so deleting
+an account removes its phones.
 """
 
 from __future__ import annotations
@@ -44,9 +45,11 @@ class PushStore:
     """Safe to call from any thread. A failure raises: a person who turns alerts on or
     off must not be told it worked when it didn't."""
 
-    def __init__(self, path: Path, *, key: DataKey, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self, path: Path, *, key: DataKey | None, clock: Callable[[], float] = time.time
+    ) -> None:
         self.path = path
-        self._key = key
+        self._data_key = key
         self._clock = clock
         self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,6 +63,17 @@ class PushStore:
         except BaseException:
             self._db.close()
             raise
+
+    @property
+    def usable(self) -> bool:
+        """Whether there is a data key, so things can be read and saved."""
+        return self._data_key is not None
+
+    @property
+    def _key(self) -> DataKey:
+        if self._data_key is None:
+            raise SealError("no data key: phone alerts are off")
+        return self._data_key
 
     def close(self) -> None:
         with self._lock:
@@ -173,10 +187,11 @@ class PushStore:
 
 @contextlib.contextmanager
 def opened_push_store(path: Path | None, key: DataKey | None) -> Iterator[PushStore | None]:
-    """The store for the server's life. ``None``: no accounts file or data key, or the
-    file can't be opened (phone alerts are off; the rest of the server works)."""
+    """The store for the server's life. ``None``: nothing is kept (no accounts file, or
+    no data key and no file from before), or the file can't be opened. Phone alerts are
+    then off; the rest of the server works."""
     store = None
-    if path is not None and key is not None:
+    if path is not None and (key is not None or path.exists()):
         try:
             store = PushStore(path, key=key)
         except (sqlite3.Error, OSError) as exc:

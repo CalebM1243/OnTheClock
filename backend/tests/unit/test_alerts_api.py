@@ -19,7 +19,7 @@ from ontheclock.alerts_push.store import MAX_DEVICES, PUSH_FILE, opened_push_sto
 from ontheclock.alerts_push.webpush import Sender, Subscription
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.sealing import DataKey
+from ontheclock.sealing import DataKey, SealError
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
 
 DATA_KEY = "d" * 44
@@ -260,6 +260,20 @@ def test_a_changed_data_key_makes_a_new_signing_key(tmp_path: Path) -> None:
         assert store.devices(1) == []  # sealed with the other key
         assert store.signing_key().public != first
         assert store.count(1) == 0
+
+
+def test_phones_are_still_deleted_once_the_data_key_is_gone(tmp_path: Path) -> None:
+    path = tmp_path / PUSH_FILE
+    with opened_push_store(path, DataKey(DATA_KEY)) as store:
+        assert store is not None
+        store.add(1, Subscription.checked(_endpoint("x"), UA_PUBLIC, AUTH))
+    with opened_push_store(path, None) as store:
+        assert store is not None
+        assert not store.usable
+        with pytest.raises(SealError):
+            store.signing_key()
+        assert store.count(1) == 1
+        assert store.delete_account(1) == 1
 
 
 def test_a_file_that_is_no_database_turns_the_feature_off(

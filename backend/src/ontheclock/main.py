@@ -368,8 +368,8 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
     with opened_push_store(path, _data_key(settings)) as store:
         async with httpx.AsyncClient(follow_redirects=False) as client:
             app.state.alerts = app.state.alerts_store = None
-            if store is not None:
-                app.state.alerts_store = store
+            app.state.alerts_store = store
+            if store is not None and store.usable:
                 try:
                     signing = await asyncio.to_thread(store.signing_key)
                 except (sqlite3.Error, OSError) as exc:
