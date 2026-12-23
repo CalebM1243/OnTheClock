@@ -309,6 +309,25 @@ describe("ESPN league pages", () => {
     expect(JSON.stringify(snap)).not.toContain("ABCDEF");
   });
 
+  it("dates a knock-out by the last week of a two-week round", () => {
+    const league = {
+      ...LEAGUE,
+      settings: {
+        ...LEAGUE.settings,
+        scheduleSettings: { matchupPeriods: { "14": [14], "15": [15, 16] } },
+      },
+      teams: [
+        { id: 3, eliminationMatchupPeriod: 15, roster: { entries: [] } },
+        { id: 4, eliminationMatchupPeriod: 14, roster: { entries: [] } },
+        { id: 5, eliminationMatchupPeriod: 16, roster: { entries: [] } },
+      ],
+    };
+    const made = waiverSnapshot(league, null, 3, 2026);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    // A round the league doesn't list stands for itself (16 has no entry).
+    expect(made.snapshot.teams.map((t) => t.eliminatedInWeek)).toEqual([16, 14, 16]);
+  });
+
   it("copes with odd or missing guillotine fields", () => {
     const team = (extra: object) => ({ id: 3, roster: { entries: [] }, ...extra });
     const of = (extra: object) => {
