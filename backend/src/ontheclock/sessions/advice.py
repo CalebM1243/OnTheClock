@@ -126,7 +126,8 @@ from ontheclock.sessions.findings import FindingsSource, Researched, ResearchUse
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.kept import KeptCopies
 from ontheclock.sessions.news import NewsChecks
-from ontheclock.sessions.predictions import PredictionService
+from ontheclock.sessions.planning import Planning, PlanRequest
+from ontheclock.sessions.predictions import PlanningBasis, PredictionService
 from ontheclock.sessions.tasks import looked_at, stop_tasks
 
 log = logging.getLogger(__name__)
@@ -841,6 +842,7 @@ class AdviceService:
         timed: Callable[[float], None] | None = None,
         espn_places: Callable[[DraftContext], Mapping[str, float] | None] | None = None,
         news: NewsChecks | None = None,
+        planner_seconds: float = 0.0,
         experts: ExpertMix | None = None,
     ) -> None:
         """``projections=None``: advice is not set up; every request says so.
@@ -857,7 +859,10 @@ class AdviceService:
         advised on (:meth:`inputs`), never into the store's.
         ``news``: the live news checks between picks (:mod:`.news`), which the live
         channel starts from the advice it sends and closed with this service. They
-        never hold the advice up."""
+        never hold the advice up.
+        ``planner_seconds``: how long the whole-draft planner may take to reorder the
+        advice for a pick on the clock (:mod:`.planning`); 0: no planner."""
+        self.planning = Planning(planner_seconds)
         self.news = news
         self.experts = experts
         """Expert ranks to mix into what a draft is advised on (none without it)."""
@@ -947,6 +952,10 @@ class AdviceService:
         )
         key = (session.draft_id, manager_id)
         kept = self._kept.get(key)
+
+        def planned(served: ServedAdvice) -> ServedAdvice:
+            return self._planned(session, manager_id, served, payload, researched, report, stamp)
+
         if (
             kept is not None
             and kept.session is session
@@ -954,7 +963,7 @@ class AdviceService:
             and kept.report is report
         ):
             self._kept.move_to_end(key)
-            return kept.served
+            return planned(kept.served)
         job = self._running.get(key)
         # A job that has just finished stays listed, and its result is not kept yet,
         # until its done-callback runs one turn of the loop later. A request that lands
@@ -978,7 +987,7 @@ class AdviceService:
             )
         try:
             # Shielded: one impatient request must not cancel what others wait for.
-            return await asyncio.wait_for(asyncio.shield(job.task), self.limits.timeout_seconds)
+            served = await asyncio.wait_for(asyncio.shield(job.task), self.limits.timeout_seconds)
         except TimeoutError:
             raise AdviceBusyError(
                 "the advice is still being worked out; try again in a moment"
@@ -988,6 +997,45 @@ class AdviceService:
             if job.task.cancelled() and not (current is not None and current.cancelling()):
                 raise AdviceBusyError("the server is shutting down") from None
             raise
+        return planned(served)
+
+    def _planned(
+        self,
+        session: DraftSession,
+        manager_id: str,
+        served: ServedAdvice,
+        payload: Payload,
+        researched: Researched | None,
+        report: AvailabilityReport | None,
+        stamp: tuple[int, int, int],
+    ) -> ServedAdvice:
+        """``served`` in the whole-draft planner's order, once that is in (see
+        :mod:`.planning`): never waited for."""
+        store = self._projections
+        assert store is not None  # noqa: S101 - advice() checked
+
+        def request(basis: PlanningBasis, odds: AvailabilityReport) -> PlanRequest:
+            engine = session.engine.copy()
+            return PlanRequest(
+                engine=engine,
+                manager_id=manager_id,
+                baselines=lambda: store.board(payload, engine.context.scoring).baselines,
+                findings=tuple(researched.findings) if researched is not None else (),
+                report=odds,
+                settings=self._settings,
+                basis=basis,
+                served=served,
+            )
+
+        return self.planning.apply(
+            session,
+            manager_id,
+            served,
+            stamp=stamp,
+            basis=lambda: self._predictions.planning_basis(session),
+            request=request,
+            report=report,
+        )
 
     def _espn_places(self, context: DraftContext) -> Mapping[str, float] | None:
         """ESPN's ranking for an ESPN auction (see :func:`auction_list`), else ``None``."""
@@ -1349,6 +1397,7 @@ class AdviceService:
         if self.experts is not None:
             await self.experts.close()
         self._kept.clear()
+        await self.planning.close()
         if self._pool is not None:
             self._pool.shutdown(wait=False, cancel_futures=True)
         if self._processes is not None:

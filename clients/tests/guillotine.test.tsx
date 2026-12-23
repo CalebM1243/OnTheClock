@@ -76,6 +76,7 @@ describe("a knocked-out team", () => {
     irReturns: [],
     guillotine: null,
     hasDefenders: false,
+    weeklySource: "sleeper",
   };
 
   const hurt = {

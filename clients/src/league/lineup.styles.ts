@@ -21,4 +21,9 @@ export const LINEUP_CSS = `
 .otl-range { display: block; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .ots-card .otl-effect { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
 .otl-slot { display: inline-block; min-width: 3.4em; color: var(--ot-muted); font-size: var(--ot-text-xs); font-weight: 700; }
+.ots-card .otl-steps { margin: var(--ot-space-2) 0; padding-left: 1.4rem; }
+.otl-steps li { margin-bottom: var(--ot-space-2); }
+.otl-watch { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; margin-bottom: var(--ot-space-3); font-weight: 700; }
+.otl-watch input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent); }
+.ots-card .otl-alert-actions { display: flex; flex-wrap: wrap; gap: var(--ot-space-3); align-items: center; margin: 0; }
 `;

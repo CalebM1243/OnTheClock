@@ -5,3 +5,5 @@ export const DARK: [number, number, number];
 export function paddingFor(size: number): number;
 export function drawIcon(size: number): Buffer;
 export function iconPng(size: number): Buffer;
+export declare const APP_ICON_SIZES: number[];
+export declare function appIconPng(size: number): Buffer;

@@ -217,7 +217,7 @@ games missed. Points per game leave out missed games, so a correct cut would cou
 mistake there. Points per game are still what draft value follows most, so they are the first
 side result, for players with 4 or more games, weighted by games.
 
-**Side results, never a win:**
+**Side results, never a win** (amendments 3 and 4 add two):
 
 - `sleeper-ranks` and `sleeper-news` against `sleeper`, on both measures. This shows which half
   did the work.
@@ -438,3 +438,36 @@ existed. The four versions, the measures and the pass rules don't change.
   error rate, which lowers the main version's chance by 4 to 11 points (worked out from the power
   table above, not simulated). It can't be the main version and it rescues nothing.
 
+
+**4. 23 December 2026: a draft rule that trusts average draft position more, as a side result.** No
+2027 data existed. The four versions, the measures and the pass rules don't change.
+
+- **The rule (TOP5):** look at the advice's first five options. If one of them has an average draft
+  position at least one full round (12 picks in a 12-team league) earlier than the first option, take
+  the one of the five with the earliest. The average is `adp_ppr` in every league, scaled to the
+  league first (times teams, divided by 12). A player with no average, or one that is then above
+  300, counts as 300. Nothing is fitted.
+- **How it is scored:** once, in January 2028, in the replay of 2027 drafts, on the same seats with and
+  without the rule. Nothing extra has to be saved before the season.
+  - **Inputs:** the averages of the sealed late-August `sleeper` file, and pick odds from a model that
+    has seen no 2027 draft. It runs twice: on `sleeper`, and on `sleeper-ranks`, because it has never
+    been tried on top of the ranks mix.
+  - **Order:** the first five by the advice's own score. A planner that reorders them (PR 698) is off
+    in both arms, because the past numbers have none.
+  - **Seats:** competitive managers in one-QB snake redraft leagues of 8 to 14 teams: in weeks 1 to 11
+    no dead starts and moves in 9 or more weeks, and no kicker or defense before the last 4 rounds.
+  - **Measure:** points a week of the drafted roster over the regular season, 14 weeks at most, with
+    free agents filling holes.
+  - **Range:** 95%, resampling leagues and dealing whole player seasons among neighbours at a position,
+    as in the past runs.
+- **Why:** in replays of 2022 and 2024 drafts it gained 0.83 points a week [-0.92, +2.52], which is
+  not proven. Those had no pick odds. With odds, on 2025, it gained 0.20 [-1.45, +2.03].
+- **Why no verdict:** one season finds a gain of 0.83 about 10 times in 100, and one of 0.2 to 0.4
+  about 4 to 5 times (worked out from the range above, not simulated).
+
+**Ideas counted so far.** This plan has two tests with a verdict and two registered extras without
+one: paid prices (amendment 3) and TOP5. TOP5 was the best of 15 situations and 5 whole-draft rules
+tried, so its past numbers flatter it. The extras don't change the main tests' error rates, because
+nothing they show can switch anything on. Anyone who wants a verdict for one of them has to say so
+by amendment before 30 June 2027, and the 2.5% error rate of the preseason test is then split among
+all versions and rules that get a verdict.

@@ -33,6 +33,7 @@ from ontheclock.waivers.live import (
     advise,
 )
 from ontheclock.waivers.live_form import LATEST_TTL_SECONDS, LiveForm, live_form
+from ontheclock.waivers.reserve import return_chance
 from ontheclock.waivers.service import WEEKLY_RETRY_SECONDS, WaiverService
 from tests.conftest import FakeSleeperAPI
 
@@ -97,6 +98,8 @@ def test_players_who_cannot_play_come_back_as_measured(tag: str, table: list[flo
     form = _form(players)
     for ahead, chance in enumerate(table, start=1):
         assert plain.outlook("hot", 4 + ahead, 4) == pytest.approx(chance * 10.0)
+        if tag in ("IR", "PUP"):  # this season's stats: he played all three weeks
+            chance = return_chance(None, ahead, 0)
         assert form.outlook("hot", 4 + ahead, 4) == pytest.approx(chance * form.per_game("hot", 4))
     assert plain.outlook("hot", 4, 4) == form.outlook("hot", 4, 4) == 0.0
 
@@ -336,7 +339,7 @@ class _Client:
 
 
 def _ask(service: WaiverService) -> object:
-    _, _, outlook, _ = asyncio.run(service.league_players({}, "2026", 4))
+    _, _, outlook, *_ = asyncio.run(service.league_players({}, "2026", 4))
     return outlook
 
 
@@ -493,7 +496,7 @@ def test_a_rostered_player_the_week_leaves_out_keeps_his_name_and_later_points()
     """A bye: the Trades and Lineup tabs showed his id and counted him worth nothing."""
     service = WaiverService(_Client())  # type: ignore[arg-type]
     rosters = [{"players": ["hot", "cold"]}, "junk", {"players": None}]
-    players, _, outlook, unseated = asyncio.run(service.league_players({}, "2026", 4, rosters))
+    players, _, outlook, unseated, _ = asyncio.run(service.league_players({}, "2026", 4, rosters))
     cold = players["cold"]
     assert (cold.name, cold.position, cold.this_week) == ("F cold", Position.RB, 0.0)
     assert outlook.outlook("cold", 5, 4) > 0.0

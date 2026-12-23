@@ -24,9 +24,18 @@ export interface Advice {
   readonly lookedAhead: boolean;
   readonly openSlots: readonly RosterSlot[];
   readonly options: readonly Option[];
+  readonly orderedBy: "advice" | "planner";
   readonly ruledOut: Readonly<Partial<Record<Position, number>>>;
   readonly unfilledSlots: readonly RosterSlot[];
   readonly whyNotAhead: string | null;
+}
+
+export interface AlertsOut {
+  readonly available: boolean;
+  readonly devices: number;
+  readonly leagues: readonly WatchedOut[];
+  readonly publicKey: string | null;
+  readonly reason: string | null;
 }
 
 export interface Auction {
@@ -232,6 +241,24 @@ export interface DeletedOut {
   readonly sessionsEnded: number;
 }
 
+export interface DeviceIn {
+  readonly endpoint: string;
+  readonly keys: DeviceKeys;
+}
+
+export interface DeviceKeys {
+  readonly auth: string;
+  readonly p256Dh: string;
+}
+
+export interface DeviceName {
+  readonly endpoint: string;
+}
+
+export interface DevicesOut {
+  readonly devices: number;
+}
+
 export interface DraftAdvice {
   readonly advice: Advice;
   readonly auction: AuctionAdvice | null;
@@ -252,6 +279,7 @@ export interface DraftAdvice {
  * Everything about a draft that isn't a pick.
  */
 export interface DraftContext {
+  readonly bestBall: boolean;
   readonly draftId: string;
   readonly keepers: readonly Keeper[];
   readonly leagueId: string | null;
@@ -706,6 +734,13 @@ export interface LeagueFormat {
   readonly teams: number;
 }
 
+export interface LeagueIn {
+  readonly leagueId: string;
+  readonly on: boolean;
+  readonly platform: "sleeper";
+  readonly username: string;
+}
+
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
@@ -739,6 +774,10 @@ export interface LeaguemateReport {
   readonly seasons: number;
   readonly teamName: string;
   readonly teamSlot: number | null;
+}
+
+export interface LeaguesOut {
+  readonly leagues: readonly WatchedOut[];
 }
 
 export interface LikelyPick {
@@ -776,6 +815,7 @@ export interface LineupOut {
   readonly best: readonly LineupSeatOut[];
   readonly changes: readonly LineupSwapOut[];
   readonly closeCalls: readonly LineupSwapOut[];
+  readonly fine: boolean;
   readonly holes: readonly LineupHoleOut[];
   readonly live: LineupLiveOut | null;
   readonly noOdds: string | null;
@@ -793,6 +833,7 @@ export interface LineupOut {
   readonly team: string;
   readonly upside: LineupUpsideOut | null;
   readonly week: number;
+  readonly weeklySource: string;
 }
 
 export interface LineupPlayerOut {
@@ -1535,6 +1576,10 @@ export interface SeasonsRow {
   readonly winRate: SeasonRate;
 }
 
+export interface SentOut {
+  readonly sent: boolean;
+}
+
 export interface ServedAdvice {
   readonly advice: DraftAdvice;
   readonly dynasty: DynastyView | null;
@@ -1737,6 +1782,7 @@ export interface TradeLeagueOut {
   readonly projectionsAt: string | null;
   readonly teams: readonly TradeTeamOut[];
   readonly week: number;
+  readonly weeklySource: string;
   readonly weeksCounted: number;
 }
 
@@ -1852,6 +1898,7 @@ export interface WaiverAdvice {
   readonly trending: readonly WaiverTrend[];
   readonly trendingAt: string | null;
   readonly week: number;
+  readonly weeklySource: string;
 }
 
 /**
@@ -1928,6 +1975,11 @@ export interface WaiverTrend {
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
+}
+
+export interface WatchedOut {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
 }
 
 export interface WhatIfByeOut {

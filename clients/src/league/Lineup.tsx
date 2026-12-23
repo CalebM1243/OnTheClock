@@ -19,8 +19,9 @@ import type {
 import { Counted } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { ageText, loadChoice, type LeagueFetch, type Platform } from "./load";
+import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface LineupProps {
@@ -201,6 +202,7 @@ function Summary(props: {
   const { lineup } = props;
   const todo = lineup.holes.length + lineup.changes.length > 0;
   const age = ageText(lineup.projectionsAt, props.now);
+  const sourceLine = weeklySourceText(lineup.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-title">
       <h2 id="otl-lineup-title">Week {lineup.week} lineup</h2>
@@ -220,8 +222,8 @@ function Summary(props: {
           )}
           {lineup.oddsIfTheyFix !== null && (
             <p class="otl-note">
-              Their lineup has a gap. If they fill it, your chance with these changes is{" "}
-              {chance(lineup.oddsIfTheyFix)}.
+              Their lineup has a gap. If they fill it, your chance with{" "}
+              {todo ? "these changes" : "the best lineup below"} is {chance(lineup.oddsIfTheyFix)}.
             </p>
           )}
           <p class="otl-note">
@@ -241,6 +243,7 @@ function Summary(props: {
           {note}
         </p>
       ))}
+      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       <p class="otl-age">
         {age !== "" && <span>Projections {age}</span>}
         <button type="button" class="otl-refresh" onClick={props.onRefresh}>
@@ -275,7 +278,7 @@ function SurvivalSummary(props: {
       {survive.chanceIfTheyFix !== null && (
         <p class="otl-note">
           Some teams have gaps in their lineups. If they fill them, your chance with{" "}
-          {todo ? "these changes" : "this lineup"} is {chance(survive.chanceIfTheyFix)}.
+          {todo ? "these changes" : "the best lineup below"} is {chance(survive.chanceIfTheyFix)}.
         </p>
       )}
       <p class="otl-note">
@@ -355,9 +358,25 @@ function ToDo(props: { readonly lineup: LineupOut }): JSX.Element {
         </section>
       )}
       {startersKnown && holes.length === 0 && changes.length === 0 && (
-        <p class="ots-card">Your set lineup already has the most projected points.</p>
+        <p class="ots-card">
+          {props.lineup.fine
+            ? "Your lineup is fine. Changing it would add too few points to matter; see Close calls."
+            : "Your set lineup already has the most projected points."}
+        </p>
       )}
     </>
+  );
+}
+
+/** No riskier pick. With a lineup called fine, the best one isn't the set one, so no
+ * claim that it is also the best chance. */
+function NoRisk(props: { readonly fine: boolean; readonly goal: Goal }): JSX.Element {
+  const aim = props.goal === "survival" ? "survive" : "win";
+  return (
+    <p class="ots-card">
+      No riskier pick helps this week
+      {!props.fine && `: the best projected lineup is also your best chance to ${aim}`}.
+    </p>
   );
 }
 
@@ -368,14 +387,7 @@ function Risk(props: { readonly lineup: LineupOut }): JSX.Element | null {
   const goal = goalOf(props.lineup);
   const alone = survive ? survive.teamsLeft < 2 : false;
   if ((!survive && oddsBest === null) || alone) return null;
-  if (upside === null) {
-    return (
-      <p class="ots-card">
-        No riskier pick helps this week: the best projected lineup is also your best chance to{" "}
-        {goal === "survival" ? "survive" : "win"}.
-      </p>
-    );
-  }
+  if (upside === null) return <NoRisk fine={props.lineup.fine} goal={goal} />;
   return (
     <section class="ots-card" aria-labelledby="otl-lineup-upside">
       <h2 id="otl-lineup-upside">
@@ -424,7 +436,11 @@ function Advised(props: { readonly lineup: LineupOut }): JSX.Element {
       {lineup.closeCalls.length > 0 && (
         <section class="ots-card" aria-labelledby="otl-lineup-close">
           <h2 id="otl-lineup-close">Close calls</h2>
-          <p class="otl-note">The swaps into the best lineup that would cost you the least.</p>
+          <p class="otl-note">
+            {lineup.closeCalls.some((swap) => swap.pointsChange >= 0.05)
+              ? "Swaps that would add very little, or cost you the least."
+              : "The swaps into the best lineup that would cost you the least."}
+          </p>
           <ul class="otl-swaps">
             {lineup.closeCalls.map((swap) => (
               <li key={`${swap.start?.playerId}-${swap.sit?.playerId}`} class="otl-swap">
@@ -485,18 +501,31 @@ function LineupPanel(props: TabProps): JSX.Element {
   if (leagueId === undefined || leagueId === null) {
     return <NoLeague leagueId={leagueId} platform={props.platform} />;
   }
-  const { serverUrl, fetch, token, platform, storage, now } = props;
+  const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
-    <Lineup
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      username={username}
-      now={now}
-    />
+    <div class="otl-lineup">
+      <Lineup
+        serverUrl={serverUrl}
+        fetch={fetch}
+        token={token}
+        platform={platform}
+        leagueId={leagueId}
+        username={username}
+        now={now}
+      />
+      {push && (
+        <PhoneAlerts
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          browser={push}
+          platform={platform}
+          leagueId={leagueId}
+          username={username}
+        />
+      )}
+    </div>
   );
 }
 

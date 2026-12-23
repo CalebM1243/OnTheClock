@@ -212,6 +212,9 @@ class SleeperStatPlayer(SleeperModel):
     injury_status: LooseText = None
     """In weekly projections: the status when Sleeper answered (``Questionable``,
     ``Out``, ``IR`` ...); nothing for a healthy player."""
+    injury_body_part: LooseText = None
+    """What he hurt (``Knee - ACL``, ``Hamstring``, ``Undisclosed``), in weekly
+    projections."""
     news_updated: LooseInt = None
     """When news about him last changed (epoch milliseconds), in weekly projections."""
     years_exp: LooseInt = None

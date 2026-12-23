@@ -18,9 +18,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from typing import Any
 
 from ontheclock.adapters.espn.mapping import POSITIONS, defense_team, map_scoring, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
@@ -36,7 +37,8 @@ from ontheclock.waivers.espn import (
     EspnSnapshotScoringItem,
     SleeperStatus,
 )
-from ontheclock.waivers.live import STATUS_CHANCE
+from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.live import RESERVE_STATUSES, STATUS_CHANCE
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
 
 READ_SECONDS = 3.0
@@ -62,6 +64,9 @@ class News:
     """This week's rows by Sleeper player id (empty when ``moved_on``)."""
     read_at: datetime | None
     players: SleeperIndex | None
+    history: Knowledge | None = None
+    """This season's games before ``week``, for who has missed how many."""
+    week: int = 0
 
 
 class EspnNews:
@@ -80,22 +85,40 @@ class EspnNews:
         self._state: tuple[str, str, int, float] | None = None
         """``(season, season type, week, when read)``."""
         self._failed: float | None = None
-        self._tasks: set[asyncio.Task[News | None]] = set()
+        self._tasks: set[asyncio.Task[Any]] = set()
 
     async def read(self, season: int, week: int, max_age: float) -> News | None:
         """News for a league read in ``week`` of ``season``, the projections at most
         ``max_age`` seconds old. ``None``: Sleeper can't be had now. Never raises."""
         if self._failed is not None and self._monotonic() - self._failed < RETRY_SECONDS:
             return None
-        task = asyncio.create_task(self._read(season, week, max_age), name="espn-news")
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
-        task.add_done_callback(looked_at)
+        deadline = self._monotonic() + self._read_seconds
+        task = self._start(self._read(season, week, max_age), "espn-news")
         try:
-            return await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
+            news = await asyncio.wait_for(asyncio.shield(task), self._read_seconds)
         except TimeoutError:
             _log.warning("Sleeper's injury news is taking long; ESPN's statuses are kept")
             return None
+        if news is None or news.players is None:
+            return news
+        # The season's games come after the statuses and never cost them: a slow read
+        # carries on for the next ask.
+        games = self._start(self._waivers.season_history(str(season), week), "espn-history")
+        try:
+            history = await asyncio.wait_for(
+                asyncio.shield(games), max(0.0, deadline - self._monotonic())
+            )
+        except TimeoutError:
+            _log.warning("this season's games are taking long; reserve odds use one table")
+            return news
+        return replace(news, history=history, week=week)
+
+    def _start[T](self, work: Coroutine[Any, Any, T], name: str) -> asyncio.Task[T]:
+        task = asyncio.create_task(work, name=name)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        task.add_done_callback(looked_at)
+        return task
 
     async def _read(self, season: int, week: int, max_age: float) -> News | None:
         try:
@@ -197,6 +220,36 @@ def week_points(
         points = None if row is None else league_points(row, table)
         if points is not None:
             found[player.id] = points
+    return found
+
+
+def with_reserve_facts(
+    statuses: Mapping[int, SleeperStatus], players: Sequence[EspnSnapshotPlayer], news: News
+) -> dict[int, SleeperStatus]:
+    """``statuses`` (:func:`newer_statuses`) with, for each player on reserve, what
+    Sleeper says he hurt and how many games he has just missed: what sets the chance he
+    comes back (:mod:`ontheclock.waivers.reserve`). No sure match: nothing is added."""
+    found = dict(statuses)
+    if news.players is None:
+        return found
+    for player in players:
+        seen = found.get(player.id)
+        status = INJURY.get((player.injury_status or "").upper()) if seen is None else seen.injury
+        if (status or "").strip().lower() not in RESERVE_STATUSES:
+            continue
+        if (key := sleeper_id(player, news.players)) is None:
+            continue
+        row = news.rows.get(key)
+        body = None if row is None or row.player is None else row.player.injury_body_part
+        missed = None
+        if news.history is not None:
+            streak, _ = news.history.history(key, news.week)
+            missed = 0 if streak is None and news.week == 1 else streak
+        if body is None and missed is None:
+            continue
+        if seen is None:
+            seen = SleeperStatus(None, projected=False, newer=False)
+        found[player.id] = replace(seen, body_part=body and body[:40], missed=missed)
     return found
 
 

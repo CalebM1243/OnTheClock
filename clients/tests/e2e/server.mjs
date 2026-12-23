@@ -65,7 +65,8 @@ const TYPES = {
 
 const DASHBOARD_CSP =
     "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
-    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
+    "manifest-src 'self'; worker-src 'self'";
 
 /** Every file under `folder`, by the path it is served at. Read once, up front, so
  * a request can only ever name one of them. */

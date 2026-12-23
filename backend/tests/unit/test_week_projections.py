@@ -4,7 +4,7 @@ lineup check built on it."""
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -20,9 +20,9 @@ from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, write_seas
 from ontheclock.sealed import in_tune_part, is_sealed
 from ontheclock.waivers import reports as rp
 from ontheclock.waivers.backtest import _ByLeague
-from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.lineup_check import DRAWS, LineupReport, TeamLineups, run_lineup_check
-from ontheclock.waivers.replay import EMPTY_SLOT, ReplayLeague, replay
+from ontheclock.waivers.replay import EMPTY_SLOT, Claim, ReplayLeague, SeatView, replay
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.strategies import SimpleRule
 from ontheclock.waivers.week_projections import ThisWeek, describe
@@ -69,10 +69,11 @@ def this_week(
     *,
     out: tuple[tuple[str, int], ...] = (),
     ppr: float = 0.0,
+    claims_read: bool = True,
 ) -> ThisWeek:
     numbers = numbers or {}
     weekly = [rows(w, numbers.get(w)) for w in range(1, WEEKS + 1)]
-    return ThisWeek.build(weekly, league_scoring(ppr), reports(*out))
+    return ThisWeek.build(weekly, league_scoring(ppr), reports(*out), claims_read=claims_read)
 
 
 def knowing(found: ThisWeek, stats: SeasonStats | None = None) -> Knowledge:
@@ -103,6 +104,60 @@ def test_an_inactive_is_not_known_before_the_injury_report() -> None:
     assert wednesday.expected("r1", WEEK) == own
     assert wednesday.before_sunday().expected("r1", WEEK) == 0.0
     assert found.replaced == {("r1", WEEK)}
+
+
+def test_claims_never_read_the_kickoff_number_unless_asked() -> None:
+    """The number saved at kickoff knows Friday's news, so a claim takes our own
+    estimate; the lineup reads the number."""
+    found = this_week({WEEK: {"r1": 0.0, "w1": 30.0}}, claims_read=False)
+    known = knowing(found)
+    plain = Knowledge(make_stats())
+    for player in ("r1", "w1"):
+        assert known.expected(player, WEEK) == plain.expected(player, WEEK)
+        assert known.outlook(player, WEEK, WEEK) == plain.outlook(player, WEEK, WEEK)
+    kickoff = known.before_sunday()
+    assert kickoff.expected("w1", WEEK) == 30.0
+    second_look = kickoff.for_claims()
+    assert second_look.expected("w1", WEEK) == plain.expected("w1", WEEK)
+    assert not found.replaced
+    asked = knowing(this_week({WEEK: {"w1": 30.0}}, claims_read=True))
+    assert asked.for_claims() is asked
+    assert asked.expected("w1", WEEK) == 30.0
+    assert "low side" in describe(set(), claims_read=False)
+
+
+@pytest.mark.parametrize(("claims_read", "picked"), [(False, "star"), (True, "spare")])
+def test_the_second_look_does_not_read_the_kickoff_number(claims_read: bool, picked: str) -> None:
+    """Spare's kickoff number (99) would beat star's usual 50: only a run that lets
+    claims read the number takes him before Sunday."""
+    picks: list[str] = []
+
+    class BestFree:
+        name = "best-free"
+
+        def claims(self, view: SeatView) -> Sequence[Claim]:
+            knowledge = view.knowledge
+            assert isinstance(knowledge, Knowledge)
+            if knowledge.kickoff and view.week == WEEK:
+                best = max(("star", "spare"), key=lambda p: knowledge.expected(p, WEEK))
+                picks.append(best)
+            return ()
+
+    stats = make_stats()
+    everyone = tuple(dict.fromkeys(POSITIONS, "AAA") for _ in range(WEEKS))
+    listed = rp.SeasonReports(
+        tuple({} for _ in range(WEEKS)),
+        tuple(dict.fromkeys(POSITIONS, rp.Status.ON) for _ in range(WEEKS)),
+        everyone,
+        tuple(frozenset({"AAA"}) for _ in range(WEEKS)),
+        tuple(frozenset({"AAA"}) for _ in range(WEEKS)),
+        0,
+    )
+    found = this_week({WEEK: {"spare": 99.0}}, claims_read=claims_read)
+    knowledge = Knowledge(stats, News.REPORTS, reports=listed, this_week=found)
+    league = ReplayLeague.build(make_season(stats), stats)
+    replay(league, 1, BestFree(), knowledge, second_look=True)
+    assert picks == [picked]
 
 
 def test_a_player_missing_from_the_file_reads_as_zero() -> None:
@@ -169,9 +224,9 @@ def test_a_later_weeks_file_changes_no_earlier_decision() -> None:
 
 
 def test_describe_counts_players_and_weeks() -> None:
-    text = describe({("r1", 1), ("r1", 2), ("w1", 2)})
+    text = describe({("r1", 1), ("r1", 2), ("w1", 2)}, claims_read=True)
     assert "3 player-weeks (2 players)" in text
-    assert "role news" in text
+    assert "too kind" in text
 
 
 # ------------------------------------------------------------------ lineup check
@@ -258,14 +313,16 @@ def test_the_range_resamples_players_above_an_average_starter() -> None:
         ({"best_ball": True}, "best ball"),
         ({"kind": LeagueKindCode.DYNASTY}, "not redraft"),
         ({"roster_positions": ("QB", "WIZARD")}, "can't be replayed"),
+        ({"roster_positions": ("QB", "RB", "IDP_FLEX", "BN")}, "starts defenders"),
+        ({"roster_positions": ("QB", "DL", "BN")}, "starts defenders"),
     ],
 )
 def test_leagues_left_out_are_counted(update: dict[str, Any], reason: str) -> None:
-    season = seasons(1)[0].model_copy(update=update | {"league_hash": "0" * 16})
+    season = seasons(1)[0].model_copy(update=update | {"league_hash": "a" * 16})
     table = numbers_table({})
     report = run_lineup_check([season], lambda _: table)
     assert not report.teams
-    assert report.skipped[reason] + report.skipped["sealed"] == 1
+    assert report.skipped == {reason: 1}  # not sealed, so the reason is the one under test
 
 
 def test_a_managers_own_starter_counts_against_the_app() -> None:
@@ -400,15 +457,20 @@ def test_the_waiver_command_reads_the_numbers(
     args = ["backtest", "waivers", "--seasons", str(tmp_path / "seasons"), "--season", "2025",
             "--weekly-stats", str(results), "--projections", str(tmp_path / "preseason.json"),
             "--week-projections", str(numbers), "--nflverse", str(nfl),
-            "--strategies", "nothing,simple"]  # fmt: skip
+            "--strategies", "nothing,simple", "--claims-read-kickoff"]  # fmt: skip
     with_it, without = tmp_path / "with.json", tmp_path / "without.json"
     assert cli.main([*args, "--out", str(with_it)]) == 0
     # r1's week 2 only: w3 was ruled out, and Questionable is not ruled out.
     assert "for 1 player-weeks (1 players)" in capsys.readouterr().out
     at = args.index("--week-projections")
-    assert cli.main([*args[:at], *args[at + 2 :], "--out", str(without)]) == 0
+    plain = [a for a in [*args[:at], *args[at + 2 :]] if a != "--claims-read-kickoff"]
+    assert cli.main([*plain, "--out", str(without)]) == 0
     read, own = (json.loads(f.read_text())["seats"] for f in (with_it, without))
     assert [s["nothing"]["per_week"] for s in read] != [s["nothing"]["per_week"] for s in own]
+    assert cli.main([a for a in args if a != "--claims-read-kickoff"]) == 0
+    assert "claims took our own estimate. The live page" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="needs --week-projections"):
+        cli.main([*args[:at], *args[at + 2 :]])
     (numbers / f"2025-w{WEEKS:02d}.json").unlink()
     with pytest.raises(SystemExit, match=f"2025-w{WEEKS:02d}"):
         cli.main(args)

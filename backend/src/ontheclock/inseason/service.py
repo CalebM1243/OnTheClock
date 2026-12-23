@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
-from ontheclock.inseason.capture import Outcome, Reader, capture_once
+from ontheclock.inseason.capture import Kickoffs, Outcome, Reader, capture_once
 from ontheclock.inseason.health import Health, health
 from ontheclock.inseason.store import CaptureStore
 
@@ -39,6 +39,7 @@ class CaptureLoop:
         run_timeout_seconds: float = 900.0,
         max_defer: timedelta = timedelta(hours=4),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        kickoffs: Kickoffs | None = None,
     ) -> None:
         """``busy``: how many drafts are under way (a run waits while there are any)."""
         self.reader = reader
@@ -49,11 +50,13 @@ class CaptureLoop:
         self.run_timeout_seconds = run_timeout_seconds
         self.max_defer = max_defer
         self.clock = clock
+        self.kickoffs = kickoffs
         self.last_outcomes: list[Outcome] = []
         self.last_run_at: datetime | None = None
         self._deferred_since: datetime | None = None
         self._health: tuple[float, Health] | None = None
         self._head = ""
+        self._lines_at = ""
 
     async def tick(self) -> list[Outcome] | None:
         """One run, or ``None`` if it waits for a draft to end."""
@@ -66,7 +69,9 @@ class CaptureLoop:
         self._deferred_since = None
         try:
             async with asyncio.timeout(self.run_timeout_seconds):
-                outcomes = await capture_once(self.reader, self.store, clock=self.clock)
+                outcomes = await capture_once(
+                    self.reader, self.store, clock=self.clock, kickoffs=self.kickoffs
+                )
         except TimeoutError:
             outcomes = [Outcome("all", "", "failed", f"run over {self.run_timeout_seconds:g} s")]
         except (SnapshotError, OSError) as exc:
@@ -96,13 +101,16 @@ class CaptureLoop:
         try:
             found = health(self.store, self.clock())
             head = self.store.head()
+            saved = max((c.taken_at for c in self.store.entries("player-lines")), default=None)
+            lines_at = "" if saved is None else saved.isoformat(timespec="minutes")
         except (SnapshotError, OSError, ValueError) as exc:
             # The note is public (/healthz): no exception text, which can hold a path.
             # The detail goes to the log; the admin route reports it too.
             log.warning("cannot read the captures: %s", exc)
             found, head = Health("late", "cannot read the captures; see the admin route"), ""
+            lines_at = ""
         self._health = (time.monotonic(), found)
-        self._head = head
+        self._head, self._lines_at = head, lines_at
         return found
 
     @property
@@ -110,6 +118,14 @@ class CaptureLoop:
         """The chain head as of the last :meth:`health` (see ``CaptureStore.head``)."""
         self.health()
         return self._head
+
+    @property
+    def lines_at(self) -> str:
+        """When player lines were last read and kept, unchanged ones too ("" if never),
+        as of the last :meth:`health`. A failed read of them doesn't make the health
+        ``late``, so this is how one is noticed."""
+        self.health()
+        return self._lines_at
 
 
 @contextlib.asynccontextmanager

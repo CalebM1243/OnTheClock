@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,6 +99,7 @@ def test_the_server_registers_every_per_account_store(app: FastAPI) -> None:
         "espn-transactions",
         "espn-waivers",
         "league-imports",
+        "phone-alerts",
         "practice-drafts",
         "practice-espn-leagues",
     )
@@ -138,6 +140,7 @@ def test_an_account_sees_what_is_kept_about_it(
         },
         {"what": "ESPN leagues read for waiver advice (server memory only)", "count": 2},
         {"what": "Past league drafts your extension sent, without names or ids", "count": 0},
+        {"what": "Phone alerts: your phones and the leagues you turned on, encrypted", "count": 0},
         {"what": "Practice drafts being held (server memory only)", "count": 0},
         {"what": "ESPN leagues sent for practice drafts (server memory only)", "count": 0},
     ]
@@ -178,6 +181,9 @@ def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
     jake, sam = _id(accounts_path, "jake"), _id(accounts_path, "sam")
     _keep_league(app, jake, "111")
     _keep_league(app, sam, "333")
+    ideas = app.state.trade_ideas = OrderedDict(
+        {(caller_key(jake), 1, "x"): [], (caller_key(sam), 1, "x"): [], ("111", "1"): []}
+    )
     answer = _delete(api, "Jake ", _bearer(keys["jake"]))  # case and spaces don't matter
     assert answer.status_code == 200, answer.text
     assert answer.json() == {
@@ -190,6 +196,7 @@ def test_deleting_removes_the_account_and_what_is_kept_for_it_only(
     assert api.get(ACCOUNT, headers=_bearer(keys["jake"])).status_code == 401
     assert _espn(app).leagues(caller_key(jake)) == []
     # Someone else's account and data are untouched.
+    assert list(ideas) == [(caller_key(sam), 1, "x"), ("111", "1")]
     assert len(_espn(app).leagues(caller_key(sam))) == 1
     assert api.get(ACCOUNT, headers=_bearer(keys["sam"])).json()["name"] == "sam"
     with AccountStore(accounts_path) as store:

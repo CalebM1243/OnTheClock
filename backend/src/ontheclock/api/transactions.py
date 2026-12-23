@@ -28,7 +28,7 @@ from ontheclock.api.espn import _body, _parse
 from ontheclock.api.playoff_odds import espn_report, keep_espn_odds
 from ontheclock.api.powerrank import get_store_of as get_power_store_of
 from ontheclock.api.security import limit_client, require_token
-from ontheclock.api.waivers import _caller_account, _caller_key
+from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.luck.compute import LuckTable, luck_of
@@ -443,7 +443,11 @@ def get_card_store(request: Request) -> CardStore:
     return get_card_store_of(request.app)
 
 
-@router.get("/sleeper/leagues/{league_id}/transactions", response_model=TransactionCard)
+@router.get(
+    "/sleeper/leagues/{league_id}/transactions",
+    response_model=TransactionCard,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_transactions(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],

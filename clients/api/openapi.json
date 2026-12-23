@@ -125,6 +125,15 @@
       "title": "Options",
       "type": "array"
      },
+     "orderedBy": {
+      "default": "advice",
+      "enum": [
+       "advice",
+       "planner"
+      ],
+      "title": "Orderedby",
+      "type": "string"
+     },
      "ruledOut": {
       "additionalProperties": {
        "type": "integer"
@@ -160,6 +169,57 @@
      "lookedAhead"
     ],
     "title": "Advice",
+    "type": "object"
+   },
+   "AlertsOut": {
+    "additionalProperties": false,
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "devices": {
+      "title": "Devices",
+      "type": "integer"
+     },
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/WatchedOut"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
+     "publicKey": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Publickey"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "available",
+     "reason",
+     "publicKey",
+     "devices",
+     "leagues"
+    ],
+    "title": "AlertsOut",
     "type": "object"
    },
    "Auction": {
@@ -1343,6 +1403,79 @@
     "title": "DeletedOut",
     "type": "object"
    },
+   "DeviceIn": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "keys": {
+      "$ref": "#/components/schemas/DeviceKeys"
+     }
+    },
+    "required": [
+     "endpoint",
+     "keys"
+    ],
+    "title": "DeviceIn",
+    "type": "object"
+   },
+   "DeviceKeys": {
+    "additionalProperties": false,
+    "properties": {
+     "auth": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Auth",
+      "type": "string"
+     },
+     "p256Dh": {
+      "maxLength": 120,
+      "minLength": 1,
+      "title": "P256Dh",
+      "type": "string"
+     }
+    },
+    "required": [
+     "p256Dh",
+     "auth"
+    ],
+    "title": "DeviceKeys",
+    "type": "object"
+   },
+   "DeviceName": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint"
+    ],
+    "title": "DeviceName",
+    "type": "object"
+   },
+   "DevicesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "devices": {
+      "title": "Devices",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "devices"
+    ],
+    "title": "DevicesOut",
+    "type": "object"
+   },
    "DraftAdvice": {
     "additionalProperties": false,
     "properties": {
@@ -1460,6 +1593,11 @@
     "additionalProperties": false,
     "description": "Everything about a draft that isn't a pick.",
     "properties": {
+     "bestBall": {
+      "default": false,
+      "title": "Bestball",
+      "type": "boolean"
+     },
      "draftId": {
       "title": "Draftid",
       "type": "string"
@@ -3769,6 +3907,38 @@
     "title": "LeagueFormat",
     "type": "object"
    },
+   "LeagueIn": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "pattern": "^\\d{1,25}$",
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "platform": {
+      "const": "sleeper",
+      "title": "Platform",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "on"
+    ],
+    "title": "LeagueIn",
+    "type": "object"
+   },
    "LeagueKind": {
     "enum": [
      "redraft",
@@ -3963,6 +4133,23 @@
     "title": "LeaguemateReport",
     "type": "object"
    },
+   "LeaguesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/WatchedOut"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagues"
+    ],
+    "title": "LeaguesOut",
+    "type": "object"
+   },
    "LikelyPick": {
     "additionalProperties": false,
     "properties": {
@@ -4143,6 +4330,10 @@
       "title": "Closecalls",
       "type": "array"
      },
+     "fine": {
+      "title": "Fine",
+      "type": "boolean"
+     },
      "holes": {
       "items": {
        "$ref": "#/components/schemas/LineupHoleOut"
@@ -4284,6 +4475,11 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
      }
     },
     "required": [
@@ -4304,6 +4500,7 @@
      "upside",
      "closeCalls",
      "best",
+     "fine",
      "projectionsAt"
     ],
     "title": "LineupOut",
@@ -8050,6 +8247,20 @@
     "title": "SeasonsRow",
     "type": "object"
    },
+   "SentOut": {
+    "additionalProperties": false,
+    "properties": {
+     "sent": {
+      "title": "Sent",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sent"
+    ],
+    "title": "SentOut",
+    "type": "object"
+   },
    "ServedAdvice": {
     "additionalProperties": false,
     "properties": {
@@ -9161,6 +9372,11 @@
       "title": "Week",
       "type": "integer"
      },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
+     },
      "weeksCounted": {
       "title": "Weekscounted",
       "type": "integer"
@@ -9802,6 +10018,11 @@
      "week": {
       "title": "Week",
       "type": "integer"
+     },
+     "weeklySource": {
+      "default": "sleeper",
+      "title": "Weeklysource",
+      "type": "string"
      }
     },
     "required": [
@@ -10244,6 +10465,29 @@
     "title": "WaiverTrend",
     "type": "object"
    },
+   "WatchedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId"
+    ],
+    "title": "WatchedOut",
+    "type": "object"
+   },
    "WhatIfByeOut": {
     "additionalProperties": false,
     "properties": {
@@ -10589,6 +10833,191 @@
     "summary": "Account Data",
     "tags": [
      "account"
+    ]
+   }
+  },
+  "/api/v1/alerts": {
+   "get": {
+    "operationId": "alerts_status_api_v1_alerts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AlertsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Alerts Status",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices": {
+   "post": {
+    "operationId": "add_device_api_v1_alerts_devices_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/devices/remove": {
+   "post": {
+    "operationId": "remove_device_api_v1_alerts_devices_remove_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DevicesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/leagues": {
+   "post": {
+    "operationId": "watch_league_api_v1_alerts_leagues_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeagueIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch League",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/test": {
+   "post": {
+    "operationId": "send_test_api_v1_alerts_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeviceName"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SentOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send Test",
+    "tags": [
+     "alerts"
     ]
    }
   },

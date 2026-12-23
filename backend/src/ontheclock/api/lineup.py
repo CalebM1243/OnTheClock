@@ -20,7 +20,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
-from ontheclock.api.security import limit_client, require_token
+from ontheclock.api.security import is_owner, limit_client, require_token
 from ontheclock.api.trades import NO_ESPN_READ, EspnId, SleeperId, SleeperUser
 from ontheclock.api.waivers import (
     _caller_key,
@@ -28,6 +28,7 @@ from ontheclock.api.waivers import (
     current_league,
     get_game_lines,
     get_waivers,
+    league_place,
 )
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
@@ -157,7 +158,11 @@ class LineupOut(DomainModel):
     upside: LineupUpsideOut | None
     close_calls: list[LineupSwapOut]
     best: list[LineupSeatOut]
+    fine: bool
+    """The set lineup is worth keeping: the best one adds too few points to act on."""
     projections_at: datetime | None
+    weekly_source: str = "sleeper"
+    """As for waiver advice: where this week's numbers came from."""
     survive: LineupSurviveOut | None = Field(default=None, exclude_if=lambda v: v is None)
     """Guillotine leagues with my team still in; left out of every other answer."""
     live: LineupLiveOut | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -277,7 +282,9 @@ def lineup_out(week: LineupWeek) -> LineupOut:
         upside=upside,
         close_calls=[swap(s) for s in advice.close_calls],
         best=[LineupSeatOut(slot=slot, player=player(p)) for slot, p in advice.best],
+        fine=advice.fine,
         projections_at=week.projections_at,
+        weekly_source=week.weekly_source,
     )
 
 
@@ -320,7 +327,11 @@ def get_lineups(request: Request) -> LineupService:
     return service
 
 
-@router.get("/sleeper/leagues/{league_id}/lineup", response_model=LineupOut)
+@router.get(
+    "/sleeper/leagues/{league_id}/lineup",
+    response_model=LineupOut,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_lineup(
     request: Request,
     league_id: SleeperId,
@@ -328,7 +339,9 @@ async def sleeper_lineup(
     service: Annotated[LineupService, Depends(get_lineups)],
 ) -> LineupOut:
     try:
-        week = await asyncio.wait_for(service.week(league_id, user), ADVICE_SECONDS)
+        week = await asyncio.wait_for(
+            service.week(league_id, user, owner=is_owner(request)), ADVICE_SECONDS
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LeagueNotReadyError as exc:

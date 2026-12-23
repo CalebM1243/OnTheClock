@@ -315,6 +315,10 @@ running backs, receivers and tight ends between your team and each other team:
    don't help you or cost the other team more than 2 points a week. Show the best, then
    the best with each of two other teams.
 
+No idea has you drop a player you just received. A 1-for-2 that would is replaced by
+the 1-for-1 without that player, if that one passes the same checks, and otherwise left
+out. The measurements below predate this.
+
 The points in this section are raw, before the page's 0.71 scale.
 
 **Measured** (22 December 2026, pass rule written first), points a week over the

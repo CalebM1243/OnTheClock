@@ -267,6 +267,13 @@ made, so a Sleeper outage does not leave an ESPN draft without advice. Two seaso
 one list are kept, a few megabytes at most. It is public data: no accounts, leagues or
 keys. Deleting the folder is safe.
 
+## The stand-in for Sleeper's weekly numbers
+
+The server also keeps about 150 MB of public nflverse, ffopportunity and DynastyProcess
+files in `/data/own_week` (`ONTHECLOCK_OWN_WEEK_DIR`; the image sets it), fetched from
+August to February and only with at least 500 MB free. `ONTHECLOCK_WEEKLY_SOURCE=sleeper`
+turns it off. See [WAIVERS.md](WAIVERS.md), "This week's numbers without Sleeper".
+
 ## Automatic deploys
 
 After a merge to `main`, GitHub deploys the new code by itself

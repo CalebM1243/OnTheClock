@@ -180,7 +180,11 @@ class Replay:
         assert asked.status_code == 200, asked.text
         polled = asked.json()["advice"]
         assert polled["engineVersion"] == version
-        assert polled["advice"]["options"][0]["playerId"] == best["playerId"]
+        order = polled["advice"]["orderedBy"]
+        if order == fresh["advice"]["advice"]["orderedBy"]:
+            assert polled["advice"]["options"][0]["playerId"] == best["playerId"]
+        else:  # the whole-draft planner's order came in between the two
+            assert order == "planner"
         self.turns.append(Turn(pick_no, first_at, fresh_at, best["playerId"], best["position"]))
         return player_id
 

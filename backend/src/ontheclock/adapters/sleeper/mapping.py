@@ -473,6 +473,7 @@ def build_context(
         league_name=league.name if league else (draft.metadata.name if draft.metadata else None),
         season=draft.season,
         league_kind=map_league_kind(league),
+        best_ball=bool(league is not None and league.settings.best_ball),
         status=map_status(draft.status),
         settings=map_settings(draft),
         managers=managers,

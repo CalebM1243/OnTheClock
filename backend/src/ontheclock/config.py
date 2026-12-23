@@ -113,6 +113,9 @@ class Settings(BaseSettings):
     lets advice use more than one core (each process holds the season's rows and costs
     about 80 MB). Default 1, so a deploy changes nothing until this is raised. 0: one per
     core this process may run on, at most 4."""
+    planner_seconds: float = Field(default=12.0, ge=0, le=30)
+    """``ONTHECLOCK_PLANNER_SECONDS``: how long the whole-draft planner may take to
+    reorder the advice for a pick on the clock (snake redrafts). 0 turns it off."""
     advice_timeout_seconds: float = Field(default=10.0, gt=0, le=60)
     """How long a request waits for its advice before it is told to ask again."""
     advice_per_client: int = Field(default=4, ge=1, le=64)
@@ -215,6 +218,15 @@ class Settings(BaseSettings):
     """Where the server keeps a copy of Sleeper's season projections and player list, on
     the volume, so a restart while Sleeper is down still has them. The image's
     entrypoint sets it to ``/data/kept``. Not set: nothing is kept."""
+    own_week_dir: Path | None = None
+    """Where the server keeps the public files behind the stand-in for Sleeper's weekly
+    numbers, and the preseason ranks, which are for the owner's personal use (about
+    150 MB; docs/WAIVERS.md, "This week's numbers without Sleeper"). The image's
+    entrypoint sets it to ``/data/own_week``. Not set: no stand-in."""
+    weekly_source: Literal["auto", "sleeper", "own"] = "auto"
+    """This week's numbers on the Sleeper League pages: ``auto`` is Sleeper's, and the
+    stand-in (the owner only) when they can't be read; ``sleeper`` never uses the
+    stand-in; ``own`` always does."""
     captures_max_mb: int = Field(default=200, ge=10, le=5000)
     """The most the captures may take on disk; past it they stop saving (and the
     health check says so before then)."""
@@ -354,6 +366,7 @@ class Settings(BaseSettings):
         "dashboard_dir",
         "rewind_dir",
         "kept_dir",
+        "own_week_dir",
         mode="before",
     )
     @classmethod
