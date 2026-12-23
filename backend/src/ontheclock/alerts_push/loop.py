@@ -483,7 +483,6 @@ class AlertLoop:
         lines = list(dict.fromkeys(line for item in due for line in item.lines))
         if len(lines) > MAX_LINES:
             lines = [*lines[: MAX_LINES - 1], "More in your lineup."]
-        mark = f"{first.told.count}-{int(first.told.reminded)}"
         await self._deliver(
             account,
             due,
@@ -495,7 +494,7 @@ class AlertLoop:
                 ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
-                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{mark}",
+                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
         )
