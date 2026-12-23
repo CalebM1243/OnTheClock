@@ -51,7 +51,7 @@ from ontheclock.waivers.elimination import (
     league_advice,
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs, season_ended
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_news import (
     EspnNews,
@@ -833,6 +833,22 @@ REOPEN = (
 )
 
 
+def season_over_text(final: int) -> str:
+    return f"This league's season ended after week {final}. The look-back tabs still work."
+
+
+async def _check_season_over(app: FastAPI, kept: Kept) -> None:
+    """409 for a league whose last scoring period has passed (no moves, lineup or odds
+    for a week that doesn't exist); one that doesn't say is as it was."""
+    snapshot = kept.snapshot
+    if snapshot is None or snapshot.final_scoring_period is None:
+        return
+    service = get_espn_news(app)
+    week = None if service is None else await service.week_now(snapshot.season)
+    if season_ended(snapshot, week):
+        raise HTTPException(status_code=409, detail=season_over_text(snapshot.final_scoring_period))
+
+
 def get_espn_news(app: FastAPI) -> EspnNews | None:
     """``None``: both uses of Sleeper are switched off (``espn_injury_news``,
     ``espn_projection_average``)."""
@@ -921,19 +937,22 @@ async def current_league(
     once per news refresh (:mod:`ontheclock.waivers.news`); the trade analyzer's and the
     Lineup tab's copies with it. ``None``: no league. Once the NFL week has passed the one
     it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
-    shown), else the league as it was read."""
+    shown), else the league as it was read. Also 409 once the league's last scoring period
+    has passed (issue #813)."""
     return await _current_of(
         request.app, _caller_key(request), league_id, this_week_only=this_week_only
     )
 
 
 async def _current_of(
-    app: FastAPI, caller: str, league_id: str, *, this_week_only: bool
+    app: FastAPI, caller: str, league_id: str, *, this_week_only: bool, ended_ok: bool = False
 ) -> Kept | None:
     """:func:`current_league` without a request (the phone alerts)."""
     kept = get_espn_store_of(app).get(caller, league_id)
     if kept is None:
         return None
+    if not ended_ok:
+        await _check_season_over(app, kept)
     if get_espn_news(app) is None:
         return await _with_late_values(app, caller, league_id, game_lines_of(app))
     news = await _read_news(app, kept.season, kept.period)
@@ -1084,7 +1103,7 @@ async def espn_waivers_kept(
 async def espn_tab(app: FastAPI, caller: str, league_id: str) -> tuple[WaiverAdvice, Kept] | None:
     """What the ESPN Waivers tab would answer now, for the phone alerts, and the read it
     is from; a read from an earlier week too (its week says so). ``None``: no read."""
-    kept = await _current_of(app, caller, league_id, this_week_only=False)
+    kept = await _current_of(app, caller, league_id, this_week_only=False, ended_ok=True)
     if kept is None:
         return None
     return await _kept_answer(app, caller, kept, game_lines_of(app)), kept
