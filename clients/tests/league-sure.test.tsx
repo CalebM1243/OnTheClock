@@ -22,6 +22,7 @@ describe("howSureText", () => {
       "How sure: not proven to beat competitive managers.",
     );
     expect(howSureText({ tab: "waivers", lateBid: true })).toContain("tested on made-up leagues");
+    expect(howSureText({ tab: "waivers", lateBid: true })).toContain("Not tested on ESPN managers");
     expect(howSureText({ tab: "waivers", lateBid: true })).not.toContain("competitive managers");
   });
 });
