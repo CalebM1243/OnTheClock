@@ -273,7 +273,8 @@ class Helper:
         here it is valued on today's roster too, by the same number and floor. One that
         still clears its floor alone has ``()``. Otherwise the fewest earlier claims whose
         being done first make it clear (the earliest ones when sizes tie: when either of
-        two quarterbacks would do, the first is named); if none do, all of them. Never changes the claims, their order, points or bids."""
+        two quarterbacks would do, the first is named); if none do, all of them.
+        Never changes the claims, their order, points or bids."""
         worth = _Worth(view, view.remaining[: self.horizon], self.discount)
         start = frozenset(view.roster)
         out: list[tuple[int, ...]] = [()] * len(claims)
