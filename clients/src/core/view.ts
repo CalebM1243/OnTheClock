@@ -41,7 +41,7 @@ import { teamSheet, type TeamSheet } from "./my-team";
 import { injuryLookup, type InjuryLookup, type InjuryView } from "./injury";
 import type { LiveMessage, NewsFlag } from "./messages";
 import { reportView, type ReportView } from "./report-view";
-import { aheadOfSleeper, type DraftState } from "./state";
+import { aheadOfSleeper, pickIds, type DraftState } from "./state";
 import { unappliedNote } from "./unapplied";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -284,6 +284,23 @@ export interface AdviceView {
   readonly auction: AuctionView | null;
   /** In a dynasty draft (startup or rookie draft); null in any other. */
   readonly dynasty: DynastyBanner | null;
+  /** Between turns in a snake or linear draft with odds: the short list to work down,
+   * which stands in for the best-pick card, and what `others` then holds is the rest. */
+  readonly plan: PlanView | null;
+  /** "Drake Maye is gone (Team 7, 6.04). He was first on your list."; else null. */
+  readonly gone: string | null;
+}
+
+export interface PlanView {
+  /** "Take the first one still there", or "Likely still there" when the first row is the
+   * marked one. */
+  readonly heading: string;
+  /** In the advice's own order, with their true ranks. */
+  readonly rows: readonly OptionRow[];
+  /** The row (index) that is likely still there at the person's pick; null if none. */
+  readonly likely: number | null;
+  /** The table's name below it: "After them", or "After him" after one row. */
+  readonly afterLabel: string;
 }
 
 export interface OddsRow {
@@ -1028,6 +1045,8 @@ function noAdvice(
     notes,
     auction: null,
     dynasty: null,
+    plan: null,
+    gone: null,
   };
 }
 
@@ -1471,9 +1490,81 @@ function bestPick(
   };
 }
 
-/** The options after the best one, as table rows (ranked from 2). */
+/** From this chance to be there at the person's pick (whole percent, as shown) a
+ * player is "likely yours": nobody further down the list is needed. */
+export const LIKELY_YOURS = 75;
+
+/** The most rows the short list opens with before it looks further down. */
+export const PLAN_ROWS = 3;
+
+/** Which options (indexes, in order) the short list holds, and which of them is the
+ * likely one. `chances` are the odds as shown, in whole percent, in the advice's order:
+ * the list runs from the top to the first likely one; if none of the first
+ * `PLAN_ROWS` is, it ends with the first later one that is (true to his rank). */
+export function planOf(chances: readonly number[]): { rows: number[]; likely: number | null } {
+  const top = Math.min(chances.length, PLAN_ROWS);
+  const rows: number[] = [];
+  for (let index = 0; index < top; index += 1) {
+    rows.push(index);
+    if ((chances[index] ?? 0) >= LIKELY_YOURS) return { rows, likely: index };
+  }
+  const later = chances.findIndex((chance, index) => index >= top && chance >= LIKELY_YOURS);
+  if (later === -1) return { rows, likely: null };
+  return { rows: [...rows, later], likely: later };
+}
+
+/** The short list and the table that follows it, from the rows in order (ranked from
+ * 1); null when there is no list to give (no odds). */
+function planView(rows: readonly OptionRow[]): { plan: PlanView; rest: OptionRow[] } | null {
+  const chances: number[] = [];
+  for (const row of rows) {
+    if (row.chance === null) return null;
+    chances.push(Math.round(row.chance * 100));
+  }
+  const { rows: indexes, likely } = planOf(chances);
+  if (indexes.length === 0) return null;
+  const inPlan = new Set(indexes);
+  const marked = likely === null ? null : indexes.indexOf(likely);
+  return {
+    plan: {
+      heading: marked === 0 ? "Likely still there" : "Take the first one still there",
+      rows: indexes.map((index) => rows[index] as OptionRow),
+      likely: marked,
+      afterLabel: indexes.length === 1 ? "After him" : "After them",
+    },
+    rest: rows.filter((_, index) => !inPlan.has(index)),
+  };
+}
+
+/** The line for the player who was first on the list and was taken since: said for
+ * the next `GONE_PICKS` picks (this one and the ones after), until the person's turn
+ * (the caller), and not if the pick was undone. */
+export const GONE_PICKS = 3;
+
+function goneLine(
+  gone: DraftState["gone"],
+  snapshot: DraftSnapshot,
+  managerId: string,
+): string | null {
+  if (gone === null || gone.managerId !== managerId) return null;
+  const pick = snapshot.picks.find((candidate) => candidate.pickNo === gone.pickNo);
+  if (pick === undefined || !pickIds(pick).includes(gone.playerId)) return null;
+  const made = snapshot.picks.filter((one) => !one.isKeeper);
+  const latest = made.reduce((most, one) => Math.max(most, one.pickNo), 0);
+  if (latest - gone.pickNo >= GONE_PICKS) return null;
+  // The list he was first on was for a pick the person has since made.
+  const since = (one: DraftPick) =>
+    !one.isKeeper && one.pickNo > gone.pickNo && one.manager.platformId === managerId;
+  if (snapshot.picks.some(since)) return null;
+  const team = managerName(managers(snapshot).get(pick.manager.platformId), pick.draftSlot);
+  const label = pickLabel(pick.pickNo, snapshot.context.settings.teams);
+  return `${gone.name} is gone (${team}, ${label}). He was first on your list.`;
+}
+
+/** The options after the best one, as table rows (ranked from `from`). */
 function otherRows(
   options: readonly Option[],
+  from: number,
   chance: (option: Option) => number | null,
   nflTeams: ReadonlyMap<string, string>,
   openSlots: Parameters<typeof roleOf>[1],
@@ -1482,7 +1573,7 @@ function otherRows(
   injury: InjuryLookup,
 ): OptionRow[] {
   return options.map((option, index) => ({
-    rank: index + 2,
+    rank: index + from,
     injury: injury(option.playerId),
     playerId: option.playerId,
     name: option.name,
@@ -1580,6 +1671,43 @@ function adviceView(
   return snakeAdvice(state, snapshot, served, nflTeams, moment);
 }
 
+/** What follows the best pick: between turns (with odds, in a draft that is not a
+ * dynasty one) the short list and the table after it, else the plain table. */
+function listParts(
+  state: DraftState,
+  snapshot: DraftSnapshot,
+  served: ServedAdvice,
+  rows: readonly OptionRow[],
+  betweenTurns: boolean,
+): Pick<AdviceView, "others" | "plan" | "gone"> {
+  const ordinary = (served.dynasty ?? null) === null && served.noOddsBecause === null;
+  const found = betweenTurns && ordinary ? planView(rows) : null;
+  if (found === null) return { others: rows.slice(1), plan: null, gone: null };
+  const gone = goneLine(state.gone, snapshot, served.advice.managerId);
+  return { others: found.rest, plan: found.plan, gone };
+}
+
+/** Which chance the list shows: none for odds worked out for an earlier board; on the
+ * clock the chance to last to the following pick, else to be there at the person's. */
+function chanceFor(
+  yourTurn: boolean,
+  onTheClock: boolean,
+  hasOdds: boolean,
+): (option: Option) => number | null {
+  if (yourTurn) return () => null;
+  if (onTheClock) return (option) => (hasOdds ? option.stays : null);
+  return (option) => option.pHere;
+}
+
+/** No option to show: emptied only by the picks since (new advice is on its way), or
+ * there never was one. */
+function noOptionsLeft(draft: ServedAdvice["advice"], notes: readonly string[]): AdviceView {
+  if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
+  const reason =
+    draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
+  return noAdvice("none", reason, notes);
+}
+
 function snakeAdvice(
   state: DraftState,
   snapshot: DraftSnapshot,
@@ -1597,19 +1725,10 @@ function snakeAdvice(
   const hasOdds = served.noOddsBecause === null && options.some((option) => option.stays !== null);
   const notes = adviceNotes(served);
   const first = options[0];
-  if (first === undefined) {
-    // Emptied only by the picks since: the new advice is on its way.
-    if (draft.advice.options.length > 0) return noAdvice("pending", CATCHING_UP, notes);
-    const reason =
-      draft.pickNo === null ? "You have no picks left." : "No players left to choose from.";
-    return noAdvice("none", reason, notes);
-  }
+  if (first === undefined) return noOptionsLeft(draft, notes);
   // Odds worked out for an earlier board say nothing about the pick that is now.
   const yourTurn = moment.myTurn && !fresh;
-  const chance = (option: Option): number | null => {
-    if (yourTurn) return null;
-    return onTheClock ? (hasOdds ? option.stays : null) : option.pHere;
-  };
+  const chance = chanceFor(yourTurn, onTheClock, hasOdds);
   const injury = injuryLookup(served);
   const lostFor = secondsSince(state.troubleSince, moment.nowMs);
   // It is the person's turn, but these options were worked out for an earlier board:
@@ -1630,6 +1749,19 @@ function snakeAdvice(
         planned,
         { rest: options.slice(1, 5), tossUp: tossUp !== null },
       );
+  // Between turns with odds in an ordinary draft: the short list stands in for the card
+  // (on your turn with old advice there are no odds, so no list).
+  const betweenTurns = !onTheClock && mine !== null;
+  const rows = otherRows(
+    options,
+    1,
+    chance,
+    nflTeams,
+    draft.advice.openSlots,
+    served.dynasty,
+    state.news,
+    injury,
+  );
   const best = bestPick(first, served, injury, state.news[first.playerId], nflTeams, {
     openSlots: draft.advice.openSlots,
     reasons,
@@ -1643,15 +1775,7 @@ function snakeAdvice(
     title: adviceTitle(onTheClock, mine, lostFor, yourTurn),
     connectionLost: lostFor !== null,
     best,
-    others: otherRows(
-      options.slice(1),
-      chance,
-      nflTeams,
-      draft.advice.openSlots,
-      served.dynasty,
-      state.news,
-      injury,
-    ),
+    ...listParts(state, snapshot, served, rows, betweenTurns),
     oddsLabel: yourTurn ? null : oddsLabelFor(onTheClock, hasOdds, mine, following),
     notes,
     auction: null,
