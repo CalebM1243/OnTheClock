@@ -282,10 +282,10 @@ def _slope(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
 def _strength(trades: Trades, *, shuffled: bool = False) -> rg.Estimate:
     clear = _clear(trades)
     spread = np.maximum(clear.weeks, CONFIDENCE_MIN_WEEKS) * np.sqrt(np.maximum(clear.size, 1))
-    z = CONFIDENCE_SLOPE * np.abs(clear.blend) / spread
+    z = CONFIDENCE_SLOPE * np.abs(clear.lineup) / spread
     if shuffled:
         z = _shuffled(z)
-    right = (clear.blend * clear.real > 0).astype(float)
+    right = (clear.lineup * clear.real > 0).astype(float)
     return rg.resampled(clear.leagues, clear.players, rg.strength(z, right))
 
 
@@ -332,7 +332,7 @@ def question_4(rows: Sequence[Mapping[str, Any]]) -> Question:
     result, shown = _strength(trades), _strength(page)
     dummy = _strength(trades, shuffled=True)
     clear = _clear(trades)
-    right = (clear.blend * clear.real > 0).astype(float)
+    right = (clear.lineup * clear.real > 0).astype(float)
     favoured = rg.resampled(clear.leagues, clear.players, rg.mean(right))
     passed = _honest(result)
     return Question(
@@ -374,12 +374,12 @@ def reported(
         f"whom to drop (PR 546): {_difference(waivers, 'helper', 'olddrop').text()}",
     ]
     clear = _clear(trades_of(trade_rows, VERDICT))
-    blend = (clear.blend * clear.real > 0).astype(float)
+    value = (clear.lineup * clear.real > 0).astype(float)
     total = (clear.total * clear.real > 0).astype(float)
-    gap = rg.resampled(clear.leagues, clear.players, rg.mean((blend - total) * 100))
+    gap = rg.resampled(clear.leagues, clear.players, rg.mean((value - total) * 100))
     found.append(f"trade value minus adding up points, winner rate points: {gap.text(1)}")
     everything = _clear(trades_of(trade_rows, VERDICT, every=True))
-    rate = (everything.blend * everything.real > 0).astype(float)
+    rate = (everything.lineup * everything.real > 0).astype(float)
     wide = rg.resampled(everything.leagues, everything.players, rg.mean(rate * 100))
     found.append(
         f"winner named over all trades, any league kind, with or without picks (percent, "

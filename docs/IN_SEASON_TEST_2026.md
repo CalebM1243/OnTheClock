@@ -132,8 +132,9 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 
 ### 3. Are shown trade points too big?
 
-- **Measure:** the slope of the real lineup gap between the two sides on the gap forecast
-  **before** any scaling. Redraft trades without draft picks, at least two weeks left. 1 means
+- **Measure:** the slope of the real lineup gap between the two sides (real = `payoff`:
+  lineups set by the estimate known before each week, see the change of 23 December below)
+  on the gap forecast **before** any scaling. Redraft trades without draft picks, at least two weeks left. 1 means
   the points come true in full.
 - **Pass:** the range is below 1 and includes 0.65 (#601).
 - **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses 0.65, the
@@ -142,8 +143,10 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 
 ### 4. Is the trade confidence honest?
 
-- **Measure:** trades with a clear real winner (5 points or more). Fit one number: how much the
-  shown formula's strength (0.1466, docs/TRADES.md) must be multiplied by to fit 2026 best. 1
+- **Measure:** trades with a clear real winner (5 points or more, real = `payoff` as in
+  question 3). Forecast: the lineup change alone, the number the page now shows. Fit one
+  number: how much the shown formula's strength (0.1466, docs/TRADES.md) must be multiplied
+  by to fit 2026 best. 1
   is honest, below 1 is too sure.
 - **Pass:** the range is above 0.5 and includes 1. The line is 0.5, not 0, because
   shuffled gap sizes still score 0.49: that dummy has the average rate right and knows nothing
@@ -356,6 +359,20 @@ leagues. It decides nothing and its failure stops nothing. A result below 0 clos
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
+
+**23 December 2026, issue #758, made before any 2026 league was crawled or compared.**
+
+* The trade page's number is now the lineup change alone (it was lineup change + 0.25 x the
+  players' points), and trades are judged by `payoff` (`trades/payoff.py`: each week both
+  rosters start the lineup the estimate known before that week would set, real points, open
+  seats filled from the wire) instead of the report card's hindsight lineups, which read
+  about 2 points a week too hard on the side giving more players (docs/TRADES.md, "Honest
+  points in uneven trades").
+* Question 3 therefore takes its "real" from `payoff` (`SideCheck.real`; the report card's
+  figure is kept as `card` and reported). Question 4 takes its forecast from the lineup
+  change (the old blend is still recorded as `blend` and the reported-only lines compare
+  with it). Pass and fail lines are unchanged; the 2025 reference numbers are rerun at the
+  freeze anyway. The finder (question 2) still chooses by the old blend.
 
 **22 December 2026, when the command was built (no 2026 league had been crawled).**
 

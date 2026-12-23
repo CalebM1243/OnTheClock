@@ -619,14 +619,13 @@ export function tradeAnalysis(extremes = false) {
         lineupBefore: 1400,
         lineupAfter: tenth(1400 + delta),
         lineupDelta: delta,
-        value: tenth(delta * 1.25),
+        value: delta,
     });
     const big = extremes ? 1234.5 : 30;
     return {
         week: 10,
         weeksCounted: 7,
         projectionsAt: "2026-12-15T12:00:00Z",
-        sumWeight: 0.25,
         confidence: { favoured: "2", gap: big * 2.5, rate: 0.65 },
         sides: [
             side(a, [a.players[0]], [b.players[0], b.players[1]], -big),

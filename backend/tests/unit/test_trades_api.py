@@ -123,8 +123,8 @@ def test_a_trade_through_the_sleeper_route(league: FakeSleeperAPI) -> None:
     raw = mine["pointsGot"] - mine["pointsGiven"]
     assert mine["pointsDelta"] == pytest.approx(0.71 * raw, abs=0.11)
     assert mine["pointsGot"] == theirs["pointsGiven"]
-    blend = mine["lineupDelta"] + body["sumWeight"] * mine["pointsDelta"]
-    assert mine["value"] == pytest.approx(blend, abs=0.11)
+    assert "sumWeight" not in body
+    assert mine["value"] == pytest.approx(mine["lineupDelta"], abs=0.11)
     assert mine["lineupDelta"] == pytest.approx(
         0.71 * (mine["lineupAfter"] - mine["lineupBefore"]), abs=0.11
     )

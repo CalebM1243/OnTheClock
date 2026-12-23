@@ -243,6 +243,7 @@ def _trade(trade: TradeCheck) -> dict[str, Any]:
         "sum": a.sum - b.sum,
         "blend": a.blend - b.blend,
         "real": a.real - b.real,
+        "card": a.card - b.card,
         "a": a.best,
         "b": b.best,
     }

@@ -968,14 +968,21 @@ def test_the_trade_replays_are_given_each_weight_set(monkeypatch: pytest.MonkeyP
 def test_a_saved_trade_is_the_first_side_minus_the_second() -> None:
     def side(lineup: float, real: float, best: str) -> Any:
         return SimpleNamespace(
-            weeks=8, players=2, lineup=lineup, sum=lineup, blend=lineup, real=real, best=best
+            weeks=8,
+            players=2,
+            lineup=lineup,
+            sum=lineup,
+            blend=lineup,
+            real=real,
+            card=real,
+            best=best,
         )
 
     sides = (side(10, 7, "x"), side(4, 2, "y"))
     saved = jobs._trade(SimpleNamespace(picks=1, sides=sides))  # type: ignore[arg-type]
     assert saved == {
         "picks": 1, "weeks": 8, "players": 2, "lineup": 6, "sum": 6, "blend": 6, "real": 5,
-        "a": "x", "b": "y",
+        "card": 5, "a": "x", "b": "y",
     }  # fmt: skip
 
 
@@ -1195,3 +1202,60 @@ def test_equal_gains_are_split_by_hold_value_unless_told_not_to(
         view, {"a", "z"}, {"n"}, worth, hold, {"n": 1.0}, set(), 0.0
     )
     assert found == (5.0, "n", dropped)
+
+
+def test_a_bench_players_boom_is_not_credited_by_the_trade_check_only_by_the_report_card() -> None:
+    """Nobody could have started the bench player the week he boomed: the new ``real``
+    (lineups set by the estimate known before the week) leaves it out, the report card's
+    hindsight lineup counts it."""
+    league, stats = made_season("0" * 16)
+    first = {t.roster_id: t for t in league.weeks[0].teams}
+    ranked = {
+        t: sorted(
+            (p for p in first[t].players if stats.positions[p] in (Position.RB, Position.WR)),
+            key=lambda p: stats.preseason[p],
+        )
+        for t in (1, 2)  # worst first
+    }
+    give, get = ranked[1][0], ranked[2][0]
+    assert max(stats.preseason[give], stats.preseason[get]) < 6  # both are bench scrubs
+    boom_week = 10
+    boomed = list(stats.points)
+    boomed[boom_week - 1] = {**boomed[boom_week - 1], get: 90.0}
+    stats = replace(stats, points=tuple(boomed))
+    trade = Transaction(
+        type=TransactionType.TRADE,
+        status=TransactionStatus.COMPLETE,
+        week=3,
+        roster_ids=(1, 2),
+        adds={give: 2, get: 1},
+        drops={give: 1, get: 2},
+    )
+    moved = {give: get, get: give}
+    weeks = []
+    for week in league.weeks:
+        teams = week.teams
+        if week.week >= 3:
+            teams = tuple(
+                x.model_copy(update={"players": tuple(moved.get(p, p) for p in x.players)})
+                for x in week.teams
+            )
+        teams = tuple(
+            x.model_copy(
+                update={
+                    "player_points": {
+                        p: stats.week_points(week.week).get(p, 0.0) for p in x.players
+                    }
+                }
+            )
+            for x in teams
+        )
+        weeks.append(
+            week.model_copy(
+                update={"teams": teams, "transactions": (trade,) if week.week == 3 else ()}
+            )
+        )
+    out = TradeBacktest()
+    check_season(league.model_copy(update={"weeks": tuple(weeks)}), stats, News.RESULTS, out)
+    receiver = next(s for s in out.trades[0].sides if s.got == 1 and s.best == get)
+    assert receiver.card - receiver.real > 30  # the hindsight lineup holds his 90

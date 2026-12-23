@@ -11,7 +11,6 @@ import {
   TradeAnalyzer,
   confidenceLine,
   deadlineNotice,
-  fraction,
   teamName,
 } from "../src/league/TradeAnalyzer";
 import type { LeagueFetch } from "../src/league/load";
@@ -75,7 +74,7 @@ function side(over: Partial<TradeSideOut>): TradeSideOut {
     lineupBefore: 600,
     lineupAfter: 570,
     lineupDelta: -30,
-    value: -37.5,
+    value: -30,
     ...over,
   };
 }
@@ -84,7 +83,6 @@ const ANALYSIS: TradeAnalysisOut = {
   week: 9,
   weeksCounted: 6,
   projectionsAt: null,
-  sumWeight: 0.25,
   confidence: { favoured: "2", gap: 75, rate: 0.79 },
   sides: [
     side({}),
@@ -100,7 +98,7 @@ const ANALYSIS: TradeAnalysisOut = {
       lineupBefore: 500,
       lineupAfter: 530,
       lineupDelta: 30,
-      value: 37.5,
+      value: 30,
     }),
   ],
 };
@@ -115,8 +113,6 @@ describe("trade analyzer data", () => {
     expect(signed(-2.25)).toBe("-2.3");
     expect(signed(0)).toBe("0.0");
     expect(teamName(TRADE_LEAGUE.teams[0]!)).toBe("Little Lambs (you) · 6-2");
-    expect(fraction(0.25)).toBe("a quarter");
-    expect(fraction(0.4)).toBe("0.4 times");
     expect(confidenceLine(ANALYSIS)).toBe(
       "Rams is ahead by 75 points on this number, over 6 weeks. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead 79% of the time.",
     );
@@ -284,18 +280,17 @@ describe("trade analyzer page", () => {
       aGives: ["r1"],
       bGives: ["r2"],
     });
-    // the two parts add up to the number above them: -30.0 and -7.5 make -37.5
-    expect(screen.getByText("Best lineup -30.0, players' points -7.5")).toBeTruthy();
-    expect(screen.getByText("-37.5 pts")).toBeTruthy();
-    expect(screen.getByText(/shown are 71% of that sum/)).toBeTruthy();
-    expect(screen.getByText(/total still runs high: about three quarters/)).toBeTruthy();
+    // the number is the lineup change alone: no split into parts
+    expect(screen.getByText("-30.0 pts")).toBeTruthy();
+    expect(screen.queryByText(/players' points/)).toBeNull();
     expect(screen.getByText("Has to drop Hurt Guy to fit the roster.")).toBeTruthy();
-    expect(screen.getByText(/plus a quarter of the/)).toBeTruthy();
+    expect(screen.getByText(/a player who\s+would not start for a team adds nothing/)).toBeTruthy();
+    expect(screen.queryByText(/quarter|71%|63%/)).toBeNull();
     expect(screen.getByText(/came out ahead 79% of the time/)).toBeTruthy();
     expect(screen.queryByText(/Playoffs|Title/)).toBeNull();
     expect(screen.getByText(/Estimate, not a promise/)).toBeTruthy();
-    expect(screen.getByText(/13,403 real 2025 Sleeper trades/)).toBeTruthy();
-    expect(screen.getByText(/63% of the time/)).toBeTruthy();
+    expect(screen.getByText(/8,116 real Sleeper trades from 2022 to 2025/)).toBeTruthy();
+    expect(screen.getByText(/this number named the side that gained more 60% of the/)).toBeTruthy();
     expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
     expect(screen.queryByText(/gains \d+ more/)).toBeNull();
     // Changing a pick clears the old answer.

@@ -1,9 +1,7 @@
 /**
  * The trade analyzer: pick players from two teams and see, for each side, one number:
  * the change in its best starting lineup over the rest of the regular season (the playoffs,
- * once it is over) plus a
- * quarter of the players' projected points in minus out (the blend measured best on
- * real trades, docs/TRADES.md), with both parts. Playoff odds stay off (not measured).
+ * once it is over), and nothing else (docs/TRADES.md). Playoff odds stay off (not measured).
  * An estimate from projections, not advice; read-only, so nothing is ever proposed or
  * sent on the platform.
  */
@@ -349,18 +347,15 @@ function Result(props: { readonly result: LoadedTrade }): JSX.Element {
       <p class="otl-note">
         Estimate, not a promise, and not advice on whether to accept. Each team's number is the
         change in its best starting lineup's projected points over weeks {analysis.week} to{" "}
-        {analysis.week + analysis.weeksCounted - 1}, plus {fraction(analysis.sumWeight)} of the
-        projected points of the players it gets minus those it gives. The lineup counts players
-        missing games as often as their projections say and fills open spots from the waiver wire.
-        Byes after next week are not in the numbers, and playoff odds are not shown. The points
-        shown are 71% of that sum: on past trades that matches what the lineup gap really brought.
-        The total still runs high: about three quarters of it came true.
+        {analysis.week + analysis.weeksCounted - 1}. The lineup counts players missing games as
+        often as their projections say and fills open spots from the waiver wire, so a player who
+        would not start for a team adds nothing to it. Playoff odds are not shown. The points shown
+        are scaled to what the lineup gap really brought on past trades.
       </p>
       <p class="otl-note">
-        How far to trust it: on 13,403 real 2025 Sleeper trades it was not tuned on, judged by what
-        they really did over the rest of the season, this number named the side that gained more 63%
-        of the time (adding up the players' points alone: 62%). It's far from a sure call: injuries
-        and the managers' later moves change a lot.
+        How far to trust it: on 8,116 real Sleeper trades from 2022 to 2025 with a clear winner,
+        that weren't used to choose it, this number named the side that gained more 60% of the time.
+        It's far from a sure call: injuries and the managers' later moves change a lot.
       </p>
     </section>
   );
@@ -385,11 +380,6 @@ export function confidenceLine(analysis: TradeAnalysisOut): string {
   return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, over ${weeks}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
 }
 
-/** "a quarter" for 0.25, else "0.4 x". */
-export function fraction(weight: number): string {
-  return weight === 0.25 ? "a quarter" : `${weight} times`;
-}
-
 function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
   const { side } = props;
   const tone = side.value > 0.5 ? "otl-up" : side.value < -0.5 ? "otl-down" : "";
@@ -400,10 +390,6 @@ function SideView(props: { readonly side: TradeSideOut }): JSX.Element {
         Gets <strong>{names(side.gets)}</strong> for <strong>{names(side.gives)}</strong>
       </p>
       <p class={`otl-trade-delta ${tone}`}>{signed(side.value)} pts</p>
-      <p class="otl-trade-meta">
-        Best lineup {signed(side.lineupDelta)}, players' points{" "}
-        {signed(side.value - side.lineupDelta)}
-      </p>
       {side.dropped.length > 0 && (
         <p class="otl-why">Has to drop {names(side.dropped)} to fit the roster.</p>
       )}
