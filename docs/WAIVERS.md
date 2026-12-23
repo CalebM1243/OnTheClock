@@ -1279,7 +1279,7 @@ what the server made of it.
   stops that league (its `problem` says why) until the next visit; any other failure
   waits 30 minutes, then 1, 2 and 4 hours (kept in `chrome.storage.session`). The
   settings page lists the leagues with when each was last sent, a **Stop** button for
-  each, and a switch for all of it (on by default). Signing out forgets the leagues. A
+  each, and a switch for all of it (on by default). Signing out forgets the leagues, and so does saving a different key or server address over the old one (a first sign-in or the same values again do not; a league page's send that is answered after such a change is not kept either). A
   read marks itself busy so a self-reload of a development build (`dev-reload.ts`)
   waits for it, for at most 3 minutes; a worker stopped mid-history starts that league's
   history again on the next wake, and nothing half-read is sent. **Not yet seen with real
