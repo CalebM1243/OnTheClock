@@ -169,6 +169,12 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Paths]:
     return crawls
 
 
+def _quick_waivers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Made-up waiver rows: the replay takes seconds a league, and one test runs it."""
+    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
+    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
+
+
 def _swap(league: TradeLeague, team: str) -> Idea:
     """The two teams' first players for each other."""
     me = league.team(team)
@@ -257,6 +263,11 @@ def test_2026_without_the_seal_opened_only_checks_the_data(
 def test_the_dry_run_reads_the_tune_part_and_reports_all_five(
     world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # the one test with the real waiver replay, so on one open league
+    league = next(h for h in _hashes(OPEN, tune=True) if decisions(h, TEAMS_OF_A_WEEK))
+    crawl = world["2025"].seasons
+    shutil.rmtree(crawl)
+    write_seasons(crawl, [_league(h, "2025")[0] for h in [league, *_hashes(SHUT, tune=False)]])
     seen = _read_by_jobs(monkeypatch)
     text = run.run(_options(world, tmp_path / "out", "2025"))
     assert seen
@@ -276,9 +287,7 @@ def test_the_dry_run_reads_the_tune_part_and_reports_all_five(
 def test_the_one_look_reads_the_sealed_leagues_and_no_open_one(
     world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # what is read is what is asked about: the waiver replay itself is slow
-    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
-    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
+    _quick_waivers(monkeypatch)  # what is read is what is asked about here
     seen = _read_by_jobs(monkeypatch)
     text = run.run(_opened(world, tmp_path / "out"))
     shut = {h for year, h in seen if year == "2026"}
@@ -332,6 +341,7 @@ def test_a_rehearsal_that_fails_opens_nothing(
         raise KeyError("a missing table")
 
     monkeypatch.setattr(jobs, "idea_rows", broken)
+    _quick_waivers(monkeypatch)
     with pytest.raises(KeyError):
         run.run(_opened(world, tmp_path / "out"))
     assert seen == {"2025"}
@@ -389,9 +399,7 @@ def test_a_run_killed_after_question_2_goes_on_to_the_same_report(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # the waiver replay is the slow stage, and is not what dies here
-    canned = {k: v for k, v in _waivers(1.0, 1.0)[0].items() if k != "league"}
-    monkeypatch.setattr(jobs, "waiver_rows", lambda *a, **k: canned)
+    _quick_waivers(monkeypatch)
     whole = run.run(_options(world, tmp_path / "whole", "2025"))
     real = jobs.trade_rows
 
@@ -413,7 +421,10 @@ def test_a_run_killed_after_question_2_goes_on_to_the_same_report(
     assert len(done) == OPEN  # only the trades were left
 
 
-def test_rows_of_another_run_are_not_gone_on_from(world: dict[str, Paths], tmp_path: Path) -> None:
+def test_rows_of_another_run_are_not_gone_on_from(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _quick_waivers(monkeypatch)
     out = tmp_path / "out"
     run.run(_options(world, out, "2025"))
     world["2025"].projections.write_text("[ ]")
@@ -433,7 +444,10 @@ def test_a_line_cut_off_is_dropped(tmp_path: Path) -> None:
     assert [r["league"] for r in saved.read()] == ["a", "b"]
 
 
-def test_more_workers_give_the_same_report(world: dict[str, Paths], tmp_path: Path) -> None:
+def test_more_workers_give_the_same_report(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _quick_waivers(monkeypatch)  # the workers are forked, so they get the stub too
     one = run.run(_options(world, tmp_path / "one", "2025"))
     two = run.run(replace(_options(world, tmp_path / "two", "2025"), workers=2))
     assert one == two
@@ -661,6 +675,7 @@ def test_a_short_rehearsal_opens_nothing(
     world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(run, "REHEARSAL_LEAGUES", OPEN + 1)
+    _quick_waivers(monkeypatch)
     seen = _read_by_jobs(monkeypatch)
     with pytest.raises(SystemExit, match="nothing sealed was read"):
         run.run(_opened(world, tmp_path / "out"))
