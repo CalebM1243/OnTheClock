@@ -127,6 +127,7 @@ from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.stand_in import StandIn
+from ontheclock.waivers.wednesday import WednesdayStore
 
 log = logging.getLogger(__name__)
 
@@ -217,7 +218,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
-            _standing_in(app, _stand_in(settings, client)),
+            _standing_in(app, client),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -1041,22 +1042,44 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     app.state.model_swapper = None
 
 
-def _stand_in(settings: Settings, client: SleeperClient) -> StandIn | None:
-    """The stand-in for Sleeper's weekly numbers, if the server keeps its files."""
-    if settings.own_week_dir is None or settings.weekly_source == "sleeper":
+def _wednesday(settings: Settings, client: SleeperClient) -> WednesdayStore | None:
+    """The Wednesday forecast (#723), if the server keeps the files and reads the
+    season's weekly stats."""
+    if settings.own_week_dir is None or not settings.in_season_form:
+        return None
+    return WednesdayStore(settings.own_week_dir, client)
+
+
+def _stand_in(
+    settings: Settings, client: SleeperClient, wednesday: WednesdayStore | None = None
+) -> StandIn | None:
+    """The stand-in for Sleeper's weekly numbers, if the server keeps its files. Its
+    background thread also runs the Wednesday forecast's job, so with that it is built
+    even when the stand-in itself is switched off."""
+    if settings.own_week_dir is None:
+        return None
+    if settings.weekly_source == "sleeper" and wednesday is None:
         return None
     return StandIn(
         settings.own_week_dir,
         client,
         mode=settings.weekly_source,
         kept=KeptCopies(settings.kept_dir),
+        also=None if wednesday is None else wednesday.refresh,
     )
 
 
 @asynccontextmanager
-async def _standing_in(app: FastAPI, stand_in: StandIn | None) -> AsyncIterator[None]:
-    """Keep the stand-in's files fresh while the server runs."""
+async def _standing_in(app: FastAPI, client: SleeperClient) -> AsyncIterator[None]:
+    """Keep the stand-in's and the Wednesday forecast's files fresh while the server
+    runs."""
+    settings: Settings = app.state.settings
+    wednesday = _wednesday(settings, client)
+    stand_in = _stand_in(settings, client, wednesday)
+    app.state.wednesday = wednesday
     app.state.stand_in = stand_in
+    if wednesday is not None:
+        wednesday.bind(asyncio.get_running_loop())
     if stand_in is not None:
         stand_in.start()
     try:
