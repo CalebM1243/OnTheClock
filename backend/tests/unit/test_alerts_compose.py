@@ -140,3 +140,11 @@ def test_one_league_with_too_many_lines_is_cut_by_importance_not_by_order() -> N
     assert swaps[-1] in out  # the biggest gain stays
     assert swaps[0] not in out  # the smallest goes
     assert out[-1] == MORE  # nothing left out, but lines were cut
+
+
+def test_a_line_that_could_not_check_stays_over_nobody_to_fill_in_listed_first() -> None:
+    out = compose([[STUCK, UNCHECKED] for _ in range(7)])
+    shown = [line for line in out if line.startswith("League ") and line.endswith(":")]
+    assert shown
+    assert STUCK not in out
+    assert out.count(UNCHECKED) == len(shown)
