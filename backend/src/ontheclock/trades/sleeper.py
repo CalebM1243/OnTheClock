@@ -19,11 +19,12 @@ from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.trades.league import TradeLeague, TradeTeam
+from ontheclock.waivers.elimination_sleeper import is_guillotine
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
-from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_season
+from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_over, sleeper_season
 from ontheclock.waivers.service import (
     MAX_WEEK,
     LeagueNotReadyError,
@@ -66,6 +67,10 @@ class TradeService:
             raise LeagueNotReadyError("trades are analyzed in the regular season")
         if str(state.get("season")) != season or not 1 <= week <= MAX_WEEK:
             raise LeagueNotReadyError("this league is not playing this season")
+        if isinstance(rosters, list) and not is_guillotine(league):
+            settings = finite_numbers(league.get("settings"))
+            if over := sleeper_over(settings, week, len(rosters)):
+                raise LeagueNotReadyError(over)
         user_id = value(who_r)
         players, read_at, outlook, unseated, source = await self._waivers.league_players(
             league, season, week, rosters, lines=self._lines, owner=owner

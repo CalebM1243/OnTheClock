@@ -26,6 +26,8 @@ class KeptCard:
     read_at: datetime
     at: float
     draft: DraftCard | None = None
+    keep: float = KEEP_SECONDS
+    """How long it lives: longer for a season that is over (issue #813)."""
 
 
 class CardStore:
@@ -42,11 +44,12 @@ class CardStore:
         read_at: datetime,
         draft: DraftCard | None = None,
         age: float = 0.0,
+        keep: float = KEEP_SECONDS,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = KeptCard(
-            league_id, season, card, read_at, self._monotonic() - age, draft
+            league_id, season, card, read_at, self._monotonic() - age, draft, keep
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -70,7 +73,7 @@ class CardStore:
         if leagues is None:
             return
         now = self._monotonic()
-        for league_id in [k for k, v in leagues.items() if now - v.at >= KEEP_SECONDS]:
+        for league_id in [k for k, v in leagues.items() if now - v.at >= v.keep]:
             del leagues[league_id]
         if not leagues:
             del self._by_caller[caller]

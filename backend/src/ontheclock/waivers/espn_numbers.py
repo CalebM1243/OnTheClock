@@ -83,6 +83,8 @@ _FILE = re.compile(
     r"\d{1,19}/\d{4}/(?:[0-9a-f]{16}/w\d{2}|draft-lists/\d{4}-\d{2}-\d{2})\.json\.gz"
 )
 DRAFT_LISTS = "draft-lists"
+FILE_NAME = _FILE
+"""Every name a copy can have, relative to the store's root (the PC's copy checks it)."""
 MIN_RANKED = 200
 """Players with a rank a draft day list needs. A short answer is a failed read."""
 MAX_LIST_PLAYERS = 700

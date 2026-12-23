@@ -525,6 +525,7 @@ export interface EspnLeagueKept {
   readonly leagueId: string;
   readonly readAt: string;
   readonly season: number;
+  readonly seasonOver: boolean;
   readonly slots: Readonly<Partial<Record<RosterSlot, number>>>;
   readonly teams: number | null;
 }

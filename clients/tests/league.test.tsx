@@ -21,11 +21,19 @@ import {
   type LeagueFetch,
 } from "../src/league/load";
 import { espnSourceLine, isAveraged } from "../src/league/Waivers";
+import { espnLeagueWasKnown, rememberEspnLeagues } from "../src/league/load";
 import { NEEDS_HTTPS } from "../src/stats/load";
 
 afterEach(cleanup);
 
 const TOKEN = "league-token-0123456789";
+
+function markSeen(
+  store: { getItem(k: string): string | null; setItem(k: string, v: string): void },
+  token: string,
+): void {
+  rememberEspnLeagues(store, { kind: "ok", leagues: [{ id: "1" } as never] }, token);
+}
 const LEAGUE = "1180208371531350016";
 const NOW = Date.parse("2026-10-14T18:00:00Z");
 
@@ -705,11 +713,54 @@ describe("ESPN leagues", () => {
     expect(store.getItem("ontheclock.league.espn.v1")).toBe("1754697");
   });
 
+  it("lists a finished league whose waivers read is gone, so its tabs answer plainly", async () => {
+    const over = "This league's season ended after week 17. The look-back tabs still work.";
+    const finished = [
+      { leagueId: "1249989", season: 2026, readAt: "2026-12-10T17:50:00Z", seasonOver: true },
+    ];
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(
+        url.endsWith("/api/v1/espn/leagues")
+          ? answer(200, finished)
+          : answer(409, { detail: over }),
+      );
+    espnApp(new Store(), fetch);
+    await waitFor(() => screen.getByText(/no more moves to show/));
+    expect(screen.queryByText("No ESPN league yet")).toBeNull();
+    expect(screen.queryByText("Your last ESPN visit is more than a week old")).toBeNull();
+  });
+
   it("explains how to send a league when there is none", async () => {
     const { fetch } = espnServer([]);
     espnApp(new Store(), fetch);
     await waitFor(() => screen.getByText("No ESPN league yet"));
     expect(screen.queryByRole("list", { name: "Your ESPN leagues" })).toBeNull();
+  });
+
+  it("says the visit is more than a week old when a league was known and its read is gone", async () => {
+    const store = new Store();
+    markSeen(store, TOKEN);
+    const { fetch } = espnServer([]);
+    espnApp(store, fetch);
+    await waitFor(() => screen.getByText("Your last ESPN visit is more than a week old"));
+    expect(screen.queryByText("No ESPN league yet")).toBeNull();
+  });
+
+  it("remembers that a league was listed, for the day its read expires", async () => {
+    const store = new Store();
+    espnApp(store, espnServer().fetch);
+    await waitFor(() => screen.getByText("Week 6 waiver moves"));
+    expect(espnLeagueWasKnown(store, TOKEN)).toBe(true);
+    expect(espnLeagueWasKnown(store, "another-account-key-000")).toBe(false);
+  });
+
+  it("does not tell another account in the same browser that its visit is old", async () => {
+    const store = new Store();
+    markSeen(store, "another-account-key-000");
+    const { fetch } = espnServer([]);
+    espnApp(store, fetch);
+    await waitFor(() => screen.getByText("No ESPN league yet"));
+    expect(screen.queryByText("Your last ESPN visit is more than a week old")).toBeNull();
   });
 
   it("asks for the key, and refuses a list of the wrong shape", async () => {
