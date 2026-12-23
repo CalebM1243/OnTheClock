@@ -6,7 +6,8 @@
  * projections, and nothing here ever changes a lineup on the platform.
  */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { createContext } from "preact";
+import { useContext, useEffect, useState } from "preact/hooks";
 
 import type {
   LineupHoleOut,
@@ -15,11 +16,21 @@ import type {
   LineupPlayerOut,
   LineupSurviveOut,
   LineupSwapOut,
+  WaiverAdvice,
 } from "../core/api.gen";
 import { Counted, RainNote, shownPoints } from "./counted";
 import { LINEUP_CSS } from "./lineup.styles";
+import { coverText } from "./cover";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
-import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
+import {
+  ageText,
+  loadAdvice,
+  loadChoice,
+  loadEspnAdvice,
+  weeklySourceText,
+  type LeagueFetch,
+  type Platform,
+} from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
@@ -41,6 +52,42 @@ export interface LineupProps {
   readonly now: () => number;
   /** Tests only: how long to wait before asking again for the rain forecast. */
   readonly rainRetryMs?: number;
+  /** Opens another tab by its id (the Waivers tab, for a spot nobody can fill). */
+  readonly onOpenTab?: ((id: string) => void) | undefined;
+}
+
+/** What a spot nobody on the bench can fill is told about the Waivers tab (issue #943). */
+interface Pickups {
+  /** The Waivers tab's own answer, once read; `null` while it loads or if it can't be read. */
+  readonly advice: WaiverAdvice | null;
+  readonly open?: (() => void) | undefined;
+}
+const PickupContext = createContext<Pickups>({ advice: null });
+
+/** The league's Waivers answer, asked for only when a spot has nobody on the bench to fill
+ * it, so every other visit costs nothing. */
+function usePickups(props: LineupProps, loaded: LoadedLineup | null): WaiverAdvice | null {
+  const { serverUrl, fetch, token, platform, leagueId, username } = props;
+  const [advice, setAdvice] = useState<WaiverAdvice | null>(null);
+  const stuck = loaded?.kind === "ok" && loaded.lineup.holes.some((hole) => hole.fix === null);
+  useEffect(() => {
+    if (!stuck || (platform === "sleeper" && username === null)) {
+      setAdvice(null);
+      return undefined;
+    }
+    let live = true;
+    const read =
+      platform === "espn"
+        ? loadEspnAdvice(fetch, serverUrl, token, leagueId)
+        : loadAdvice(fetch, serverUrl, token, leagueId, username ?? "");
+    void read.then((r) => {
+      if (live && r.kind === "ok") setAdvice(r.advice);
+    });
+    return () => {
+      live = false;
+    };
+  }, [stuck, loaded, fetch, serverUrl, token, platform, leagueId, username]);
+  return advice;
 }
 
 export function Lineup(props: LineupProps): JSX.Element {
@@ -57,6 +104,7 @@ export function Lineup(props: LineupProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, username, attempt]);
+  const pickups = usePickups(props, loaded);
   const again = (): void => setAttempt((n) => n + 1);
   // The rain forecast was still being read: ask once more, by itself, in a few seconds.
   const [asked, setAsked] = useState(false);
@@ -93,14 +141,18 @@ export function Lineup(props: LineupProps): JSX.Element {
       </div>
     );
   }
+  const { onOpenTab } = props;
+  const open = onOpenTab === undefined ? undefined : (): void => onOpenTab("waivers");
   return (
-    <LineupView
-      lineup={loaded.lineup}
-      platform={platform}
-      now={props.now()}
-      onRefresh={again}
-      rainAsked={asked}
-    />
+    <PickupContext.Provider value={{ advice: pickups, open }}>
+      <LineupView
+        lineup={loaded.lineup}
+        platform={platform}
+        now={props.now()}
+        onRefresh={again}
+        rainAsked={asked}
+      />
+    </PickupContext.Provider>
   );
 }
 
@@ -224,6 +276,8 @@ export function shownPlayers(lineup: LineupOut): (LineupPlayerOut | null)[] {
 
 function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }): JSX.Element {
   const { hole } = props;
+  const pickups = useContext(PickupContext);
+  const cover = hole.fix === null ? coverText(hole.slot, pickups.advice) : "";
   const what =
     hole.player === null
       ? `${hole.slot} is empty`
@@ -234,7 +288,16 @@ function HoleItem(props: { readonly hole: LineupHoleOut; readonly goal: Goal }):
         <strong>{what}</strong>
       </p>
       {hole.fix === null ? (
-        <p class="otl-effect">No one on your bench to start there.</p>
+        <>
+          <p class="otl-effect">
+            No one on your bench to start there.{cover !== "" && ` ${cover}`}
+          </p>
+          {pickups.open !== undefined && (
+            <button type="button" class="ot-btn" onClick={pickups.open}>
+              See the pickup on Waivers
+            </button>
+          )}
+        </>
       ) : (
         <>
           <Swap swap={{ ...hole.fix, sit: null }} goal={props.goal} />
@@ -674,6 +737,7 @@ function LineupPanel(props: TabProps): JSX.Element {
         leagueId={leagueId}
         username={username}
         now={now}
+        onOpenTab={props.onOpenTab}
       />
       {push && (
         <PhoneAlerts
