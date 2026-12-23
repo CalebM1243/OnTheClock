@@ -1,3 +1,4 @@
+import { openTab, startOn } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -139,7 +140,7 @@ describe("choosing a league on the League page", () => {
     // The name is on top of every tab now.
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
     expect(screen.getByText("Sleeper · me")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
+    openTab("Rivalries");
     expect(screen.getByText("Chopped 🏈")).toBeTruthy();
   });
 
@@ -176,7 +177,7 @@ describe("choosing a league on the League page", () => {
     const store = new Store();
     saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
     const { urls, fetch } = server();
-    view(store, fetch);
+    view(store, fetch, { tabHistory: startOn("waivers") });
     await waitFor(() => expect(urls.some((u) => u.includes(`/leagues/${ONE}/waivers`))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Switch league" }));
     await findLeagues();
@@ -219,7 +220,7 @@ describe("choosing a league on the League page", () => {
     saveChoice(store, { leagueId: ONE, username: "me", name: "Office League" });
     const { fetch } = server();
     view(store, fetch);
-    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
+    openTab("Rivalries");
     const field = await screen.findByLabelText("Access key");
     expect(screen.queryByText(/on the Waivers tab/)).toBeNull();
     fireEvent.input(field, { target: { value: TOKEN } });
@@ -401,27 +402,31 @@ describe("the open tab and the browser's Back button", () => {
     const { fetch } = server();
     const tabHistory = browserTabHistory(fake.page);
     const first = view(remembered(), fetch, { tabHistory });
-    expect(pressed("Waivers")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Lineup" }));
-    fireEvent.click(screen.getByRole("button", { name: "Rivalries" }));
-    expect(fake.depth()).toBe(3);
-    fireEvent.click(screen.getByRole("button", { name: "Rivalries" })); // same tab: no entry
-    expect(fake.depth()).toBe(3);
+    expect(pressed("Lineup")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Waivers" })); // same tab: no entry
+    expect(fake.depth()).toBe(2);
+    openTab("Rivalries"); // the More list is one entry, the page under it another
+    expect(fake.depth()).toBe(4);
+    expect(pressed("More")).toBe(true);
     fake.back();
-    return waitFor(() => expect(pressed("Lineup")).toBe(true)).then(() => {
-      first.unmount();
-      // A reload: a new page in the same browser tab, same history.
-      view(remembered(), fetch, { tabHistory: browserTabHistory(fake.page) });
-      expect(pressed("Lineup")).toBe(true);
+    return waitFor(() => screen.getByRole("heading", { name: "More" })).then(() => {
       fake.back();
-      return waitFor(() => expect(pressed("Waivers")).toBe(true));
+      return waitFor(() => expect(pressed("Waivers")).toBe(true)).then(() => {
+        first.unmount();
+        // A reload: a new page in the same browser tab, same history.
+        view(remembered(), fetch, { tabHistory: browserTabHistory(fake.page) });
+        expect(pressed("Waivers")).toBe(true);
+        fake.back();
+        return waitFor(() => expect(pressed("Lineup")).toBe(true));
+      });
     });
   });
 
   it("opens the first tab on a fresh visit, whatever tab was open elsewhere", () => {
     const fake = fakePage();
     view(remembered(), server().fetch, { tabHistory: browserTabHistory(fake.page) });
-    expect(pressed("Waivers")).toBe(true);
+    expect(pressed("Lineup")).toBe(true);
   });
 
   it("opens an alert's tab and league, and takes them out of the address bar", async () => {

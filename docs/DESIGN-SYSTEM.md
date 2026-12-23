@@ -18,6 +18,15 @@ page) shares one look, defined in `clients/src/site/`:
 The draft panel (`clients/src/ui/styles.ts`) keeps its own variables on `.otc` because the
 extension puts it in a shadow root; the values match the tokens.
 
+## League page buttons
+
+`clients/src/league/tabs.ts` says where each League tab lives: `MAIN_TABS` are the buttons
+(Lineup, Waivers, Trades), and everything else is in a `MORE_GROUPS` group with a one-line
+description of the question it answers. "More" is a list in the page (`MoreList.tsx`), not a
+pop-up; a page opened from it keeps "More" marked and shows "‹ More" to go back. Tab ids never
+change (alert links use them). A new tab goes in one of the groups with its description;
+`tests/league-more.test.tsx` fails if a tab is not reachable in two taps.
+
 ## Rules for a new page or tab
 
 - Start with `<div class="ots-frame"><PageHeader page="..." title="..." />`, then cards.

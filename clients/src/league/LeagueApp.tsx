@@ -22,7 +22,9 @@ import {
 import { KeyContext } from "./NeedsKey";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
-import { TABS } from "./tabs";
+import type { TabProps } from "./types";
+import { BackToMore, MORE_ID, MoreList } from "./MoreList";
+import { MAIN_TABS, TABS, isMoreTab } from "./tabs";
 import type { TabHistory } from "./tab-history";
 import type { LeagueAppProps } from "./types";
 import { PageHeader } from "../site/PageHeader";
@@ -30,10 +32,11 @@ import { PageHeader } from "../site/PageHeader";
 export type { LeagueAppProps } from "./types";
 export { AdviceView, autoRefreshMs, playerLabel, trendWorth } from "./Waivers";
 
-const FIRST_TAB = TABS[0]?.id ?? "";
+const FIRST_TAB = MAIN_TABS[0]?.id ?? "";
 
+/** A page to open: a tab, or the More list. Anything else opens the first tab. */
 function knownTab(id: string | null | undefined): string {
-  return TABS.some((tab) => tab.id === id) ? (id as string) : FIRST_TAB;
+  return id === MORE_ID || TABS.some((tab) => tab.id === id) ? (id as string) : FIRST_TAB;
 }
 
 /** The open tab, kept in the browser's history: Back and Forward move between tabs. */
@@ -75,6 +78,21 @@ function useLeagueName(
       live = false;
     };
   }, [choice?.leagueId, choice?.username, choice?.name, token, fetch, serverUrl, storage]);
+}
+
+/** What the open page shows: the More list, or a tab (with a way back to More when it
+ * was opened from there). */
+function OpenPage(
+  props: TabProps & { readonly view: string; readonly onOpen: (id: string) => void },
+): JSX.Element {
+  const { view, onOpen, ...shared } = props;
+  if (view === MORE_ID) return <MoreList onPick={onOpen} />;
+  return (
+    <>
+      {isMoreTab(view) && <BackToMore onBack={() => onOpen(MORE_ID)} />}
+      <OpponentsGate {...shared} tab={TABS.find((tab) => tab.id === view) ?? TABS[0]} />
+    </>
+  );
 }
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
@@ -140,20 +158,21 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
         {!needsLeague && (
           <LeagueBar {...chooser} open={switching} onOpen={setSwitching} epoch={epoch} />
         )}
-        <TabBar tabs={TABS} view={view} onPick={open} />
+        <TabBar tabs={MAIN_TABS} view={view} onPick={open} />
         {needsLeague ? (
           <section class="ots-card" aria-labelledby="otl-pick-title">
             <h2 id="otl-pick-title">Choose your league</h2>
             <LeagueChooser {...chooser} />
           </section>
         ) : (
-          <OpponentsGate
+          <OpenPage
             key={epoch}
             {...props}
             platform={platform}
             token={token}
             onKey={useKey}
-            tab={TABS.find((tab) => tab.id === view) ?? TABS[0]}
+            view={view}
+            onOpen={open}
           />
         )}
       </div>
