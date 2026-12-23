@@ -203,12 +203,12 @@ describe("an open Lineup page reads again (#1001)", () => {
     await time(0);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await time(0);
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(document.querySelector(".otl-freshness")?.textContent).toBe(
       `Checking for newer news. This is from ${clockText(START)}.`,
     );
     await act(() => release(answer(200, RULED_OUT)));
     await time(0);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector(".otl-freshness")).toBeNull();
     expect(screen.getByText("Fix first")).toBeTruthy();
   });
 
@@ -447,12 +447,14 @@ describe("the edges of the rules (#1001)", () => {
     await time(0);
     await time(5 * MIN + 100); // the poll's read is on its way
     expect(calls).toBe(2);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(document.querySelector(".otl-freshness")).toBeNull();
     await act(() => release(answer(200, BASE)));
     await time(0);
     fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await time(0);
-    expect(screen.getByRole("status").textContent).toContain("Checking for newer news");
+    expect(document.querySelector(".otl-freshness")?.textContent).toContain(
+      "Checking for newer news",
+    );
   });
 
   it("a first read that fails shows the problem, not the 'newer lineup' line", async () => {

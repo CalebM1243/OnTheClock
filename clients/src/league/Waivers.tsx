@@ -35,6 +35,7 @@ import { KeyForm } from "../site/KeyForm";
 import type { LeagueAppProps, LeagueTab } from "./types";
 import { Loading } from "./Loading";
 import { chosenEspnLeague } from "./espn-choice";
+import { WhatChanged, useNews, whatChangedWaivers } from "./what-changed";
 import { Freshness, useLiveRead, type Fresh } from "./keep-current";
 import { orderText } from "./order";
 import { Stale } from "./Stale";
@@ -63,11 +64,17 @@ export function SleeperPanel(props: PanelProps): JSX.Element {
     pace: (shown) => (shown.kind === "ok" ? autoRefreshMs(shown.advice) : null),
   });
   const retry = read.refresh;
+  const news = useNews(
+    read.loaded?.kind === "ok" ? read.loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+  );
   if (choice === null) return <></>;
   return (
     <Body
       loaded={read.loaded}
       fresh={read}
+      news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
       now={now()}
       onKey={props.onKey}
       onRetry={retry}
@@ -150,6 +157,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     now,
   });
   const { loaded } = read;
+  const news = useNews(
+    loaded?.kind === "ok" ? loaded.advice : null,
+    read.arrivedAt,
+    whatChangedWaivers,
+  );
 
   const retryList = (): void => setAttempt((n) => n + 1);
   if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
@@ -170,6 +182,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
       <Body
         loaded={loaded}
         fresh={read}
+        news={<WhatChanged news={news.news} onDismiss={news.dismiss} />}
         now={now()}
         onKey={props.onKey}
         onRetry={read.refresh}
@@ -219,6 +232,8 @@ function Body(props: {
   readonly loaded: Loaded | null;
   /** The live read behind `loaded`, when the page keeps it current. */
   readonly fresh?: Fresh | undefined;
+  /** The line saying what is new since the last read (`WhatChanged`). */
+  readonly news?: JSX.Element | undefined;
   readonly seen?: SeenStore | undefined;
   readonly now: number;
   readonly onKey: (key: string) => void;
@@ -234,6 +249,7 @@ function Body(props: {
         onRefresh={props.onRetry}
         seen={props.seen}
         fresh={props.fresh}
+        news={props.news}
       />
     );
   if (loaded.kind === "needs-key")
@@ -274,7 +290,9 @@ function MovesSection(props: {
   const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
-      <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
+      <h2 id="otl-moves-title" tabIndex={-1}>
+        Week {advice.week} waiver moves
+      </h2>
       <p class="otl-age">
         {age === "" ? "Projection age unknown." : `Projections ${age}.`}
         {advice.budgetLeft !== null && ` FAAB left: $${advice.budgetLeft}.`}{" "}
@@ -395,6 +413,7 @@ export function AdviceView(props: {
   readonly seen?: SeenStore | undefined;
   /** The live read behind `advice`: says when it may be older than it looks. */
   readonly fresh?: Fresh | undefined;
+  readonly news?: JSX.Element | undefined;
 }): JSX.Element {
   const { advice } = props;
   // A knocked-out team has nothing to claim: no moves card, no news about its players.
@@ -455,6 +474,7 @@ export function AdviceView(props: {
         </table>
         <p class="otl-note">Who to start: see the Lineup tab.</p>
       </section>
+      {props.news}
     </>
   );
 }
