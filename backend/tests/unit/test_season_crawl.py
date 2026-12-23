@@ -645,10 +645,46 @@ def test_another_salt_is_refused_before_any_request(
     assert cli.main(_salt_args(tmp_path, "salt")) == 0
     shards = shard_files(tmp_path / "seasons")
     calls = len(fake_sleeper.calls)
+    (tmp_path / "other-salt").write_text("cd" * 32 + "\n")  # a salt file that exists
     with pytest.raises(SystemExit, match="another salt file"):
         cli.main(_salt_args(tmp_path, "other-salt"))
     assert shard_files(tmp_path / "seasons") == shards  # no new shard
     assert len(fake_sleeper.calls) == calls  # nothing was asked
+
+
+def test_a_folder_with_a_mark_and_a_missing_salt_file_refuses_without_making_one(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    calls = len(fake_sleeper.calls)
+    with pytest.raises(SystemExit, match="doesn't exist"):
+        cli.main(_salt_args(tmp_path, "wrong-path"))
+    assert not (tmp_path / "wrong-path").exists()
+    assert len(fake_sleeper.calls) == calls
+
+
+def test_a_first_crawl_into_a_new_folder_does_not_warn(
+    fake_sleeper: FakeSleeperAPI,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ONTHECLOCK_CORPUS_SALT", raising=False)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "salt")) == 0
+    assert "warning" not in capsys.readouterr().err.lower()
+
+
+def test_need_salt_accepts_the_salt_in_the_environment(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ONTHECLOCK_CORPUS_SALT", "ab" * 32)
+    _one_league(fake_sleeper)
+    assert cli.main(_salt_args(tmp_path, "no-such-file", "--need-salt")) == 0
+    assert not (tmp_path / "no-such-file").exists()
+    assert len(list(read_seasons(tmp_path / "seasons"))) == 1
 
 
 def test_an_old_folder_without_the_check_warns_and_goes_on(

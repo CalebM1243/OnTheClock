@@ -146,15 +146,20 @@ async def crawl(args: argparse.Namespace) -> SeasonCrawlStats:
         raise SystemExit(f"--out must be a directory (each run adds a shard): {args.out}")
     if any(not s.name.startswith(SEASON_SHARD_PREFIX) for s in shard_files(args.out)):
         raise SystemExit(f"{args.out} holds draft corpus shards: give seasons their own folder")
-    if (
-        getattr(args, "need_salt", False)
-        and not args.salt_file.exists()
-        and not os.environ.get(UserHasher.SALT_ENV)
-    ):
-        raise SystemExit(
-            f"--need-salt: no salt file at {args.salt_file} (and no {UserHasher.SALT_ENV}); "
-            "pass the salt file of the first piece with --salt-file"
-        )
+    have_salt = args.salt_file.exists() or bool(os.environ.get(UserHasher.SALT_ENV))
+    if not have_salt:
+        # A folder with a salt mark was made with a salt that must be passed again: a
+        # new one would only be refused, and would leave a stray salt file behind.
+        if getattr(args, "need_salt", False):
+            raise SystemExit(
+                f"--need-salt: no salt file at {args.salt_file} (and no {UserHasher.SALT_ENV}); "
+                "pass the salt file of the first piece with --salt-file"
+            )
+        if (args.out / SALT_CHECK_FILE).is_file():
+            raise SystemExit(
+                f"{args.out} was collected with a salt file, but {args.salt_file} doesn't "
+                "exist: pass that salt file with --salt-file"
+            )
     hasher = UserHasher.from_file(args.salt_file)
     _check_salt(args.out, hasher)  # before any call
     # Before any call: without the list, leagues of people who asked out could be kept.
