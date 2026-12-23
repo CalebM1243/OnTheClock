@@ -205,6 +205,13 @@ jobs:
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
+      - name: Compile the whole-draft planner, as the image build does
+        if: steps.affected.outputs.run == 'true'
+        # The servers here load it in half a second, as the live one does. Left to
+        # themselves, each would compile it (15 s of a CPU) while giving its first advice,
+        # which is timed.
+        timeout-minutes: 5
+        run: uv run python -c "from ontheclock.recommend import planner; planner.warm()"
       - name: Replay (one CPU)
         if: steps.affected.outputs.run == 'true'
         # About 2.5 minutes for all five on one CPU. Each test stops itself (4, 4, 5, 3
@@ -253,6 +260,13 @@ jobs:
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
+      - name: Compile the whole-draft planner, as the image build does
+        if: steps.affected.outputs.run == 'true'
+        # The servers here load it in half a second, as the live one does. Left to
+        # themselves, each would compile it (15 s of a CPU) while giving its first advice,
+        # which is timed.
+        timeout-minutes: 5
+        run: uv run python -c "from ontheclock.recommend import planner; planner.warm()"
       - name: Build the extension's channel client and ESPN relay for Node
         if: steps.affected.outputs.run == 'true'
         working-directory: clients

@@ -479,6 +479,52 @@ ready to advise**, and the League page keeps its "not proven" label. Files and s
 `/mnt/project-files/waivers/full-crawl-1216/` (`tune*.json`, `sweep-form.*`,
 `test-verdict.*`, `filtered.py`, `active_fit.py`).
 
+### Which week a claim's run came before (issue #675)
+
+Sleeper files a claim under a week (`leg`) that turns over between Wednesday's and
+Thursday's runs, so one offset can't place every claim: Tuesday's and Wednesday's runs
+are filed a week behind the games they come before, Thursday's to Monday's under their
+own week. The replay used to add one offset to every claim, so a Thursday to Sunday
+claim ran a week late (about a quarter to a third of won claims). Now a claim with a
+processed time is placed by it (`waivers/claim_week.py`: the week turns over on Tuesday
+morning Eastern, week 1's Thursday is the one after Labor Day, daylight saving handled;
+no download). A claim with no time, or a time that doesn't fit its filed week (the filed
+week or the one after), takes the old offset. The replay keeps two groups per week:
+runs up to Wednesday (the seat's own run competes with these) and later ones (the second
+look treats those players as gone). `leg_offset_check` prints how many claims were placed
+by time and the share that are on the roster the week they are placed in.
+
+**Measured on the 2025 tune part** (first 120 leagues of 4 files of 30; 11,945 won
+claims): 99% placed by time, 92% of them on the roster in the week they are placed in
+(the rest mostly dropped again at once), against 27% in the week they are filed under.
+This is a correctness fix, so it did not have to gain. Points a week, reports news,
+helper strategy, real managers as the reference, 95% intervals resample leagues (not
+players: the replay's own printed intervals are wider):
+
+| Managers | Helper less real, before | Helper less real, after | Helper after less before | Second look less none, before | Second look less none, after |
+|---|---|---|---|---|---|
+| Competitive (472 seats, 106 leagues) | -6.42 | -6.42 | -0.00 [-0.06, +0.04] | +1.29 | +1.27 |
+| Active, 10+ adds (1,065 seats) | -4.74 | -4.76 | -0.01 [-0.05, +0.02] | +1.22 | +1.23 |
+| All (1,307 seats, 117 leagues) | -3.24 | -3.26 | -0.01 [-0.04, +0.01] | +1.18 | +1.20 |
+
+Ranges are given only for "after less before", where players cancel out; the other
+columns are means with no range, because resampling leagues alone (all this file's
+script did) would make them far too narrow. The level also differs from the -1.85 and
++0.06 above: those are `--news reports --second-look` with Sleeper's weekly number
+(`--week-projections`), these are our own estimate and no second look in the "less real"
+columns, on 120 tune leagues.
+
+"Competitive" is the cut written down before any result
+(`backtest/whole_attention.py`). The fix changes no published number by more than 0.03
+points a week, whatever the helper's level against real managers is (this run puts it
+behind competitive managers, but with no range and without Sleeper's number). Nothing here is an edge. **Do not quote the -6.4 as the
+app's gap:** this command ran `--news reports` without `--week-projections`, so lineups
+and claims use our own estimate, not Sleeper's weekly number saved at kickoff that the
+live pages read (the section above shows the helper level with real managers once it
+does). The size of the gap depends on that setting; only the before/after change, which
+is the same in both, is what this section measures. No 2026, held-out or sealed part
+was read.
+
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
 tune and test parts, the sealed share never read; settings tried on tune, reported
 once on test. Two seasons at least (2025, 2026) before any claim of a gain.
@@ -1340,3 +1386,63 @@ sent in a response, and the stand-in is off for every other account.
 
 **Not yet measured:** when Friday's injury report reaches nflverse. It needs a Saturday run
 during the 2027 season (issue #619).
+
+## The Wednesday forecast of each player's next four weeks (issue #723)
+
+`waivers/wednesday/` forecasts each QB, RB, WR and TE's PPR points in weeks N to N+3 (a
+missed game counts 0) from what is known on Wednesday of week N. It corrects the app's own
+number: per position, the average of a fixed linear formula and a fixed set of trees
+(`model-new.json`; never refit). Kickers and defenses keep today's numbers. It shows
+nothing by itself: the waiver tab uses it in issue #724.
+
+**What was measured.** Its squared error on free agents was 12% lower than the app's own.
+It is one of three parts of a version (this forecast, a floor of 2 points with up to 4
+moves, a second look on Sunday) that passed one run on leagues never used before: 2,605
+teams of competitive managers in real Sleeper leagues, 2022-2025.
+
+| Points a week | | by season 2022-25 |
+|---|---|---|
+| The version less Wednesday-only advice | +3.24 [+2.49, +4.09] | +2.63 +2.22 +3.65 +4.45 |
+| The version less today's helper used on Wednesday and Sunday | +1.23 [+0.61, +1.91] | +0.56 +0.87 +1.69 +1.80 |
+| The version less the real managers | +0.03 [-0.99, +1.14] | +0.49 -1.19 +0.50 +0.32 |
+
+**What may be claimed:** about 3 points a week over Wednesday-only advice, and level with
+competitive managers. It is **not** an edge over them.
+
+**Not known:** the live page already has Sleeper's midweek number and injury tag. Nobody
+saved those for past seasons, so the tests compared with a Wednesday number that had
+neither. The gain on the live page may be smaller. ESPN leagues were not tested.
+
+**The port.** The live path, run from downloaded files over 2025 weeks 2-17, comes within
+0.05 points of the research's answers for 98.4% of its 21,306 player-weeks-ahead. **The
+issue's bar was 99%, and this misses it** because of one thing: nearly
+all the rest is the order of **tied expert ranks** (about 470 ranks of players far down a
+list), which the research broke in no reproducible order. With its order, 99.7%.
+
+**Inputs.** Sleeper weekly stats (the ones the form estimate reads) and preseason
+projections; nflverse injury reports, weekly rosters, schedule with lines, and play by
+play ("was injured during the play"); FantasyPros ranks through DynastyProcess (the last
+preseason list, and weekly and rest-of-season lists of the eight days before Wednesday).
+
+- No forecast: week 1 or 18; before every game of week N-1 is over and in Sleeper's stats;
+  no schedule, or no rosters for week N-1; a file cut off; a read that takes too long.
+  The caller then keeps today's numbers.
+- Filled in: no injury report (nobody listed, logged), no lines copy (the team's average,
+  or 21.5), no play by play (nobody hurt), no expert lists (as the research did).
+- Only players the research forecast get one: the best at each position, those high on an
+  expert list, and the next in line behind a hurt starter.
+
+**The background job** runs in the weekly stand-in's thread (every 12 hours, August to
+February) and needs `ONTHECLOCK_OWN_WEEK_DIR`. Three sources are overwritten, so it keeps
+copies: each Wednesday's lines, each dated rank list, and the preseason projections. **It
+must be running from August**: the preseason ranks are only online until week 1.
+
+**Cost.** About 1.5 s and 115 MB of memory while it is made, once per week and data copy
+(not once per league); the 12-hourly refresh's own work (the play by play download
+and distilling it) takes a few seconds and adds about 10 MB; the forecast it then makes
+ahead is the 115 MB. Measured on a
+cloud machine, not on the server.
+
+**Personal use.** The expert ranks may serve the owner's account only, so the caller of
+`WednesdayStore.week` asks only on the owner's behalf.
+

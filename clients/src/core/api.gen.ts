@@ -737,7 +737,8 @@ export interface LeagueFormat {
 export interface LeagueIn {
   readonly leagueId: string;
   readonly on: boolean;
-  readonly platform: "sleeper";
+  readonly platform: "sleeper" | "espn";
+  readonly timeZone: string;
   readonly username: string;
 }
 

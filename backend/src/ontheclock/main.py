@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -22,6 +23,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
@@ -77,8 +79,9 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
-from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
+from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
@@ -123,10 +126,13 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
-from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.stand_in import StandIn
+from ontheclock.waivers.wednesday import WednesdayStore
 
 log = logging.getLogger(__name__)
 
@@ -217,7 +223,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
-            _standing_in(app, _stand_in(settings, client)),
+            _standing_in(app, client),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -408,10 +414,32 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             ready.store,
             ready.sender,
             waivers.game_lines_of(app),
-            {"sleeper": alert_loop.SleeperReader(service, LineupService(service))},
+            {
+                "sleeper": alert_loop.SleeperReader(service, LineupService(service)),
+                "espn": _espn_alert_reader(app),
+            },
             active=active,
         )
     )
+
+
+def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
+    async def kept(account_id: int, league_id: str) -> Kept | None:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,))
+        return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
+
+    async def news(season: int, week: int, max_age: float) -> News | None:
+        service = waivers.get_espn_news(app)
+        return None if service is None else await service.read(season, week, max_age)
+
+    async def week_of(
+        snapshot: EspnWaiverSnapshot, read_at: datetime, told: News | None
+    ) -> tuple[LineupWeek, datetime | None]:
+        return await waivers.espn_alert_week(app, snapshot, read_at, told)
+
+    return espn_alerts.EspnReader(kept, news, week_of)
 
 
 def _push_subject(settings: Settings) -> str:
@@ -1042,22 +1070,44 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     app.state.model_swapper = None
 
 
-def _stand_in(settings: Settings, client: SleeperClient) -> StandIn | None:
-    """The stand-in for Sleeper's weekly numbers, if the server keeps its files."""
-    if settings.own_week_dir is None or settings.weekly_source == "sleeper":
+def _wednesday(settings: Settings, client: SleeperClient) -> WednesdayStore | None:
+    """The Wednesday forecast (#723), if the server keeps the files and reads the
+    season's weekly stats."""
+    if settings.own_week_dir is None or not settings.in_season_form:
+        return None
+    return WednesdayStore(settings.own_week_dir, client)
+
+
+def _stand_in(
+    settings: Settings, client: SleeperClient, wednesday: WednesdayStore | None = None
+) -> StandIn | None:
+    """The stand-in for Sleeper's weekly numbers, if the server keeps its files. Its
+    background thread also runs the Wednesday forecast's job, so with that it is built
+    even when the stand-in itself is switched off."""
+    if settings.own_week_dir is None:
+        return None
+    if settings.weekly_source == "sleeper" and wednesday is None:
         return None
     return StandIn(
         settings.own_week_dir,
         client,
         mode=settings.weekly_source,
         kept=KeptCopies(settings.kept_dir),
+        also=None if wednesday is None else wednesday.refresh,
     )
 
 
 @asynccontextmanager
-async def _standing_in(app: FastAPI, stand_in: StandIn | None) -> AsyncIterator[None]:
-    """Keep the stand-in's files fresh while the server runs."""
+async def _standing_in(app: FastAPI, client: SleeperClient) -> AsyncIterator[None]:
+    """Keep the stand-in's and the Wednesday forecast's files fresh while the server
+    runs."""
+    settings: Settings = app.state.settings
+    wednesday = _wednesday(settings, client)
+    stand_in = _stand_in(settings, client, wednesday)
+    app.state.wednesday = wednesday
     app.state.stand_in = stand_in
+    if wednesday is not None:
+        wednesday.bind(asyncio.get_running_loop())
     if stand_in is not None:
         stand_in.start()
     try:

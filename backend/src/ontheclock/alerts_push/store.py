@@ -71,6 +71,10 @@ class League:
     it can't be read."""
     week: int = 0
     """The NFL week of that read."""
+    zone: str = ""
+    """The person's time zone, for saying when an ESPN league was read."""
+    warned: int = 0
+    """The week (season * 100 + week) they were last told it couldn't be checked."""
 
 
 @dataclass(frozen=True)
@@ -244,6 +248,8 @@ class PushStore:
                 "username": league.username,
                 "teams": list(league.teams),
                 "week": league.week,
+                "zone": league.zone,
+                "warned": league.warned,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
@@ -282,6 +288,8 @@ class PushStore:
                         told["username"],
                         tuple(told["teams"]),
                         told["week"],
+                        told.get("zone", ""),
+                        told.get("warned", 0),
                     )
                 )
             except (SealError, ValueError, KeyError, TypeError):
