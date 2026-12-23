@@ -1061,3 +1061,33 @@ async def test_a_player_with_no_row_is_sent_none(room: Room) -> None:
     await socket.until(lambda: socket.of("block"))
     await asyncio.sleep(3 * QUICK.tick_seconds)
     assert all(s["onBlock"] is None for s in sheets(socket))
+
+
+async def test_a_sale_before_the_next_player_goes_up_leaves_the_new_advice_his_row(
+    room: Room,
+) -> None:
+    """The board moves (a sale) while a player past the list is up: the advice worked
+    out on the new board carries his row, and the old one is not sent again for him."""
+    before = await auction_advice()
+    after = (await auction_advice()).model_copy(
+        update={"advice": (await auction_advice()).advice.model_copy(update={"engine_version": 1})}
+    )
+    Adviser(before, after).into(room)
+    socket = await joined(room)
+    source = room.world.source("d1")
+    source.send(up("sleeper:4034", "4034"))
+    await socket.until(lambda: any(s["onBlock"] for s in sheets(socket)))
+    source.send(source.pick(1))
+    await socket.until(
+        lambda: any(
+            m["advice"]["engineVersion"] == 1 and m["advice"]["auction"]["onBlock"]
+            for m in socket.of("advice")
+        ),
+        "the advice for the new board has no row",
+    )
+    # Advice for a board the channel has moved past is never sent with his row again.
+    stale = [m for m in socket.of("advice") if m["advice"]["engineVersion"] == 0]
+    assert stale
+    latest = socket.of("advice")[-1]
+    assert latest["advice"]["engineVersion"] == 1
+    assert latest["advice"]["auction"]["onBlock"]["playerId"] == "sleeper:4034"

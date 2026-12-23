@@ -1307,28 +1307,47 @@ function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | 
 
 type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
 
-/** A player with no row on the sheet (an older server, or one it had no projection
- * for): worth no more to the person than the last one listed. Raise while the bid is
- * under that, as far as the team can bid; "let go" only from there. */
+/** A player with no row on the sheet. From a server that sends rows (`onBlock` is
+ * null, not absent) he has no projection, so no number is given for him. From an older
+ * server (the field is absent) he is worth no more to the person than the last one
+ * listed: raise while the bid is under that, as far as the team can bid, and let go
+ * from there. */
 function offSheet(
   block: AuctionBlock,
   youLead: boolean,
   sheet: AuctionAdvice,
   maxBid: number | null,
 ): Verdict {
+  if (youLead) {
+    return {
+      verdict: "lead",
+      headline: `You lead at $${block.bid}`,
+      detail: notListed(sheet),
+      bidUpTo: null,
+    };
+  }
+  if (sheet.onBlock === null) {
+    return {
+      verdict: "letGo",
+      headline: "No number for him",
+      detail: "Not on your sheet: no projection for him",
+      bidUpTo: null,
+    };
+  }
   const most = sheet.options.at(-1)?.worth ?? 0;
   const cap = Math.min(most, maxBid ?? most);
-  const detail =
-    most > 0
-      ? `Not on your sheet: worth at most $${most} to you`
-      : "Not on your sheet: he adds nothing to your team";
-  if (youLead) {
-    return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null };
-  }
+  const detail = notListed(sheet);
   if (block.bid < cap) {
     return { verdict: "bid", headline: `Bid up to $${cap} at most`, detail, bidUpTo: cap };
   }
   return { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+}
+
+function notListed(sheet: AuctionAdvice): string {
+  const most = sheet.options.at(-1)?.worth ?? 0;
+  return most > 0
+    ? `Not on your sheet: worth at most $${most} to you`
+    : "Not on your sheet: he adds nothing to your team";
 }
 
 /** A player on the sheet: raise while the bid is under the most to bid on him (his

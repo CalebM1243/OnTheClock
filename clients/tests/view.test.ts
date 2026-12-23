@@ -1149,7 +1149,21 @@ describe("buildView: the player on the block", () => {
     expect(onBlock(up({ playerId: "zz", bid: 1 }, sheet))).toMatchObject({ name: null });
   });
 
-  it("with no row, raises while the bid is under the most he could be worth", () => {
+  it("gives no number for a player the server sent no row for", () => {
+    const sheet = auctionState({ onBlock: null });
+    expect(onBlock(up({ playerId: "zz", bid: 1 }, sheet))).toMatchObject({
+      name: null,
+      verdict: "letGo",
+      headline: "No number for him",
+      detail: "Not on your sheet: no projection for him",
+      bidUpTo: null,
+    });
+    expect(onBlock(up({ playerId: "zz", bid: 1, bidderSlot: 7 }, sheet))).toMatchObject({
+      verdict: "lead",
+    });
+  });
+
+  it("from an older server (no field at all), raises while the bid is under the most he could be worth", () => {
     // The sheet's last player is worth $5: nobody off it is worth more.
     expect(onBlock(up({ playerId: "zz", bid: 1 }))).toMatchObject({
       name: null,
