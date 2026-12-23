@@ -34,7 +34,7 @@ from ontheclock.inseason.seasons import LeagueSeason
 from ontheclock.sealed import in_tune_part
 from ontheclock.trades.finder_backtest import regular_weeks
 from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
-from ontheclock.waivers.cli import MAX_PAYLOAD_BYTES, _payload, _StatsCache
+from ontheclock.waivers.cli import _payload, _StatsCache
 from ontheclock.waivers.replay import EMPTY_SLOT, SeatSeason, lineup_seats
 from ontheclock.waivers.reports import SeasonReports, Status
 
@@ -65,6 +65,8 @@ SAME_LEVEL = 8
 """The dummy deals corrections among this many players of near the same number."""
 OFF_SCORING = 0.15
 """A league whose points we miss by more than this on average is left out."""
+MAX_QUOTE_BYTES = 512 * 1024 * 1024
+"""A season of quotes by the row is larger than any other payload."""
 SMALL = 0.3
 """A range that ends below this closes the lead."""
 ARMS = ("own", "sleeper", "props", "sleeper_m1", "props_m1", "dummy")
@@ -146,8 +148,8 @@ def read_quotes(folder: Path, year: str, weeks: frozenset[int]) -> list[Quote]:
         raise SystemExit(f"--props: no *.csv in {folder}")
     found: list[Quote] = []
     for path in files:
-        if path.stat().st_size > MAX_PAYLOAD_BYTES:
-            raise SystemExit(f"{path} is larger than {MAX_PAYLOAD_BYTES // 2**20} MB")
+        if path.stat().st_size > MAX_QUOTE_BYTES:
+            raise SystemExit(f"{path} is larger than {MAX_QUOTE_BYTES // 2**20} MB")
         with path.open(newline="", encoding="utf-8") as handle:
             for row in csv.DictReader(handle):
                 if (
