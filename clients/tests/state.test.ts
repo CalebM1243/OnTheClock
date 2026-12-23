@@ -20,6 +20,50 @@ describe("reduce", () => {
     expect(state.connection).toEqual({ phase: "open" });
   });
 
+  it("remembers when the trouble began and when the status last changed", () => {
+    const waiting = { phase: "waiting", attempt: 1, retryInMs: 1000, why: "" } as const;
+    const open = reduce(EMPTY_STATE, { kind: "status", status: { phase: "open" }, at: 1_000 });
+    expect(open).toMatchObject({ statusAt: 1_000, troubleSince: null });
+    const lost = reduce(open, { kind: "status", status: waiting, at: 5_000 });
+    expect(lost).toMatchObject({ statusAt: 5_000, troubleSince: 5_000 });
+    // Trying again and failing again is the same trouble.
+    const trying = reduce(lost, {
+      kind: "status",
+      status: { phase: "connecting", attempt: 2 },
+      at: 6_000,
+    });
+    const again = reduce(trying, { kind: "status", status: { ...waiting, attempt: 2 }, at: 6_500 });
+    expect(again).toMatchObject({ statusAt: 6_500, troubleSince: 5_000 });
+    // A first connect, a clean end and an open channel are not trouble.
+    const first = reduce(EMPTY_STATE, {
+      kind: "status",
+      status: { phase: "connecting", attempt: 1 },
+      at: 1,
+    });
+    expect(first.troubleSince).toBeNull();
+    const over = reduce(again, {
+      kind: "status",
+      status: { phase: "stopped", reason: "finished", detail: "" },
+      at: 9_000,
+    });
+    expect(over.troubleSince).toBeNull();
+    const gaveUp = reduce(open, {
+      kind: "status",
+      status: { phase: "stopped", reason: "gaveUp", detail: "" },
+      at: 9_000,
+    });
+    expect(gaveUp.troubleSince).toBe(9_000);
+    // Back: cleared.
+    expect(
+      reduce(again, { kind: "status", status: { phase: "open" }, at: 7_000 }).troubleSince,
+    ).toBeNull();
+    // An event without a time leaves the clocks unknown.
+    expect(reduce(open, { kind: "status", status: waiting })).toMatchObject({
+      statusAt: null,
+      troubleSince: null,
+    });
+  });
+
   it("keeps the latest word on an auction's block, whichever way it came", () => {
     const up = { playerId: "4034", bid: 3, bidderSlot: 1, nominatorSlot: 2, endsAt: 9 };
     const base = demoState();

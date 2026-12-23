@@ -28,6 +28,8 @@ export type ToWorker =
   | { readonly kind: "pickSeen" }
   /** The browser says the network is back: try to connect now, not after the wait. */
   | { readonly kind: "online" }
+  /** The browser says the network is gone: drop the connection now and show it. */
+  | { readonly kind: "offline" }
   /** The person's word on who makes the picks of the team in `slot`, in the draft
    * being watched. Answered with a `presence` message. */
   | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence };
@@ -60,6 +62,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return { kind: "pickSeen" };
     case "online":
       return { kind: "online" };
+    case "offline":
+      return { kind: "offline" };
     case "presence":
       return readPresence(message);
     default:

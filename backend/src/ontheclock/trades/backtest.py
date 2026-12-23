@@ -7,25 +7,30 @@ both sides are looked at from the week the trade first shows in the rosters:
   (:class:`~ontheclock.waivers.knowledge.Knowledge`: the preseason projection and the
   games before that week, the schedule), over the regular-season weeks left:
   ``lineup``, the change in best-lineup points (:class:`~ontheclock.trades.lineup.
-  Lineups`); ``sum``, the players' expected points added up, gets minus gives; and
-  ``blend``, what the page shows (lineup + :data:`~ontheclock.trades.analysis.
+  Lineups`), which is what the page shows; ``sum``, the players' expected points added
+  up, gets minus gives; and ``blend``, the number the page showed before 23 Dec 2026
+  and the finder still chooses by (lineup + :data:`~ontheclock.trades.analysis.
   SUM_WEIGHT` x sum).
-* **Real**: what the trade really did over the same weeks, by the report card's
-  method (:func:`ontheclock.transactions.grade.grade_move`: best lineup by real points
-  with the trade against the same roster without it).
+* **Real**: what the trade really did over the same weeks, by lineups a manager could
+  have set (:func:`ontheclock.trades.payoff.payoff`: each week the rosters with and
+  without the trade start the best lineup by that week's estimate, real points). The
+  report card's figure (:func:`ontheclock.transactions.grade.grade_move`: lineups set
+  in hindsight, rosters of different sizes) is kept as ``card``: it reads about 2 points
+  a week too hard on the side giving more players, because managers' started lineups
+  capture almost none of the hindsight points.
 
 The measure is how well each forecast tracks the real result: the correlation across
-trade sides, and how often it names the side that really gained more (trades whose real
-gap is under :data:`CLEAR_WINNER` points are left out of that rate). Settings were
-chosen on the tune part of the split; the test part is the reported number
-(docs/TRADES.md).
+trade sides, how often it names the side that really gained more (trades whose real
+gap is under :data:`CLEAR_WINNER` points are left out of that rate), and for the side
+giving more players how far the shown number is from real. Settings were chosen on the
+tune part of the split; the test part is the reported number (docs/TRADES.md).
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason
@@ -33,11 +38,13 @@ from ontheclock.sealed import in_tune_part, is_left_out
 from ontheclock.trades.analysis import SUM_WEIGHT, confidence
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
+from ontheclock.trades.payoff import payoff
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, grade_move
 from ontheclock.transactions.season import season_input
 from ontheclock.waivers.form import FormWeights
 from ontheclock.waivers.knowledge import Knowledge, News
+from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 from ontheclock.waivers.stats import SeasonStats
 
@@ -60,10 +67,17 @@ class SideCheck:
     lineup: float
     sum: float
     real: float
+    """Real points over ``weeks``, by lineups set from the estimate known at the time."""
+    card: float = 0.0
+    """The report card's figure for the same trade (hindsight lineups), kept to compare."""
     players: int = 2
     """Players who changed teams in the trade, both sides together."""
     best: str = ""
     """The player this side got who was expected to score most (``""``: got none)."""
+    gave: int = 0
+    """Players this side gave."""
+    got: int = 0
+    """Players this side got."""
 
     @property
     def blend(self) -> float:
@@ -80,7 +94,7 @@ class TradeCheck:
     def confidence(self) -> float:
         """The confidence the page would have shown for the side ahead."""
         a, b = self.sides
-        return confidence(a.blend - b.blend, a.weeks, a.players)
+        return confidence(a.lineup - b.lineup, a.weeks, a.players)
 
 
 @dataclass
@@ -106,14 +120,41 @@ class TradeBacktest:
         bands = ", ".join(
             f"{floor:.0%}+: {rate:.0%} of {n}" for floor, n, rate in calibration(self.trades)
         )
-        lines.append(f"blend favoured side right, by confidence shown: {bands}")
+        lines.append(f"lineup favoured side right, by confidence shown: {bands}")
+        card = [s.card for s in sides]
+        lines.append(
+            f"report card (hindsight lineups) correlation with lineup "
+            f"{pearson([s.lineup for s in sides], card):+.3f}; "
+            f"lineup winner right by it {winner_rate(self.trades, 'lineup', 'card'):.1%}"
+        )
+        for name in ("lineup", "blend"):
+            for judge in ("real", "card"):
+                lines.append(
+                    f"uneven trades, side giving more players: mean of ({judge} - {name}) "
+                    f"{_giver_gap(self.trades, name, judge)}"
+                )
         return "\n".join(lines)
+
+
+def _giver_gap(trades: Sequence[TradeCheck], name: str, judge: str) -> str:
+    """Mean of (judge - forecast), points a week, for the side giving more players in
+    trades where one side gave more; a negative number is a forecast that is too high."""
+    gaps = []
+    for trade in trades:
+        a, b = trade.sides
+        if a.gave == b.gave:
+            continue
+        side = a if a.gave > b.gave else b
+        gaps.append((getattr(side, judge) - getattr(side, name)) / max(side.weeks, 1))
+    if not gaps:
+        return "n/a (no uneven trades)"
+    return f"{sum(gaps) / len(gaps):+.2f} over {len(gaps)} trades"
 
 
 def calibration(trades: Sequence[TradeCheck]) -> list[tuple[float, int, float]]:
     """The page's confidence, checked. For each :data:`CONFIDENCE_CHECKS` group of the
     confidence shown: its floor, the trades with a clear real winner in it, and the share
-    whose real winner the blend favoured (close to the group's own rates when honest)."""
+    whose real winner the lineup change favoured (close to the group's own rates when honest)."""
     right = dict.fromkeys(CONFIDENCE_CHECKS, 0)
     total = dict.fromkeys(CONFIDENCE_CHECKS, 0)
     for trade in trades:
@@ -123,7 +164,7 @@ def calibration(trades: Sequence[TradeCheck]) -> list[tuple[float, int, float]]:
             continue
         floor = max(f for f in CONFIDENCE_CHECKS if trade.confidence >= f)
         total[floor] += 1
-        right[floor] += (a.blend - b.blend) * gap > 0
+        right[floor] += (a.lineup - b.lineup) * gap > 0
     return [(f, total[f], right[f] / total[f] if total[f] else 0.0) for f in CONFIDENCE_CHECKS]
 
 
@@ -136,12 +177,13 @@ def pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
     return 0.0 if sxx == 0 or syy == 0 else sxy / math.sqrt(sxx * syy)
 
 
-def winner_rate(trades: Sequence[TradeCheck], name: str = "blend") -> float:
-    """Share of trades with a clear real winner whose winner the forecast named."""
+def winner_rate(trades: Sequence[TradeCheck], name: str = "lineup", judge: str = "real") -> float:
+    """Share of trades with a clear winner by ``judge`` (``real`` or ``card``) whose
+    winner the forecast named."""
     right = total = 0
     for trade in trades:
         a, b = trade.sides
-        gap = a.real - b.real
+        gap = getattr(a, judge) - getattr(b, judge)
         if abs(gap) < CLEAR_WINNER:
             continue
         total += 1
@@ -245,6 +287,7 @@ def _check_trade(
         ),
         free=frozenset(stats.positions) - on_teams,
     )
+    league = replace(league, players=_players(league, stats, knowledge))
     points = PlayerPoints(league, knowledge)
     lineups = Lineups(points, stats.positions)
     sides = []
@@ -253,6 +296,8 @@ def _check_trade(
         start = before[side.team]
         after, _dropped = lineups.fit((start - side.gives) | side.gets, max(cap, len(start)))
         lineup = lineups.points(after) - lineups.points(start)
+        kept = (start - side.gives) | side.gets
+        real = payoff(league, stats, knowledge.per_game, start, kept - frozenset(_dropped))
         added = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
         best = max(sorted(side.gets), key=points.of, default="")
         sides.append(
@@ -262,9 +307,23 @@ def _check_trade(
                 points.window(),
                 lineup,
                 added,
+                real * points.window(),
                 graded.gain,
                 players,
                 best,
+                len(side.gives),
+                len(side.gets),
             )
         )
     return TradeCheck((sides[0], sides[1]), move.picks)
+
+
+def _players(
+    league: TradeLeague, stats: SeasonStats, knowledge: Knowledge
+) -> dict[str, LivePlayer]:
+    """Positions (all :func:`payoff` reads) of everyone on a team and every free agent
+    as of the trade week: the same wire as ``trade-ideas`` counts."""
+    return {
+        p: LivePlayer(p, p, stats.positions[p], None, None, 0.0, stats.preseason.get(p, 0.0))
+        for p in sorted(stats.positions)
+    }

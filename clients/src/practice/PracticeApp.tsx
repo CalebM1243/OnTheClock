@@ -61,7 +61,7 @@ function Advice(props: {
       baseUrl: serverUrl,
       draftId,
       hello: { token: props.token, slot, ...ADVICE },
-      onStatus: (status) => store.dispatch({ kind: "status", status }),
+      onStatus: (status) => store.dispatch({ kind: "status", status, at: Date.now() }),
       onMessage: (message) => store.dispatch({ kind: "message", message, heardAt: Date.now() }),
     };
     const made = (createClient ?? ((o: ChannelOptions) => new ChannelClient(o)))(options);

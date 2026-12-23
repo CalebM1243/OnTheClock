@@ -93,8 +93,8 @@ writes the same columns for the version tested. The pass lines don't move with t
 |---|---|---|---|---|---|
 | 1 | Do the helper's moves beat making none? | +5.4 a week | 1.93 | 5.4 | 80% |
 | 2 | Do the suggested trades help you? | +1.55 a week | 0.53 | 1.5 | 83% |
-| 3 | Are shown trade points too big, and is 0.65 the right scale? | 0.65 | 0.08 | 0.23 from 1 | 94% |
-| 4 | Is the trade confidence honest? | 0.93 | 0.14 | 0.38 above 0.5 | 89% |
+| 3 | Are shown trade points too big, and is 0.71 the right scale? (old yardstick: report card; 2022-2025 on `payoff`: 0.69 [0.30, 0.99] tune, 0.54 [0.06, 0.84] held-out, so far less sure; rerun at the freeze) | 0.65 | 0.08 | 0.23 from 1 | 94% (old) |
+| 4 | Is the trade confidence honest? (old yardstick: report card, line 0.5; the line is now shuffled gap sizes, rerun at the freeze) | 0.93 | 0.14 | 0.38 above 0.5 | 89% (old) |
 | 5 | Is a second look before Sunday worth it? | +1.0 a week | 0.50 | 1.4 | 50% |
 
 **Rules for all.** Settings are the ones in the code at the freeze commit (step 3). Ranges are
@@ -132,22 +132,29 @@ luck, so about 1 in 6 (seven questions) that at least one does.
 
 ### 3. Are shown trade points too big?
 
-- **Measure:** the slope of the real lineup gap between the two sides on the gap forecast
-  **before** any scaling. Redraft trades without draft picks, at least two weeks left. 1 means
+- **Measure:** the slope of the real lineup gap between the two sides (real = `payoff`:
+  lineups set by the estimate known before each week, see the change of 23 December below)
+  on the gap forecast **before** any scaling. Redraft trades without draft picks, at least two weeks left. 1 means
   the points come true in full.
-- **Pass:** the range is below 1 and includes 0.65 (#601).
-- **Fail:** if it includes 1, the scale is taken out. If it is below 1 but misses 0.65, the
-  scale becomes the average of the two seasons' slopes.
-- **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses 0.65.
+- **Pass:** the range is below 1, above 0 and includes the code's `SHOWN_SCALE` (0.71; 0.65
+  was the first figure, #601 and the 23 December change below).
+- **Fail:** if the range includes 1 but not `SHOWN_SCALE` (0.71), the scale is taken out. If it is
+  below 1 and above 0 but misses `SHOWN_SCALE`, the scale becomes the average of the two
+  seasons' slopes. Anything else that isn't a pass (it holds both 1 and `SHOWN_SCALE`, or
+  reaches 0): "not shown in 2026", and the scale stays as it is.
+- **Dummy:** forecasts shuffled between trades. Slope near 0, so the range misses `SHOWN_SCALE` (0.71).
 
 ### 4. Is the trade confidence honest?
 
-- **Measure:** trades with a clear real winner (5 points or more). Fit one number: how much the
-  shown formula's strength (0.1466, docs/TRADES.md) must be multiplied by to fit 2026 best. 1
+- **Measure:** trades with a clear real winner (5 points or more, real = `payoff` as in
+  question 3). Forecast: the lineup change alone, the number the page now shows. Fit one
+  number: how much the shown formula's strength (0.1466, docs/TRADES.md) must be multiplied
+  by to fit 2026 best. 1
   is honest, below 1 is too sure.
-- **Pass:** the range is above 0.5 and includes 1. The line is 0.5, not 0, because
-  shuffled gap sizes still score 0.49: that dummy has the average rate right and knows nothing
-  about size.
+- **Pass:** the range includes 1 and the range of the multiplier less the mean multiplier of
+  10 shuffles of the gap sizes (the same redraws) is above 0. The yardstick is shuffled gap
+  sizes, not a fixed line: with the lineup change as forecast they score 0.60 to 0.66; the
+  dummy has the average rate right and knows nothing about size.
 - **Fail:** the page shows the average winner rate of both seasons instead of a rate per trade.
 - Reported beside it: how often the favoured side won (2025: 61%).
 
@@ -356,6 +363,34 @@ leagues. It decides nothing and its failure stops nothing. A result below 0 clos
 number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
+
+**23 December 2026, issue #758 (PR 786), made after reading only 2022 to 2025 results (the
+held-out rows of the trade study included) and before any 2026 league was crawled or compared.**
+
+* The trade page's number is now the lineup change alone (it was lineup change + 0.25 x the
+  players' points), and trades are judged by `payoff` (`trades/payoff.py`: each week both
+  rosters start the lineup the estimate known before that week would set, real points, open
+  seats filled from the wire) instead of the report card's hindsight lineups, which read
+  about 2 points a week too hard on the side giving more players (docs/TRADES.md, "Honest
+  points in uneven trades").
+* Question 3 takes its "real" from `payoff` (`SideCheck.real`). Pass: the range is below 1,
+  **above 0** (a slope of nothing must not pass) and includes the code's `SHOWN_SCALE` (0.71),
+  not the 0.65 written above. The fail lines changed because the new yardstick's range is
+  wider (it can hold both 1 and 0.71); decided on 2022 to 2025 rows, before any 2026 league was
+  read. On 2022 to 2025 rows the slope is 0.69 [0.30, 0.99] (2025
+  tune) and 0.54 [0.06, 0.84] (held-out).
+* Question 4 takes its forecast from the lineup change. Shuffled gap sizes now score 0.60 to
+  0.66, not 0.49, so "above 0.5" no longer rules out knowing nothing. Pass: the range of the
+  multiplier includes 1 **and** the range of (multiplier less the mean multiplier of 10
+  shuffled gap-size draws, same redraws) is above 0. Fail: as before. On 2025 that
+  difference is +0.70 [+0.20, +1.16] (tune) and +0.59 [+0.28, +0.88] (held-out).
+* The odd-scoring rule (a team averaging over 300 points a week before the playoffs leaves
+  its league out) now applies to questions 3 and 4 as well (`odd` in each saved trade row);
+  one 2025 league with 2 trades moved the held-out slope from 0.54 to 0.65.
+* Reported only: the old report card's hindsight `real` is saved as `card` and printed as the
+  winner rate of the page's number judged by it; `trade value minus adding up points` and the
+  all-trades rate use the lineup change.
+* The finder (question 2) still chooses by the old blend.
 
 **23 December 2026 (no 2026 league had been read): defenses in leagues that pay return yards.** Sleeper projects about four times the punt return yards a defense really gets. Its number is punt and kick returns added together. A projected weekly defense row is now paid its own `pr_yd` (the punt part), or 15.2 without one (mean of 2020 to 2024), and `pr_yd`, a player's key, is taken off the row, so a league paying `pr_yd` (players only) reads a changed defense number too. In the saved 2025 leagues with a DEF slot, 251 of 6,275 pay `def_pr_yd`, 246 pay `pr_yd` and 104 pay both: about 2% to 4% of leagues. All versions compared in the test read the same corrected number, and results are scored as before. The season averages of 2026 (11 to 18 real yards a game) had been seen, but didn't set the size.
 

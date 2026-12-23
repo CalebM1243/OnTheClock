@@ -25,7 +25,7 @@ from ontheclock.alerts_push.decide import (
     LAST_MINUTES,
     UNCHECKED_MINUTES,
     alert_for,
-    swaps_told,
+    told_keys,
 )
 from ontheclock.alerts_push.store import League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
@@ -205,6 +205,8 @@ class _Due:
     before: Told
     warned: bool = False
     """The once-a-week "open it on ESPN", to take back if it doesn't get out."""
+    reminder: bool = False
+    """Only a reminder."""
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -237,9 +239,11 @@ class AlertLoop:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         waiver_readers: dict[str, WaiverReader] | None = None,
         late_readers: dict[str, WaiverReader] | None = None,
+        reminders: bool = True,
     ) -> None:
         """``active``: whether the account may still use the server. ``late_readers``: the
-        reads for the late Sunday and Monday looks (Sleeper only)."""
+        reads for the late Sunday and Monday looks (Sleeper only). ``reminders``: the one
+        reminder for a change not made (Sleeper only, docs/ALERTS.md)."""
         self.store = store
         self.sender = sender
         self.lines = lines
@@ -248,6 +252,7 @@ class AlertLoop:
         self.late_readers = late_readers or {}
         self.active = active
         self.clock = clock
+        self.reminders = reminders
 
     async def tick(self) -> None:
         now = self.clock()
@@ -404,16 +409,27 @@ class AlertLoop:
             if not timedelta(0) < near - now <= SENT_SPAN:
                 continue
             before = await asyncio.to_thread(self.store.told, account, league, near.timestamp())
-            sent |= swaps_told(before)
+            sent |= told_keys(before)
         for kickoff in due:
             at = kickoff.timestamp()
             told = await asyncio.to_thread(self.store.told, account, league, at)
             minutes = (kickoff - now).total_seconds() / 60.0
-            alert = alert_for(week, advice, slate.kickoffs, kickoff, minutes, told, sent)
+            alert = alert_for(
+                week,
+                advice,
+                slate.kickoffs,
+                kickoff,
+                minutes,
+                told,
+                sent,
+                remind=self.reminders and league.platform == "sleeper",
+            )
             if alert is not None:
-                sent |= swaps_told(alert.told)
+                sent |= told_keys(alert.told)
                 lines = (*alert.lines, read.note) if read.note else alert.lines
-                out.append(_Due(league, kickoff, lines, alert.told, told))
+                out.append(
+                    _Due(league, kickoff, lines, alert.told, told, reminder=alert.reminder_only)
+                )
             elif not told.checked:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
@@ -471,10 +487,14 @@ class AlertLoop:
             account,
             due,
             {
-                "title": f"Kickoff in {minutes} min",
+                "title": (
+                    f"Reminder, kickoff in {minutes} min"
+                    if all(item.reminder for item in due)
+                    else f"Kickoff in {minutes} min"
+                ),
                 "body": "\n".join(lines),
                 "url": _link(first.league, "lineup"),
-                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{first.told.count}",
+                "tag": f"kickoff-{int(first.kickoff.timestamp())}-{int(now.timestamp())}",
             },
             first.kickoff,
         )

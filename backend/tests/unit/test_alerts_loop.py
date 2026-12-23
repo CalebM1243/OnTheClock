@@ -87,6 +87,9 @@ class World:
         self.asked = 0
         self.store = store
         self.disabled: set[int] = set()
+        self.reminders: bool | None = False
+        """Off here so each test sees one rule; test_alerts_reminder.py uses ``None``: the
+        loop as the server builds it."""
         self.loop = self.restart()
 
     def restart(self) -> AlertLoop:
@@ -108,6 +111,7 @@ class World:
             world.asked += 1
             return world.reads[league.league_id]
 
+        extra: dict[str, Any] = {} if self.reminders is None else {"reminders": self.reminders}
         self.loop = AlertLoop(
             self.store,
             Sender(),  # type: ignore[arg-type]
@@ -115,6 +119,7 @@ class World:
             {"sleeper": read, "espn": read},
             active=lambda account: account not in self.disabled,
             clock=lambda: world.now,
+            **extra,
         )
         return self.loop
 
@@ -524,3 +529,55 @@ def test_the_week_with_the_next_game_is_read_from_the_schedule() -> None:
     assert set(found.kickoffs) == {"BUF", "MIA", "NYJ", "NE"}
     assert found.kickoffs["NE"] == SUNDAY
     assert next_slate(rows, at("2027-12-01", "09:00")) is None
+
+
+def tags(world: World) -> list[str]:
+    return [s["tag"] for s in world.sent]
+
+
+def test_two_leagues_alerts_at_one_kickoff_have_different_tags(store: PushStore) -> None:
+    """A phone replaces a notification with the same tag, silently: league 1's alert at
+    80 minutes must stay when league 2's swap comes at 45 (issue #817)."""
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.watch("2", Read(week([player("C", "BUF", 4.0), player("D", "MIA", 8.0)], ["C"])))
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 2
+    assert len(set(tags(world))) == 2
+
+
+def test_an_out_alert_and_another_leagues_couldnt_check_have_different_tags(
+    store: PushStore,
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
+    world.watch("1", Read(week(a_out(), ["A"])))
+    world.watch("2", Read(failed=True))
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 2
+    assert "Couldn't check" in world.bodies[1]
+    assert len(set(tags(world))) == 2
+
+
+def test_one_leagues_first_and_second_alert_and_reminder_have_different_tags(
+    store: PushStore,
+) -> None:
+    world = World(store, both_sunday(), SUNDAY - timedelta(minutes=90))
+    world.reminders = None
+    world.restart()
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("C", "BUF", 10.0),
+        player("B", "MIA", 8.0),
+        player("D", "MIA", 6.0),
+    ]
+    world.watch("1", Read(week(squad, ["A", "C"])))
+    world.run_to(SUNDAY - timedelta(minutes=60))
+    hurt = [player("C", "BUF", 10.0, "Out") if p.player_id == "C" else p for p in squad]
+    world.reads["1"] = Read(week(hurt, ["A", "C"]))
+    world.run_to(SUNDAY)
+    assert [s["title"] for s in world.sent] == [
+        "Kickoff in 80 min",
+        "Kickoff in 55 min",
+        "Reminder, kickoff in 25 min",
+    ]
+    assert len(set(tags(world))) == 3

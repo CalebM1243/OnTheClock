@@ -7,7 +7,11 @@ two can't disagree. An alert is for what locks at the kickoff:
 * a starter who is out, on a bye or projects nothing, or an empty seat that a player
   locking now can fill;
 * from :data:`SWAPS_FROM_MINUTES` before, when the inactive lists are out: open changes
-  with the man to start or to sit playing now, worth :data:`MIN_POINTS` or more together.
+  with the man to start or to sit playing now, worth :data:`MIN_POINTS` or more together,
+  once (also after an alert for a starter who is out);
+* one reminder (Sleeper leagues, :func:`alert_for` with ``remind``), from
+  :data:`REMIND_FROM_MINUTES` to :data:`LAST_MINUTES` before, for what an earlier alert
+  named and a lineup read now still shows open.
 """
 
 from __future__ import annotations
@@ -25,9 +29,15 @@ LAST_MINUTES = 10
 SWAPS_FROM_MINUTES = 45
 MIN_POINTS = 1.0
 MAX_ALERTS = 2
-"""For one league and kickoff."""
+"""Alerts (not the reminder) for one league and kickoff."""
+REMIND_FROM_MINUTES = 25
+REMIND_AFTER_MINUTES = 15
+"""The reminder needs the last alert to be at least this old."""
 UNCHECKED_MINUTES = 20
 """A lineup not read by this long before its kickoff is reported as not checked."""
+FIX = "fix:"
+"""Prefix of the entries of :attr:`Told.out` that name the cover of a starter who is out,
+told with his hole: the same change isn't sent again as a swap for another kickoff."""
 SWAP = "swap:"
 """Prefix of the entries of :attr:`Told.out` that name a swap already sent, so the same
 swap isn't pushed again for the next kickoff (a 4:05 and a 4:25 PM game, say)."""
@@ -36,6 +46,15 @@ _INJURY = {"ir": "on IR", "out": "out", "doubtful": "doubtful", "questionable": 
 
 def swap_key(swap: Swap) -> str:
     return f"{SWAP}{swap.start}>{swap.sit}"
+
+
+def fix_key(swap: Swap) -> str:
+    return f"{FIX}{swap.start}>{swap.sit}"
+
+
+def told_keys(told: Told) -> frozenset[str]:
+    """The swaps and covers already sent for the kickoff ``told`` is for."""
+    return frozenset(key for key in told.out if key.startswith((SWAP, FIX)))
 
 
 def swaps_told(told: Told) -> frozenset[str]:
@@ -48,6 +67,8 @@ class Alert:
     lines: tuple[str, ...]
     told: Told
     """What to remember once it is sent."""
+    reminder_only: bool = False
+    """It holds nothing but a reminder."""
 
 
 class _Week:
@@ -93,14 +114,19 @@ def alert_for(
     minutes: float,
     told: Told,
     sent: frozenset[str] = frozenset(),
+    remind: bool = False,
 ) -> Alert | None:
     """The alert due now for ``kickoff``, ``minutes`` away, or ``None``. ``week`` is the
     one ``advice`` came from; ``kickoffs`` this week's, by team. ``sent``: swaps already
-    sent for any other kickoff (:func:`swaps_told`), which are not sent again."""
-    if told.count >= MAX_ALERTS or week.out:
+    sent for any other kickoff (:func:`told_keys`), which are not sent again. ``remind``:
+    the reminder may be due (a lineup read as of now, so Sleeper only)."""
+    if week.out:
         return None
+    can_alert = told.count < MAX_ALERTS
     look = _Week(week, kickoffs)
     out: dict[str, str] = {}
+    hole_of: dict[str, str | None] = {}
+    fixable: dict[str, Swap] = {}
     later: list[Swap] = []
     for hole in advice.holes:
         start = None if hole.fix is None else hole.fix.start
@@ -113,21 +139,75 @@ def alert_for(
             else:
                 line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
             out[hole.player or f"empty:{hole.slot}"] = line
+            hole_of[hole.player or f"empty:{hole.slot}"] = hole.player
+            if hole.fix is not None and start is not None:
+                fixable[hole.player or f"empty:{hole.slot}"] = hole.fix
         elif fix_now and hole.fix is not None:
             # The starter plays later, but the man to take his place locks now.
             later.append(hole.fix)
-    seen = sent | swaps_told(told)
-    swaps = [
+    locks = [
         s
         for s in (*later, *advice.changes)
-        if kickoff in (look.kickoff(s.start), look.kickoff(s.sit)) and swap_key(s) not in seen
+        if kickoff in (look.kickoff(s.start), look.kickoff(s.sit))
+    ]
+    seen = sent | told.out
+    swaps = [
+        s
+        for s in locks
+        if swap_key(s) not in seen
+        and fix_key(s) not in told.out
+        # Told with his hole for another kickoff: held back only where it doesn't lock.
+        and (fix_key(s) not in seen or _locks_at(look, None, s) == kickoff)
     ]
     open_ = minutes <= SWAPS_FROM_MINUTES and sum(s.points for s in swaps) >= MIN_POINTS - 1e-9
-    new = set(out) - told.out
-    if not new and not (open_ and told.count == 0):
+    # Swaps are sent once, also after an alert for a starter who is out.
+    include = can_alert and open_ and not swaps_told(told)
+    new = set(out) - told.out if can_alert else set()
+    again: list[str] = []
+    if remind and _remind_due(told, kickoff, minutes):
+        # A change locks at the earlier of its two kickoffs: it is reminded there, once.
+        mine = [key for key in out if key in told.out and key in fixable]
+        mine = [key for key in mine if _locks_at(look, hole_of[key], fixable[key]) == kickoff]
+        again = [out[key] for key in mine]
+        covers = {(fixable[key].start, fixable[key].sit) for key in mine}
+        held = [
+            s
+            for s in locks
+            if swap_key(s) in told.out
+            and _locks_at(look, None, s) == kickoff
+            and (s.start, s.sit) not in covers
+        ]
+        if again or sum(s.points for s in held) >= MIN_POINTS - 1e-9:
+            again += [look.swap(s) for s in held]
+        else:
+            again = []
+    if not new and not include and not again:
         return None
-    lines = [out[key] for key in out if key in new or told.count == 0]
-    if open_:
+    lines = [out[key] for key in out if key in new or (told.count == 0 and can_alert)]
+    if include:
         lines += [look.swap(s) for s in swaps]
-    named = {swap_key(s) for s in swaps} if open_ else set()
-    return Alert(tuple(lines), Told(told.count + 1, told.out | set(out) | named, True))
+    named = {swap_key(s) for s in swaps} if include else set()
+    named |= {fix_key(f) for f in fixable.values()}
+    count = told.count + (1 if lines else 0)
+    lines += again
+    last = kickoff.timestamp() - minutes * 60.0
+    record = Told(count, told.out | set(out) | named, True, last, told.reminded or bool(again))
+    return Alert(tuple(lines), record, reminder_only=bool(again) and count == told.count)
+
+
+def _locks_at(look: _Week, own: str | None, swap: Swap) -> datetime | None:
+    """When a change locks: the earlier kickoff of the men it moves."""
+    times = [t for t in (look.kickoff(own), look.kickoff(swap.start), look.kickoff(swap.sit)) if t]
+    return min(times) if times else None
+
+
+def _remind_due(told: Told, kickoff: datetime, minutes: float) -> bool:
+    """Whether the reminder's time has come: an alert was sent at least
+    :data:`REMIND_AFTER_MINUTES` ago, and none is yet. A record without the time of the
+    last alert (an earlier version's) gets no reminder."""
+    if told.reminded or told.count == 0 or told.last <= 0.0:
+        return False
+    if not LAST_MINUTES <= minutes <= REMIND_FROM_MINUTES:
+        return False
+    age = (kickoff.timestamp() - minutes * 60.0 - told.last) / 60.0
+    return age >= REMIND_AFTER_MINUTES - 1e-9

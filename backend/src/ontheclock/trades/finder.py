@@ -84,12 +84,22 @@ class Idea:
 
     @property
     def mine_per_week(self) -> float:
-        """The planned gain for the person's team, points a week."""
+        """The planned gain for the person's team, points a week, as the page shows it
+        (the change in the best lineup)."""
         return self.sides[0].value / self.weeks
 
     @property
     def theirs_per_week(self) -> float:
         return self.sides[1].value / self.weeks
+
+    @property
+    def finder_mine_per_week(self) -> float:
+        """What the finder ranks by and limits on: the old blend (``finder_value``)."""
+        return self.sides[0].finder_value / self.weeks
+
+    @property
+    def finder_theirs_per_week(self) -> float:
+        return self.sides[1].finder_value / self.weeks
 
 
 def hidden(league: TradeLeague) -> bool:
@@ -385,15 +395,16 @@ def find_trades(
                 continue
         idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
         if (
-            idea.mine_per_week > 0
-            and idea.theirs_per_week >= -OTHER_TEAM_COST
+            idea.finder_mine_per_week > 0
+            and idea.mine_per_week > 0  # the number shown for the user must be a gain
+            and idea.finder_theirs_per_week >= -OTHER_TEAM_COST
             and not (untradeable and not untradeable.isdisjoint(sides[0].dropped))
         ):
             passed.append(idea)
             if len(passed) == ENOUGH:
                 break
     shown: dict[str, Idea] = {}
-    for idea in sorted(passed, key=lambda i: -i.mine_per_week):
+    for idea in sorted(passed, key=lambda i: -i.finder_mine_per_week):
         shown.setdefault(idea.team_id, idea)
     return list(shown.values())[:IDEAS_SHOWN]
 

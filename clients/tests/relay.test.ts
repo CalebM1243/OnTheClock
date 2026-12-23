@@ -41,6 +41,10 @@ class Client implements ClientLike {
   retry(): void {
     this.retried += 1;
   }
+  offlines = 0;
+  offline(): void {
+    this.offlines += 1;
+  }
   online(): void {
     this.onlines += 1;
   }
@@ -479,6 +483,8 @@ describe("DraftRelay", () => {
     expect(clients[0]!.hints).toBe(1); // passed on to the channel, which paces it
     relay.received(page, { kind: "online" });
     expect(clients[0]!.onlines).toBe(1); // the network is back: the channel tries now
+    relay.received(page, { kind: "offline" });
+    expect(clients[0]!.offlines).toBe(1); // the network is gone: the channel drops now
     relay.received(page, { kind: "watch", draftId: "../x", slot: 1 });
     relay.received(page, "retry");
     await settle();
