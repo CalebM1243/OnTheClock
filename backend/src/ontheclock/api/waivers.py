@@ -268,6 +268,11 @@ class WaiverAdvice(DomainModel):
     weekly_source: str = "sleeper"
     """Where this week's numbers came from: ``sleeper``; or, when Sleeper's can't be
     read, our ``own`` forecast or the season estimate (``form``)."""
+    small_moves: bool = False
+    """Moves may be worth as little as 2 points, up to 4 of them (the owner's Sleeper
+    leagues, where that was tested)."""
+    wednesday_forecast: bool = False
+    """The moves are valued with our Wednesday forecast (QB, RB, WR, TE)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
 
@@ -313,6 +318,8 @@ class WaiverAdvice(DomainModel):
             ],
             has_defenders=advice.has_defenders,
             weekly_source=advice.weekly_source,
+            small_moves=advice.small_moves,
+            wednesday_forecast=advice.wednesday_forecast,
             ir_returns=[
                 WaiverIrReturn(
                     player=_player(r.player),

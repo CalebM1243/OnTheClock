@@ -41,6 +41,7 @@ from ontheclock.waivers.elimination_sleeper import (
 from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
+    SMALL_MOVES_HELPER,
     LiveAdvice,
     LiveKnowledge,
     LiveOutlook,
@@ -52,12 +53,18 @@ from ontheclock.waivers.live import (
     with_byes,
     with_unlisted,
 )
-from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
+from ontheclock.waivers.live_form import (
+    LiveForm,
+    WeeklyStatsStore,
+    form_outlook,
+    form_stats_of,
+)
 from ontheclock.waivers.matchup import GameLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
+from ontheclock.waivers.small_moves import ForecastReader, WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
     MIN_PROJECTED,
     Source,
@@ -143,8 +150,10 @@ class WaiverService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         in_season_form: bool = True,
         stand_in: StandIn | None = None,
+        wednesday: ForecastReader | None = None,
     ) -> None:
         self._client = client
+        self._wednesday = wednesday
         self._stand_in = stand_in
         self._monotonic = monotonic
         self._clock = clock
@@ -320,6 +329,23 @@ class WaiverService:
             rostered = frozenset(p for t in chop.alive for p in t.players)
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
+        # The lower floor, and the forecast, only where they were tested: the owner's
+        # account, Sleeper's own numbers with this season's games, and no guillotine.
+        helper = forecast = None
+        if (
+            owner
+            and chop is None
+            and numbers.stand_in is None
+            and isinstance(outlook, LiveForm)
+            and lines is not None
+        ):
+            when = week_window(await lines.week(int(season), week), lines.now())
+            if when is Window.GAMES_ON:
+                helper = SMALL_MOVES_HELPER
+            elif when is Window.BEFORE_KICKOFF:
+                forecast = await self._forecast(season, week, players, outlook, numbers, table)
+                if forecast is not None:
+                    helper = SMALL_MOVES_HELPER
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -335,7 +361,9 @@ class WaiverService:
             last_week=last_week,
             season=int(season),
             unlisted=unlisted,
-            knowledge=outlook,
+            knowledge=outlook if forecast is None else forecast,
+            lineup=outlook,
+            helper=helper,
             season_end=season_end,
             position_limits=position_limits(settings),
             returning=returning,
@@ -351,6 +379,8 @@ class WaiverService:
             news_window=None if window is None else window.value,
             refresh_seconds=fresh,
             weekly_source=numbers.source,
+            small_moves=helper is not None,
+            wednesday_forecast=forecast is not None,
         )
 
     async def _chopped(
@@ -400,6 +430,42 @@ class WaiverService:
         while len(self._users) > USERS_KEPT:
             self._users.popitem(last=False)
         return users
+
+    async def _forecast(
+        self,
+        season: str,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        today: LiveForm,
+        numbers: _Numbers,
+        scoring: ScoringSettings,
+    ) -> WednesdayOutlook | None:
+        """``today``'s outlook with the Wednesday forecast; ``None``: there is none."""
+        if self._wednesday is None:
+            return None
+        made = await self._wednesday.week(season, week)
+        if made is None:
+            return None
+        ppr = await self._played(season, week, numbers.season, league_scoring(1.0))
+        if ppr is None:
+            return None
+        outlook = WednesdayOutlook(
+            today,
+            week,
+            players,
+            made,
+            today.knowledge,
+            Knowledge(ppr, News.RESULTS, estimate=Estimate.FORM),
+        )
+        if not outlook.used:
+            return None
+        if outlook.ruled_out:
+            _log.info(
+                "waivers: %d players with a forecast are ruled out today (%d used)",
+                len(outlook.ruled_out),
+                len(outlook.used),
+            )
+        return outlook
 
     async def season_history(self, season: str, week: int) -> Knowledge | None:
         """This season's games before ``week``, to tell who has missed how many
