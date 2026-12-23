@@ -10,6 +10,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { teamLabel, teamLabelFor, type TeamNames } from "./names";
 import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
 import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
+import { NeedsKey } from "./NeedsKey";
 
 export interface RivalriesProps {
   readonly serverUrl: string;
@@ -38,11 +39,7 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <p class="ots-status">Reading your league's games…</p>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind === "problem") {
     return (

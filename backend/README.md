@@ -339,7 +339,10 @@ Only a session that has been given write access to `data\jobs` on the PC (a fold
 grant) can drop a job there. A cloud session without that grant still asks the PC
 session to queue it, but no longer has to dictate the command.
 
-Set it up once, from the repo root (no admin rights; Windows PowerShell):
+Set it up once, from the repo root (no admin rights; Windows PowerShell). After that the
+PC looks after itself: the same task keeps the other PC tasks registered (the list is
+`deploy/pc-tasks.json`), queues new files of `deploy/pc-jobs` once, and keeps Windows awake
+while a job runs. See "The PC looks after itself" below.
 
 ```powershell
 .\deploy\job-runner-task.ps1 -Action Register
@@ -366,6 +369,32 @@ copy's commit, the queue and the last log lines; `-Action Unregister -RemoveChec
 removes it all (both copies). To pause the queue, create `data\jobs\STOP` (delete it to resume).
 `ontheclock jobs status --data data` says whether a runner is running (exit 3) and
 what waits.
+
+**The PC looks after itself.** Every tick, once the runner copy is current, the task also:
+
+- *Keeps the other tasks registered* (model promote, captures copy, Sleeper snapshot, news
+  evidence; `deploy/pc-tasks.json`). A task that is missing, or was made by an older version
+  of its script (compared by a hash kept in `data\tasks\stamps`), is registered again with
+  the runner copy's script, as you and without admin rights. A task you removed with its
+  script's `-Action Unregister` stays removed (a marker in `data\tasks\removed`) until you
+  run its `-Action Register` yourself. It never makes or changes the models token: a task
+  that needs one is skipped (and logged) until `deploy\model-promote-task.ps1 -Action
+  Register` has been run once. It never touches its own task.
+- *Queues waiting jobs*: a new file in `deploy/pc-jobs` is queued once, by the same allowlist
+  check as `home-setup.ps1`, never when it was already queued, run or refused, and not while
+  `data\jobs\STOP` exists.
+- *Runs the daily news and Sleeper snapshot tasks from the runner copy's backend* (always
+  current main), or from your clone's `backend\.venv` when the runner copy's `ontheclock`
+  does not start; their `task.log` says which. The output folders did not move.
+- *Keeps Windows awake only while a job runs* (`SetThreadExecutionState`, asked when the
+  job starts, given back when it ends, also after a failure, a time limit or Ctrl+C). The
+  screen may still turn off, no power setting changes, and a closed laptop lid still sleeps.
+
+The first two steps are logged to `data\logs\job-runner.log` and never stop the runner or
+the extension build. To switch them off without removing the task, create the file
+`data\tasks\OFF`; delete it to switch them on again. `data\jobs\STOP` still pauses the
+queue as before. To get this the first time, run `deploy\home-setup.ps1` once more; after
+that nothing needs to be run by hand.
 
 To run one by hand instead, in its own window:
 
@@ -991,6 +1020,7 @@ file works too). See `src/ontheclock/config.py`.
 | `ONTHECLOCK_ADVICE_CONSENSUS_WEIGHT` | `0.25` | The ranks' share of that mix (0 to 1) |
 | `ONTHECLOCK_ADVICE_PROJECTIONS_HOURS` | `6` | How long a season's projections are used before they are read again (up to 168) |
 | `ONTHECLOCK_IN_SEASON_FORM` | `true` | On the live Sleeper waiver and trade pages, value the weeks after this one from this season's games. `false`: from the season projection, which Sleeper leaves at its draft-day value (docs/WAIVERS.md) |
+| `ONTHECLOCK_LEAGUE_WARM_UP` | `true` | After a start, in the regular season, read once in the background what the first Waivers or Lineup page would (projections, weekly stats, schedule, ESPN's week). `false`: the first page reads them itself |
 | `ONTHECLOCK_ADVICE_WORKERS` | `1` | Advice calculations at once. 1: a thread of this process. 2 or more: that many worker processes (about 80 MB each), so advice can use more than one core. 0: one per core this process may use, at most 4. See `docs/CAPACITY.md` |
 | `ONTHECLOCK_ADVICE_TIMEOUT_SECONDS` | `10` | How long a request waits for its advice before it is told to ask again |
 | `ONTHECLOCK_ADVICE_PER_CLIENT` | `4` | Advice calculations one client address may have running or waiting at once (1 to 64) |

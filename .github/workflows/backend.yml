@@ -292,7 +292,16 @@ jobs:
         env:
           OTC_CHAOS_CLIENT: ${{ runner.temp }}/chaos-client/client.mjs
           OTC_CHAOS_SERVER_CPUS: worker
-        run: uv run pytest -m chaos -n 4 -p no:cacheprovider
+        run: uv run pytest -m chaos tests/chaos -n 4 -p no:cacheprovider
+      - name: Load test, alone (about a minute)
+        # Not beside the other chaos tests: it times advice against a pick every 2 s, and
+        # their servers and clients take CPU from it that the live server never loses (on
+        # 23 December it failed in 7 of 65 runs there, longest wait 10.5 to 12.5 s of the
+        # 8 s allowed; alone, 2.3 to 3.8 s). The limits are unchanged. Runs even when the
+        # step above failed, so one failure can't hide the other.
+        if: ${{ !cancelled() && steps.affected.outputs.run == 'true' }}
+        timeout-minutes: 4
+        run: uv run pytest -m chaos tests/load -p no:cacheprovider
 
   sanity:
     # Whole simulated drafts with the pick advice across league settings; fails on

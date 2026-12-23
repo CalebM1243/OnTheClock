@@ -116,9 +116,11 @@ def test_the_age_ends_the_message_and_open_espn_is_sent_once(store: PushStore) -
     world.want("4", WaiverRead(tab().model_copy(update={"moves": []}), note="Old news."))
     world.run_to(EARLY)
     [body] = world.bodies
-    move, age, told = body.split("\n")
+    first, move, age, second, told, third, told_again = body.split("\n")
+    assert (first, second, third) == tuple(f"Sleeper league {n}:" for n in (1, 2, 3))
     assert move.startswith("Add Player N")
-    assert (age, told) == (note, OPEN_ESPN)
+    # The age stays in its own league's block; the same line in two leagues is said in each.
+    assert (age, told, told_again) == (note, OPEN_ESPN, OPEN_ESPN)
 
 
 class _Lines:
@@ -285,7 +287,7 @@ def test_a_second_message_does_not_take_the_place_of_another_leagues_moves(
     world.run_to(ALERT + timedelta(minutes=10))
     assert len(world.sent) == 1
     assert OPEN_ESPN in world.bodies[0]
-    assert world.bodies[0].startswith("Add Player N")
+    assert world.bodies[0].startswith("Sleeper league 1:\nAdd Player N")
     world.waivers["2"] = one_move()
     world.run_to(ALERT + timedelta(minutes=30))
     assert len(world.sent) == 2

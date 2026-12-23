@@ -18,7 +18,19 @@ every -EveryMinutes minutes:
      (npm ci, npm run build:extension) and puts it in <repo>\clients\dist\extension,
      the folder Chrome loads, so the extension keeps its id and settings; skipped while
      your own clients/ folder has uncommitted changes, and with -NoExtension;
-  5. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`.
+  5. keeps the other PC tasks registered (deploy\pc-tasks.json): registers one that is
+     missing or was made by an older version of its script, never one removed on purpose
+     (-Action Unregister of that task leaves a marker), never makes or changes a token,
+     and never touches this task;
+  6. queues the waiting jobs of deploy\pc-jobs once (the same rules as home-setup.ps1:
+     the allowlist check, never a job already queued, run or refused, nothing while
+     data\jobs\STOP exists);
+  7. runs `ontheclock jobs run --data <repo>\data --max-hours <RunnerHours>`; while a job
+     runs, Windows is asked not to sleep (and told it may again when the job ends).
+
+Steps 5 and 6 never stop the runner or the extension build: a failure is logged and
+the next tick tries again. To switch them off without removing this task, create the
+file <repo>\data\tasks\OFF (delete it to switch them on again).
 
 Jobs such as crawls and retrains run for hours, and the runner copy can't move while
 one runs. So while the runner runs, every -EveryMinutes minutes the task looks at main
@@ -67,6 +79,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot "pc-tasks-lib.ps1")
 
 function Test-OnWindows {
     # Windows PowerShell 5.1 (Desktop) has no $IsWindows, and StrictMode throws on
@@ -188,11 +201,18 @@ function Invoke-Logged {
     # Runs a program with everything it prints appended to the log, through cmd.exe (sh
     # elsewhere): Windows PowerShell turns a native program's stderr into errors, which
     # with ErrorActionPreference Stop would end the script on git's progress lines.
-    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [switch]$Quiet, [string]$LogFile = $Log)
+    # -TimeoutSeconds (when set) stops the program and its children after that long: exit code 124.
+    param([string]$Program, [string[]]$Arguments, [string]$WorkDir = $RepoRoot, [switch]$Quiet, [string]$LogFile = $Log, [int]$TimeoutSeconds = 0)
     New-Item -ItemType Directory -Force -Path $Logs | Out-Null
     $target = $LogFile
     if ($Quiet) { if (Test-OnWindows) { $target = "NUL" } else { $target = "/dev/null" } }
     $process = [Diagnostics.Process]::Start((New-LoggedStart $Program $Arguments $WorkDir $target))
+    if ($TimeoutSeconds -gt 0 -and -not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        if (Test-OnWindows) { & taskkill.exe /T /F /PID $process.Id | Out-Null } else { $process.Kill() }
+        [void]$process.WaitForExit(10000)
+        Write-Log "stopped after $TimeoutSeconds seconds: $(Split-Path $Program -Leaf)"
+        return 124
+    }
     $process.WaitForExit()
     return $process.ExitCode
 }
@@ -470,6 +490,54 @@ function Update-Runner([string]$gitExe) {
     return $state
 }
 
+function Get-ModelsTokenFile {
+    return (Join-Path ([Environment]::GetFolderPath("UserProfile")) ".ontheclock\models_token.dpapi")
+}
+
+function Invoke-Housekeeping {
+    # Keeps the other PC tasks registered and the waiting jobs queued, from the runner
+    # copy's files (the latest main). Never throws: the runner and the extension build
+    # come first, and the next tick tries again.
+    param(
+        [string]$ScriptDir = (Join-Path $Checkout "deploy"),
+        [scriptblock]$TaskExists = { param($name) [bool](Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) },
+        [scriptblock]$Register = $null,
+        [scriptblock]$Check = $null
+    )
+    try {
+        if (Test-Path (Join-Path (Join-Path $Data "tasks") "OFF")) { return }
+        if (-not (Test-Path (Join-Path $ScriptDir "pc-tasks.json"))) { return }
+        if (-not $Register) {
+            $Register = {
+                param([string]$scriptPath)
+                $shell = (Get-Process -Id $PID).Path
+                return (Invoke-Logged $shell @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $scriptPath,
+                    "-Action", "Register", "-RepoRoot", $RepoRoot) -TimeoutSeconds 300)
+            }
+        }
+        if (-not $Check) {
+            $Check = {
+                param([string]$path)
+                $code = Invoke-Logged $VenvPython @("-I", "-m", "ontheclock.cli", "jobs", "check", $path, "--data", $Data) -TimeoutSeconds 120
+                return @{ Code = $code; Err = "see $Log" }
+            }
+        }
+        $null = Sync-PcTasks -ScriptDir $ScriptDir -RepoRoot $RepoRoot -TokenFile (Get-ModelsTokenFile) `
+            -TaskExists $TaskExists -Register $Register -OnLog { param($line) Write-Log $line }
+    } catch {
+        Write-Log "tasks not checked: $($_.Exception.Message)"
+    }
+    try {
+        if (Test-Path (Join-Path (Join-Path $Data "tasks") "OFF")) { return }
+        if (-not $Check -or -not (Test-Path (Join-Path $ScriptDir "pc-jobs"))) { return }
+        $jobs = Add-WaitingJobs -JobsSource (Join-Path $ScriptDir "pc-jobs") -Data $Data -Check $Check -RespectStop
+        if ($jobs.Added -gt 0) { Write-Log "queued $($jobs.Added) waiting job(s) from deploy\pc-jobs" }
+        foreach ($bad in $jobs.Bad) { Write-Log "job not queued: $bad" }
+    } catch {
+        Write-Log "jobs not queued: $($_.Exception.Message)"
+    }
+}
+
 function Invoke-Tick {
     if (-not (Test-Path $Data)) { throw "no data folder at $Data" }
     # Quiet when there is nothing to do: this runs every few minutes.
@@ -479,6 +547,7 @@ function Invoke-Tick {
         if (-not $NoExtension) {
             try { Update-ExtensionAside (Find-Git) } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
         }
+        Invoke-Housekeeping
         return
     }
     $gitExe = Find-Git
@@ -491,6 +560,7 @@ function Invoke-Tick {
     if (-not $NoExtension) {
         try { Update-Extension $gitExe } catch { Write-Log "extension not rebuilt: $($_.Exception.Message)" }
     }
+    Invoke-Housekeeping
     if ($state -eq 3) {
         Write-Log "another runner holds data\jobs; this one starts later"
         return
@@ -529,7 +599,9 @@ switch ($Action) {
             Write-Output "          rebuild the extension into $(Join-Path $RepoRoot 'clients')\dist\extension when clients/ changed,"
             Write-Output "          (while a runner runs: every $EveryMinutes minutes, built in $ExtensionCheckout)"
         }
-        Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours"
+        Write-Output "          keep the other tasks (deploy\pc-tasks.json) registered and queue the waiting jobs (deploy\pc-jobs),"
+        Write-Output "          (switched off while $(Join-Path (Join-Path $Data 'tasks') 'OFF') exists),"
+        Write-Output "          ontheclock jobs run --data `"$Data`" --max-hours $Hours (Windows stays awake while a job runs)"
         Write-Output "Command:  wscript.exe //B //Nologo `"$(Join-Path $PSScriptRoot 'hidden-launch.vbs')`" powershell.exe $(Get-TaskArguments)"
         Write-Output "Log:      $Log"
         Write-Output "Nothing was changed. Use -Action Register to set it up."

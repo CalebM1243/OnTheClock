@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -462,3 +463,168 @@ def test_an_espn_starter_in_a_slot_the_league_doesnt_list_is_kept() -> None:
     raw["lineup"] = [{"playerId": first, "slotId": 6, "locked": False}]
     week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
     assert week.mine.starters == (str(first),)
+
+
+def _stale(scored_at: datetime, now: datetime) -> Any:
+    players = [
+        _player("a", "THU", 10.0),
+        _player("b", "EAR", 10.0),
+        _player("c", "SNF", 10.0),
+        _player("x", "LAT", 10.0),
+        _player("y", "MNF", 10.0),
+        _player("z", "SNF", 10.0),
+    ]
+    week = _week(players, ("a", "b", "c"), ("x", "y", "z"), scored={"a": 20.0, "b": 5.0})
+    week = replace(week, scored_at=scored_at)
+    return advise(live_week(week, GAMES, now))
+
+
+def test_a_visit_before_every_game_counts_no_scores_and_says_so() -> None:
+    board = _stale(THURSDAY - timedelta(hours=14), SUNDAY_1 + timedelta(hours=1)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert not board.known
+    assert board.as_of == THURSDAY - timedelta(hours=14)
+    # By the clock an hour after Sunday's 1 PM kickoff: Thursday's game is over, that
+    # one is still on, and the rest are to come. Mine: b (on), c. Theirs: x, y, z.
+    assert (board.left, board.opponent_left) == (2, 3)
+
+
+def test_between_two_kickoffs() -> None:
+    visit = THURSDAY + timedelta(hours=4)  # after Thursday's game, before Sunday's
+    board = _stale(visit, SUNDAY_1 + timedelta(hours=1)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert board.known  # Thursday's score is real
+    assert board.points == 20.0
+    assert board.as_of == visit
+
+
+def test_during_a_game_the_players_left_follow_the_clock() -> None:
+    board = _stale(THURSDAY - timedelta(hours=14), SUNDAY_1 + timedelta(minutes=30)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert board.left == 2  # EAR's game is still on, SNF's not begun, THU's is over
+
+
+def test_a_visit_after_the_last_kickoff_so_far_is_as_before() -> None:
+    visit = SUNDAY_1 + timedelta(minutes=45)
+    board = _stale(visit, SUNDAY_1 + timedelta(minutes=50)).scoreboard
+    assert board is not None
+    assert not board.unscored
+    assert board.known
+    assert board.as_of is None
+
+
+def test_a_sleeper_week_has_no_visit_to_be_older_than() -> None:
+    players = [_player("a", "THU", 10.0), _player("x", "EAR", 10.0)]
+    week = _week(players, ("a",), ("x",), scored={"a": 20.0, "x": 5.0})
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1))).scoreboard
+    assert board is not None
+    assert not board.unscored
+    assert board.known
+
+
+def test_a_visit_during_the_last_game_is_old_once_it_has_ended() -> None:
+    """Reviewer M1: the scores stop mid-game, so no margin and no "0 left" beside them."""
+    board = _stale(SUNDAY_1 + timedelta(hours=1), SUNDAY_1 + timedelta(hours=6)).scoreboard
+    assert board is not None
+    assert board.ended
+    assert board.as_of == SUNDAY_1 + timedelta(hours=1)
+    assert board.known
+    quiet = _stale(SUNDAY_1 + timedelta(hours=1), SUNDAY_1 + timedelta(hours=2)).scoreboard
+    assert quiet is not None
+    assert not quiet.ended  # the game is still on
+
+
+def test_a_visit_at_the_exact_kickoff_second_is_old_too() -> None:
+    board = _stale(SUNDAY_1, SUNDAY_1 + timedelta(minutes=30)).scoreboard
+    assert board is not None
+    assert board.unscored
+
+
+def test_a_bench_player_whose_game_began_after_the_visit_brings_up_no_note() -> None:
+    players = [_player("a", "THU", 10.0), _player("x", "THU", 10.0), _player("bn", "EAR", 5.0)]
+    week = _week(players, ("a",), ("x",), bench=("bn",), scored={"a": 20.0, "x": 5.0})
+    week = replace(week, scored_at=THURSDAY + timedelta(hours=1))
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1))).scoreboard
+    assert board is not None
+    assert not board.unscored
+
+
+def test_known_looks_at_both_sides_starters_and_not_the_bench() -> None:
+    players = [_player("a", "SNF", 10.0), _player("x", "THU", 10.0), _player("bn", "THU", 5.0)]
+    week = _week(players, ("a",), ("x",), bench=("bn",), scored={"x": 5.0, "bn": 3.0})
+    week = replace(week, scored_at=THURSDAY + timedelta(hours=1))
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1))).scoreboard
+    assert board is not None
+    assert board.known  # the opponent's starter has a real score
+    assert board.points == 0.0
+    only_bench = _week(players, ("a",), ("a",), bench=("bn",), scored={"bn": 3.0})
+    only_bench = replace(only_bench, scored_at=THURSDAY + timedelta(hours=1))
+    board = advise(live_week(only_bench, GAMES, SUNDAY_1 + timedelta(hours=1))).scoreboard
+    assert board is not None
+    assert not board.known
+
+
+def test_the_api_passes_on_the_old_visit_fields() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    week = replace(
+        _week(
+            [_player("a", "THU", 10.0), _player("x", "EAR", 10.0)],
+            ("a",),
+            ("x",),
+            scored={"a": 20.0},
+        ),
+        scored_at=THURSDAY + timedelta(hours=1),
+    )
+    out = lineup_out(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1)))
+    assert out.live is not None
+    assert out.live.unscored
+    assert out.live.known
+    assert out.live.as_of == THURSDAY + timedelta(hours=1)
+    ended = lineup_out(
+        live_week(
+            replace(week, scored_at=SUNDAY_1 + timedelta(hours=1)),
+            GAMES,
+            SUNDAY_1 + timedelta(hours=6),
+        )
+    )
+    assert ended.live is not None
+    assert ended.live.ended
+
+
+def test_a_visit_during_the_last_game_keeps_its_time_with_nothing_begun_after_it() -> None:
+    players = [_player("a", "THU", 10.0), _player("x", "THU", 10.0)]
+    week = _week(players, ("a",), ("x",), scored={"a": 12.0, "x": 9.0})
+    visit = THURSDAY + timedelta(hours=1)
+    week = replace(week, scored_at=visit)
+    board = advise(live_week(week, GAMES, THURSDAY + timedelta(hours=6))).scoreboard
+    assert board is not None
+    assert board.ended
+    assert not board.unscored
+    assert board.as_of == visit
+
+
+def test_a_bench_player_whose_game_ended_since_the_visit_brings_up_no_note() -> None:
+    players = [_player("a", "SNF", 10.0), _player("x", "MNF", 10.0), _player("bn", "THU", 5.0)]
+    week = _week(players, ("a",), ("x",), bench=("bn",), scored={"bn": 3.0})
+    week = replace(week, scored_at=THURSDAY + timedelta(hours=1))
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=6))).scoreboard
+    assert board is not None
+    assert not board.ended
+    assert not board.unscored
+
+
+def test_the_api_says_when_no_score_is_known() -> None:
+    from ontheclock.api.lineup import lineup_out
+
+    week = replace(
+        _week([_player("a", "THU", 10.0), _player("x", "EAR", 10.0)], ("a",), ("x",)),
+        scored_at=THURSDAY - timedelta(hours=3),
+    )
+    out = lineup_out(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1)))
+    assert out.live is not None
+    assert out.live.unscored
+    assert not out.live.known

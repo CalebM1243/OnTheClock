@@ -15,7 +15,7 @@ import logging
 import re
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -123,8 +123,31 @@ class LeagueNotReadyError(ValueError):
     """The league can't be advised now (not in season, the team not found, ...)."""
 
 
+async def _nothing() -> None:
+    return None
+
+
+def _same_rows(old: list[SleeperStatRow], new: list[SleeperStatRow]) -> bool:
+    return old is new or old == new
+
+
 async def _byes(lines: GameLines | None, season: str) -> Mapping[str, int] | None:
     return None if lines is None or not season.isdecimal() else await lines.byes(int(season))
+
+
+async def settled(*reads: Awaitable[Any]) -> list[Any]:
+    """Run ``reads`` side by side and wait for every one, whatever happens to the others
+    (none is left running unobserved). Each answer is its result, or the error it raised
+    as a value: pass it to :func:`value` where the sequential code would have awaited it,
+    so the same error wins as before when several fail."""
+    return list(await asyncio.gather(*reads, return_exceptions=True))
+
+
+def value(answer: Any) -> Any:
+    """A :func:`settled` answer's result, or raise the error it holds."""
+    if isinstance(answer, BaseException):
+        raise answer
+    return answer
 
 
 @dataclass(frozen=True)
@@ -132,6 +155,14 @@ class _Kept:
     rows: list[SleeperStatRow]
     read_at: datetime
     at: float
+    same_since: float | None = None
+    """When these exact rows were first read (``None``: at ``at``). A re-read that
+    returns the same rows keeps the older time, so what is built from the rows isn't
+    thrown away."""
+
+    @property
+    def stable_at(self) -> float:
+        return self.at if self.same_since is None else self.same_since
 
 
 @dataclass(frozen=True)
@@ -209,6 +240,29 @@ class WaiverService:
             found = (str(state.get("season")), week)
         self._nfl = (found, self._monotonic())
         return found
+
+    async def warm(self) -> None:
+        """Read what the first page after a start would read, once: this and next week's
+        projections, the season's, this season's weekly stats, the schedule and ESPN's
+        week, through the stores the pages use. Only in the regular season. Never raises:
+        a read that fails here fails again, with its own handling, when a page asks."""
+        try:
+            now = await self.nfl_week()
+            if now is None:
+                return
+            season, week = now
+            reads: list[Awaitable[Any]] = [self._rows(season, 0), self._rows(season, week)]
+            if week < MAX_WEEK:
+                reads.append(self._rows(season, week + 1))
+            if self._weekly is not None:
+                reads.append(asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS))
+            if self._lines is not None and season.isdecimal():
+                reads.append(self._lines.week(int(season), week))
+            if self._average is not None:
+                reads.append(self._average.warm(season, week))
+            await settled(*reads)
+        except Exception as exc:  # a warm-up is an extra
+            _log.info("warm-up stopped (%s)", type(exc).__name__)
 
     async def week_rows(
         self, season: str, week: int, *, max_age: float
@@ -309,9 +363,16 @@ class WaiverService:
         """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
         newest news (Refresh), so this week's projections are read again if a minute old.
         ``leave_out``: positions nobody is added from (:func:`~ontheclock.waivers.live.advise`)."""
-        league = obj(await self._client.get_raw(f"/league/{league_id}"))
-        rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
-        state = obj(await self._client.get_raw_nfl_state())
+        # Side by side; their errors are raised in the order the reads used to run.
+        client = self._client
+        league_r, rosters_r, state_r, user_r, trending_r = await settled(
+            client.get_raw(f"/league/{league_id}"),
+            client.get_raw(f"/league/{league_id}/rosters"),
+            client.get_raw_nfl_state(),
+            client.get_user(username),
+            self._trending_adds(),
+        )
+        league, rosters, state = obj(value(league_r)), value(rosters_r), obj(value(state_r))
         season, week = str(league.get("season") or ""), state.get("week")
         if state.get("season_type") != "regular" or not isinstance(week, int):
             raise LeagueNotReadyError("waiver advice is for the regular season")
@@ -321,7 +382,7 @@ class WaiverService:
             raise UnexpectedPayloadError(f"not a season: {season!r}")
         if not isinstance(rosters, list):
             raise UnexpectedPayloadError("rosters are not a list")
-        user = await self._client.get_user(username)
+        user = value(user_r)
         team = _team_of(rosters, user.user_id)
         lineup = _lineup(league)
         settings = finite_numbers(league.get("settings"))
@@ -392,7 +453,7 @@ class WaiverService:
             budget_left=budget_left,
             budget_total=_budget_total(settings),
             projections_at=numbers.read_at,
-            trending=await self._trending_adds(),
+            trending=value(trending_r),
             last_week=last_week,
             season=int(season),
             unlisted=unlisted,
@@ -409,6 +470,8 @@ class WaiverService:
             addable=addable,
             add_now_first=sunday,
             leave_out=leave_out,
+            set_lineup=frozenset(str(p) for p in _list(team.get("starters")) if str(p) != "0")
+            or None,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
@@ -623,20 +686,26 @@ class WaiverService:
             if numbers := await self._stood_in(stand_in, season, week):
                 return numbers
             stand_in = None
-        try:
-            this_week = await self._rows(season, week, max_age=max_age, min_age=min_age)
-        except AdapterError:
+        # This week, next week and the season side by side. This week's failure alone
+        # decides the stand-in; the others' errors come after it, in the old order.
+        this_r, next_r, season_r = await settled(
+            self._rows(season, week, max_age=max_age, min_age=min_age),
+            self._rows(season, week + 1) if week < MAX_WEEK else _nothing(),
+            self._rows(season, 0),
+        )
+        if isinstance(this_r, AdapterError):
             if stand_in is not None and (numbers := await self._stood_in(stand_in, season, week)):
                 return numbers
-            raise
+            raise this_r
+        this_week = value(this_r)
         if (
             stand_in is not None
             and projected(this_week.rows) < MIN_PROJECTED
             and (numbers := await self._stood_in(stand_in, season, week))
         ):
             return numbers
-        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
-        return _Numbers(this_week, next_week, await self._rows(season, 0))
+        next_week = value(next_r)
+        return _Numbers(this_week, next_week, value(season_r))
 
     async def _stood_in(self, stand_in: StandIn, season: str, week: int) -> _Numbers | None:
         """``None`` when the stand-in can't be had: no season projections anywhere, or
@@ -724,7 +793,7 @@ class WaiverService:
     ) -> SeasonStats:
         """:func:`~ontheclock.waivers.live_form.form_stats`, kept until a week or the
         season projections are read again."""
-        source = (weekly.generation, season_rows.at)
+        source = (weekly.generation, season_rows.stable_at)
         key = (season, week, scoring.model_dump_json(), *source)
         if (stats := self._stats.get(key)) is not None:
             self._stats.move_to_end(key)
@@ -807,8 +876,12 @@ class WaiverService:
         weeks: list[WeekLines] | None = None
         if this is not None and (last is not None or week == 1):
             weeks = [w for w in (last, this) if w is not None]
-        # One at a time: a page waits in the shared line for Sleeper once, not twice.
-        moves = [await self._transactions(league_id, n) for n in (week - 1, week) if n >= 1]
+        moves = [
+            value(m)
+            for m in await settled(
+                *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
+            )
+        ]
         transactions: list[object] | None = None
         if all(m is not None for m in moves):
             transactions = [move for found in moves if found is not None for move in found]
@@ -868,7 +941,13 @@ class WaiverService:
                 if kept is not None and self._monotonic() - kept.at < STALE_FALLBACK_SECONDS:
                     return kept
                 raise
-            kept = _Kept(rows, self._clock(), self._monotonic())
+            now_at = self._monotonic()
+            if kept is not None and await asyncio.to_thread(_same_rows, kept.rows, rows):
+                # Same rows again: keep the old list (and what was built from it), but
+                # say they were read just now.
+                kept = _Kept(kept.rows, self._clock(), now_at, kept.stable_at)
+            else:
+                kept = _Kept(rows, self._clock(), now_at)
             self._kept[key] = kept
             return kept
 

@@ -9,6 +9,7 @@ import {
   savePlatform,
   validUsername,
   leagueIdFromInput,
+  loadChoice,
 } from "./load";
 
 export interface DeepLink {
@@ -35,13 +36,24 @@ export function parseDeepLink(hash: string): DeepLink | null {
 }
 
 /** Make the linked league the chosen one, as if picked on the page. */
-export function chooseLinked(store: { setItem(key: string, value: string): void }, link: DeepLink) {
+export function chooseLinked(
+  store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
+  link: DeepLink,
+) {
   if (link.platform === null) return;
   savePlatform(store, link.platform);
   if (link.leagueId === null) return;
   if (link.platform === "espn") store.setItem(ESPN_CHOICE_KEY, link.leagueId);
   else if (link.username !== null) {
-    saveChoice(store, { leagueId: link.leagueId, username: link.username });
+    // The same league keeps its saved name.
+    const known = loadChoice(store);
+    const name = known?.leagueId === link.leagueId ? known.name : undefined;
+    saveChoice(
+      store,
+      name === undefined
+        ? { leagueId: link.leagueId, username: link.username }
+        : { leagueId: link.leagueId, username: link.username, name },
+    );
   }
 }
 
@@ -53,7 +65,11 @@ export interface LinkedPage {
     pathname: string;
     search: string;
   };
-  readonly history: { replaceState(data: unknown, unused: string, url: string): void };
+  readonly history: {
+    /** Kept across the replace, so the open tab survives a reload. */
+    readonly state: unknown;
+    replaceState(data: unknown, unused: string, url: string): void;
+  };
   addEventListener(type: "hashchange", listener: () => void): void;
   removeEventListener(type: "hashchange", listener: () => void): void;
 }
@@ -70,7 +86,11 @@ export function pageLinks(
   return (open) => {
     const follow = (hash: string): void => {
       open(hash);
-      page.history.replaceState(null, "", page.location.pathname + page.location.search);
+      page.history.replaceState(
+        page.history.state,
+        "",
+        page.location.pathname + page.location.search,
+      );
     };
     const onHash = (): void => follow(page.location.hash);
     const onMessage = (event: MessageEvent): void => {

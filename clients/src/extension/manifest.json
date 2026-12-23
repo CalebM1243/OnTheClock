@@ -11,9 +11,10 @@
     "128": "icons/icon-128.png"
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAkudIZa09azoewK9IgsjayRDeb5Upk6nUiaDk2nkYooWn6c7iyKrC9rsc/lsP6myd58TKvDIodaMwDRWEtlBirkk6hT5botRYVxiXLHnyLYJrxHQCFswHIRPxaTzqQgtuPQVfx4zIvhwQc0ZNsQiQvlqxfEvvqAxGaU0M80ijcHDeiRzHjDNan7n1HeIz+s2M5oN9pIXgd8JoTUM0Vbj+kiAxDch/rQkYWt576w5U2XPEFnYbcFNI34qiWfBSJbgi3ZrqQcIQ17H86uYJV0qQCzzF0dtTjVfN9wq7yXSI+w/GZQDcrKyqnoRf/VGgxOUKZhLGjvPzDOFQWKqjXy/t2wIDAQAB",
-  "permissions": ["storage", "identity", "activeTab"],
+  "permissions": ["storage", "identity", "activeTab", "alarms"],
   "host_permissions": [
     "https://ontheclock-production.up.railway.app/*",
+    "https://lm-api-reads.fantasy.espn.com/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],

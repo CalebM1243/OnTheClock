@@ -35,6 +35,18 @@ let slot: number | null = state === "picker" || state === "noorder" ? null : 7;
 let picksMade = state === "waiting" ? 26 : 30;
 let collapsed = false;
 
+/** The quick answer put one player first; the whole-draft check then put the other
+ * first, by less than a point: a toss-up, and the name has changed. */
+function feedTossUp(advice: ReturnType<typeof demoMessages>[2]): void {
+  store.dispatch({ kind: "message", message: advice });
+  const [first, second, ...rest] = advice.advice.advice.options;
+  if (first === undefined || second === undefined) return;
+  const options = [{ ...second, behindBest: 0 }, { ...first, behindBest: 0.6 }, ...rest];
+  const inner = { ...advice.advice.advice, options, orderedBy: "planner" as const };
+  const planned = { ...advice, advice: { ...advice.advice, advice: inner } };
+  store.dispatch({ kind: "message", message: planned });
+}
+
 function feed(): void {
   const lastPickAt = new Date(now() - 38_000).toISOString();
   const options = { picksMade, slot: slot ?? 7, lastPickAt };
@@ -90,6 +102,10 @@ function feed(): void {
   store.dispatch({ kind: "message", message: live });
   if (slot === null) return;
   store.dispatch({ kind: "message", message: availability });
+  if (state === "tossup") {
+    feedTossUp(advice);
+    return;
+  }
   store.dispatch(
     state === "noadvice"
       ? {

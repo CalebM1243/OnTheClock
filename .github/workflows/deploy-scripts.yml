@@ -121,6 +121,11 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/news-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current
+        # Stand-ins only: registration, the job queue and the daily tasks' program choice.
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./deploy/tests/pc-tasks-lib.tests.ps1
       - name: The captures copy task script parses
         shell: pwsh
         run: |
@@ -177,6 +182,10 @@ jobs:
         shell: powershell
         timeout-minutes: 3
         run: .\deploy\tests\job-runner-task.tests.ps1
+      - name: The PC tasks keep themselves registered, queued and current, under Windows PowerShell
+        shell: powershell
+        timeout-minutes: 5
+        run: .\deploy\tests\pc-tasks-lib.tests.ps1
       - name: The hidden launcher, for real
         shell: powershell
         timeout-minutes: 3

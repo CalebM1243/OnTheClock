@@ -17,6 +17,7 @@ import { teamLabel, type TeamNames } from "./names";
 import { loadDraftReport, type LoadedDraft } from "./draft-load";
 import type { DraftPickResult } from "./recap";
 import type { LeagueFetch, Platform } from "./load";
+import { NeedsKey } from "./NeedsKey";
 
 export interface DraftVsRealityProps {
   readonly serverUrl: string;
@@ -95,11 +96,7 @@ export function DraftVsReality(props: DraftVsRealityProps): JSX.Element {
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   if (loaded === null) return <p class="ots-status">Grading your league's draft…</p>;
   if (loaded.kind === "needs-key") {
-    return (
-      <p class="otd-problem" role="alert">
-        Enter your access key on the Waivers tab first.
-      </p>
-    );
+    return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
   if (loaded.kind === "problem") {
     return (
