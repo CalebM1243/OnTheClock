@@ -206,8 +206,12 @@ class StandIn:
         store: OwnWeekStore | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         today: Callable[[], date] = lambda: datetime.now(UTC).date(),
+        also: Callable[[int], bool] | None = None,
     ) -> None:
+        """``also``: another job on the same files, run after each refresh with the
+        season (the Wednesday forecast's). It keeps the thread going in any mode."""
         self.mode: Mode = mode
+        self._also = also
         self._root = root
         self._client = client
         self._kept = kept or KeptCopies(None)
@@ -224,7 +228,7 @@ class StandIn:
 
     def start(self) -> None:
         """Keep the files fresh from a background thread until :meth:`stop`."""
-        if self.mode == "sleeper" or self._thread is not None:
+        if (self.mode == "sleeper" and self._also is None) or self._thread is not None:
             return
         self._thread = threading.Thread(target=self._run, name="stand-in", daemon=True)
         self._thread.start()
@@ -248,12 +252,13 @@ class StandIn:
                 log.warning("weekly stand-in: not enough free disk, nothing fetched")
                 return False
             failed = self._store.refresh(season)
+            also_ok = self._also is None or self._also(season)
         except Exception:  # the thread must live on
             log.warning("weekly stand-in: refresh failed", exc_info=True)
             return False
         finally:
             self._loading = None
-        return not failed
+        return also_ok and not failed
 
     # ------------------------------------------------------------- reading
 
