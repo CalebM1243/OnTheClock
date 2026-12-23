@@ -679,3 +679,35 @@ def test_a_small_swap_beside_a_hole_is_a_close_call() -> None:
     assert len(advice.holes) == 1
     assert advice.changes == ()
     assert pairs(advice.close_calls)[0] == ("q1", "q0")
+
+
+def test_a_close_call_never_brings_back_a_player_a_listed_change_benched() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 11.5, 9.0), ["w0"]))
+    assert pairs(advice.changes) == [("w1", "w0")]
+    assert all(call.start != "w0" for call in advice.close_calls)
+    assert ("w0", "w1") not in pairs(advice.close_calls)
+
+
+def test_the_riskier_pick_never_brings_back_a_player_a_listed_change_benched() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 11.5), ["w0"], wrs(10.0)[:1]))
+    assert pairs(advice.changes) == [("w1", "w0")]
+    assert advice.upside is None or advice.upside.swap.start != "w0"
+
+
+def test_a_close_call_that_costs_over_three_points_is_not_shown() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 10.4, 6.9, 7.1), ["w0"]))
+    assert advice.fine
+    shown = {c.start: c.points for c in advice.close_calls}
+    assert shown["w3"] == pytest.approx(-2.9)
+    assert "w2" not in shown  # -3.1
+
+
+def test_no_close_calls_when_every_swap_is_far_from_close() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(20.0, 5.0), ["w0"]))
+    assert advice.close_calls == ()
+
+
+def test_small_swaps_set_aside_still_lead_the_close_calls() -> None:
+    advice = advise(week((RosterSlot.WR,), wrs(10.0, 10.4, 5.0), ["w0"]))
+    assert advice.fine
+    assert pairs(advice.close_calls)[0] == ("w1", "w0")

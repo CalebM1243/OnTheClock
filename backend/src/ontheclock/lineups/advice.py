@@ -34,6 +34,10 @@ SMALL_CHANGE = 0.5
 """Among changes that are worth making, one worth fewer points than this is a close call,
 unless the others need it."""
 
+CLOSE_CALL_COST = 3.0
+"""A close call that costs more projected points than this is not shown: it isn't close.
+A judgment about what "close" means, not a fitted number."""
+
 Chance = Callable[[Collection[str]], float]
 """The odds of a lineup (the players still movable; locked starters are counted in)."""
 
@@ -508,6 +512,7 @@ def _close_calls(
     """The swaps that cost the least (win chance, else points), one per incoming player."""
     skipped = None if skip is None else (skip.swap.start, skip.swap.sit)
     priced = [planner.swap(lineup, a, b) for a, b in swaps if (a, b) != skipped]
+    priced = [s for s in priced if -s.points <= CLOSE_CALL_COST]
     priced.sort(key=lambda s: (-(s.odds if s.odds is not None else 0.0), -s.points, s.start, s.sit))
     chosen: dict[str, Swap] = {}
     for swap in priced:
@@ -656,6 +661,10 @@ def advise(week: LineupWeek) -> Advice:
     listed, small, after = _set_aside(planner, bool(found), changes, lineup)
     # Upside and close calls are about the lineup the team will have, not the best one.
     swaps = _single_swaps(planner, after, mine.active)
+    # Never tell the manager to bring back a player the listed changes just benched.
+    benched = {s.sit for s in listed if s.sit is not None}
+    benched |= {h.fix.sit for h in found if h.fix is not None and h.fix.sit is not None}
+    swaps = [(a, b) for a, b in swaps if a not in benched]
     upside = _upside(planner, swaps, after)
     seating = [p for _, p in roster.seating(after)]
 
