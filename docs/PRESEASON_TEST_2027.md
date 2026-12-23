@@ -573,7 +573,9 @@ Underdog's site.
 **Built (#871).** `ontheclock news score-2027 combined` scores this number and
 `ontheclock news combined-prices` makes its price files ([PROJECTIONS.md](PROJECTIONS.md)). The preseason
 test's level in `news score-2027` is now 2.0%; the weekly test keeps 2.5%. The script runs only
-with the packaged coefficients file whose SHA-256 is named above.
+with the packaged coefficients file whose SHA-256 is named above. Run on the study's table rebuilt
+from public files for 2020 to 2024 only, `combined-fit` gives the error cuts 28.4 (prices alone), 8.8
+(status alone) and 37.9 (both), and its refit gives back +6.366, 17.72% and 52.05%.
 
 **Still open until 30 June 2027:** the SHA-256 of `news/combined2027.py`, written here after review
 and nowhere before: `not yet filled in`.
