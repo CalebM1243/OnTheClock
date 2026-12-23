@@ -4,7 +4,9 @@ new waiver version, its inputs, its pass rule, and keeping the other questions s
 from __future__ import annotations
 
 import json
+import math
 import os
+import shutil
 import subprocess
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -338,12 +340,12 @@ def _seat(n: int, gain: dict[str, float]) -> dict[str, Any]:
     }
 
 
-def _made_rows(gain: dict[str, float], count: int = 40) -> list[dict[str, Any]]:
+def _made_rows(gain: dict[str, float], count: int = 40, noise: float = 0.1) -> list[dict[str, Any]]:
     rng = np.random.default_rng(1)
     return [
         {
             "league": f"{n:016x}",
-            "seats": [_seat(n, {a: g + rng.normal(0, 0.1) for a, g in gain.items()})],
+            "seats": [_seat(n, {a: g + rng.normal(0, noise) for a, g in gain.items()})],
         }
         for n in range(count)
     ]
@@ -360,12 +362,11 @@ def test_the_second_step_is_judged_only_after_a_pass() -> None:
     assert "dummy: " in text
     assert "fails, as it must" in text
 
-    missed = _made_rows({lg.VERSION: 0.0, lg.SUN: 2.0, lg.DUMMY: 4.0})
+    missed = _made_rows({lg.VERSION: 0.0, lg.SUN: 2.0, lg.DUMMY: -4.0})
     text = report.text(missed, own_numbers=False, sealed=False)
     assert "NOT SHOWN, and the top of the range is below +1.6" in text
     assert "second step" not in text
     assert "not judged, SUN+both minus the plain Sunday look" in text
-    assert "PASSES, so this question's test is broken" in text
 
     wide = _made_rows({lg.VERSION: 0.0}, 2)
     for i, row in enumerate(wide):
@@ -387,17 +388,78 @@ def test_a_failed_leak_check_judges_the_version_without_sleepers_number() -> Non
     assert "second step" not in text
 
 
-def test_odd_scoring_is_left_out_and_nothing_is_no_report() -> None:
-    odd = _made_rows({}, 2)
-    odd[0]["seats"][0]["arms"][lg.REAL] = {"p0": 900.0}
-    assert len(report.seats(odd).results) == 1
-    assert report.difference(report.seats([]), lg.VERSION, lg.WED).value != 0.0  # NaN
+def test_nothing_to_add_up_is_no_report_and_a_missing_arm_is_said() -> None:
+    assert math.isnan(report.difference(report.seats([]), lg.VERSION, lg.WED).value)
     with pytest.raises(SystemExit, match="no league had a competitive seat"):
         report.text([{"league": "a", "skipped": "size"}], own_numbers=False, sealed=False)
     bare = _made_rows({lg.VERSION: 3.0}, 3)
     for row in bare:
         del row["seats"][0]["arms"][lg.LIVE]
     assert "not given" in report.text(bare, own_numbers=False, sealed=False)
+
+
+def test_every_competitive_seat_counts_however_the_league_scores() -> None:
+    rows = _made_rows({}, 2)
+    rows[0]["seats"][0]["arms"][lg.REAL] = {"p0": 900.0}
+    assert len(report.seats(rows).results) == 2
+
+
+def test_each_step_reads_its_own_two_arms() -> None:
+    gains = {lg.VERSION: 5.0, lg.SUN: 2.0, lg.DUMMY: -7.0, lg.REAL: 1.0, lg.OWN: 3.0}
+    found = report.judge(report.seats(_made_rows(gains, noise=0.0)), own_numbers=False)
+    assert found.first.value == pytest.approx(5.0)
+    assert found.second.value == pytest.approx(3.0)
+    assert found.dummy.value == pytest.approx(-7.0)
+    own = report.judge(report.seats(_made_rows(gains, noise=0.0)), own_numbers=True)
+    assert own.first.value == pytest.approx(3.0)
+    assert own.second.value == pytest.approx(1.0)
+    text = report.text(_made_rows(gains, noise=0.0), own_numbers=False, sealed=False)
+    assert "SUN+both minus the real manager: +4.00" in text
+    assert "SUN+both minus no moves: +5.00" in text
+    assert "without any Sleeper number, minus Wednesday only: +3.00" in text
+
+
+def _estimate(low: float = 1.0, high: float = 2.0) -> rg.Estimate:
+    return rg.Estimate(1.0, low, high, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("changed", "says", "not_said"),
+    [
+        ({"first": (0.0, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
+        ({"first": (0.01, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
+        ({"first": (-1.0, 1.6)}, "the version stays on", "below +1.6"),
+        ({"first": (-1.0, 1.59)}, "below +1.6", "the version stays on"),
+        ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "forecast held too"),
+        ({"second": (0.01, 3.0)}, "forecast held too", "nothing changes"),
+        ({"real": (0.0, 3.0)}, "minus the real manager", "file an issue"),
+        ({"real": (0.01, 3.0)}, "file an issue", "VOID"),
+        ({"dummy": (0.0, 3.0)}, "fails, as it must", "VOID"),
+        ({"dummy": (0.01, 3.0)}, "VERDICT: VOID", "docs may say"),
+    ],
+)
+def test_the_lines_that_decide(
+    monkeypatch: pytest.MonkeyPatch,
+    changed: dict[str, tuple[float, float]],
+    says: str,
+    not_said: str,
+) -> None:
+    pairs = {
+        (lg.VERSION, lg.WED): "first",
+        (lg.VERSION, lg.SUN): "second",
+        (lg.DUMMY, lg.WED): "dummy",
+        (lg.VERSION, lg.REAL): "real",
+    }
+    usual = {"first": (1.0, 2.0), "second": (1.0, 2.0), "dummy": (-2.0, -1.0), "real": (-1.0, 1.0)}
+    held = usual | changed
+
+    def given(_: Any, first: str, second: str) -> rg.Estimate:
+        return _estimate(*held.get(pairs.get((first, second), ""), (1.0, 2.0)))
+
+    monkeypatch.setattr(report, "difference", given)
+    text = report.text(_made_rows({}, 2), own_numbers=False, sealed=False)
+    assert says in text
+    assert not_said not in text
 
 
 # --------------------------------------------------------------------- inputs
@@ -517,6 +579,43 @@ def test_question_7_alone_reads_the_first_leagues_by_hash(
     assert json.loads((out / "run-q7.json").read_text())["season"] == "2025"
 
 
+def test_the_choice_is_the_first_thousand_the_replay_can_run(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert run.VERSION_LEAGUES == 1000
+    first, second = sorted(_open())
+    options = _options(root, tmp_path / "out", season, limit=1)
+    shutil.rmtree(options.paths.seasons)
+    write_seasons(options.paths.seasons, [made.league(first, teams=16), made.league(second)])
+    assert run._version_choice(options, season) == {second}
+
+
+@pytest.mark.usefixtures("_loaded")
+def test_an_only_flag_leaves_the_other_part_out(
+    root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[str] = []
+
+    def part(name: str) -> Any:
+        def stage(o: run.Options, s: Any) -> str:
+            ran.append(name)
+            return f"{name}\n"
+
+        return stage
+
+    for name, stage in (("five", "stages"), ("six", "props_stage"), ("seven", "version_stage")):
+        monkeypatch.setattr(run, stage, part(name))
+    monkeypatch.setattr(run, "sunday_stage", part("row"))
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"prices": 1})
+    priced = run.PropsPaths(tmp_path, tmp_path, tmp_path / "f", "3")
+    options = _options(root, tmp_path / "a", season, props=priced)
+    run.run(replace(options, only_version=True))
+    assert ran == ["seven", "row"]
+    ran.clear()
+    run.run(replace(options, out=tmp_path / "b", only_props=True))
+    assert ran == ["six", "row"]
+
+
 @pytest.mark.usefixtures("_loaded")
 def test_a_failure_in_question_7_leaves_the_others_done(
     root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -579,21 +678,23 @@ def test_an_unopened_2026_run_never_reaches_question_7(
 def test_the_rehearsal_tries_question_7(
     root: Path, season: lg.Season, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    seen: list[str] = []
+    seen: list[tuple[str, inputs.VersionPaths | None]] = []
 
     def note(o: run.Options, s: Any) -> str:
-        seen.append(o.year)
+        seen.append((o.year, o.version))
         return "7."
 
     monkeypatch.setattr(run, "version_stage", note)
     options = _options(root, tmp_path / "out", season, only_version=True)
     with pytest.raises(SystemExit, match="--rehearsal"):
         run.rehearse(options)
-    given = replace(options, rehearsal=options.paths, rehearsal_version=options.version)
+    assert options.version is not None
+    own = replace(options.version, lines=tmp_path / "rehearsal-lines.json")
+    given = replace(options, rehearsal=options.paths, rehearsal_version=own)
     with pytest.raises(SystemExit, match="rehearsal-"):
         run.rehearse(replace(given, rehearsal_version=None))
     run.rehearse(given)
-    assert seen == ["2025"]
+    assert seen == [("2025", own)]
 
     def broken(*a: Any) -> Any:
         raise SystemExit("no lines")

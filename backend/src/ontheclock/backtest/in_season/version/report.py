@@ -12,9 +12,6 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.backtest import SeatResult, WaiverBacktestConfig, WaiverReport
 from ontheclock.waivers.replay import SeatSeason
 
-ODD_POINTS = 300.0
-"""A real manager averaging more points a week than this plays in a league with odd
-scoring, which would outweigh hundreds of others: its league is left out."""
 KEEP_ABOVE = 1.6
 """A miss whose range tops out below this, half of what the version showed before, takes
 those leagues back to the floor of 6, 2 moves and no forecast."""
@@ -30,7 +27,7 @@ class Verdict:
 
     @property
     def passed(self) -> bool:
-        return self.first.low > 0
+        return self.first.low > 0 and not self.dummy_passes
 
     @property
     def second_judged(self) -> bool:
@@ -60,13 +57,8 @@ def _seasons(league: str, seat: Mapping[str, Any]) -> SeatResult:
 
 
 def seats(rows: Iterable[Mapping[str, Any]]) -> WaiverReport:
-    """Every competitive seat, odd leagues out."""
-    results = [
-        _seasons(row["league"], seat)
-        for row in rows
-        if not any(sum(s["arms"][lg.REAL].values()) > ODD_POINTS for s in row.get("seats", ()))
-        for seat in row.get("seats", ())
-    ]
+    """Every competitive seat."""
+    results = [_seasons(row["league"], seat) for row in rows for seat in row.get("seats", ())]
     return WaiverReport(WaiverBacktestConfig(), (), results)
 
 
@@ -115,7 +107,12 @@ def text(rows: Sequence[Mapping[str, Any]], *, own_numbers: bool, sealed: bool) 
         f"   smallest effect seen four times in five: {first.smallest_effect:.2f};"
         f" chance to pass on a season like this: {first.chance_above(0.0):.0%}",
     ]
-    if found.passed:
+    if found.dummy_passes:
+        out.append(
+            "   VERDICT: VOID. The dummy passed, so this question's test is broken and decides"
+            " nothing."
+        )
+    elif found.passed:
         out.append(
             "   VERDICT: PASS. So the docs may say the whole version held in a season it wasn't "
             "built on (nothing about ESPN leagues, one part of it alone, or managers)."
