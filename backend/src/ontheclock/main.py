@@ -22,6 +22,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.alerts_push import espn as espn_alerts
 from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
@@ -77,7 +78,7 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
-from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
+from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
@@ -123,9 +124,10 @@ from ontheclock.sessions.room_list import EspnRoomList, RoomLists, SleeperRoomLi
 from ontheclock.signin import SignIn
 from ontheclock.trades.store import TradeLeagueStore, get_trade_store_of
 from ontheclock.transactions.store import CardStore
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
-from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.espn_store import EspnWaiverStore, Kept
 from ontheclock.waivers.stand_in import StandIn
 
 log = logging.getLogger(__name__)
@@ -408,10 +410,27 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             ready.store,
             ready.sender,
             waivers.game_lines_of(app),
-            {"sleeper": alert_loop.SleeperReader(service, LineupService(service))},
+            {
+                "sleeper": alert_loop.SleeperReader(service, LineupService(service)),
+                "espn": _espn_alert_reader(app),
+            },
             active=active,
         )
     )
+
+
+def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
+    async def kept(account_id: int, league_id: str) -> Kept | None:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,))
+        return waivers.get_espn_store_of(app).get(caller_key(account_id), league_id)
+
+    async def news(season: int, week: int, max_age: float) -> News | None:
+        service = waivers.get_espn_news(app)
+        return None if service is None else await service.read(season, week, max_age)
+
+    return espn_alerts.EspnReader(kept, news)
 
 
 def _push_subject(settings: Settings) -> str:

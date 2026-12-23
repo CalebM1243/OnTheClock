@@ -33,6 +33,9 @@ type State =
 export const BLOCKED =
   "Notifications are blocked for OnTheClock. Allow them in your phone's settings, then try again.";
 const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
+export const ESPN_NOTE =
+  "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
+  "that was. Open it after you change your lineup.";
 export const TEST_SENT = "Sent. It should arrive in a few seconds.";
 
 async function find(props: PhoneAlertsProps): Promise<State> {
@@ -137,6 +140,7 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
         platform,
         leagueId,
         username: username ?? "",
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         on,
       });
       if (problem !== null) {
@@ -155,19 +159,19 @@ function League(props: {
   readonly watching: boolean;
 }): JSX.Element {
   const { busy, watch } = props.alerts;
-  if (props.platform === "espn") {
-    return <p class="otl-note">Alerts before kickoff don't cover ESPN leagues yet.</p>;
-  }
   return (
-    <label class="otl-watch">
-      <input
-        type="checkbox"
-        checked={props.watching}
-        disabled={busy}
-        onChange={(event) => watch(event.currentTarget.checked)}
-      />
-      <span>Alert me before kickoff for this league</span>
-    </label>
+    <>
+      <label class="otl-watch">
+        <input
+          type="checkbox"
+          checked={props.watching}
+          disabled={busy}
+          onChange={(event) => watch(event.currentTarget.checked)}
+        />
+        <span>Alert me before kickoff for this league</span>
+      </label>
+      {props.platform === "espn" && <p class="otl-note">{ESPN_NOTE}</p>}
+    </>
   );
 }
 
