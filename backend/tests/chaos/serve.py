@@ -13,14 +13,18 @@ import sys
 from datetime import date
 from pathlib import Path
 
-import uvicorn
-
-from ontheclock.config import Settings
-from ontheclock.main import create_app
-from ontheclock.sessions import advice as advice_module
-
 
 def main() -> None:
+    # Imported here, not at the top: the advice process starts with ``spawn``, which imports
+    # this main module again, and the whole app (about 3 s of a CPU) would load while the
+    # only advice thread waits. The live server's main module is the ``uvicorn`` command,
+    # which does not do that, so the test must not either.
+    import uvicorn
+
+    from ontheclock.config import Settings
+    from ontheclock.main import create_app
+    from ontheclock.sessions import advice as advice_module
+
     port, sleeper, models = int(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
     advice_module._today = lambda: date(2026, 12, 12)
     settings = Settings(
