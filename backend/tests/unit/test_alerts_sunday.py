@@ -376,7 +376,8 @@ def test_what_a_league_asks_of_sleeper(league: FakeSleeperAPI) -> None:  # noqa:
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
         before = len(league.router.calls)
         assert api.portal.call(reader, 1, mine, _slate(15)).advice is not None
-    assert len(league.router.calls) - before <= 6  # the league, its teams and two weeks
+    asked = [c.request.url.path for c in league.router.calls][before:]
+    assert len(asked) <= 6, asked  # the league, its teams and two weeks
 
 
 def _moves(*states: Add) -> WaiverAdvice:
