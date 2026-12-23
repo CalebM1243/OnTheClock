@@ -138,10 +138,20 @@ def hurt_path(root: Path, season: int) -> Path:
     return root / f"wednesday-hurt-{season}.json"
 
 
+def _copied_at(copy: object) -> datetime | None:
+    """When a saved lines copy was made; ``None`` without one that can be read."""
+    try:
+        at = datetime.fromisoformat(copy["at"])  # type: ignore[index]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return at if at.tzinfo else None
+
+
 def keep_lines(root: Path, season: int, schedule: Schedule) -> None:
-    """Keep the schedule's lines as this week's Wednesday copy. Up to the first refresh
-    after Wednesday 07:00 a newer copy replaces an older one; with none by then, one
-    made within a day and a half will do; later, that week has none."""
+    """Keep the schedule's lines as this week's Wednesday copy. A newer copy replaces
+    one made before Wednesday 07:00, up to 12 hours after it; one made from 07:00 on
+    stands. With none, a copy made within a day and a half will do; later, that week
+    has none."""
     at = schedule.fetched_at
     week = schedule.week_at(at)
     if not 1 <= week <= WEEKS:
@@ -149,8 +159,10 @@ def keep_lines(root: Path, season: int, schedule: Schedule) -> None:
     path = lines_path(root, season)
     held = read_copy(path)
     wednesday = schedule.wednesday(week)
-    late = timedelta(hours=12 if str(week) in held else 36)
-    if at > wednesday + late:
+    copied = _copied_at(held.get(str(week)))
+    if copied is not None and copied >= wednesday:
+        return
+    if at > wednesday + timedelta(hours=36 if copied is None else 12):
         return
     games = [astuple(g) for g in schedule.games if g.spread is not None and g.total is not None]
     held[str(week)] = {"at": at.isoformat(), "games": games}

@@ -289,3 +289,13 @@ def test_espn_knockout_reads_who_is_out() -> None:
 def test_a_league_with_opponents_has_no_survival_key() -> None:
     body = lineup_out(_week(_espn())).model_dump_json(by_alias=True)
     assert "survive" not in body
+
+
+def test_a_guillotine_league_follows_the_same_limit() -> None:
+    week = league(EVEN, [EVEN, EVEN, EVEN], bench=((Position.WR, 10.9),))
+    out = lineup_out(week)
+    assert out.fine
+    assert out.changes == []
+    assert [c.points_change for c in out.close_calls][:1] == [0.9]
+    assert out.survive is not None
+    assert out.survive.chance_best > out.survive.chance_set

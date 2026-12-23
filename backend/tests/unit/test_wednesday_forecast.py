@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import threading
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -169,6 +170,42 @@ def test_nothing_dated_this_week_or_later_is_read() -> None:
     ]
     changed["events"] = [*before["events"], (W, "BUF", "3", []), (W + 1, "KC", "19", [])]
     assert _run(changed) == _run(before)
+
+
+def test_rows_of_this_week_or_later_and_of_the_playoffs_are_cut() -> None:
+    rows = [
+        {"game_type": kind, "week": str(week)}
+        for kind in ("REG", "POST")
+        for week in (W - 1, W, W + 1)
+    ]
+    injuries, rosters = panel.cut(W, rows, rows)
+    assert injuries == rosters == [{"game_type": "REG", "week": str(W - 1)}]
+
+
+def test_the_season_so_far_holds_no_stats_of_this_week_or_later() -> None:
+    games = [
+        {"week": str(w), "home_team": h, "away_team": a, "weekday": ""}
+        for w in range(1, 19)
+        for h, a in made.pairs(w)
+    ]
+    reports = SeasonReports.build([], [], games)
+    weekly = [made.week_rows(w) for w in range(1, 18)]
+    stats = panel.season_so_far(W, weekly, made.season_rows(), reports)
+    assert stats.week_points(W - 1)
+    assert not any(stats.week_points(w) for w in range(W, 18))
+    assert stats.teams_playing[W] == reports.playing[W]
+
+
+def test_injured_plays_of_this_week_or_later_are_not_read(tmp_path: Path) -> None:
+    events = [[w, "BUF", "3", []] for w in (W - 1, W, W + 1)]
+    files.write_copy(files.hurt_path(tmp_path, made.SEASON), {"events": events})
+    assert [e[0] for e in files.read_hurt(tmp_path, made.SEASON, W)] == [W - 1]
+
+
+def test_lines_copied_in_a_later_week_are_not_read(tmp_path: Path) -> None:
+    copies = {str(w): {"games": [[w, "BUF", "MIA", 1.0, 40.0]]} for w in (W - 1, W, W + 1)}
+    files.write_copy(files.lines_path(tmp_path, made.SEASON), copies)
+    assert set(files.read_lines(tmp_path, made.SEASON, W)) == {W - 1, W}
 
 
 def test_what_happened_last_week_is_read() -> None:
@@ -345,6 +382,7 @@ def test_a_slow_forecast_is_ready_for_the_next_page(
 
     monkeypatch.setattr(store, "_make", slow)
     monkeypatch.setattr(store_module, "WAIT_SECONDS", 0.05)
+    calls = _counted(store, monkeypatch)
 
     async def run() -> None:
         assert await store.week(str(made.SEASON), W) is None
@@ -353,6 +391,7 @@ def test_a_slow_forecast_is_ready_for_the_next_page(
         assert await store.week(str(made.SEASON), W) is not None
 
     asyncio.run(run())
+    assert calls == [W]
 
 
 def test_anything_unforeseen_is_no_forecast(
@@ -412,18 +451,27 @@ def test_lines_are_kept_as_wednesday_had_them(
     assert (week in held) is (kept and after_wednesday >= -23)
 
 
-def test_a_later_copy_replaces_wednesdays_only_until_the_first_refresh_after_it(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("hours", "totals"),
+    [
+        ((-20, 11, 13), [41, 42, 42]),  # the first refresh after 07:00 replaces
+        ((-20, 1, 11), [41, 42, 42]),  # and nothing after it does
+        ((-20, 13, 14), [41, 41, 41]),  # too late to replace
+        ((1, 11, 12), [41, 41, 41]),
+    ],
+)
+def test_a_copy_made_after_wednesday_stands(
+    tmp_path: Path, hours: tuple[int, ...], totals: list[int]
 ) -> None:
     cache = made.install_all(tmp_path)
-    totals = []
-    for hours, total in ((-20, "41"), (11, "42"), (13, "43")):
+    got = []
+    for after, total in zip(hours, ("41", "42", "43"), strict=True):
         rows = [r | {"total_line": total} for r in made.schedule_rows()]
-        at = made.wednesday(W) + timedelta(hours=hours)
+        at = made.wednesday(W) + timedelta(hours=after)
         made.install(cache, "schedules", None, made.csv_bytes(rows), at)
         files.keep_lines(tmp_path, made.SEASON, files.read_schedule(cache, made.SEASON))
-        totals.append(files.read_lines(tmp_path, made.SEASON, W)[W][0].total)
-    assert totals == [41, 42, 42]
+        got.append(files.read_lines(tmp_path, made.SEASON, W)[W][0].total)
+    assert got == totals
 
 
 def test_the_rank_lists_read_for_a_week(tmp_path: Path) -> None:
@@ -572,3 +620,153 @@ def test_when_the_server_builds_it(tmp_path: Path) -> None:
     assert built.mode == "sleeper"
     settings.in_season_form = False
     assert _wednesday(settings, client) is None
+
+
+def test_after_week_1_has_begun_the_preseason_projections_are_left_alone(tmp_path: Path) -> None:
+    made.install_all(tmp_path)
+    client = made.Client()
+    store = _store(tmp_path, client)
+
+    async def run() -> None:
+        store.bind(asyncio.get_running_loop())
+        await asyncio.to_thread(store._keep_preseason, made.SEASON)
+
+    asyncio.run(run())
+    assert client.season_reads == 0
+    assert store._kept.load_projections(str(made.SEASON)) is None
+
+
+def test_a_cut_off_play_by_play_download_is_refused(tmp_path: Path) -> None:
+    made.install_all(tmp_path)
+    cache = _served(tmp_path)
+    made.install(cache, "pbp", made.SEASON, made.pbp_gz(), made.wednesday(W))
+    entries = cache.manifest()
+    entries[f"pbp/{made.SEASON}"] = replace(entries[f"pbp/{made.SEASON}"], rows=100)
+    cache._write_manifest(entries)
+    assert not _store(tmp_path, cache=cache).refresh(made.SEASON)
+
+
+def test_new_files_make_a_new_forecast(tmp_path: Path) -> None:
+    store = _ready(tmp_path, cache=None)
+
+    async def run() -> None:
+        first = await store.week(str(made.SEASON), W)
+        await asyncio.to_thread(store.refresh, made.SEASON)
+        assert await store.week(str(made.SEASON), W) is not first
+
+    store._cache = _served(tmp_path)
+    asyncio.run(run())
+
+
+def _counted(store: WednesdayStore, monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    calls: list[int] = []
+    real = store._make
+
+    def counting(*args: Any) -> Any:
+        calls.append(args[1])
+        return real(*args)
+
+    monkeypatch.setattr(store, "_make", counting)
+    return calls
+
+
+def test_pages_asking_together_share_one_making(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _ready(tmp_path)
+    calls = _counted(store, monkeypatch)
+
+    async def run() -> None:
+        both = await asyncio.gather(*(store.week(str(made.SEASON), W) for _ in range(3)))
+        assert both[0] is not None
+        assert both[0] is both[1] is both[2]
+
+    asyncio.run(run())
+    assert calls == [W]
+
+
+@pytest.mark.parametrize("week", [0, 1, 18])
+def test_outside_weeks_2_to_17_nothing_is_read_or_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, week: int
+) -> None:
+    store = _ready(tmp_path)
+
+    async def never(*args: Any) -> None:
+        raise AssertionError("read")
+
+    monkeypatch.setattr(store._weekly, "read", never)
+    monkeypatch.setattr(store, "_current", never)
+    assert _ask(store, week) is None
+
+
+@pytest.mark.parametrize(("week", "asked"), [(1, []), (2, [2]), (17, [17]), (18, [])])
+def test_the_job_makes_ahead_only_weeks_2_to_17(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, week: int, asked: list[int]
+) -> None:
+    made.install_all(tmp_path)
+    store = _store(tmp_path, clock=lambda: made.wednesday(week))
+    seen: list[int] = []
+
+    async def note(season: str, number: int) -> None:
+        seen.append(number)
+
+    monkeypatch.setattr(store, "week", note)
+
+    async def run() -> None:
+        store.bind(asyncio.get_running_loop())
+        await asyncio.to_thread(store._warm, made.SEASON)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run())
+    assert seen == asked
+
+
+def test_week_1_has_no_week_before_it(tmp_path: Path) -> None:
+    store = _ready(tmp_path)
+    assert store._make(made.SEASON, 1, [], []) is None
+
+
+def test_the_limits() -> None:
+    assert store_module.WAIT_SECONDS == 10.0
+    assert store_module.READ_SECONDS == 20.0
+    assert store_module.RETRY_SECONDS == 600.0
+
+
+@pytest.mark.parametrize(("days_before", "used"), [(8, True), (9, False), (0, False)])
+def test_a_rank_list_is_at_most_8_days_old(tmp_path: Path, days_before: int, used: bool) -> None:
+    schedule = files.read_schedule(made.install_all(tmp_path), made.SEASON)
+    files.keep_ids(tmp_path, made.SEASON, made.id_rows())
+    day = made.wednesday(W).date() - timedelta(days=days_before)
+    files.keep_ranks(tmp_path, made.SEASON, made.rank_rows(day, "wp", "/x/ppr-rb.php"))
+    assert bool(files.read_ranks(tmp_path, made.SEASON, schedule, W).weekly) is used
+
+
+@pytest.mark.parametrize(("listed", "used"), [(60, False), (61, True)])
+def test_a_rank_list_needs_more_than_60_players(tmp_path: Path, listed: int, used: bool) -> None:
+    schedule = files.read_schedule(made.install_all(tmp_path), made.SEASON)
+    files.keep_ids(tmp_path, made.SEASON, made.id_rows())
+    friday = made.wednesday(W).date() - timedelta(days=5)
+    rows = made.rank_rows(friday, "wp", "/x/ppr-rb.php")[:listed]
+    files.keep_ranks(tmp_path, made.SEASON, rows)
+    assert bool(files.read_ranks(tmp_path, made.SEASON, schedule, W).weekly) is used
+
+
+def test_the_newest_40_dates_are_kept_and_a_players_best_rank_counts(tmp_path: Path) -> None:
+    row = made.rank_rows(date(made.SEASON, 9, 1), "wp", "/x/ppr-rb.php")[0]
+    days = [date(made.SEASON, 9, 1) + timedelta(days=n) for n in range(41)]
+    rows = [row | {"scrape_date": d.isoformat(), "ecr": ecr} for d in days for ecr in "937"]
+    files.keep_ranks(tmp_path, made.SEASON, rows)
+    held = files.read_copy(files.ranks_path(tmp_path, made.SEASON))["wk"]
+    assert list(held) == [d.isoformat() for d in days[1:]]
+    assert held[days[-1].isoformat()][row["id"]][1] == 3.0
+
+
+def test_a_copy_of_exactly_the_size_cap_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "x.json"
+    files.write_copy(path, {"a": 1})
+    monkeypatch.setattr(files, "MAX_COPY_BYTES", path.stat().st_size)
+    assert files.read_copy(path) == {"a": 1}
+    monkeypatch.setattr(files, "MAX_COPY_BYTES", path.stat().st_size - 1)
+    assert files.read_copy(path) == {}

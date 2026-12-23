@@ -265,6 +265,26 @@ local server with two accounts, before and after a restart.
 * **Dependencies and secrets.** `npm audit` finds nothing, build tools included, no Python
   package changed, and the secret scan of every commit is clean.
 
+### Rechecked that night
+
+The merges after PR 654 (through PR 711) were read, and phone alerts were attacked on a
+local server, with the push services stood in for.
+
+* **Push addresses.** The server only sends to the browser makers' push services: 45 odd
+  addresses (internal hosts, look-alike names, encoded and split ones) were tried, and
+  none led it anywhere else. It follows no redirect.
+* **Phones belong to an account.** One account can't test, remove or count another's. The
+  file shows no push address or key, no log line names one, and deleting the account
+  removes its rows.
+* **Player-line captures** hold no person or league; size, rows and fields are checked.
+* **Taking turns** now covers the season stats behind ESPN advice and every Sleeper page
+  of the League tab, so one account's many leagues wait for each other, not for
+  everyone (`api/turns.py`, `waivers/espn_form.py`).
+* **Forgotten with the account.** Trade ideas kept in memory for an ESPN league.
+* **Dependencies and secrets.** `pip-audit` and `npm audit` find nothing; the one new
+  package (`pyarrow`) is not in the server's image. The secret scan of every commit is
+  clean.
+
 ## Live news checks between picks (money)
 
 When the owner turns them on (`ONTHECLOCK_LIVE_NEWS`, docs/ARCHITECTURE.md "Live news

@@ -40,7 +40,8 @@ class StreamingHelper:
         for c in claims:
             roster.add(c.add)
             roster.discard(c.drop or "")
-        free = view.free - roster - {c.drop for c in claims}
+            roster.discard(c.to_ir or "")
+        free = view.free - roster - {c.drop for c in claims} - {c.to_ir for c in claims}
 
         def defenses(players: Iterable[str]) -> list[Candidate]:
             return [

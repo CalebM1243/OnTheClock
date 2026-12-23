@@ -104,7 +104,7 @@ class World:
                     world.ttls.append(ttl)
                 return outcome
 
-        async def read(league: League, _: Slate) -> Read:
+        async def read(account: int, league: League, _: Slate) -> Read:
             world.asked += 1
             return world.reads[league.league_id]
 
@@ -112,7 +112,7 @@ class World:
             self.store,
             Sender(),  # type: ignore[arg-type]
             Lines(),  # type: ignore[arg-type]
-            {"sleeper": read},
+            {"sleeper": read, "espn": read},
             active=lambda account: account not in self.disabled,
             clock=lambda: world.now,
         )
@@ -159,6 +159,44 @@ def a_out() -> list[LivePlayer]:
 
 def both_sunday() -> Slate:
     return slate(BUF=SUNDAY, MIA=SUNDAY)
+
+
+def test_a_full_game_day_sends_exactly_these_messages(store: PushStore) -> None:
+    """One Sunday, London to the night game, with the news changing through the day."""
+    day = slate(
+        JAX=at("2027-10-03", "09:30"),
+        BUF=SUNDAY,
+        MIA=SUNDAY,
+        SF=LATE,
+        DAL=LATE,
+        KC=at("2027-10-03", "20:20"),
+    )
+    hurt: dict[str, str] = {}
+    squad = {"L": ("JAX", 9.0), "A": ("BUF", 12.0), "C": ("SF", 11.0), "K": ("KC", 10.0)}
+    bench = {"B": ("MIA", 8.0), "D": ("DAL", 7.0)}
+
+    def news(at_time: str, **now: str) -> None:
+        world.run_to(at("2027-10-03", at_time))
+        hurt.update(now)
+        players = [
+            player(pid, team, points, hurt.get(pid))
+            for pid, (team, points) in (squad | bench).items()
+        ]
+        world.reads["1"] = Read(week(players, list(squad)))
+
+    world = World(store, day, at("2027-10-03", "06:00"))
+    world.watch("1", Read(week(fine(), ["A"])))
+    news("06:00")
+    news("08:00")  # London inactives: nobody of mine
+    news("11:35", A="Out")
+    news("14:00", L="Out")  # already played: nothing to do about it
+    news("15:00", C="Out")
+    news("19:00", K="Questionable")  # not out: no alert
+    world.run_to(at("2027-10-03", "23:00"))
+    assert [(s["title"], s["body"]) for s in world.sent] == [
+        ("Kickoff in 80 min", "Player A is out. Start Player B (+8.0)."),
+        ("Kickoff in 80 min", "Player C is out. Start Player D (+7.0)."),
+    ]
 
 
 def test_nothing_to_do_sends_nothing(store: PushStore) -> None:

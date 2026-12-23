@@ -22,7 +22,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.transactions import EspnLeagueId, get_card_store, get_service
-from ontheclock.api.waivers import _caller_key
+from ontheclock.api.waivers import _caller_key, league_place
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Kind, restored
 from ontheclock.transactions.draft import DraftCard, PickGrade, TeamDraft
@@ -146,7 +146,11 @@ class SeasonDraftReport(DomainModel):
 NO_DRAFT = "This league has no finished draft to grade."
 
 
-@router.get("/sleeper/leagues/{league_id}/draft-report", response_model=SeasonDraftReport)
+@router.get(
+    "/sleeper/leagues/{league_id}/draft-report",
+    response_model=SeasonDraftReport,
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_draft_report(
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
     service: Annotated[TransactionService, Depends(get_service)],

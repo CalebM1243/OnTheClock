@@ -57,9 +57,14 @@ class Read:
     week: LineupWeek | None = None
     failed: bool = False
     """``False`` with no week: there is nothing to alert about (season over, team gone)."""
+    missing: bool = False
+    """ESPN: no read of this NFL week to look at, so the person is told."""
+    note: str = ""
+    """A last line for any alert from this read (how old an ESPN read is)."""
 
 
-Reader = Callable[[League, Slate], Awaitable[Read]]
+Reader = Callable[[int, League, Slate], Awaitable[Read]]
+"""``(account, league, the week)``."""
 
 
 class SleeperReader:
@@ -73,7 +78,7 @@ class SleeperReader:
         self._lineups = lineups
         self._clock = clock
 
-    async def __call__(self, league: League, slate: Slate) -> Read:
+    async def __call__(self, account: int, league: League, slate: Slate) -> Read:
         try:
             async with asyncio.timeout(READ_SECONDS):
                 _, read_at = await self._waivers.week_rows(
@@ -101,6 +106,8 @@ class _Due:
     lines: tuple[str, ...]
     told: Told
     before: Told
+    warned: bool = False
+    """The once-a-week "open it on ESPN", to take back if it doesn't get out."""
 
 
 def _nfl_teams(week: LineupWeek) -> tuple[str, ...]:
@@ -165,13 +172,16 @@ class AlertLoop:
             if reader is None:
                 continue
             try:
-                due += await self._league(account, league, await reader(league, slate), slate)
+                read = await reader(account, league, slate)
+                due += await self._league(account, league, read, slate)
             except Exception:
                 log.exception("phone alerts: a league's check failed")
         if due:
             await self._send(account, due)
 
     async def _league(self, account: int, league: League, read: Read, slate: Slate) -> list[_Due]:
+        if read.missing:
+            return self._missing(league, slate)
         if read.week is None:
             return await self._unread(account, league, slate) if read.failed else []
         now = self.clock()
@@ -188,11 +198,27 @@ class AlertLoop:
             minutes = (kickoff - now).total_seconds() / 60.0
             alert = alert_for(week, advice, slate.kickoffs, kickoff, minutes, told)
             if alert is not None:
-                out.append(_Due(league, kickoff, alert.lines, alert.told, told))
+                lines = (*alert.lines, read.note) if read.note else alert.lines
+                out.append(_Due(league, kickoff, lines, alert.told, told))
             elif not told.checked:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
+
+    def _missing(self, league: League, slate: Slate) -> list[_Due]:
+        """Once a week, before the first kickoff that matters: nothing was checked."""
+        stamp = slate.season * 100 + slate.week
+        if league.warned == stamp:
+            return []
+        for kickoff in due_kickoffs(slate, self.clock()):
+            # Who played for this team last time says which kickoffs matter.
+            if league.teams and not any(slate.kickoffs.get(t) == kickoff for t in league.teams):
+                continue
+            name = PLATFORMS.get(league.platform, league.platform)
+            line = f"Couldn't check your {name} lineup, open the league on {name}."
+            told = Told()
+            return [_Due(replace(league, warned=stamp), kickoff, (line,), told, told, warned=True)]
+        return []
 
     async def _unread(self, account: int, league: League, slate: Slate) -> list[_Due]:
         """One "couldn't check" for a kickoff that is close and was never looked at."""
@@ -216,9 +242,12 @@ class AlertLoop:
     async def _send(self, account: int, due: list[_Due]) -> None:
         """One notification for everything due, saved before it goes."""
         for item in due:
-            await asyncio.to_thread(
-                self.store.tell, account, item.league, item.kickoff.timestamp(), item.told
-            )
+            if item.warned:
+                await asyncio.to_thread(self.store.remember, account, item.league)
+            else:
+                await asyncio.to_thread(
+                    self.store.tell, account, item.league, item.kickoff.timestamp(), item.told
+                )
         now = self.clock()
         first = min(due, key=lambda d: d.kickoff)
         minutes = max(1, round((first.kickoff - now).total_seconds() / 60.0))
@@ -243,9 +272,17 @@ class AlertLoop:
         if outcomes and Delivery.SENT not in outcomes and Delivery.FAILED in outcomes:
             # Nothing got through: leave it due, so the next check tries again.
             for item in due:
-                await asyncio.to_thread(
-                    self.store.tell, account, item.league, item.kickoff.timestamp(), item.before
-                )
+                if item.warned:
+                    unwarned = replace(item.league, warned=0)
+                    await asyncio.to_thread(self.store.remember, account, unwarned)
+                else:
+                    await asyncio.to_thread(
+                        self.store.tell,
+                        account,
+                        item.league,
+                        item.kickoff.timestamp(),
+                        item.before,
+                    )
 
     async def run(self) -> None:
         await asyncio.sleep(FIRST_DELAY_SECONDS)

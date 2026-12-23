@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -17,9 +18,11 @@ from ontheclock.api.turns import TooManyWaiting, turns_of
 from ontheclock.api.waivers import restore_waivers
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
+from ontheclock.domain.models import ScoringSettings
 from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.league_copies import Copy, Kind
 from ontheclock.main import create_app
+from ontheclock.waivers import service as service_module
 from ontheclock.waivers.espn import (
     ESPN_QUESTIONABLE_SHARE,
     EspnWaiverSnapshot,
@@ -27,6 +30,7 @@ from ontheclock.waivers.espn import (
 )
 from ontheclock.waivers.espn_form import (
     LOOK_SECONDS,
+    MAX_READS,
     EspnForm,
     corrected_values,
     league_scoring_of,
@@ -34,8 +38,15 @@ from ontheclock.waivers.espn_form import (
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.live_form import form_stats_of
 from ontheclock.waivers.matchup import Game, WeekLines
-from ontheclock.waivers.service import NFL_STATE_SECONDS, WaiverService
+from ontheclock.waivers.service import (
+    BUILDS_AT_ONCE,
+    NFL_STATE_SECONDS,
+    STATS_KEPT,
+    WEEKLY_RETRY_SECONDS,
+    WaiverService,
+)
 from ontheclock.waivers.stats import SeasonStats
 from tests.unit.test_waiver_live_later_weeks import SCORING, _Client
 
@@ -201,7 +212,9 @@ def _form(waivers: Waivers, **kw: Any) -> EspnForm:
 
 async def test_the_season_before_the_snapshots_week_is_read() -> None:
     waivers = Waivers(_stats())
-    assert set(await _form(waivers).read(_snapshot(MINE, [BETTER_DEF])) or {}) == set(CORRECTED)
+    assert set(await _form(waivers).read("a", _snapshot(MINE, [BETTER_DEF])) or {}) == set(
+        CORRECTED
+    )
     assert waivers.asked == [("2026", 5)]
 
 
@@ -213,27 +226,123 @@ async def test_the_season_before_the_snapshots_week_is_read() -> None:
     ],
 )
 async def test_stats_that_cannot_exist_are_not_asked_for(waivers: Waivers) -> None:
-    assert await _form(waivers).read(_snapshot(MINE, [])) is None
+    assert await _form(waivers).read("a", _snapshot(MINE, [])) is None
     assert waivers.asked == []
 
 
 async def test_missing_or_broken_stats_leave_espns_numbers() -> None:
-    assert await _form(Waivers(None)).read(_snapshot(MINE, [])) is None
+    assert await _form(Waivers(None)).read("a", _snapshot(MINE, [])) is None
 
     class Broken(Waivers):
         async def season_stats(self, *args: Any) -> SeasonStats | None:
             raise RuntimeError("down")
 
-    assert await _form(Broken(None)).read(_snapshot(MINE, [])) is None
+    assert await _form(Broken(None)).read("a", _snapshot(MINE, [])) is None
 
 
 async def test_a_slow_read_does_not_hold_the_page() -> None:
     waivers = Waivers(_stats())
     waivers.gate = asyncio.Event()
     form = _form(waivers, read_seconds=0.01)
-    assert await form.read(_snapshot(MINE, [])) is None
+    assert await form.read("a", _snapshot(MINE, [])) is None
     waivers.gate.set()
-    assert await form.read(_snapshot(MINE, [])) is not None
+    assert await form.read("a", _snapshot(MINE, [])) is not None
+
+
+async def test_one_accounts_reads_take_turns_and_leave_room_for_others() -> None:
+    waivers = Waivers(_stats())
+    waivers.gate = asyncio.Event()
+    form = _form(waivers, read_seconds=5.0)
+    snapshot = _snapshot(MINE, [])
+    mine = [asyncio.create_task(form.read("a", snapshot)) for _ in range(MAX_READS)]
+    await asyncio.sleep(0.01)
+    assert len(waivers.asked) == 1, "one at a time"
+    # One too many: ESPN's numbers at once. Another account isn't held up.
+    assert await asyncio.wait_for(form.read("a", snapshot), 1) is None
+    other = asyncio.create_task(form.read("b", snapshot))
+    await asyncio.sleep(0.01)
+    assert len(waivers.asked) == 2
+    waivers.gate.set()
+    assert None not in await asyncio.gather(*mine, other)
+    assert await form.read("a", snapshot) is not None
+
+
+async def test_a_read_given_up_on_still_counts() -> None:
+    waivers = Waivers(_stats())
+    waivers.gate = asyncio.Event()
+    form = _form(waivers, read_seconds=0.01)
+    for _ in range(MAX_READS + 3):
+        assert await form.read("a", _snapshot(MINE, [])) is None
+    waivers.gate.set()
+    await asyncio.sleep(0.05)
+    assert len(waivers.asked) == MAX_READS
+
+
+async def test_season_stats_are_built_once_for_all_and_two_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    go, running, built = threading.Event(), [0, 0], []
+    lock = threading.Lock()
+
+    def slow(week: int, held: Any, rows: Any, scoring: ScoringSettings) -> SeasonStats:
+        with lock:
+            built.append(scoring.points_per_reception)
+            running[0] += 1
+            running[1] = max(running)
+        assert go.wait(10)
+        with lock:
+            running[0] -= 1
+        return form_stats_of(week, held, rows, scoring)
+
+    monkeypatch.setattr(service_module, "form_stats_of", slow)
+    service = WaiverService(_Client())  # type: ignore[arg-type]
+    rules = [SCORING.model_copy(update={"points_per_reception": n / 100}) for n in range(4)]
+    asks = [
+        asyncio.create_task(service.season_stats("2026", 4, r)) for r in rules for _ in range(3)
+    ]
+    await asyncio.sleep(0.1)
+    assert len(built) == BUILDS_AT_ONCE
+    go.set()
+    made = await asyncio.gather(*asks)
+    assert None not in made
+    assert running[1] == BUILDS_AT_ONCE
+    assert sorted(built) == [r.points_per_reception for r in rules]
+    assert made[0] is made[1] is made[2]
+
+
+async def test_a_build_outlives_one_who_left_and_a_failed_one_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    go, tries, now = threading.Event(), [], 0.0
+
+    def build(week: int, held: Any, rows: Any, scoring: ScoringSettings) -> SeasonStats:
+        tries.append(1)
+        assert go.wait(10)
+        if len(tries) == 1:
+            raise RuntimeError("no")
+        return form_stats_of(week, held, rows, scoring)
+
+    monkeypatch.setattr(service_module, "form_stats_of", build)
+    service = WaiverService(_Client(), monotonic=lambda: now)  # type: ignore[arg-type]
+    go.set()
+    assert await service.season_stats("2026", 4, SCORING) is None  # the season's average
+    now += WEEKLY_RETRY_SECONDS
+    go.clear()
+    gone, stays = (asyncio.create_task(service.season_stats("2026", 4, SCORING)) for _ in "ab")
+    await asyncio.sleep(0.1)
+    gone.cancel()
+    await asyncio.sleep(0)
+    go.set()
+    assert await stays is not None
+    assert len(tries) == 2
+
+
+async def test_only_a_few_built_stats_are_kept() -> None:
+    service = WaiverService(_Client())  # type: ignore[arg-type]
+    for n in range(STATS_KEPT + 2):
+        rules = SCORING.model_copy(update={"points_per_reception": n / 100})
+        assert await service.season_stats("2026", 4, rules) is not None
+    assert len(service._stats) == STATS_KEPT
 
 
 async def test_weeks_already_held_are_not_read_again() -> None:
@@ -383,10 +492,12 @@ class Values:
     def __init__(self, *answers: dict[str, float] | None) -> None:
         self.answers = list(answers)
         self.waits: list[float | None] = []
+        self.callers: set[str] = set()
 
     async def read(
-        self, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+        self, caller: str, snapshot: EspnWaiverSnapshot, seconds: float | None = None
     ) -> dict[str, float] | None:
+        self.callers.add(caller)
         self.waits.append(seconds)
         return self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
 
@@ -414,6 +525,8 @@ def test_a_look_waits_far_less_than_the_upload() -> None:
         body = _snapshot(MINE, [BETTER_WR]).model_dump(by_alias=True, mode="json")
         client.post(ROUTE, content=json.dumps(body))
         client.get(ROUTE)
+    [caller] = form.callers
+    assert app.state.espn_waivers.leagues(caller), "counted against whose league it is"
     assert form.waits == [None, LOOK_SECONDS]
     assert LOOK_SECONDS < 1
 
@@ -472,12 +585,13 @@ def test_an_answer_worked_out_again_after_a_kickoff_keeps_the_values() -> None:
 
 async def test_a_restored_read_is_worked_out_with_the_values() -> None:
     app = _app()
-    app.state.espn_form = Values(CORRECTED)
+    form = app.state.espn_form = Values(CORRECTED)
     app.state.game_lines = Schedule()
     payload = _snapshot(MINE, [BETTER_WR]).model_dump_json(by_alias=True).encode()
     (await restore_waivers(app, "me", Copy(Kind.WAIVERS, "1234567", AT, payload), 0.0))()
     kept = app.state.espn_waivers.get("me", "1234567")
     assert kept is not None
+    assert form.callers == {"me"}
     assert [m.add.player_id for m in kept.advice.moves] == [str(FREE_WR)]
 
 

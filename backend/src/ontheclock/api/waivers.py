@@ -11,7 +11,7 @@ never submits a claim, and every answer says how old its data is.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Annotated, Literal
@@ -31,11 +31,12 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS
 from ontheclock.adapters.sleeper.seasons import obj
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.security import Caller, is_owner, limit_client, require_token
-from ontheclock.api.turns import TooManyWaiting, turns_of
+from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
-from ontheclock.lineups.espn import keep_espn_week
+from ontheclock.lineups.espn import espn_week, keep_espn_week
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
@@ -458,7 +459,17 @@ def get_waivers(request: Request) -> WaiverService:
     return get_waivers_of(request.app)
 
 
-@router.get("/sleeper/leagues/{league_id}/waivers", response_model=WaiverAdvice)
+async def league_place(request: Request) -> AsyncIterator[None]:
+    """FastAPI dependency: a Sleeper league page waits for its account's others."""
+    async with places_of(request.app).place(_caller_key(request)):
+        yield
+
+
+@router.get(
+    "/sleeper/leagues/{league_id}/waivers",
+    response_model=WaiverAdvice,
+    dependencies=[Depends(league_place)],
+)
 async def league_waivers(
     request: Request,
     league_id: Annotated[str, Path(pattern=r"^\d{1,25}$")],
@@ -587,7 +598,7 @@ async def espn_waivers_from_snapshot(
     read_at = datetime.now(UTC)
     news, corrected = await asyncio.gather(
         _read_news(request.app, snapshot.season, snapshot.period),
-        _corrected(request.app, snapshot),
+        _corrected(request.app, _caller_key(request), snapshot),
     )
     sleeper = _from_sleeper(request.app, snapshot, news, read_at)
     # Off the event loop: a big league takes a fair part of a second (docs/WAIVERS.md).
@@ -700,7 +711,7 @@ def _keep_waivers(
 
 async def restore_waivers(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     snapshot = EspnWaiverSnapshot.model_validate_json(copy.payload)
-    corrected = await _corrected(app, snapshot)
+    corrected = await _corrected(app, caller, snapshot)
     byes = await game_lines_of(app).byes(snapshot.season)
     games = await game_lines_of(app).week(snapshot.season, snapshot.period)
     settled = await _settled(snapshot, game_lines_of(app))
@@ -772,7 +783,7 @@ def get_espn_news(app: FastAPI) -> EspnNews | None:
 
 
 async def _corrected(
-    app: FastAPI, snapshot: EspnWaiverSnapshot, seconds: float | None = None
+    app: FastAPI, caller: str, snapshot: EspnWaiverSnapshot, seconds: float | None = None
 ) -> dict[str, float] | None:
     """``None``: ESPN's own numbers (switched off, ``espn_waiver_form``, or no stats)."""
     if not app.state.settings.espn_waiver_form:
@@ -782,7 +793,7 @@ async def _corrected(
         advice: AdviceService | None = getattr(app.state, "advice", None)
         form = EspnForm(get_waivers_of(app), None if advice is None else advice.players)
         app.state.espn_form = form
-    return await form.read(snapshot, seconds)
+    return await form.read(caller, snapshot, seconds)
 
 
 async def _read_news(app: FastAPI, season: int, period: int) -> News | None:
@@ -825,6 +836,19 @@ def _from_sleeper(
     )
 
 
+async def espn_alert_week(
+    app: FastAPI, snapshot: EspnWaiverSnapshot, read_at: datetime, news: News | None
+) -> tuple[LineupWeek, datetime | None]:
+    """The week the Lineup tab works from, for a phone alert (docs/ALERTS.md), and when
+    the injury news in it was read (``None``: there was none)."""
+    sleeper = _from_sleeper(app, snapshot, news, read_at)
+    lines = game_lines_of(app)
+    games = await lines.week(snapshot.season, snapshot.period)
+    byes = await lines.byes(snapshot.season)
+    week = espn_week(snapshot, read_at, sleeper.statuses, byes, games, sleeper.points)
+    return week, sleeper.injuries_at
+
+
 async def current_league(
     request: Request, league_id: str, *, this_week_only: bool = True
 ) -> Kept | None:
@@ -865,7 +889,7 @@ async def _with_late_values(
         settled = await _settled(kept.snapshot, lines)
         corrected = None
         if kept.corrected is None:
-            corrected = await _corrected(app, kept.snapshot, LOOK_SECONDS)
+            corrected = await _corrected(app, caller, kept.snapshot, LOOK_SECONDS)
         if corrected is None and settled == kept.settled:
             return kept
         games = await lines.week(kept.season, kept.period)
