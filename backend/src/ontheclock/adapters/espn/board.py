@@ -85,6 +85,9 @@ MAX_BLOCK_ID_CHARS = 12
 AUCTION_BID_PHASE = 2
 """``CLOCK 2 <millis> <team> <player> <bid>``: an auction's bid clock."""
 
+AUCTION_NOMINATE_PHASE = 1
+"""``CLOCK 1 <millis> <team>``: an auction's nomination clock, with the team choosing."""
+
 
 @dataclass
 class FrameStats:
@@ -353,7 +356,17 @@ class PickTracker:
 
     def _bid_clock(self, frame: Clock, observed_at: datetime) -> list[DraftEvent]:
         """An auction's bid clock names the high bid too: after a reload it is the
-        first word on the block (a ``BID`` comes only with the next bid)."""
+        first word on the block (a ``BID`` comes only with the next bid). Its nomination
+        clock names the team choosing, with nobody up: after a reload during that turn the
+        room says so again at once, where a ``NOMINATION`` comes only with the next one."""
+        if (
+            frame.phase == AUCTION_NOMINATE_PHASE
+            and frame.team_id is not None
+            and self.block is None
+            and self.status is DraftStatus.DRAFTING
+        ):
+            choosing = self._manager(frame.team_id).draft_slot
+            return self._set_block(None, observed_at, choosing)
         if (
             frame.phase != AUCTION_BID_PHASE
             or frame.team_id is None

@@ -114,7 +114,9 @@ class Selecting:
 class Clock:
     """A clock tick, ``CLOCK <phase> <millis> [team]``. What the first number means is
     not known (a bare ``CLOCK 4`` was seen after a draft ended); one project reads the
-    team on the clock from the fourth word. Shown, never relied on."""
+    team on the clock from the fourth word. In an auction the board reads it in two
+    places: the bid clock (phase ``2``) and the nomination clock (phase ``1``), whose team
+    is the one choosing whom to put up; in a snake draft it is shown, never relied on."""
 
     phase: int | None
     millis: int | None

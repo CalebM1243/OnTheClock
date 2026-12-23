@@ -284,11 +284,30 @@ def test_bid_clock_ticks_are_not_news_but_a_reload_learns_the_block_from_them() 
     assert (news.block.bid, news.block.bidder_slot) == (9, 7)
 
 
-@pytest.mark.parametrize("phase", [0, 1, 3, 6])
+@pytest.mark.parametrize("phase", [0, 3, 6])
 def test_only_the_bid_clock_names_the_block(phase: int) -> None:
     board = tracker()
     feed(board, "STATE 1")
     assert blocks(feed(board, f"CLOCK {phase} 24250 4 4429795 1")) == []
+
+
+def test_a_reload_during_a_nomination_learns_the_choosing_team_from_the_nomination_clock() -> None:
+    board = tracker()
+    assert blocks(feed(board, "CLOCK 1 24250 4")) == []  # the draft has not started
+    feed(board, "STATE 1")
+    (news,) = blocks(feed(board, "CLOCK 1 24250 4"))
+    assert (news.block, news.nominating_slot) == (None, 4)
+    assert blocks(feed(board, "CLOCK 1 23250 4")) == []  # a tick is nothing new
+    (news,) = blocks(feed(board, "CLOCK 1 25000 5"))  # the turn moved on
+    assert news.nominating_slot == 5
+    feed(board, "BID 5 4429795 1 25000 25000")
+    assert blocks(feed(board, "CLOCK 1 24000 6")) == []  # somebody is up: the block says who
+    assert board.choosing is None
+
+
+def test_the_nomination_clock_names_nobody_in_a_snake_room() -> None:
+    snake = tracker(draft_type="SNAKE")
+    assert blocks(feed(snake, "STATE 1", "CLOCK 1 24250 4")) == []
 
 
 def test_a_sold_player_never_goes_back_on_the_block() -> None:

@@ -100,6 +100,18 @@ async def test_the_source_tells_every_sale_the_block_and_the_end() -> None:
     assert blocks[-1].block is None
 
 
+async def test_the_source_names_the_persons_seat_when_it_is_their_turn_to_nominate() -> None:
+    draft = await auction()
+    await play(draft)
+    events = [e async for e in draft.source.events()]
+    blocks = [e for e in events if isinstance(e, AuctionBlockChanged)]
+    named = [b for b in blocks if b.nominating_slot is not None]
+    assert named, "the person's turns to put a player up were said"
+    assert all(b.block is None and b.nominating_slot == AUCTION.slot for b in named)
+    assert blocks[-1].block is None
+    assert blocks[-1].nominating_slot is None  # not at the end of the draft
+
+
 async def at_a_bid(draft: PracticeAuction) -> AuctionView:
     """The auction as it waits for the person's bid on a player the room put up."""
     view = await draft.view()

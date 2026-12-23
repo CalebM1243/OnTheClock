@@ -85,6 +85,7 @@ from ontheclock.adapters.sleeper.schemas import (
 from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.events import (
     AuctionBlock,
+    AuctionBlockChanged,
     ContextLoaded,
     DraftEvent,
     PickMade,
@@ -356,7 +357,7 @@ class SleeperDraftSource:
         claimed = _moment(fed.draft)
         if claimed < self._checked_moment:
             return  # older than Sleeper's answer: _fed_draft won't use it again
-        if claimed > self._checked_moment or map_block(fed.draft).block != map_block(real).block:
+        if claimed > self._checked_moment or _said(map_block(fed.draft)) != _said(map_block(real)):
             self._distrust("the fed auction block is not what Sleeper says")
 
     def _fed_draft(self) -> SleeperDraft | None:
@@ -680,7 +681,7 @@ class SleeperDraftSource:
 
     def _note_block(self, draft: SleeperDraft) -> None:
         news = map_block(draft)
-        said = (news.block, news.nominating_slot)
+        said = _said(news)
         if said != self._block_said:
             self._block = news.block
             self._block_said = said
@@ -837,6 +838,11 @@ class SleeperDraftSource:
         ):
             # Board is full: check for "complete" on the next tick, not in up to 30 s.
             self._next_draft_check = self._monotonic()
+
+
+def _said(news: AuctionBlockChanged) -> tuple[AuctionBlock | None, int | None]:
+    """What the draft says about the block: who is up, or with nobody up, who chooses."""
+    return (news.block, news.nominating_slot)
 
 
 def _moment(draft: SleeperDraft) -> int:

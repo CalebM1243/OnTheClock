@@ -158,7 +158,7 @@ class AuctionRoom:
             nominator = self._next_nominator(teams)
             if nominator == self.me.platform_id:
                 self.phase, self.sale = "nominate", None
-                self._show(None)
+                self._show(None, choosing=self._my_slot())
                 return
             left = self._left()
             if not left:
@@ -274,11 +274,17 @@ class AuctionRoom:
         self._advance_turn()  # the next seat puts a player up, as in a real room
         self.out.append(PickMade(pick=pick))
 
-    def _show(self, sale: Sale | None) -> None:
-        """Tell the panel who is on the block (nobody: ``None``)."""
+    def _my_slot(self) -> int:
+        return next(
+            s for s, m in self.context.slot_to_manager_id.items() if m == self.me.platform_id
+        )
+
+    def _show(self, sale: Sale | None, *, choosing: int | None = None) -> None:
+        """Tell the panel who is on the block (nobody: ``None``, and with it, the slot
+        of the seat whose turn it is to put a player up, when it is the person's)."""
         at = datetime.now(UTC)
         if sale is None:
-            self.out.append(AuctionBlockChanged(block=None, at=at))
+            self.out.append(AuctionBlockChanged(block=None, at=at, nominating_slot=choosing))
             return
         slot = next(s for s, m in self.context.slot_to_manager_id.items() if m == sale.nominator)
         block = AuctionBlockChanged(

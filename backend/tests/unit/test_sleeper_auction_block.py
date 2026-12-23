@@ -248,14 +248,42 @@ def test_nobody_is_up_unless_the_draft_runs_and_the_player_and_bid_read_right(
     assert news.at == datetime.fromtimestamp(T0 / 1000, tz=UTC)
 
 
-def _news(status: str = "drafting", **metadata: Any) -> AuctionBlockChanged:
+def _draft(status: str = "drafting", **metadata: Any) -> SleeperDraft:
     raw = load_sleeper(SCENARIO, "draft") | {"status": status}
     raw["metadata"] = raw["metadata"] | {"last_action_at": str(T0)} | metadata
-    return map_block(SleeperDraft.model_validate(raw))
+    return SleeperDraft.model_validate(raw)
+
+
+def _news(status: str = "drafting", **metadata: Any) -> AuctionBlockChanged:
+    return map_block(_draft(status, **metadata))
+
+
+NOBODY: dict[str, Any] = {"nominated_player_id": None, "highest_offer": None}
+
+
+def test_a_change_of_the_choosing_team_alone_is_news(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """At the start of an auction the block goes from "nobody" to "nobody, team N is
+    choosing"; without the slot in the comparison the panel would never hear of it."""
+    src = source(Driver(fake_sleeper), sleeper_client)
+    heard: list[int | None] = []
+
+    def read(slot: str | None) -> None:
+        src._note_block(_draft(**NOBODY, nominating_slot=slot))
+        heard.extend(e.nominating_slot for e in src._pending if isinstance(e, AuctionBlockChanged))
+        src._pending.clear()
+
+    read(None)  # nothing said, nothing known: nothing new
+    read("3")
+    read("3")  # the same read again
+    read("4")  # only the slot changed
+    read(None)  # no longer known
+    assert heard == [3, 4, None]
 
 
 def test_the_team_choosing_is_named_while_nobody_is_up() -> None:
-    nobody: dict[str, Any] = {"nominated_player_id": None, "highest_offer": None}
+    nobody = NOBODY
     news = _news(**nobody, nominating_slot="4")
     assert (news.block, news.nominating_slot) == (None, 4)
     # A slot that doesn't read right is not guessed; no word means not known.
