@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
+from itertools import chain
 from pathlib import Path
 
+from ontheclock.backtest.in_season import quotes
 from ontheclock.backtest.in_season.inputs import Paths
-from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, run
+from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, PropsPaths, run
 from ontheclock.nflverse.cli import DEFAULT_OUT
 
 
@@ -43,6 +46,52 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     test.add_argument(
         "--rehearsal-projections", type=Path, help="with --open-seal: 2025's preseason payload"
     )
+    sixth = test.add_argument_group("question 6, player props (all four, or none)")
+    sixth.add_argument(
+        "--props", type=Path, help="folder of the season's price quotes (*.csv), private"
+    )
+    sixth.add_argument(
+        "--weekly-projections", type=Path, help="Sleeper's weekly projections, <season>-wNN.json"
+    )
+    sixth.add_argument("--frozen-props", type=Path, help="the fitted weights (frozen-props.json)")
+    sixth.add_argument("--props-weeks", help='the weeks counted, named beforehand, e.g. "2-15"')
+    sixth.add_argument("--rehearsal-props", type=Path, help="with --open-seal: 2025's price quotes")
+    sixth.add_argument(
+        "--only-props",
+        action="store_true",
+        help="question 6 alone, for when it was not ready for the one run",
+    )
+
+
+def add_quotes_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    made = commands.add_parser(
+        "props-quotes", help="make question 6's private quote file from collected prices"
+    )
+    made.add_argument("--season", required=True, help="e.g. 2026")
+    made.add_argument("--events", type=Path, help="folder of <time>_<event>.json files")
+    made.add_argument("--tables", type=Path, help="folder of one-side-a-row CSV tables")
+    made.add_argument("--nflverse", type=Path, default=DEFAULT_OUT, help="`nflverse fetch` folder")
+    made.add_argument("--games", type=Path, required=True, help="schedules/games.csv")
+    made.add_argument("--out", type=Path, required=True, help="the CSV to write, outside the repo")
+
+
+def run_quotes(args: argparse.Namespace) -> int:
+    if args.events is None and args.tables is None:
+        raise SystemExit("props-quotes needs --events, --tables or both")
+    for folder in (args.events, args.tables):
+        if folder is not None and not folder.is_dir():
+            raise SystemExit(f"no folder {folder}")
+    schedule = quotes.Schedule.read(args.games, args.nflverse, args.season)
+    sides = chain(
+        quotes.event_sides(args.events) if args.events else (),
+        quotes.table_sides(args.tables) if args.tables else (),
+    )
+    made = quotes.make(sides, schedule, args.season)
+    if not made.rows:
+        raise SystemExit("no usable price: nothing written\n" + made.summary())
+    quotes.write(args.out, list(made.rows))
+    print(made.summary())
+    return 0
 
 
 def run_command(args: argparse.Namespace) -> int:
@@ -56,6 +105,16 @@ def run_command(args: argparse.Namespace) -> int:
             args.nflverse,
             args.games,
         )
+    priced, practice = None, None
+    given = (args.props, args.weekly_projections, args.frozen_props, args.props_weeks)
+    if any(given):
+        if not all(given):
+            raise SystemExit(
+                "question 6 needs --props, --weekly-projections, --frozen-props and --props-weeks"
+            )
+        priced = PropsPaths(*given)
+        if args.rehearsal_props:
+            practice = replace(priced, quotes=args.rehearsal_props)
     options = Options(
         paths,
         args.season,
@@ -64,6 +123,9 @@ def run_command(args: argparse.Namespace) -> int:
         open_seal=args.open_seal,
         freeze=args.freeze,
         rehearsal=rehearsal,
+        props=priced,
+        rehearsal_props=practice,
+        only_props=args.only_props,
     )
     print(run(options))
     return 0

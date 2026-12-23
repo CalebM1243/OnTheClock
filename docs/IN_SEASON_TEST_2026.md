@@ -158,6 +158,42 @@ luck, so about 1 in 8 that at least one of the five does.
 - **Pass means:** the page asks you to look again after Friday's injury reports. **Fail:** it
   doesn't, and nothing else changes.
 
+### 6. Do player props set better lineups than Sleeper's number alone?
+
+Added 23 December 2026, before any 2026 price file was opened (#715).
+
+- **Measure:** lineup points a week, Sleeper's weekly number corrected by sportsbook player
+  props (the frozen weights fitted on 2023 to 2025, not refitted) minus Sleeper's number
+  alone, both set again before every kickoff. Every competitive manager's seat (the
+  definition under "Changes before step 5") in every usable redraft league of the sealed part.
+  Ranges resample leagues and, separately, players, counting what a player scores above his
+  position's usual points.
+- **Weeks:** 3 to 15. No free prices are known for week 1 and almost none for week 2, and weeks
+  16 to 18 have been compared price against price.
+- **Prices:** the free collections of 2026 found on 23 December (listed in the project's
+  files), rows from The Odds API only. DraftKings, FanDuel, BetMGM and Caesars, as far as they
+  are there, and the six markets the weights use. A decision reads each game's last snapshot
+  taken at least 30 minutes before it and before that game's kickoff, median over books. A row
+  with no snapshot time is left out.
+- **A game with no price** by then keeps Sleeper's number for all its players. A player of a
+  priced game with no price, including one whose name can't be matched, gets the frozen rule's
+  correction for an unpriced player.
+- **Sleeper's number** is the one saved at kickoff. A later game's player it shows as 0, who
+  was not yet known to be out, keeps his last number.
+- **Pass:** the range is above 0 on 2026 alone, never pooled with earlier seasons. Props may
+  then go into the lineup advice (#707). **Range ends below +0.3:** the lead is closed.
+  Otherwise it is "not shown".
+- **Dummy:** each correction goes to another player of the same position and near the same
+  number.
+- **It can't hold up questions 1 to 5.** It runs after their report is written, into its own
+  file, and can be added later with the same command if its inputs aren't ready.
+- **2025** (tune part, 9,604 seats; in-sample, because the weights were fitted on 2023 to
+  2025, so 2026 is the first season they haven't seen). With all the quotes, weeks 1 to 17:
+  +0.63 a week [+0.15, +1.14]. Cut down to what 2026 has (two books, one Sunday-morning
+  snapshot, no touchdown market, so no Thursday or Saturday game priced), weeks 3 to 15:
+  +0.42 [+0.02, +0.85], spread 0.21, a 50% chance to pass on a season like it (in-sample).
+  That is above the 1 in 4 under which it would only have been reported.
+
 ## Reported only
 
 These numbers are printed in the same run and change nothing by themselves, because one
@@ -252,6 +288,36 @@ dies is started again with the same command and goes on, unless the code or an i
 changed since. No verdict is printed before all five are done. The job queue has no entry for
 it, so it can't be opened by a queued job.
 
+Question 6 is added to either run with four more, and writes `props.txt` after `report.txt`:
+
+```
+  --props <folder of the season's price quotes, *.csv> \
+  --weekly-projections <folder of Sleeper's <season>-wNN.json projections> \
+  --frozen-props <frozen-props.json> --props-weeks 3-15
+```
+
+With `--open-seal` add `--rehearsal-props <2025 price quotes>`. The quote files have the
+columns season, week, event_id, bookmaker, market, player_id (gsis), line, over_odds,
+under_odds, commence_time and snapshot_time. They are private and never committed. If they
+are not ready for the one run, leave these out and add `--only-props` with them later, to the
+same `--out`.
+
+The quote file for 2026 is made from the collected prices with
+
+```
+ontheclock backtest props-quotes --season 2026 --events <folder> --tables <folder> \
+  --nflverse <nflverse fetch folder> --games <nflverse folder>/schedules/games.csv \
+  --out <private folder>/2026.csv
+```
+
+`--events` holds the API's own JSON, one game a file, named `<YYYYmmddTHHMMSSZ>_<event
+id>.json` for when it was asked for. `--tables` holds CSV with one side of a price a row
+(`event_id, commence_time, book, market, player_raw, side, line, price_american, fetched_at`,
+and `team` if it has it). A price is given to the one player of that name on a team playing
+that day (with two, the `team`, else the one at a skill position); the command prints every
+name it couldn't place, and per week and market how many prices have both sides. A price
+that isn't American odds, or a time without a zone, stops it.
+
 ## Files
 
 `/mnt/project-files/waivers/plan-2026/`: scripts, output and per-team rows behind every 2025
@@ -288,3 +354,16 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
   * The number of seats and the smallest effect are printed. In #247, 2025's result and
     smallest effect from the reference run at the freeze go beside them: the group is smaller
     than the active managers, where one season only shows gaps of 9.5 points a week.
+
+**23 December 2026, question 6 added (no 2026 price file had been opened).** Only the names
+of the price files and the collectors' code had been read. With six questions that can each
+pass by luck about 1 time in 40, the chance that at least one does is about 1 in 7. The loader
+that turns the collections into the command's CSV is written before the freeze and changes
+none of the rules above.
+
+**23 December 2026, a game in both collections (no price file had been opened).** When the
+API's own JSON has a game's prices from at least 30 minutes before its kickoff, the game is
+read from the JSON alone and its table rows are left out. Otherwise a later, thinner table
+would stand in for the fuller copy, since a decision reads only a game's last moment. The cost,
+accepted: a midweek JSON copy is read instead of a fresher Sunday table. The command that makes
+the quote file prints how many games that happens to.
