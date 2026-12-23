@@ -632,7 +632,7 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
       <span class="otl-why">
         {trendWorth(trend)}
-        {howToAdd(trend.addable, trend.player.name)}
+        {trend.worthClaim ? howToAdd(trend.addable, trend.player.name) : ""}
       </span>
       <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
@@ -758,7 +758,7 @@ function PlayerName(props: { readonly player: WaiverPlayer }): JSX.Element {
     <>
       {playerLabel(player)}
       {player.injury !== null && <span class="otl-hurt"> ({player.injury})</span>}
-      <Counted player={player} />
+      <Counted player={player} tag={player.injury === null} />
       {player.statusChanged && (
         <span class="otl-hurt">
           {player.injury === null ? " (cleared since your ESPN read)" : " new since your ESPN read"}
