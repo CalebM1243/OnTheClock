@@ -28,7 +28,13 @@ type State =
   | { readonly kind: "install" }
   | { readonly kind: "unsupported" }
   | { readonly kind: "off"; readonly publicKey: string }
-  | { readonly kind: "on"; readonly device: Device; readonly watching: boolean };
+  | {
+      readonly kind: "on";
+      readonly device: Device;
+      readonly watching: boolean;
+      /** Also the Sunday waiver alert. */
+      readonly waivers: boolean;
+    };
 
 export const BLOCKED =
   "Notifications are blocked for OnTheClock. Allow them in your phone's settings, then try again.";
@@ -50,10 +56,15 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   // The server may have lost it (another account signed in here): say "on" only if kept.
   const problem = await sendAlerts(fetch, serverUrl, token, "devices", device);
   if (problem !== null) return { kind: "off", publicKey };
-  const watching = (leagues ?? []).some(
+  const watched = (leagues ?? []).find(
     (l) => l.platform === props.platform && l.leagueId === props.leagueId,
   );
-  return { kind: "on", device, watching };
+  return {
+    kind: "on",
+    device,
+    watching: watched !== undefined,
+    waivers: watched?.waivers === true,
+  };
 }
 
 function InstallSteps(): JSX.Element {
@@ -127,21 +138,23 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
     act(async () => {
       setNote((await send("test", { endpoint: device.endpoint })) ?? TEST_SENT);
     });
-  const show = (watching: boolean): void =>
-    setState((now) => (now.kind === "on" ? { ...now, watching } : now));
-  const watch = (on: boolean): void =>
+  const show = (watching: boolean, waivers: boolean): void =>
+    setState((now) => (now.kind === "on" ? { ...now, watching, waivers } : now));
+  const watch = (on: boolean, waivers: boolean): void =>
     act(async () => {
+      if (state.kind !== "on") return;
       // Shown at once, and put back if the server says no.
-      show(on);
+      show(on, on && waivers);
       const problem = await send("leagues", {
         platform,
         leagueId,
         username: username ?? "",
         on,
+        waivers: on && waivers,
       });
       if (problem !== null) {
         setNote(problem);
-        show(!on);
+        show(state.watching, state.waivers);
       }
     });
   return { state, note, busy, turnOn, turnOff, test, watch };
@@ -153,21 +166,35 @@ function League(props: {
   readonly alerts: Controls;
   readonly platform: Platform;
   readonly watching: boolean;
+  readonly waivers: boolean;
 }): JSX.Element {
   const { busy, watch } = props.alerts;
   if (props.platform === "espn") {
     return <p class="otl-note">Alerts before kickoff don't cover ESPN leagues yet.</p>;
   }
   return (
-    <label class="otl-watch">
-      <input
-        type="checkbox"
-        checked={props.watching}
-        disabled={busy}
-        onChange={(event) => watch(event.currentTarget.checked)}
-      />
-      <span>Alert me before kickoff for this league</span>
-    </label>
+    <>
+      <label class="otl-watch">
+        <input
+          type="checkbox"
+          checked={props.watching}
+          disabled={busy}
+          onChange={(event) => watch(event.currentTarget.checked, props.waivers)}
+        />
+        <span>Alert me before kickoff for this league</span>
+      </label>
+      {props.watching && (
+        <label class="otl-watch">
+          <input
+            type="checkbox"
+            checked={props.waivers}
+            disabled={busy}
+            onChange={(event) => watch(true, event.currentTarget.checked)}
+          />
+          <span>Also tell me about waiver moves on Sunday</span>
+        </label>
+      )}
+    </>
   );
 }
 
@@ -198,7 +225,12 @@ function Switch(props: {
   return (
     <>
       <p>Alerts are on for this phone.</p>
-      <League alerts={props.alerts} platform={props.platform} watching={state.watching} />
+      <League
+        alerts={props.alerts}
+        platform={props.platform}
+        watching={state.watching}
+        waivers={state.waivers}
+      />
       <p class="otl-alert-actions">
         <button type="button" class="ot-btn" disabled={busy} onClick={() => test(state.device)}>
           Send a test alert

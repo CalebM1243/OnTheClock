@@ -4,7 +4,8 @@
 * ``POST /api/v1/alerts/devices``: keep this phone's push subscription.
 * ``POST /api/v1/alerts/devices/remove``: forget it.
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
-* ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off.
+* ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off,
+  and with them the Sunday waiver alert.
 """
 
 from __future__ import annotations
@@ -46,6 +47,8 @@ class Alerts:
 class WatchedOut(DomainModel):
     platform: Literal["sleeper", "espn"]
     league_id: str
+    waivers: bool
+    """Also alerted on Sunday about waiver moves."""
 
 
 class AlertsOut(DomainModel):
@@ -64,6 +67,9 @@ class LeagueIn(DomainModel):
     league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
     username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
     on: bool
+    """Alerts for this league; off turns the waiver ones off too."""
+    waivers: bool = False
+    """Also alert on Sunday about waiver moves."""
 
     @model_validator(mode="after")
     def _whose_team(self) -> LeagueIn:
@@ -105,7 +111,11 @@ def _account(request: Request) -> Account | None:
 
 def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
     return [
-        WatchedOut(platform="espn" if x.platform == "espn" else "sleeper", league_id=x.league_id)
+        WatchedOut(
+            platform="espn" if x.platform == "espn" else "sleeper",
+            league_id=x.league_id,
+            waivers=x.waivers,
+        )
         for x in alerts.store.leagues(account)
     ]
 
@@ -141,7 +151,7 @@ async def alerts_status(request: Request) -> AlertsOut:
 async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
     alerts, account = _ready(request)
     if league.on:
-        kept = League(league.platform, league.league_id, league.username)
+        kept = League(league.platform, league.league_id, league.username, waivers=league.waivers)
         if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
             raise HTTPException(
                 status_code=409, detail=f"Alerts are on for {MAX_LEAGUES} leagues already."

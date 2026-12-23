@@ -168,20 +168,62 @@ describe("alerts before kickoff for the league shown", () => {
     fireEvent.click(check);
     await waitFor(() => expect(check.disabled).toBe(false));
     expect(sent.filter((s) => s.path === "/leagues").map((s) => s.body)).toEqual([
-      { platform: "sleeper", leagueId: "123456", username: "me", on: true },
-      { platform: "sleeper", leagueId: "123456", username: "me", on: false },
+      { platform: "sleeper", leagueId: "123456", username: "me", on: true, waivers: false },
+      { platform: "sleeper", leagueId: "123456", username: "me", on: false, waivers: false },
     ]);
+  });
+
+  it("offers the Sunday waiver alert to a league that is on, off at first", async () => {
+    const { fetch, sent } = server(ON);
+    card(fetch, held);
+    fireEvent.click(await box());
+    const sunday = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Also tell me about waiver moves on Sunday",
+    });
+    expect(sunday.checked).toBe(false);
+    await waitFor(() => expect(sunday.disabled).toBe(false));
+    fireEvent.click(sunday);
+    await waitFor(() => expect(sunday.disabled).toBe(false));
+    expect(sunday.checked).toBe(true);
+    expect(sent.filter((s) => s.path === "/leagues").at(-1)?.body).toEqual({
+      platform: "sleeper",
+      leagueId: "123456",
+      username: "me",
+      on: true,
+      waivers: true,
+    });
+    // Turning the league off takes the waiver alert with it.
+    fireEvent.click(screen.getByRole("checkbox", { name: /before kickoff/ }));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(1));
+    expect(sent.at(-1)?.body).toMatchObject({ on: false, waivers: false });
+  });
+
+  it("shows the Sunday alert as the server has it, and keeps it when refused", async () => {
+    const league = { platform: "sleeper", leagueId: "123456", waivers: true };
+    const { fetch } = server(
+      { ...ON, leagues: [league] },
+      { "/leagues": [409, { detail: "Too many." }] },
+    );
+    card(fetch, held);
+    const sunday = await screen.findByRole<HTMLInputElement>("checkbox", { name: /Sunday/ });
+    expect(sunday.checked).toBe(true);
+    fireEvent.click(sunday);
+    await screen.findByText("Too many.");
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Sunday/ }).checked).toBe(true);
   });
 
   it("shows a league that is on, and stays as it was when the server refuses", async () => {
     const on = { ...ON, leagues: [{ platform: "sleeper", leagueId: "123456" }] };
     const { fetch } = server(on, { "/leagues": [409, { detail: "Too many." }] });
     card(fetch, held);
-    const check = await box();
+    const check = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: /before kickoff/,
+    });
     expect(check.checked).toBe(true);
     fireEvent.click(check);
     await screen.findByText("Too many.");
-    expect((await box()).checked).toBe(true);
+    const kickoffs = screen.getByRole<HTMLInputElement>("checkbox", { name: /before kickoff/ });
+    expect(kickoffs.checked).toBe(true);
   });
 
   it("says ESPN leagues aren't covered yet", async () => {
@@ -316,7 +358,9 @@ describe("the address a tapped alert opens", () => {
   });
 
   it("changes nothing it can't read", () => {
-    expect(parseDeepLink("#waivers")).toBeNull();
+    expect(parseDeepLink("#trades")).toBeNull();
+    const waivers = parseDeepLink("#waivers/sleeper/123456789/some_user");
+    expect(waivers).toMatchObject({ tab: "waivers", leagueId: "123456789" });
     for (const hash of ["#lineup", "#lineup/other/1", "#lineup/sleeper/x/y"]) {
       const kept = store();
       chooseLinked(kept, parseDeepLink(hash)!);

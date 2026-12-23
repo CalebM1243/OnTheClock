@@ -397,6 +397,13 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     if ready is None:
         return alert_loop.running(None)
     service = waivers.get_waivers_of(app)
+    lines = waivers.game_lines_of(app)
+
+    def owner(account_id: int) -> bool:
+        accounts: AccountStore | None = app.state.accounts
+        account = None if accounts is None else accounts.account_by_id(account_id)
+        settings: Settings = app.state.settings
+        return account is not None and account.email in settings.admin_email_set
 
     def active(account_id: int) -> bool:
         accounts: AccountStore | None = app.state.accounts
@@ -407,9 +414,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
         alert_loop.AlertLoop(
             ready.store,
             ready.sender,
-            waivers.game_lines_of(app),
+            lines,
             {"sleeper": alert_loop.SleeperReader(service, LineupService(service))},
             active=active,
+            waiver_readers={"sleeper": alert_loop.SleeperWaiverReader(service, lines, owner)},
         )
     )
 

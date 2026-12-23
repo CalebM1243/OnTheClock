@@ -16,7 +16,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
@@ -71,6 +71,8 @@ class League:
     it can't be read."""
     week: int = 0
     """The NFL week of that read."""
+    waivers: bool = False
+    """Also alert on Sunday about waiver moves."""
 
 
 @dataclass(frozen=True)
@@ -244,16 +246,26 @@ class PushStore:
                 "username": league.username,
                 "teams": list(league.teams),
                 "week": league.week,
+                "waivers": league.waivers,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
 
     def remember(self, account: int, league: League) -> None:
         """Save what was read of a league, only if it is still asked for (the person
-        may have turned it off while it was being read)."""
+        may have turned it off while it was being read). What they asked for is left
+        as it is now, not as it was when the read began."""
         tag = self._league_key(league.platform, league.league_id)
-        sealed = self._sealed_league(account, tag, league)
         with self._writing() as db:
+            row = db.execute(
+                "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+            if row is None:
+                return
+            kept = self._opened_league(account, tag, row[0])
+            if kept is not None:
+                league = replace(league, waivers=kept.waivers)
+            sealed = self._sealed_league(account, tag, league)
             db.execute(
                 "UPDATE leagues SET data = ? WHERE account = ? AND league = ?",
                 (sealed, account, tag),
@@ -271,22 +283,24 @@ class PushStore:
             rows = self._db.execute(
                 "SELECT league, data FROM leagues WHERE account = ? ORDER BY rowid", (account,)
             ).fetchall()
-        out: list[League] = []
-        for tag, data in rows:
-            try:
-                told = json.loads(self._key.open_bytes(data, self._league_context(account, tag)))
-                out.append(
-                    League(
-                        told["platform"],
-                        told["leagueId"],
-                        told["username"],
-                        tuple(told["teams"]),
-                        told["week"],
-                    )
-                )
-            except (SealError, ValueError, KeyError, TypeError):
-                log.warning("phone alerts: a saved league can't be opened")
-        return out
+        opened = (self._opened_league(account, tag, data) for tag, data in rows)
+        return [league for league in opened if league is not None]
+
+    def _opened_league(self, account: int, tag: str, data: bytes) -> League | None:
+        """A saved row, or ``None`` when it can't be opened."""
+        try:
+            told = json.loads(self._key.open_bytes(data, self._league_context(account, tag)))
+            return League(
+                told["platform"],
+                told["leagueId"],
+                told["username"],
+                tuple(told["teams"]),
+                told["week"],
+                bool(told.get("waivers", False)),
+            )
+        except (SealError, ValueError, KeyError, TypeError):
+            log.warning("phone alerts: a saved league can't be opened")
+            return None
 
     def listening(self) -> list[int]:
         """Accounts with both a phone and a league: who the loop looks at."""
