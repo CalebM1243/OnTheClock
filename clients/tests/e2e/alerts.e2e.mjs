@@ -64,9 +64,19 @@ function standIn(asked) {
                 asked.push({ route, body });
                 if (route === "/devices") held.add(body.endpoint);
                 if (route === "/devices/remove") held.delete(body.endpoint);
+                if (route === "/leagues") {
+                    json({ leagues: body.on ? [body] : [] });
+                    return;
+                }
                 json(
                     route === ""
-                        ? { available: true, reason: null, publicKey: KEY, devices: held.size }
+                        ? {
+                              available: true,
+                              reason: null,
+                              publicKey: KEY,
+                              devices: held.size,
+                              leagues: [],
+                          }
                         : route === "/test"
                           ? { sent: true }
                           : { devices: held.size },
@@ -173,11 +183,16 @@ async function main() {
         await page.goto(`${origin}/app/league/`);
         await page.getByRole("button", { name: "Lineup", exact: true }).click();
         await page.getByRole("button", { name: "Turn on alerts" }).click();
+        await page.getByRole("checkbox").check();
         await page.getByRole("button", { name: "Send a test alert" }).click();
         await page.getByText("Sent. It should arrive").waitFor();
         check(
             asked.some((a) => a.route === "/test" && a.body.endpoint.endsWith("/e2e")),
             "turning on keeps this phone, and the test names it",
+        );
+        check(
+            asked.some((a) => a.route === "/leagues" && a.body.on === true),
+            "the league is switched on",
         );
         if (SHOTS) {
             await page.locator(".otl-alerts").screenshot({ path: join(SHOTS, "alerts-on.png") });

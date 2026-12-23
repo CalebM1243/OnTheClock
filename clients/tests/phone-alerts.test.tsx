@@ -21,7 +21,7 @@ const DEVICE: Device = {
   endpoint: "https://web.push.apple.com/abc",
   keys: { p256dh: "p", auth: "a" },
 };
-const ON = { available: true, reason: null, publicKey: KEY, devices: 0 };
+const ON = { available: true, reason: null, publicKey: KEY, devices: 0, leagues: [] };
 
 interface Sent {
   path: string;
@@ -52,8 +52,18 @@ function browser(over: Partial<PushBrowser> = {}): PushBrowser {
   };
 }
 
-function card(fetch: LeagueFetch, push: PushBrowser) {
-  return render(<PhoneAlerts serverUrl="https://s" fetch={fetch} token="t" browser={push} />);
+function card(fetch: LeagueFetch, push: PushBrowser, platform: "sleeper" | "espn" = "sleeper") {
+  return render(
+    <PhoneAlerts
+      serverUrl="https://s"
+      fetch={fetch}
+      token="t"
+      browser={push}
+      platform={platform}
+      leagueId="123456"
+      username="me"
+    />,
+  );
 }
 
 describe("the phone alerts card", () => {
@@ -81,7 +91,7 @@ describe("the phone alerts card", () => {
     fireEvent.click(screen.getByText("Turn off"));
     await screen.findByText("Turn on alerts");
     expect(unsubscribe).toHaveBeenCalled();
-    expect(sent.map((s) => s.path)).toEqual(["/devices", "/test", "/devices/remove"]);
+    expect(sent.map((s) => s.path)).toEqual(["/devices", "/devices", "/test", "/devices/remove"]);
     expect(sent[0]?.body).toEqual(DEVICE);
   });
 
@@ -140,6 +150,44 @@ describe("the phone alerts card", () => {
     fireEvent.click(await screen.findByText("Turn off"));
     await screen.findByText("Later.");
     expect(screen.getByText("Send a test alert")).toBeTruthy();
+  });
+});
+
+describe("alerts before kickoff for the league shown", () => {
+  const held = browser({ current: () => Promise.resolve(DEVICE) });
+  const box = () => screen.findByRole<HTMLInputElement>("checkbox");
+
+  it("turns them on and off", async () => {
+    const { fetch, sent } = server(ON);
+    card(fetch, held);
+    const check = await box();
+    expect(check.checked).toBe(false);
+    fireEvent.click(check);
+    await waitFor(() => expect(check.disabled).toBe(false));
+    expect(check.checked).toBe(true);
+    fireEvent.click(check);
+    await waitFor(() => expect(check.disabled).toBe(false));
+    expect(sent.filter((s) => s.path === "/leagues").map((s) => s.body)).toEqual([
+      { platform: "sleeper", leagueId: "123456", username: "me", on: true },
+      { platform: "sleeper", leagueId: "123456", username: "me", on: false },
+    ]);
+  });
+
+  it("shows a league that is on, and stays as it was when the server refuses", async () => {
+    const on = { ...ON, leagues: [{ platform: "sleeper", leagueId: "123456" }] };
+    const { fetch } = server(on, { "/leagues": [409, { detail: "Too many." }] });
+    card(fetch, held);
+    const check = await box();
+    expect(check.checked).toBe(true);
+    fireEvent.click(check);
+    await screen.findByText("Too many.");
+    expect((await box()).checked).toBe(true);
+  });
+
+  it("says ESPN leagues aren't covered yet", async () => {
+    card(server(ON).fetch, held, "espn");
+    await screen.findByText(/don't cover ESPN leagues yet/);
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
 

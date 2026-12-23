@@ -4,6 +4,7 @@
 * ``POST /api/v1/alerts/devices``: keep this phone's push subscription.
 * ``POST /api/v1/alerts/devices/remove``: forget it.
 * ``POST /api/v1/alerts/test``: send this phone a test notification.
+* ``POST /api/v1/alerts/leagues``: alerts before kickoff for one league, on or off.
 """
 
 from __future__ import annotations
@@ -11,14 +12,14 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import Account
-from ontheclock.alerts_push.store import PushStore
+from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.domain.models import DomainModel
@@ -42,6 +43,11 @@ class Alerts:
     sender: Sender
 
 
+class WatchedOut(DomainModel):
+    platform: Literal["sleeper", "espn"]
+    league_id: str
+
+
 class AlertsOut(DomainModel):
     available: bool
     reason: str | None
@@ -49,6 +55,25 @@ class AlertsOut(DomainModel):
     public_key: str | None
     """What the browser subscribes with."""
     devices: int
+    leagues: list[WatchedOut]
+    """The leagues with alerts before kickoff."""
+
+
+class LeagueIn(DomainModel):
+    platform: Literal["sleeper"]
+    league_id: Annotated[str, Field(pattern=r"^\d{1,25}$")]
+    username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
+    on: bool
+
+    @model_validator(mode="after")
+    def _whose_team(self) -> LeagueIn:
+        if self.on and not self.username:
+            raise ValueError("a Sleeper league needs the username whose team it is")
+        return self
+
+
+class LeaguesOut(DomainModel):
+    leagues: list[WatchedOut]
 
 
 class DeviceKeys(DomainModel):
@@ -78,6 +103,13 @@ def _account(request: Request) -> Account | None:
     return caller.account if isinstance(caller, Caller) else None
 
 
+def _watched(alerts: Alerts, account: int) -> list[WatchedOut]:
+    return [
+        WatchedOut(platform="espn" if x.platform == "espn" else "sleeper", league_id=x.league_id)
+        for x in alerts.store.leagues(account)
+    ]
+
+
 def _ready(request: Request) -> tuple[Alerts, Account]:
     account = _account(request)
     if account is None:
@@ -94,11 +126,31 @@ async def alerts_status(request: Request) -> AlertsOut:
     alerts: Alerts | None = getattr(request.app.state, "alerts", None)
     if account is None or alerts is None:
         reason = SIGN_IN if account is None else OFF
-        return AlertsOut(available=False, reason=reason, public_key=None, devices=0)
+        return AlertsOut(available=False, reason=reason, public_key=None, devices=0, leagues=[])
     count = await asyncio.to_thread(alerts.store.count, account.id)
     return AlertsOut(
-        available=True, reason=None, public_key=alerts.sender.key.public, devices=count
+        available=True,
+        reason=None,
+        public_key=alerts.sender.key.public,
+        devices=count,
+        leagues=await asyncio.to_thread(_watched, alerts, account.id),
     )
+
+
+@router.post("/leagues", response_model=LeaguesOut)
+async def watch_league(request: Request, league: LeagueIn) -> LeaguesOut:
+    alerts, account = _ready(request)
+    if league.on:
+        kept = League(league.platform, league.league_id, league.username)
+        if not await asyncio.to_thread(alerts.store.watch, account.id, kept):
+            raise HTTPException(
+                status_code=409, detail=f"Alerts are on for {MAX_LEAGUES} leagues already."
+            )
+        if await forget_if_deleted(request.app, account):
+            raise HTTPException(status_code=401, detail="That account was deleted.")
+    else:
+        await asyncio.to_thread(alerts.store.unwatch, account.id, league.platform, league.league_id)
+    return LeaguesOut(leagues=await asyncio.to_thread(_watched, alerts, account.id))
 
 
 @router.post("/devices", response_model=DevicesOut)

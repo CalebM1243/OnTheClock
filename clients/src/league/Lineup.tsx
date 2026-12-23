@@ -501,7 +501,17 @@ function LineupPanel(props: TabProps): JSX.Element {
         username={username}
         now={now}
       />
-      {push && <PhoneAlerts serverUrl={serverUrl} fetch={fetch} token={token} browser={push} />}
+      {push && (
+        <PhoneAlerts
+          serverUrl={serverUrl}
+          fetch={fetch}
+          token={token}
+          browser={push}
+          platform={platform}
+          leagueId={leagueId}
+          username={username}
+        />
+      )}
     </div>
   );
 }

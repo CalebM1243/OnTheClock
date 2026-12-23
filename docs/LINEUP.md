@@ -159,3 +159,7 @@ Replayed once on 1.18 million real team-weeks of 2025, with the spread fitted on
   about 33 points, and one swap barely moves that. So the riskier pick is rare by design.
 * What matters is holes: 14.9% of lineups had an empty or inactive starter. Those teams
   won 36%; their best projected lineup would have won 46%.
+
+## Alerts before kickoff
+
+The same advice is pushed to a phone when something needs doing: [ALERTS.md](ALERTS.md).
