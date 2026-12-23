@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+from itertools import chain
 from pathlib import Path
 
+from ontheclock.backtest.in_season import quotes
 from ontheclock.backtest.in_season.inputs import Paths
 from ontheclock.backtest.in_season.run import MAX_WORKERS, Options, PropsPaths, run
 from ontheclock.nflverse.cli import DEFAULT_OUT
@@ -59,6 +61,37 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="question 6 alone, for when it was not ready for the one run",
     )
+
+
+def add_quotes_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    made = commands.add_parser(
+        "props-quotes", help="make question 6's private quote file from collected prices"
+    )
+    made.add_argument("--season", required=True, help="e.g. 2026")
+    made.add_argument("--events", type=Path, help="folder of <time>_<event>.json files")
+    made.add_argument("--tables", type=Path, help="folder of one-side-a-row CSV tables")
+    made.add_argument("--nflverse", type=Path, default=DEFAULT_OUT, help="`nflverse fetch` folder")
+    made.add_argument("--games", type=Path, required=True, help="schedules/games.csv")
+    made.add_argument("--out", type=Path, required=True, help="the CSV to write, outside the repo")
+
+
+def run_quotes(args: argparse.Namespace) -> int:
+    if args.events is None and args.tables is None:
+        raise SystemExit("props-quotes needs --events, --tables or both")
+    for folder in (args.events, args.tables):
+        if folder is not None and not folder.is_dir():
+            raise SystemExit(f"no folder {folder}")
+    schedule = quotes.Schedule.read(args.games, args.nflverse, args.season)
+    sides = chain(
+        quotes.event_sides(args.events) if args.events else (),
+        quotes.table_sides(args.tables) if args.tables else (),
+    )
+    made = quotes.make(sides, schedule, args.season)
+    if not made.rows:
+        raise SystemExit("no usable price: nothing written\n" + made.summary())
+    quotes.write(args.out, list(made.rows))
+    print(made.summary())
+    return 0
 
 
 def run_command(args: argparse.Namespace) -> int:
