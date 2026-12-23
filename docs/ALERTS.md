@@ -83,8 +83,11 @@ before it, when all of these hold ("Reminder, kickoff in 25 min"):
   what is still open is named, with the same words and link; nothing new is mixed in;
 * swaps alone are still worth 1 point or more together (a starter who is out always counts).
 
-Sleeper leagues only: an ESPN read is as old as the last visit, so a change already made
-there would be nagged about. "No one on your bench can fill in" is never repeated. At
+Sleeper leagues, and ESPN leagues when the extension's read (a visit, or its background
+reading, docs/WAIVERS.md) was made **after** the message it would repeat and is at most
+20 minutes old at the check: an older ESPN read could still show a change that has been
+made since, so it would be nagged about, and gets no reminder. "No one on your bench can
+fill in" is never repeated. At
 most 3 lineup messages for a league and kickoff: an alert for a starter who is out, the
 swaps or a second out, and the reminder. A starter newly out at the same check keeps its
 own alert and shares the message with the reminder. The reminder and the time of the last
@@ -116,7 +119,7 @@ starter nobody can replace is not sent alone after that). The message uses what 
 already read of each league, so no league is read twice. Every league with "Alert me
 before kickoff" ticked, or all leagues switched on, gets it, Sleeper and ESPN; all share
 one notification. ESPN messages
-end with the age of the last visit; with no ESPN read of this week nothing is sent here
+end with the age of the last read; with no ESPN read of this week nothing is sent here
 ("Couldn't check your ESPN lineup" keeps its own rule and time). A guillotine team that is
 out gets nothing. A league that can't be read is tried again at each check until 8:30 PM,
 then skipped in silence.
@@ -198,9 +201,10 @@ waiver moves.", once a week. A news outage with a read more than 15 minutes old 
 The server can't read ESPN itself, so it uses what the extension sent the last time the
 league was open on ESPN, worked out as the Lineup tab does it (Sleeper's injury news since
 then, and the averaged weekly numbers). Every alert ends
-with that age, "As of your ESPN visit Sat 8:10 PM.", in your phone's time zone (Eastern,
-marked ET, if unknown). A change made on ESPN after that visit isn't seen: open the league
-again after changing your lineup.
+with that age, "As of ESPN at Sat 8:10 PM.", in your phone's time zone (Eastern,
+marked ET, if unknown). A change made on ESPN after that read isn't seen until the next one
+(the extension reads a kept league every 5 to 30 minutes while Chrome runs; opening the
+league on ESPN reads it at once).
 
 It never stays silent about a league it could not check:
 

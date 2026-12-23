@@ -71,6 +71,8 @@ RAIN_WAIT_SECONDS = 15.0
 MAX_AGE_SECONDS = 300.0
 """How old this week's projections and injury news may be."""
 STALE = timedelta(minutes=10)
+ESPN_READ_MAX = timedelta(minutes=20)
+"""An ESPN read this new shows what is open now, so a reminder may follow it."""
 """A read older than this means Sleeper can't be read now."""
 SENT_SPAN = timedelta(hours=2)
 """A swap already sent for a kickoff still ahead and at most this far away isn't sent
@@ -107,6 +109,8 @@ class Read:
     opening the league again won't help until it is updated."""
     note: str = ""
     """A last line for any alert from this read (how old an ESPN read is)."""
+    read_at: datetime | None = None
+    """ESPN: when the extension read the league. The reminder (docs/ALERTS.md) needs it."""
 
 
 Reader = Callable[[int, League, Slate], Awaitable[Read]]
@@ -637,7 +641,7 @@ class AlertLoop:
                 minutes,
                 told,
                 sent,
-                remind=self.reminders and league.platform == "sleeper",
+                remind=self.reminders and self._reads_now(league, read, told, now),
             )
             if alert is not None:
                 sent |= told_keys(alert.told)
@@ -649,6 +653,16 @@ class AlertLoop:
                 seen = replace(told, checked=True)
                 await asyncio.to_thread(self.store.tell, account, league, at, seen)
         return out
+
+    @staticmethod
+    def _reads_now(league: League, read: Read, told: Told, now: datetime) -> bool:
+        """Whether the lineup was read as of now, so a change already made would show:
+        Sleeper always; ESPN only when the extension's read is newer than the last message
+        for this kickoff and at most :data:`ESPN_READ_MAX` old."""
+        if league.platform == "sleeper":
+            return True
+        at = read.read_at
+        return at is not None and at.timestamp() > told.last and now - at <= ESPN_READ_MAX
 
     def _missing(self, league: League, slate: Slate, outdated: bool) -> list[_Due]:
         """Once a week, before the first kickoff that matters: nothing was checked."""

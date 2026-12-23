@@ -1,11 +1,11 @@
 """An ESPN league for an alert (docs/ALERTS.md).
 
 The server can't read a private ESPN league by itself and keeps no ESPN sign-in, so this
-is **the last read the extension sent**, worked out as the Lineup tab does it, with
-Sleeper's newer injury news and numbers. Every
-alert says how old that read is, and without a read from this NFL week the person is
-told the lineup wasn't checked. The Sunday waiver alert names what the Waivers tab
-answers from that read, or nobody when it is more than a day old.
+is **the last read the extension sent** (a visit, or the extension reading the league in
+the background), worked out as the Lineup tab does it, with Sleeper's newer injury news
+and numbers. Every alert says how old that read is, and without a read from this NFL week
+the person is told the lineup wasn't checked. The Sunday waiver alert names what the
+Waivers tab answers from that read, or nobody when it is more than a day old.
 """
 
 from __future__ import annotations
@@ -50,13 +50,13 @@ TabReader = Callable[[int, str], Awaitable[tuple[WaiverAdvice, Kept] | None]]
 """``(account, league id)``: what the Waivers tab answers now, and the read it is from."""
 
 
-def visit_note(read_at: datetime, zone: str) -> str:
-    """ "As of your ESPN visit Sat 9:10 PM.", in the person's time zone when known."""
+def read_note(read_at: datetime, zone: str) -> str:
+    """ "As of ESPN at Sat 9:10 PM.", in the person's time zone when known."""
     try:
         local, label = read_at.astimezone(ZoneInfo(zone)), ""
     except (ZoneInfoNotFoundError, ValueError):
         local, label = read_at.astimezone(ZoneInfo(EASTERN)), " ET"
-    return f"As of your ESPN visit {local:%a} {local.hour % 12 or 12}:{local:%M %p}{label}."
+    return f"As of ESPN at {local:%a} {local.hour % 12 or 12}:{local:%M %p}{label}."
 
 
 class EspnReader:
@@ -99,7 +99,7 @@ class EspnReader:
         if week.mine.starters is None and not week.out:
             # Without the set lineup there is nothing to compare: not "all fine".
             return Read(missing=True, outdated=True)
-        return Read(week, note=visit_note(kept.read_at, league.zone))
+        return Read(week, note=read_note(kept.read_at, league.zone), read_at=kept.read_at)
 
 
 class EspnWaiverReader:
@@ -125,4 +125,4 @@ class EspnWaiverReader:
         checked = advice.injuries_at
         if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
             return WaiverRead(failed=True)
-        return WaiverRead(advice, note=visit_note(kept.read_at, league.zone))
+        return WaiverRead(advice, note=read_note(kept.read_at, league.zone))

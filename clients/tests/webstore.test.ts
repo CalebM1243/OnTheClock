@@ -10,6 +10,7 @@ import {
   ESPN_API_HOST,
   forWebStore,
   MAX_DESCRIPTION,
+  OPTIONAL_PERMISSIONS,
   PAGE_HOSTS,
   PERMISSIONS,
   SERVER_HOST,
@@ -22,6 +23,7 @@ type Manifest = Record<string, unknown> & {
   version: string;
   description: string;
   permissions: string[];
+  optional_permissions: string[];
   host_permissions: string[];
   optional_host_permissions: string[];
   icons: Record<string, string>;
@@ -131,6 +133,17 @@ describe("the Chrome Web Store build's manifest", () => {
     for (const host of PAGE_HOSTS) expect(LISTING).toContain(host);
   });
 
+  it("asks for `background` only as an optional permission, from a switch, and explains it", () => {
+    expect(MANIFEST.optional_permissions).toEqual(["background"]);
+    expect(MANIFEST.permissions).not.toContain("background");
+    expect(store.optional_permissions).toEqual(["background"]);
+    expect([...MANIFEST.optional_permissions].sort()).toEqual(
+      Object.keys(OPTIONAL_PERMISSIONS).sort(),
+    );
+    for (const permission of MANIFEST.optional_permissions)
+      expect(LISTING).toContain(`Optional permission \`${permission}\``);
+  });
+
   it("fits the store's description limit", () => {
     expect(MANIFEST.description.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
   });
@@ -160,6 +173,12 @@ describe("the store's rules catch", () => {
     ["the dev build's tabs permission", (m) => m.permissions.push("tabs"), /"tabs"/],
     ["any site at install", (m) => m.host_permissions.push("https://*/*"), /at install/],
     ["plain http at install", (m) => m.host_permissions.push("http://x.test/*"), /at install/],
+    ["a new optional permission", (m) => m.optional_permissions.push("cookies"), /"cookies"/],
+    [
+      "background asked for at install",
+      (m) => m.permissions.push("background"),
+      /permission "background"/,
+    ],
     ["an http optional host", (m) => m.optional_host_permissions.push("http://*/*"), /not https/],
     ["<all_urls>", (m) => m.content_scripts[0]?.matches.push("<all_urls>"), /all_urls/],
     [

@@ -255,11 +255,11 @@ export function standingText(live: LineupLiveOut): string | null {
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
-/** What the odds leave out when the ESPN visit is older than some games. */
+/** What the odds leave out when the ESPN read is older than some games. */
 function oddsScope(live: LineupLiveOut | null | undefined): string {
   if (!live) return "";
-  if (live.unscored) return ", leaving out games that began after your visit";
-  return live.ended ? ", as of your visit (some games have ended since)" : "";
+  if (live.unscored) return ", leaving out games that began after ESPN was read";
+  return live.ended ? ", as of ESPN's last read (some games have ended since)" : "";
 }
 
 function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
@@ -269,20 +269,20 @@ function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
     <>
       {live.ended && !live.unscored && (
         <p class="otl-note">
-          Games have ended since your ESPN visit{read === "" ? "" : ` (${read})`}, so their final
+          Games have ended since ESPN was read{read === "" ? "" : ` (${read})`}, so their final
           scores aren't counted. Open the league on ESPN on your computer to see them.
         </p>
       )}
       {live.unscored && (
         <p class="otl-note">
-          Games have started since your ESPN visit{read === "" ? "" : ` (${read})`}, so their scores
+          Games have started since ESPN was read{read === "" ? "" : ` (${read})`}, so their scores
           aren't counted. Open the league on ESPN on your computer to see them.
         </p>
       )}
       {live.known && (
         <p class="otl-score">
           {live.unscored || live.ended
-            ? `So far, as of ${read === "" ? "your visit" : read} `
+            ? `So far, as of ${read === "" ? "ESPN's last read" : read} `
             : "So far "}
           <strong>{live.points.toFixed(1)}</strong>
           {live.opponentPoints !== null && (
