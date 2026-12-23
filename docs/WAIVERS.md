@@ -82,26 +82,35 @@ own dated captures. **They do know the inactives** (99.5% of inactive players re
 they are what was known at kickoff:
 
 * Lineups and the look before Sunday read them as they are.
-* A claim (Wednesday) takes our own estimate for a player who reads 0 although his team
-  plays and who that week's injury report did not rule out. The run prints how many.
-  Late role news can still be in the number, and so can Friday's "Out".
+* Claims (Wednesday, and the second look) do not read them: a number saved at kickoff
+  already shows Friday's injury news (a backup's number rises once the starter is ruled
+  out), so claims take our own estimate. The live page shows a midweek number, which we
+  have no copy of and which knows more than our estimate, so the live helper lies between
+  this and `--claims-read-kickoff`.
+* `--claims-read-kickoff` is that upper bound, and too kind: claims read the kickoff
+  number, except a 0 for a player whose team plays and who was not ruled out.
 * 2021 is warned about: worse numbers in weeks 8 to 15, and 6% of inactive players still
   have one.
 
-**What they change (22 December 2026).** 2025, tune part, the first 200 leagues (2,207
-seats), `results` news. Points a week, 95% with leagues and players resampled:
+**What they change (23 December 2026).** 2025, tune part, the first 200 leagues (2,207
+seats), `results` news. Helper less real managers, points a week, 95% with leagues and
+players resampled:
 
-| Against real managers | Our estimate | Sleeper's number |
-|---|---|---|
-| Helper, all | -6.09 [-12.43, +0.99] | +0.88 [-3.10, +4.75] |
-| Helper, active | -8.05 [-14.79, -0.23] | -0.98 [-5.03, +3.63] |
-| No moves, all | -10.89 [-15.40, -6.65] | -6.36 [-10.70, -2.34] |
-| Helper less no moves, all | +4.80 [+0.40, +10.67] | +7.24 [+3.56, +11.22] |
+| | Our estimate | Sleeper's number | Claims read the kickoff number (too kind) |
+|---|---|---|---|
+| All managers | -6.09 [-12.43, +0.99] | -1.45 [-6.40, +3.98] | +0.88 [-3.10, +4.75] |
+| Active managers | -8.05 [-14.79, -0.23] | -3.40 [-8.59, +2.36] | -0.98 [-5.03, +3.63] |
+| Helper less no moves, all | +4.80 [+0.40, +10.67] | +4.91 [+1.12, +9.13] | +7.24 [+3.56, +11.22] |
 
-Most of the change is lineups: with `results` news our estimate doesn't know the
-inactives, and Sleeper's number does at kickoff, as a real manager does. With Sleeper's
-number the helper is level with real managers: neither side is shown to be ahead. One
-season, tune part only; the held-out part has not been read.
+The gain over the first column is lineups: with `results` news our estimate doesn't know
+the inactives, and Sleeper's number does at kickoff, as a real manager does. With
+`--news reports --second-look` and the league's IR slots (PR #694) Sleeper's number gives
+-1.85 [-6.93, +3.82] against active managers and +0.06 [-4.66, +5.13] against all. So the
+helper is about level: neither side is shown to be ahead, and the middle estimate against
+active managers is behind. One season, tune part only.
+
+The first figure published for this (-0.98 against active managers, PR #688) let claims
+read the kickoff number.
 
 ## The backtest
 

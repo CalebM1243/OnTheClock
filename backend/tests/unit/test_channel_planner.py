@@ -3,6 +3,8 @@ order when the team is on the clock."""
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from ontheclock.sessions.advice import AdviceService
@@ -23,7 +25,12 @@ async def test_the_advice_is_sent_again_in_the_planners_order() -> None:
         planner_seconds=60.0,
     )
     advised.channels.advice = advised.advice
+    ready = advised.advice.planning.ready
+    assert ready is not None
     try:
+        # Without a cache (CI) the planner is compiled first: about ten seconds, as long
+        # as ``until`` waits below.
+        await asyncio.wait_for(asyncio.wrap_future(ready), 90)
         socket = advised.connect({"slot": 1, "advice": True})  # m1 picks first
         await socket.until(
             lambda: any(
