@@ -67,6 +67,8 @@ def _player(injury: str | None, body: str | None = None, missed: int | None = No
         ("Undisclosed", "other"),
         ("", "other"),
         (None, "other"),
+        ("Knee/Ankle", "knee"),
+        ("Hamstring, calf", "soft"),
     ],
 )
 def test_injury_groups(body: str | None, group: str) -> None:
@@ -82,6 +84,10 @@ def test_injury_groups(body: str | None, group: str) -> None:
         (None, 4, 0, 0.169),
         ("Hamstring", 1, 3, 0.369),
         ("Ankle", 12, 0, 0.330),
+        # Either side of SOON: the games-missed terms of their own stop after 2 weeks.
+        ("Hamstring", 2, 0, 0.091),
+        ("Hamstring", 3, 0, 0.409),
+        ("Ankle", 1, 8, 0.035),  # nine or more games missed
     ],
 )
 def test_known_chances(body: str | None, ahead: int, missed: int, chance: float) -> None:
@@ -97,6 +103,7 @@ def test_a_torn_acl_or_achilles_ends_the_season_on_reserve(tag: str) -> None:
     for body in ("Knee - ACL", "Knee - ACL + MCL", "Achilles"):
         for missed in (None, 0, 5):
             assert _player(tag, body, missed).return_chance(9) == 0.0
+    assert reserve.return_chance("Knee - ACL", 1, 3) == 0.0
     assert _player(tag, "Knee", 0).return_chance(9) == reserve.return_chance("Knee", 9, 0) > 0
 
 
