@@ -584,8 +584,12 @@ on that position's expert list, else one with a team, else the first, and the re
 The script uses `load_week` of `news/score2027.py` and `parquet_rows` and `MAX_AGE` of `news/ranks.py` as
 they are, so the hashes of all three files are named below and each report prints them.
 
-**Still open until 30 June 2027:** the SHA-256 of `news/combined2027.py`, `news/score2027.py` and
-`news/ranks.py`, written here after review and nowhere before: `not yet filled in`.
+**Script hashes (#871),** filled in after review, last. A test fails if any of these files changes
+without a new amendment (the two others are used by other work too):
+
+- `news/combined2027.py`: `827f053605cda8a2b2135f8bc648404ce4644afbccdfe6c0d04b2d4d66fca8ec`
+- `news/score2027.py`: `9a8b7d1d54db5f2638878e49f5d562bcf8c979cbe199eda14a05afd58f82deb9`
+- `news/ranks.py`: `ab0cd39e5568e2c3e70fbdb582d3c945c1c77983148110b83434504f84e9cc0e`
 
 **6. 23 December 2026: our draft against an ADP drafter, and a half-ADP version, as side results
 (#891).** No 2027 data existed. The four versions, the measures, the pass rules and amendment 5

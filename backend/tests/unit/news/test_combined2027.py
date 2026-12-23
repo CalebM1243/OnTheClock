@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import shutil
 import string
 from datetime import UTC, date, datetime, timedelta
@@ -999,14 +1000,13 @@ def test_a_player_priced_inside_the_top_stays_though_the_experts_rank_him_lower(
     assert "qb25" not in season.ids  # no price, expert rank 25
 
 
-def test_the_cheaper_of_two_prices_for_one_player_counts() -> None:
+@pytest.mark.parametrize("cheap_first", [True, False])
+def test_the_cheaper_of_two_prices_for_one_player_counts(cheap_first: bool) -> None:
     table = table_of(("Qb One", "QB", "qb1"), ("Qb Two", "QB", "qb2"))
-    prices = [
-        c27.Price("Qb One", "QB", 50.0),
-        c27.Price("Qb Two", "QB", 40.0),
-        c27.Price("Qb One", "QB", 30.0),  # the cheaper pick of the same player
-    ]
+    one = [c27.Price("Qb One", "QB", 30.0), c27.Price("Qb One", "QB", 50.0)]  # 30 is cheaper
+    prices = [*(one if cheap_first else one[::-1]), c27.Price("Qb Two", "QB", 40.0)]
     season = season_of(lists(QB=2), prices, table, {})
+    # at 30 he is ahead of qb2 (40); at 50 he would be behind
     assert season.urank[season.ids.index("qb1")] == 1.0
     assert season.urank[season.ids.index("qb2")] == 2.0
 
@@ -1018,6 +1018,9 @@ def test_a_player_priced_at_one_position_and_ranked_at_another_is_one_row() -> N
     assert season.ids.count("te1") == 1
     assert season.positions[season.ids.index("te1")] == "TE"  # the experts' list decides
     assert season.erank[season.ids.index("te1")] == 1.0
+    # his price is not lost: he is the only priced player at tight end, so first by price
+    assert season.urank[season.ids.index("te1")] == 1.0
+    assert season.unpriced == 5  # the other five players have no price
 
 
 def test_points_above_a_free_agent_never_go_below_zero() -> None:
@@ -1138,3 +1141,15 @@ def test_shown_with_and_without_a_fall_in_squared_error() -> None:
     )
     off = c27.Verdict(-1.0, -2.0, 1.0, 2.0, 0.5, 6)
     assert "closed" in c27._reading(off, [result], [right])
+
+
+def test_the_hashes_named_in_amendment_5_are_the_hashes_of_the_files() -> None:
+    """The freeze: another edit to ``score2027.py`` or ``ranks.py`` (used by other work) must
+    come with a new amendment."""
+    text = (Path(__file__).parents[4] / "docs" / "PRESEASON_TEST_2027.md").read_text("utf-8")
+    named = dict(re.findall(r"`news/(combined2027|score2027|ranks)\.py`: `([0-9a-f]{64})`", text))
+    assert set(named) == {"combined2027", "score2027", "ranks"}
+    here = Path(c27.__file__).parent
+    for name, digest in named.items():
+        assert sha256_of(here / f"{name}.py") == digest, f"{name}.py changed: new amendment"
+    assert sha256_of(c27.COEFFICIENTS) == c27.COEFFICIENTS_SHA256
