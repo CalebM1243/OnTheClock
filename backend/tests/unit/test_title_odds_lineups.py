@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -445,3 +446,113 @@ def test_a_team_with_only_a_co_owner_is_read_and_the_average_is_asked_for(
         weeks = api.portal.call(service.team_weeks, LEAGUE_9)
     assert sorted(weeks) == [1, 2]  # roster 2 has an owner, roster 1 only a co-owner
     assert asked[0]["average"] is True
+
+
+# ------------------------------------------------- the reading the route does (live games)
+
+
+def test_a_man_on_his_bye_this_week_still_counts_by_his_season_rate_later() -> None:
+    players = [pl("q", QB, 20.0, 20.0), pl("star", RB, 0.0, 16.0, bye_week=4)]
+    assert team_line(week(players, ["q", "star"])).later[0] == pytest.approx(36.0)
+
+
+class _Services:
+    """A lineup service with a week per team, and game lines, as ``_lines_of`` reads them."""
+
+    def __init__(self, weeks: dict[int, LineupWeek], games: Any, boom: bool = False) -> None:
+        self.weeks, self.games, self.boom = weeks, games, boom
+
+    async def team_weeks(self, league_id: str) -> dict[int, LineupWeek]:
+        return self.weeks
+
+    async def week(self, season: int, week: int) -> Any:
+        if self.boom:
+            raise RuntimeError("no schedule")
+        return self.games
+
+    def now(self) -> Any:
+        return NOW
+
+
+NOW = datetime(2026, 12, 27, 23, 0, tzinfo=UTC)
+
+
+def _played_week(scored: dict[str, float] | None) -> LineupWeek:
+    players = [pl("q", QB, 20.0, 20.0), pl("star", RB, 0.0, 15.0, "Out")]
+    base = week(players, ["q", "star"])
+    return LineupWeek(**{**base.__dict__, "scored": scored, "season": 2026})
+
+
+def _lines(weeks: dict[int, LineupWeek], games: Any, boom: bool = False) -> Any:
+    from ontheclock.api.playoff_odds import _lines_of
+
+    services = _Services(weeks, games, boom)
+    return _lines_of(cast("Any", services), cast("Any", services))
+
+
+def _over() -> Any:
+    from ontheclock.waivers.matchup import Game as Lines
+    from ontheclock.waivers.matchup import WeekLines
+
+    return WeekLines({"KC": Lines(None, None, True, NOW - timedelta(hours=6), None)}, NOW)
+
+
+async def test_a_game_that_is_over_counts_its_points_and_its_variance_is_gone() -> None:
+    read = _lines({1: _played_week({"q": 31.0, "star": 24.0})}, _over())
+    week_read, lines, note = await read(LEAGUE)
+    assert week_read == 4
+    assert lines[1].this_week == pytest.approx(55.0)
+    assert lines[1].holes == ()
+    assert lines[1].left == 0.0
+    assert note is None
+
+
+async def test_a_schedule_that_cannot_be_read_says_the_chances_are_from_before_kickoff() -> None:
+    read = _lines({1: _played_week({"q": 31.0, "star": 24.0})}, None, boom=True)
+    _, lines, note = await read(LEAGUE)
+    assert lines[1].this_week == pytest.approx(20.0)  # nothing known of the games
+    assert note is not None
+    assert "before kickoff" in note
+
+
+async def test_scores_that_are_not_there_say_the_chances_are_from_before_kickoff() -> None:
+    _, _, note = await _lines({1: _played_week(None)}, _over())(LEAGUE)
+    assert note is not None
+    assert "before kickoff" in note
+
+
+async def test_a_league_without_a_team_to_read_gives_nothing() -> None:
+    assert await _lines({}, None)(LEAGUE) == (0, {}, None)
+
+
+# --------------------------------------------------------------- the bracket's edges
+
+
+def test_a_gap_only_in_a_team_that_is_out_gives_no_title_if_filled() -> None:
+    from datetime import UTC as _UTC
+
+    from ontheclock.playoffodds.title import bracket_report
+
+    g = _games()
+    report = bracket_report(
+        g,
+        [1, 2, 3, 4],
+        3,
+        start=1,
+        now=datetime(2026, 12, 23, tzinfo=_UTC),
+        holes={1: ("no K set",)},
+        filled_of=lambda f: lineup_forecast(g, [1, 2, 3, 4], f, 3, fill_all(LINES)),
+    )
+    # every team of this four-team playoff is in the semifinals, so fill: team 1 is in
+    assert any(t.title_if_filled is not None for t in report.teams)
+    out_only = bracket_report(
+        g,
+        [1, 2, 3, 4],
+        5,
+        start=1,
+        now=datetime(2026, 12, 23, tzinfo=_UTC),
+        holes={1: ("no K set",)},  # team 1 lost the semifinal: it is out
+        filled_of=lambda f: lineup_forecast(g, [1, 2, 3, 4], f, 5, fill_all(LINES)),
+    )
+    assert all(t.title_if_filled is None for t in out_only.teams)
+    assert out_only.teams[0].state == "in"

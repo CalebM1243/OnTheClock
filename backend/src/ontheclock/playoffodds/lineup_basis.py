@@ -79,7 +79,10 @@ def _worth(week: LineupWeek, ahead: int) -> dict[str, float]:
             out[pid] = 0.0
             continue
         share = hurt_share(player, ahead)
-        base = player.per_game if STATUS_CHANCE.get(player.status, 1.0) == 0.0 else player.this_week
+        # This week's number is 0 for a man ruled out, on reserve or on his bye this week:
+        # his season rate stands in for the weeks he can play.
+        off = STATUS_CHANCE.get(player.status, 1.0) == 0.0 or player.bye_week == week.week
+        base = player.per_game if off else player.this_week
         out[pid] = max(base, 0.0) * share
     return out
 

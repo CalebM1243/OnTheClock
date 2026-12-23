@@ -366,3 +366,17 @@ def test_settling_keeps_a_game_the_platform_decided_and_a_bye() -> None:
     assert got.field is not None
     assert got.field.games == (Game(1, 4),)
     assert settle_round(Parsed(None, 7, {}), {}).champion == 7
+
+
+def test_settling_sends_the_winners_on_best_seed_against_worst_in_a_reseeding_bracket() -> None:
+    from ontheclock.playoffodds.bracket import Field, Game, Parsed, settle_round
+
+    seed = {t: t for t in range(8)}
+    games = (Game(0, 7), Game(3, 4), Game(1, 6), Game(2, 5))
+    scored = {t: 100.0 - t for t in range(8)} | {7: 200.0}  # 7 upsets 0
+    for reseed, expected in ((True, {(1, 7), (2, 3)}), (False, {(7, 3), (1, 2)})):
+        got = settle_round(Parsed(Field(games, 0, 3, seed, reseed), None, {}), scored)
+        assert got.field is not None
+        assert {frozenset((g.a, g.b)) for g in got.field.games} == {
+            frozenset(pair) for pair in expected
+        }
