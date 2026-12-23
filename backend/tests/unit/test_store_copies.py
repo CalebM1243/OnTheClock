@@ -17,7 +17,7 @@ from pydantic import SecretStr
 
 from ontheclock.accounts import AccountStore
 from ontheclock.config import Settings
-from ontheclock.inseason.pull import PullError
+from ontheclock.inseason.pull import Limits, PullError
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.main import create_app
 from ontheclock.waivers.espn_numbers import EspnNumbers
@@ -189,6 +189,112 @@ def test_a_name_outside_the_patterns_is_refused(
 ) -> None:
     captures, server = stand
     server.espn[name] = b"x"
+    with pytest.raises(PullError):
+        run(captures, tmp_path / "pc")
+    assert server.gets == []
+
+
+def test_a_file_that_started_again_does_not_push_out_the_full_history(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    out = tmp_path / "pc"
+    full = json.dumps({str(w): {"games": [w] * 50} for w in range(1, 12)}).encode()
+    server.wednesday[LINES] = full
+    run(captures, out)
+    # The server's file was unreadable, so it starts again with this week only.
+    server.wednesday[LINES] = b'{"12": {"games": [12]}}'
+    pulled = run(captures, out)
+    assert any("fuller one is kept" in note for note in pulled.notes)
+    server.wednesday[LINES] = b'{"12": {"games": [12]}, "13": {"games": [13]}}'
+    run(captures, out)
+    assert full in [p.read_bytes() for p in (out / "wednesday").iterdir()]
+    assert list((out / "wednesday").glob(f"{LINES}.kept-*"))
+
+
+def test_a_file_that_only_grew_keeps_no_extra_copy(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    out = tmp_path / "pc"
+    server.wednesday[LINES] = b'{"1": {"games": [1, 1, 1, 1]}}'
+    run(captures, out)
+    server.wednesday[LINES] = b'{"1": {"games": [1, 1, 1, 1]}, "2": {"games": [2, 2, 2, 2]}}'
+    run(captures, out)
+    assert not list((out / "wednesday").glob("*.kept-*"))
+
+
+def test_a_store_that_is_down_is_not_a_finished_copy(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    out = tmp_path / "pc"
+    run(captures, out)
+    posts = server.posts
+    captures.other = lambda r: httpx.Response(503) if "espn-numbers" in r.url.path else server(r)
+    with pytest.raises(PullError, match="not finished"):
+        run(captures, out)
+    assert server.posts == posts
+
+
+def test_a_store_that_is_down_on_a_first_run_is_skipped(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    captures.other = lambda r: httpx.Response(503) if "espn-numbers" in r.url.path else server(r)
+    pulled = run(captures, tmp_path / "pc")
+    assert pulled.notes
+    assert server.posts == 1
+
+
+def test_any_other_error_on_a_list_is_a_failure_not_none_to_copy(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    captures.other = lambda r: httpx.Response(500) if "wednesday" in r.url.path else server(r)
+    with pytest.raises(PullError):
+        run(captures, tmp_path / "pc")
+    assert server.posts == 0
+
+
+def test_a_refused_notice_that_the_copy_is_done_is_an_error(
+    tmp_path: Path, stand: tuple[Stand, Server]
+) -> None:
+    captures, server = stand
+    captures.other = lambda r: httpx.Response(500) if r.method == "POST" else server(r)
+    with pytest.raises(PullError, match="telling the server"):
+        run(captures, tmp_path / "pc")
+
+
+def test_a_nearly_full_disk_stops_the_copy(tmp_path: Path, stand: tuple[Stand, Server]) -> None:
+    captures, server = stand
+    with pytest.raises(PullError, match="nearly full"):
+        run(captures, tmp_path / "pc", limits=Limits(min_free_bytes=2**62))
+    assert server.posts == 0
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"file": ESPN, "size": 3, "sha256": "ABC"},  # not lower-case hex
+        {"file": ESPN, "size": 3, "sha256": "a" * 63},
+        {"file": ESPN, "size": -1, "sha256": "a" * 64},
+        {"file": ESPN, "size": True, "sha256": "a" * 64},
+        {"file": ESPN, "size": 10**9, "sha256": "a" * 64},
+        {"file": 5, "size": 3, "sha256": "a" * 64},
+        "not an object",
+    ],
+)
+def test_a_badly_formed_list_entry_is_refused(
+    tmp_path: Path, stand: tuple[Stand, Server], entry: Any
+) -> None:
+    captures, server = stand
+    real = server._listing
+
+    def bad(files: dict[str, bytes]) -> list[Any]:
+        return [*real(files), entry]
+
+    server._listing = staticmethod(bad)  # type: ignore[method-assign]
     with pytest.raises(PullError):
         run(captures, tmp_path / "pc")
     assert server.gets == []

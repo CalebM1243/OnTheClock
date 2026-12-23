@@ -5,7 +5,7 @@ end of a complete pull; the server keeps only that time, in one small file on th
 beside the captures folder, and shows it as ``capturesCopiedAt`` on ``/healthz``. The
 file also holds when the server first looked (``since``): a server where no copy has ever
 finished is late 14 days after that, and not before. A daily workflow reads both
-(``deploy/captures_copy_check.py``)."""
+(the check in ``.github/workflows/captures-health.yml``)."""
 
 from __future__ import annotations
 

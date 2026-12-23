@@ -357,15 +357,27 @@ _NO_ROUTE = (404, 503)
 """An older server has no such route (404); or the store isn't kept there (503)."""
 
 
-async def _listing(server: _Server, store: _Store) -> dict[str, Any] | None:
-    """The server's list of the store, or ``None`` when it has none to give."""
+def _held_here(out: Path, store: _Store) -> bool:
+    folder = out / store.folder
+    return folder.is_dir() and any(folder.iterdir())
+
+
+async def _listing(server: _Server, store: _Store, out: Path) -> dict[str, Any] | None:
+    """The server's list of the store, or ``None`` when it has none to give: an older
+    server (404), or one that keeps none (503), unless copies are held here already. Then
+    503 is the store failing to open, and the copy is not finished."""
     try:
         body = await server.get(
             store.route, {}, server.limits.page_bytes, f"{store.label}, the list"
         )
     except PullError as exc:
-        if exc.status in _NO_ROUTE:
+        if exc.status == 404 or (exc.status == 503 and not _held_here(out, store)):
             return None
+        if exc.status == 503:
+            raise PullError(
+                f"{store.label}: the server says it keeps none, but copies are held here; "
+                "this copy is not finished"
+            ) from None
         raise
     try:
         listing = json.loads(body)
@@ -404,14 +416,40 @@ def _sha256_of(path: Path) -> str | None:
         return None
 
 
-def _keep_previous(target: Path) -> None:
-    """The copy about to be replaced is kept once, as ``.prev`` (the one before goes)."""
-    if target.exists():
-        os.replace(target, target.with_name(target.name + PREV))
+def _lost_entries(old: bytes, new: bytes) -> bool:
+    """Whether ``new`` looks like a file that started again: it lacks a top-level key the
+    held one has (a week of lines, a kind of ranks), or is under half its size."""
+    if len(new) * 2 < len(old):
+        return True
+    try:
+        before, after = json.loads(old), json.loads(new)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(before, dict) and (
+        not isinstance(after, dict) or not before.keys() <= after.keys()
+    )
+
+
+def _keep_previous(target: Path, new: bytes, pulled: Pulled) -> None:
+    """The copy about to be replaced is kept once, as ``.prev`` (the one before goes). If
+    the new file lost entries (the server's file started again after damage), the held
+    one is also kept under a name made from its hash, which no later run replaces."""
+    if not target.exists():
+        return
+    old = target.read_bytes()
+    if _lost_entries(old, new):
+        kept = target.with_name(f"{target.name}.kept-{hashlib.sha256(old).hexdigest()[:12]}")
+        if not kept.exists():
+            _write(kept, old)
+        pulled.notes.append(
+            f"{target.name}: the server's file has less than the one held here; the "
+            f"fuller one is kept as {kept.name}"
+        )
+    os.replace(target, target.with_name(target.name + PREV))
 
 
 async def _copy_store(server: _Server, store: _Store, out: Path, pulled: Pulled) -> None:
-    listing = await _listing(server, store)
+    listing = await _listing(server, store, out)
     if listing is None:
         pulled.notes.append(f"{store.label}: this server has none to copy (an older server)")
         return
@@ -430,7 +468,7 @@ async def _copy_store(server: _Server, store: _Store, out: Path, pulled: Pulled)
         )
         if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
             raise PullError(f"{name} does not match what the server listed; not kept")
-        _keep_previous(target)
+        _keep_previous(target, data, pulled)
         _write(target, data)
         pulled.stores += 1
         pulled.bytes += len(data)
@@ -449,7 +487,7 @@ def _drop_deleted_accounts(root: Path, accounts: list[Any], pulled: Pulled) -> N
     gone = [d for d in held if int(d.name) not in live]
     if not gone:
         return
-    if not live or len(gone) == len(held):
+    if len(gone) == len(held):
         pulled.notes.append(
             "ESPN numbers: the server names no account held here, so no folder was removed "
             "(a rebuilt accounts file?)"
