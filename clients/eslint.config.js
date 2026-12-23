@@ -16,6 +16,7 @@ export default tseslint.config(
             "tests/espn-live/*.mjs",
             "tests/sleeper-live/*.mjs",
             "src/dashboard/public/sw.js",
+            "src/dashboard/public/boot-guard.js",
           ],
           // The default is 8; the scripts and e2e files above are a few more than that.
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 48,
@@ -83,6 +84,7 @@ export default tseslint.config(
       "tests/sleeper-live/*.mjs",
       "eslint.config.js",
       "src/dashboard/public/sw.js",
+      "src/dashboard/public/boot-guard.js",
     ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
