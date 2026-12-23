@@ -774,3 +774,31 @@ def test_the_roster_is_trimmed_to_last_weeks_size_on_wednesday_and_this_weeks_on
     seat.play(er.Package("p", er.EspnHelper(), found.wed, found.sun))
     # week 1: Wednesday asks for week 0 twice, Sunday week 1 twice; week 2 Wednesday: week 1
     assert asked[:10] == [0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
+
+
+def test_a_priced_helper_on_a_full_roster_drops_someone_instead_of_using_ir() -> None:
+    held = replace(view({"a", "b", "c"}, {"x"}, POINTS), stash=("c",))
+    plain = er.EspnHelper(min_gain=2.0, max_moves=1).claims(held)
+    priced = er.EspnHelper(
+        min_gain=2.0, max_moves=1, price=4.0, share=lambda p, w: SHARE.get(p, 0.0)
+    ).claims(held)
+    assert [(c.add, c.drop) for c in plain] == [("x", None)]  # a spot opens on IR
+    assert [(c.add, c.drop) for c in priced] == [("x", "c")]  # the price needs a drop
+
+
+def test_a_move_that_adds_a_player_he_already_holds_changes_nothing(season: lg.Season) -> None:
+    """His real roster skips the whole move (the research's own path), drop included."""
+    seat = espn_seat(season, 3)
+    held = sorted(p for p in seat.league.initial[3] if p in seat.positions)
+    assert len(held) >= 2
+    moments = season.table.moments[1]
+    again = move(
+        moments.wed + 30,
+        TransactionType.FREE_AGENT,
+        adds={held[0]: 3},
+        drops={held[1]: 3},
+    )
+    plain = espn_seat(season, 3).manager()
+    moved = espn_seat(season, 3, with_moves(1, again)).manager()
+    assert moved == plain
+    assert held[1] in set().union(*plain.values())  # he does start the player not dropped
