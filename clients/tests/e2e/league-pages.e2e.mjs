@@ -242,6 +242,8 @@ async function oddsProblems(page, device) {
         ?.trim()
         .replace("over 99%", ">99%")
         .replace("under 1%", "<1%");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox && numBox.height > 60) out.push("odds: the big number breaks across lines");
     const last = await page
         .locator(".otl-odds-table tbody tr")
         .evaluateAll((rows) => rows.map((r) => [r.textContent, r.lastElementChild?.textContent]));

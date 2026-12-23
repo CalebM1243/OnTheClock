@@ -23,9 +23,9 @@ export const ODDS_CSS = `
 .otl-scroll { overflow-x: auto; }
 .otl-odds-table th, .otl-odds-table td { white-space: nowrap; }
 .otl-odds-table td.num { text-align: right; }
-.otl-now { display: flex; align-items: center; gap: var(--ot-space-3); margin: var(--ot-space-2) 0 var(--ot-space-3); padding: var(--ot-space-3); background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
-.otl-now-num { font-size: 2.25rem; line-height: 1.1; font-weight: 700; color: var(--ot-text); overflow-wrap: anywhere; }
-.otl-now-text { min-width: 0; color: var(--ot-text-2); overflow-wrap: anywhere; }
+.otl-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); margin: var(--ot-space-2) 0 var(--ot-space-3); padding: var(--ot-space-3); background: var(--ot-inset); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otl-now-num { font-size: 2.25rem; line-height: 1.1; font-weight: 700; color: var(--ot-text); flex: none; white-space: nowrap; }
+.otl-now-text { flex: 1 1 11rem; min-width: 0; color: var(--ot-text-2); overflow-wrap: anywhere; }
 .otl-now-about { color: var(--ot-text); font-weight: 600; }
 .otl-now-none { margin: var(--ot-space-2) 0 var(--ot-space-3); color: var(--ot-text-2); }
 .otl-odds-table th[scope="row"] { position: sticky; left: 0; background: var(--ot-inset); text-align: left; }

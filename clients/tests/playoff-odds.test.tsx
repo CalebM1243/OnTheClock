@@ -143,6 +143,17 @@ describe("your own chance", () => {
     expect(chanceWords(0.5, true)).toBe("50%");
   });
 
+  it("says the same as last week when both sides read under 1% or over 99%", () => {
+    const at = (curve: number[]) =>
+      ownChance(
+        { ...ODDS, mine: 3, teams: ODDS.teams.map((t) => ({ ...t, playoffs: curve })) },
+        "playoffs",
+        null,
+      );
+    expect(at([0.006, 0.004])?.detail.startsWith("Same as last week (under 1%).")).toBe(true);
+    expect(at([0.996, 0.993])?.detail.startsWith("Same as last week (over 99%).")).toBe(true);
+  });
+
   it("gives the last value of the curve, the move since last week and the cut-off", () => {
     const own = ownChance(ODDS, "playoffs", null);
     expect(own?.team).toBe(2);
