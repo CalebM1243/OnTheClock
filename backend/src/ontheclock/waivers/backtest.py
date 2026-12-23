@@ -38,6 +38,7 @@ from ontheclock.waivers.replay import (
 )
 from ontheclock.waivers.reports import SeasonReports
 from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.week_projections import ThisWeek
 
 BOOTSTRAP_DRAWS = 2000
 DRAWS_AT_ONCE = 250
@@ -262,7 +263,10 @@ def run_waiver_backtest(
     strategies: Sequence[Strategy],
     config: WaiverBacktestConfig,
     reports: SeasonReports | None = None,
+    this_week_for: Callable[[LeagueSeason], ThisWeek] | None = None,
 ) -> WaiverReport:
+    """``this_week_for``: the weekly projections in a league's scoring, read for the
+    week being played; ``None``: our own estimate."""
     report = WaiverReport(config, tuple(s.name for s in strategies))
     rng = np.random.default_rng(config.seed)
     for season in seasons:
@@ -280,6 +284,7 @@ def run_waiver_backtest(
                 estimate=config.estimate,
                 usage=config.usage,
                 reports=reports,
+                this_week=None if this_week_for is None else this_week_for(season),
             )
         except (ReplayError, ValueError) as exc:
             report.skipped[_reason(exc)] += 1
