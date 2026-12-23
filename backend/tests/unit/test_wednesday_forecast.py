@@ -287,6 +287,10 @@ def test_only_the_roster_columns_it_reads_are_held(tmp_path: Path) -> None:
         Cache(tmp_path), "weekly_rosters", made.SEASON, made.csv_bytes(wide), made.wednesday(W)
     )
     assert {tuple(row) for row in store._rosters(made.SEASON)} == {store_module.ROSTER_COLUMNS}
+    # an injury named in the play by play is matched to a player by team and jersey
+    jerseys = panel.jerseys_of(store._rosters(made.SEASON))
+    assert jerseys == panel.jerseys_of(wide)
+    assert jerseys[W - 1, "BUF", "3"] == ("g103", "103")
     again = _ask(_store(tmp_path))
     assert plain is not None
     assert again is not None
