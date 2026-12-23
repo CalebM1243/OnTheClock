@@ -542,13 +542,13 @@ def _seat(name: str, started: Mapping[str, float], weeks: int = 1) -> SeatSeason
     )
 
 
-def _one_star(leagues: int) -> WaiverReport:
-    """Every league's difference is one player's 30 points in place of another's 10; 50
-    others start for both sides, at another position."""
-    both = {f"p{i}": 20.0 for i in range(50)}
+def _one_star(leagues: int, weeks: int = 1) -> WaiverReport:
+    """Every league's difference is one player's 30 points a week in place of another's 10;
+    50 others start for both sides, at another position."""
+    both = {f"p{i}": 20.0 * weeks for i in range(50)}
     positions = {**dict.fromkeys(both, Position.WR), "star": Position.RB, "other": Position.RB}
-    first = _seat("a", {**both, "star": 30.0})
-    second = _seat("b", {**both, "other": 10.0})
+    first = _seat("a", {**both, "star": 30.0 * weeks}, weeks)
+    second = _seat("b", {**both, "other": 10.0 * weeks}, weeks)
     results = [
         SeatResult(str(i), 1, {"a": first, "b": second}, positions=positions)
         for i in range(leagues)
@@ -562,6 +562,12 @@ def test_one_player_deciding_every_league_gives_a_wide_interval() -> None:
     # 10 above an average back and 10 below: draws without both, and with them three times
     assert low == pytest.approx(0.0)
     assert high >= 45.0
+
+
+def test_the_range_is_in_points_a_week() -> None:
+    """The same gain every week for 14 weeks has the mean and the range of one week."""
+    once = _one_star(20).points_difference("a", "b")
+    assert _one_star(20, weeks=14).points_difference("a", "b") == pytest.approx(once)
 
 
 def _swaps(leagues: int, names: int) -> WaiverReport:
@@ -649,6 +655,34 @@ def test_each_starters_points_add_up_to_the_total() -> None:
         assert sum(season.started.values()) == pytest.approx(season.total)
         assert season.started.keys() <= season.starts.keys()
         assert max(season.starts.values()) <= len(season.points)
+
+
+def _quiet_back() -> SeasonStats:
+    """The stats with nothing for r1 in any week, though he plays."""
+    stats = make_stats()
+    return replace(stats, points=tuple({**week, "r1": 0.0} for week in stats.points))
+
+
+def test_a_starter_who_never_scored_is_counted() -> None:
+    league = ReplayLeague.build(make_season(_quiet_back()), _quiet_back())
+    known = Knowledge(make_stats())  # expects his usual points, so he starts every week
+    for season in (replay(league, 1, DoNothing(), known), real_season(league, 1)):
+        assert "r1" not in season.started
+        assert season.starts["r1"] == WEEKS
+        assert sum(season.starts.values()) == 4 * WEEKS  # QB, RB, WR and FLEX every week
+
+
+def test_a_seat_knows_the_position_of_everybody_who_started() -> None:
+    stats = _quiet_back()
+    report = run_waiver_backtest(
+        [make_season(stats)], lambda _: stats, [DoNothing(), Helper()], WaiverBacktestConfig()
+    )
+    assert report.results
+    for seat in report.results:
+        starters = {p for season in seat.seasons.values() for p in season.starts}
+        assert seat.positions == {p: POSITIONS[p] for p in starters}
+    first = next(seat for seat in report.results if seat.seat == 1)
+    assert "r1" in first.positions  # started, never scored
 
 
 # -------------------------------------------------------------- known answers

@@ -230,6 +230,10 @@ of made-up leagues: the gains moved from season to season about a third as much 
 ranges said, and as much as the new ones say. So "not proven" in the older sections can mean
 only that the range was too wide. The old tables were not rerun.
 
+The new ranges can still be up to twice too wide where good players change hands: what a star
+always scores above an average starter is counted as if it were luck. In neither check (these
+46, and made-up seasons with each player's luck drawn again) were they too narrow.
+
 **What the reports are worth (22 December 2026).** 2025, tune part, 289 leagues and 575
 seats not used to choose any setting, helper with `--usage`, points a week:
 
