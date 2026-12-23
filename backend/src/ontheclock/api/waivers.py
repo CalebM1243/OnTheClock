@@ -35,9 +35,10 @@ from ontheclock.api.security import Caller, is_owner, limit_client, require_toke
 from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restore_kinds, restored
 from ontheclock.lineups.espn import espn_week, keep_espn_week
 from ontheclock.lineups.league import LineupWeek
+from ontheclock.powerrank.store import KEEP_SECONDS, PowerStore
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.sheet import SHEET_SLOTS
@@ -51,7 +52,7 @@ from ontheclock.waivers.elimination import (
     league_advice,
 )
 from ontheclock.waivers.elimination_sleeper import is_guillotine as is_sleeper_guillotine
-from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs
+from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, kickoffs, season_ended
 from ontheclock.waivers.espn_form import LOOK_SECONDS, EspnForm
 from ontheclock.waivers.espn_news import (
     EspnNews,
@@ -68,6 +69,7 @@ from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, LockHold
 from ontheclock.waivers.matchup import Candidate, GameLines, WeekLines, picks
 from ontheclock.waivers.news import news_window, refresh_seconds
 from ontheclock.waivers.resting import LAST_WEEK, settled_notes
+from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import LeagueNotReadyError, WaiverService
 from ontheclock.waivers.sleeper_average import SleeperAverage
 
@@ -659,6 +661,9 @@ class EspnLeagueKept(DomainModel):
     settings; slots we don't draft for (IR, defensive players) are left out."""
     guillotine: bool = False
     """A Knockout (guillotine) league: no head-to-head games."""
+    season_over: bool = False
+    """Only the look-back history is kept: the league's whole season has been played
+    (issue #813), and its waivers read has expired."""
 
     @classmethod
     def of(cls, kept: Kept) -> EspnLeagueKept:
@@ -894,6 +899,18 @@ REOPEN = (
 )
 
 
+async def _check_season_over(app: FastAPI, kept: Kept) -> None:
+    """409 for a league whose last scoring period has passed (no moves, lineup or odds
+    for a week that doesn't exist); one that doesn't say is as it was."""
+    snapshot = kept.snapshot
+    if snapshot is None or snapshot.final_scoring_period is None:
+        return
+    service = get_espn_news(app)
+    week = None if service is None else await service.week_now(snapshot.season)
+    if season_ended(snapshot, week):
+        raise HTTPException(status_code=409, detail=season_over_text(snapshot.final_scoring_period))
+
+
 def get_espn_news(app: FastAPI) -> EspnNews | None:
     """``None``: both uses of Sleeper are switched off (``espn_injury_news``,
     ``espn_projection_average``)."""
@@ -982,19 +999,40 @@ async def current_league(
     once per news refresh (:mod:`ontheclock.waivers.news`); the trade analyzer's and the
     Lineup tab's copies with it. ``None``: no league. Once the NFL week has passed the one
     it was read in, 409 if ``this_week_only`` (last week's moves and lineup are never
-    shown), else the league as it was read."""
-    return await _current_of(
-        request.app, _caller_key(request), league_id, this_week_only=this_week_only
-    )
+    shown), else the league as it was read. Also 409 once the
+    league's last scoring period has passed (issue #813)."""
+    caller = _caller_key(request)
+    kept = await _current_of(request.app, caller, league_id, this_week_only=this_week_only)
+    if kept is None:
+        await _plain_if_finished(request, caller, league_id)
+    return kept
+
+
+async def _plain_if_finished(request: Request, caller: str, league_id: str) -> None:
+    """No waivers read any more, but the history of a league whose season is over is
+    still kept: the plain answer, not "open it on ESPN" (issue #813)."""
+    await restore_kinds(request, league_id, Kind.HISTORY)
+    kept = _power_store(request.app).get(caller, league_id)
+    if kept is not None and kept.keep > KEEP_SECONDS:
+        final = max(kept.league.weekly, default=0)
+        raise HTTPException(status_code=409, detail=season_over_text(final))
+
+
+def _power_store(app: FastAPI) -> PowerStore:
+    from ontheclock.api.powerrank import get_store_of
+
+    return get_store_of(app)
 
 
 async def _current_of(
-    app: FastAPI, caller: str, league_id: str, *, this_week_only: bool
+    app: FastAPI, caller: str, league_id: str, *, this_week_only: bool, ended_ok: bool = False
 ) -> Kept | None:
     """:func:`current_league` without a request (the phone alerts)."""
     kept = get_espn_store_of(app).get(caller, league_id)
     if kept is None:
         return None
+    if not ended_ok:
+        await _check_season_over(app, kept)
     if get_espn_news(app) is None:
         return await _with_late_values(app, caller, league_id, game_lines_of(app))
     news = await _read_news(app, kept.season, kept.period)
@@ -1118,11 +1156,26 @@ async def _refreshed(
 @router.get(
     "/espn/leagues", response_model=list[EspnLeagueKept], dependencies=[restored(Kind.WAIVERS)]
 )
-def espn_leagues_kept(
+async def espn_leagues_kept(
     request: Request, store: Annotated[EspnWaiverStore, Depends(get_espn_store)]
 ) -> list[EspnLeagueKept]:
-    """The ESPN leagues the extension sent for this person, most recent first."""
-    return [EspnLeagueKept.of(k) for k in store.leagues(_caller_key(request))]
+    """The ESPN leagues the extension sent for this person, most recent first, then those
+    whose season is over and only the look-back history is kept (issue #813)."""
+    caller = _caller_key(request)
+    found = [EspnLeagueKept.of(k) for k in store.leagues(caller)]
+    # After a restart the finished leagues' history copies are still on disk, whether or not
+    # a live league was found (the live ones' histories are not needed to list them).
+    await restore_kinds(request, None, Kind.HISTORY_OVER, exact=True)
+    listed = {k.league_id for k in found}
+    store_of_weeks = _power_store(request.app)
+    found += [
+        EspnLeagueKept(
+            league_id=league_id, season=kept.season, read_at=kept.read_at, season_over=True
+        )
+        for league_id, kept in store_of_weeks.finished(caller)
+        if league_id not in listed
+    ]
+    return found
 
 
 @router.get(
@@ -1145,7 +1198,7 @@ async def espn_waivers_kept(
 async def espn_tab(app: FastAPI, caller: str, league_id: str) -> tuple[WaiverAdvice, Kept] | None:
     """What the ESPN Waivers tab would answer now, for the phone alerts, and the read it
     is from; a read from an earlier week too (its week says so). ``None``: no read."""
-    kept = await _current_of(app, caller, league_id, this_week_only=False)
+    kept = await _current_of(app, caller, league_id, this_week_only=False, ended_ok=True)
     if kept is None:
         return None
     return await _kept_answer(app, caller, kept, game_lines_of(app)), kept

@@ -56,6 +56,10 @@ not measured: there are no past weeks with both sources to measure it on."""
 _log = logging.getLogger(__name__)
 
 
+PAST_SEASON = 99
+"""``EspnNews.week_now`` once the season is over: later than any week a league plays."""
+
+
 @dataclass(frozen=True)
 class News:
     moved_on: bool
@@ -138,6 +142,19 @@ class EspnNews:
             self._failed = self._monotonic()
             return None
         return News(False, {row.player_id: row for row in rows}, read_at, players)
+
+    async def week_now(self, season: int) -> int | None:
+        """The NFL week it is now in ``season``: past any league's last week once the
+        playoffs are on or a later season has begun; ``None`` when Sleeper can't say."""
+        try:
+            now_season, kind, week = await asyncio.wait_for(self._nfl_state(), self._read_seconds)
+        except Exception:  # an extra: it must never fail the page (a slow read too)
+            return None
+        if now_season.isdecimal() and int(now_season) > season:
+            return PAST_SEASON
+        if now_season != str(season):
+            return None
+        return PAST_SEASON if kind == "post" else week or None
 
     async def _nfl_state(self) -> tuple[str, str, int]:
         kept = self._state
