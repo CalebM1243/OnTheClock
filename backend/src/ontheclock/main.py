@@ -151,6 +151,51 @@ PAGE_HEADROOM_SECONDS = 1.0
 free, so a draft that starts meanwhile finds its first poll a turn inside the limit."""
 
 
+def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
+    """The limiter for League pages and lookups. They take the lookups' share
+    (``background``) only while the server follows a Sleeper draft itself
+    (``drafts[0].polled > 0``, decided at each call); with none followed they use the
+    whole budget, leaving :data:`PAGE_HEADROOM_SECONDS` of the queue's limit free."""
+
+    def following_a_draft() -> bool:
+        return bool(drafts) and drafts[0].polled > 0
+
+    return WhileQuiet(
+        Headroom(limiter, PAGE_HEADROOM_SECONDS),
+        LimiterChain(background, limiter),
+        following_a_draft,
+    )
+
+
+def _sleeper_limits(
+    settings: Settings,
+) -> tuple[RateLimiter, RateLimiter, Limiter, list[DraftHub]]:
+    """The process-wide limiter, the lookups' share of it, the pages' limiter, and the
+    list the draft hub is put in once it exists. The rate plus the burst may not pass the
+    ceiling."""
+    if settings.sleeper_calls_per_minute + SHARED_BURST > MAX_ALLOWED_PER_MINUTE:
+        raise ValueError(
+            f"sleeper_calls_per_minute + {SHARED_BURST} (the burst) may not pass "
+            f"{MAX_ALLOWED_PER_MINUTE}"
+        )
+    limiter = RateLimiter(
+        settings.sleeper_calls_per_minute,
+        burst=SHARED_BURST,
+        max_wait_seconds=settings.sleeper_max_wait_seconds,
+    )
+    # Following live drafts is what must not fall behind, so everything else takes a
+    # turn at a slower limiter first and can only ever use its share of the budget.
+    # A lookup is a handful of calls: they go together (the shared limiter still
+    # spaces them), and the share is what holds over a minute.
+    background = RateLimiter(
+        settings.sleeper_background_calls_per_minute,
+        burst=BACKGROUND_BURST,
+        max_wait_seconds=settings.sleeper_max_wait_seconds,
+    )
+    drafts: list[DraftHub] = []
+    return limiter, background, _page_limits(limiter, background, drafts), drafts
+
+
 def create_app(
     settings: Settings | None = None, *, polling: PollingConfig | None = None
 ) -> FastAPI:
@@ -205,25 +250,7 @@ def create_app(
     @asynccontextmanager
     async def serving(app: FastAPI) -> AsyncIterator[None]:
         # One budget for every Sleeper call this process makes, whoever asked for it.
-        if settings.sleeper_calls_per_minute + SHARED_BURST > MAX_ALLOWED_PER_MINUTE:
-            raise ValueError(
-                f"sleeper_calls_per_minute + {SHARED_BURST} (the burst) may not pass "
-                f"{MAX_ALLOWED_PER_MINUTE}"
-            )
-        limiter = RateLimiter(
-            settings.sleeper_calls_per_minute,
-            burst=SHARED_BURST,
-            max_wait_seconds=settings.sleeper_max_wait_seconds,
-        )
-        # Following live drafts is what must not fall behind, so everything else takes a
-        # turn at a slower limiter first and can only ever use its share of the budget.
-        # A lookup is a handful of calls: they go together (the shared limiter still
-        # spaces them), and the share is what holds over a minute.
-        background = RateLimiter(
-            settings.sleeper_background_calls_per_minute,
-            burst=BACKGROUND_BURST,
-            max_wait_seconds=settings.sleeper_max_wait_seconds,
-        )
+        limiter, background, pages, drafts = _sleeper_limits(settings)
 
         # Reading a draft's past drafts is up to about 130 calls in no hurry. It waits
         # its turn at a limiter of its own, at half the background share and with no
@@ -231,19 +258,6 @@ def create_app(
         # lookups. (A league's own history is a dozen calls: those go together.)
         patient = RateLimiter(
             settings.sleeper_background_calls_per_minute / 2, burst=BACKGROUND_BURST
-        )
-
-        # Pages (``client``) take their share only while the server follows a live draft
-        # itself; with none followed they use the whole budget. Decided at each call.
-        drafts: list[DraftHub] = []
-
-        def following_a_draft() -> bool:
-            return bool(drafts) and drafts[0].polled > 0
-
-        pages = WhileQuiet(
-            Headroom(limiter, PAGE_HEADROOM_SECONDS),
-            LimiterChain(background, limiter),
-            following_a_draft,
         )
 
         async with (
