@@ -46,15 +46,15 @@ def _files() -> list[str]:
     return sorted(path.relative_to(TESTS).as_posix() for path in TESTS.rglob("test_*.py"))
 
 
-def test_two_shards_run_every_file_once_and_are_balanced() -> None:
+@pytest.mark.parametrize("shards", [2, 4])
+def test_the_shards_run_every_file_once_and_are_balanced(shards: int) -> None:
     files = _files()
-    first = [name for name in files if shard_of(name, 2) == 1]
-    second = [name for name in files if shard_of(name, 2) == 2]
-    assert sorted(first + second) == files
-    assert first
-    assert second
-    one, two = (sum(HEAVY_FILES.get(name, 0) for name in shard) for shard in (first, second))
-    assert abs(one + FIRST_SHARD_EXTRA - two) <= max(HEAVY_FILES.values())
+    parts = [[name for name in files if shard_of(name, shards) == n] for n in range(1, shards + 1)]
+    assert sorted(name for part in parts for name in part) == files
+    assert all(parts)
+    loads = [sum(HEAVY_FILES.get(name, 0) for name in part) for part in parts]
+    loads[0] += FIRST_SHARD_EXTRA
+    assert max(loads) - min(loads) <= max(HEAVY_FILES.values())
 
 
 class _Hook:
@@ -72,14 +72,14 @@ class _Config:
 
 def test_a_shard_keeps_only_its_files(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
-    for number in (1, 2):
-        monkeypatch.setenv("OTC_TEST_SHARD", f"{number}/2")
+    for number in (1, 2, 3, 4):
+        monkeypatch.setenv("OTC_TEST_SHARD", f"{number}/4")
         items = [_Item(TESTS / name, name) for name in _files()]
         config = _Config()
         pytest_collection_modifyitems(
             cast("pytest.Config", config), cast("list[pytest.Item]", items)
         )
-        assert all(shard_of(item.name, 2) == number for item in items)
+        assert all(shard_of(item.name, 4) == number for item in items)
         assert len(items) + len(config.hook.left) == len(_files())
         seen += [item.name for item in items]
     assert sorted(seen) == _files()
