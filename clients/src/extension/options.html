@@ -202,6 +202,29 @@
                 outline: 2px solid #8ab8ff;
                 outline-offset: 2px;
             }
+            label.check {
+                flex-direction: row;
+                align-items: center;
+                gap: 10px;
+            }
+            label.check input {
+                height: 24px;
+                width: 24px;
+            }
+            ul.plain {
+                list-style: none;
+                padding: 0;
+            }
+            ul.plain li {
+                display: flex;
+                gap: 12px;
+                align-items: center;
+                justify-content: space-between;
+            }
+            ul.plain button {
+                height: 34px;
+                padding: 0 12px;
+            }
             [hidden] {
                 display: none !important;
             }
@@ -316,6 +339,23 @@
                         >.
                     </li>
                 </ul>
+            </section>
+            <section aria-labelledby="espn-title">
+                <h2 id="espn-title">ESPN leagues kept up to date</h2>
+                <p>
+                    After you open an ESPN league once, OnTheClock keeps reading it in the
+                    background while Chrome is running, so alerts and the Lineup and Waivers tabs
+                    stay current. It uses your ESPN login without ever seeing or saving it, reads
+                    only leagues you opened this season (at most 10), and stops when you sign out.
+                </p>
+                <label class="check">
+                    <input id="espn-on" type="checkbox" checked />
+                    Keep my ESPN leagues up to date
+                </label>
+                <ul id="espn-leagues" class="plain"></ul>
+                <p id="espn-empty">
+                    No league yet. Open one of your leagues on fantasy.espn.com and it appears here.
+                </p>
             </section>
             <section aria-label="More help">
                 <p>

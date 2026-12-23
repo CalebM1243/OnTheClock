@@ -29,6 +29,7 @@ import {
   snapshotMessage,
   type ReaderFetch,
   type SnapshotMessage,
+  WAIVERS_SENT,
 } from "../src/extension/espn-league";
 
 const ME = "{0A1B2C3D-0000-4000-8000-ABCDEFABCDEF}";
@@ -716,5 +717,125 @@ describe("this matchup, for the Lineup tab", () => {
     const bye = { schedule: [{ matchupPeriodId: 15, home: { teamId: 3 } }] };
     expect(matchupOf(league, bye, 3)).toEqual({ matchupWeeks: 2 });
     expect(matchupOf({}, schedule, 3)).toEqual({});
+  });
+});
+
+describe("LeagueReader for the background (known team, no page)", () => {
+  const PAGE = { leagueId: "1249989", season: 2026 };
+
+  function background(
+    over: {
+      league?: unknown;
+      status?: number;
+      team?: number;
+      sendResult?: string;
+    } = {},
+  ) {
+    const sent: SnapshotMessage[] = [];
+    const urls: string[] = [];
+    const r = new LeagueReader({
+      href: () => "",
+      cookies: () => "",
+      fetch: (url) => {
+        urls.push(url);
+        if (over.status !== undefined) {
+          return Promise.resolve({
+            ok: false,
+            status: over.status,
+            json: () => Promise.resolve({}),
+          });
+        }
+        return url.includes("kona_player_info")
+          ? answer(FREE_AGENTS)
+          : answer(over.league ?? LEAGUE);
+      },
+      send: (message) => {
+        sent.push(message);
+        return Promise.resolve(over.sendResult ?? WAIVERS_SENT);
+      },
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      knownTeam: over.team ?? 3,
+    });
+    return { r, sent, urls };
+  }
+
+  it("reads with the remembered team: no cookie needed, snapshot sent", async () => {
+    const { r, sent } = background();
+    const report = await r.readNow(PAGE);
+    expect(report.kind).toBe("sent");
+    expect(sent.map((m) => m.route)).toEqual(["practice", undefined]);
+    expect((sent[1]?.snapshot as { teamId: number }).teamId).toBe(3);
+    expect(JSON.stringify(sent)).not.toContain(ME);
+  });
+
+  it("reads the league even when it was read a moment ago (no freshness rule)", async () => {
+    const { r, sent } = background();
+    await r.readNow(PAGE);
+    await r.readNow(PAGE);
+    expect(sent.filter((m) => m.route === undefined)).toHaveLength(2);
+  });
+
+  it.each([
+    [401, "auth"],
+    [403, "auth"],
+    [404, "gone"],
+    [410, "gone"],
+    [500, "failed"],
+    [0, "failed"],
+  ] as const)("ESPN answering %i is %s", async (status, kind) => {
+    const { r, sent } = background({ status });
+    expect((await r.readNow(PAGE)).kind).toBe(kind);
+    expect(sent).toEqual([]);
+  });
+
+  it("a network failure is a plain failure", async () => {
+    const r = new LeagueReader({
+      href: () => "",
+      cookies: () => "",
+      fetch: () => Promise.reject(new Error("offline")),
+      send: () => Promise.resolve(WAIVERS_SENT),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      knownTeam: 3,
+    });
+    expect((await r.readNow(PAGE)).kind).toBe("failed");
+  });
+
+  it("stops when the remembered team is no longer in the league", async () => {
+    const { r, sent } = background({ team: 99 });
+    expect((await r.readNow(PAGE)).kind).toBe("team-gone");
+    expect(sent).toEqual([]);
+  });
+
+  it("stops once the season's last scoring period is over", async () => {
+    const league = { ...LEAGUE, scoringPeriodId: 19, status: { finalScoringPeriod: 18 } };
+    const { r, sent } = background({ league });
+    expect((await r.readNow(PAGE)).kind).toBe("season-over");
+    expect(sent).toEqual([]);
+  });
+
+  it("is a failure when the server does not take the snapshot", async () => {
+    const { r } = background({ sendResult: "waivers: the server answered 500" });
+    expect((await r.readNow(PAGE)).kind).toBe("failed");
+  });
+
+  it("never throws: a sender that throws is a failure", async () => {
+    const r = new LeagueReader({
+      href: () => "",
+      cookies: () => "",
+      fetch: () => answer(LEAGUE),
+      send: () => Promise.reject(new Error("worker gone")),
+      setTimeout: () => 0,
+      clearTimeout: () => undefined,
+      setInterval: () => 0,
+      now: () => 0,
+      knownTeam: 3,
+    });
+    expect((await r.readNow(PAGE)).kind).toBe("failed");
   });
 });
