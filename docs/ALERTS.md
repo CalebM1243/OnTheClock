@@ -33,7 +33,8 @@ starter is out, never a third. A swap that spans two nearby kickoffs (a 4:05 and
 4:25 PM game) is named once, not again for the second kickoff. A starter who is out is
 still told about twice: the first alert (80 minutes before) names his cover, and the
 swap's own alert (45 minutes before) gives the real deadline. If a league could not be
-read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that is out gets nothing.
+read at all by 20 minutes before, you are told it wasn't checked. A guillotine team that
+is out gets nothing.
 
 ## The Sunday waiver alert
 
