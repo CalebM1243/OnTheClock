@@ -291,8 +291,21 @@ async def test_slow_games_never_cost_the_injury_news(slow: bool) -> None:
     sleeper = _SlowStats()
     sleeper.hang_stats = 5.0 if slow else 0.0
     service = WaiverService(sleeper)  # type: ignore[arg-type]
-    listed = SleeperPlayerList(_players, PlayerListLimits(min_players=0))
-    news = EspnNews(service, listed, read_seconds=0.5)
+    read_seconds = 30.0  # the news may take all it needs: a busy runner can't cost it
+    news_is_in = False
+
+    async def players() -> Any:
+        nonlocal news_is_in
+        news_is_in = True
+        return _payload()
+
+    def clock() -> float:
+        # The games get the time left of the same read, which here is gone once the news
+        # is in: the games alone run into the limit, never the news (no real waiting).
+        return read_seconds + 1.0 if slow and news_is_in else 0.0
+
+    listed = SleeperPlayerList(players, PlayerListLimits(min_players=0))
+    news = EspnNews(service, listed, read_seconds=read_seconds, monotonic=clock)
     found = await news.read(SEASON, WEEK, 0.0)
     assert found is not None
     assert found.rows

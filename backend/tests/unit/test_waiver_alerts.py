@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.alerts import (
     ALERTS_SHOWN,
     AlertAction,
@@ -207,3 +207,116 @@ def test_the_last_regular_week_comes_from_sleepers_playoff_start() -> None:
     assert last_regular_week({}) is None
     for junk in (0.0, 1.0, 20.0, 14.5, -3.0):
         assert last_regular_week({"playoff_week_start": junk}) is None
+
+
+def _zero_questionable() -> dict[str, LivePlayer]:
+    return _team() | {"r1": _player("r1", Position.RB, 0.0, 18.7, "Questionable")}
+
+
+def test_a_questionable_player_at_0_has_a_stake_from_his_per_game_number() -> None:
+    """Issue #810: ESPN's 0 for a Questionable player isn't a healthy 0."""
+    assert _cleared(_zero_questionable(), "r1", 18.7)["r1"].this_week == 18.7
+    (alert,) = _advise(_zero_questionable(), ROSTER).alerts
+    assert alert.points_at_stake > 0.0
+
+
+def test_the_alert_says_whether_he_is_in_the_set_lineup() -> None:
+    players = _team("Out")
+    unknown = _advise(players, ROSTER).alerts[0]
+    in_set = _advise(players, ROSTER, set_lineup=frozenset({"q1", "r1", "r2", "w1", "w2"}))
+    on_bench = _advise(players, ROSTER, set_lineup=frozenset({"q1", "r2", "w1", "w2", "r3"}))
+    assert unknown.in_set_lineup is None
+    assert in_set.alerts[0].in_set_lineup is True
+    assert on_bench.alerts[0].in_set_lineup is False
+
+
+def test_no_injury_alert_for_a_player_whose_game_has_started_in_the_last_week() -> None:
+    """Only this week counts in the playoffs (week 15 here): nothing to say."""
+    out = _advise(_team("Out"), ROSTER, week=15, started=frozenset({"r1"}), last_week=14)
+    assert out.alerts == ()
+    before = _advise(_team("Out"), ROSTER, week=15, last_week=14)
+    assert [a.player.player_id for a in before.alerts] == ["r1"]
+
+
+def test_with_weeks_left_a_started_player_keeps_a_quiet_alert_without_advice() -> None:
+    hurt = _team() | {"r1": _player("r1", Position.RB, 0.0, 14.0, "Out")}
+    (alert,) = _advise(hurt, ROSTER, week=10, started=frozenset({"r1"})).alerts
+    assert alert.action is AlertAction.PLAYED
+    assert alert.started
+    assert alert.replacement is None
+    # The weeks after this one still cost points while his status stands.
+    assert alert.points_at_stake > 0.0
+
+
+def test_the_roster_is_ordered_by_the_number_shown_once_games_have_started() -> None:
+    players = _team()
+    advice = _advise(players, ROSTER, started=frozenset({"q1"}))
+    shown = [p.this_week for p in advice.roster]
+    assert shown == sorted(shown, reverse=True)
+    assert advice.started == frozenset({"q1"})
+
+
+def test_a_player_on_his_bye_has_nothing_to_lose_this_week() -> None:
+    """Reviewer M2 of PR 829: no game this week, so healthy is still 0 this week."""
+    for tag in ("Questionable", "Out"):
+        bye = _team() | {"r1": replace(_player("r1", Position.RB, 0.0, 14.0, tag), bye_week=10)}
+        cleared = _cleared(bye, "r1", 14.0, 10)
+        assert cleared["r1"].this_week == 0.0
+        assert cleared["r1"].injury is None
+    # A bye on another week changes nothing.
+    other = {"r1": replace(_player("r1", Position.RB, 0.0, 14.0, "Out"), bye_week=11)}
+    assert _cleared(other, "r1", 14.0, 10)["r1"].this_week == 14.0
+
+
+def test_only_a_zero_is_replaced_by_the_per_game_number() -> None:
+    kept = {"q": replace(_player("q", Position.RB, 2.0, 18.7, "Questionable"), unmarked=True)}
+    assert _cleared(kept, "q", 18.7)["q"].this_week == 2.0
+
+
+def test_a_started_player_with_a_free_replacement_gets_no_move() -> None:
+    players = _team() | {
+        "r1": _player("r1", Position.RB, 0.0, 14.0, "Out"),
+        "fa": _player("fa", Position.RB, 13.0, 13.0),
+    }
+    # Control: before his game there is a move to attach to the alert.
+    assert _advise(players, ROSTER).alerts[0].replacement is not None
+    # He is locked in his seat, so he counts as a starter lost: a move would attach.
+    locked = {"r1": RosterSlot.RB}
+    started = frozenset({"r1"})
+    (alert,) = _advise(players, ROSTER, started=started, locked=locked).alerts
+    assert alert.in_lineup
+    assert alert.action is AlertAction.PLAYED
+    assert alert.replacement is None
+
+
+def test_with_weeks_left_no_alert_when_the_later_weeks_cost_nothing() -> None:
+    players = _team() | {"r3": _player("r3", Position.RB, 0.0, 3.0, "Out")}
+    assert _advise(players, ROSTER, started=frozenset({"r3"})).alerts == ()
+
+
+def test_played_holds_only_players_on_the_roster() -> None:
+    from ontheclock.api.waivers import WaiverAdvice
+
+    advice = _advise(_team(), ROSTER, started=frozenset({"q1", "someone-else"}))
+    assert advice.started == frozenset({"q1"})
+    assert WaiverAdvice.of(advice).played == ["q1"]
+
+
+def test_the_roster_order_uses_the_number_shown() -> None:
+    players = _team() | {
+        "r1": _player("r1", Position.RB, 20.0, 14.0, "Out"),  # shown as 0: ruled out
+        "r2": replace(_player("r2", Position.RB, 10.0, 10.0, "Questionable"), share=0.5),
+    }
+    advice = _advise(players, ROSTER, started=frozenset({"q1"}))
+    names = [p.player_id for p in advice.roster]
+    assert names.index("r2") < names.index("w2")  # counted 5.0 (half of 10) beats 2.0
+    assert names.index("r1") > names.index("w2")  # ruled out: 0, not 20
+
+
+def test_the_counted_number_decides_the_order_not_the_full_one() -> None:
+    """A Questionable player at 10 counted half (5) sits below a healthy 7."""
+    players = _team(bench_rb=7.0) | {
+        "r2": replace(_player("r2", Position.RB, 10.0, 10.0, "Questionable"), share=0.5),
+    }
+    names = [p.player_id for p in _advise(players, ROSTER, started=frozenset({"q1"})).roster]
+    assert names.index("r3") < names.index("r2")

@@ -331,6 +331,10 @@ class AfterKickoff:
         return replace(self, inner=self.inner.healthy(players, player_id))
 
 
+def _after_kickoff(outlook: LiveOutlook, week: int, started: frozenset[str]) -> LiveOutlook:
+    return AfterKickoff(outlook, week, started) if started else outlook
+
+
 @dataclass(frozen=True)
 class LiveMove:
     add: LivePlayer
@@ -455,6 +459,8 @@ class LiveAdvice:
     """The moves come from the helper with the lower floor (:data:`SMALL_MOVES_HELPER`)."""
     wednesday_forecast: bool = False
     """... and are valued with the Wednesday forecast."""
+    started: frozenset[str] = frozenset()
+    """Whose game this week has started (the roster table marks them)."""
 
 
 def with_unlisted(
@@ -503,6 +509,7 @@ def advise(
     lineup: LiveOutlook | None = None,
     frozen: frozenset[str] = frozenset(),
     leave_out: frozenset[Position] = frozenset(),
+    set_lineup: frozenset[str] | None = None,
 ) -> LiveAdvice:
     """This week's lineup and best moves for a team. ``rostered``: every player on any
     team in the league (never offered). ``last_week``: the league's last regular-season
@@ -525,7 +532,8 @@ def advise(
     picked from those alone and listed first. ``lineup``: what this week's starters are
     picked from, when not ``knowledge`` (the Wednesday forecast values moves; it doesn't
     set the lineup). ``frozen``: players who may not be dropped or moved now.
-    ``leave_out``: positions nobody is added from, left out of the free players before
+    ``set_lineup``: who the person has set to start (``None``: not known), sent with each
+    injury alert. ``leave_out``: positions nobody is added from, left out of the free players before
     any move is picked (the late Sunday and Monday looks leave out kickers and
     defenses); a player already on the team is unaffected."""
     addable = dict(addable or {})
@@ -584,12 +592,18 @@ def advise(
         if _moves(unlocked, players, budget_left, helper, started, ahead):
             lock_hold = "drops"
     listed = [*roster, *returning]
-    today = knowledge if lineup is None else lineup
+    # The outlook that sets this week's starters has the same rule: who has played is
+    # worth 0 (issue #828).
+    today = knowledge if lineup is None else _after_kickoff(lineup, week, started)
     worth = {p: today.expected(p, week) for p in listed}
     # Locked starters stay. Anyone else who has played is expected 0, so is never picked.
     able = sorted(view.roster - set(locked))
     starters = [*locked, *best_lineup(view.open_seats(), able, positions, worth)]
     ordered = sorted(listed, key=lambda p: (-worth.get(p, 0.0), p))
+    if started:
+        # Played players are worth 0 to the lineup, so the table would read as random:
+        # order by the number each is shown with.
+        ordered = sorted(listed, key=lambda p: (-_shown(players, p), p))
     known = tuple(_known(players, p) for p in ordered)
     trends = () if trending is None else _trends(view, trending, players, helper)
     from ontheclock.waivers.alerts import (
@@ -604,7 +618,15 @@ def advise(
 
     alerts = ranked(
         [
-            *injury_alerts(view=view, players=players, moves=moves, helper=helper, last_week=end),
+            *injury_alerts(
+                view=view,
+                players=players,
+                moves=moves,
+                helper=helper,
+                last_week=end,
+                started=started,
+                set_lineup=set_lineup,
+            ),
             *rising_alerts(view=view, trends=trends, helper=helper, last_week=end),
         ]
     )
@@ -617,7 +639,16 @@ def advise(
         lock_hold=lock_hold,
         has_defenders=not IDP_SLOTS.isdisjoint(seats),
         addable=addable,
+        started=started & frozenset(listed),
     )  # fmt: skip
+
+
+def _shown(players: Mapping[str, LivePlayer], pid: str) -> float:
+    """The number the roster table shows for ``pid`` (0 for one ruled out)."""
+    p = players.get(pid)
+    if p is None or p.chance == 0.0:
+        return 0.0
+    return round(p.counted, 1)
 
 
 def _activate(

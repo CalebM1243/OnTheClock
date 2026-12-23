@@ -151,6 +151,27 @@ PAGE_HEADROOM_SECONDS = 1.0
 free, so a draft that starts meanwhile finds its first poll a turn inside the limit."""
 
 
+@asynccontextmanager
+async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Once after a start, in the regular season: read in the background what the first
+    League page would (:meth:`WaiverService.warm`), when ``league_warm_up`` is on. Never
+    raises, never holds the start up, and ends with the server."""
+
+    async def warm() -> None:
+        try:
+            await waivers.get_waivers_of(app).warm()
+        except Exception as exc:  # an extra: a page reads for itself
+            log.info("warm-up stopped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(warm(), name="league-warm-up") if settings.league_warm_up else None
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
     """The limiter for League pages and lookups. They take the lookups' share
     (``background``) only while the server follows a Sleeper draft itself
@@ -241,7 +262,12 @@ def create_app(
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
             try:
-                async with _phone_alerts(app, settings), serving(app), _alert_loop(app):
+                async with (
+                    _phone_alerts(app, settings),
+                    serving(app),
+                    _warming(app, settings),
+                    _alert_loop(app),
+                ):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None

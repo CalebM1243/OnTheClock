@@ -22,19 +22,19 @@ from numpy.typing import NDArray
 
 from ontheclock.prediction.features import (
     CROSS_SLOPES,
-    AltRaw,
+    GroupWeights,
     alt_raw,
     alt_utility,
     alt_weights_by_group,
-    cross_state,
     cross_utility,
     draft_progress,
-    group_features,
+    group_effects,
     rank_features,
 )
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, PickModel
+from ontheclock.prediction.pickkernel import EMPTY, choose
 from ontheclock.prediction.stacks import stack_utility
-from ontheclock.prediction.state import BatchState, ranks_among
+from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import OTHER, Universe
 
 Array = NDArray[np.float64]
@@ -236,7 +236,16 @@ def _run_mixture(
 
     # Rank utilities depend only on the rank, so look them up instead of recomputing
     # logs for runs x players values at every pick.
-    rank_table = (rank_features(np.arange(universe.size + 1)) @ wr.T).T.astype(np.float32)
+    rank_table = np.ascontiguousarray(
+        (rank_features(np.arange(universe.size + 1)) @ wr.T).T.astype(np.float32)
+    )
+    weights = GroupWeights(wg)
+    crossed = bool(ws[:, CROSS_SLOPES].any())
+    groups = np.asarray(universe.group, dtype=np.int64)
+    order = np.arange(universe.size) if listed is None else np.asarray(listed, dtype=np.int64)
+    no_auto = np.zeros(batch.runs, dtype=np.bool_)
+    learned_styles = len(model.components)
+    noise = np.empty((batch.runs, universe.size), dtype=np.float32)
     for done, (team, pick_no) in enumerate(upcoming, start=1):
         arch = archetype[team]
         if switching is not None:
@@ -247,49 +256,39 @@ def _run_mixture(
             away[team] = gone ^ flip
         raw = alt_raw(universe, batch.spec, pick_no)
         progress = draft_progress(batch.spec, pick_no)
-        group_f = group_features(batch, team, pick_no, universe.group)  # (R, G, FG)
-        u = _value_utilities(wa, ws, arch, raw, group_f, progress, universe.group)
-        group_u = np.einsum("rgf,rf->rg", group_f, wg[arch])  # (R, G)
-        u += group_u.astype(np.float32)[:, universe.group]
-        allowed = batch.open_to(team, universe.group)
-        ranks = batch.ranks(allowed)
-        if listed is not None:
-            # Runs in which the team is on autopick rank the players by the room's list.
-            auto = arch == k - 1
-            if auto.any():
-                ranks[auto] = ranks_among(allowed[auto], listed)
-        u += rank_table[arch[:, None], ranks]
+        # The position part and the cross state, without the (runs, G, FG) table.
+        position, cross_values = group_effects(batch, team, pick_no, groups, weights, arch)
+        values = alt_utility(raw, alt_weights_by_group(wa, ws, progress), groups).astype(np.float32)
+        cross = (
+            cross_utility(raw, ws[arch], cross_values, groups).astype(np.float32)
+            if crossed
+            else EMPTY
+        )
+        allowed = batch.open_to(team, groups)
+        # Runs in which the team is on autopick rank the players by the room's list.
+        auto = (arch == k - 1) if listed is not None else no_auto
+        # Same-team stacks lean the learned styles only, not autopick.
         stack_u = stack_utility(model.stacks, universe, batch, team)
-        if stack_u is not None:
-            # Same-team stacks lean the learned styles only, not autopick.
-            learned = arch < len(model.components)
-            u += np.where(learned[:, None], stack_u, np.float32(0.0))
-        # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.
-        noise = rng.standard_exponential(size=u.shape, dtype=np.float32)
-        u -= np.log(np.maximum(noise, _TINY))
-        u[~allowed] = -np.inf
-        record(done, _apply_choice(batch, universe, team, np.argmax(u, axis=1)))
-
-
-def _value_utilities(
-    wa: Array,
-    ws: Array,
-    arch: NDArray[np.int64],
-    raw: AltRaw,
-    group_f: Array,
-    progress: float,
-    groups: NDArray[np.int64],
-) -> NDArray[np.float32]:
-    """(runs, players): the value features' part of every player's utility, under each
-    run's style ``arch`` (``wa``, ``ws``: every style's alt and slope weights). The
-    weights per position are the same in every run of a style; the value x state part
-    follows each run's own board and roster, and is skipped by models from before
-    those weights."""
-    alt_u = alt_utility(raw, alt_weights_by_group(wa, ws, progress), groups)  # (K, P)
-    u = alt_u.astype(np.float32)[arch]
-    if ws[:, CROSS_SLOPES].any():
-        u += cross_utility(raw, ws[arch], cross_state(group_f), groups).astype(np.float32)
-    return np.asarray(u)
+        # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per
+        # run. The noise is drawn for every player, so the random stream is fixed.
+        rng.standard_exponential(dtype=np.float32, out=noise)
+        np.maximum(noise, _TINY, out=noise)
+        np.log(noise, out=noise)
+        choice = choose(
+            values,
+            cross,
+            position.astype(np.float32),
+            groups,
+            allowed,
+            auto,
+            order,
+            rank_table,
+            arch,
+            EMPTY if stack_u is None else stack_u,
+            arch < learned_styles,
+            noise,
+        )
+        record(done, _apply_choice(batch, universe, team, choice))
 
 
 def _apply_choice(

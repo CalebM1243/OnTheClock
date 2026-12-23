@@ -8,7 +8,9 @@ In this order, checking each step:
   1. updates this clone to the latest main (fast-forward only: nothing of yours is lost);
   2. updates the backend's packages in backend\.venv;
   3. registers the PC tasks (deploy\setup-pc.ps1) and the daily news task
-     (deploy\news-task.ps1);
+     (deploy\news-task.ps1); from then on the job runner's task keeps them registered
+     and the waiting jobs queued by itself (deploy\pc-tasks.json), so this is only
+     needed once, or to force it right now;
   4. makes sure the browser extension Chrome loads is built from the latest code;
   5. queues the waiting training jobs (deploy\pc-jobs);
   6. sets the two Railway keys of docs\DEPLOY.md step 5 if they are not set yet (it asks
@@ -44,6 +46,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot "pc-tasks-lib.ps1")
 
 # Set here, not as parameter defaults: Windows PowerShell 5.1 started with -File leaves
 # $PSScriptRoot empty while it works out the defaults.
@@ -57,9 +60,8 @@ $data = Join-Path $RepoRoot "data"
 $clients = Join-Path $RepoRoot "clients"
 if (-not $Ontheclock) { $Ontheclock = Join-Path $backend ".venv\Scripts\ontheclock.exe" }
 if (-not $VenvPython) { $VenvPython = Join-Path $backend ".venv\Scripts\python.exe" }
-$taskNames = @(
-    "OnTheClock job runner", "OnTheClock model promote", "OnTheClock captures copy",
-    "OnTheClock Sleeper snapshot", "OnTheClock news evidence")
+# The same list the job runner's tick keeps registered (deploy\pc-tasks.json).
+$taskNames = @(Get-PcTaskNames $ScriptDir)
 
 $results = New-Object System.Collections.Generic.List[object]
 $todo = New-Object System.Collections.Generic.List[string]
@@ -311,46 +313,21 @@ Invoke-Step "Browser extension" {
         $lock.Dispose()
     }
 }
-$todo.Add("Chrome: open chrome://extensions and press Reload on OnTheClock (then reload any open draft or league page).")
+$todo.Add("Chrome, only if OnTheClock's settings page says it is out of date (a build from PR 131 on reloads itself): open chrome://extensions and press Reload on OnTheClock, then reload any open draft or league page.")
 
 # ------------------------------------------------------------------ 5. jobs
 
 Invoke-Step "Training jobs" {
-    if (-not (Test-Path -LiteralPath (Join-Path $data "sleeper-big"))) {
-        return "skipped: data\sleeper-big (the training drafts) is not in this clone, so nothing was queued"
+    # The same function the job runner's tick uses: it keeps queueing new files by itself.
+    $queued = Add-WaitingJobs -JobsSource (Join-Path $ScriptDir "pc-jobs") -Data $data -Check {
+        param([string]$path)
+        return (Invoke-Bounded $Ontheclock @("jobs", "check", $path, "--data", $data) -Capture)
     }
-    $jobs = Join-Path $data "jobs"
-    $queue = Join-Path $jobs "queue"
-    New-Item -ItemType Directory -Force -Path $queue | Out-Null
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $ScriptDir "pc-jobs") -Filter "*.json" | Sort-Object Name)
-    $added = 0
-    $known = 0
-    $bad = @()
-    $when = (Get-Date).AddMinutes(-10)
-    foreach ($file in $files) {
-        $job = Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json
-        $seen = @("queue", "running", "done", "failed", "rejected") |
-            Where-Object { Test-Path -LiteralPath (Join-Path (Join-Path $jobs $_) "$($job.id).json") }
-        if (@($seen).Count -gt 0 -or
-            (Test-Path -LiteralPath (Join-Path (Join-Path $jobs "results") $job.id)) -or
-            (Test-Path -LiteralPath (Join-Path $data $job.args.out))) {
-            $known++
-            continue
-        }
-        $check = Invoke-Bounded $Ontheclock @("jobs", "check", $file.FullName, "--data", $data) -Capture
-        if ($check.Code -ne 0) { $bad += "$($job.id) ($($check.Err.Trim()))"; continue }
-        # The runner takes the oldest first, and only files that have stopped changing.
-        $target = Join-Path $queue "$($job.id).json"
-        Copy-Item -LiteralPath $file.FullName -Destination "$target.tmp"
-        $when = $when.AddSeconds(1)
-        (Get-Item -LiteralPath "$target.tmp").LastWriteTime = $when
-        Move-Item -LiteralPath "$target.tmp" -Destination $target
-        $added++
-    }
-    $state.Queued = @(Get-ChildItem -LiteralPath $queue -Filter "*.json").Count
-    if ($bad.Count -gt 0) { throw "queued $added, but these were refused: $($bad -join '; ')" }
-    $note = "queued $added, $known already queued or run. None of them puts a model on the server by itself"
-    if (Test-Path -LiteralPath (Join-Path $jobs "STOP")) { $note += ". data\jobs\STOP exists, so nothing runs until you delete it" }
+    if ($queued.Skipped) { return "skipped: $($queued.Skipped)" }
+    $state.Queued = $queued.Queued
+    if ($queued.Bad.Count -gt 0) { throw "queued $($queued.Added), but these were refused: $($queued.Bad -join '; ')" }
+    $note = "queued $($queued.Added), $($queued.Known) already queued or run. None of them puts a model on the server by itself"
+    if ($queued.Stopped) { $note += ". data\jobs\STOP exists, so nothing runs until you delete it" }
     $note
 }
 if ($state.Queued -gt 0) {

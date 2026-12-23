@@ -2,6 +2,8 @@
 export const PERMISSIONS: Record<string, string>;
 export const PAGE_HOSTS: string[];
 export const SERVER_HOST: string;
+export const ESPN_API_HOST: string;
+export const INSTALL_HOSTS: string[];
 export const MAX_NAME: number;
 export const MAX_SHORT_NAME: number;
 export const MAX_DESCRIPTION: number;

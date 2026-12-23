@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.waivers.espn import EspnWaiverSnapshot, espn_advice, kickoffs
-from ontheclock.waivers.live import LiveAdvice, LivePlayer, advise
+from ontheclock.waivers.live import LiveAdvice, LiveKnowledge, LivePlayer, advise
 from ontheclock.waivers.matchup import Game, WeekLines, parse_week, started_players
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_api_waivers import LEAGUE, ME, ROUTE, _api, league  # noqa: F401
@@ -100,11 +100,23 @@ def test_a_started_starter_keeps_his_slot_and_is_never_dropped() -> None:
     assert all(m.drop is None or m.drop.player_id != "r" for m in advice.moves)
 
 
-def test_a_started_bench_player_is_not_put_into_the_lineup() -> None:
-    assert "bench" in _advise().starters
-    advice = _advise(started=frozenset({"bench"}), locked={})
+@pytest.mark.parametrize("given", [False, True], ids=["no-lineup", "lineup-given"])
+def test_a_started_bench_player_is_not_put_into_the_lineup(given: bool) -> None:
+    extra: dict[str, Any] = {"lineup": LiveKnowledge(9, PLAYERS)} if given else {}
+    assert "bench" in _advise(**extra).starters
+    advice = _advise(started=frozenset({"bench"}), locked={}, **extra)
     assert "bench" not in advice.starters
     assert "r" in advice.starters
+
+
+def test_a_locked_starter_who_has_played_stays_with_a_lineup_given() -> None:
+    advice = _advise(
+        started=frozenset({"r"}),
+        locked={"r": RosterSlot.RB},
+        lineup=LiveKnowledge(9, PLAYERS),
+    )
+    assert "r" in advice.starters
+    assert "bench" not in advice.starters
 
 
 def test_nothing_started_changes_nothing() -> None:
@@ -216,3 +228,25 @@ def test_the_kept_espn_answer_is_worked_out_again_after_kickoff() -> None:
     assert early == sent.json()
     assert late == again
     assert late["starters"] != early["starters"] or late["moves"] != early["moves"]
+
+
+def test_a_bench_player_who_played_is_not_in_the_sleeper_best_lineup(
+    league: FakeSleeperAPI,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Issue #828: with the outlook that sets the lineup, a played bench back (14) must
+    not beat the one who plays Sunday (8)."""
+    from tests.unit import test_api_waivers as base
+
+    later = base._row("r3", "RB", 8)
+    later["player"]["team"] = "BUF"
+    monkeypatch.setattr(base, "PROJECTED", [*base.PROJECTED, later])
+    rosters = league.responses[f"/league/{LEAGUE}/rosters"]
+    rosters[0]["players"] = ["q1", "r1", "w1", "r3"]
+    rosters[0]["starters"] = ["q1", "w1"]
+    games = _week(KC=THURSDAY, BUF=SUNDAY)
+    with _api() as api:
+        after = _sleeper(api, games, THURSDAY + timedelta(hours=1))
+    assert "r1" not in after["starters"]
+    assert "r3" in after["starters"]
+    assert {"q1", "w1"} <= set(after["starters"])  # the locked starters stay

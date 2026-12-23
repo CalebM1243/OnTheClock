@@ -41,6 +41,8 @@ import {
   type RivalrySnapshot,
 } from "../core/espn-rivalry";
 import {
+  currentPeriod,
+  finalPeriod,
   FREE_AGENTS_FALLBACK,
   freeAgentsRequest,
   leaguePageFromUrl,
@@ -53,6 +55,16 @@ import {
 import { readScouting, type ScoutingSnapshot } from "./espn-scouting";
 
 export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
+/** What the worker says when the server took a waivers snapshot. */
+export const WAIVERS_SENT = "waivers: sent this league to OnTheClock";
+/** How a read ended, for the background reader: what to do about the league next. */
+export type ReadKind =
+  | "sent" // the server took the snapshot
+  | "auth" // ESPN answered 401 or 403: signed out, or not this account's league
+  | "gone" // ESPN has no such league (404 or 410)
+  | "team-gone" // the remembered team is not in the league any more
+  | "season-over" // the league's last scoring period is past
+  | "failed"; // anything else: try again later
 export const REFRESH_MS = 30 * 60_000;
 export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
@@ -80,6 +92,10 @@ export interface SnapshotMessage {
   /** Where the server gets it: the waiver helper (default), the report card, the
    * Rivalries tab, practice drafts or the scouting report. */
   readonly route?: "waivers" | "transactions" | "rivalries" | "practice" | "scouting";
+  /** The page's first read of this league since it loaded or moved to it: a person
+   * opened it (a later send from the same open page is not a new visit). Only on the
+   * waivers send. */
+  readonly visit?: true;
 }
 
 /** What the worker says when the server took a league for practice drafts. */
@@ -107,6 +123,18 @@ export interface ReaderDeps {
   readonly history?: boolean;
   /** SHA-256 for owner keys (default: `crypto.subtle`). */
   readonly digest?: Digest;
+  /** The person's team in the league, already known from an earlier visit. The
+   * background reader (`espn-background.ts`) passes it: it has no page, so no SWID to
+   * look the team up by. The reader then also stops at a league whose season is over. */
+  readonly knownTeam?: number;
+}
+
+/** How one {@link LeagueReader.readNow} ended. */
+export interface ReadReport {
+  readonly kind: ReadKind;
+  readonly text: string;
+  /** The server took the season's history (the report card, rivalries, past drafts). */
+  readonly historySent: boolean;
 }
 
 /** ESPN's account id from the page's cookies (`SWID={GUID}`), or null. */
@@ -125,12 +153,24 @@ export function accountId(cookies: string): string | null {
   return null;
 }
 
+/** `team` if it is one of the league's teams, else null. */
+function hasTeam(league: unknown, team: number): number | null {
+  const teams = (league as { teams?: unknown } | null)?.teams;
+  if (!Array.isArray(teams)) return null;
+  const found = teams.slice(0, 64).some((entry) => (entry as { id?: unknown } | null)?.id === team);
+  return found ? team : null;
+}
+
 export class LeagueReader {
   private last: { leagueId: string; at: number } | null = null;
   private history: { leagueId: string; at: number; snapshot: HistorySnapshot } | null = null;
   private scouted: { leagueId: string; at: number; snapshot: ScoutingSnapshot } | null = null;
   private rivalries: { leagueId: string; at: number; snapshot: RivalrySnapshot } | null = null;
   private busy = false;
+  /** How the last read ended, and the status of the last ESPN request that failed
+   * (0: no answer at all). */
+  private kind: ReadKind = "failed";
+  private failedStatus = 0;
   /** What happened on the last read, for the tests and the console. */
   outcome = "";
   historyOutcome = "";
@@ -166,14 +206,75 @@ export class LeagueReader {
     if (!this.loggedEarly) this.deps.log?.(this.outcome);
   }
 
+  /** Read the league now, whether or not it was read lately, and say how it ended.
+   * Never throws. For the background reader, which keeps one reader per read. */
+  async readNow(page: LeaguePage): Promise<ReadReport> {
+    this.busy = true;
+    this.loggedEarly = true;
+    let text: string;
+    try {
+      text = await this.read(page);
+    } catch {
+      this.kind = "failed";
+      text = "waivers: the read failed";
+    } finally {
+      this.busy = false;
+    }
+    return { kind: this.kind, text, historySent: this.historyOutcome === HISTORY_SENT };
+  }
+
+  private end(kind: ReadKind, text: string): string {
+    this.kind = kind;
+    return text;
+  }
+
+  /** Why ESPN gave no league: the person is signed out or it isn't theirs, it is gone,
+   * or something else (a timeout, ESPN down). */
+  private noLeague(): string {
+    const status = this.failedStatus;
+    if (status === 401 || status === 403)
+      return this.end("auth", "waivers: ESPN did not accept the login");
+    if (status === 404 || status === 410) return this.end("gone", "waivers: the league is gone");
+    return this.end("failed", "waivers: couldn't read the league from ESPN");
+  }
+
+  /** The person's team (looked up by the page's SWID, or the remembered one), or the
+   * text of why the read ends here. */
+  private ownTeamOf(league: unknown): number | string {
+    const known = this.deps.knownTeam;
+    const team =
+      known === undefined
+        ? ownTeam(league, accountId(this.deps.cookies()))
+        : hasTeam(league, known);
+    if (team === null) {
+      return this.end(
+        known === undefined ? "failed" : "team-gone",
+        "waivers: none of this league's teams is yours",
+      );
+    }
+    if (known !== undefined) {
+      const now = currentPeriod(league);
+      const last = finalPeriod(league as Json);
+      if (now !== null && last !== null && now > last) {
+        return this.end("season-over", "waivers: this league's season is over");
+      }
+    }
+    return team;
+  }
+
   private async read(page: LeaguePage): Promise<string> {
+    this.kind = "failed";
+    this.failedStatus = 0;
+    this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
     // after REFRESH_MS, not every minute.
+    const newVisit = this.last === null || this.last.leagueId !== page.leagueId;
     this.last = { leagueId: page.leagueId, at: this.deps.now() };
     const league = await this.json(leagueViewsUrl(page), {});
-    if (league === null) return "waivers: couldn't read the league from ESPN";
-    const team = ownTeam(league, accountId(this.deps.cookies()));
-    if (team === null) return "waivers: none of this league's teams is yours";
+    if (league === null) return this.noLeague();
+    const checked = this.ownTeamOf(league);
+    if (typeof checked === "string") return checked;
+    const team = checked;
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
@@ -191,21 +292,31 @@ export class LeagueReader {
         kind: LEAGUE_MESSAGE,
         leagueId: page.leagueId,
         snapshot: made.snapshot,
+        ...(newVisit && this.deps.knownTeam === undefined ? { visit: true as const } : {}),
       });
     } catch {
       return "waivers: the extension's worker didn't answer";
     }
+    if (result === WAIVERS_SENT) this.kind = "sent";
     if (this.deps.history === true) {
-      this.deps.log?.(result); // the waivers read is done: say so before the slower history
-      this.loggedEarly = true;
-      this.historyOutcome = await this.readHistory(page, league, period as number, schedule);
-      this.deps.log?.(this.historyOutcome);
-      this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
-      this.deps.log?.(this.rivalriesOutcome);
-      this.scoutingOutcome = await this.readPastDrafts(page);
-      this.deps.log?.(this.scoutingOutcome);
+      await this.readSeason(page, { league, period: period as number, schedule, team, result });
     }
     return result;
+  }
+
+  /** The slower reads after the waivers: history, rivalries and past drafts. */
+  private async readSeason(
+    page: LeaguePage,
+    got: { league: unknown; period: number; schedule: unknown; team: number; result: string },
+  ): Promise<void> {
+    this.deps.log?.(got.result); // the waivers read is done: say so before the slower history
+    this.loggedEarly = true;
+    this.historyOutcome = await this.readHistory(page, got.league, got.period, got.schedule);
+    this.deps.log?.(this.historyOutcome);
+    this.rivalriesOutcome = await this.readRivalries(page, got.league, got.team, got.schedule);
+    this.deps.log?.(this.rivalriesOutcome);
+    this.scoutingOutcome = await this.readPastDrafts(page);
+    this.deps.log?.(this.scoutingOutcome);
   }
 
   /** This period's free agents; the shorter list when ESPN doesn't give the long one. */
@@ -404,8 +515,13 @@ export class LeagueReader {
         headers,
         signal: controller.signal,
       });
-      return reply.ok ? await reply.json() : null;
+      if (!reply.ok) {
+        this.failedStatus = reply.status;
+        return null;
+      }
+      return await reply.json();
     } catch {
+      this.failedStatus = 0;
       return null;
     } finally {
       this.deps.clearTimeout(timer);
@@ -429,6 +545,7 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
     "scouting",
   ];
   if (!routes.includes(value.route)) return null;
+  if (value.visit !== undefined && value.visit !== true) return null;
   return value as unknown as SnapshotMessage;
 }
 
@@ -461,7 +578,7 @@ export async function sendSnapshot(
     });
     if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
     return {
-      waivers: "waivers: sent this league to OnTheClock",
+      waivers: WAIVERS_SENT,
       transactions: HISTORY_SENT,
       rivalries: RIVALRIES_SENT,
       practice: PRACTICE_SENT,

@@ -281,6 +281,14 @@ def no_live_injury_news(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A started server would read Sleeper's state and projections in the background
+    (``league_warm_up``), which tests counting Sleeper's calls don't expect. Tests of the
+    warm-up switch it on."""
+    monkeypatch.setenv("ONTHECLOCK_LEAGUE_WARM_UP", "false")
+
+
+@pytest.fixture(autouse=True)
 def no_live_weekly_stats(monkeypatch: pytest.MonkeyPatch) -> None:
     """ESPN leagues would read the real Sleeper's weekly stats for their kickers and
     defenses. Tests of those values switch them on and give the app their own."""

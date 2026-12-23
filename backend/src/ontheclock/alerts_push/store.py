@@ -77,6 +77,9 @@ class League:
     """The person's time zone, for saying when an ESPN league was read."""
     warned: int = 0
     """The week (season * 100 + week) they were last told it couldn't be checked."""
+    title: str = field(default="", repr=False)
+    """What the league was called when last read (Sleeper: its name; ESPN: the person's own
+    team), to say which league a line is about when two or more are on."""
 
 
 @dataclass(frozen=True)
@@ -236,8 +239,16 @@ class PushStore:
         """Keep ``league`` (or what was last read of it). ``False``: the account has
         :data:`MAX_LEAGUES` others already."""
         tag = self._league_key(league.platform, league.league_id)
-        sealed = self._sealed_league(account, tag, league)
         with self._writing() as db:
+            if not league.title:
+                # Switching a setting on or off doesn't forget the name last read.
+                row = db.execute(
+                    "SELECT data FROM leagues WHERE account = ? AND league = ?", (account, tag)
+                ).fetchone()
+                kept = None if row is None else self._opened_league(account, tag, row[0])
+                if kept is not None:
+                    league = replace(league, title=kept.title)
+            sealed = self._sealed_league(account, tag, league)
             others = db.execute(
                 "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
             ).fetchone()[0]
@@ -257,6 +268,7 @@ class PushStore:
                 "waivers": league.waivers,
                 "zone": league.zone,
                 "warned": league.warned,
+                "title": league.title,
             }
         ).encode()
         return self._key.seal_bytes(data, self._league_context(account, tag))
@@ -309,6 +321,7 @@ class PushStore:
                 waivers=bool(told.get("waivers", False)),
                 zone=told.get("zone", ""),
                 warned=told.get("warned", 0),
+                title=str(told.get("title", "")),
             )
         except (SealError, ValueError, KeyError, TypeError):
             log.warning("phone alerts: a saved league can't be opened")

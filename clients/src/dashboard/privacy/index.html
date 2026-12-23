@@ -199,6 +199,15 @@
                     week (at most 10 leagues).
                 </li>
                 <li>
+                    A league you opened this season is then read again in the background while
+                    Chrome is running, with no ESPN tab open, so the advice stays current (at most
+                    10 leagues). Chrome adds your ESPN login to those requests itself; the extension
+                    never reads, saves or sends it. On your computer it remembers only each league's
+                    number, season, your team number, when it was last sent and why it stopped.
+                    Signing out (or saving a different access key or server), the Stop button next
+                    to a league, or the switch in the extension's settings ends it.
+                </li>
+                <li>
                     So that a server restart does not empty your League page, the server also keeps
                     what the extension last sent from each ESPN league page on its disk, encrypted:
                     rosters, records, team names, weekly points, the season's moves and draft picks
@@ -232,12 +241,13 @@
                     phone's browser gives it, encrypted on its disk, for up to five phones, until
                     you turn alerts off, the address stops working or you delete your account. For
                     each league you ask to be alerted about, it keeps the league's id, your Sleeper
-                    username, your time zone, the NFL teams on your roster and what it has already
-                    told you (kept two weeks), encrypted, until you switch the league off or delete
-                    your account. Before kickoffs the server reads a Sleeper league on its own; for
-                    an ESPN league it uses the copy your last visit sent, since it can't read ESPN.
-                    An alert is encrypted so only your phone can read it, and is delivered by your
-                    browser maker's push service (Apple, Google, Mozilla or Microsoft).
+                    username, your time zone, the NFL teams on your roster, the league's name (on
+                    ESPN, your team's name, as last read) and what it has already told you (kept two
+                    weeks), encrypted, until you switch the league off or delete your account.
+                    Before kickoffs the server reads a Sleeper league on its own; for an ESPN league
+                    it uses the copy your last visit sent, since it can't read ESPN. An alert is
+                    encrypted so only your phone can read it, and is delivered by your browser
+                    maker's push service (Apple, Google, Mozilla or Microsoft).
                 </li>
                 <li>
                     Deleting your account deletes the league drafts it shared. A league's past

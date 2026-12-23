@@ -248,9 +248,13 @@ def test_the_same_week_gives_the_same_answer_quickly() -> None:
         teams.append(LineupTeam(str(t), f"Team {t}", tuple(ids), tuple(ids[:9])))
     week = LineupWeek(9, seats, players, teams[0], None, knockout=Knockout(tuple(teams[1:])))
     advise(week)  # warm the imports
-    started = time.perf_counter()
+    # This thread's CPU time, so other work on the runner doesn't count (wall-clock time
+    # failed at 0.69 s on a busy one, 23 December). It takes about 0.05 s, and several
+    # times that under coverage, which CI runs: the limit is for work that grows out of
+    # hand, not for a slow runner.
+    started = time.thread_time()
     first = advise(week)
-    assert time.perf_counter() - started < 0.3
+    assert time.thread_time() - started < 1.0
     assert advise(week) == first
 
 

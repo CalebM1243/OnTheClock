@@ -51,6 +51,8 @@ const HURT = player("1", "Ann Starter", { injury: "Out", projected: 0 });
 const FIX = player("9", "Cal Pickup");
 const OUT_ALERT: WaiverAlert = {
   kind: "injury",
+  inSetLineup: false,
+  started: false,
   player: HURT,
   inLineup: true,
   pointsAtStake: 24.6,
@@ -72,6 +74,8 @@ const OUT_ALERT: WaiverAlert = {
 };
 const RISING: WaiverAlert = {
   kind: "rising",
+  inSetLineup: null,
+  started: false,
   player: player("7", "Dee Rising", { position: "WR" }),
   inLineup: false,
   pointsAtStake: 11,
@@ -85,6 +89,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    played: [],
     lookAgain: null,
     guillotine: null,
     budgetLeft: 50,
@@ -150,6 +155,26 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
     ).toMatch(/no change/);
+    // Where he sits in the lineup the person set (issue #810).
+    const bench = { ...OUT_ALERT, action: "watch" as const, inLineup: false };
+    expect(actionText({ ...bench, inSetLineup: true }, playerLabel)).toBe(
+      "He's in your lineup. See the Lineup tab.",
+    );
+    expect(actionText({ ...bench, inSetLineup: false }, playerLabel)).toMatch(/no change/);
+    expect(actionText({ ...bench, inSetLineup: null }, playerLabel)).toBe("See the Lineup tab.");
+    // An answer from a server that doesn't send it reads as before.
+    const { inSetLineup: _sent, ...old } = bench;
+    expect(actionText(old as WaiverAlert, playerLabel)).toMatch(/no change/);
+    expect(
+      actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true }, playerLabel),
+    ).toBe("His game has started, so only the weeks after this one count.");
+    const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false };
+    expect(actionText({ ...ruledOut, inSetLineup: true }, playerLabel)).toBe(
+      "He's in your lineup but ruled out. See the Lineup tab.",
+    );
+    expect(actionText({ ...ruledOut, inSetLineup: false }, playerLabel)).toBe(
+      "Keep him on the bench.",
+    );
     expect(actionText(RISING, playerLabel)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
     );
@@ -171,6 +196,20 @@ describe("what is new since the last visit", () => {
     expect(
       cleared(a, { "3": "Questionable", "2": "rising", "1": "Out" }).map((p) => p.name),
     ).toEqual(["Gus Healthy"]);
+  });
+
+  it("marks players whose game started, and still opens for an answer without the list", () => {
+    const { container } = render(
+      <AdviceView advice={advice({ played: ["1"] })} now={0} onRefresh={() => {}} />,
+    );
+    expect(container.textContent?.match(/played or playing/g)).toHaveLength(1);
+    cleanup();
+    const { played: _sent, ...older } = advice();
+    const again = render(
+      <AdviceView advice={older as WaiverAdvice} now={0} onRefresh={() => {}} />,
+    );
+    expect(again.container.textContent).toContain("Your roster this week");
+    expect(again.container.textContent).not.toContain("played or playing");
   });
 
   it("keeps statuses per league, drops junk, and forgets the oldest leagues", () => {

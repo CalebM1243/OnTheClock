@@ -40,7 +40,9 @@ export function loadLineup(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
-        return { kind: "problem", message: platform === "espn" ? ESPN_REOPEN : LINEUP_409 };
+        return platform === "espn"
+          ? { kind: "stale", message: ESPN_REOPEN }
+          : { kind: "problem", message: LINEUP_409 };
       }
       if (answer.status !== 200) {
         return failure(answer.status, sent, platform === "espn" ? ESPN_404 : SLEEPER_404);

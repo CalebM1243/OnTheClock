@@ -801,11 +801,15 @@ export interface LineupHoleOut {
  * Where the week stands once games have started.
  */
 export interface LineupLiveOut {
+  readonly asOf: string | null;
+  readonly ended: boolean;
+  readonly known: boolean;
   readonly left: number;
   readonly opponentLeft: number | null;
   readonly opponentPoints: number | null;
   readonly points: number;
   readonly rough: boolean;
+  readonly unscored: boolean;
 }
 
 export interface LineupMoveOut {
@@ -1902,6 +1906,7 @@ export interface WaiverAdvice {
   readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
+  readonly played: readonly string[];
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
   readonly resting: readonly string[];
@@ -1920,14 +1925,16 @@ export interface WaiverAdvice {
  * News that changes a player's value (docs/WAIVERS.md).
  */
 export interface WaiverAlert {
-  readonly action: "sit" | "replace" | "watch" | "claim";
+  readonly action: "sit" | "replace" | "watch" | "claim" | "played";
   readonly adds: number | null;
   readonly inLineup: boolean;
+  readonly inSetLineup: boolean | null;
   readonly kind: "injury" | "rising";
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;
   readonly pointsAtStake: number;
   readonly replacement: WaiverMove | null;
+  readonly started: boolean;
   readonly weeks: number;
 }
 
