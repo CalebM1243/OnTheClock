@@ -55,7 +55,7 @@ describe("the loading line", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
-    await act(async () => {
+    await act(() => {
       unmount();
     });
     expect(clear.mock.calls.some((call) => call[0] === timer)).toBe(true);
