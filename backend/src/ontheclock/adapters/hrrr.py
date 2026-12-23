@@ -41,6 +41,7 @@ import httpx
 
 from ontheclock import __version__
 from ontheclock.adapters.grib2 import GribError, values_at
+from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.sessions.tasks import looked_at
 
 BASE_URL = "https://noaa-hrrr-bdp-pds.s3.amazonaws.com"
@@ -224,6 +225,8 @@ class Hrrr:
         self._kept: dict[datetime, _Kept] = {}
         self._reading: dict[datetime, asyncio.Task[Weather | None]] = {}
         self._failed: float | None = None
+        self.status = ReadStatus(clock)
+        """Whether the last read worked (``/healthz``)."""
         self._decoding = asyncio.Semaphore(1)
         """One set of fields is decoded at a time: each needs about 21 MB while it is."""
         self.reads = 0
@@ -277,14 +280,49 @@ class Hrrr:
         except Exception as exc:  # an extra: it must never fail a page
             _log.warning("NOAA's forecast could not be read (%s)", type(exc).__name__)
             self._failed = self._monotonic()
+            self.status.bad()
             return None
         finally:
             if self._reading.get(key) is asyncio.current_task():
                 del self._reading[key]
+        self.status.good()
         self._kept[key] = _Kept(found, run, self._monotonic())
         for old in sorted(self._kept, reverse=True)[KEPT_HOURS:]:
             del self._kept[old]
         return found
+
+    async def probe(self) -> None:
+        """One small read to see that NOAA's files can be reached: the newest complete
+        run's first rain field at one stadium. Sets :attr:`status`; never raises."""
+        try:
+            await asyncio.wait_for(self._probe(), self._read_seconds)
+        except Exception as exc:  # an extra
+            _log.warning("NOAA's forecast could not be reached (%s)", type(exc).__name__)
+            self.status.bad()
+        else:
+            self.status.good()
+
+    async def _probe(self) -> None:
+        top = self._clock().astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+        for back in range(MAX_BACK + 1):
+            run = top - timedelta(hours=back)
+            url = file_url(run, 1)
+            idx = await self._get(url + ".idx", None)
+            if idx is None:
+                continue
+            span = field_range(
+                parse_idx(idx.decode("ascii"), run), "APCP", "surface", "0-1 hour acc fcst"
+            )
+            body = await self._get(url, span)
+            if body is None or len(body) != span[1] - span[0] + 1:
+                raise HrrrError("a field is cut off")
+            try:
+                async with self._decoding:
+                    await asyncio.to_thread(values_at, body, [self._places[0][1]], grid=GRID)
+            except GribError as exc:
+                raise HrrrError(str(exc)) from exc
+            return
+        raise HrrrError("no complete run")
 
     async def _newest(self, kickoff: datetime) -> tuple[datetime, Weather]:
         for run, first in candidate_runs(self._clock(), kickoff):

@@ -513,7 +513,9 @@ def _sleeper_average(app: FastAPI) -> SleeperAverage | None:
         advice: AdviceService | None = getattr(app.state, "advice", None)
         return None if advice is None else advice.players
 
-    return SleeperAverage(EspnProjections(), players)
+    projections = EspnProjections()
+    app.state.espn_projections = projections  # /healthz shows whether its last read worked
+    return SleeperAverage(projections, players)
 
 
 def get_waivers_of(app: FastAPI) -> WaiverService:
