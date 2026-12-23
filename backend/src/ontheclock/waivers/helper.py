@@ -33,6 +33,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import combinations
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.replay import Claim, SeatView, best_lineup
@@ -266,6 +267,43 @@ class Helper:
         top = max(gain for gain, _, _ in moves)
         return min((m for m in moves if m[0] >= top - TIE), key=lambda m: (hold.of(m[2]), m[2]))
 
+    def depends_on(self, view: SeatView, claims: Sequence[Claim]) -> list[tuple[int, ...]]:
+        """For each claim, the positions of the claims above it that it only makes sense
+        after (issue #941). Each claim is valued on the roster the ones above it leave;
+        here it is valued on today's roster too, by the same number and floor. One that
+        still clears its floor alone has ``()``. Otherwise the fewest earlier claims whose
+        being done first make it clear (the nearest ones when sizes tie); if none do, all
+        of them. Never changes the claims, their order, points or bids."""
+        worth = _Worth(view, view.remaining[: self.horizon], self.discount)
+        start = frozenset(view.roster)
+        out: list[tuple[int, ...]] = [()] * len(claims)
+        for i in range(1, len(claims)):
+            if self._holds(view, worth, start, claims[i]):
+                continue
+            out[i] = tuple(range(i))
+            for size in range(1, i):
+                found = next(
+                    (
+                        subset
+                        for subset in combinations(range(i), size)
+                        if self._holds(
+                            view, worth, _after(start, [claims[j] for j in subset]), claims[i]
+                        )
+                    ),
+                    None,
+                )
+                if found is not None:
+                    out[i] = found
+                    break
+        return out
+
+    def _holds(self, view: SeatView, worth: _Worth, roster: frozenset[str], claim: Claim) -> bool:
+        """Whether ``claim`` on its own, on ``roster``, still gains its floor."""
+        if claim.add in roster or (claim.drop is not None and claim.drop not in roster):
+            return False
+        gain = worth.value((roster | {claim.add}) - {claim.drop or ""}) - worth.value(roster)
+        return gain >= self.floor(view, claim.add) - TIE
+
     def _bid(self, gain: float, budget: int | None, total: int | None = None) -> int:
         """``budget``: dollars left (caps the bid). ``total``: the league's full budget
         (sets the scale); missing or not above 0 counts as $100."""
@@ -274,6 +312,15 @@ class Helper:
         scale = total / 100 if total is not None and total > 0 else 1.0
         dollars = round(gain * self.dollars_per_point * scale)
         return max(0, min(dollars, int(budget * self.max_share)))
+
+
+def _after(roster: frozenset[str], claims: Sequence[Claim]) -> frozenset[str]:
+    """``roster`` once ``claims`` are done in order."""
+    held = set(roster)
+    for claim in claims:
+        held.add(claim.add)
+        held.discard(claim.drop or "")
+    return frozenset(held)
 
 
 class _Worth:

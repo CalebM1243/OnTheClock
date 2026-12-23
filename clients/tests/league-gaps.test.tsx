@@ -317,6 +317,8 @@ const MOVE: WaiverMove = {
   toIr: null,
   weeksLeft: null,
   fromNextWeek: true,
+  after: [],
+  dropStarts: false,
 };
 
 const ADVICE: WaiverAdvice = {

@@ -10732,6 +10732,13 @@
       ],
       "title": "Addable"
      },
+     "after": {
+      "items": {
+       "$ref": "#/components/schemas/WaiverPlayer"
+      },
+      "title": "After",
+      "type": "array"
+     },
      "bid": {
       "anyOf": [
        {
@@ -10752,6 +10759,11 @@
         "type": "null"
        }
       ]
+     },
+     "dropStarts": {
+      "default": false,
+      "title": "Dropstarts",
+      "type": "boolean"
      },
      "fromNextWeek": {
       "title": "Fromnextweek",

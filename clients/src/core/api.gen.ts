@@ -2031,8 +2031,10 @@ export interface WaiverIrReturn {
 export interface WaiverMove {
   readonly add: WaiverPlayer;
   readonly addable: "now" | "claim" | "no" | "unknown" | null;
+  readonly after: readonly WaiverPlayer[];
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
+  readonly dropStarts: boolean;
   readonly fromNextWeek: boolean;
   readonly gain: number;
   readonly overLimit: number | null;
