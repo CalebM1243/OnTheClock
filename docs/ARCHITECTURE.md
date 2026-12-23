@@ -2380,6 +2380,52 @@ draft. It is the same shape of service as the predictions:
   "The live channel").
 
 
+### Whole-draft planner (Built): `recommend/planner.py`, `sessions/planning.py`
+
+The advice weighs this pick and the turns after it with one formula and the chances each
+player lasts. The planner instead plays out the rest of the draft. On 600 real Sleeper
+boards no earlier test had used, scored on seasons made of real 2012 to 2024 results, the
+team it drafted scored 3.1 points a season more [0.8, 5.4] than the live advice's (of
+about 2,230; issue #682). No ESPN draft was replayed. That range resamples drafts; with
+the result years resampled along with them it is [-0.7, 6.9], so season luck alone could
+account for it. The gain is only there on a pick whose plan arrives: a plan that misses
+the time limit adds nothing.
+
+1. The other teams are simulated to the end of the draft, 100 runs, our seat taking
+   nobody (`LivePredictor.room_to_the_end`, with the beliefs the served odds use: past
+   drafts, who is picking, the room's list; no calibration).
+2. For each option (the best 3 at each position) and run, we take him and play our later
+   picks: the best gain in weekly lineup points over drawn weeks, less what the position
+   will still offer a turn later. When we take a player, the team that would have had him
+   takes the next at his position.
+3. Each finished roster is scored by its best lineup over drawn season-weeks, free
+   agents included. Every option is played on 40 runs, the best ones on all 100.
+4. Options within 3 points of the best go to the least crowded bench.
+
+The formulas and numbers are the tested ones (`tests/fixtures/planner/boards.npz` holds 24
+boards with the tested code's answers). Change them only with a new test. The adjusted
+points, position limits and replacement and waiver levels are the advice's.
+
+**Serving.** Today's advice goes out as before. When it is for the pick on the clock, a
+plan for that exact board is started on the planner's one thread (at a lower priority;
+one plan per draft and team, one running and one waiting at most, and none while the
+container uses more than 85% of its memory). Once it is in, the draft's watchers are
+woken and the advice they ask for is today's with the options in the planner's order: its
+options first, by its score, then the rest in today's order, `score` and `behindBest`
+agreeing with that order and `orderedBy` saying `planner`. Nothing else changes, and
+nothing waits for a plan. A client that only polls `/advice` with `since` sees today's.
+
+**Fallback.** Today's advice stands, and the log says why, when the plan is not in within
+`ONTHECLOCK_PLANNER_SECONDS` (12; 0 turns the planner off), fails, numba is missing, the
+draft has no pick odds, or it is not a snake redraft (auction, linear, keeper, dynasty,
+guillotine and best ball were not tested). A plan stops itself at its next check when it
+is late or the board has moved on.
+
+**numba** compiles the inner loops. The image build compiles them into
+`NUMBA_CACHE_DIR` for a generic processor, and the server loads them at start on the
+planner's thread ("whole-draft planner ready ... compiled code from the cache" in the
+log), so no draft waits for the compiler.
+
 ### Draft report (Built): `backend/src/ontheclock/report`, `sessions/report.py`
 
 When a draft ends, the panel and phone page open a **Report** tab: every team's grade,

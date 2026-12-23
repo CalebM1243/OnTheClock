@@ -401,6 +401,27 @@ class WaiverService:
             self._users.popitem(last=False)
         return users
 
+    async def season_history(self, season: str, week: int) -> Knowledge | None:
+        """This season's games before ``week``, to tell who has missed how many
+        (ESPN leagues). ``None``: switched off or can't be read. Never raises."""
+        if self._weekly is None:
+            return None
+        failed = self._weekly_failed
+        if failed is not None and self._monotonic() - failed < WEEKLY_RETRY_SECONDS:
+            return None
+        try:
+            season_rows = await self._rows(season, 0)
+            await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
+            stats = await self._season_stats(
+                self._weekly, season, week, season_rows, ScoringSettings()
+            )
+        except Exception:  # an extra input: it must never fail the page
+            _log.warning("weekly stats unavailable for ESPN reserve odds", exc_info=True)
+            self._weekly_failed = self._monotonic()
+            return None
+        self._weekly_failed = None
+        return Knowledge(stats, News.RESULTS, estimate=Estimate.FORM)
+
     async def _outlook(
         self,
         season: str,

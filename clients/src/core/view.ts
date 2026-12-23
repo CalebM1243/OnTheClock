@@ -701,6 +701,7 @@ export function reasonsFor(
   followingLabel: string | null,
   pickLabelText: string | null,
   openSlots: readonly string[] = [],
+  planned = false,
 ): string[] {
   const reasons: string[] = [];
   const next = followingLabel === null ? "your next pick" : `your next pick (${followingLabel})`;
@@ -732,7 +733,7 @@ export function reasonsFor(
     }
   }
   reasons.push(roleReason(best, openSlots));
-  const margin = marginReason(best, runnerUp, onTheClock);
+  const margin = marginReason(best, runnerUp, onTheClock, planned);
   if (margin !== null) reasons.push(margin);
   return reasons.slice(0, 3);
 }
@@ -743,11 +744,17 @@ function marginReason(
   best: Option,
   runnerUp: Option | undefined,
   onTheClock: boolean,
+  planned: boolean,
 ): string | null {
   if (runnerUp !== undefined && runnerUp.behindBest !== null && runnerUp.behindBest > 0) {
     const ahead = points(runnerUp.behindBest);
+    // The planner's order counts season points of the finished team.
+    if (planned) {
+      return `${ahead} ${ahead === "1" ? "point" : "points"} a season ahead of ${runnerUp.name} with the rest of the draft played out.`;
+    }
     return `${ahead} ${ahead === "1" ? "point" : "points"} of team value ahead of the next option, ${runnerUp.name}.`;
   }
+  if (planned) return "Put first by playing out the rest of the draft.";
   if (best.nextBest !== null && onTheClock) {
     return `Your following pick should still add about ${points(best.nextBest)}.`;
   }
@@ -1354,6 +1361,7 @@ function adviceView(
         hasOdds ? following : null,
         mine,
         draft.advice.openSlots,
+        draft.advice.orderedBy === "planner",
       ),
     }),
     others: otherRows(

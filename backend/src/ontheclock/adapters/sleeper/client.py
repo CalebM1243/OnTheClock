@@ -57,9 +57,11 @@ the published API either."""
 TRENDING_KINDS = ("add", "drop")
 MAX_TRENDING_LIMIT = 200
 MAX_PROJECTION_BYTES = 20_000_000
+"""The payload is about 3 MB. Much more than that is not it."""
 MAX_PLAYERS_BYTES = 30_000_000
 """Sleeper's player list is about 5 MB (December 2026)."""
-"""The payload is about 3 MB. Much more than that is not it."""
+MAX_LINES_BYTES = 40_000_000
+"""Every sport's open lines were about 4.6 MB (December 2026)."""
 _SEASON = re.compile(r"\d{4}")
 _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 _LONG_ID = re.compile(r"\d{6,}")
@@ -384,6 +386,17 @@ class SleeperClient:
         """Sleeper's whole NFL player list, unparsed: a dict of player id -> player,
         about 5 MB. Sleeper asks that it be read at most once a day."""
         return await self._get_json("/players/nfl", max_bytes=MAX_PLAYERS_BYTES, off_loop=True)
+
+    async def get_raw_lines(self) -> Any:
+        """The open over/under lines Sleeper shows on single players, every sport,
+        unparsed. Where Sleeper's apps read them: not part of the published API."""
+        return await self._get_json(
+            "/lines/available",
+            base_url=self._projections_url,
+            max_bytes=MAX_LINES_BYTES,
+            off_loop=True,
+            fresh=True,
+        )
 
     async def get_raw(self, path: str) -> Any:
         """Unparsed JSON for ``path``. Used to record test fixtures."""
