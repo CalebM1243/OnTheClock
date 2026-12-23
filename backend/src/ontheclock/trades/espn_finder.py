@@ -152,6 +152,8 @@ def espn_finder_league(
         )
         for t in league.teams
     )
+    # A rostered player the snapshot doesn't describe has no sure match either.
+    ids = [*players, *(p for t in teams for p in t.players)]
     value: Outlook | None = None
     if isinstance(board, LiveForm):
         chance = LiveForm(league.week, board.knowledge, players, playing=board.playing)
@@ -164,7 +166,7 @@ def espn_finder_league(
         outlook=value,
         adp=adp,
     )
-    return EspnFinder(made, board, frozenset(p for p in players if p.startswith(UNMATCHED)))
+    return EspnFinder(made, board, frozenset(p for p in ids if p.startswith(UNMATCHED)))
 
 
 def espn_ideas(ideas: list[Idea], matches: Matches) -> list[Idea]:
@@ -172,7 +174,7 @@ def espn_ideas(ideas: list[Idea], matches: Matches) -> list[Idea]:
     back = {ours: espn for espn, ours in matches.ids.items()}
 
     def ids(players: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(back[p] for p in players)
+        return tuple(back.get(p, p.removeprefix(UNMATCHED)) for p in players)
 
     return [
         replace(

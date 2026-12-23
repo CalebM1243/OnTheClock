@@ -419,25 +419,27 @@ ESPN's number: that is what it was fitted on.
 
 **Measured** on 200 made-up 12-team PPR leagues, 2026, deciding before weeks 4, 6, 8 and 10
 (800 team-weeks), with ESPN's rest-of-season numbers as they stood each week. Real points a
-week to week 14. Ranges resample players and leagues. The pass rule was written before any
+week to week 14. The table is a rerun on the current code (23 December 2026, after the kicker
+and defense correction, which changes the made-up teams' waiver moves); the first run, which
+the pass rule judged, gave +2.30, +2.71 and +2.85. Ranges resample players and leagues. The pass rule was written before any
 result.
 
 | Player values | You gain | Other team | You, over a random trade that looks as real |
 |---|---|---|---|
-| ESPN's numbers alone | +2.30 [+1.0, +3.6] | +0.14 [-1.0, +1.2] | +2.23 [+0.6, +3.8] |
-| **Half ESPN, half form estimate** | **+2.71 [+1.5, +4.0]** | -0.15 [-1.3, +0.9] | +2.64 [+1.1, +4.2] |
-| Form estimate alone | +2.85 [+1.6, +4.2] | -0.66 [-1.9, +0.5] | +2.78 [+1.2, +4.4] |
+| ESPN's numbers alone | +2.28 [+1.0, +3.5] | +0.06 [-1.1, +1.2] | +2.06 [+0.4, +3.7] |
+| **Half ESPN, half form estimate** | **+2.83 [+1.7, +4.1]** | -0.36 [-1.5, +0.7] | +2.62 [+1.0, +4.3] |
+| Form estimate alone | +2.86 [+1.7, +4.0] | -0.63 [-1.8, +0.5] | +2.65 [+1.0, +4.3] |
 
 * **ESPN's numbers alone failed the rule.** They did no better than the same numbers
   shuffled among players of about the same level. Half and half was the second of two tries,
-  and passed: +0.20 [-1.1, +1.5] over its numbers shuffled among 6 neighbours and +1.01
-  [-0.5, +2.5] among 18. Both ranges include 0: most of the gain comes from knowing a
+  and passed. On the current code it is +0.40 [-0.9, +1.6] over its numbers shuffled among 6
+  neighbours and +1.03 [-0.4, +2.4] among 18. Both ranges include 0: most of the gain comes from knowing a
   player's rough level, not the fine order. The three rows can't be told apart.
-* **Expect about +1.5 on real leagues, not +2.7.** Made-up leagues flatter the finder: the
-  form estimate gets +2.85 on them, +1.7 on 2026 rosters from real drafts and +1.55 on real
+* **Expect about +1.5 on real leagues, not +2.8.** Made-up leagues flatter the finder: the
+  form estimate got +2.85 on them, +1.7 on 2026 rosters from real drafts and +1.55 on real
   2025 leagues. It was one season with one set of players, and no real ESPN league.
 * It does not help both teams. On real Sleeper leagues the other team lost about a point a
-  week; on the made-up leagues both sides gained in only 24% of ideas. About 1 idea in 5
+  week; on the made-up leagues both sides gained in only 23% of ideas. About 1 idea in 5
   cost its user more than 2 points a week. Nobody knows how often an offer is accepted.
 * Only the first idea was measured here, not the second and third.
 * The page's numbers are not exactly the measured ones: its form estimate also mixes this
@@ -454,12 +456,11 @@ result.
 * The analyzer uses ESPN's numbers alone, so opening an idea can show another gain. In the
   test it agreed that you gain in all 800 ideas.
 
-Check of the build: given the research script's inputs, the finder picked the same trade in
-160 of 160 team-weeks (the first 40 made-up leagues), both run on today's code. The trades
-saved from the research's original run match only 109 of 160: rerunning its script now gives
-other inputs (the counts of candidate trades differ), and why was not tracked down. The next
-fair check is the 2027 season,
-from the weekly copies of ESPN's numbers (issue #602).
+Check of the build: on the research's original rosters the finder picked the research's
+saved trade in 158 of 160 team-weeks (the first 40 made-up leagues), and with the research
+script and the build both on the same code, 160 of 160. The made-up rosters depend on the
+waiver code, so a rerun after it changes grows other leagues. The next fair check is the 2027
+season, from the weekly copies of ESPN's numbers (issue #602).
 
 **Route.** `POST /api/v1/espn/leagues/{id}/trade-ideas`, body `{team}`: the same answer,
 limits and time limit as the Sleeper route, for the league the extension last sent.

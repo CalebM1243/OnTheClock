@@ -21,11 +21,12 @@ from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.client import DEFAULT_PROJECTIONS_URL
 from ontheclock.adapters.sleeper.client import DEFAULT_WEEKLY_PROJECTIONS_URL as WEEKLY_URL
 from ontheclock.api import trades as trades_api
+from ontheclock.api import waivers as waivers_api
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.trades import finder
-from ontheclock.trades.analysis import SideResult
+from ontheclock.trades.analysis import SideResult, trade_sides
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.espn_finder import (
     UNMATCHED,
@@ -40,6 +41,7 @@ from ontheclock.trades.finder import Idea, find_trades
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
+from ontheclock.trades.sleeper import TradeService
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.knowledge import Knowledge, Outlook
 from ontheclock.waivers.live import LiveKnowledge, LivePlayer
@@ -162,7 +164,9 @@ def test_the_look_alike_board_reads_form_and_the_value_reads_half_and_half() -> 
     points = PlayerPoints(made)
     table = finder._table(made, points, Lineups(points), found.board)
     some = "RB1"
-    assert table.board.per_game[table.ids.index(some)] == pytest.approx(board.per_game(some, made.week))
+    assert table.board.per_game[table.ids.index(some)] == pytest.approx(
+        board.per_game(some, made.week)
+    )
     assert made.outlook is not None
     wanted = 0.5 * espn.players[some].per_game + 0.5 * board.per_game(some, made.week)
     assert made.outlook.per_game(some, made.week) == pytest.approx(wanted)
@@ -442,3 +446,161 @@ def test_bad_requests(sleeper: FakeSleeperAPI) -> None:
         assert api.post(f"{ROUTE}/trade-ideas", json={"team": "4"}).status_code == 404
         assert _ask(api, _snapshot(), team="99").status_code == 422
         assert api.post(f"{ROUTE}/trade-ideas", json={"team": "x"}).status_code == 422
+
+
+# ------------------------------------------------------------- the glue, pinned
+
+
+def test_the_finders_league_carries_everything_over() -> None:
+    espn, matches, board = _made_up()
+    first = espn.teams[0]
+    ir = first.players[0]
+    unmatched = first.players[1]
+    espn = replace(espn, teams=(replace(first, reserve=(ir,)), *espn.teams[1:]))
+    ids = {p: UNMATCHED + p if p == unmatched else p for p in matches.ids}
+    assert isinstance(board, LiveForm)
+    board = replace(board, playing=frozenset({"AAA"}))
+    found = espn_finder_league(espn, Matches(ids, matches.projected), board, {"RB1": 3.0})
+    assert found.league.free == espn.free
+    assert found.league.free
+    assert found.league.teams[0].reserve == (ir,)
+    assert found.league.adp == {"RB1": 3.0}
+    assert found.untradeable == {UNMATCHED + unmatched}
+    assert isinstance(found.league.outlook, EspnValue)
+    assert found.league.outlook.chance.playing == frozenset({"AAA"})
+
+
+def test_a_rostered_player_the_snapshot_does_not_describe() -> None:
+    espn, matches, board = _made_up()
+    first = espn.teams[0]
+    espn = replace(
+        espn, teams=(replace(first, players=(*first.players, "9000000")), *espn.teams[1:])
+    )
+    found = espn_finder_league(espn, matches, board, {})
+    ghost = UNMATCHED + "9000000"
+    assert ghost in found.untradeable
+    side = replace(_side("1", (), ()), dropped=(ghost,))
+    [back] = espn_ideas([Idea("2", "Them", (side, _side("2", (), ())), 6)], matches)
+    assert back.sides[0].dropped == ("9000000",)
+
+
+def test_drops_are_turned_back_into_espns_ids() -> None:
+    matches = Matches({"11": "a", "12": "b"}, frozenset())
+    mine = replace(_side("1", ("a",), ()), dropped=("b",))
+    theirs = replace(_side("2", (), ("a",)), dropped=("a",))
+    [back] = espn_ideas([Idea("2", "Them", (mine, theirs), 6)], matches)
+    assert back.sides[0].dropped == ("12",)
+    assert back.sides[1].dropped == ("11",)
+
+
+@pytest.mark.parametrize("whose", ["mine", "theirs"])
+def test_nobody_untradeable_moves_either_way(whose: str) -> None:
+    league, _ = season_league()
+    teams = [t for t in league.teams if (t.team_id == "1") == (whose == "mine")]
+    named = frozenset(p for t in teams for p in t.players)
+    assert find_trades(league, "1", model=_any_model(), untradeable=named) == []
+
+
+def test_an_idea_that_drops_an_untradeable_player_is_left_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league, _ = season_league()
+    real = trade_sides
+
+    def dropping(*args: Any) -> tuple[SideResult, SideResult]:
+        mine, theirs = real(*args)
+        return replace(mine, dropped=("ghost",)), theirs
+
+    monkeypatch.setattr(finder, "trade_sides", dropping)
+    assert find_trades(league, "1", model=_any_model())
+    assert find_trades(league, "1", model=_any_model(), untradeable=frozenset({"ghost"})) == []
+
+
+class _ByWeek(_Fixed):
+    def per_game(self, player_id: str, week: int) -> float:
+        return float(week)
+
+
+def test_values_are_as_known_now_and_an_unmatched_player_takes_the_larger_number() -> None:
+    pid = UNMATCHED + "7"
+    players = {
+        pid: replace(_player(pid, "RB", 8.0), this_week=11.0),
+        "new1": _player("new1", "RB", 0.0),
+        "new2": _player("new2", "RB", 0.0, "Questionable"),
+    }
+    value = replace(_value(players, set()), form=_ByWeek(0.0))
+    assert value.per_game(pid, 9) == 11.0
+    assert value.outlook("new2", 9, 9) == value.expected("new2", 9)  # this week's tag
+    assert value.expected("new2", 9) != value.chance.later_chance("new2", 9, 9) * 9
+    later = value.chance.later_chance("new1", 12, 9)
+    assert value.outlook("new1", 12, 9) == pytest.approx(later * 9)
+
+
+def test_two_espn_players_on_one_sleeper_player_and_who_is_projected() -> None:
+    raw = _snapshot()
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    named = next(p for p in snapshot.players if not defense_team(p.id))
+    twin = named.model_copy(
+        update={"id": 888888, "season_projected": None, "season_per_game": None}
+    )
+    listed = SleeperIndex.from_payload(_player_list(snapshot))  # the twin isn't on it
+    snapshot = snapshot.model_copy(update={"players": [*snapshot.players, twin]})
+    matches = match_players(snapshot, listed)
+    assert matches.finder(str(twin.id)) == UNMATCHED + "888888"
+    assert not matches.finder(str(named.id)).startswith(UNMATCHED)
+    assert matches.finder(str(named.id)) in matches.projected
+    assert matches.finder("888888") not in matches.projected
+
+
+class _Byes:
+    async def byes(self, season: int) -> dict[str, int]:
+        return {"KC": 10}
+
+
+def test_the_route_passes_on_news_byes_and_the_account(
+    sleeper: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[Any, ...]] = []
+    real = espn_trade_league
+
+    def watched(*args: Any) -> TradeLeague:
+        seen.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(trades_api, "as_trade_league", watched)
+    monkeypatch.setattr(trades_api, "get_game_lines", lambda _: _Byes())
+    for module in (trades_api, waivers_api):
+        monkeypatch.setattr(module, "_caller_key", lambda _: "someone")
+    with _api() as api:
+        assert _ask(api, _snapshot()).json()["ideas"]
+        [key] = api.app.state.trade_ideas  # type: ignore[attr-defined]
+    assert key[0] == "someone"  # one person's kept ideas are never another's
+    [(_, _, statuses, byes)] = seen
+    assert statuses is not None
+    assert byes == {"KC": 10}
+
+
+@pytest.mark.parametrize(("slots", "superflex"), [({}, False), ({"7": 1}, True)])
+def test_a_superflex_league_reads_superflex_adp(
+    sleeper: FakeSleeperAPI,
+    monkeypatch: pytest.MonkeyPatch,
+    slots: dict[str, int],
+    superflex: bool,
+) -> None:
+    seen: list[bool] = []
+    real = TradeService.board
+
+    async def watched(self: TradeService, *args: Any, **kwargs: Any) -> Any:
+        seen.append(kwargs["superflex"])
+        return await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(TradeService, "board", watched)
+    snapshot = _snapshot(lineupSlotCounts=REAL["lineupSlotCounts"] | slots)
+    with _api() as api:
+        assert _ask(api, snapshot).status_code == 200
+    assert seen == [superflex]
+
+
+def test_a_week_the_nfl_has_not_reached_is_refused(sleeper: FakeSleeperAPI) -> None:
+    with _api() as api:
+        assert _ask(api, _snapshot(period=10)).status_code == 409
