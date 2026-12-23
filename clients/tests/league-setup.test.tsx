@@ -36,6 +36,18 @@ class Memory {
 const ok = (body: unknown) => Promise.resolve({ status: 200, json: () => Promise.resolve(body) });
 
 describe("the saved setup", () => {
+  it("keeps a draft spot that isn't known, and reads an old save that left it blank", () => {
+    expect(DEFAULT_SETUP.slot).toBe(0);
+    const store = new Memory();
+    store.setItem("ontheclock.keepers.format.v1", JSON.stringify({ teams: 10, slot: 0 }));
+    expect(loadSetup(store).slot).toBe(0);
+    saveSetup(store, { ...DEFAULT_SETUP, slot: 0 });
+    expect(loadSetup(store).slot).toBe(0);
+    // The cheat sheet needs a spot: 1 when it is not known.
+    expect(sheetSettings({ ...DEFAULT_SETUP, slot: 0 }).slot).toBe(1);
+    expect(sheetSettings({ ...DEFAULT_SETUP, slot: 6 }).slot).toBe(6);
+  });
+
   it("starts from ESPN's usual league when nothing was saved", () => {
     expect(loadSetup(new Memory())).toEqual(DEFAULT_SETUP);
     expect(describeSetup(DEFAULT_SETUP)).toBe("10 teams · PPR · 1 QB · snake");
@@ -446,6 +458,76 @@ describe("the Your league bar", () => {
     await waitFor(() => expect(now().source.kind).toBe("sleeper"));
     expect(now().slots.K ?? 0).toBe(0);
     expect(now().slots.DEF).toBe(1);
+  });
+
+  it("says a league named without its settings, and fills them in from it", async () => {
+    const read = {
+      league: {
+        teams: 12,
+        lineup: "sf",
+        scoring: "half",
+        bench: 5,
+        flex: 2,
+        tePremium: 0,
+        kicker: true,
+        draftType: "snake",
+        slot: 3,
+        budget: 200,
+        reversalRound: 0,
+        maxKeepers: 2,
+      },
+      players: [],
+      costSeason: null,
+      roundsEarlier: 0,
+    };
+    const { now, store } = bar(
+      { source: { kind: "sleeper", id: "1180000000000000001" }, settingsRead: false },
+      ((url: string) => ok(url.includes("/espn/leagues") ? [] : read)) as never,
+    );
+    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText(/settings were not read/)).toBeTruthy();
+    // No username is known yet: the form opens to ask for it.
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await screen.findByText(/Type your Sleeper username below/);
+    store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now()).toMatchObject({ teams: 12, scoring: "half", slot: 3 });
+    expect(screen.queryByText(/settings were not read/)).toBeNull();
+  });
+
+  it("takes an edit as the person's own settings", () => {
+    const { now } = bar({
+      source: { kind: "sleeper", id: "1180000000000000001" },
+      settingsRead: false,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "12" } });
+    expect(now().settingsRead).toBe(true);
+  });
+
+  it("fills an ESPN league named without its settings from what the extension read", async () => {
+    const espn = [
+      { leagueId: "123456", season: 2027, readAt: "2027-08-01T00:00:00Z", teams: 8, slots: {} },
+    ];
+    const { now } = bar({ source: { kind: "espn", id: "123456" }, settingsRead: false }, ((
+      url: string,
+    ) => ok(url.includes("/espn/leagues") ? espn : {})) as never);
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from this league" }));
+    await waitFor(() => expect(now().settingsRead).toBe(true));
+    expect(now().teams).toBe(8);
+  });
+
+  it("leaves the draft spot empty when it isn't known", () => {
+    const { now } = bar();
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const spot = screen.getByLabelText<HTMLInputElement>("Your draft spot");
+    expect(spot.value).toBe("");
+    fireEvent.input(spot, { target: { value: "4" } });
+    expect(now().slot).toBe(4);
+    fireEvent.input(spot, { target: { value: "" } });
+    expect(now().slot).toBe(0);
+    expect(spot.value).toBe("");
   });
 
   it("says when a Sleeper link isn't one", async () => {

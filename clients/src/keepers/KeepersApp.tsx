@@ -33,6 +33,7 @@ import {
   type KeepersFetch,
 } from "./load";
 import { LeagueBar } from "../site/LeagueBar";
+import { sendLeagueToLeaguePage } from "../site/league-link";
 import {
   cleanSetup,
   loadSetup,
@@ -133,6 +134,7 @@ export function KeepersApp(props: KeepersAppProps): JSX.Element {
         extras={extras}
         onSetup={(next, nextExtras) => {
           saveSetup(storage, next);
+          sendLeagueToLeaguePage(storage);
           changeSetup(next);
           changeExtras(nextExtras);
         }}
@@ -582,7 +584,9 @@ function LeagueLoad(
   },
 ): JSX.Element {
   const { fetch, serverUrl, token, storage, setup } = props;
-  const [league, setLeague] = useState(setup.source.kind === "sleeper" ? setup.source.id : "");
+  // The box follows the league named in "Your league" until the person types in it.
+  const [typed, setLeague] = useState<string | null>(null);
+  const league = typed ?? (setup.source.kind === "sleeper" ? setup.source.id : "");
   const [user, setUser] = useState(() => savedUser(storage));
   const [earlier, setEarlier] = useState(0);
   const [said, setSaid] = useState<{ text: string; problem: boolean } | null>(null);
@@ -603,12 +607,7 @@ function LeagueLoad(
         setSaid({ text: loaded.message, problem: true });
       } else {
         const l = loaded.value.league;
-        const patch = setupFromSleeper(l, id, props.setup.slot);
-        props.onSetup(cleanSetup({ ...props.setup, ...patch }, props.setup), {
-          maxKeepers: l.maxKeepers ?? props.extras.maxKeepers,
-          reversalRound: l.reversalRound,
-          linear: l.draftType === "linear",
-        });
+        props.onSetup(...setupAfterRead(l, id, props.setup, props.extras));
         const candidates = candidatesFromRead(loaded.value);
         props.onRead(candidates);
         setSaid({
@@ -651,6 +650,23 @@ function LeagueLoad(
       )}
     </details>
   );
+}
+
+/** The league and keeper rules a Sleeper read gives, over what is set now. */
+function setupAfterRead(
+  l: LeagueReadOut["league"],
+  id: string,
+  setup: LeagueSetup,
+  extras: KeeperExtras,
+): [LeagueSetup, KeeperExtras] {
+  return [
+    cleanSetup({ ...setup, ...setupFromSleeper(l, id) }, setup),
+    {
+      maxKeepers: l.maxKeepers ?? extras.maxKeepers,
+      reversalRound: l.reversalRound,
+      linear: l.draftType === "linear",
+    },
+  ];
 }
 
 function savedUser(storage: TextStore): string {

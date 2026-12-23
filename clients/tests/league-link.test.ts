@@ -10,7 +10,7 @@ import {
 } from "../src/league/load";
 import {
   SLEEPER_USER_KEY,
-  adoptLeagueFromSetup,
+  sendLeagueToLeaguePage,
   leagueOnLeaguePage,
   loadSetupWithLeague,
   rememberEspn,
@@ -18,7 +18,7 @@ import {
   rememberSleeper,
   writeLeagueToSetup,
 } from "../src/site/league-link";
-import { DEFAULT_SETUP, loadSetup, saveSetup } from "../src/site/league-setup";
+import { DEFAULT_SETUP, describeSetup, loadSetup, saveSetup } from "../src/site/league-setup";
 
 class Memory {
   data: Record<string, string> = {};
@@ -51,12 +51,23 @@ describe("the League page's league", () => {
 });
 
 describe("writing a choice into Your league", () => {
-  it("names the league and keeps the rest of the setup", () => {
+  it("names the league, keeps the rest, and says the settings were not read", () => {
     const s = new Memory();
     saveSetup(s, { ...DEFAULT_SETUP, teams: 8 });
     saveChoice(s, { leagueId: SLEEPER, username: "me" });
     writeLeagueToSetup(s);
-    expect(loadSetup(s)).toMatchObject({ teams: 8, source: { kind: "sleeper", id: SLEEPER } });
+    const got = loadSetup(s);
+    expect(got).toMatchObject({ teams: 8, source: { kind: "sleeper", id: SLEEPER } });
+    expect(got.settingsRead).toBe(false);
+    expect(describeSetup(got)).toBe("8 teams · settings: check these · 1 QB · snake");
+  });
+
+  it("changes nothing for the league the record already names", () => {
+    const s = new Memory();
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: SLEEPER } });
+    saveChoice(s, { leagueId: SLEEPER, username: "me" });
+    writeLeagueToSetup(s);
+    expect(loadSetup(s).settingsRead).toBe(true);
   });
 
   it("writes nothing when no league is chosen", () => {
@@ -75,34 +86,36 @@ describe("writing a choice into Your league", () => {
       },
     };
     expect(() => writeLeagueToSetup(blocked)).not.toThrow();
-    expect(() => adoptLeagueFromSetup(blocked)).not.toThrow();
+    expect(() => sendLeagueToLeaguePage(blocked)).not.toThrow();
   });
 
-  it("fills a setup that names none from the League page", () => {
+  it("stands in for a record that names no league, for that visit only", () => {
     const s = new Memory();
     saveChoice(s, { leagueId: SLEEPER, username: "me" });
-    expect(loadSetupWithLeague(s).source).toEqual({ kind: "sleeper", id: SLEEPER });
-    expect(loadSetup(s).source).toEqual({ kind: "sleeper", id: SLEEPER });
-    // One that names a league is left as it is.
-    saveChoice(s, { leagueId: "1180000000000000002", username: "me" });
-    expect(loadSetupWithLeague(s).source).toEqual({ kind: "sleeper", id: SLEEPER });
+    const got = loadSetupWithLeague(s);
+    expect(got.source).toEqual({ kind: "sleeper", id: SLEEPER });
+    expect(got.settingsRead).toBe(false);
+    expect(loadSetup(s).source).toEqual({ kind: "typed" });
+    // A record that names a league is left as it is.
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: "1180000000000000002" } });
+    expect(loadSetupWithLeague(s).source).toEqual({ kind: "sleeper", id: "1180000000000000002" });
   });
 });
 
-describe("opening the League page from Your league", () => {
-  it("opens the ESPN league the setup names", () => {
+describe("a league filled in on a prep page", () => {
+  it("becomes the ESPN league on the League page", () => {
     const s = new Memory();
     saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "espn", id: "123456" } });
-    adoptLeagueFromSetup(s);
+    sendLeagueToLeaguePage(s);
     expect(loadPlatform(s)).toBe("espn");
     expect(s.getItem(ESPN_CHOICE_KEY)).toBe("123456");
   });
 
-  it("opens the Sleeper league with the username already known", () => {
+  it("becomes the Sleeper league there, with the username already known", () => {
     const s = new Memory();
     s.setItem(SLEEPER_USER_KEY, " me ");
     saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: SLEEPER } });
-    adoptLeagueFromSetup(s);
+    sendLeagueToLeaguePage(s);
     expect(loadChoice(s)).toEqual({ leagueId: SLEEPER, username: "me" });
     expect(loadPlatform(s)).toBe("sleeper");
   });
@@ -110,7 +123,7 @@ describe("opening the League page from Your league", () => {
   it("changes nothing for a Sleeper league when no username is known", () => {
     const s = new Memory();
     saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: SLEEPER } });
-    adoptLeagueFromSetup(s);
+    sendLeagueToLeaguePage(s);
     expect(loadChoice(s)).toBeNull();
   });
 
@@ -118,7 +131,7 @@ describe("opening the League page from Your league", () => {
     const s = new Memory();
     saveChoice(s, { leagueId: SLEEPER, username: "me", name: "Mine" });
     saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: SLEEPER } });
-    adoptLeagueFromSetup(s);
+    sendLeagueToLeaguePage(s);
     expect(loadChoice(s)).toEqual({ leagueId: SLEEPER, username: "me", name: "Mine" });
   });
 });
@@ -136,5 +149,6 @@ describe("choosing on the League page", () => {
     rememberPlatform(s, "espn");
     expect(loadPlatform(s)).toBe("espn");
     expect(loadSetup(s).source).toEqual({ kind: "espn", id: "123456" });
+    expect(loadSetup(s).settingsRead).toBe(false);
   });
 });

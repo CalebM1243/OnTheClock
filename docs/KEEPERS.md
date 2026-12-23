@@ -121,7 +121,8 @@ calculator is not tested (three auctions with keepers in the data).
 The format comes from "Your league", the one record every draft prep page shares
 (`ontheclock.setup.v1`, `clients/src/site/league-setup.ts`, edited in the bar at the top
 of the page): teams, scoring, lineup, flex and bench spots, draft spot, snake or
-auction, budget. The page keeps only what a keeper league adds, in "Keeper rules"
+auction, budget. A draft spot that isn't known stays empty and is left out of the
+request. The page keeps only what a keeper league adds, in "Keeper rules"
 (`ontheclock.keepers.extras.v1`): the most keepers, snake or linear rounds and the
 reversal round. A link from the draft panel (`?teams=10&type=auction...`) names its own
 format, which is used for that visit only: changing anything in the bar goes back to the

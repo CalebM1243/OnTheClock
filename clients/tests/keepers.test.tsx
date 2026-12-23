@@ -337,6 +337,59 @@ describe("the page", () => {
     }); // prettier-ignore
   });
 
+  it("sends no draft spot when it isn't known, and one when it is", async () => {
+    const seen: Seen[] = [];
+    const answers = {
+      "/keepers/players": { status: 200, body: [] },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    };
+    const link = `?k=${encodeURIComponent("5|Ann Back|1")}`;
+    const leagueOf = async (s: ReturnType<typeof store>) => {
+      seen.length = 0;
+      cleanup();
+      render(
+        <KeepersApp serverUrl={SERVER} storage={s} fetch={fake(answers, seen)} search={link} />,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+      await waitFor(() => expect(seen.some((x) => x.method === "POST")).toBe(true));
+      return JSON.parse(seen.find((x) => x.method === "POST")?.body ?? "{}").league;
+    };
+    expect(await leagueOf(store())).not.toHaveProperty("slot");
+    const old = store();
+    old.setItem("ontheclock.keepers.format.v1", JSON.stringify({ teams: 10, slot: 0 }));
+    expect(await leagueOf(old)).not.toHaveProperty("slot");
+    const known = store();
+    saveSetup(known, { ...DEFAULT_SETUP, slot: 7 });
+    expect((await leagueOf(known)).slot).toBe(7);
+  });
+
+  it("reads the league named in the bar after it changes, until something is typed", async () => {
+    const fetchFn = fake({ "/keepers/sleeper/": { status: 200, body: READ } });
+    const s = store();
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: "1180000000000000001" } });
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} />);
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(
+      "1180000000000000001",
+    );
+    // Another league filled in from the bar is the one the box follows.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000002" },
+    });
+    fireEvent.input(screen.getAllByLabelText("Your Sleeper username")[0] as HTMLElement, {
+      target: { value: "me" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(
+        "1180000000000000002",
+      ),
+    );
+    // What the person types stays.
+    fireEvent.input(screen.getByLabelText("League link or id"), { target: { value: "99999999" } });
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe("99999999");
+  });
+
   it("keeps the keeper rules between visits", () => {
     const s = store();
     render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fake({})} />);

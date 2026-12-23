@@ -116,8 +116,10 @@ describe("ScoutingApp", () => {
     const fetchFn = answering(200, REPORT);
     render(<ScoutingApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
     const card = await screen.findByRole("article", { name: "Gridiron Gang" });
-    // The league is now in "Your league", for every draft prep page.
-    expect(loadSetup(storage).source).toEqual({ kind: "sleeper", id: LEAGUE });
+    // It stands in for this visit: nothing is saved by opening the page, and the bar says
+    // the settings were not read from that league.
+    expect(loadSetup(storage).source).toEqual({ kind: "typed" });
+    expect(screen.getByText(/settings: check these/)).toBeTruthy();
     expect(within(card).getByText("2 seasons: medium confidence")).toBeTruthy();
     expect(within(card).getByText(/Takes a kicker earlier than the league/)).toBeTruthy();
     expect(within(card).getByText(/No pattern/)).toBeTruthy();

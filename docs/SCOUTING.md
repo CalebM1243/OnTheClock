@@ -86,8 +86,12 @@ Model + history vs ADP only: -0.0453 [-0.0517, -0.0389]; vs no history: -0.0018
 The page scouts the league named in "Your league" (the bar at the top, shared by every
 draft prep page: `ontheclock.setup.v1`): a Sleeper league (filled in from its link and
 your username) or an ESPN league the extension sent. It has no league box of its own. A
-league chosen on the League page is written into the same record
-(`clients/src/site/league-link.ts`), and the League page opens with the record's league.
+choice is passed between the League page and the record when it is made, never when a
+page opens (`clients/src/site/league-link.ts`), so the newest choice wins: a league chosen
+on the League page (or by a tapped alert) is written into the record, which then says
+"settings: check these" until they are filled in from that league or edited; a league
+filled in on a prep page is the League page's league too. A record that names no league
+borrows the League page's league for the visit, saving nothing.
 
 ## ESPN leagues
 

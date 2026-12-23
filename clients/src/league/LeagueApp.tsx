@@ -9,10 +9,10 @@ import { useEffect, useState } from "preact/hooks";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { chooseLinked, parseDeepLink } from "./deep-link";
 import {
-  adoptLeagueFromSetup,
   rememberEspn,
   rememberPlatform,
   rememberSleeper,
+  writeLeagueToSetup,
 } from "../site/league-link";
 import { LeagueBar, LeagueChooser } from "./LeagueChooser";
 import {
@@ -111,10 +111,7 @@ function OpenPage(
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
   const { storage, links, tabHistory, serverUrl, fetch } = props;
   const [token, useKey] = useRememberedKey(storage);
-  const [platform, setPlatform] = useState<Platform>(() => {
-    adoptLeagueFromSetup(storage); // "Your league", set on any prep page, is opened first
-    return loadPlatform(storage);
-  });
+  const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
   const [choice, setChoice] = useState<LeagueChoice | null>(() => loadChoice(storage));
   const [switching, setSwitching] = useState(false);
   const { view, open, show } = useOpenTab(tabHistory);
@@ -129,6 +126,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       const link = parseDeepLink(hash);
       if (link === null) return;
       chooseLinked(storage, link);
+      writeLeagueToSetup(storage);
       setPlatform(loadPlatform(storage));
       setChoice(loadChoice(storage));
       show(link.tab);

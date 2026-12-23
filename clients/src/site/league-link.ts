@@ -1,9 +1,13 @@
 /**
  * The League page keeps its own league choice (the platform, a Sleeper league with a
  * username, an ESPN league). "Your league" (league-setup.ts) is the one record every draft
- * prep page reads, so the two are kept in step: a choice made on the League page is
- * written into the record, and a league set in the record is what the League page opens
- * with.
+ * prep page reads. The two are kept in step by passing a choice on when it is made, never
+ * on opening a page, so the newest choice wins wherever it was made:
+ *
+ * - a league chosen on the League page (or by a tapped alert) is written into the record,
+ *   which then names that league but says its settings were not read from it;
+ * - a league filled in on a prep page (the bar, "Read my keepers") is written to the
+ *   League page's choice.
  */
 import {
   ESPN_CHOICE_KEY,
@@ -32,6 +36,9 @@ function attempt(run: () => void): void {
   }
 }
 
+const sameSource = (a: Source, b: Source): boolean =>
+  a.kind === b.kind && (a.kind === "typed" || (b.kind !== "typed" && a.id === b.id));
+
 /** The league the League page has chosen now, as a source (typed when there is none). */
 export function leagueOnLeaguePage(store: Store): Source {
   const platform = loadPlatform(store);
@@ -43,12 +50,20 @@ export function leagueOnLeaguePage(store: Store): Source {
   return id !== null && /^\d{1,20}$/.test(id) ? { kind: "espn", id } : { kind: "typed" };
 }
 
+/** The setup naming `source`: a league other than the record's has settings that were not
+ * read from it, and the bar says so. */
+function namingLeague(setup: LeagueSetup, source: Source): LeagueSetup {
+  return sameSource(setup.source, source) ? setup : { ...setup, source, settingsRead: false };
+}
+
 /** After a choice on the League page: the record names that league too. */
 export function writeLeagueToSetup(store: Store): void {
   attempt(() => {
     const source = leagueOnLeaguePage(store);
     if (source.kind === "typed") return;
-    saveSetup(store, { ...loadSetup(store), source });
+    const setup = loadSetup(store);
+    const next = namingLeague(setup, source);
+    if (next !== setup) saveSetup(store, next);
   });
 }
 
@@ -70,21 +85,19 @@ export function rememberEspn(store: Store, leagueId: string): void {
   writeLeagueToSetup(store);
 }
 
-/** The record, with the League page's league in it when the record names none. */
+/** The record for a page that opens with no league named in it: the League page's league
+ * stands in (this visit only: nothing is saved by opening a page), its settings unread. */
 export function loadSetupWithLeague(store: Store): LeagueSetup {
   const setup = loadSetup(store);
   if (setup.source.kind !== "typed") return setup;
   const source = leagueOnLeaguePage(store);
-  if (source.kind === "typed") return setup;
-  const next = { ...setup, source };
-  attempt(() => saveSetup(store, next));
-  return next;
+  return source.kind === "typed" ? setup : namingLeague(setup, source);
 }
 
-/** Before the League page reads its choice: the league in the record is the chosen one. */
-export function adoptLeagueFromSetup(store: Store): void {
+/** After a league was filled in on a prep page: it is the League page's league too. */
+export function sendLeagueToLeaguePage(store: Store): void {
   attempt(() => {
-    const { source } = loadSetupWithLeague(store);
+    const { source } = loadSetup(store);
     if (source.kind === "espn") {
       savePlatform(store, "espn");
       store.setItem(ESPN_CHOICE_KEY, source.id);
