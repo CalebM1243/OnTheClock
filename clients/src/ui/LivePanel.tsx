@@ -3,6 +3,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
+import type { FinderState } from "../core/finder";
 import type { DraftState, DraftStore } from "../core/state";
 import { buildView, type PanelView, type Refind } from "../core/view";
 import type { PlayerTag } from "../core/tags";
@@ -26,6 +27,7 @@ export interface LivePanelProps {
   readonly onCollapse?: (collapsed: boolean) => void;
   readonly onOpenSettings?: () => void;
   readonly initialTab?: TabId;
+  readonly initialFinder?: FinderState;
   /** The person's prep-board tags, shown as badges next to players. */
   readonly tags?: ReadonlyMap<string, PlayerTag>;
   /** The keeper page's address, for the hint before a keeper league's draft. */
@@ -73,6 +75,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
         {...(onCollapse ? { onCollapse: () => onCollapse(true) } : {})}
         {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
         {...(props.initialTab ? { initialTab: props.initialTab } : {})}
+        {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
         {...(props.keepersPage ? { keepersPage: props.keepersPage } : {})}
       />
       {props.below?.(view, state)}
