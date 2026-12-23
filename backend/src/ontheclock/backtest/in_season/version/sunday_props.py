@@ -107,4 +107,5 @@ def text(rows: Sequence[Mapping[str, Any]], *, sealed: bool) -> str:
         f"{head}\n   {len(found.results)} competitive seats in {leagues} "
         f"{'sealed' if sealed else 'tune'} leagues; props in pickup and lineup minus props in the"
         f" lineup only, points a week: {spread}\n"
+        "   the replay behind this row was not compared with the research's own\n"
     )

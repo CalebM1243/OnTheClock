@@ -79,7 +79,7 @@ SCORING = {"pass_yd": 0.04, "xpm": 1.0, "sack": 1.0, "rec_yd": 0.1, "rec": 1.0}
 
 
 def _projected(position: str, points: float) -> dict[str, float]:
-    """A projection row: Sleeper's standard total beside the stats."""
+    """A row's stats with Sleeper's standard total beside them."""
     return _stats(position, points) | {"pts_std": points, "pts_ppr": points}
 
 
@@ -142,7 +142,7 @@ def write_season(
     everyone = players()
     for week in range(1, 18):
         real = [
-            _row(p, week, "stat", _stats(pos, pts))
+            _row(p, week, "stat", _projected(pos, pts))
             for p, (pos, _, pts) in everyone.items()
             if (p, week) not in missed
         ]

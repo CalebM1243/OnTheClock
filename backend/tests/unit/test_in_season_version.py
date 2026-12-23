@@ -855,7 +855,11 @@ def test_the_props_move_the_number_only_where_sleeper_shows_one(season: lg.Seaso
     add = sunday_props.correction(numbers)
     noon = season.table.moments[3].sun
     assert add(player, 3, noon) > 0
-    assert add(player, 2, noon) == 0.0  # a week with no quotes asked for
+    assert add(player, 2, noon) == 0.0
+    assert add(player, 16, noon) == 0.0  # a week with no quotes and no numbers asked for
+    base = numbers.sleeper(3)[player]
+    # the frozen rule: 4 points, scaled from PPR (10) to this league's number
+    assert add(player, 3, noon) == pytest.approx(4.0 * min(2.0, max(0.5, base / 10.0)))
     look = sunday_props.PricedLook.over(found.sun, add)
     plain = found.sun.number(player, 3)
     assert plain
@@ -864,7 +868,7 @@ def test_the_props_move_the_number_only_where_sleeper_shows_one(season: lg.Seaso
     own = sunday_props.PricedLook.over(found.own, add)
     assert own.number(player, 3) is None
     low = sunday_props.PricedLook.over(found.sun, lambda *_: -999.0)
-    assert low.number(player, 3) == sunday_props.FLOOR
+    assert low.number(player, 3) == 0.05
 
     league = made.league()
     built = ReplayLeague.build(league, found.stats, leg_offset=1)
@@ -878,6 +882,23 @@ def test_the_props_move_the_number_only_where_sleeper_shows_one(season: lg.Seaso
         found.number[3][player] + add(player, 3, minute)
     )
     assert seat._number("nobody", 3, minute) == 0.0
+    # Sleeper shows none this week, so his last number is read and left uncorrected
+    seat.number = {**found.number, 3: {**found.number[3], player: 0.0}}
+    seat.add = lambda *_: 5.0
+    assert seat._number(player, 3, minute) == pytest.approx(found.number[2][player])
+
+
+def test_the_props_choose_the_sunday_pickup(season: lg.Season) -> None:
+    league, scorings = made.league(), lg.Scorings(season)
+    cheap = "freeRB_0"
+    rows = sunday_props.league_rows(league, season, scorings, _priced(season, cheap, 40.0))
+    both = [cheap in s["arms"][sunday_props.BOTH] for s in rows["seats"]]
+    assert all(both)
+    assert not any(cheap in s["arms"][sunday_props.LINEUP] for s in rows["seats"])
+    # he really scores less than the man he replaces, so the printed row is negative
+    text = sunday_props.text([{"league": "a", **rows}], sealed=False)
+    assert "points a week: -" in text
+    assert "not compared with the research's own" in text
 
 
 def test_both_sides_of_the_row_are_replayed_and_added_up(season: lg.Season) -> None:
