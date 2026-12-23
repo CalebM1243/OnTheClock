@@ -795,6 +795,7 @@ describe("the history in the reader and the worker", () => {
     opts: {
       failWeeks?: () => boolean;
       reply?: () => string;
+      rivalriesReply?: string;
       href?: () => string;
       log?: (text: string) => void;
       feed?: unknown; // the activity feed's reply; null when it fails
@@ -853,7 +854,7 @@ describe("the history in the reader and the worker", () => {
           m.route === "transactions"
             ? (opts.reply?.() ?? HISTORY_SENT)
             : m.route === "rivalries"
-              ? RIVALRIES_SENT
+              ? (opts.rivalriesReply ?? RIVALRIES_SENT)
               : m.route === "scouting"
                 ? "scouting"
                 : "sent",
@@ -994,8 +995,9 @@ describe("the history in the reader and the worker", () => {
         expect(report).toMatchObject({ kind: "season-over", historySent: true });
         expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
         expect(reads()).toBe(final);
-        // no waiver, practice, rivalries or scouting send
-        expect(sent.map((m) => m.route)).toEqual(["transactions"]);
+        // the history, then the Rivalries games; no waiver, practice or scouting send
+        expect(sent.map((m) => m.route)).toEqual(["transactions", "rivalries"]);
+        expect(reader.rivalriesOutcome).toBe(RIVALRIES_SENT);
       },
     );
 
@@ -1005,7 +1007,7 @@ describe("the history in the reader and the worker", () => {
         kind: "season-over",
         historySent: false,
       });
-      expect(failing.sent).toEqual([]);
+      expect(failing.sent.filter((m) => m.route === "transactions")).toEqual([]);
       const refused = run(true, {
         league: over(17),
         knownTeam: 1,
@@ -1026,6 +1028,16 @@ describe("the history in the reader and the worker", () => {
       });
       expect(sent).toEqual([]);
       expect(reads()).toBe(0);
+    });
+
+    it("still reports the final as sent when only the Rivalries games fail", async () => {
+      const { reader } = run(true, {
+        league: over(17),
+        knownTeam: 1,
+        rivalriesReply: "rivalries: the server answered 500",
+      });
+      expect(await reader.readNow(PAGE)).toMatchObject({ kind: "season-over", historySent: true });
+      expect(reader.rivalriesOutcome).toBe("rivalries: the server answered 500");
     });
 
     it("still reads a league in its last period as before (waivers and history)", async () => {

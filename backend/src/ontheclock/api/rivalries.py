@@ -29,11 +29,12 @@ from ontheclock.api.league_names import team_names_of_league
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import _caller_account, _caller_key, league_place
 from ontheclock.domain.models import DomainModel
+from ontheclock.keep_seconds import SEASON_OVER_SECONDS
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
 from ontheclock.rivalry.compute import Game, Pair
 from ontheclock.rivalry.espn import EspnRivalrySnapshot, espn_rivalries
 from ontheclock.rivalry.service import LeagueRivalries, RivalriesNotReadyError, RivalryService
-from ontheclock.rivalry.store import RivalryStore
+from ontheclock.rivalry.store import KEEP_SECONDS, RivalryStore
 
 router = APIRouter(
     prefix="/api/v1",
@@ -167,7 +168,21 @@ def _named(request: Request, league_id: str, value: LeagueRivalries) -> LeagueRi
     return replace(value, team_names={t: n for t, n in names.items() if t in value.teams})
 
 
-@router.post("/espn/leagues/{league_id}/rivalries", response_model=RivalriesOut)
+def _history_kept_for_months(request: Request, league_id: str, season: int) -> bool:
+    """Whether the history kept for this league and season lives for months (issue #975):
+    the games are kept as long as it is."""
+    from ontheclock.api.powerrank import get_store_of
+
+    kept = get_store_of(request.app).get(_caller_key(request), league_id)
+    return kept is not None and kept.season == season and kept.keep > KEEP_SECONDS
+
+
+@router.post(
+    "/espn/leagues/{league_id}/rivalries",
+    response_model=RivalriesOut,
+    # After a restart the saved history is back first, so its length of life is known.
+    dependencies=[restored(Kind.HISTORY)],
+)
 async def espn_rivalries_from_games(
     request: Request,
     league_id: EspnLeagueId,
@@ -180,8 +195,16 @@ async def espn_rivalries_from_games(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     read_at = datetime.now(UTC)
-    store.put(_caller_key(request), league_id, value, read_at)
-    await keep_copy(request, league_id, Kind.RIVALRIES, raw, read_at)
+    long = _history_kept_for_months(request, league_id, max(s.season for s in snapshot.seasons))
+    store.put(
+        _caller_key(request),
+        league_id,
+        value,
+        read_at,
+        keep=SEASON_OVER_SECONDS if long else KEEP_SECONDS,
+    )
+    kind = Kind.RIVALRIES_OVER if long else Kind.RIVALRIES
+    await keep_copy(request, league_id, kind, raw, read_at)
     await forget_if_deleted(request.app, _caller_account(request))
     return RivalriesOut.of(_named(request, league_id, value), read_at)
 
@@ -207,6 +230,7 @@ def espn_rivalries_kept(
 
 async def restore_rivalries(app: FastAPI, caller: str, copy: Copy, age: float) -> Apply:
     value = espn_rivalries(EspnRivalrySnapshot.model_validate_json(copy.payload))
+    keep = SEASON_OVER_SECONDS if copy.kind is Kind.RIVALRIES_OVER else KEEP_SECONDS
     return lambda: get_rivalry_store_of(app).put(
-        caller, copy.league_id, value, copy.read_at, age=age
+        caller, copy.league_id, value, copy.read_at, age=age, keep=keep
     )
