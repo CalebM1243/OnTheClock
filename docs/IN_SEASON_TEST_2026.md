@@ -427,7 +427,7 @@ this the same day).**
 * **After a stop in the sealed run** (agreed by the test's owner on 23 December): the fix may only
   stop a crash, rows of leagues that already worked must stay identical on 2025, and the new
   commit goes into #247. The run is repeated into a **new `--out`**, with `--repeat-of <the first
-  --out>`; the first `--out` is kept and named in the report. The stop wrote no report, but the
+  --out>`; the first `--out` is kept and named in the report. `--repeat-of` refuses a folder that already holds the report of the question repeated, or whose season, seal or input hashes differ from this run's, so it can't be used for a second look at a finished result. The stop wrote no report, but the
   saved rows hold sealed results, so nobody opens or summarises the rows of the first `--out`:
   the fault is found from the error type and code line, and tried on 2025 or open 2026 leagues;
   if it only shows on a sealed league, that one league may be run to reproduce the crash,

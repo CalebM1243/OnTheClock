@@ -938,7 +938,7 @@ def smoke(options: Options, season: Season) -> str:
     folder that is always deleted. Prints only how many leagues finished and failed for
     each stage and the type and place of each error: never a message, a number or a
     report (a message can hold a number, and nothing is compared)."""
-    sealed_look = replace(options, open_seal=False, smoke=False)
+    sealed_look = replace(options, open_seal=False)  # smoke stays on: no stage stops
     folder = Path(tempfile.mkdtemp(prefix="otc-smoke-"))
     lines = [f"Smoke run, {options.year}, open part: leagues finished and failed, errors only"]
     previous = logging.root.manager.disable
@@ -977,6 +977,45 @@ def smoke(options: Options, season: Season) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _check_repeat(options: Options) -> None:
+    """``--repeat-of`` is for repeating a run that stopped: same season, same seal, same
+    input files, and no report of the question repeated in the first folder."""
+    first = options.repeat_of
+    assert first is not None  # noqa: S101 - checked by the caller
+    if not first.is_dir() or first.resolve() == options.out.resolve():
+        raise SystemExit("--repeat-of: the folder of the stopped run, and not this run's --out")
+    if options.only_props:
+        report_name, manifest_name = PROPS_REPORT, "run-props.json"
+        inputs_now = _props_manifest(options)
+    elif options.only_version:
+        given = options.version
+        assert given is not None  # noqa: S101 - checked by _check_only
+        report_name, manifest_name = VERSION_REPORT, "run-q7.json"
+        inputs_now = version_inputs.manifest(given)
+    else:
+        report_name, manifest_name = REPORT, "run.json"
+        inputs_now = fingerprint(options.paths)
+    if (first / report_name).exists():
+        raise SystemExit(
+            f"--repeat-of: {first} already holds {report_name}: only a run that stopped is repeated"
+        )
+    path = first / manifest_name
+    if not path.is_file():
+        raise SystemExit(f"--repeat-of: {first} holds no {manifest_name}: not a run of this test")
+    then = json.loads(path.read_text("utf-8"))
+    now = json.loads(json.dumps(inputs_now))
+    same = (
+        then.get("season") == options.year
+        and then.get("open_seal") == options.open_seal
+        and then.get("inputs") == now
+    )
+    if not same:
+        raise SystemExit(
+            f"--repeat-of: {first} was another season, seal or set of input files "
+            "(same leagues and inputs are the rule)"
+        )
+
+
 def _check_only(options: Options) -> None:
     if options.only_props and options.props is None:
         raise SystemExit("--only-props needs --props")
@@ -1007,10 +1046,8 @@ def run(options: Options) -> str:
             f"--smoke is for the open part of {sorted(ONE_LOOK_SEASONS)}, without --open-seal"
         )
     _check_only(options)
-    if options.repeat_of is not None and (
-        not options.repeat_of.is_dir() or options.repeat_of.resolve() == options.out.resolve()
-    ):
-        raise SystemExit("--repeat-of: the folder of the stopped run, and not this run's --out")
+    if options.repeat_of is not None:
+        _check_repeat(options)
     only = options.only_props or options.only_version
     sixth_wanted = options.props is not None and not options.only_version
     seventh_wanted = options.version is not None and not options.only_props

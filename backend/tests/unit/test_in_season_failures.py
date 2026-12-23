@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,7 @@ from ontheclock.backtest.in_season import props as m_props
 from ontheclock.backtest.in_season.inputs import Paths
 from ontheclock.backtest.in_season.rows import FAILED, Rows, failure
 from ontheclock.backtest.in_season.version import espn_package as m_espn_package
+from ontheclock.backtest.in_season.version import inputs as version_inputs
 from ontheclock.backtest.in_season.version import league as m_version_league
 from ontheclock.backtest.in_season.version import report as m_version_report
 from ontheclock.backtest.in_season.version import sunday_props as m_sunday_props
@@ -719,12 +721,199 @@ def test_a_repeat_needs_the_first_folder_and_a_new_out(
         run.run(_options(world, tmp_path / "out", "2025", repeat_of=tmp_path / "out"))
 
 
+def _stopped_first_run(
+    world: dict[str, Paths], first: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run of 2025 that stops: the first league's waiver row raises, the second works."""
+    _quick_waivers(monkeypatch)
+    real = jobs.waiver_rows
+    calls: list[str] = []
+
+    def once(league: Any, *a: Any, **k: Any) -> Any:
+        calls.append(league.league_hash)
+        if len(calls) == 1:
+            raise ValueError("secret 123.4")
+        return real(league, *a, **k)
+
+    monkeypatch.setattr(jobs, "waiver_rows", once)
+    with pytest.raises(run.TooManyFailures):
+        run.run(_options(world, first, "2025"))
+    monkeypatch.setattr(jobs, "waiver_rows", real)
+
+
 def test_a_repeated_run_reports_the_comparison_above_the_verdicts(
     world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _quick_waivers(monkeypatch)
     first = tmp_path / "first"
-    run.run(_options(world, first, "2025"))
+    _stopped_first_run(world, first, monkeypatch)
     text = run.run(_options(world, tmp_path / "second", "2025", repeat_of=first))
-    assert "repeat of first, waivers: 2 rows the same, 0 differ" in text
+    assert "first run first, waivers: 1 of 2 leagues failed: ValueError at" in text
+    assert "repeat of first, waivers: 1 rows the same, 0 differ" in text
     assert text.index("repeat of first, waivers") < text.index("VERDICT")
+    assert "123.4" not in text
+
+
+def test_only_a_stopped_run_with_the_same_inputs_is_repeated(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "first"
+    _stopped_first_run(world, first, monkeypatch)
+    repeat = _options(world, tmp_path / "second", "2025", repeat_of=first)
+    (first / run.REPORT).write_text("a verdict")  # a finished result is not looked at twice
+    with pytest.raises(SystemExit, match=r"already holds report.txt: only a run that stopped"):
+        run.run(repeat)
+    (first / run.REPORT).unlink()
+    other = _options(world, tmp_path / "third", "2026", repeat_of=first)
+    with pytest.raises(SystemExit, match="another season, seal or set of input files"):
+        run.run(other)
+    sealed = replace(repeat, open_seal=True, out=tmp_path / "fourth")
+    with pytest.raises(SystemExit):  # the seal differs (or needs its other flags first)
+        run.run(sealed)
+    world["2025"].projections.write_text("[ ]")  # another input file
+    with pytest.raises(SystemExit, match="another season, seal or set of input files"):
+        run.run(repeat)
+    (first / "run.json").unlink()
+    with pytest.raises(SystemExit, match=r"holds no run\.json"):
+        run.run(repeat)
+
+
+@pytest.mark.parametrize(
+    ("flag", "report", "manifest"),
+    [
+        ("only_props", run.PROPS_REPORT, "run-props.json"),
+        ("only_version", run.VERSION_REPORT, "run-q7.json"),
+    ],
+)
+def test_a_repeat_of_question_6_or_7_looks_at_its_own_report_and_manifest(
+    world: dict[str, Paths],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flag: str,
+    report: str,
+    manifest: str,
+) -> None:
+    first = tmp_path / "first"
+    first.mkdir()
+    monkeypatch.setattr(run, "_props_manifest", lambda o: {"p": 1})
+    monkeypatch.setattr(version_inputs, "manifest", lambda g: {"v": 1})
+    given = SimpleNamespace(forecast=tmp_path / "f", own_numbers=False)
+    options = _options(
+        world, tmp_path / "second", "2025", repeat_of=first, props=SimpleNamespace(),
+        version=given, **{flag: True},
+    )  # fmt: skip
+    with pytest.raises(SystemExit, match=f"holds no {re.escape(manifest)}"):
+        run._check_repeat(options)
+    inputs_then = {"p": 1} if flag == "only_props" else {"v": 1}
+    (first / manifest).write_text(
+        json.dumps({"season": "2025", "open_seal": False, "inputs": inputs_then})
+    )
+    run._check_repeat(options)  # a stopped run with the same inputs
+    (first / report).write_text("seen")
+    with pytest.raises(SystemExit, match=f"already holds {re.escape(report)}"):
+        run._check_repeat(options)
+    (first / report).unlink()
+    (first / manifest).write_text(
+        json.dumps({"season": "2025", "open_seal": False, "inputs": {"changed": 1}})
+    )
+    with pytest.raises(SystemExit, match="another season, seal or set of input files"):
+        run._check_repeat(options)
+
+
+def test_the_repeat_lines_stand_above_question_6_and_7(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _rows, options = _stage_text(monkeypatch, tmp_path, "x")
+    first = tmp_path / "first"
+    first.mkdir()
+    for stem in ("props", "version"):
+        Rows(first, stem).add("a", {"x": 1})
+    options = replace(options, repeat_of=first)
+    monkeypatch.setattr(
+        run, "_props_rows", lambda o, s: (Rows(tmp_path, "props"), SimpleNamespace(weeks=(1,)))
+    )
+    monkeypatch.setattr(m_props, "text", lambda *a, **k: "six\n")
+    Rows(tmp_path, "props").add("a", {"x": 1})
+    assert "repeat of first, question 6: 1 rows the same, 0 differ\nsix\n" in run.props_stage(
+        options,
+        None,  # type: ignore[arg-type]
+    )
+    Rows(tmp_path, "version").add("a", {"x": 2})
+    monkeypatch.setattr(run, "_version_rows", lambda o, s: Rows(tmp_path, "version"))
+    monkeypatch.setattr(m_version_report, "text", lambda *a, **k: "seven\n")
+    seventh = run.version_stage(options, None)  # type: ignore[arg-type]
+    assert "repeat of first, question 7: 0 rows the same, 1 differ" in seventh
+    assert "SOME ROWS DIFFER" in seventh
+
+
+# ------------------------------------------- smoke never stops a stage (#849)
+
+
+def test_a_stage_in_smoke_goes_on_past_the_limit_to_its_end(tmp_path: Path) -> None:
+    rows = Rows(tmp_path, "rows")
+
+    def work(job: int) -> tuple[str, dict[str, Any]]:
+        if job < 3:  # 3 of the first 200 is over 1%
+            return f"l{job:04d}", failure(KeyError(job))
+        return f"l{job:04d}", {"x": job}
+
+    run._stage(
+        rows,
+        "stage",
+        lambda saved: (n for n in range(300) if f"l{n:04d}" not in saved),
+        work,
+        None,  # type: ignore[arg-type]
+        0,
+        lambda *a: None,
+        (1,),
+        smoke=True,
+    )
+    assert rows.finished
+    assert len(rows.failures()) == 3
+    assert len(list(rows.read())) == 297
+
+
+def test_smoke_hands_every_stage_the_smoke_flag(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _quick_waivers(monkeypatch)
+    seen: list[bool] = []
+    real = run._stage
+
+    def spy(*a: Any, **k: Any) -> None:
+        seen.append(k["smoke"])
+        return real(*a, **k)
+
+    monkeypatch.setattr(run, "_stage", spy)
+    text = run.run(_smoke(world, tmp_path))
+    assert seen
+    assert all(seen)
+    assert "could not run" not in text
+    assert run._modes(replace(_smoke(world, tmp_path), smoke=False))["smoke"] is False
+
+
+def test_every_worker_start_up_silences_logging_in_a_smoke_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    season = SimpleNamespace(weekly=[], preseason=[])
+    monkeypatch.setenv(run.SMOKE_ENV, "1")
+    monkeypatch.setattr(m_version_league, "Scorings", lambda s: None)
+    calls = {
+        "_start": lambda: run._start(season),  # type: ignore[arg-type]
+        "_start_props": lambda: run._start_props(season, None),  # type: ignore[arg-type]
+        "_start_version": lambda: run._start_version(season),  # type: ignore[arg-type]
+        "_start_sunday": lambda: run._start_sunday(season, None),  # type: ignore[arg-type]
+        "_start_counting": lambda: run._start_counting(season),  # type: ignore[arg-type]
+        "_start_espn": lambda: run._start_espn(season, None, False),  # type: ignore[arg-type]
+    }
+    for name, start in calls.items():
+        if name != "_start":
+            monkeypatch.setattr(run, "_start", lambda s: None)  # isolate the one under test
+        logging.disable(logging.NOTSET)
+        try:
+            start()  # type: ignore[no-untyped-call]
+            assert logging.root.manager.disable == logging.CRITICAL, name
+        finally:
+            logging.disable(logging.NOTSET)
+    monkeypatch.delenv(run.SMOKE_ENV)
+    run._start_version(season)  # type: ignore[arg-type]
+    assert logging.root.manager.disable == logging.NOTSET
