@@ -33,9 +33,7 @@ from tests.unit.test_waiver_guillotine_bids import _full_league, _quiet_app, _Se
 
 
 @pytest.mark.parametrize(("final", "moves"), [(16, 0), (17, 1)])
-def test_an_espn_league_whose_final_is_week_16_has_nothing_to_add_in_week_17(
-    final: int, moves: int
-) -> None:
+def test_an_espn_league_is_over_after_its_final_week_and_not_before(final: int, moves: int) -> None:
     raw = _raw(period=17, finalScoringPeriod=final)
     raw["players"] = [*raw["players"], _player(9, 25.0)]
     advice = espn_advice(EspnWaiverSnapshot.model_validate(raw), VISIT, _games(), None)
@@ -140,6 +138,26 @@ def test_a_kickoff_works_the_kept_bids_out_again_with_the_rested_teams() -> None
 
 
 # ------------------------------------------------------------- kicker and defense values
+
+
+def test_a_restored_read_keeps_the_kicker_and_defense_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def corrected(*args: object) -> dict[str, float]:
+        return {"900": 7.5}
+
+    monkeypatch.setattr(waiver_api, "_corrected", corrected)
+    app, _, snapshot, _ = _app_with_seeds(None)
+    copy = Copy(Kind.WAIVERS, SEEDED, VISIT, snapshot.model_dump_json(by_alias=True).encode())
+
+    async def restore() -> None:
+        (await waiver_api.restore_waivers(app, CALLER, copy, 0.0))()
+
+    with TestClient(app):
+        asyncio.run(restore())
+        kept = get_espn_store_of(app).get(CALLER, SEEDED)
+    assert kept is not None
+    assert kept.corrected == {"900": 7.5}  # the next kickoff works the page out from them
 
 
 def test_the_values_read_with_the_first_upload_stay_for_the_later_looks(
