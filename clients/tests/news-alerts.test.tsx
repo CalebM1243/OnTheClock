@@ -168,6 +168,13 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "played", replacement: null, started: true }, playerLabel),
     ).toBe("His game has started, so only the weeks after this one count.");
+    const ruledOut = { ...OUT_ALERT, action: "sit" as const, inLineup: false };
+    expect(actionText({ ...ruledOut, inSetLineup: true }, playerLabel)).toBe(
+      "He's in your lineup but ruled out. See the Lineup tab.",
+    );
+    expect(actionText({ ...ruledOut, inSetLineup: false }, playerLabel)).toBe(
+      "Keep him on the bench.",
+    );
     expect(actionText(RISING, playerLabel)).toBe(
       "Free in your league and rising fast (4,210 adds today): worth a claim.",
     );
@@ -189,6 +196,20 @@ describe("what is new since the last visit", () => {
     expect(
       cleared(a, { "3": "Questionable", "2": "rising", "1": "Out" }).map((p) => p.name),
     ).toEqual(["Gus Healthy"]);
+  });
+
+  it("marks players whose game started, and still opens for an answer without the list", () => {
+    const { container } = render(
+      <AdviceView advice={advice({ played: ["1"] })} now={0} onRefresh={() => {}} />,
+    );
+    expect(container.textContent?.match(/played or playing/g)).toHaveLength(1);
+    cleanup();
+    const { played: _sent, ...older } = advice();
+    const again = render(
+      <AdviceView advice={older as WaiverAdvice} now={0} onRefresh={() => {}} />,
+    );
+    expect(again.container.textContent).toContain("Your roster this week");
+    expect(again.container.textContent).not.toContain("played or playing");
   });
 
   it("keeps statuses per league, drops junk, and forgets the oldest leagues", () => {

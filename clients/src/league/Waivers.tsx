@@ -534,7 +534,7 @@ export function AdviceView(props: {
                 <td>{player.position ?? "?"}</td>
                 <td class="num">
                   {shownPoints(player).toFixed(1)}
-                  {advice.played.includes(player.playerId) && (
+                  {advice.played?.includes(player.playerId) && (
                     <span class="otl-note"> played or playing</span>
                   )}
                 </td>

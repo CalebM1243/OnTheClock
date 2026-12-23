@@ -104,7 +104,7 @@ def injury_alerts(
         if played and weeks == 1:
             continue
         outlook = cast(LiveOutlook, view.knowledge)
-        cleared = _cleared(players, pid, outlook.per_game(pid, view.week))
+        cleared = _cleared(players, pid, outlook.per_game(pid, view.week), view.week)
         healthy = outlook.healthy(cleared, pid)
         healthy_view = replace(wide, knowledge=healthy)
         stake = max(0.0, season.roster_value(healthy_view, view.roster) - base)
@@ -138,13 +138,18 @@ def _would_start(view: SeatView, healthy: LiveOutlook, pid: str) -> bool:
     return pid in best_lineup(view.open_seats(), able, view.positions, worth)
 
 
-def _cleared(players: Mapping[str, LivePlayer], pid: str, per_game: float) -> dict[str, LivePlayer]:
+def _cleared(
+    players: Mapping[str, LivePlayer], pid: str, per_game: float, week: int | None = None
+) -> dict[str, LivePlayer]:
     """The players with ``pid`` as if he were healthy. A Questionable player's number
     from either platform is a healthy one (``unmarked``) and stays; one that isn't (the
     stand-in's) is undone for the chance of playing. One who can't play (chance 0: ruled
     out, or Doubtful) is worth the larger of this week's number and ``per_game``, and so
     is one a platform has at 0 (ESPN does for some Questionable players, issue #810)."""
     p = players[pid]
+    if week is not None and p.bye_week == week:
+        # No game this week: healthy, he still scores nothing.
+        return {**players, pid: replace(p, injury=None, this_week=0.0, share=1.0, plays=1.0)}
     if p.chance == 0.0 or not p.this_week:
         this_week = max(p.this_week, per_game)
     else:

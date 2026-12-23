@@ -136,6 +136,13 @@ function nextWeek(move: WaiverMove): string {
   return `, from next week${played ? ` (${move.add.name}'s game has started)` : ""}`;
 }
 
+/** Ruled out: bench him, unless the lineup he is in isn't the best one. */
+function sitText(alert: WaiverAlert): string {
+  if (alert.inLineup) return "Bench him. No free agent beats your bench by enough to claim.";
+  if (alert.inSetLineup === true) return "He's in your lineup but ruled out. See the Lineup tab.";
+  return "Keep him on the bench.";
+}
+
 /** What to do about it, in a sentence. `benched`: the best lineup shown leaves him out. */
 export function actionText(
   alert: WaiverAlert,
@@ -157,9 +164,7 @@ export function actionText(
       return `Bench him. Best fix: claim ${label(move.add)}${drop} (+${move.gain.toFixed(1)} pts over the next weeks${when}).${limit && ` ${limit}`}`;
     }
     case "sit":
-      return alert.inLineup
-        ? "Bench him. No free agent beats your bench by enough to claim."
-        : "Keep him on the bench.";
+      return sitText(alert);
     case "watch":
       return watchText(alert.inLineup, benched, alert.inSetLineup);
     case "played":
