@@ -456,6 +456,49 @@ function screens() {
     return list;
 }
 
+/** A Lineup page left open on a phone that sleeps for an hour (#1001): back on the page it
+ * reads again by itself, and a starter ruled out meanwhile is under "Fix first" with no tap. */
+async function wakeReadsAgain(browser, base) {
+    const page = await browser.newPage(PHONE);
+    page.setDefaultTimeout(WAIT);
+    try {
+        await page.clock.install({ time: new Date("2026-12-27T15:50:00Z") });
+        await answerAll(page, false);
+        let reads = 0;
+        let ruledOut = false;
+        await page.route("**/sleeper/leagues/*/lineup*", (route) => {
+            reads += 1;
+            // The lineup as it was at 9:50 AM, then the one with the starter ruled out.
+            return json(route, lineupAdvice(false, false, !ruledOut));
+        });
+        await page.goto(`${base}/league/`);
+        await remember(page);
+        await openTab(page, "Lineup");
+        await page.getByRole("heading", { name: "Best lineup" }).waitFor();
+        check(
+            (await page.getByRole("heading", { name: "Fix first" }).count()) === 0,
+            "at 9:50 nobody needs fixing",
+        );
+        const setVisibility = (state) =>
+            page.evaluate((value) => {
+                Object.defineProperty(document, "visibilityState", {
+                    configurable: true,
+                    get: () => value,
+                });
+                document.dispatchEvent(new Event("visibilitychange"));
+            }, state);
+        await setVisibility("hidden");
+        ruledOut = true;
+        await page.clock.fastForward("01:05:00");
+        check(reads === 1, "a hidden Lineup page sends no request");
+        await setVisibility("visible");
+        await page.getByRole("heading", { name: "Fix first" }).waitFor();
+        check(reads === 2, "waking after 65 minutes asks once, and the starter is under Fix first");
+    } finally {
+        await page.close();
+    }
+}
+
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
@@ -501,6 +544,7 @@ async function main() {
             await practiceSideways(browser, base),
             "on a phone held sideways the practice panel's advice still scrolls",
         );
+        await wakeReadsAgain(browser, base);
         check(
             problems.length === 0,
             `${count} screens with data pass WCAG 2.1 AA, the target sizes, the screen's width and the chart labels${problems.length ? `:\n  ${problems.join("\n  ")}` : ""}`,

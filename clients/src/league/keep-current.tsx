@@ -1,0 +1,245 @@
+/**
+ * Keeps an open league page current (issue #1001). A phone that sleeps for an hour comes
+ * back on the same page; without this it keeps showing, and counting, a player who has been
+ * ruled out since. One hook for the Lineup tab and both Waivers panels:
+ *
+ * - on waking (`visibilitychange` to visible, `pageshow`, `online`) the answer is read again
+ *   when it arrived 2 minutes ago or more; one request at a time, whichever events fire;
+ * - while the page is visible it is read again every 5 minutes (the server's own pace on
+ *   Waivers), never while hidden;
+ * - what is on screen stays while asking: only a good answer replaces a good answer, and a
+ *   failed read says so, with the time of what is shown, and tries again after 5 s and 15 s,
+ *   then at the 5-minute pace.
+ */
+import type { JSX } from "preact";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
+
+/** An answer this old (or older) is read again when the page wakes. */
+export const STALE_AFTER_MS = 2 * 60_000;
+/** The pace of reading again while the page is open and visible. */
+export const POLL_MS = 5 * 60_000;
+/** How soon a failed read is tried again: after the first failure, then the second. */
+export const RETRY_AFTER_MS: readonly [number, number] = [5_000, 15_000];
+/** How often the age on screen is worked out again while the page is visible. */
+export const TICK_MS = 60_000;
+/** Wake events within this of a read starting are one wake (they come in threes). */
+const SAME_WAKE_MS = 2_000;
+
+export type Asked = "done" | "failed" | "skipped";
+
+/** What `Freshness` needs of a live read. */
+export interface Fresh {
+  readonly arrivedAt: number | null;
+  readonly checking: boolean;
+  readonly failed: boolean;
+  readonly refresh: () => void;
+}
+
+export interface LiveRead<R> extends Fresh {
+  /** The answer on screen: the last good one, or whatever else the server said. */
+  readonly loaded: R | null;
+  /** One more read, quietly (like the timer's). */
+  readonly ask: () => Promise<Asked>;
+}
+
+export interface LiveReadOptions<R> {
+  /** What the answer is for; a new key starts from empty. `null`: nothing to read. */
+  readonly key: string | null;
+  /** Never throws. `refresh`: asked for by a tap. */
+  readonly read: (refresh: boolean) => Promise<R>;
+  readonly now: () => number;
+  /** Milliseconds between reads of this answer while open; the default is 5 minutes. */
+  readonly pace?: (shown: R) => number | null;
+  /** Whether a bad answer replaces a good one (a signed-out page does; a lost answer doesn't). */
+  readonly replaces?: (answer: R) => boolean;
+}
+
+type Mode = "first" | "quiet" | "loud" | "manual";
+
+function hidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+function notFailure(answer: { readonly kind: string }): boolean {
+  return answer.kind !== "problem";
+}
+
+/** Calls `onWake` when a page that was hidden may be back, or the network may be: the three
+ * events come together, so the caller treats them as one. */
+function useWakeEvents(onWake: () => void): void {
+  const latest = useRef(onWake);
+  latest.current = onWake;
+  useEffect(() => {
+    const wake = (): void => {
+      if (!hidden()) latest.current();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("pageshow", wake);
+    window.addEventListener("online", wake);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("pageshow", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, []);
+}
+
+/** Runs `repaint` every minute while the page is visible, so the ages on screen count up. */
+function useMinuteTick(repaint: () => void): void {
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!hidden()) repaint();
+    }, TICK_MS);
+    return () => clearInterval(timer);
+  }, [repaint]);
+}
+
+/** Reading again: at the page's pace, sooner after a failure, never while hidden. */
+function useRereads<R extends { readonly kind: string }>(plan: {
+  readonly loaded: R | null;
+  readonly failures: number;
+  readonly arrivedAt: number | null;
+  readonly pace: ((shown: R) => number | null) | undefined;
+  readonly ask: () => void;
+}): void {
+  const { loaded, failures, arrivedAt } = plan;
+  const latest = useRef(plan);
+  latest.current = plan;
+  const [rounds, bump] = useState(0);
+  useEffect(() => {
+    if (loaded === null || loaded.kind === "problem") return undefined;
+    const pace = latest.current.pace?.(loaded) ?? POLL_MS;
+    const retry = failures === 1 ? RETRY_AFTER_MS[0] : failures === 2 ? RETRY_AFTER_MS[1] : pace;
+    const sleeping = hidden();
+    const timer = setTimeout(
+      () => {
+        // A hidden page waits; coming back reads at once if the answer is old.
+        if (hidden()) bump((n) => n + 1);
+        else latest.current.ask();
+      },
+      sleeping ? pace : retry,
+    );
+    return () => clearTimeout(timer);
+  }, [loaded, failures, arrivedAt, rounds]);
+}
+
+export function useLiveRead<R extends { readonly kind: string }>(
+  options: LiveReadOptions<R>,
+): LiveRead<R> {
+  const [loaded, setLoaded] = useState<R | null>(null);
+  const [arrivedAt, setArrivedAt] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [failures, setFailures] = useState(0);
+  const [, setBeat] = useState(0);
+  const opts = useRef(options);
+  opts.current = options;
+  const shown = useRef<R | null>(null);
+  const arrived = useRef<number | null>(null);
+  const busy = useRef(false);
+  const generation = useRef(0);
+  const startedAt = useRef(Number.NEGATIVE_INFINITY);
+  const repaint = useCallback((): void => setBeat((n) => n + 1), []);
+
+  const ask = useCallback(async (mode: Mode): Promise<Asked> => {
+    if (busy.current) return "skipped";
+    const mine = generation.current;
+    const o = opts.current;
+    busy.current = true;
+    startedAt.current = o.now();
+    if (mode === "loud" || mode === "manual") setChecking(true);
+    const answer = await o.read(mode === "manual");
+    if (mine !== generation.current) return "skipped";
+    busy.current = false;
+    setChecking(false);
+    // A good answer on screen is replaced only by a real answer, never by a lost read.
+    if (shown.current?.kind === "ok" && !(o.replaces ?? notFailure)(answer)) {
+      setFailures((n) => n + 1);
+      return "failed";
+    }
+    shown.current = answer;
+    arrived.current = o.now();
+    setLoaded(answer);
+    setArrivedAt(arrived.current);
+    setFailures(0);
+    return "done";
+  }, []);
+
+  const key = options.key;
+  useEffect(() => {
+    generation.current += 1;
+    busy.current = false;
+    shown.current = null;
+    arrived.current = null;
+    setLoaded(null);
+    setArrivedAt(null);
+    setChecking(false);
+    setFailures(0);
+    if (key !== null) void ask("first");
+    return () => {
+      generation.current += 1;
+    };
+  }, [key, ask]);
+
+  // Waking: the page comes back after a sleep; read again when what is shown is old.
+  useWakeEvents(() => {
+    repaint();
+    const now = opts.current.now();
+    if (shown.current === null || arrived.current === null) return;
+    if (now - arrived.current < STALE_AFTER_MS || now - startedAt.current < SAME_WAKE_MS) return;
+    void ask("loud");
+  });
+  useMinuteTick(repaint);
+
+  useRereads({ loaded, failures, arrivedAt, pace: options.pace, ask: () => void ask("quiet") });
+
+  const refresh = useCallback((): void => {
+    if (busy.current) return;
+    if (shown.current !== null && shown.current.kind !== "ok") {
+      shown.current = null;
+      setLoaded(null);
+    }
+    void ask("manual");
+  }, [ask]);
+  const quiet = useCallback(() => ask("quiet"), [ask]);
+  return {
+    loaded,
+    arrivedAt,
+    checking,
+    failed: failures > 0 && loaded?.kind === "ok",
+    refresh,
+    ask: quiet,
+  };
+}
+
+/** "9:50 AM". */
+export function clockText(at: number): string {
+  return new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/** What to say above an answer that may be older than it looks. */
+export function Freshness(props: {
+  readonly read: Fresh;
+  /** What could not be had: "a newer lineup" or "newer moves". */
+  readonly what: string;
+}): JSX.Element | null {
+  const { arrivedAt, checking, failed, refresh } = props.read;
+  if (arrivedAt === null || (!checking && !failed)) return null;
+  const from = clockText(arrivedAt);
+  if (checking) {
+    return (
+      <p class="otl-note otl-freshness" role="status">
+        Checking for newer news. This is from {from}.
+      </p>
+    );
+  }
+  return (
+    <div class="otl-note otl-freshness" role="alert">
+      <p>
+        Couldn't get {props.what}. This one is from {from}.
+      </p>
+      <button type="button" class="ot-btn" onClick={refresh}>
+        Try again
+      </button>
+    </div>
+  );
+}
