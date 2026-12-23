@@ -27,7 +27,7 @@ export function PageHeader(props: {
     <>
       <header class={`ots-header${extra}`}>
         <h1>
-          <Logo size={24} /> OnTheClock <span>{title}</span>
+          <Logo size={24} /> <b class="ots-brand">OnTheClock</b> <span>{title}</span>
         </h1>
         <SiteNav current={props.page} />
       </header>

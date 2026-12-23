@@ -19,6 +19,7 @@ export const PANEL_CSS = `
   font: 400 14px/1.35 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased; text-align: left;
 }
+@media (prefers-contrast: more) { .otc { --muted: var(--soft); --faint: var(--soft); --line: #5a6676; --line-soft: #5a6676; } }
 .otc *, .otc *::before, .otc *::after { box-sizing: border-box; }
 .otc button, .otc select { font: inherit; color: inherit; }
 .otc button { cursor: pointer; }

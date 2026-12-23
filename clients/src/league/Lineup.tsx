@@ -298,7 +298,7 @@ function HoleItem(props: {
             No one on your bench to start there.{cover !== "" && ` ${cover}`}
           </p>
           {pickups.open !== undefined && (
-            <button type="button" class="ot-btn" onClick={pickups.open}>
+            <button type="button" class="ot-btn" data-wrap="true" onClick={pickups.open}>
               See the pickup on Waivers
             </button>
           )}
