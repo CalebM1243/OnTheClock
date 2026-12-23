@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -325,6 +326,33 @@ async def test_a_goodbye_is_reported_by_the_event_stream_after_the_wait() -> Non
     assert await degraded_after(source2, clock, 3.5)
 
 
+async def test_a_later_goodbye_does_not_move_the_time() -> None:
+    clock = Clock()
+    source = start(make_feeds(clock))
+    source.push([])
+    source.goodbye()
+    clock.now += 2
+    source.goodbye()
+    clock.now += 1.1  # 3.1 s since the first
+    assert source._trouble()[0] is not None
+
+
+async def test_a_goodbye_wakes_the_stream_by_itself_on_the_real_clock() -> None:
+    source = start(make_feeds(time.monotonic, goodbye_grace_seconds=0.3))  # type: ignore[arg-type]
+    stream = cast(AsyncGenerator[DraftEvent], source.events())
+    await next_events(stream, 1)
+    source.push([])
+    waiting = asyncio.ensure_future(anext(stream))
+    await asyncio.sleep(0.05)  # the stream is now asleep until its next timer
+    source.goodbye()
+    try:
+        async with asyncio.timeout(2):
+            event = await waiting
+    finally:
+        await stream.aclose()
+    assert isinstance(event, SourceDegraded)
+
+
 async def test_a_batch_after_the_goodbye_means_it_never_goes_stale() -> None:
     clock = Clock()
     source = start(make_feeds(clock))
@@ -387,7 +415,7 @@ def test_the_goodbye_grace_must_be_positive() -> None:
 
 
 # ------------------------------------------- a draft room the server can't read
-# The tab sends a heartbeat every 30 s whatever the room says, so "no batches" never
+# The tab sends a heartbeat every 10 s whatever the room says, so "no batches" never
 # fires when ESPN changes its draft room: the tap hears no socket it knows, or lines it
 # can't read. Without these checks the board froze with no warning while the advice
 # kept naming players already taken.

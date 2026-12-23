@@ -266,12 +266,11 @@ export class EspnRelay {
     const capture = this.pages.get(port);
     this.pages.delete(port);
     if (capture === undefined) return;
-    const wasStopped = capture.stopped;
     capture.stopped = true;
     this.clearTimer(capture);
     // The draft tab's connection closed (the tab, or the computer, went away): the
     // server hears it now rather than after its quiet time.
-    if (capture.feed !== null && !wasStopped) void this.sayGoodbye(capture.feed);
+    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
   }
 
   /** Tell the server once, best effort, that the tab is gone. An older server answers

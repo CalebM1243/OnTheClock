@@ -342,6 +342,13 @@ describe("buildView: what can be missing or wrong", () => {
     const view = buildView(stale, 7, NOW);
     expect(view.connection.label).toBe("Behind");
     expect(view.connection.tone).toBe("busy");
+    // The phone's own connection being down keeps its own label (#770).
+    const down = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    const waiting = {
+      ...down,
+      connection: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "x", code: 1006 },
+    } as DraftState;
+    expect(buildView(waiting, 7, NOW).connection.label).not.toBe("Behind");
     const stopped = withLive(demoState(), (live) => (live.feed = "stopped"));
     expect(buildView(stopped, 7, NOW).connection.label).toBe("Behind");
   });
