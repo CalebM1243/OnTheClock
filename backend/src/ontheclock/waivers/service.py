@@ -64,7 +64,7 @@ from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
-from ontheclock.waivers.small_moves import ForecastReader, WednesdayOutlook, Window, week_window
+from ontheclock.waivers.small_moves import WednesdayOutlook, Window, week_window
 from ontheclock.waivers.stand_in import (
     MIN_PROJECTED,
     Source,
@@ -74,6 +74,7 @@ from ontheclock.waivers.stand_in import (
     projected,
 )
 from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
+from ontheclock.waivers.wednesday import WednesdayStore
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 """Next week's and the season's projections: half an hour (no news hangs on them)."""
@@ -150,11 +151,12 @@ class WaiverService:
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         in_season_form: bool = True,
         stand_in: StandIn | None = None,
-        wednesday: ForecastReader | None = None,
+        wednesday: WednesdayStore | None = None,
     ) -> None:
         self._client = client
-        self._wednesday = wednesday
         self._stand_in = stand_in
+        self._wednesday = wednesday
+        """The Wednesday forecast (#723), for the owner's account only."""
         self._monotonic = monotonic
         self._clock = clock
         self._kept: dict[tuple[str, int], _Kept] = {}
@@ -165,6 +167,8 @@ class WaiverService:
         self._users: OrderedDict[str, tuple[object, float]] = OrderedDict()
         self._weekly = WeeklyStatsStore(client, monotonic=monotonic) if in_season_form else None
         self._weekly_failed: float | None = None
+        if wednesday is not None and self._weekly is not None:
+            wednesday.use_weekly(self._weekly)
         self._nfl: tuple[tuple[str, int] | None, float] | None = None
         self._stats: OrderedDict[tuple[object, ...], SeasonStats] = OrderedDict()
 

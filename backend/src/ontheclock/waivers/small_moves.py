@@ -8,17 +8,17 @@ Sunday, so the lower floor is used only where that version was tested (:func:`we
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from functools import cached_property
-from typing import Protocol
 
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.live import LiveOutlook, LivePlayer
 from ontheclock.waivers.matchup import WeekLines
+from ontheclock.waivers.wednesday import Forecast
 
 GAME_LENGTH = timedelta(hours=4)
 """How long after its kickoff the week's last game counts as going on."""
@@ -38,27 +38,6 @@ RATIO_BOUNDS = (0.33, 3.0)
 MIN_APP_TOTAL = 0.5
 """Later weeks are not moved when the app's own total for the forecast's weeks is this
 small: the ratio would mean nothing."""
-
-
-class Forecast(Protocol):
-    """What :mod:`ontheclock.waivers.wednesday` (issue #723) answers for one week. By
-    Sleeper player id, one entry per week from the week being decided, in PPR; ``None``
-    where there is no number (a bye, or past the last week)."""
-
-    @property
-    def points(self) -> Mapping[str, Sequence[float | None]]: ...
-
-    @property
-    def app(self) -> Mapping[str, Sequence[float | None]]:
-        """The app's own PPR number for the same weeks, without Sleeper's weekly one."""
-        ...
-
-
-class ForecastReader(Protocol):
-    async def week(self, season: str, week: int) -> Forecast | None:
-        """Never fetches and never raises; ``None``: no forecast for that week (week 1,
-        a file missing, or last week's stats are not all in yet)."""
-        ...
 
 
 class Window(StrEnum):
@@ -137,8 +116,7 @@ class WednesdayOutlook:
 
     def _scale(self, player_id: str) -> float:
         position = self.players[player_id].position
-        assert position is not None  # :attr:`used` has only players with one
-        level = self._level(position)
+        level = 1.0 if position is None else self._level(position)  # ``used`` has one
         ppr = self.ppr.per_game(player_id, self.week)
         if ppr < MIN_PPR_FORM:
             return level

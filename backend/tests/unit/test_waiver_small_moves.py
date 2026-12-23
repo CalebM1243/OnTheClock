@@ -40,6 +40,7 @@ from ontheclock.waivers.small_moves import (
     week_window,
 )
 from ontheclock.waivers.stand_in import StandIn
+from ontheclock.waivers.wednesday import Forecast
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_waiver_stand_in import _Store
 
@@ -59,10 +60,8 @@ def _player(
 # ------------------------------------------------- the forecast, worked by hand
 
 
-@dataclass(frozen=True)
-class Made:
-    points: Mapping[str, tuple[float | None, ...]]
-    app: Mapping[str, tuple[float | None, ...]]
+def made_of(points: Mapping[str, Any], app: Mapping[str, Any]) -> Forecast:
+    return Forecast(2026, 5, points, app, datetime(2026, 9, 30, tzinfo=UTC))
 
 
 @dataclass(frozen=True)
@@ -125,8 +124,8 @@ def _outlook(
         Today(),
         5,
         players,
-        Made(points, app),
-        Form(LEAGUE),
+        made_of(points, app),
+        Form(LEAGUE),  # type: ignore[arg-type]
         Form(PPR),  # type: ignore[arg-type]
     )
 
@@ -241,7 +240,7 @@ class Look:
 def _look(number: int) -> Look:
     """Look ``number``: odd ones are Sunday's, and every other one of those has two
     starters whose games have started."""
-    rng = random.Random(724_000 + number)
+    rng = random.Random(724_000 + number)  # noqa: S311 - made-up data
     week = rng.randint(2, 16)
     weeks = 18 - week
     players: dict[str, LivePlayer] = {}
@@ -343,8 +342,8 @@ LAST_KICKOFF = KICKOFF + timedelta(days=4)
 
 
 def _projection(pid: str, pos: str, pts: float) -> dict[str, Any]:
-    return {"player_id": pid, "stats": {"pts_std": pts, "pts_ppr": pts},
-            "player": {"first_name": "P", "last_name": pid, "position": pos, "team": "KC"}}  # fmt: skip
+    player = {"first_name": "P", "last_name": pid, "position": pos, "team": "KC"}
+    return {"player_id": pid, "stats": {"pts_std": pts, "pts_ppr": pts}, "player": player}
 
 
 PROJECTED = [
@@ -373,16 +372,19 @@ class Lines:
 
 
 class Reader:
-    def __init__(self, made: Made | None) -> None:
+    def __init__(self, made: Forecast | None) -> None:
         self.made = made
         self.asked: list[tuple[str, int]] = []
 
-    async def week(self, season: str, week: int) -> Made | None:
+    def use_weekly(self, weekly: object) -> None:
+        pass
+
+    async def week(self, season: str, week: int) -> Forecast | None:
         self.asked.append((season, week))
         return self.made
 
 
-FORECAST = Made({"fa": (20.0,) * 4}, {"fa": (8.0,) * 4})
+FORECAST = made_of({"fa": (20.0,) * 4}, {"fa": (8.0,) * 4})
 
 
 def _sleeper(fake: FakeSleeperAPI, week: int, kind: int = 0) -> None:
@@ -444,7 +446,10 @@ def _ask(
             if stand_in is not None:
                 standing = StandIn(stand_in, client, mode="own", store=_Store())  # type: ignore[arg-type]
             service = WaiverService(
-                client, wednesday=reader, in_season_form=form, stand_in=standing
+                client,
+                wednesday=reader,  # type: ignore[arg-type]
+                in_season_form=form,
+                stand_in=standing,
             )
             return await service.advice(LEAGUE_ID, "me_user", lines=lines, owner=owner)  # type: ignore[arg-type]
 
@@ -475,7 +480,7 @@ def test_numbers_and_floor_by_the_time_of_the_week(
     seen: list[dict[str, Any]],
     week: int,
     when: datetime,
-    made: Made | None,
+    made: Forecast | None,
     helper: Helper | None,
     used: bool,
 ) -> None:
@@ -561,7 +566,7 @@ def test_a_forecast_for_nobody_here_changes_nothing(
     fake_sleeper: FakeSleeperAPI, seen: list[dict[str, Any]]
 ) -> None:
     _sleeper(fake_sleeper, 4)
-    advice = _ask(Lines(KICKOFF - HOUR, (KICKOFF,)), Reader(Made({}, {})))
+    advice = _ask(Lines(KICKOFF - HOUR, (KICKOFF,)), Reader(made_of({}, {})))
     assert seen[0]["helper"] is None
     assert not advice.small_moves
 

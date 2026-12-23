@@ -388,7 +388,7 @@ function MovesSection(props: {
           {line}
         </p>
       ))}
-      {advice.wednesdayForecast === true && (
+      {advice.wednesdayForecast && (
         <p class="otl-window">
           For quarterbacks, running backs, receivers and tight ends, these points come from our
           Wednesday forecast.
@@ -404,12 +404,12 @@ function MovesSection(props: {
               key={move.add.playerId}
               move={move}
               now={props.now}
-              small={advice.smallMoves === true && move.gain < SMALL_GAIN}
+              small={advice.smallMoves && move.gain < SMALL_GAIN}
             />
           ))}
         </ol>
       )}
-      <MovesNote moves={advice.moves} small={advice.smallMoves === true} />
+      <MovesNote moves={advice.moves} small={advice.smallMoves} />
       {advice.hasDefenders && (
         <p class="otl-note">
           We don't have projections for defensive players, so we never suggest dropping them.

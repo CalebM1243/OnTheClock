@@ -448,6 +448,7 @@ def get_waivers_of(app: FastAPI) -> WaiverService:
             app.state.sleeper_client,
             in_season_form=app.state.settings.in_season_form,
             stand_in=getattr(app.state, "stand_in", None),
+            wednesday=getattr(app.state, "wednesday", None),
         )
         app.state.waivers = service
     return service
