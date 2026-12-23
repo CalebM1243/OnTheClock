@@ -1286,10 +1286,13 @@ function withoutTaken<T extends { readonly playerId: string }>(
  * message is due by then: a block still there is one the page stopped telling. */
 export const BLOCK_GRACE_MS = 5_000;
 
-/** The player on the block as an option of the sheet, when he is on it. */
+/** The player on the block as an option of the sheet: the listed one, or the row the
+ * server sent for him when he ranks past the list (none from an older server). */
 function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOption | null {
   const key = `sleeper:${playerId}`;
-  return sheet.options.find((o) => o.playerId === key || o.playerId === playerId) ?? null;
+  const is = (o: AuctionOption) => o.playerId === key || o.playerId === playerId;
+  const sent = sheet.onBlock ?? null;
+  return sheet.options.find(is) ?? (sent !== null && is(sent) ? sent : null);
 }
 
 /** The high bid and who holds it. */
@@ -1304,16 +1307,28 @@ function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | 
 
 type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
 
-/** A player who isn't on the sheet: worth no more to the person than its last one. */
-function offSheet(block: AuctionBlock, youLead: boolean, sheet: AuctionAdvice): Verdict {
+/** A player with no row on the sheet (an older server, or one it had no projection
+ * for): worth no more to the person than the last one listed. Raise while the bid is
+ * under that, as far as the team can bid; "let go" only from there. */
+function offSheet(
+  block: AuctionBlock,
+  youLead: boolean,
+  sheet: AuctionAdvice,
+  maxBid: number | null,
+): Verdict {
   const most = sheet.options.at(-1)?.worth ?? 0;
+  const cap = Math.min(most, maxBid ?? most);
   const detail =
     most > 0
       ? `Not on your sheet: worth at most $${most} to you`
       : "Not on your sheet: he adds nothing to your team";
-  return youLead
-    ? { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null }
-    : { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
+  if (youLead) {
+    return { verdict: "lead", headline: `You lead at $${block.bid}`, detail, bidUpTo: null };
+  }
+  if (block.bid < cap) {
+    return { verdict: "bid", headline: `Bid up to $${cap} at most`, detail, bidUpTo: cap };
+  }
+  return { verdict: "letGo", headline: "Let go", detail, bidUpTo: null };
 }
 
 /** A player on the sheet: raise while the bid is under the most to bid on him (his
@@ -1390,7 +1405,9 @@ function onBlockView(
   const option = sheetOption(sheet, block.playerId);
   const maxBid = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
   const verdict =
-    option === null ? offSheet(block, youLead, sheet) : onSheet(block, youLead, option, maxBid);
+    option === null
+      ? offSheet(block, youLead, sheet, maxBid)
+      : onSheet(block, youLead, option, maxBid);
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
   return {
     playerId: block.playerId,

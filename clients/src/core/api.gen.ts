@@ -68,6 +68,7 @@ export interface AuctionAdvice {
   readonly maxBid: number;
   readonly myDollarsPerPoint: number;
   readonly nominate: readonly AuctionOption[];
+  readonly onBlock: AuctionOption | null;
   readonly options: readonly AuctionOption[];
   readonly othersMaxBid: number;
   readonly pricesMissing: number;

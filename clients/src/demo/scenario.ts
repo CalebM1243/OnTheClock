@@ -792,6 +792,7 @@ export function demoAuctionMessages(
           roomHeat: 1.2,
           pricesMissing: 0,
           options: [...sheet].sort((a, b) => b.worth - a.worth).slice(0, 25),
+          onBlock: null,
           nominate: late ? [] : sheet.filter((row) => row.price > row.worth).slice(0, 3),
         },
       },

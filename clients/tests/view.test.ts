@@ -1126,6 +1126,48 @@ describe("buildView: the player on the block", () => {
     });
   });
 
+  it("uses the row the server sent for a player who ranks past the list", () => {
+    const row = auctionOption("zz", 7, 16);
+    const sheet = auctionState({ onBlock: { ...row, name: "A.J. Brown", position: "WR" } });
+    const view = onBlock(up({ playerId: "zz", bid: 1 }, sheet));
+    expect(view).toMatchObject({
+      name: "A.J. Brown",
+      position: "WR",
+      verdict: "bid",
+      headline: "Bid up to $7",
+      detail: "Worth $7 to you · likely $16",
+    });
+    // The same row at or over his worth: let him go; when you lead: hold.
+    expect(onBlock(up({ playerId: "zz", bid: 7 }, sheet))).toMatchObject({ verdict: "letGo" });
+    expect(onBlock(up({ playerId: "zz", bid: 1, bidderSlot: 7 }, sheet))).toMatchObject({
+      verdict: "lead",
+    });
+  });
+
+  it("ignores a row sent for another player than the one up", () => {
+    const sheet = auctionState({ onBlock: auctionOption("yy", 7, 16) });
+    expect(onBlock(up({ playerId: "zz", bid: 1 }, sheet))).toMatchObject({ name: null });
+  });
+
+  it("with no row, raises while the bid is under the most he could be worth", () => {
+    // The sheet's last player is worth $5: nobody off it is worth more.
+    expect(onBlock(up({ playerId: "zz", bid: 1 }))).toMatchObject({
+      name: null,
+      verdict: "bid",
+      headline: "Bid up to $5 at most",
+      bidUpTo: 5,
+    });
+    expect(onBlock(up({ playerId: "zz", bid: 5 }))).toMatchObject({ verdict: "letGo" });
+    // No more than the team can bid.
+    const base = auctionState();
+    const live = structuredClone(base.live!) as any;
+    for (const team of live.snapshot.teams) team.maxBid = 3;
+    expect(onBlock(up({ playerId: "zz", bid: 1 }, { ...base, live }))).toMatchObject({
+      headline: "Bid up to $3 at most",
+      bidUpTo: 3,
+    });
+  });
+
   it("says when a player adds nothing, or isn't on the sheet at all", () => {
     const sheet = auctionState({
       options: [auctionOption("a1", 60, 48), auctionOption("a9", 0, 1)],
