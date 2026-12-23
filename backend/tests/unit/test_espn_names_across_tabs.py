@@ -127,3 +127,100 @@ def test_names_and_my_team_survive_a_restart(
         now.pop("readAt", None)
         then.pop("readAt", None)
         assert now == then
+
+
+def test_a_team_that_is_not_in_the_report_is_never_marked(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _post(api, jake, "history", MADE_UP)
+        _post(api, jake, "waivers", MADE_UP)
+        assert _odds(api, jake, "?team=99")["mine"] is None
+
+
+@pytest.mark.parametrize("sent", [("history",), ("waivers",)])
+def test_rivalries_asked_first_after_a_restart_restore_what_names_them(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+    sent: tuple[str, ...],
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        for name in (*sent, "rivalries"):
+            _post(api, jake, name, MADE_UP)
+    with server(tmp_path) as api:  # the rivalries tab is the first thing asked
+        found = _rivals(api, jake)
+    assert found["teamNames"] == {str(t): n for t, n in MADE_UP.items()}
+
+
+def test_the_answer_to_the_upload_itself_is_named_too(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _post(api, jake, "history", MADE_UP)
+        said = api.post(ROUTES + "rivalries", json=_snapshot("rivalries"), headers=jake)
+        assert said.json()["teamNames"] == {str(t): n for t, n in MADE_UP.items()}
+
+
+def test_names_of_teams_the_rivalries_do_not_have_are_left_out(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ontheclock.api import rivalries
+
+    monkeypatch.setattr(
+        rivalries, "team_names_of_league", lambda *_: {1: "Falcons 1", 99: "Ghosts"}
+    )
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _post(api, jake, "rivalries", MADE_UP)
+        assert _rivals(api, jake)["teamNames"] == {"1": "Falcons 1"}
+
+
+def test_blank_or_missing_names_never_reach_a_tab(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        history = _named("history", MADE_UP)
+        for team in history["teams"]:
+            team["name"] = " "  # a history whose names are all blank: the waivers' count
+        assert api.post(ROUTES + "transactions", json=history, headers=jake).status_code == 200
+        waivers = _named("waivers", MADE_UP)
+        waivers["teams"][0]["name"] = ""
+        waivers["teams"][1]["name"] = "   "
+        waivers["teams"][2]["name"] = None
+        assert api.post(ROUTES + "waivers", json=waivers, headers=jake).status_code == 200
+        _post(api, jake, "rivalries", MADE_UP)
+        found = _rivals(api, jake)["teamNames"]
+    left = {t["id"] for t in waivers["teams"][:3]}
+    assert found
+    assert not left & {int(t) for t in found}
+    assert all(name.strip() for name in found.values())
+
+
+def test_a_waivers_upload_that_can_no_longer_be_read_gives_no_names(
+    tmp_path: Path,
+    accounts: dict[str, dict[str, str]],  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from pydantic import ValidationError
+
+    from ontheclock.waivers.espn import EspnWaiverSnapshot
+
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _post(api, jake, "waivers", MADE_UP)
+        _post(api, jake, "rivalries", MADE_UP)
+
+        def broken(*_: object, **__: object) -> None:
+            raise ValidationError.from_exception_data("EspnWaiverSnapshot", [])
+
+        monkeypatch.setattr(EspnWaiverSnapshot, "model_validate_json", broken)
+        assert _rivals(api, jake)["teamNames"] == {}

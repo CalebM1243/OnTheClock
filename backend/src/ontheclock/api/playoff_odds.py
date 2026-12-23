@@ -38,6 +38,7 @@ from ontheclock.playoffodds.service import (
     report_of_games,
 )
 from ontheclock.playoffodds.store import OddsStore
+from ontheclock.transactions.espn import team_names
 
 log = logging.getLogger(__name__)
 ESPN_SIMULATIONS = 300
@@ -146,11 +147,6 @@ def get_odds_store(request: Request) -> OddsStore:
     return get_odds_store_of(request.app)
 
 
-def _names(snapshot: Any) -> dict[int, str]:
-    """ESPN's own team names from the history, when it carries them."""
-    return {t.id: t.name.strip() for t in getattr(snapshot, "teams", ()) if t.name.strip()}
-
-
 def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
     """The weekly odds of an ESPN history snapshot, or ``None`` when it carries no games
     (an extension from before the schedule read) or can't make a season. ``snapshot``:
@@ -175,7 +171,7 @@ def espn_report(snapshot: Any, now: datetime) -> OddsReport | None:
             pairings=pairings,
         )
         report = report_of_games(season_games, done, ids, start=1, sims=ESPN_SIMULATIONS, now=now)
-        return replace(report, team_names=_names(snapshot))
+        return replace(report, team_names=team_names(snapshot))
     except (NotASeasonError, OddsNotReadyError, ValueError) as exc:
         log.info("ESPN history makes no playoff odds: %s", exc)
         return None
