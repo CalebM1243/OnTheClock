@@ -143,6 +143,20 @@ class Rig {
     });
   }
 
+  /** Choose another team: open "My team", "Not my team?", and the team's button. */
+  async changeTeam(slot: number): Promise<void> {
+    (await this.button("My team:")).click();
+    (await this.button("Not my team?")).click();
+    const choice = await waitFor(() => {
+      const buttons = [...(this.overlay.panel?.querySelectorAll(".otc-picker button") ?? [])];
+      const found = buttons.find((b) => b.querySelector("span")?.textContent === String(slot));
+      if (found === undefined) throw new Error(`no team ${slot} yet`);
+      return found as HTMLButtonElement;
+    });
+    choice.click();
+    await settle();
+  }
+
   feed(options = {}): void {
     this.port.send({ kind: "status", status: { phase: "open" } });
     for (const message of demoMessages(demo(options))) this.port.send({ kind: "message", message });
@@ -730,10 +744,7 @@ describe("Overlay: the player on the block in a Sleeper auction", () => {
     const top = feedAuction(r);
     r.overlay.block("123", up(top.id));
     await waitFor(() => expect(card(r)).toContain(top.name));
-    const select = r.overlay.panel!.querySelector("select")!;
-    select.value = "3";
-    fireEvent.change(select);
-    await settle();
+    await r.changeTeam(3);
     expect(r.port.said.at(-1)).toEqual({ kind: "watch", draftId: "123", slot: 3 });
     // The advice was team 7's and is gone; the block is the draft's and stays.
     feedAuction(r, 3);
@@ -976,13 +987,7 @@ describe("Overlay: the person's own team (ESPN)", () => {
     r.port.send(board(8)); // theirs is column 8
     const change = async (slot: number): Promise<void> => {
       r.feed({ slot: 8 });
-      const select = await waitFor(() => {
-        const found = r.overlay.panel!.querySelector('select[aria-label="Your team"]');
-        expect(found).not.toBeNull();
-        return found!;
-      });
-      fireEvent.change(select, { target: { value: String(slot) } });
-      await settle();
+      await r.changeTeam(slot);
     };
     await change(3);
     r.port.send(board(8));
