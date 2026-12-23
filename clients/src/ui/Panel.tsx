@@ -1025,8 +1025,21 @@ function Notices(props: {
   return (
     <>
       {connection.detail !== null && hasBoard ? (
-        <div class="otc-notice" role="alert" data-stacked="true">
-          <span>{connection.detail}</span>
+        <div
+          class="otc-notice"
+          role={connection.alert === undefined ? "alert" : undefined}
+          data-stacked="true"
+        >
+          {connection.alert !== undefined ? (
+            // The alert's words stay the same, so a screen reader says them once; the
+            // count changes every second and is not read out.
+            <span>
+              <span role="alert">{connection.alert}</span>{" "}
+              <span aria-live="off">{connection.counting}</span>
+            </span>
+          ) : (
+            <span>{connection.detail}</span>
+          )}
           {connection.canRetry ? (
             <button type="button" class="otc-btn" onClick={props.onRetry}>
               {connection.retryLabel ?? "Try again"}

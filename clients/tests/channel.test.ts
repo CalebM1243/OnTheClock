@@ -272,7 +272,7 @@ describe("ChannelClient", () => {
     expect(Math.max(...late.map((w) => w.wait))).toBe(37_500);
   });
 
-  it("keeps the old pace for a server that is full (4429) and one that can't read the draft (4503)", () => {
+  it("keeps the old pace for a server that is full (4429) and one that is restarting (1012)", () => {
     const rig = new Rig({ maxFailures: 100, random: () => 0.5 });
     rig.client.start();
     rig.socket.drop(4429);
@@ -281,9 +281,20 @@ describe("ChannelClient", () => {
     rig.socket.drop(1012);
     expect(rig.status).toMatchObject({ phase: "waiting", retryInMs: 2_000 });
     rig.timers.advance(2_000);
-    // 4503 follows the (quick) back-off like any dropped connection.
-    rig.socket.drop(4503);
-    expect(rig.status).toMatchObject({ phase: "waiting", retryInMs: 4_000 });
+  });
+
+  it("keeps the ordinary back-off (1, 2, 4, 8, 16, 30 s) for 4503 even in the first minutes of trouble", () => {
+    const rig = new Rig({ maxFailures: 100, random: () => 0.5 });
+    rig.client.start();
+    const waits: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      rig.socket.drop(4503);
+      const status = rig.status;
+      if (status.phase !== "waiting") throw new Error("expected to wait");
+      waits.push(status.retryInMs);
+      rig.timers.advance(status.retryInMs);
+    }
+    expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000]);
   });
 
   it("spreads the waits so a room does not come back at once", () => {

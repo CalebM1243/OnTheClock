@@ -56,6 +56,12 @@ export interface ConnectionView {
   readonly needsSettings: boolean;
   /** Whole seconds since the trouble began, when the clock was given (else absent). */
   readonly lostFor?: number;
+  /** With a board on the panel and the clock known: the part of `detail` that stays
+   * the same while the connection is down (said to a screen reader as an alert), and
+   * the counting part ("Lost 9 s ago. Trying again in 3 s."), which changes every
+   * second and must not be read out each time. */
+  readonly alert?: string;
+  readonly counting?: string;
   /** The retry button's words when it is not "Try again": a wait that is running is
    * cut short with "Try now". */
   readonly retryLabel?: string;
@@ -409,6 +415,19 @@ function lostWords(wait: number | null, lostFor: number | null): string {
   return `${ago}. Trying again ${when}. Check the draft room before you pick.`;
 }
 
+/** The same words in the two parts `ConnectionView.alert` and `counting` name. */
+function lostParts(
+  wait: number,
+  lostFor: number | null,
+): Pick<ConnectionView, "alert" | "counting"> {
+  const again = `Trying again ${wait <= 0 ? "now" : `in ${wait} s`}.`;
+  const lost = lostFor === null ? "" : `Lost ${agoWords(lostFor)}. `;
+  return {
+    alert: "Connection lost. Check the draft room before you pick.",
+    counting: `${lost}${again}`,
+  };
+}
+
 export function connectionView(
   status: ChannelStatus,
   hasBoard: boolean,
@@ -445,6 +464,7 @@ function waitingView(
       ? lostWords(left, lostFor)
       : `Lost the connection. Trying again in ${left} s; the board below may be behind.`;
   }
+  const split = hasBoard && counted ? lostParts(left, lostFor) : {};
   return {
     tone: "problem",
     label: "Reconnecting",
@@ -452,6 +472,7 @@ function waitingView(
     canRetry: true,
     needsSettings: false,
     retryLabel: "Try now",
+    ...split,
   };
 }
 
@@ -466,11 +487,13 @@ function connectionBase(
     case "idle":
       return { ...plain, tone: "busy", label: "Not connected" };
     case "connecting": {
-      const again = status.attempt > 1;
+      // A try after a drop, whatever number the channel counts it as.
+      const again = status.attempt > 1 || lostFor !== null;
       // After a drop, with the old board still showing: say so while the try is on.
-      const detail = again && hasBoard && lostFor !== null ? lostWords(0, lostFor) : null;
+      const lost = again && hasBoard && lostFor !== null;
+      const detail = lost ? lostWords(0, lostFor) : null;
       const label = again ? "Reconnecting" : "Connecting";
-      const retry = detail === null ? {} : { retryLabel: "Try now" };
+      const retry = lost ? { retryLabel: "Try now", ...lostParts(0, lostFor) } : {};
       return { ...plain, ...retry, detail, canRetry: detail !== null, tone: "busy", label };
     }
     case "open":

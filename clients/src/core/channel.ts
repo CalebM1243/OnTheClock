@@ -8,7 +8,8 @@
  *   failed try;
  * - after a drop the next try waits (a little after a server restart, a minute when
  *   the server says it is full, otherwise 1, 2, 4 ... up to 5 seconds for the first
- *   3 minutes of trouble, then up to 30 seconds), with some
+ *   3 minutes of trouble, then up to 30 seconds; 1, 2, 4 ... 30 throughout when the
+ *   server is up but can't read the draft, 4503), with some
  *   randomness so a room of clients does not come back in the same instant;
  * - it stops and says so only after `maxFailures` tries in a row that did not hold
  *   *and* `giveUpSeconds` (30 minutes) of trying: a server restarting, or a home
@@ -451,10 +452,13 @@ export class ChannelClient {
   }
 
   /** The wait after a drop, before the jitter, by what the close code asked for. */
-  private waitBase(wait: "soon" | "minute" | "backoff", now: number): number {
+  private waitBase(wait: "soon" | "minute" | "backoff", code: number, now: number): number {
     if (wait === "soon") return SOON_MS;
     if (wait === "minute") return MINUTE_MS;
-    const quick = this.troubleSince !== null && now - this.troubleSince < QUICK_RETRY_WINDOW_MS;
+    // A server that is up but can't read the draft (4503) is not helped by being asked
+    // every 5 seconds: it keeps the ordinary back-off.
+    const recent = this.troubleSince !== null && now - this.troubleSince < QUICK_RETRY_WINDOW_MS;
+    const quick = recent && code !== 4503;
     const cap = quick ? QUICK_RETRY_MAX_MS : BACKOFF_MAX_MS;
     return Math.min(cap, BACKOFF_START_MS * 2 ** Math.max(0, this.failures - 1));
   }
@@ -478,7 +482,7 @@ export class ChannelClient {
       this.set({ phase: "stopped", reason: "gaveUp", detail: reason });
       return;
     }
-    let base = this.waitBase(plan.wait, now);
+    let base = this.waitBase(plan.wait, code, now);
     // A connection that held and then dropped is retried at once-ish, but never
     // faster than the "soon" pace.
     if (held) base = Math.max(base, SOON_MS);

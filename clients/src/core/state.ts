@@ -159,8 +159,23 @@ export function inTrouble(status: ChannelStatus): boolean {
   }
 }
 
+/** When the trouble began after `status`: trouble ends only with the channel open
+ * again or an end that is no trouble (the draft over, stopped on purpose). A try that
+ * is running (even "attempt 1", which a channel that had held for a while counts from
+ * zero, or after "Try now") is part of the trouble that is on. */
+function troubleAfter(
+  before: number | null,
+  status: ChannelStatus,
+  at: number | null,
+): number | null {
+  if (status.phase === "open" || status.phase === "idle") return null;
+  if (status.phase === "stopped" && !inTrouble(status)) return null;
+  if (before !== null) return before;
+  return inTrouble(status) ? at : null;
+}
+
 function statusHeard(state: DraftState, status: ChannelStatus, at: number | null): DraftState {
-  const troubleSince = inTrouble(status) ? (state.troubleSince ?? at) : null;
+  const troubleSince = troubleAfter(state.troubleSince, status, at);
   return { ...state, connection: status, statusAt: at, troubleSince };
 }
 

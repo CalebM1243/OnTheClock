@@ -183,13 +183,32 @@ describe("Panel", () => {
       status: { phase: "waiting", attempt: 1, retryInMs: 2000, why: "" },
       at: NOW,
     });
-    const { onRetry } = show(state);
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Connection lost a moment ago. Trying again in 2 s",
-    );
+    const { onRetry, container } = show(state);
+    const notice = container.querySelector(".otc-notice") as HTMLElement;
+    expect(notice.textContent).toContain("Lost a moment ago. Trying again in 2 s");
+    expect(notice.textContent).toContain("Check the draft room before you pick.");
     expect(screen.getByText("Trey McBride")).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("alert")).getByText("Try now"));
+    fireEvent.click(within(notice).getByText("Try now"));
     expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("keeps the alert's own words steady while the count changes, so a screen reader says them once", () => {
+    const waiting = { phase: "waiting", attempt: 1, retryInMs: 5000, why: "" } as const;
+    const at = (seconds: number) =>
+      show(reduce(demoState(), { kind: "status", status: waiting, at: NOW - seconds * 1000 }));
+    const first = at(0);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Connection lost. Check the draft room before you pick.");
+    const counting = first.container.querySelector('[aria-live="off"]') as HTMLElement;
+    expect(counting.textContent).toBe("Lost a moment ago. Trying again in 5 s.");
+    first.unmount();
+    at(3);
+    expect(screen.getByRole("alert").textContent).toBe(alert.textContent);
+    expect(document.querySelector('[aria-live="off"]')?.textContent).toBe(
+      "Lost 3 s ago. Trying again in 2 s.",
+    );
+    // Only one alert region, and the notice itself is not one.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 
   it("says how old the advice is while the connection is down, and drops the on-the-clock look", () => {
@@ -218,9 +237,9 @@ describe("Panel", () => {
     show(reduce(demoState(), { kind: "status", status: waiting, at: NOW - 30_000 }), 7, {
       onCopyDiagnostics: () => Promise.resolve(true),
     });
-    const alert = screen.getByRole("alert");
-    const button = within(alert).getByText("Copy diagnostics");
+    const button = screen.getByText("Copy diagnostics");
     expect(button.closest(".otc-notice-extra")).not.toBeNull();
+    expect(button.closest(".otc-notice")).not.toBeNull();
   });
 
   it("dims advice that is for an earlier board", () => {
