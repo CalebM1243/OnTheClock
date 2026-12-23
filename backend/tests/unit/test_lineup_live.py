@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -462,3 +463,63 @@ def test_an_espn_starter_in_a_slot_the_league_doesnt_list_is_kept() -> None:
     raw["lineup"] = [{"playerId": first, "slotId": 6, "locked": False}]
     week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
     assert week.mine.starters == (str(first),)
+
+
+def _stale(scored_at: datetime, now: datetime) -> Any:
+    players = [
+        _player("a", "THU", 10.0),
+        _player("b", "EAR", 10.0),
+        _player("c", "SNF", 10.0),
+        _player("x", "LAT", 10.0),
+        _player("y", "MNF", 10.0),
+        _player("z", "SNF", 10.0),
+    ]
+    week = _week(players, ("a", "b", "c"), ("x", "y", "z"), scored={"a": 20.0, "b": 5.0})
+    week = replace(week, scored_at=scored_at)
+    return advise(live_week(week, GAMES, now))
+
+
+def test_a_visit_before_every_game_counts_no_scores_and_says_so() -> None:
+    board = _stale(THURSDAY - timedelta(hours=14), SUNDAY_1 + timedelta(hours=1)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert not board.known
+    assert board.as_of == THURSDAY - timedelta(hours=14)
+    # Thursday's and Sunday 1 PM's games are over by the clock: 2 of mine and 2 of theirs
+    # are still to come, counted from now.
+    assert (board.left, board.opponent_left) == (2, 3)
+
+
+def test_between_two_kickoffs() -> None:
+    visit = THURSDAY + timedelta(hours=4)  # after Thursday's game, before Sunday's
+    board = _stale(visit, SUNDAY_1 + timedelta(hours=1)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert board.known  # Thursday's score is real
+    assert board.points == 20.0
+    assert board.as_of == visit
+
+
+def test_during_a_game_the_players_left_follow_the_clock() -> None:
+    board = _stale(THURSDAY - timedelta(hours=14), SUNDAY_1 + timedelta(minutes=30)).scoreboard
+    assert board is not None
+    assert board.unscored
+    assert board.left == 2  # EAR's game is still on, SNF's not begun, THU's is over
+
+
+def test_a_visit_after_the_last_kickoff_so_far_is_as_before() -> None:
+    visit = SUNDAY_1 + timedelta(minutes=45)
+    board = _stale(visit, SUNDAY_1 + timedelta(minutes=50)).scoreboard
+    assert board is not None
+    assert not board.unscored
+    assert board.known
+    assert board.as_of is None
+
+
+def test_a_sleeper_week_has_no_visit_to_be_older_than() -> None:
+    players = [_player("a", "THU", 10.0), _player("x", "EAR", 10.0)]
+    week = _week(players, ("a",), ("x",), scored={"a": 20.0, "x": 5.0})
+    board = advise(live_week(week, GAMES, SUNDAY_1 + timedelta(hours=1))).scoreboard
+    assert board is not None
+    assert not board.unscored
+    assert board.known

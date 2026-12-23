@@ -200,23 +200,34 @@ export function standingText(live: LineupLiveOut): string | null {
   if (live.opponentPoints === null) return null;
   const margin = live.points - live.opponentPoints;
   const left = `${live.left} of your players left`;
+  if (live.unscored) return null; // the scores of some games aren't in, so no margin
   if (Math.abs(margin) < 0.05) return `You're level with ${left}.`;
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
 function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   const { live } = props;
+  const read = live.asOf === null ? "" : dayAndTime(live.asOf);
   return (
     <>
-      <p class="otl-score">
-        So far <strong>{live.points.toFixed(1)}</strong>
-        {live.opponentPoints !== null && (
-          <>
-            {" "}
-            to <strong>{live.opponentPoints.toFixed(1)}</strong>
-          </>
-        )}
-      </p>
+      {live.unscored && (
+        <p class="otl-note">
+          Games have started since your ESPN visit{read === "" ? "" : ` (${read})`}, so their scores
+          aren't counted. Open the league on ESPN on your computer to see them.
+        </p>
+      )}
+      {live.known && (
+        <p class="otl-score">
+          {live.unscored ? `So far, as of ${read === "" ? "your visit" : read} ` : "So far "}
+          <strong>{live.points.toFixed(1)}</strong>
+          {live.opponentPoints !== null && (
+            <>
+              {" "}
+              to <strong>{live.opponentPoints.toFixed(1)}</strong>
+            </>
+          )}
+        </p>
+      )}
       <p class="otl-note">
         Players still to finish: {live.left} of yours
         {live.opponentLeft !== null && `, ${live.opponentLeft} of theirs`}.
@@ -268,6 +279,7 @@ function Summary(props: {
           <p class="otl-odds">
             <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
             {lineup.opponent}
+            {lineup.live?.unscored === true && ", leaving out games that began after your visit"}
           </p>
           {todo && (
             <p class="otl-odds-after">

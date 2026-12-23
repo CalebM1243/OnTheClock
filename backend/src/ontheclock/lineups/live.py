@@ -70,7 +70,31 @@ def live_week(week: LineupWeek, games: WeekLines | None, now: datetime) -> Lineu
             return replace(week, live=Live(started=frozenset(started), note=NO_SCORES))
         share = {}
     points = {p: (week.scored or {}).get(p, 0.0) for p in share}
-    return replace(week, live=Live(frozenset(started), share, points, scores=True))
+    # What is over and what began after the read come from the clock now, not the read.
+    unscored: set[str] = set()
+    finished: set[str] = set()
+    for player_id in started:
+        player = week.players.get(player_id)
+        game = None if player is None or player.team is None else games.games.get(player.team)
+        if game is None:
+            continue
+        if share_left(game.kickoff, now) <= 0.0:
+            finished.add(player_id)
+        if week.scored_at is not None and game.kickoff > at:
+            unscored.add(player_id)
+    unscored &= _starters(week)
+    return replace(
+        week,
+        live=Live(
+            frozenset(started),
+            share,
+            points,
+            scores=True,
+            unscored=frozenset(unscored),
+            finished=frozenset(finished),
+            as_of=week.scored_at if unscored else None,
+        ),
+    )
 
 
 def _starters(week: LineupWeek) -> set[str]:

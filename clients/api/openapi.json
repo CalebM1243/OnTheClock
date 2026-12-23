@@ -4257,6 +4257,23 @@
     "additionalProperties": false,
     "description": "Where the week stands once games have started.",
     "properties": {
+     "asOf": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asof"
+     },
+     "known": {
+      "default": true,
+      "title": "Known",
+      "type": "boolean"
+     },
      "left": {
       "title": "Left",
       "type": "integer"
@@ -4289,6 +4306,11 @@
      },
      "rough": {
       "title": "Rough",
+      "type": "boolean"
+     },
+     "unscored": {
+      "default": false,
+      "title": "Unscored",
       "type": "boolean"
      }
     },
