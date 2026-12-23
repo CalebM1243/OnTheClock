@@ -19,7 +19,9 @@ from fastapi import FastAPI, Request
 from ontheclock import __version__
 from ontheclock.account_data import AccountDataHolders, caller_key
 from ontheclock.accounts import AccountStore
+from ontheclock.adapters.espn.projections import EspnProjections
 from ontheclock.adapters.espn.source import EspnFeed, EspnFeeds, FeedLimits
+from ontheclock.adapters.hrrr import Hrrr
 from ontheclock.adapters.ratelimit import (
     MAX_ALLOWED_PER_MINUTE,
     SHARED_BURST,
@@ -29,6 +31,7 @@ from ontheclock.adapters.ratelimit import (
     RateLimiter,
     WhileQuiet,
 )
+from ontheclock.adapters.read_status import NOT_TRIED
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
@@ -176,6 +179,40 @@ async def _warming(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
             await asyncio.gather(task, return_exceptions=True)
 
 
+PROBE_DELAY_SECONDS = 20.0
+"""How long after a start the server waits before it tries its outside reads once."""
+
+
+@asynccontextmanager
+async def _probing(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Soon after a start, try once the two outside reads that fail without a sign
+    (NOAA's rain forecast, one small field; ESPN's projections for Sleeper lineups, in
+    season), so ``/healthz`` can say whether they work (``rain``, ``espnProjections``).
+    Never raises, never holds the start up, one after the other, and ends with the server."""
+
+    async def probe() -> None:
+        try:
+            await asyncio.sleep(PROBE_DELAY_SECONDS)
+            forecast = hrrr_of(app)
+            if forecast is not None:
+                await forecast.probe()
+            if settings.sleeper_projection_average:
+                waivers.get_waivers_of(app)  # makes the ESPN read (app.state.espn_projections)
+                slate = await waivers.game_lines_of(app).upcoming()
+                espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+                if slate is not None and espn is not None:
+                    await espn.week(slate.season, slate.week)
+        except Exception as exc:  # an extra
+            log.info("the start-up check of outside reads stopped (%s)", type(exc).__name__)
+
+    task = asyncio.create_task(probe(), name="outside-reads-probe")
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
 def _page_limits(limiter: RateLimiter, background: RateLimiter, drafts: list[DraftHub]) -> Limiter:
     """The limiter for League pages and lookups. They take the lookups' share
     (``background``) only while the server follows a Sleeper draft itself
@@ -270,6 +307,7 @@ def create_app(
                     _phone_alerts(app, settings),
                     serving(app),
                     _warming(app, settings),
+                    _probing(app, settings),
                     _alert_loop(app),
                 ):
                     yield
@@ -1016,7 +1054,29 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # The weekly files (#859): off, ok, or late when the last full refresh is
             # over 36 hours old. A fact about the server only; names no one.
             "weeklyFiles": _weekly_files(request.app),
+            # Whether the server's own outside reads last worked (off, ok, failed, or
+            # not tried yet) and when they last did. They fail without a sign otherwise.
+            **_outside_reads(request.app, settings),
         }
+
+
+def _outside_reads(app: FastAPI, settings: Settings) -> dict[str, str]:
+    """``rain`` (NOAA's forecast, docs/LINEUP.md "Rain") and ``espnProjections`` (ESPN's
+    numbers for Sleeper lineups) with ``...LastOk``. Shown with the other details of `/healthz`; it names no one."""
+    forecast: Hrrr | None = getattr(app.state, "hrrr", None)
+    espn: EspnProjections | None = getattr(app.state, "espn_projections", None)
+    out: dict[str, str] = {}
+    for name, on, status in (
+        ("rain", settings.rain, None if forecast is None else forecast.status),
+        (
+            "espnProjections",
+            settings.sleeper_projection_average,
+            None if espn is None else espn.status,
+        ),
+    ):
+        out[name] = "off" if not on else NOT_TRIED if status is None else status.state
+        out[f"{name}LastOk"] = "" if status is None else status.last_ok
+    return out
 
 
 def _weekly_files(app: FastAPI) -> str:
@@ -1066,7 +1126,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     """Whether the in-season captures keep up (off, ok, late, full; "disabled" when
     the server keeps none), why, the record's chain head and when player lines were last
     read. A daily workflow fails on "late" or "full" in season
-    (.github/workflows/captures-health.yml). Public: it names no one."""
+    (.github/workflows/captures-health.yml). Shown with the other details of `/healthz`; it names no one."""
     loop: captures.CaptureLoop | None = app.state.captures
     if loop is None:
         return dict.fromkeys(("capturesNote", "capturesHead", "capturesLinesAt"), "") | {
