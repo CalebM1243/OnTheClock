@@ -51,8 +51,8 @@ fills in the stats that are only a sum or difference of projected ones.
 Weekly defense rows project punt return yards (``def_pr_yd``) at 38 to 61 a game
 (111 to 115 in December 2026) against 13 to 17 real ones, 2020 to 2025, so a league that
 pays for them read a defense at up to three times its worth. The row's own ``pr_yd``
-(11 to 15 a game) is what happened, within 5%, in every one of those seasons: it is paid
-instead, or :data:`DEFENSE_PUNT_RETURN_YARDS` where the row has none. Kick return yards
+(11 to 15 a game) averages what happened: within 10% of the real mean in five of the six
+seasons, 33% under in 2023 (it is a forecast, not the result). It is paid instead, or :data:`DEFENSE_PUNT_RETURN_YARDS` where the row has none. Kick return yards
 (``def_kr_yd``) are left as they are: they track the season before (24 to 46 projected
 against 25 to 99 real, 2023 to 2025: the kickoff rules changed twice), and 96 to 100
 projected against 100 to 108 real in 2026.

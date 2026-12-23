@@ -357,6 +357,8 @@ number above. Trades use the 2025 tune rows of the trade and trade idea studies.
 
 ## Changes before step 5
 
+**23 December 2026 (no 2026 league had been read): defenses in leagues that pay return yards.** Sleeper projects about four times the punt return yards a defense really gets. A projected weekly defense row is now paid its own `pr_yd`, or 15.2 without one (mean of 2020 to 2024). About 2% of leagues pay these yards. All versions compared in the test read the same corrected number, and results are scored as before. The season averages of 2026 (11 to 18 real yards a game) had been seen, but didn't set the size.
+
 **22 December 2026, when the command was built (no 2026 league had been crawled).**
 
 * "News is `reports`" holds for questions 1 and 5. The trade questions (2 to 4) are replayed on
