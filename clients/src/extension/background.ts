@@ -15,6 +15,7 @@ import {
   readInBackground,
   reloadBusy,
   rememberFromSend,
+  sameSignIn,
 } from "./espn-background-wiring";
 import { sendSnapshot, snapshotMessage } from "./espn-league";
 import { callShare, shareMessage } from "./espn-share";
@@ -194,8 +195,13 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !ESPN_LEAGUE_PAGE.test(sender.tab?.url ?? "")) {
     return false;
   }
+  // The sign-in this send is made under: a league is remembered only if it is still the
+  // saved one when the answer comes (a sign-out or a new key meanwhile forgets it).
+  let usedWith: { serverUrl: string; token: string } | null = null;
+  const stillTheSame = () => sameSignIn(usedWith, () => loadServerSettings(chrome.storage.local));
   void loadServerSettings(chrome.storage.local)
     .then((settings) => {
+      usedWith = { serverUrl: settings.serverUrl, token: settings.token };
       const checked = serverFor(settings);
       const server = checked.ok ? { ...checked, token: settings.token } : checked;
       return sendSnapshot(server, snapshot, (url, init) =>
@@ -204,7 +210,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     })
     .catch(() => "waivers: the saved settings could not be read")
     .then(async (text) => {
-      await rememberFromSend(background, snapshot, text).catch(() => undefined);
+      await rememberFromSend(background, snapshot, text, stillTheSame).catch(() => undefined);
       reply(text);
     });
   return true; // the answer comes later

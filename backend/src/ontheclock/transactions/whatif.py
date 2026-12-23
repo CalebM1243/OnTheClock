@@ -27,8 +27,8 @@ from ontheclock.transactions.grade import (
     MoveKind,
     SeasonData,
     Side,
-    _lineup_points,
     effective_week,
+    lineup_points,
 )
 
 MAX_TRADES_PER_WEEK = 5
@@ -145,7 +145,7 @@ def whatif_of(
             if not active:
                 continue
             if (week, team) not in real:
-                real[(week, team)] = _lineup_points(data, week, roster)
+                real[(week, team)] = lineup_points(data, week, roster)
             cells.append(_cell(data, trades, team, week, roster, active, real[(week, team)]))
     return WhatIf(
         tuple(teams),
@@ -182,8 +182,17 @@ def _cell(
     real: float,
 ) -> Cell:
     def effect(chosen: Sequence[int], mask: int) -> float:
-        alt = _undo(roster, [trades[i].sides for i in chosen], team, mask)
-        return round(_lineup_points(data, week, alt) - real, 2)
+        sides = [trades[i].sides for i in chosen]
+        alt = _undo(roster, sides, team, mask)
+        # Like the trade grade: the roster is cut to its real size only when the trades
+        # undone brought this team a player.
+        brought = any(
+            mask >> bit & 1 and next(s for s in pair if s.team == team).gets
+            for bit, pair in enumerate(sides)
+        )
+        return round(
+            lineup_points(data, week, alt, size=len(roster) if brought else None) - real, 2
+        )
 
     exact = list(active)
     extra: list[tuple[int, float]] = []

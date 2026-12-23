@@ -75,6 +75,9 @@ replaces files, it does not add them) must reach this. The server's whole volume
 LATE_AFTER = timedelta(hours=36)
 """``late`` when the last fully successful refresh is older than this."""
 FIRST_START_GRACE = timedelta(hours=2)
+UNPUBLISHED_GRACE = timedelta(days=7)
+"""This season's files are not published before week 1. They count against a refresh
+only from this long after the season's first game (a copy already held counts at once)."""
 STATUS_FILE = "weekly-status.json"
 """In the folder, so a restart does not reset the clock: the first start and the last
 fully successful refresh."""
@@ -294,10 +297,17 @@ class StandIn:
             return False
         finally:
             self._loading = None
-        done = also_ok and not failed
+        done = also_ok and not failed and not self._overdue(season)
         if done:
             self._write_status(ok=self._now())
         return done
+
+    def _overdue(self, season: int) -> bool:
+        """This season's files are still not published a week after its first game."""
+        if not getattr(self._store, "unpublished", None):
+            return False
+        first = self._store.first_day(season)
+        return first is not None and self._today() >= first + UNPUBLISHED_GRACE
 
     # -------------------------------------------------------------- health
 
@@ -343,7 +353,7 @@ class StandIn:
                 deadline = max(deadline, datetime.fromisoformat(held["ok"]) + LATE_AFTER)
             if "first" in held:
                 deadline = max(deadline, datetime.fromisoformat(held["first"]) + FIRST_START_GRACE)
-        except ValueError:
+        except (ValueError, TypeError):  # a status file this server can't read
             pass
         return "late" if now > deadline else "ok"
 

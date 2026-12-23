@@ -603,7 +603,11 @@ class SleeperUserLeague(DomainModel):
     guillotine: bool
 
 
-@router.get("/sleeper/users/{username}/leagues", response_model=list[SleeperUserLeague])
+@router.get(
+    "/sleeper/users/{username}/leagues",
+    response_model=list[SleeperUserLeague],
+    dependencies=[Depends(league_place)],
+)
 async def sleeper_user_leagues(
     username: Annotated[str, Path(pattern=r"^[A-Za-z0-9_]{1,40}$", description="Sleeper username")],
     service: Annotated[WaiverService, Depends(get_waivers)],

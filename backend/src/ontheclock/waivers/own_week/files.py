@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator
 from datetime import date, datetime
 from pathlib import Path
 
-from ontheclock.nflverse.cache import Cache, NflverseError
+from ontheclock.nflverse.cache import Cache, NflverseError, NotPublishedError
 from ontheclock.waivers.own_week.data import Game, Injury, Inputs, Line, Roster, Season, Snap
 from ontheclock.waivers.own_week.features import EARLIER_SEASONS, UnavailableError
 from ontheclock.waivers.own_week.model import POSITIONS
@@ -74,6 +74,10 @@ class OwnWeekStore:
         self._cache = cache or Cache(root)
         self._root = root
         self._past: dict[tuple[int, str], Season] = {}
+        self.unpublished: list[str] = []
+        """What the last refresh found not published yet, for a file this season that no
+        copy was held of (before week 1 most of them). Not a failure by itself: see
+        :meth:`first_day` and the stand-in's rule."""
 
     # ------------------------------------------------------------ fetching
 
@@ -83,6 +87,7 @@ class OwnWeekStore:
         last copy seen before then is kept. A failure keeps the copy held. Returns what
         failed, for the log."""
         failed: list[str] = []
+        self.unpublished = []
 
         def get(table: str, year: int | None, *, force: bool, keep: float = _KEEP) -> None:
             try:
@@ -90,7 +95,14 @@ class OwnWeekStore:
             except (NflverseError, OSError) as error:
                 name = table if year is None else f"{table} {year}"
                 log.warning("weekly stand-in: %s not fetched: %s", name, error)
-                failed.append(name)
+                if (
+                    isinstance(error, NotPublishedError)
+                    and year == season
+                    and self._cache.entry(table, year) is None
+                ):
+                    self.unpublished.append(name)  # not out yet, and none held
+                else:
+                    failed.append(name)
 
         for table in _WHOLE:
             get(table, None, force=True)
@@ -108,6 +120,16 @@ class OwnWeekStore:
         return failed
 
     # ------------------------------------------------------------- reading
+
+    def first_day(self, season: int) -> date | None:
+        """The date of the season's first game, from the schedule held (``None`` when it
+        can't be read)."""
+        from ontheclock.waivers.wednesday.files import read_schedule  # (a cycle at import)
+
+        try:
+            return read_schedule(self._cache, season).first_day[1]
+        except (NflverseError, OSError, ValueError, KeyError):
+            return None
 
     def fetched_at(self, season: int) -> datetime | None:
         """When the oldest of the files that change weekly was fetched."""

@@ -13,6 +13,7 @@ import pytest
 from scipy import stats
 
 from ontheclock.domain.enums import Position, RosterSlot
+from ontheclock.domain.nfl import NFL_TEAMS
 from ontheclock.lineups.advice import _Planner, _Roster, _upside, advise
 from ontheclock.lineups.espn import espn_week
 from ontheclock.lineups.league import Knockout, LineupTeam, LineupWeek, Live
@@ -628,3 +629,36 @@ def test_the_api_says_when_no_score_is_known() -> None:
     assert out.live is not None
     assert out.live.unscored
     assert not out.live.known
+
+
+def test_the_page_says_so_when_only_the_opponents_games_have_started() -> None:
+    mine, theirs = _player("mine", "MNF", 10.0), _player("theirs", "THU", 10.0)
+    week = _week([mine, theirs], ("mine",), ("theirs",))
+    unsent = LineupWeek(**{**week.__dict__, "scored": None})
+    advice = advise(live_week(unsent, GAMES, THURSDAY + timedelta(hours=1)))
+    assert NO_SCORES in advice.notes  # their starter has played, and no scores are in
+
+
+def test_the_page_says_so_when_only_a_guillotine_rivals_games_have_started() -> None:
+    mine, theirs = _player("mine", "MNF", 10.0), _player("theirs", "THU", 10.0)
+    week = _week([mine, theirs], ("mine",), ("theirs",))
+    rival = week.opponent
+    assert rival is not None
+    knockout = LineupWeek(
+        **{**week.__dict__, "opponent": None, "knockout": Knockout((rival,)), "scored": None}
+    )
+    advice = advise(live_week(knockout, GAMES, THURSDAY + timedelta(hours=1)))
+    assert NO_SCORES in advice.notes
+
+
+def test_an_hour_old_espn_score_counts_the_game_left_at_the_read() -> None:
+    raw = _espn(actuals=True)
+    week = espn_week(EspnWaiverSnapshot.model_validate(raw), AT)
+    kickoff = AT - timedelta(minutes=30)
+    games = WeekLines({t: Game(None, None, True, kickoff) for t in NFL_TEAMS}, kickoff)
+    live = live_week(week, games, AT + timedelta(hours=1)).live
+    assert live is not None
+    assert live.share  # the starters' games have started
+    # The score is as old as the read: 30 minutes into the game, not 90.
+    assert set(live.share.values()) == {share_left(kickoff, AT)}
+    assert share_left(kickoff, AT) > share_left(kickoff, AT + timedelta(hours=1))

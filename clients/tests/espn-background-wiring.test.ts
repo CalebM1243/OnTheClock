@@ -9,6 +9,7 @@ import {
   readInBackground,
   reloadBusy,
   rememberFromSend,
+  sameSignIn,
 } from "../src/extension/espn-background-wiring";
 import { HISTORY_SENT, WAIVERS_SENT, type SnapshotMessage } from "../src/extension/espn-league";
 
@@ -40,6 +41,65 @@ describe("onStorageChange", () => {
   });
 });
 
+describe("onStorageChange: another key or server", () => {
+  const DEFAULT = "https://ontheclock-production.up.railway.app";
+  const run = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) => {
+    const clear = vi.fn(() => Promise.resolve());
+    return { cleared: onStorageChange(changes, "local", { clear }), clear };
+  };
+
+  it("forgets the leagues when a different key or server replaces the old one", () => {
+    expect(run({ token: { oldValue: "otc_a", newValue: "otc_b" } }).cleared).toBe(true);
+    expect(run({ token: { oldValue: "ots_a", newValue: "otc_b" } }).cleared).toBe(true);
+    expect(
+      run({ serverUrl: { oldValue: "http://a.test", newValue: "http://b.test" } }).cleared,
+    ).toBe(true);
+    // an unset address is the default server: unset to another address is a change
+    expect(run({ serverUrl: { newValue: "http://b.test" } }).cleared).toBe(true);
+    expect(run({ serverUrl: { oldValue: "http://b.test", newValue: "" } }).cleared).toBe(true);
+    expect(run({ serverUrl: { oldValue: "http://b.test" } }).cleared).toBe(true);
+  });
+
+  it("keeps them for a first sign-in, the same values saved again, and the default server", () => {
+    expect(run({ token: { newValue: "otc_a" } }).cleared).toBe(false);
+    expect(run({ token: { oldValue: "", newValue: "otc_a" } }).cleared).toBe(false);
+    expect(run({ token: { oldValue: "otc_a", newValue: "otc_a" } }).cleared).toBe(false);
+    expect(
+      run({ serverUrl: { oldValue: "http://a.test", newValue: " http://a.test " } }).cleared,
+    ).toBe(false);
+    expect(run({ serverUrl: { newValue: DEFAULT } }).cleared).toBe(false);
+    expect(run({ serverUrl: { oldValue: DEFAULT, newValue: "" } }).cleared).toBe(false);
+    expect(run({ serverUrl: { oldValue: "", newValue: DEFAULT } }).cleared).toBe(false);
+    expect(run({ signedInAs: { oldValue: "a@x.test", newValue: "b@x.test" } }).cleared).toBe(false);
+  });
+
+  it("only looks at the local area", () => {
+    const clear = vi.fn(() => Promise.resolve());
+    expect(onStorageChange({ token: { oldValue: "a", newValue: "b" } }, "sync", { clear })).toBe(
+      false,
+    );
+    expect(clear).not.toHaveBeenCalled();
+  });
+});
+
+describe("sameSignIn", () => {
+  const used = { serverUrl: "http://a.test", token: "otc_a" };
+
+  it("is true only while the saved server and key are the ones the send was made with", async () => {
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used }))).toBe(true);
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used, token: "otc_b" }))).toBe(false);
+    expect(await sameSignIn(used, () => Promise.resolve({ ...used, token: "" }))).toBe(false);
+    expect(
+      await sameSignIn(used, () => Promise.resolve({ ...used, serverUrl: "http://b.test" })),
+    ).toBe(false);
+  });
+
+  it("is false when the settings could not be read, then or now", async () => {
+    expect(await sameSignIn(null, () => Promise.resolve(used))).toBe(false);
+    expect(await sameSignIn(used, () => Promise.reject(new Error("storage gone")))).toBe(false);
+  });
+});
+
 describe("rememberFromSend", () => {
   const waivers = (
     over: Partial<SnapshotMessage> = {},
@@ -56,13 +116,31 @@ describe("rememberFromSend", () => {
     await rememberFromSend(bg, waivers(), "waivers: couldn't reach the server");
     expect(bg.visited).not.toHaveBeenCalled();
     await rememberFromSend(bg, waivers(), WAIVERS_SENT);
-    expect(bg.visited).toHaveBeenCalledWith({ leagueId: "55", season: 2026, teamId: 3 }, false);
+    expect(bg.visited).toHaveBeenCalledWith(
+      { leagueId: "55", season: 2026, teamId: 3 },
+      false,
+      undefined,
+    );
+  });
+
+  it("passes the guard on, so a send answered under another sign-in is not kept", async () => {
+    const bg = fakes();
+    const guard = () => Promise.resolve(true);
+    await rememberFromSend(bg, waivers(), WAIVERS_SENT, guard);
+    expect(bg.visited).toHaveBeenCalledWith(expect.anything(), false, guard);
+    await rememberFromSend(
+      bg,
+      waivers({ route: "transactions" }, { season: 2026 }),
+      HISTORY_SENT,
+      guard,
+    );
+    expect(bg.historySentFromTab).toHaveBeenCalledWith("55", 2026, guard);
   });
 
   it("passes on whether it was a page's first send", async () => {
     const bg = fakes();
     await rememberFromSend(bg, waivers({ visit: true }), WAIVERS_SENT);
-    expect(bg.visited).toHaveBeenCalledWith(expect.anything(), true);
+    expect(bg.visited).toHaveBeenCalledWith(expect.anything(), true, undefined);
   });
 
   it("ignores other routes and snapshots without a season or team", async () => {
@@ -79,7 +157,7 @@ describe("rememberFromSend", () => {
     await rememberFromSend(bg, history, "history: the server answered 500");
     expect(bg.historySentFromTab).not.toHaveBeenCalled();
     await rememberFromSend(bg, history, HISTORY_SENT);
-    expect(bg.historySentFromTab).toHaveBeenCalledWith("55", 2026);
+    expect(bg.historySentFromTab).toHaveBeenCalledWith("55", 2026, undefined);
     await rememberFromSend(bg, waivers({ route: "transactions" }, {}), HISTORY_SENT);
     expect(bg.historySentFromTab).toHaveBeenCalledTimes(1);
   });
