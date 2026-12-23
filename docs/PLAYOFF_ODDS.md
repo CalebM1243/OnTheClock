@@ -37,7 +37,7 @@ account's own reads only, also after a restart.
 
 ## Your title chance once the playoffs have started (issue #949)
 
-Until the playoffs start the page's curve shows the odds after each regular-season week. From then on it states your chance to win the title from where the bracket stands, round by round, in `bracket` on the answer. Method and numbers: `swarm-1222/title-odds/RESULTS.md` (2022-25 leagues, a tuning part and 2025 looked at once; not a held-out test).
+Until the playoffs start the page's curve shows the odds after each regular-season week. From then on it states your chance to win the title from where the bracket stands, round by round, in `bracket` on the answer. Method and numbers: issue #949 (2022-25 leagues, a tuning part and 2025 looked at once; not a held-out test).
 
 - **Bracket.** Sleeper: the league's own `winners_bracket`, following only the games that lead to the title (a team that first appears after round 1 had a bye; a reseeding league plays the best seed against the worst each round). If the answer cannot be read or makes no sense (rounds that are not whole numbers, a team that is not in the league, a team twice), or a round Sleeper still shows as undecided has been played, the bracket is rebuilt from the seeds and the weeks played (a tie goes to the higher seed) and the page says so. ESPN: rebuilt from the seeds, and the page says ESPN brackets are untested.
 - **A game.** `P(a beats b) = Phi((mean_a - mean_b) / sqrt(var_a + var_b))`; a variance is the weeks still to play times `(0.22 x the league's average team score)^2` (about 28 points a week). A two-week round adds its two weeks. Paths are counted exactly; a reseeding bracket over 8 teams is drawn 4000 times with a fixed seed.
