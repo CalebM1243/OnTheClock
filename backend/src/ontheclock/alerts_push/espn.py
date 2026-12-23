@@ -4,7 +4,8 @@ The server can't read a private ESPN league by itself and keeps no ESPN sign-in,
 is **the last read the extension sent**, worked out as the Lineup tab does it, with
 Sleeper's newer injury news and numbers. Every
 alert says how old that read is, and without a read from this NFL week the person is
-told the lineup wasn't checked.
+told the lineup wasn't checked. The Sunday waiver alert names what the Waivers tab
+answers from that read, or nobody when it is more than a day old.
 """
 
 from __future__ import annotations
@@ -16,19 +17,23 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ontheclock.alerts_push.store import League
+from ontheclock.api.waivers import WaiverAdvice
 from ontheclock.lineups.league import LineupWeek
 from ontheclock.waivers.espn import EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
 
-from .loop import MAX_AGE_SECONDS, READ_SECONDS, STALE, Read
+from .loop import MAX_AGE_SECONDS, READ_SECONDS, STALE, Read, WaiverRead
 
 log = logging.getLogger(__name__)
 
 FRESH_ENOUGH = timedelta(minutes=15)
 """A read this new needs no newer injury news to count as checked."""
 EASTERN = "America/New_York"
+TOO_OLD_FOR_WAIVERS = timedelta(hours=24)
+"""Free players change too fast for an older read to name anyone."""
+OPEN_ESPN = "Open your league on ESPN to see Sunday's waiver moves."
 
 KeptReader = Callable[[int, str], Awaitable[Kept | None]]
 """``(account, league id)``: the league as last read, restored after a restart."""
@@ -39,6 +44,10 @@ WeekOf = Callable[
 ]
 """``(snapshot, read at, news)``: the week the Lineup tab works from, and when the injury
 news in it was read."""
+
+
+TabReader = Callable[[int, str], Awaitable[tuple[WaiverAdvice, Kept] | None]]
+"""``(account, league id)``: what the Waivers tab answers now, and the read it is from."""
 
 
 def visit_note(read_at: datetime, zone: str) -> str:
@@ -91,3 +100,29 @@ class EspnReader:
             # Without the set lineup there is nothing to compare: not "all fine".
             return Read(missing=True)
         return Read(week, note=visit_note(kept.read_at, league.zone))
+
+
+class EspnWaiverReader:
+    def __init__(self, tab: TabReader, clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+        self._tab = tab
+        self._clock = clock
+
+    async def __call__(self, account: int, league: League, slate: Slate) -> WaiverRead:
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                found = await self._tab(account, league.league_id)
+        except Exception as exc:
+            name = type(exc).__name__
+            log.warning("phone alerts: an ESPN league's waivers weren't read (%s)", name)
+            return WaiverRead(failed=True)
+        if found is None:
+            return WaiverRead(say=OPEN_ESPN)
+        advice, kept = found
+        now = self._clock()
+        this_week = (kept.season, kept.period) == (slate.season, slate.week)
+        if not this_week or now - kept.read_at > TOO_OLD_FOR_WAIVERS:
+            return WaiverRead(say=OPEN_ESPN)
+        checked = advice.injuries_at
+        if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
+            return WaiverRead(failed=True)
+        return WaiverRead(advice, note=visit_note(kept.read_at, league.zone))

@@ -425,7 +425,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 "espn": _espn_alert_reader(app),
             },
             active=active,
-            waiver_readers={"sleeper": alert_loop.SleeperWaiverReader(service, lines, owner)},
+            waiver_readers={
+                "sleeper": alert_loop.SleeperWaiverReader(service, lines, owner),
+                "espn": _espn_waiver_reader(app),
+            },
         )
     )
 
@@ -447,6 +450,16 @@ def _espn_alert_reader(app: FastAPI) -> espn_alerts.EspnReader:
         return await waivers.espn_alert_week(app, snapshot, read_at, told)
 
     return espn_alerts.EspnReader(kept, news, week_of)
+
+
+def _espn_waiver_reader(app: FastAPI) -> espn_alerts.EspnWaiverReader:
+    async def tab(account_id: int, league_id: str) -> tuple[waivers.WaiverAdvice, Kept] | None:
+        restorer: Restorer | None = app.state.league_restorer
+        if restorer is not None:
+            await restorer.restore(app, account_id, league_id, (Kind.WAIVERS,))
+        return await waivers.espn_tab(app, caller_key(account_id), league_id)
+
+    return espn_alerts.EspnWaiverReader(tab)
 
 
 def _push_subject(settings: Settings) -> str:
