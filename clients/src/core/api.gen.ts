@@ -1996,6 +1996,7 @@ export interface WaiverAlert {
   readonly adds: number | null;
   readonly inLineup: boolean;
   readonly inSetLineup: boolean | null;
+  readonly inactivesOut: boolean;
   readonly kind: "injury" | "rising";
   readonly overLimit: number | null;
   readonly player: WaiverPlayer;

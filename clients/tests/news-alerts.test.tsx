@@ -53,6 +53,7 @@ const OUT_ALERT: WaiverAlert = {
   kind: "injury",
   inSetLineup: false,
   started: false,
+  inactivesOut: false,
   player: HURT,
   inLineup: true,
   pointsAtStake: 24.6,
@@ -76,6 +77,7 @@ const RISING: WaiverAlert = {
   kind: "rising",
   inSetLineup: null,
   started: false,
+  inactivesOut: false,
   player: player("7", "Dee Rising", { position: "WR" }),
   inLineup: false,
   pointsAtStake: 11,
@@ -155,6 +157,22 @@ describe("alert wording", () => {
     expect(
       actionText({ ...OUT_ALERT, action: "watch", inLineup: false }, playerLabel, true),
     ).toMatch(/no change/);
+    // Once the inactive list is out and he is still projected to play (issue #893): no "check".
+    const settled = { ...OUT_ALERT, action: "watch" as const, inactivesOut: true };
+    expect(actionText(settled, playerLabel)).toBe(
+      "He still starts. The inactives are out and he is still projected to play.",
+    );
+    expect(actionText(settled, playerLabel, true)).toBe(
+      "The inactives are out and he is still projected to play.",
+    );
+    expect(actionText(settled, playerLabel)).not.toMatch(/Check the inactives/);
+    // A server from before the field was sent keeps the old wording.
+    const { inactivesOut: _gone, ...older } = { ...OUT_ALERT, action: "watch" as const };
+    expect(actionText(older as WaiverAlert, playerLabel)).toMatch(/Check the inactives/);
+    // Before the inactives: the old wording.
+    expect(actionText({ ...settled, inactivesOut: false }, playerLabel)).toMatch(
+      /Check the inactives about 90 minutes/,
+    );
     // Where he sits in the lineup the person set (issue #810).
     const bench = { ...OUT_ALERT, action: "watch" as const, inLineup: false };
     expect(actionText({ ...bench, inSetLineup: true }, playerLabel)).toBe(
