@@ -12,7 +12,7 @@ import { HowSure } from "./HowSure";
 import { chance, RAIN_RETRY_MS, ReadAt } from "./Lineup";
 import { LINEUP_409, loadLineup, type LoadedLineup } from "./lineup-load";
 import { Loading } from "./Loading";
-import { Freshness, useLiveRead, type LiveRead } from "./keep-current";
+import { Freshness, useLiveRead, type Fresh, type LiveRead } from "./keep-current";
 import { loadAdvice, loadChoice, loadEspnAdvice, type Failure, type Loaded } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { NeedsKey } from "./NeedsKey";
@@ -344,18 +344,33 @@ function ThisWeekPanel(props: TabProps): JSX.Element {
   return <WeekLoaded {...props} leagueId={leagueId} />;
 }
 
+/** One "checking" line while either answer is being read again (with the older time), and a
+ * failure notice for each answer that could not be had, since those name different things. */
+function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX.Element {
+  const { lineup, advice } = props;
+  const times = [lineup.arrivedAt, advice.arrivedAt].filter((t): t is number => t !== null);
+  const checking = {
+    arrivedAt: times.length === 0 ? null : Math.min(...times),
+    checking: lineup.checking || advice.checking,
+    failed: false,
+    refresh: lineup.refresh,
+  };
+  return (
+    <>
+      <Freshness read={checking} what="" />
+      <Freshness read={{ ...lineup, checking: false }} what="a newer lineup" />
+      <Freshness read={{ ...advice, checking: false }} what="newer moves" />
+    </>
+  );
+}
+
 function WeekLoaded(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { lineup, advice, again } = useAnswers(props, props.leagueId);
   return (
     <ThisWeekView
       lineup={lineup.loaded}
       advice={advice.loaded}
-      notice={
-        <>
-          <Freshness read={lineup} what="a newer lineup" />
-          <Freshness read={advice} what="newer moves" />
-        </>
-      }
+      notice={<Notices lineup={lineup} advice={advice} />}
       platform={props.platform}
       onOpen={props.onOpenTab ?? (() => undefined)}
       onAgain={again}

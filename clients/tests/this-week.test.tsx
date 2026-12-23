@@ -667,6 +667,27 @@ describe("This week when the phone wakes", () => {
     expect(calls.n).toBe(before);
   });
 
+  it("says it is checking once, not once for each answer", async () => {
+    let clock = NOW;
+    let release: () => void = () => undefined;
+    let hold: Promise<void> | null = null;
+    const base = ok();
+    const fetch: LeagueFetch = async (url, init) => {
+      if (hold !== null) await hold;
+      return base(url, init);
+    };
+    app(fetch, "sleeper", () => clock);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    hold = new Promise<void>((resolve) => (release = resolve));
+    clock += 10 * 60_000;
+    visibility("hidden");
+    visibility("visible");
+    await waitFor(() => expect(screen.getAllByText(/Checking for newer news/)).toHaveLength(1));
+    expect(screen.getByText(/Checking for newer news\. This is from/)).toBeTruthy();
+    release();
+    await waitFor(() => expect(screen.queryByText(/Checking for newer news/)).toBeNull());
+  });
+
   it("says so when a newer read fails, and keeps what was shown", async () => {
     let clock = NOW;
     let fail = false;
