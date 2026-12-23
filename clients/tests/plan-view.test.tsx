@@ -342,7 +342,7 @@ describe("'is gone'", () => {
 
   it("is said in a keeper draft, where keepers sit on the board at much later picks", () => {
     const state = takeFirst(between(null, 26), 27);
-    const live = structuredClone(state.live!) as LiveMessage;
+    const live = structuredClone(state.live!);
     const mine = state.advice!.advice.managerId;
     const keeper = (pickNo: number, platformId: string, id: string) => ({
       ...live.snapshot.picks[0]!,
