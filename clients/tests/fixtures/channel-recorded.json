@@ -6,6 +6,7 @@
   "snapshot": {
    "anomalies": [],
    "context": {
+    "bestBall": false,
     "draftId": "d1",
     "keepers": [],
     "leagueId": "l1",
@@ -1293,6 +1294,7 @@
       "value": -135.0
      }
     ],
+    "orderedBy": "advice",
     "ruledOut": {},
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
@@ -1325,7 +1327,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T18:38:04.996825Z",
+   "readAt": "2026-12-22T23:31:45.381059Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -1353,6 +1355,7 @@
   "snapshot": {
    "anomalies": [],
    "context": {
+    "bestBall": false,
     "draftId": "d1",
     "keepers": [],
     "leagueId": "l1",
@@ -2600,6 +2603,7 @@
       "value": -135.0
      }
     ],
+    "orderedBy": "advice",
     "ruledOut": {},
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
@@ -2632,7 +2636,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T18:38:04.996825Z",
+   "readAt": "2026-12-22T23:31:45.381059Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -2660,6 +2664,7 @@
   "snapshot": {
    "anomalies": [],
    "context": {
+    "bestBall": false,
     "draftId": "d1",
     "keepers": [],
     "leagueId": "l1",
@@ -3952,6 +3957,7 @@
       "value": -135.0
      }
     ],
+    "orderedBy": "advice",
     "ruledOut": {},
     "unfilledSlots": [],
     "whyNotAhead": "no pick predictions for this draft"
@@ -3986,7 +3992,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T18:38:04.996825Z",
+   "readAt": "2026-12-22T23:31:45.381059Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",
@@ -4017,13 +4023,13 @@
    "platformId": "4034",
    "playerKey": "sleeper:4034"
   },
-  "sentAt": "2026-12-22T18:38:05.039414Z",
+  "sentAt": "2026-12-22T23:31:45.424865Z",
   "type": "block"
  },
  {
   "at": "2027-08-28T18:00:41.507000Z",
   "block": null,
-  "sentAt": "2026-12-22T18:38:05.039520Z",
+  "sentAt": "2026-12-22T23:31:45.425018Z",
   "type": "block"
  },
  {
@@ -4031,7 +4037,7 @@
    "asOf": "2027-01-15T08:00:00Z",
    "daysOld": null,
    "players": 40,
-   "readAt": "2026-12-22T18:38:05.042786Z",
+   "readAt": "2026-12-22T23:31:45.428416Z",
    "rulesNotApplied": {},
    "season": "2027",
    "source": "madeup",

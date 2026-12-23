@@ -141,6 +141,45 @@ def simulate_availability(
     )
 
 
+NEVER_TAKEN = 10**6
+"""In :func:`simulate_room`: the pick number of a player nobody takes."""
+
+
+def simulate_room(
+    model: PickModel,
+    universe: Universe,
+    state: BatchState,
+    upcoming: Sequence[tuple[int, int]],
+    *,
+    runs: int,
+    rng: np.random.Generator,
+    log_posteriors: Mapping[int, Array] | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> NDArray[np.int64]:
+    """(runs, players): the pick number at which each player is taken when the
+    ``upcoming`` picks (``(team, pick_no)``, in order) are simulated, or
+    :data:`NEVER_TAKEN`. ``state`` is not modified; ``stop`` as in
+    :func:`simulate_availability`. Only a model with draft styles can do this."""
+    if not isinstance(model, LogitMixture):
+        raise ValueError("this pick model can't simulate a room to the end")
+    if state.runs != 1:
+        raise ValueError("start from a single-run state")
+    if not 1 <= runs <= MAX_RUNS:
+        raise ValueError(f"runs must be in 1..{MAX_RUNS}")
+    batch = state.copy(runs=runs)
+    taken = np.full((runs, universe.size), NEVER_TAKEN, dtype=np.int64)
+
+    def record(done: int, choice: NDArray[np.int64]) -> None:
+        if stop is not None and stop():
+            raise SimulationStopped
+        chose = choice >= 0
+        taken[np.flatnonzero(chose), choice[chose]] = upcoming[done - 1][1]
+
+    if upcoming:
+        _run_mixture(model, universe, batch, upcoming, rng, log_posteriors or {}, record)
+    return taken
+
+
 def _run_adp_noise(
     model: AdpNoiseModel,
     universe: Universe,

@@ -1245,6 +1245,7 @@ def _advice_service(
         players=players,
         timed=timed,
         news=checks_from_settings(settings),
+        planner_seconds=settings.planner_seconds,
         experts=_expert_mix(settings) if projections is not None else None,
     )
 
