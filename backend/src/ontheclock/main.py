@@ -556,6 +556,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
     finder = AppFinder(service, espn_kept)
     app.state.alerts = replace(ready, finder=finder)
     sleeper_waivers = alert_loop.SleeperWaiverReader(service, lines, owner)
+    espn_waivers = _espn_waiver_reader(app)
     return alert_loop.running(
         alert_loop.AlertLoop(
             ready.store,
@@ -568,9 +569,10 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
             active=active,
             waiver_readers={
                 "sleeper": sleeper_waivers,
-                "espn": _espn_waiver_reader(app),
+                "espn": espn_waivers,
             },
             late_readers={"sleeper": sleeper_waivers.late},
+            evening_readers={"sleeper": sleeper_waivers.evening, "espn": espn_waivers.evening},
             rain=hrrr_of(app),
             finder=finder,
         )

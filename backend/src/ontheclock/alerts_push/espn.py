@@ -24,7 +24,9 @@ from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.matchup import Slate
 
-from .loop import MAX_AGE_SECONDS, READ_SECONDS, STALE, Read, WaiverRead
+from .evening import OPEN_ESPN as EVENING_OPEN_ESPN
+from .evening import espn_run, is_due
+from .loop import MAX_AGE_SECONDS, READ_SECONDS, STALE, EveningLook, Read, WaiverRead
 
 log = logging.getLogger(__name__)
 
@@ -133,3 +135,45 @@ class EspnWaiverReader:
         if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
             return WaiverRead(failed=True)
         return WaiverRead(advice, note=visit_note(kept.read_at, league.zone))
+
+    async def evening(
+        self, account: int, league: League, slate: Slate, now: datetime
+    ) -> EveningLook:
+        """For the alert the evening before the league's main run. ESPN's settings aren't
+        read: the run is the ``waiverProcessDate`` most free players on waivers share in
+        the last read. Without a usable read, one line on Tuesday says to open the league.
+        The week just being finished counts (Monday evening, slate already on next week)."""
+        try:
+            async with asyncio.timeout(READ_SECONDS):
+                found = await self._tab(account, league.league_id)
+        except Exception as exc:
+            name = type(exc).__name__
+            log.warning("phone alerts: an ESPN league's waivers weren't read (%s)", name)
+            return EveningLook(failed=True)
+        say = EveningLook(read=WaiverRead(say=EVENING_OPEN_ESPN))
+        if found is None:
+            return say
+        advice, kept = found
+        snapshot = kept.snapshot
+        if snapshot is None and kept.upload:
+            snapshot = EspnWaiverSnapshot.model_validate_json(kept.sent())
+        if snapshot is not None and season_ended(snapshot, slate.week):
+            return EveningLook()  # a league that has ended has nothing to alert about
+        recent = (kept.season, kept.period) in {
+            (slate.season, slate.week),
+            (slate.season, slate.week - 1),
+        }
+        if not recent or now - kept.read_at > TOO_OLD_FOR_WAIVERS or snapshot is None:
+            return say
+        rostered = {p for team in snapshot.teams for p in team.players}
+        free = [p for p in snapshot.players if p.id not in rostered]
+        run = espn_run(
+            (p.waiver_process_date for p in free if p.status == "WAIVERS"), now, len(free)
+        )
+        if run is None or not is_due(now, run):
+            return EveningLook(run)
+        checked = advice.injuries_at
+        if (checked is None or now - checked > STALE) and now - kept.read_at > FRESH_ENOUGH:
+            return EveningLook(run, read=WaiverRead(failed=True))
+        read = WaiverRead(advice, note=visit_note(kept.read_at, league.zone))
+        return EveningLook(run, read=read)
