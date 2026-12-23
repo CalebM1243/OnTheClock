@@ -110,6 +110,19 @@ jobs:
         shell: pwsh
         timeout-minutes: 3
         run: ./deploy/tests/snapshot-task.tests.ps1
+      - name: The draft-night backup script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path deploy/draft-backup.ps1), [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: The draft-night backup checks, starts, refuses and stops as the owner needs
+        # A real child process and ports against a stand-in for uvicorn; the real server
+        # with the script's settings is tested in the draft night chaos job.
+        shell: pwsh
+        timeout-minutes: 4
+        run: ./deploy/tests/draft-backup.tests.ps1
       - name: The news evidence task script parses
         shell: pwsh
         run: |
@@ -213,6 +226,11 @@ jobs:
         shell: powershell
         timeout-minutes: 6
         run: .\deploy\tests\home-setup.tests.ps1
+      - name: The draft-night backup script, under Windows PowerShell
+        # Real processes and ports, taskkill and a stand-in for uvicorn in a real venv.
+        shell: powershell
+        timeout-minutes: 4
+        run: .\deploy\tests\draft-backup.tests.ps1
 
   railway-config:
     name: Railway settings (.railway/railway.ts)

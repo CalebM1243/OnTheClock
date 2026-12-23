@@ -21,6 +21,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | Doc | What it covers |
 |---|---|
 | [DEPLOY.md](DEPLOY.md) | The Railway deploy, automatic deploys, new models without a deploy, accounts, Google sign-in |
+| [DRAFT_DAY.md](DRAFT_DAY.md) | One page for draft night: the day-before check, and running the server on the PC if Railway is down |
 | [MONITORING.md](MONITORING.md) | Alerts when the live server is in trouble, the status token, the 15-minute checks |
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
