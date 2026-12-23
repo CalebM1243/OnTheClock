@@ -1190,9 +1190,7 @@ def test_attention_is_read_from_what_a_manager_did() -> None:
         "first_kdef_from_end": 1,
         "adds": 1,
     }
-    assert whole_attention.adds_by_team(season) == {1: 1}
-    assert whole_attention.top_quarter_by_moves(season, (1, 2, 3, 4), 1)
-    assert not whole_attention.top_quarter_by_moves(season, (1, 2, 3, 4), 2)
+    assert whole_attention.adds_by_team(season, 2) == {1: 1}
 
 
 def test_each_cut_needs_all_of_its_signals() -> None:
@@ -1205,8 +1203,80 @@ def test_each_cut_needs_all_of_its_signals() -> None:
         {"move_weeks": 9},
         {"first_kdef_from_end": 5},
         {"first_kdef_from_end": None},
-        {"adds": 19},
+        {"adds": 12},
     ):
         assert not whole_attention.is_in({**keen, **change}, strict)
     short = {**keen, "weeks": 5, "move_weeks": 4}
     assert whole_attention.is_in(short, whole_attention.COMPETITIVE)
+
+
+def listed_reports() -> SeasonReports:
+    """``bye``'s club has no week 1 game, ``res`` is on reserve in week 1, ``dbt`` is
+    Doubtful in week 2."""
+    games = [
+        {"week": str(w), "home_team": "ARI", "away_team": "ATL", "weekday": "Sunday"}
+        for w in range(1, 13)
+    ]
+    rosters = [
+        {
+            "game_type": "REG",
+            "week": str(week),
+            "gsis_id": f"g{player}",
+            "sleeper_id": player,
+            "status": status,
+            "team": team,
+        }
+        for player, week, status, team in (
+            ("bye", 1, "ACT", "BUF"),
+            ("res", 1, "RES", "ARI"),
+            ("dbt", 2, "ACT", "ARI"),
+        )
+    ]
+    injury = {
+        "game_type": "REG",
+        "week": "2",
+        "gsis_id": "gdbt",
+        "report_status": "Doubtful",
+        "practice_status": "",
+    }
+    return SeasonReports.build([injury], rosters, games)
+
+
+def test_every_signal_counts_only_what_it_names() -> None:
+    def move(kind: TransactionType, week: int, status: TransactionStatus) -> Transaction:
+        return Transaction(
+            type=kind, status=status, week=week, roster_ids=(1,), adds={f"a{week}": 1}
+        )
+
+    done, failed = TransactionStatus.COMPLETE, TransactionStatus.FAILED
+    moves = {
+        3: move(TransactionType.TRADE, 3, done),
+        4: move(TransactionType.WAIVER, 4, failed),
+        5: move(TransactionType.FREE_AGENT, 5, done),
+        12: move(TransactionType.FREE_AGENT, 12, done),
+    }
+    starters = {1: ("bye", "res"), 2: ("dbt", "0"), 12: ("0", "0")}
+    weeks = tuple(
+        Week(
+            week=w,
+            teams=(TeamWeek(roster_id=1, points=0.0, starters=starters.get(w, ()), players=()),),
+            transactions=(moves[w],) if w in moves else (),
+        )
+        for w in range(1, 13)
+    )
+    picks = tuple(
+        DraftPickRecord(pick_no=i + 1, round=r, roster_id=t, player_id=p)
+        for i, (r, t, p) in enumerate(((2, 1, "kick"), (1, 2, "def")))
+    )
+    season = hand_season(hand_stats()).model_copy(
+        update={"weeks": weeks, "draft": DraftRecord(type="snake", rounds=3, picks=picks)}
+    )
+    positions = {"kick": Position.K, "def": Position.DEF}
+    found = whole_attention.behaviour(season, 1, listed_reports(), positions, 14)
+    assert found == {
+        "dead_starts": 4,
+        "move_weeks": 2,
+        "weeks": 11,
+        "first_kdef_from_end": 2,
+        "adds": 1,
+    }

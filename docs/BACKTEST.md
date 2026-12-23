@@ -523,7 +523,7 @@ those who follow every week and prepare, told apart only by what they did in wee
 Out or Doubtful player started; a claim, add or drop in at least 9 of the 11 weeks; and no
 kicker or defence drafted before the last 4 rounds. About the top third of 2025 teams.
 Beside it: a `looser` cut (2 such starts, 7 weeks, last 5 rounds), a `strictest` one (10
-weeks and 20 adds), all seats and managers who stayed active. Staying attentive partly
+weeks and 13 adds), all seats and managers who stayed active. Staying attentive partly
 means still being in contention, so no group is free of how the season went.
 
 **Reading it.** Points a week are over the regular season, also for weeks 1-4, 5-9 and 10
