@@ -255,7 +255,7 @@ def _news(status: str = "drafting", **metadata: Any) -> AuctionBlockChanged:
 
 
 def test_the_team_choosing_is_named_while_nobody_is_up() -> None:
-    nobody = {"nominated_player_id": None, "highest_offer": None}
+    nobody: dict[str, Any] = {"nominated_player_id": None, "highest_offer": None}
     news = _news(**nobody, nominating_slot="4")
     assert (news.block, news.nominating_slot) == (None, 4)
     # A slot that doesn't read right is not guessed; no word means not known.
