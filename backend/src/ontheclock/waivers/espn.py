@@ -25,6 +25,7 @@ from ontheclock.adapters.espn.mapping import LINEUP_SLOTS, POSITIONS, defense_te
 from ontheclock.domain.enums import Position
 from ontheclock.domain.enums import RosterSlot as Slot
 from ontheclock.domain.models import ExtensionModel
+from ontheclock.waivers.addable import add_now_first, espn_addable
 from ontheclock.waivers.live import HELPER, MAX_SEATS, LiveAdvice, LivePlayer, advise
 from ontheclock.waivers.matchup import WeekLines, started_players
 from ontheclock.waivers.season_end import (
@@ -165,6 +166,11 @@ class EspnSnapshotPlayer(ExtensionModel):
     season_per_game: Points | None = None
     """ESPN's own average per game for that projection (not for team defenses, see
     :func:`_per_game`); ``None`` from older extensions."""
+    status: Annotated[str | None, Field(max_length=20)] = None
+    """For a free player, ESPN's ``FREEAGENT`` or ``WAIVERS``; ``None`` for a rostered
+    one, and from older extensions."""
+    waiver_process_date: Annotated[int | None, Field(ge=0, le=4_102_444_800_000)] = None
+    """When his waivers run (epoch ms)."""
 
 
 class EspnWaiverSnapshot(ExtensionModel):
@@ -471,7 +477,14 @@ def espn_advice(
             pid: replace(players[pid], per_game=value) for pid, value in corrected.items()
         }
         helper = replace(HELPER, strict=_strict(players, [str(p) for p in mine.players], corrected))
+    free = {
+        str(p.id): (p.status, p.waiver_process_date, players[str(p.id)].team)
+        for p in snapshot.players
+        if str(p.id) not in rostered
+    }
     return advise(
+        addable=espn_addable(free, read_at, now or read_at, games),
+        add_now_first=add_now_first(now or read_at, games),
         helper=helper,
         started=started,
         locked=locked,

@@ -38,6 +38,7 @@ const ADVICE: WaiverAdvice = {
       toIr: null,
       weeksLeft: null,
       fromNextWeek: false,
+      addable: null,
     },
   ],
   streams: [],
@@ -48,7 +49,16 @@ const ADVICE: WaiverAdvice = {
   refreshSeconds: null,
   resting: [],
   trending: [
-    { player: QB, adds: 5, gain: 12, drop: null, worthClaim: true, overLimit: 2, toIr: null },
+    {
+      player: QB,
+      adds: 5,
+      gain: 12,
+      drop: null,
+      worthClaim: true,
+      addable: null,
+      overLimit: 2,
+      toIr: null,
+    },
   ],
   alerts: [],
   hasDefenders: false,
@@ -56,6 +66,7 @@ const ADVICE: WaiverAdvice = {
   smallMoves: false,
   wednesdayForecast: false,
   irReturns: [],
+  lookAgain: null,
   guillotine: null,
 };
 

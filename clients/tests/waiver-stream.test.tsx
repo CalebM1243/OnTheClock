@@ -33,11 +33,13 @@ const SWAP: WaiverStream = {
   drop: player("CHI", "Chicago", "DEF"),
   needsDrop: false,
   bid: 0,
+  addable: null,
 };
 
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 16,
+    lookAgain: null,
     guillotine: null,
     starters: [],
     roster: [],
