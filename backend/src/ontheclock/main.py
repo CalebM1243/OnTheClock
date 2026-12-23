@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, Request
 
 from ontheclock import __version__
@@ -21,6 +22,8 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
+from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
     access,
     account,
@@ -28,6 +31,7 @@ from ontheclock.api import (
     admin_captures,
     admin_espn_numbers,
     admin_models,
+    alerts,
     auth,
     board,
     channel,
@@ -121,6 +125,7 @@ from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
 from ontheclock.waivers.matchup import GameLines
+from ontheclock.waivers.stand_in import StandIn
 
 log = logging.getLogger(__name__)
 
@@ -173,7 +178,7 @@ def create_app(
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
             try:
-                async with serving(app):
+                async with _phone_alerts(app, settings), serving(app):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
@@ -211,6 +216,7 @@ def create_app(
             # In-season captures of Sleeper for waiver backtests (docs/CAPTURES.md),
             # at the back of the queue like the history reads.
             captures.running(_capture_loop(app, settings, reader)),
+            _standing_in(app, _stand_in(settings, client)),
         ):
             hub = DraftHub(
                 lambda draft_id: SleeperDraftSource(live, draft_id, config=polling),
@@ -309,6 +315,7 @@ def create_app(
         draft_report.router,
         trades.router,
         lineup.router,
+        alerts.router,
         board.router,
         channel.router,
         espn.router,
@@ -355,6 +362,65 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
         app.state.notes = None
         app.state.adp_history = None
         notes.close()
+
+
+@contextlib.asynccontextmanager
+async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
+    """Phone alerts (:mod:`ontheclock.alerts_push`): off without the accounts file and
+    the data key. The signing key is made here on the first start and kept."""
+    beside = settings.accounts_db
+    path = None if beside is None else beside.with_name(PUSH_FILE)
+    with opened_push_store(path, _data_key(settings)) as store:
+        async with httpx.AsyncClient(follow_redirects=False) as client:
+            app.state.alerts = app.state.alerts_store = None
+            app.state.alerts_store = store
+            if store is not None and store.usable:
+                try:
+                    signing = await asyncio.to_thread(store.signing_key)
+                except (sqlite3.Error, OSError) as exc:
+                    log.error("phone alerts are off (%s)", type(exc).__name__)
+                else:
+                    app.state.alerts = alerts.Alerts(
+                        store, Sender(signing, _push_subject(settings), client=client)
+                    )
+            try:
+                yield
+            finally:
+                app.state.alerts = app.state.alerts_store = None
+
+
+def _push_subject(settings: Settings) -> str:
+    """Who the push services are told is sending: this server, else the project."""
+    origin = settings.public_origin
+    if origin is not None and origin.startswith("https://"):
+        return origin
+    return "https://github.com/CalebM1243/OnTheClock"
+
+
+def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
+    def store() -> PushStore | None:
+        held: PushStore | None = getattr(app.state, "alerts_store", None)
+        settings: Settings = app.state.settings
+        beside = settings.accounts_db
+        # As for imports: a file that can't be opened may hold the account's phones.
+        if held is None and beside is not None and beside.with_name(PUSH_FILE).exists():
+            raise RuntimeError("the phone alerts file can't be opened")
+        return held
+
+    def alerts_count(account_id: int) -> int:
+        held = store()
+        return 0 if held is None else held.count(account_id)
+
+    def alerts_forget(account_id: int) -> int:
+        held = store()
+        return 0 if held is None else held.delete_account(account_id)
+
+    holders.register(
+        "phone-alerts",
+        "Phones turned on for alerts (their push addresses, encrypted)",
+        count=alerts_count,
+        forget=alerts_forget,
+    )
 
 
 def _add_lineup_data(app: FastAPI, holders: AccountDataHolders) -> None:
@@ -653,6 +719,7 @@ def _add_account_data(app: FastAPI) -> None:
 
     _add_rewind_holder(app, holders)
     _add_league_copies_holder(app, holders)
+    _add_alerts_holder(app, holders)
 
     # Imported league drafts (:mod:`ontheclock.imports`), kept on disk.
     def imported() -> ImportStore | None:
@@ -940,6 +1007,31 @@ def _include_admin(app: FastAPI, settings: Settings) -> None:
     app.state.captures = None
     # Set once the server has started (the models' store exists only then).
     app.state.model_swapper = None
+
+
+def _stand_in(settings: Settings, client: SleeperClient) -> StandIn | None:
+    """The stand-in for Sleeper's weekly numbers, if the server keeps its files."""
+    if settings.own_week_dir is None or settings.weekly_source == "sleeper":
+        return None
+    return StandIn(
+        settings.own_week_dir,
+        client,
+        mode=settings.weekly_source,
+        kept=KeptCopies(settings.kept_dir),
+    )
+
+
+@asynccontextmanager
+async def _standing_in(app: FastAPI, stand_in: StandIn | None) -> AsyncIterator[None]:
+    """Keep the stand-in's files fresh while the server runs."""
+    app.state.stand_in = stand_in
+    if stand_in is not None:
+        stand_in.start()
+    try:
+        yield
+    finally:
+        if stand_in is not None:
+            stand_in.stop()
 
 
 def _capture_loop(

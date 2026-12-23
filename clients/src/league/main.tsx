@@ -5,6 +5,8 @@ import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
 import { LeagueApp } from "./LeagueApp";
+import { pageLinks } from "./deep-link";
+import { pushBrowser } from "./phone-alerts";
 import { LEAGUE_CSS } from "./styles";
 import { tabsCss } from "./tabs";
 
@@ -13,12 +15,16 @@ if (host !== null) {
   const style = document.createElement("style");
   style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + tabsCss() + SITE_NAV_CSS;
   document.head.append(style);
+  const links = pageLinks(window, navigator.serviceWorker);
+  const push = pushBrowser(window);
   render(
     <LeagueApp
       serverUrl={location.origin}
       storage={localStorage}
       fetch={(url, init) => fetch(url, init)}
       now={() => Date.now()}
+      links={links}
+      push={push}
     />,
     host,
   );

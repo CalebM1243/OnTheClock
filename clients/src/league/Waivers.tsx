@@ -17,6 +17,7 @@ import { Counted } from "./counted";
 import { GuillotineSection } from "./Guillotine";
 import {
   ageText,
+  weeklySourceText,
   ESPN_CHOICE_KEY,
   leagueIdFromInput,
   loadAdvice,
@@ -369,6 +370,7 @@ function MovesSection(props: {
   const { advice } = props;
   const age = ageText(advice.projectionsAt, props.now);
   const newsLine = newsWindowText(advice.newsWindow, advice.refreshSeconds);
+  const sourceLine = weeklySourceText(advice.weeklySource);
   return (
     <section class="ots-card" aria-labelledby="otl-moves-title">
       <h2 id="otl-moves-title">Week {advice.week} waiver moves</h2>
@@ -380,6 +382,7 @@ function MovesSection(props: {
         </button>
       </p>
       {newsLine !== "" && <p class="otl-window">{newsLine}</p>}
+      {sourceLine !== "" && <p class="otl-window">{sourceLine}</p>}
       {advice.resting?.map((line) => (
         <p key={line} class="otl-window">
           {line}

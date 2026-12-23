@@ -14,6 +14,9 @@ import { fileURLToPath } from "node:url";
 import { encodePng } from "./png.mjs";
 
 export const ICON_SIZES = [16, 32, 48, 128];
+/** The dashboard's home-screen icons (src/dashboard/public/icons): filled edge to edge,
+ * because a phone paints transparent corners black and rounds the square itself. */
+export const APP_ICON_SIZES = [180, 192, 512];
 export const AMBER = [0xff, 0xb2, 0x24];
 export const DARK = [0x0f, 0x13, 0x18];
 
@@ -82,11 +85,35 @@ export function iconPng(size) {
     return encodePng(size, size, drawIcon(size));
 }
 
+/** The home-screen icon at `size`: the mark at 70% on the panel's dark square. */
+export function appIconPng(size) {
+    const art = Math.round(size * 0.7);
+    const mark = drawIcon(art);
+    const pad = Math.floor((size - art) / 2);
+    const pixels = Buffer.alloc(size * size * 4);
+    for (let at = 0; at < pixels.length; at += 4) pixels.set([...DARK, 255], at);
+    for (let y = 0; y < art; y += 1)
+        for (let x = 0; x < art; x += 1) {
+            const from = (y * art + x) * 4;
+            const to = ((y + pad) * size + x + pad) * 4;
+            const alpha = mark[from + 3] / 255;
+            for (let c = 0; c < 3; c += 1)
+                pixels[to + c] = Math.round(mark[from + c] * alpha + DARK[c] * (1 - alpha));
+        }
+    return encodePng(size, size, pixels);
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = fileURLToPath(new URL("../src/extension/icons/", import.meta.url));
     mkdirSync(out, { recursive: true });
     for (const size of ICON_SIZES) {
         writeFileSync(join(out, `icon-${size}.png`), iconPng(size));
         console.log(`wrote icon-${size}.png`);
+    }
+    const app = fileURLToPath(new URL("../src/dashboard/public/icons/", import.meta.url));
+    mkdirSync(app, { recursive: true });
+    for (const size of APP_ICON_SIZES) {
+        writeFileSync(join(app, `icon-${size}.png`), appIconPng(size));
+        console.log(`wrote app icon-${size}.png`);
     }
 }

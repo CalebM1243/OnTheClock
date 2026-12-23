@@ -13,7 +13,7 @@ import math
 import os
 import tempfile
 from collections.abc import Callable, Iterator
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 from ontheclock.nflverse.cache import Cache, NflverseError
@@ -108,6 +108,16 @@ class OwnWeekStore:
         return failed
 
     # ------------------------------------------------------------- reading
+
+    def fetched_at(self, season: int) -> datetime | None:
+        """When the oldest of the files that change weekly was fetched."""
+        try:
+            held = [self._cache.entry(t, season) for t in _STATS[:2]]
+            held.append(self._cache.entry("schedules"))
+        except NflverseError:
+            return None
+        times = [datetime.fromisoformat(e.fetched_at) for e in held if e is not None]
+        return min(times, default=None)
 
     def load(self, season: int) -> Inputs:
         """Everything held for ``season``. Raises :class:`UnavailableError` when a file

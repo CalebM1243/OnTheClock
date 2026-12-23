@@ -19,7 +19,7 @@ import type {
   TradeTeamOut,
 } from "../core/api.gen";
 import { ANALYZER_CSS } from "./analyzer.styles";
-import { loadChoice, type LeagueFetch, type Platform } from "./load";
+import { loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
 import { TradeIdeas } from "./TradeIdeas";
 import {
@@ -152,8 +152,10 @@ function TradeBuilder(props: TradeAnalyzerProps & { readonly league: TradeLeague
     void analyzeTrade(fetch, serverUrl, token, platform, leagueId, trade).then(setResult);
   };
   const deadline = deadlineNotice(league, Date.now());
+  const sourceLine = weeklySourceText(league.weeklySource);
   return (
     <>
+      {sourceLine !== "" && <p class="otl-note">{sourceLine}</p>}
       {deadline !== null && (
         <p class="otl-note" role="status">
           {deadline}

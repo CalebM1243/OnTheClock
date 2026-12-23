@@ -336,7 +336,7 @@ class _Client:
 
 
 def _ask(service: WaiverService) -> object:
-    _, _, outlook, _ = asyncio.run(service.league_players({}, "2026", 4))
+    _, _, outlook, *_ = asyncio.run(service.league_players({}, "2026", 4))
     return outlook
 
 
@@ -493,7 +493,7 @@ def test_a_rostered_player_the_week_leaves_out_keeps_his_name_and_later_points()
     """A bye: the Trades and Lineup tabs showed his id and counted him worth nothing."""
     service = WaiverService(_Client())  # type: ignore[arg-type]
     rosters = [{"players": ["hot", "cold"]}, "junk", {"players": None}]
-    players, _, outlook, unseated = asyncio.run(service.league_players({}, "2026", 4, rosters))
+    players, _, outlook, unseated, _ = asyncio.run(service.league_players({}, "2026", 4, rosters))
     cold = players["cold"]
     assert (cold.name, cold.position, cold.this_week) == ("F cold", Position.RB, 0.0)
     assert outlook.outlook("cold", 5, 4) > 0.0

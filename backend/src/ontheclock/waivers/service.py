@@ -22,7 +22,11 @@ from typing import Any
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.adapters.sleeper.projections import (
+    SleeperStatRow,
+    league_points,
+    league_table,
+)
 from ontheclock.adapters.sleeper.seasons import log_guillotine_shape, obj
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
@@ -34,6 +38,7 @@ from ontheclock.waivers.elimination_sleeper import (
     guillotine_view,
     is_guillotine,
 )
+from ontheclock.waivers.knowledge import Estimate, Knowledge, News
 from ontheclock.waivers.live import (
     MAX_SEATS,
     LiveAdvice,
@@ -53,7 +58,15 @@ from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
 from ontheclock.waivers.season_end import final_week, sleeper_season
-from ontheclock.waivers.stats import SeasonStats
+from ontheclock.waivers.stand_in import (
+    MIN_PROJECTED,
+    Source,
+    StandIn,
+    Week,
+    live_week,
+    projected,
+)
+from ontheclock.waivers.stats import GAMES_PER_SEASON, SeasonStats
 
 PROJECTIONS_TTL_SECONDS = float(CALM_SECONDS)
 """Next week's and the season's projections: half an hour (no news hangs on them)."""
@@ -103,6 +116,24 @@ class _Kept:
     at: float
 
 
+@dataclass(frozen=True)
+class _Numbers:
+    """What a page's week is valued from: Sleeper's rows, or a stand-in."""
+
+    this_week: _Kept
+    next_week: _Kept | None
+    season: _Kept
+    stand_in: Week | None = None
+
+    @property
+    def source(self) -> Source:
+        return "sleeper" if self.stand_in is None else self.stand_in.source
+
+    @property
+    def read_at(self) -> datetime | None:
+        return self.this_week.read_at if self.stand_in is None else self.stand_in.read_at
+
+
 class WaiverService:
     def __init__(
         self,
@@ -111,8 +142,10 @@ class WaiverService:
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         in_season_form: bool = True,
+        stand_in: StandIn | None = None,
     ) -> None:
         self._client = client
+        self._stand_in = stand_in
         self._monotonic = monotonic
         self._clock = clock
         self._kept: dict[tuple[str, int], _Kept] = {}
@@ -160,22 +193,22 @@ class WaiverService:
         rosters: object = (),
         *,
         lines: GameLines | None = None,
-    ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position]]:
+        owner: bool = False,
+    ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position], Source]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
         expected to score. ``rosters``: the league's, as Sleeper sends them; a rostered
         player the week leaves out (a bye) is filled in as for advice, so every tab
-        shows and values him. Last, the positions of the others it leaves out."""
-        this_week = await self._rows(season, week)
-        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
-        season_rows = await self._rows(season, 0)
+        shows and values him. Then the positions of the others it leaves out, and
+        where this week's numbers came from. ``owner``: the person asking is the
+        server's owner, who may be given the stand-in."""
+        numbers = await self._numbers(season, week, owner=owner)
+        season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
         table = league_scoring(
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
-        players = live_players(
-            this_week.rows, None if next_week is None else next_week.rows, season_rows.rows, table
-        )
+        players = await self._players_of(numbers, season, week, table)
         rostered = [
             p
             for r in (rosters if isinstance(rosters, list) else [])
@@ -185,17 +218,35 @@ class WaiverService:
         unlisted = live_players(season_rows.rows, None, season_rows.rows, table)
         byes = await _byes(lines, season)
         players = with_byes(with_unlisted(players, unlisted, rostered), byes)
-        outlook = await self._outlook(season, week, players, this_week, season_rows, table)
+        outlook = await self._outlook(season, week, players, numbers, table)
         unseated = {
             p: pl.position
             for p, pl in unlisted.items()
             if p not in players and pl.position is not None
         }
-        return players, this_week.read_at, outlook, unseated
+        return players, numbers.read_at, outlook, unseated, numbers.source
 
-    async def season_rows(self, season: str) -> list[SleeperStatRow]:
-        """The season projections (the copy kept for advice)."""
-        return (await self._rows(season, 0)).rows
+    async def season_rows(self, season: str, *, owner: bool = False) -> list[SleeperStatRow]:
+        """The season projections (the copy kept for advice). ``owner``: as for
+        :meth:`league_players`, an older or saved copy will do when they can't be read."""
+        try:
+            return (await self._rows(season, 0)).rows
+        except AdapterError:
+            stand_in = self._stand_in if owner else None
+            if stand_in is None or stand_in.mode == "sleeper":
+                raise
+            held = await self._held_season(stand_in, season)
+            if held is None:
+                raise
+            return held.rows
+
+    async def _held_season(self, stand_in: StandIn, season: str) -> _Kept | None:
+        """The season projections however old: from memory, else the copy on disk."""
+        held = self._kept.get((season, 0))
+        if held is not None:
+            return held
+        saved = await stand_in.kept_season_rows(season)
+        return None if saved is None else _Kept(saved, self._clock(), self._monotonic())
 
     async def advice(
         self,
@@ -204,9 +255,10 @@ class WaiverService:
         *,
         refresh: bool = False,
         lines: GameLines | None = None,
+        owner: bool = False,
     ) -> LiveAdvice:
-        """``refresh``: the person asked for the newest news (Refresh), so this week's
-        projections are read again if a minute old."""
+        """``owner``: as for :meth:`league_players`. ``refresh``: the person asked for the
+        newest news (Refresh), so this week's projections are read again if a minute old."""
         league = obj(await self._client.get_raw(f"/league/{league_id}"))
         rosters = await self._client.get_raw(f"/league/{league_id}/rosters")
         state = obj(await self._client.get_raw_nfl_state())
@@ -230,32 +282,27 @@ class WaiverService:
             daily=bool(settings.get("daily_waivers")),
         )
         fresh = refresh_seconds(window)
-        this_week = await self._rows(
-            season, week, max_age=fresh, min_age=FORCED_MIN_SECONDS if refresh else None
+        numbers = await self._numbers(
+            season,
+            week,
+            owner=owner,
+            max_age=fresh,
+            min_age=FORCED_MIN_SECONDS if refresh else None,
         )
-        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
-        season_rows = await self._rows(season, 0)
+        season_rows = numbers.season
         scoring = finite_numbers(league.get("scoring_settings"))
         table = league_scoring(
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
         byes = await _byes(lines, season)
-        players = with_byes(
-            live_players(
-                this_week.rows,
-                None if next_week is None else next_week.rows,
-                season_rows.rows,
-                table,
-            ),
-            byes,
-        )
+        players = with_byes(await self._players_of(numbers, season, week, table), byes)
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
         # Filled in before the outlook is built, which reads ``players`` too.
         unlisted = with_byes(live_players(season_rows.rows, None, season_rows.rows, table), byes)
         players = with_unlisted(players, unlisted, [*_active(team), *returning])
-        outlook = await self._outlook(season, week, players, this_week, season_rows, table)
+        outlook = await self._outlook(season, week, players, numbers, table)
         budget_left = _budget_left(settings, obj(team.get("settings")))
         roster = _active(team)
         started, locked = await self._kickoffs(lines, int(season), week, players, team, lineup)
@@ -283,7 +330,7 @@ class WaiverService:
             players=players,
             budget_left=budget_left,
             budget_total=_budget_total(settings),
-            projections_at=this_week.read_at,
+            projections_at=numbers.read_at,
             trending=await self._trending_adds(),
             last_week=last_week,
             season=int(season),
@@ -300,7 +347,10 @@ class WaiverService:
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
         return replace(
-            advice, news_window=None if window is None else window.value, refresh_seconds=fresh
+            advice,
+            news_window=None if window is None else window.value,
+            refresh_seconds=fresh,
+            weekly_source=numbers.source,
         )
 
     async def _chopped(
@@ -356,17 +406,19 @@ class WaiverService:
         season: str,
         week: int,
         players: Mapping[str, LivePlayer],
-        this_week: _Kept,
-        season_rows: _Kept,
+        numbers: _Numbers,
         scoring: ScoringSettings,
     ) -> LiveOutlook:
         """This week from Sleeper's projection, later weeks from this season's games
         (:mod:`ontheclock.waivers.live_form`). Switched off, or when the weekly stats
         can't be read in time, :class:`~ontheclock.waivers.live.LiveKnowledge`."""
-        stats = await self._played(season, week, season_rows, scoring)
+        stats = await self._played(season, week, numbers.season, scoring)
         if stats is None:
             return LiveKnowledge(week, players)
-        return form_outlook(week, stats, players, this_week.rows, sleeper_weight=1.0)
+        stand_in = numbers.stand_in
+        rows = numbers.this_week.rows if stand_in is None else stand_in.playing_rows()
+        form = form_outlook(week, stats, players, rows, sleeper_weight=1.0)
+        return form if stand_in is None else replace(form, mix_this_week=False)
 
     async def season_stats(
         self, season: str, week: int, scoring: ScoringSettings
@@ -396,6 +448,94 @@ class WaiverService:
             return None
         self._weekly_failed = None
         return stats
+
+    async def _numbers(
+        self,
+        season: str,
+        week: int,
+        *,
+        owner: bool,
+        max_age: float = PROJECTIONS_TTL_SECONDS,
+        min_age: float | None = None,
+    ) -> _Numbers:
+        """Sleeper's rows. For the owner, the stand-in when this week's can't be read or
+        hold almost nobody (or the server is set to always use it)."""
+        stand_in = self._stand_in if owner else None
+        if stand_in is not None and stand_in.mode == "sleeper":
+            stand_in = None
+        if stand_in is not None and stand_in.mode == "own":
+            if numbers := await self._stood_in(stand_in, season, week):
+                return numbers
+            stand_in = None
+        try:
+            this_week = await self._rows(season, week, max_age=max_age, min_age=min_age)
+        except AdapterError:
+            if stand_in is not None and (numbers := await self._stood_in(stand_in, season, week)):
+                return numbers
+            raise
+        if (
+            stand_in is not None
+            and projected(this_week.rows) < MIN_PROJECTED
+            and (numbers := await self._stood_in(stand_in, season, week))
+        ):
+            return numbers
+        next_week = await self._rows(season, week + 1) if week < MAX_WEEK else None
+        return _Numbers(this_week, next_week, await self._rows(season, 0))
+
+    async def _stood_in(self, stand_in: StandIn, season: str, week: int) -> _Numbers | None:
+        """``None`` when the stand-in can't be had: no season projections anywhere, or
+        no player list."""
+        try:
+            season_rows = await self._rows(season, 0)
+        except AdapterError:
+            held = await self._held_season(stand_in, season)
+            if held is None:
+                return None
+            season_rows = held
+        made = await stand_in.week(season, week)
+        if made is None:
+            return None
+        nothing = _Kept([], self._clock(), self._monotonic())
+        return _Numbers(nothing, None, season_rows, made)
+
+    async def _players_of(
+        self, numbers: _Numbers, season: str, week: int, scoring: ScoringSettings
+    ) -> dict[str, LivePlayer]:
+        stand_in = numbers.stand_in
+        if stand_in is None:
+            return live_players(
+                numbers.this_week.rows,
+                None if numbers.next_week is None else numbers.next_week.rows,
+                numbers.season.rows,
+                scoring,
+            )
+        ppr = league_scoring(1.0)
+        form = await self._form(season, week, numbers.season, scoring)
+        form_ppr = await self._form(season, week, numbers.season, ppr)
+        return await asyncio.to_thread(
+            live_week, stand_in, numbers.season.rows, league_table(scoring), form, form_ppr
+        )
+
+    async def _form(
+        self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings
+    ) -> Callable[[str], float]:
+        """``FORM`` points per game by player; the season projection per game when this
+        season's weekly stats can't be read."""
+        if self._weekly is not None:
+            try:
+                await asyncio.wait_for(self._weekly.read(season, week), WEEKLY_READ_SECONDS)
+                stats = await self._season_stats(self._weekly, season, week, season_rows, scoring)
+                knowledge = Knowledge(stats, News.RESULTS, estimate=Estimate.FORM)
+                return lambda player: knowledge.per_game(player, week)
+            except Exception:  # as in _outlook: an extra input
+                _log.warning("weekly stats unavailable for the stand-in", exc_info=True)
+        table = league_table(scoring)
+        per_game = {
+            r.player_id: points / GAMES_PER_SEASON
+            for r in season_rows.rows
+            if (points := league_points(r, table)) is not None
+        }
+        return lambda player: per_game.get(player, 0.0)
 
     async def _season_stats(
         self,
