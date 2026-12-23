@@ -510,7 +510,12 @@ players: the replay's own printed intervals are wider):
 "Competitive" is the cut written down before any result
 (`backtest/whole_attention.py`). The fix changes no published number by more than 0.03
 points a week: the helper stays about 6 points a week behind competitive managers, and
-the second look's +1.3 stays. Nothing here is an edge. No 2026, held-out or sealed part
+the second look's +1.3 stays. Nothing here is an edge. **Do not quote the -6.4 as the
+app's gap:** this command ran `--news reports` without `--week-projections`, so lineups
+and claims use our own estimate, not Sleeper's weekly number saved at kickoff that the
+live pages read (the section above shows the helper level with real managers once it
+does). The size of the gap depends on that setting; only the before/after change, which
+is the same in both, is what this section measures. No 2026, held-out or sealed part
 was read.
 
 **Fairness rules** (as the draft backtest): leagues split by a hash of the league into
