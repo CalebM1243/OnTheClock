@@ -1,0 +1,263 @@
+"""The one reminder for a change not made, and swaps told after an alert for a starter who
+is out (issue #788). Clock-driven: nothing really waits."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from datetime import timedelta
+
+from ontheclock.alerts_push.decide import SWAP, alert_for
+from ontheclock.alerts_push.loop import Read
+from ontheclock.alerts_push.store import League, PushStore, Told
+from ontheclock.lineups.advice import advise
+from ontheclock.waivers.live import LivePlayer
+from tests.unit.test_alerts_loop import (
+    SUNDAY,
+    World,
+    a_out,
+    at,
+    both_sunday,
+    device,
+    fine,
+    player,
+    slate,
+    store,  # noqa: F401 - the fixture
+    week,
+)
+
+OUT = "Player A is out. Start Player B (+8.4)."
+
+
+def minutes(n: float):  # type: ignore[no-untyped-def]
+    return SUNDAY - timedelta(minutes=n)
+
+
+def world_with(store: PushStore, squad: list[LivePlayer], starters: list[str]) -> World:  # noqa: F811
+    world = World(store, both_sunday(), minutes(90))
+    world.reminders = True
+    world.restart()
+    world.watch("1", Read(week(squad, starters)))
+    return world
+
+
+def titles(world: World) -> list[str]:
+    return [s["title"] for s in world.sent]
+
+
+def test_out_alert_at_80_then_one_reminder_at_25_and_none_after(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(minutes(30))
+    assert world.bodies == [OUT]
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Reminder, kickoff in 25 min"]
+    assert world.bodies == [OUT, OUT]
+    assert world.sent[1]["tag"] != world.sent[0]["tag"]
+
+
+def test_a_change_made_after_the_alert_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(minutes(60))
+    assert len(world.sent) == 1
+    world.reads["1"] = Read(week(a_out(), ["B"]))  # he started B
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_a_change_made_in_part_names_only_what_is_open(store: PushStore) -> None:  # noqa: F811
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("C", "BUF", 10.0, "Out"),
+        player("B", "MIA", 8.0),
+        player("D", "MIA", 6.0),
+    ]
+    world = world_with(store, squad, ["A", "C"])
+    world.run_to(minutes(60))
+    assert len(world.sent) == 1
+    assert "Player A is out" in world.bodies[0]
+    assert "Player C is out" in world.bodies[0]
+    world.reads["1"] = Read(week(squad, ["B", "C"]))  # replaced A only
+    world.run_to(SUNDAY)
+    assert titles(world)[1] == "Reminder, kickoff in 25 min"
+    assert "Player A" not in world.bodies[1]
+    assert world.bodies[1].startswith("Player C is out. Start Player D")
+
+
+def squad_with_swap(gain: float) -> list[LivePlayer]:
+    return [
+        player("A", "BUF", 12.0, "Out"),
+        player("B", "MIA", 8.4),
+        player("C", "BUF", 2.0),
+        player("D", "MIA", 2.0 + gain),
+    ]
+
+
+def test_a_swap_is_told_after_an_out_alert_once(store: PushStore) -> None:  # noqa: F811
+    world = World(store, both_sunday(), minutes(90))
+    world.watch("1", Read(week(squad_with_swap(3.0), ["A", "C"])))
+    world.run_to(minutes(50))
+    assert len(world.sent) == 1
+    assert "is out" in world.bodies[0]
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Kickoff in 45 min"]
+    assert world.bodies[1] == "Start Player D over Player C (+3.0)."
+
+
+def test_a_swap_under_a_point_is_not_told_after_an_out_alert(store: PushStore) -> None:  # noqa: F811
+    world = World(store, both_sunday(), minutes(90))
+    world.watch("1", Read(week(squad_with_swap(0.99), ["A", "C"])))
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_the_reminder_names_what_is_open_from_both_messages(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, squad_with_swap(3.0), ["A", "C"])
+    world.run_to(SUNDAY)
+    assert titles(world) == [
+        "Kickoff in 80 min",
+        "Kickoff in 45 min",
+        "Reminder, kickoff in 25 min",
+    ]
+    assert world.bodies[2] == f"{OUT}\nStart Player D over Player C (+3.0)."
+
+
+def test_swaps_alone_in_a_reminder_must_be_worth_a_point(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, squad_with_swap(3.0), ["A", "C"])
+    world.run_to(minutes(40))
+    world.reads["1"] = Read(week(squad_with_swap(3.0), ["B", "C"]))  # fixed the hole
+    world.reads["1"] = Read(week(squad_with_swap(0.5), ["B", "C"]))  # swap now worth 0.5
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 2
+
+
+def test_a_first_alert_at_20_minutes_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, fine(), ["A"])
+    world.run_to(minutes(25))
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 20 min"]
+
+
+def test_a_reminder_comes_when_the_last_alert_is_15_minutes_old(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, fine(), ["A"])
+    world.run_to(minutes(35))
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 30 min", "Reminder, kickoff in 15 min"]
+
+
+def test_no_replacement_on_the_bench_means_no_reminder(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, [player("A", "BUF", 12.0, "Out")], ["A"])
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+    assert "No one on your bench can fill in" in world.bodies[0]
+
+
+def test_an_espn_league_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+    world = World(store, both_sunday(), minutes(90))
+    world.reminders = True
+    world.restart()
+    world.reads["1"] = Read(week(a_out(), ["A"]))
+    store.add(1, device("phone1"))
+    store.watch(1, League("espn", "1", "someone"))
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_a_restart_between_the_alert_and_the_reminder_and_after_it(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(minutes(40))
+    world.restart()
+    world.run_to(minutes(25))
+    assert len(world.sent) == 2
+    world.restart()
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 2
+
+
+def test_sleeper_unreadable_in_the_window_sends_no_reminder_and_no_error(
+    store: PushStore,  # noqa: F811
+) -> None:
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(minutes(30))
+    world.reads["1"] = Read(failed=True)
+    world.run_to(SUNDAY)
+    assert len(world.sent) == 1
+
+
+def test_a_reminder_that_reached_no_phone_is_tried_again(store: PushStore) -> None:  # noqa: F811
+    from ontheclock.alerts_push.webpush import Delivery
+
+    world = world_with(store, a_out(), ["A"])
+    world.run_to(minutes(30))
+    world.outcome = Delivery.FAILED
+    world.run_to(minutes(20))
+    assert len(world.sent) == 1
+    world.outcome = Delivery.SENT
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Reminder, kickoff in 15 min"]
+
+
+def test_two_leagues_share_one_reminder(store: PushStore) -> None:  # noqa: F811
+    world = world_with(store, a_out(), ["A"])
+    world.watch("2", Read(week(a_out(), ["A"])))
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Reminder, kickoff in 25 min"]
+
+
+def test_a_new_starter_out_and_the_reminder_share_one_message(store: PushStore) -> None:  # noqa: F811
+    squad = [
+        player("A", "BUF", 12.0, "Out"),
+        player("C", "BUF", 10.0),
+        player("B", "MIA", 8.0),
+        player("D", "MIA", 6.0),
+    ]
+    world = world_with(store, squad, ["A", "C"])
+    world.run_to(minutes(30))
+    news = [replace(p, injury="Out") if p.player_id == "C" else p for p in squad]
+    world.reads["1"] = Read(week(news, ["A", "C"]))
+    world.run_to(SUNDAY)
+    assert titles(world) == ["Kickoff in 80 min", "Kickoff in 25 min"]
+    assert "Player C is out" in world.bodies[1]
+    assert "Player A is out" in world.bodies[1]
+
+
+def test_a_swap_over_two_kickoffs_gets_one_alert_and_at_most_one_reminder(
+    store: PushStore,  # noqa: F811
+) -> None:
+    first, second = at("2027-10-03", "16:05"), at("2027-10-03", "16:25")
+    world = World(store, slate(BUF=first, MIA=second), first - timedelta(minutes=90))
+    world.reminders = True
+    world.restart()
+    world.watch("1", Read(week([player("A", "BUF", 4.0), player("B", "MIA", 9.0)], ["A"])))
+    world.run_to(second)
+    assert world.bodies.count("Start Player B over Player A (+5.0).") == 2
+    assert titles(world) == ["Kickoff in 45 min", "Reminder, kickoff in 25 min"]
+
+
+def test_a_record_from_before_loads_and_gets_no_reminder(store: PushStore) -> None:  # noqa: F811
+    league = League("sleeper", "1", "someone")
+    store.add(1, device("p"))
+    store.watch(1, league)
+    tag = store._league_key(league.platform, league.league_id)
+    at_ = SUNDAY.timestamp()
+    old = json.dumps({"count": 1, "out": ["A"], "checked": True}).encode()
+    with store._writing() as db:
+        db.execute(
+            "INSERT OR REPLACE INTO sent VALUES (?, ?, ?, ?)",
+            (1, tag, at_, store._key.seal_bytes(old, store._told_context(1, tag, at_))),
+        )
+    told = store.told(1, league, at_)
+    assert told == Told(1, frozenset({"A"}), True)
+    found = week(a_out(), ["A"])
+    args = (found, advise(found), both_sunday().kickoffs, SUNDAY, 20.0, told)
+    assert alert_for(*args, remind=True) is None  # no time of the last alert: no reminder
+
+
+def test_the_time_and_the_reminder_survive_the_store(store: PushStore) -> None:  # noqa: F811
+    league = League("sleeper", "1", "someone")
+    store.add(1, device("p"))
+    store.watch(1, league)
+    told = Told(2, frozenset({"A", f"{SWAP}B>A"}), True, 1234.5, True)
+    store.tell(1, league, SUNDAY.timestamp(), told)
+    assert store.told(1, league, SUNDAY.timestamp()) == told

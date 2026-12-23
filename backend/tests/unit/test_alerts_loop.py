@@ -87,6 +87,8 @@ class World:
         self.asked = 0
         self.store = store
         self.disabled: set[int] = set()
+        self.reminders = False
+        """Off here so each test sees one rule; test_alerts_reminder.py turns it on."""
         self.loop = self.restart()
 
     def restart(self) -> AlertLoop:
@@ -115,6 +117,7 @@ class World:
             {"sleeper": read, "espn": read},
             active=lambda account: account not in self.disabled,
             clock=lambda: world.now,
+            reminders=self.reminders,
         )
         return self.loop
 
