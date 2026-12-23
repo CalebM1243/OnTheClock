@@ -27,6 +27,7 @@ from ontheclock.waivers.live_form import (
     WeeklyStatsStore,
     live_form,
 )
+from ontheclock.waivers.reserve import return_chance
 from ontheclock.waivers.stats import SeasonStats
 from tests.conftest import FakeSleeperAPI
 
@@ -168,7 +169,10 @@ def test_later_weeks_follow_the_fitted_chance_or_the_measured_return() -> None:
         chance_to_play(streak, share, 2) * (0.64 * k.per_game("rb", 4, later=True) + 0.36 * 9.0)
     )
     hurt = _form({"rb": _player("rb", 0.0, injury="IR")})
-    assert hurt.outlook("rb", 6, 4) == pytest.approx(0.15 * k.per_game("rb", 4, later=True))
+    assert streak is not None
+    assert hurt.outlook("rb", 6, 4) == pytest.approx(
+        return_chance(None, 2, streak) * k.per_game("rb", 4, later=True)
+    )
     # Coming back: the further ahead, the likelier he plays.
     assert 0.0 < hurt.outlook("rb", 5, 4) < hurt.outlook("rb", 8, 4)
     assert hurt.outlook("rb", 5, 4) < healthy.outlook("rb", 5, 4)

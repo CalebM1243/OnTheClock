@@ -62,6 +62,7 @@ from ontheclock.inseason.capture import DEFAULT_WINDOW as DEFAULT_CAPTURE_WINDOW
 from ontheclock.inseason.capture import capture_once
 from ontheclock.inseason.capture import failed as capture_failed
 from ontheclock.inseason.health import health as capture_health
+from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureError, CaptureStore
 from ontheclock.inseason.weekly import save_weeks
 from ontheclock.prediction import forget as forget_list
@@ -85,6 +86,7 @@ from ontheclock.prediction.priors import HistoryReport, PastDraft, starting_poin
 from ontheclock.prediction.simulate import MAX_RUNS
 from ontheclock.prediction.statuses import TOP_PLAYERS, season_statuses, write_table
 from ontheclock.privacy import ExclusionList
+from ontheclock.waivers.matchup import GameLines
 
 log = logging.getLogger(__name__)
 
@@ -753,6 +755,7 @@ async def _capture(args: argparse.Namespace) -> int:
             store,
             clock=_snapshot_now,
             window=None if args.any_date else DEFAULT_CAPTURE_WINDOW,
+            kickoffs=kickoffs_from(GameLines()),
         )
     for outcome in outcomes:
         print(outcome.line())

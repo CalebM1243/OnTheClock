@@ -21,6 +21,7 @@ import { LINEUP_CSS } from "./lineup.styles";
 import { loadLineup, type LoadedLineup } from "./lineup-load";
 import { ageText, loadChoice, weeklySourceText, type LeagueFetch, type Platform } from "./load";
 import { NoLeague, useChosenLeague } from "./Moves";
+import { PhoneAlerts } from "./PhoneAlerts";
 import type { LeagueTab, TabProps } from "./types";
 
 export interface LineupProps {
@@ -487,18 +488,21 @@ function LineupPanel(props: TabProps): JSX.Element {
   if (leagueId === undefined || leagueId === null) {
     return <NoLeague leagueId={leagueId} platform={props.platform} />;
   }
-  const { serverUrl, fetch, token, platform, storage, now } = props;
+  const { serverUrl, fetch, token, platform, storage, now, push } = props;
   const username = platform === "sleeper" ? (loadChoice(storage)?.username ?? null) : null;
   return (
-    <Lineup
-      serverUrl={serverUrl}
-      fetch={fetch}
-      token={token}
-      platform={platform}
-      leagueId={leagueId}
-      username={username}
-      now={now}
-    />
+    <div class="otl-lineup">
+      <Lineup
+        serverUrl={serverUrl}
+        fetch={fetch}
+        token={token}
+        platform={platform}
+        leagueId={leagueId}
+        username={username}
+        now={now}
+      />
+      {push && <PhoneAlerts serverUrl={serverUrl} fetch={fetch} token={token} browser={push} />}
+    </div>
   );
 }
 

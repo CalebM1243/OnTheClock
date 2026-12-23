@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 
 from ontheclock.adapters.sleeper.snapshots import SnapshotError
-from ontheclock.inseason.capture import Outcome, Reader, capture_once
+from ontheclock.inseason.capture import Kickoffs, Outcome, Reader, capture_once
 from ontheclock.inseason.health import Health, health
 from ontheclock.inseason.store import CaptureStore
 
@@ -39,6 +39,7 @@ class CaptureLoop:
         run_timeout_seconds: float = 900.0,
         max_defer: timedelta = timedelta(hours=4),
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        kickoffs: Kickoffs | None = None,
     ) -> None:
         """``busy``: how many drafts are under way (a run waits while there are any)."""
         self.reader = reader
@@ -49,6 +50,7 @@ class CaptureLoop:
         self.run_timeout_seconds = run_timeout_seconds
         self.max_defer = max_defer
         self.clock = clock
+        self.kickoffs = kickoffs
         self.last_outcomes: list[Outcome] = []
         self.last_run_at: datetime | None = None
         self._deferred_since: datetime | None = None
@@ -66,7 +68,9 @@ class CaptureLoop:
         self._deferred_since = None
         try:
             async with asyncio.timeout(self.run_timeout_seconds):
-                outcomes = await capture_once(self.reader, self.store, clock=self.clock)
+                outcomes = await capture_once(
+                    self.reader, self.store, clock=self.clock, kickoffs=self.kickoffs
+                )
         except TimeoutError:
             outcomes = [Outcome("all", "", "failed", f"run over {self.run_timeout_seconds:g} s")]
         except (SnapshotError, OSError) as exc:

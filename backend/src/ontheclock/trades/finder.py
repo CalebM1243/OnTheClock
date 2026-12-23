@@ -270,7 +270,7 @@ def _shortlist(
     until: float | None,
     untradeable: frozenset[str] = frozenset(),
 ) -> list[_Quick]:
-    """The best :data:`EVALUATED` candidates by the quick value, best first."""
+    """Every candidate that passes the quick value and looks real, best first."""
     board, expected = table.board, table.expected
     mine = board.rosters[me.team_id]
     tradeable = np.array([p not in untradeable for p in table.ids], dtype=bool)
@@ -313,7 +313,14 @@ def _shortlist(
                 )
             )
     found.sort(key=lambda c: -c.value)  # stable: ties stay in team and player order
-    return found[:EVALUATED]
+    return found
+
+
+_Key = tuple[str, tuple[str, ...], tuple[str, ...]]
+
+
+def _key(quick: _Quick) -> _Key:
+    return quick.team.team_id, quick.gives, quick.gets
 
 
 def _team_order(team: TradeTeam) -> tuple[int, str]:
@@ -351,10 +358,30 @@ def find_trades(
     if len(table.board.rosters[me.team_id]) < MIN_ROSTER:
         return []
     weeks = points.window()
+    found = _shortlist(league, table, me, model or load_model(), until, untradeable)
+    cleared = {_key(c): c for c in found}
+    tried: set[_Key] = set()
     passed: list[Idea] = []
-    for quick in _shortlist(league, table, me, model or load_model(), until, untradeable):
+
+    def sides_of(quick: _Quick) -> tuple[SideResult, SideResult]:
         _in_time(until)
-        sides = trade_sides(lineups, me, quick.team, frozenset(quick.gives), frozenset(quick.gets))
+        tried.add(_key(quick))
+        return trade_sides(lineups, me, quick.team, frozenset(quick.gives), frozenset(quick.gets))
+
+    for quick in found[:EVALUATED]:
+        if _key(quick) in tried:
+            continue
+        sides = sides_of(quick)
+        # Nobody offers for a player only to drop them: offer the trade without that
+        # player instead, if it passes on its own.
+        if set(quick.gets) & set(sides[0].dropped):
+            kept = tuple(p for p in quick.gets if p not in sides[0].dropped)
+            simpler = cleared.get((quick.team.team_id, quick.gives, kept))
+            if simpler is None or _key(simpler) in tried:
+                continue
+            quick, sides = simpler, sides_of(simpler)
+            if set(quick.gets) & set(sides[0].dropped):
+                continue
         idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
         if (
             idea.mine_per_week > 0

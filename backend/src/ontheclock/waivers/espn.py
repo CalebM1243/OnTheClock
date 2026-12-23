@@ -68,6 +68,13 @@ class SleeperStatus:
     injury: str | None
     projected: bool
     """Whether Sleeper projects him this week (not on a bye, say)."""
+    newer: bool = True
+    """``False``: no news since the ESPN read, so ESPN's status stays and only what
+    is below is taken."""
+    body_part: str | None = None
+    """What a player on reserve hurt."""
+    missed: int | None = None
+    """Team games in a row a player on reserve had missed before this week."""
 
 
 ESPN_QUESTIONABLE_SHARE = 0.63
@@ -317,7 +324,11 @@ def live_player(
         per_game=_per_game(player, period, bye),
         bye_week=bye,
     )
-    now = read if news is None else _with_status(read, news)
+    now = read
+    if news is not None:
+        if news.newer:
+            now = _with_status(read, news)
+        now = replace(now, body_part=news.body_part, missed=news.missed)
     return _with_doubt(now, None if game is None else game.kickoff, read_at)
 
 

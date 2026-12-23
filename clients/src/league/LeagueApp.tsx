@@ -3,9 +3,10 @@
  * The tabs themselves are listed in tabs.ts.
  */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered } from "../dashboard/remembered";
+import { chooseLinked, parseDeepLink } from "./deep-link";
 import { loadPlatform, savePlatform, type Platform } from "./load";
 import { OpponentsGate } from "./OpponentsGate";
 import { TabBar } from "./TabBar";
@@ -17,7 +18,7 @@ export type { LeagueAppProps } from "./types";
 export { AdviceView, autoRefreshMs, playerLabel, trendWorth } from "./Waivers";
 
 export function LeagueApp(props: LeagueAppProps): JSX.Element {
-  const { storage } = props;
+  const { storage, links } = props;
   const [token, setToken] = useState(() => loadRemembered(storage).token);
   const [platform, setPlatform] = useState<Platform>(() => loadPlatform(storage));
   const useKey = (key: string): void => {
@@ -25,6 +26,19 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
     setToken(key);
   };
   const [view, setView] = useState<string>(TABS[0]?.id ?? "");
+  // Counts tapped alerts, so a tab already open reads the linked league again.
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    const open = (hash: string): void => {
+      const link = parseDeepLink(hash);
+      if (link === null) return;
+      chooseLinked(storage, link);
+      setPlatform(loadPlatform(storage));
+      setView(link.tab);
+      setOpened((n) => n + 1);
+    };
+    return links?.(open);
+  }, [links, storage]);
   const pick = (next: Platform): void => {
     savePlatform(storage, next);
     setPlatform(next);
@@ -46,6 +60,7 @@ export function LeagueApp(props: LeagueAppProps): JSX.Element {
       </div>
       <TabBar tabs={TABS} view={view} onPick={setView} />
       <OpponentsGate
+        key={opened}
         {...props}
         platform={platform}
         token={token}
