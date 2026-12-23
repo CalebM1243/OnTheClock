@@ -32,6 +32,7 @@ const STATES = [
     "offline",
     "noadvice",
     "stale",
+    "lost",
     "auction",
     "auctionbuy",
     "noorder",

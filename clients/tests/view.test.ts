@@ -726,6 +726,56 @@ describe("connectionView", () => {
     expect(view.detail).toContain("ESPN: open Settings and tap the draft again");
   });
 
+  it("counts down to the next try, never below 0, and says 'now' at 0 and while connecting", () => {
+    const waiting: ChannelStatus = { phase: "waiting", attempt: 2, retryInMs: 3000, why: "" };
+    const at = (secondsLater: number, lost = 9): string | null =>
+      connectionView(waiting, true, {
+        now: 100_000 + secondsLater * 1000,
+        statusAt: 100_000,
+        troubleSince: 100_000 - lost * 1000 + secondsLater * 0,
+      }).detail;
+    expect(at(0)).toBe(
+      "Connection lost 9 s ago. Trying again in 3 s. Check the draft room before you pick.",
+    );
+    expect(at(1)).toContain("Trying again in 2 s.");
+    expect(at(2.5)).toContain("Trying again in 1 s.");
+    expect(at(3)).toContain("Trying again now.");
+    expect(at(40)).toContain("Trying again now."); // never negative
+    expect(at(0, 75)).toContain("Connection lost 1 min ago.");
+    const connecting = connectionView({ phase: "connecting", attempt: 2 }, true, {
+      now: 5_000,
+      statusAt: 4_000,
+      troubleSince: 1_000,
+    });
+    expect(connecting).toMatchObject({ tone: "busy", canRetry: true, lostFor: 4 });
+    expect(connecting.detail).toBe(
+      "Connection lost 4 s ago. Trying again now. Check the draft room before you pick.",
+    );
+    // The first connect, and a screen with no board, say nothing new.
+    expect(
+      connectionView({ phase: "connecting", attempt: 1 }, true, {
+        now: 1,
+        statusAt: 0,
+        troubleSince: null,
+      }).detail,
+    ).toBeNull();
+    expect(
+      connectionView(waiting, false, { now: 0, statusAt: 0, troubleSince: 0 }).detail,
+    ).toContain("Can't reach the server");
+    expect(
+      connectionView(waiting, false, { now: 3_000, statusAt: 0, troubleSince: 0 }).detail,
+    ).toMatch(/Trying again now\.$/);
+  });
+
+  it("falls back to the plain words when no clock came with the status", () => {
+    const waiting: ChannelStatus = { phase: "waiting", attempt: 2, retryInMs: 3000, why: "" };
+    const view = connectionView(waiting, true, { now: 9, statusAt: null, troubleSince: null });
+    expect(view.detail).toBe(
+      "Lost the connection. Trying again in 3 s; the board below may be behind.",
+    );
+    expect(view).not.toHaveProperty("lostFor");
+  });
+
   it("says why the extension is not set up", () => {
     expect(
       connectionView({ phase: "stopped", reason: "unconfigured", detail: "" }, false).detail,

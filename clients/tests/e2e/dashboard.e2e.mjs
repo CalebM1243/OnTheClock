@@ -272,6 +272,28 @@ async function main() {
             "a link that names the draft follows it at once, as the remembered team",
         );
 
+        // The phone loses its network on the clock: the panel says so within 2 s, not
+        // after the 15 s of silence, and says it again as "now" once it is back.
+        await context.setOffline(true);
+        const lost = Date.now();
+        await page
+            .getByRole("alert")
+            .getByText(/Connection lost/)
+            .waitFor({ timeout: 2000 });
+        check(
+            Date.now() - lost < 2500 &&
+                (await page.getByLabel(/^Best pick as of /).count()) === 1 &&
+                (await page.getByLabel("Best pick now").count()) === 0,
+            "when the phone goes offline the panel says so within 2 s and ages the advice",
+        );
+        check(await fits(page), "the lost-connection notice fits a phone");
+        if (process.env.OTC_SHOTS) {
+            await page.screenshot({ path: join(process.env.OTC_SHOTS, "lost-connection.png") });
+        }
+        await context.setOffline(false);
+        await page.getByLabel("Best pick now").waitFor();
+        check(true, "back online it reconnects at once and the advice is current again");
+
         // The stats page, with the key the dashboard remembered, fits a phone.
         await page.goto(`${serverUrl}/stats/index.html`);
         await page.getByText("Points per season over the real manager", { exact: true }).waitFor();

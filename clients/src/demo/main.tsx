@@ -187,6 +187,15 @@ if (state === "connecting") {
     kind: "status",
     status: { phase: "stopped", reason: "gaveUp", detail: "" },
   });
+} else if (state === "lost") {
+  // The connection dropped 9 s ago with the person on the clock: the board stays.
+  store.dispatch({ kind: "status", status: { phase: "open" }, at: now() - 12_000 });
+  feed();
+  store.dispatch({
+    kind: "status",
+    status: { phase: "waiting", attempt: 1, retryInMs: 5_000, why: "", code: 1006 },
+    at: now() - 9_000,
+  });
 } else {
   store.dispatch({ kind: "status", status: { phase: "open" } });
   feed();
