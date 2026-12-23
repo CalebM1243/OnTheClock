@@ -97,8 +97,12 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
           <tr>
             <th scope="col">#</th>
             <th scope="col">Player</th>
-            <th scope="col">Pos</th>
-            <th scope="col">Team</th>
+            <th scope="col" class="otdy-wide">
+              Pos
+            </th>
+            <th scope="col" class="otdy-wide">
+              Team
+            </th>
             <th scope="col">Value</th>
           </tr>
         </thead>
@@ -106,11 +110,17 @@ function PlayerTable(props: { readonly players: readonly DynastyValuedPlayer[] }
           {shown.map((p) => (
             <tr key={p.playerId}>
               <td>{p.place}</td>
-              <td>{p.name}</td>
               <td>
+                {p.name}
+                <small class="otdy-sub">
+                  {" "}
+                  {p.position} {p.team ?? "FA"}
+                </small>
+              </td>
+              <td class="otdy-wide">
                 <span class={`otdy-pos otdy-pos-${p.position}`}>{p.position}</span>
               </td>
-              <td>{p.team ?? "FA"}</td>
+              <td class="otdy-wide">{p.team ?? "FA"}</td>
               <td class="otdy-valcell">
                 <span class="otdy-bar" aria-hidden="true">
                   <i style={{ width: `${Math.round((p.value / topValue) * 100)}%` }} />
@@ -144,10 +154,18 @@ function PickTable(props: { readonly values: DynastyTradeValues }): JSX.Element 
         <thead>
           <tr>
             <th scope="col">Round</th>
-            <th scope="col">Unknown pick</th>
+            <th scope="col">
+              <span class="otdy-long">Unknown pick</span>
+              <span class="otdy-short" aria-hidden="true">
+                Any
+              </span>
+            </th>
             {SLOTS_SHOWN.map((s) => (
               <th key={s} scope="col">
-                Pick {s}
+                <span class="otdy-long">Pick {s}</span>
+                <span class="otdy-short" aria-hidden="true">
+                  {s}
+                </span>
               </th>
             ))}
           </tr>

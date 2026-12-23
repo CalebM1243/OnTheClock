@@ -163,6 +163,18 @@ export function requestBody(format: Format, candidates: readonly Candidate[]): o
   };
 }
 
+/** Why "Compare" is off: the players with no usable cost, named (up to three). `null`
+ * when the list is empty (the caller says that) or every cost is set. */
+export function costProblem(format: Format, candidates: readonly Candidate[]): string | null {
+  const bad = candidates.filter((c) => parseCost(c.cost, format.draftType) === null);
+  if (bad.length === 0) return null;
+  const names = bad.slice(0, 3).map((c) => c.name);
+  const more = bad.length > 3 ? ` and ${bad.length - 3} more` : "";
+  const what = format.draftType === "auction" ? "a price in dollars" : "a round (1 to 40)";
+  const count = bad.length === 1 ? "1 player still needs" : `${bad.length} players still need`;
+  return `${count} ${what}: ${names.join(", ")}${more}.`;
+}
+
 export function parseCost(text: string, draftType: Format["draftType"]): number | null {
   if (!/^\d{1,4}$/.test(text.trim())) return null;
   const value = Number(text);
