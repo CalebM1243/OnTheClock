@@ -1833,6 +1833,7 @@ export interface WaiverAdvice {
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
   readonly refreshSeconds: number | null;
+  readonly resting: readonly string[];
   readonly roster: readonly WaiverPlayer[];
   readonly starters: readonly string[];
   readonly streams: readonly WaiverStream[];
