@@ -25,11 +25,12 @@ from __future__ import annotations
 import zlib
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 import numpy as np
 
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.trades.lookalike import Bools, Floats, lineup_totals
+from ontheclock.trades.lookalike import Bools, Floats, lineup_fill, lineup_totals
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.waivers.replay import best_lineup
 from ontheclock.waivers.rules import may_drop
@@ -57,6 +58,17 @@ def _seat_matrix(seats: Sequence[RosterSlot]) -> Bools | None:
     return np.array([[p in eligible for p in _ORDER] for eligible in ordered], dtype=bool).reshape(
         -1, len(_ORDER)
     )
+
+
+@dataclass(frozen=True)
+class LineupDetail:
+    """Where a roster's best-lineup points come from (:meth:`Lineups.detail`)."""
+
+    weekly: tuple[float, ...]
+    """Best-lineup points in each week counted; they add up to :meth:`Lineups.points`."""
+    starts: Mapping[str, float]
+    """Weeks each rostered player starts, of the weeks counted (a share of each week
+    for the draws he plays in). Players who never start are left out."""
 
 
 class Lineups:
@@ -149,6 +161,58 @@ class Lineups:
             wire[:, _ORDER.index(position)] = np.maximum(levels, 0.0)
         totals = lineup_totals(values, positions, np.repeat(wire, draws, axis=0), seats)
         return float(totals.sum()) / draws
+
+    def detail(self, roster: Iterable[str]) -> LineupDetail:
+        """The lineup week by week and who starts, in the same draws as :meth:`points`."""
+        ordered = sorted(frozenset(roster))
+        if self._matrix is not None:
+            return self._detail_at_once(ordered, self._matrix)
+        return self._detail_one_by_one(ordered)
+
+    def _detail_at_once(self, roster: Sequence[str], seats: Bools) -> LineupDetail:
+        known = [p for p in roster if p in self._positions]
+        draws = max(1, self.draws)
+        rows = self._weeks * draws
+        values = np.empty((rows, len(known)))
+        for column, player in enumerate(known):
+            values[:, column] = self._player_worths(player)
+        positions = np.broadcast_to(
+            np.array([_ORDER.index(self._positions[p]) for p in known], dtype=np.int64),
+            (rows, len(known)),
+        )
+        wire = np.zeros((self._weeks, len(_ORDER)))
+        for position, levels in self._wire.items():
+            wire[:, _ORDER.index(position)] = np.maximum(levels, 0.0)
+        totals, used = lineup_fill(values, positions, np.repeat(wire, draws, axis=0), seats)
+        weekly = totals.reshape(self._weeks, draws).sum(axis=1) / draws
+        weeks_started = used.sum(axis=0) / draws
+        starts = {p: float(n) for p, n in zip(known, weeks_started, strict=True) if n > 0}
+        return LineupDetail(tuple(float(x) for x in weekly), starts)
+
+    def _detail_one_by_one(self, roster: Sequence[str]) -> LineupDetail:
+        replacements: dict[str, Position] = {}
+        for position, count in sorted(self._slots.items(), key=lambda kv: kv[0].value):
+            if position in self._wire:
+                for i in range(count):
+                    replacements[f"{_WIRE}{position.value}:{i}"] = position
+        ids = [*roster, *replacements]
+        positions = {**self._positions, **replacements}
+        draws = max(1, self.draws)
+        weekly: list[float] = []
+        started: dict[str, float] = defaultdict(float)
+        for i in range(self._weeks):
+            week = 0.0
+            for draw in range(draws):
+                worth = {p: self._worth(p, i, draw) for p in roster}
+                for rid, position in replacements.items():
+                    worth[rid] = self._wire[position][i]
+                lineup = best_lineup(self.league.seats, ids, positions, worth)
+                week += sum(worth[p] for p in lineup)
+                for p in lineup:
+                    if p in worth and not p.startswith(_WIRE):
+                        started[p] += 1 / draws
+            weekly.append(week / draws)
+        return LineupDetail(tuple(weekly), dict(started))
 
     def _player_worths(self, player_id: str) -> Floats:
         """:meth:`_worth` for every week counted and draw, week by week."""

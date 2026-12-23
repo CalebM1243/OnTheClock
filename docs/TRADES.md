@@ -51,7 +51,7 @@ numbers don't change. An older extension sends no deadline: the page says nothin
 At most 10 players a side; analyses are worked out two at a time, off the event loop,
 and give up after 30 seconds (503). An analysis answers, per side, the players given and
 got (each with expected points), `dropped`, `pointsGiven`, `pointsGot`, `pointsDelta`,
-`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (equal to `lineupDelta`; `pointsDelta` stays in the answer, the page doesn't show it). Sleeper and ESPN use the same code; ESPN has no accuracy measurement of its own.
+`lineupBefore`, `lineupAfter`, `lineupDelta` and `value` (equal to `lineupDelta`; `pointsDelta` stays in the answer, the page doesn't show it), then `starts` and `weekly` ([below](#who-starts-more-or-less-781-23-dec-2026)) and, for the whole answer, `byesKnown`. Sleeper and ESPN use the same code; ESPN has no accuracy measurement of its own.
 
 ## How the numbers are made
 
@@ -541,6 +541,41 @@ the ideas we pick, which is why the page says "about half a point a week" and no
 stronger. When nothing passes, the page says so: "No offer for X passes our checks: each
 one hurts you, costs them more than 2 points a week, or doesn't look like trades people
 make." No new data is kept, and nothing is ever sent to the league.
+
+## Who starts more or less (#781, 23 Dec 2026)
+
+The analyzer's number says how much a lineup changes, not where. Under each side's number
+the page now lists who starts more and who starts less, and the change in each week. It is
+for judging the trade yourself and explaining it to the other manager. It changes no
+number: `value`, `favoured`, the confidence and the drops are the same as before (a test
+compares them with the same trade worked out without the detail).
+
+**How.** `Lineups.detail(roster)` works the best lineup out again for each week counted
+and each of the 16 availability draws (the same draws and the same lineup code as
+`Lineups.points`, so nothing can differ), and keeps who started. A player's share is the
+weeks he starts, averaged over the draws, out of the weeks counted: a player on his bye
+has no start that week, and one who misses games in some draws starts a little less than
+every week. The weekly lineup points of the roster before and after the trade differ by
+the week's change, and **the weekly changes add up to `lineupDelta`** (tested on the three
+lineup shapes, including the two-flex shape that fills seats one week at a time). The
+finder does not ask for the detail, so it is no slower.
+
+**Answer.** Per side, `starts`: each player whose share changes by 0.1 or more (a player
+who leaves starts less, one who arrives starts more, and a player already on the team whose
+role changes shows too), with `before` and `after` (0 to 1), biggest change first; and
+`weekly`: `week`, `change` (scaled by the same 0.71, so the weeks add up to the shown
+`lineupDelta` within rounding) and `bye`, the names of players in the trade whose team is
+on a bye that week. `byesKnown` says whether the season's schedule was read.
+
+**Page.** "Starts more" and "Starts less" ("7 of 9 weeks, was 2": the share times the weeks
+counted, rounded) and "Change each week": a small bar per week with its number beside it,
+so the bars need no other text alternative, and a week with a traded player on bye says
+so. The note under the result no longer says anything about byes after next week: it says
+byes are in the numbers, or, when `byesKnown` is false, that they are missing because the
+schedule couldn't be read (at most next week's bye is known).
+
+**Cost.** Naming who starts needs one more pass of the lineup for each roster of the trade;
+a test holds the analysis to at most 20% longer than without it.
 
 ## Remembering offers (#780, 23 Dec 2026)
 
