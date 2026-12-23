@@ -63,6 +63,18 @@ class Rows:
         return [row[FAILED] for row in self._all() if FAILED in row]
 
 
+def compare(first: Rows, second: Rows) -> tuple[int, int]:
+    """How many leagues that worked in both runs have the same row, and how many differ.
+    Nothing of a row is returned or printed."""
+    before = {row["league"]: row for row in first.read()}
+    same = differ = 0
+    for row in second.read():
+        if (other := before.get(row["league"])) is not None:
+            same += other == row
+            differ += other != row
+    return same, differ
+
+
 FAILED = "failed"
 """The key of a league's saved row when it raised an error."""
 

@@ -8,7 +8,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import subprocess
+import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -16,8 +20,13 @@ from typing import Any
 import pytest
 
 from ontheclock.backtest.in_season import checks, inputs, jobs, run
+from ontheclock.backtest.in_season import props as m_props
 from ontheclock.backtest.in_season.inputs import Paths
 from ontheclock.backtest.in_season.rows import FAILED, Rows, failure
+from ontheclock.backtest.in_season.version import espn_package as m_espn_package
+from ontheclock.backtest.in_season.version import league as m_version_league
+from ontheclock.backtest.in_season.version import report as m_version_report
+from ontheclock.backtest.in_season.version import sunday_props as m_sunday_props
 from ontheclock.cli import main
 from ontheclock.domain.enums import Position
 from ontheclock.waivers.checks import LegCheck, ScoringCheck, scoring_check
@@ -336,7 +345,7 @@ def test_smoke_prints_types_and_places_and_nothing_else(
     assert "questions 1 and 5 (waivers): 0 leagues finished, 2 failed" in text
     assert "  ValueError at " in text
     assert "backtest/in_season/jobs.py" in text or "run.py" in text or ":" in text
-    assert "stopped: more than 1% of its leagues failed" in text
+    assert "the real run would stop here: more than 1% of its leagues failed" in text
     assert "question 6: not run" in text
     for seen in (text, caplog.text, capsys.readouterr().out, capsys.readouterr().err):
         assert "123.4" not in seen
@@ -412,3 +421,310 @@ def test_the_command_takes_smoke(capsys: pytest.CaptureFixture[str]) -> None:
         main(["backtest", "in-season", "--help"])
     assert caught.value.code == 0
     assert "--smoke" in capsys.readouterr().out
+
+
+# ------------------------------------------- every stage guards its leagues (#849)
+
+
+def _league_stub() -> Any:
+    return SimpleNamespace(league_hash="abc")
+
+
+def _boom(*a: Any, **k: Any) -> Any:
+    raise ValueError("secret 123.4")
+
+
+@pytest.mark.parametrize(
+    ("worker", "state", "patches"),
+    [
+        ("_waivers", {"_state": (None, None)}, [(jobs, "waiver_rows")]),
+        ("_ideas", {"_state": (None, None)}, [(jobs, "idea_rows")]),
+        ("_trades", {"_state": (None, None)}, [(jobs, "trade_rows")]),
+        (
+            "_props",
+            {"_state": (None, None), "_priced": object()},
+            [(m_props, "league_rows")],
+        ),
+        (
+            "_version",
+            {"_dealt": (None, None)},
+            [(m_version_league, "league_rows")],
+        ),
+        (
+            "_sunday",
+            {"_row_dealt": (None, None, None)},
+            [(m_sunday_props, "league_rows")],
+        ),
+        (
+            "_count",
+            {"_counting": SimpleNamespace(table=None)},
+            [(m_espn_package, "count_row")],
+        ),
+        (
+            "_espn",
+            {"_espn_dealt": (None, None, None, False)},
+            [(m_espn_package, "league_rows")],
+        ),
+    ],
+)
+def test_every_stages_worker_saves_a_failed_league_instead_of_ending_the_stage(
+    monkeypatch: pytest.MonkeyPatch,
+    worker: str,
+    state: dict[str, Any],
+    patches: list[tuple[Any, str]],
+) -> None:
+    for name, value in state.items():
+        monkeypatch.setattr(run, name, value)
+    for module, name in patches:
+        monkeypatch.setattr(module, name, _boom)
+    job: Any = (_league_stub(), 0, False) if worker == "_waivers" else _league_stub()
+    league, row = getattr(run, worker)(job)
+    assert league == "abc"
+    assert row[FAILED]["type"] == "ValueError"
+    assert "123.4" not in json.dumps(row)
+
+
+def test_a_failed_league_is_not_counted_by_the_espn_crowd(tmp_path: Path) -> None:
+    counts = Rows(tmp_path, "espn-counts")
+    counts.add("a", {"holds": 1})
+    counts.add("b", {"skipped": "not a redraft league"})
+    counts.add("c", failure(KeyError("k")))
+    assert [row["league"] for row in run._counts_of(counts)] == ["a"]
+
+
+def test_the_failure_is_placed_in_our_code_not_in_a_library_under_it(tmp_path: Path) -> None:
+    saved = Rows(tmp_path, "waivers")
+    saved.path.write_text("{not json\n")
+    try:
+        list(saved.read())
+    except ValueError as exc:  # JSONDecodeError, raised in json/decoder.py
+        at = failure(exc)[FAILED]["at"]
+    assert at.startswith("backtest/in_season/rows.py:")
+
+
+def _stage_text(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stem: str
+) -> tuple[Rows, run.Options]:
+    rows = Rows(tmp_path, stem)
+    rows.add("a", {"x": 1})
+    rows.add("b", failure(KeyError("k")))
+    forecast = tmp_path / "forecast.csv"
+    forecast.write_text("player,week,ahead,app,new\n")
+    given = SimpleNamespace(forecast=forecast, own_numbers=False)
+    options = run.Options(
+        Paths(tmp_path, tmp_path, tmp_path, tmp_path, tmp_path),
+        "2026",
+        tmp_path,
+        version=given,  # type: ignore[arg-type]
+    )
+    return rows, options
+
+
+def test_the_failure_lines_stand_above_each_reported_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows, options = _stage_text(monkeypatch, tmp_path, "x")
+    monkeypatch.setattr(run, "_props_rows", lambda o, s: (rows, SimpleNamespace(weeks=(1,))))
+    monkeypatch.setattr(m_props, "text", lambda *a, **k: "six\n")
+    assert run.props_stage(options, None) == "question 6: 1 of 2 leagues failed\nsix\n"  # type: ignore[arg-type]
+    monkeypatch.setattr(run, "_version_rows", lambda o, s: rows)
+    monkeypatch.setattr(m_version_report, "text", lambda *a, **k: "seven\n")
+    seventh = run.version_stage(options, None)  # type: ignore[arg-type]
+    assert seventh.startswith("question 7: 1 of 2 leagues failed\nseven\n")
+    monkeypatch.setattr(run, "_sunday_rows", lambda o, s: rows)
+    monkeypatch.setattr(m_sunday_props, "text", lambda *a, **k: "row\n")
+    assert run.sunday_stage(options, None) == "#731's row: 1 of 2 leagues failed\nrow\n"  # type: ignore[arg-type]
+    monkeypatch.setattr(run, "_espn_rows", lambda o, s: (rows, rows))
+    monkeypatch.setattr(m_espn_package, "text", lambda *a, **k: "esp\n")
+    text = run.espn_stage(options, None)  # type: ignore[arg-type]
+    assert text == "#795's counts: 1 of 2 leagues failed\n#795's row: 1 of 2 leagues failed\nesp\n"
+
+
+def test_a_stage_without_failures_has_its_text_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = Rows(tmp_path, "x")
+    rows.add("a", {"x": 1})
+    monkeypatch.setattr(run, "_props_rows", lambda o, s: (rows, SimpleNamespace(weeks=(1,))))
+    monkeypatch.setattr(m_props, "text", lambda *a, **k: "six\n")
+    options = run.Options(Paths(tmp_path, tmp_path, tmp_path, tmp_path, tmp_path), "2026", tmp_path)
+    assert run.props_stage(options, None) == "six\n"  # type: ignore[arg-type]
+
+
+def test_smoke_runs_questions_6_and_7_and_both_rows_and_names_each(
+    world: dict[str, Paths],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _quick_waivers(monkeypatch)
+
+    def stage(stems: tuple[str, ...], fail: bool) -> Any:
+        def make(o: run.Options, s: Any) -> tuple[Rows, Rows]:
+            made = [Rows(o.out, stem) for stem in stems]
+            for rows in made:
+                rows.add("a", {"x": 1})
+                if fail:
+                    rows.add("b", failure(KeyError("secret")))
+            return made[0], made[-1]
+
+        return make
+
+    monkeypatch.setattr(run, "_props_rows", stage(("props",), False))
+    monkeypatch.setattr(run, "_version_rows", stage(("version",), True))
+    monkeypatch.setattr(run, "_sunday_rows", stage(("sunday",), False))
+    monkeypatch.setattr(run, "_espn_rows", stage(("espn-counts", "espn"), False))
+    options = replace(
+        _smoke(world, tmp_path),
+        props=SimpleNamespace(),  # type: ignore[arg-type]
+        version=SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    text = run.run(options)
+    assert "question 6: 1 leagues finished, 0 failed" in text
+    assert "question 7: 1 leagues finished, 1 failed" in text
+    assert "#731's row: 1 leagues finished, 0 failed" in text
+    assert "#795's counts: 1 leagues finished, 0 failed" in text
+    assert "#795's row: 1 leagues finished, 0 failed" in text
+    assert "the real run would stop here" in text  # 1 of 2 is over 1%
+    assert "secret" not in text
+
+
+def test_smoke_runs_a_stage_to_its_end_and_says_whether_the_real_run_would_stop(
+    world: dict[str, Paths],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*a: Any, **k: Any) -> Any:
+        raise ValueError("secret 123.4")
+
+    monkeypatch.setattr(jobs, "waiver_rows", broken)
+    text = run.run(_smoke(world, tmp_path))
+    assert "questions 1 and 5 (waivers): 0 leagues finished, 2 failed" in text
+    assert "the real run would stop here: more than 1% of its leagues failed" in text
+    assert "question 2 (trade ideas): " in text  # the stages after it ran too
+
+
+def test_a_refused_file_in_smoke_prints_no_message(
+    world: dict[str, Paths],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _quick_waivers(monkeypatch)
+
+    def refuses(o: run.Options, s: Any) -> Any:
+        raise SystemExit("--props: /private/path 42.5 is wrong")
+
+    monkeypatch.setattr(run, "_props_rows", refuses)
+    options = replace(_smoke(world, tmp_path), props=SimpleNamespace())  # type: ignore[arg-type]
+    text = run.run(options)
+    assert "question 6: could not run: SystemExit" not in text or "42.5" not in text
+    assert "could not run: SystemExit at" in text
+    assert "private" not in text
+    assert "42.5" not in text
+
+
+def test_the_flag_reaches_the_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ontheclock.backtest.in_season import cli as in_season_cli
+
+    seen: list[run.Options] = []
+
+    def take(options: run.Options) -> str:
+        seen.append(options)
+        return ""
+
+    monkeypatch.setattr(in_season_cli, "run", take)
+    base = ["backtest", "in-season", "--season", "2026"]
+    for flag, name in (("--seasons", "a"), ("--weekly-stats", "b"), ("--projections", "c")):
+        base += [flag, str(tmp_path / name)]
+    base += ["--games", str(tmp_path / "g"), "--out", str(tmp_path / "o")]
+    assert main([*base, "--smoke", "--repeat-of", str(tmp_path / "first")]) == 0
+    assert seen[0].smoke is True
+    assert seen[0].repeat_of == tmp_path / "first"
+    assert main(base) == 0
+    assert seen[1].smoke is False
+    assert seen[1].repeat_of is None
+
+
+def test_a_spawned_worker_writes_no_log_line_during_a_smoke_run() -> None:
+    """A worker started fresh (Windows, Python 3.14) doesn't inherit `logging.disable`."""
+    code = (
+        "import logging, sys\n"
+        "from types import SimpleNamespace\n"
+        "logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)\n"
+        "from ontheclock.backtest.in_season import run\n"
+        "run._start(SimpleNamespace(weekly=[], preseason=[]))\n"
+        "logging.getLogger('worker').error('secret 123.4')\n"
+    )
+    env = {**os.environ, run.SMOKE_ENV: "1"}
+    done = subprocess.run(  # noqa: S603 - this interpreter, fixed code
+        [sys.executable, "-c", code], capture_output=True, text=True, env=env, check=True
+    )
+    assert "123.4" not in done.stdout + done.stderr
+    plain = {k: v for k, v in env.items() if k != run.SMOKE_ENV}
+    loud = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, env=plain, check=True
+    )
+    assert "123.4" in loud.stdout  # the check itself can see a log line
+
+
+def test_smoke_switches_the_workers_quiet_flag_on_and_off(
+    world: dict[str, Paths],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[str | None] = []
+
+    def peek(*a: Any, **k: Any) -> dict[str, Any]:
+        seen.append(os.environ.get(run.SMOKE_ENV))
+        return {}
+
+    monkeypatch.setattr(jobs, "waiver_rows", peek)
+    run.run(_smoke(world, tmp_path))
+    assert set(seen) == {"1"}
+    assert run.SMOKE_ENV not in os.environ
+
+
+# ------------------------------------------------------------- a repeated run
+
+
+def test_a_repeat_lists_the_first_runs_stops_and_compares_rows_by_program(
+    tmp_path: Path,
+) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    before, now = Rows(first, "waivers"), Rows(second, "waivers")
+    for league, value in (("a", 1), ("b", 2), ("c", 3)):
+        before.add(league, {"x": value})
+    before.add("d", failure(KeyError("secret 1")))
+    for league, value in (("a", 1), ("b", 99), ("d", 4)):  # d worked this time
+        now.add(league, {"x": value})
+    options = run.Options(
+        Paths(tmp_path, tmp_path, tmp_path, tmp_path, tmp_path), "2026", second, repeat_of=first
+    )
+    lines = run.repeat_lines(options, "waivers")
+    assert any("1 of 4 leagues failed: KeyError at" in line for line in lines)
+    assert "repeat of first, waivers: 1 rows the same, 1 differ" in lines
+    assert any("SOME ROWS DIFFER" in line for line in lines)
+    assert "secret" not in "".join(lines)
+    assert run.repeat_lines(replace(options, repeat_of=None), "waivers") == []
+
+
+def test_a_repeat_needs_the_first_folder_and_a_new_out(
+    world: dict[str, Paths], tmp_path: Path
+) -> None:
+    with pytest.raises(SystemExit, match="--repeat-of"):
+        run.run(_options(world, tmp_path / "out", "2025", repeat_of=tmp_path / "missing"))
+    (tmp_path / "out").mkdir()
+    with pytest.raises(SystemExit, match="--repeat-of"):
+        run.run(_options(world, tmp_path / "out", "2025", repeat_of=tmp_path / "out"))
+
+
+def test_a_repeated_run_reports_the_comparison_above_the_verdicts(
+    world: dict[str, Paths], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _quick_waivers(monkeypatch)
+    first = tmp_path / "first"
+    run.run(_options(world, first, "2025"))
+    text = run.run(_options(world, tmp_path / "second", "2025", repeat_of=first))
+    assert "repeat of first, waivers: 2 rows the same, 0 differ" in text
+    assert text.index("repeat of first, waivers") < text.index("VERDICT")

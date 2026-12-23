@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -20,7 +21,7 @@ import ontheclock
 from ontheclock.backtest.in_season import jobs, props, report
 from ontheclock.backtest.in_season.checks import data_checks
 from ontheclock.backtest.in_season.inputs import Paths, Season, fingerprint, leagues, load, sha256
-from ontheclock.backtest.in_season.rows import FAILED, Rows, failure
+from ontheclock.backtest.in_season.rows import FAILED, Rows, compare, failure
 from ontheclock.backtest.in_season.version import espn_package, espn_replay, sunday_props
 from ontheclock.backtest.in_season.version import inputs as version_inputs
 from ontheclock.backtest.in_season.version import league as version_league
@@ -100,6 +101,25 @@ class Options:
     """Any league that raises an error stops the stage (the rehearsal)."""
     smoke: bool = False
     """``--smoke``: every stage over the open part, only to count the errors."""
+    repeat_of: Path | None = None
+    """``--repeat-of``: the ``--out`` of a run that stopped on failed leagues, of which
+    this is the repeat (docs/IN_SEASON_TEST_2026.md)."""
+
+
+SMOKE_ENV = "ONTHECLOCK_IN_SEASON_SMOKE"
+"""Set while ``--smoke`` runs; every worker, forked or spawned, reads it when it starts."""
+
+
+def _quiet() -> None:
+    """In a worker of a ``--smoke`` run, no log line is ever written: an error's message
+    can hold a number. (``logging.disable`` of the parent is not inherited by a worker
+    that was spawned, as they are on Windows.)"""
+    if os.environ.get(SMOKE_ENV):
+        logging.disable(logging.CRITICAL)
+
+
+def _modes(options: Options) -> dict[str, bool]:
+    return {"strict": options.strict, "smoke": options.smoke}
 
 
 class TooManyFailures(SystemExit):
@@ -112,6 +132,7 @@ _state: tuple[Season, _StatsCache] | None = None
 
 
 def _start(season: Season) -> None:
+    _quiet()
     global _state
     _state = season, _StatsCache(season.weekly, season.preseason)
 
@@ -180,7 +201,9 @@ def _stage[J](
     state: tuple[Any, ...] | None = None,
     *,
     strict: bool = False,
+    smoke: bool = False,
 ) -> None:
+    """``smoke``: never stop a stage, so that every error is counted."""
     if rows.finished:
         return
     saved = rows.saved()
@@ -191,7 +214,8 @@ def _stage[J](
         rows.add(*result)
         done[0] += 1
         failed[0] += FAILED in result[1]
-        _judge(name, rows, failed[0], done[0], strict=strict, end=False)
+        if not smoke:
+            _judge(name, rows, failed[0], done[0], strict=strict, end=False)
         if done[0] % 100 == 0:
             log.warning("%s: %d leagues done", name, done[0])
 
@@ -209,8 +233,46 @@ def _stage[J](
         wait_s=LEAGUE_WAIT_S,
         stuck=lambda: RuntimeError(f"a league took over {LEAGUE_WAIT_S:.0f} s: stuck"),
     )
-    _judge(name, rows, failed[0], done[0], strict=strict, end=True)
+    if not smoke:
+        _judge(name, rows, failed[0], done[0], strict=strict, end=True)
     rows.finish()
+
+
+_STOP_STEMS = (
+    ("waivers", "waivers"),
+    ("trade ideas", "ideas"),
+    ("trades", "trades"),
+    ("question 6", "props"),
+    ("question 7", "version"),
+    ("#731's row", "sunday"),
+    ("#795's counts", "espn-counts"),
+    ("#795's row", "espn"),
+)
+
+
+def repeat_lines(options: Options, *stems: str) -> list[str]:
+    """For a run that repeats a stopped one: every stop of the first run (stage, leagues
+    failed, error types and places) and, by program, how many rows of the leagues that
+    worked in both runs are the same. Only counts and error kinds, never a row."""
+    first = options.repeat_of
+    if first is None:
+        return []
+    lines = []
+    for label, stem in _STOP_STEMS:
+        if stem not in stems:
+            continue
+        before, now = Rows(first, stem), Rows(options.out, stem)
+        stops = before.failures()
+        if stops:
+            lines.append(
+                f"first run {first.name}, {label}: {len(stops)} of {len(before.saved())} "
+                f"leagues failed: {_failed_text(before)}"
+            )
+        same, differ = compare(before, now)
+        lines.append(f"repeat of {first.name}, {label}: {same} rows the same, {differ} differ")
+        if differ:
+            lines.append(f"  {label}: SOME ROWS DIFFER from the first run: the reason goes in #247")
+    return lines
 
 
 def _failed_line(label: str, rows: Rows) -> str:
@@ -218,9 +280,11 @@ def _failed_line(label: str, rows: Rows) -> str:
     return f"{label}: {len(rows.failures())} of {len(rows.saved())} leagues failed"
 
 
-def _with_failures(text: str, *stages: tuple[str, Rows]) -> str:
-    """``text`` under a line for each stage that had failures (none: as it was)."""
+def _with_failures(text: str, *stages: tuple[str, Rows], repeat: list[str] | None = None) -> str:
+    """``text`` under a line for each stage that had failures (none: as it was), and the
+    lines of a repeated run."""
     lines = [_failed_line(label, rows) for label, rows in stages if rows.failures()]
+    lines += repeat or []
     return "".join(f"{line}\n" for line in lines) + text
 
 
@@ -228,6 +292,7 @@ _priced: props.Inputs | None = None
 
 
 def _start_props(season: Season, data: props.Inputs) -> None:
+    _quiet()
     global _priced
     _priced = data
     _start(season)
@@ -281,7 +346,7 @@ def _main_stages(options: Options, season: Season) -> list[tuple[Rows, Callable[
     options.out.mkdir(parents=True, exist_ok=True)
     paths, year, sealed = options.paths, options.year, options.open_seal
     waivers, ideas, trades = _rows(options.out)
-    strict = options.strict
+    strict, smoke = options.strict, options.smoke
 
     def waiver_jobs(saved: set[str]) -> Iterator[tuple[LeagueSeason, int, bool]]:
         chosen, leg_offset = _waiver_choice(options)
@@ -308,11 +373,11 @@ def _main_stages(options: Options, season: Season) -> list[tuple[Rows, Callable[
     workers = options.workers
     return [
         (waivers, lambda: _stage(waivers, "waivers", waiver_jobs, _waivers, season, workers,
-                                 strict=strict)),
+                                 strict=strict, smoke=smoke)),
         (ideas, lambda: _stage(ideas, "trade ideas", idea_jobs, _ideas, season, workers,
-                               strict=strict)),
+                               strict=strict, smoke=smoke)),
         (trades, lambda: _stage(trades, "trades", trade_jobs, _trades, season, workers,
-                                strict=strict)),
+                                strict=strict, smoke=smoke)),
     ]  # fmt: skip
 
 
@@ -339,6 +404,7 @@ def stages(options: Options, season: Season) -> str:
             for name, rows in (("waivers", waivers), ("trade ideas", ideas), ("trades", trades))
         )
     )
+    header.extend(repeat_lines(options, "waivers", "ideas", "trades"))
     return report.text(
         list(waivers.read()), list(ideas.read()), list(trades.read()), header=header, sealed=sealed
     )
@@ -379,7 +445,7 @@ def _props_rows(options: Options, season: Season) -> tuple[Rows, props.Inputs]:
 
     _stage(
         rows, "props", pending, _props, season, options.workers, _start_props, (season, data),
-        strict=options.strict,
+        **_modes(options),
     )  # fmt: skip
     return rows, data
 
@@ -388,13 +454,14 @@ def props_stage(options: Options, season: Season) -> str:
     """Question 6's stage and text."""
     rows, data = _props_rows(options, season)
     text = props.text(list(rows.read()), data.weeks, sealed=options.open_seal)
-    return _with_failures(text, ("question 6", rows))
+    return _with_failures(text, ("question 6", rows), repeat=repeat_lines(options, "props"))
 
 
 _dealt: tuple[version_league.Season, version_league.Scorings] | None = None
 
 
 def _start_version(season: version_league.Season) -> None:
+    _quiet()
     global _dealt
     _dealt = season, version_league.Scorings(season)
 
@@ -410,6 +477,7 @@ _row_dealt: tuple[version_league.Season, version_league.Scorings, props.Inputs] 
 
 
 def _start_sunday(season: version_league.Season, data: props.Inputs) -> None:
+    _quiet()
     global _row_dealt
     _row_dealt = season, version_league.Scorings(season), data
 
@@ -455,7 +523,7 @@ def _sunday_rows(options: Options, season: Season) -> Rows:
     start = (data, priced)
     _stage(
         rows, "#731's row", pending, _sunday, season, options.workers, _start_sunday, start,
-        strict=options.strict,
+        **_modes(options),
     )  # fmt: skip
     return rows
 
@@ -464,13 +532,14 @@ def sunday_stage(options: Options, season: Season) -> str:
     """The reported-only row of issue #731 over question 7's leagues."""
     rows = _sunday_rows(options, season)
     text = sunday_props.text(list(rows.read()), sealed=options.open_seal)
-    return _with_failures(text, ("#731's row", rows))
+    return _with_failures(text, ("#731's row", rows), repeat=repeat_lines(options, "sunday"))
 
 
 _counting: version_league.Season | None = None
 
 
 def _start_counting(data: version_league.Season) -> None:
+    _quiet()
     global _counting
     _counting = data
 
@@ -493,6 +562,7 @@ _espn_dealt: (
 
 
 def _start_espn(season: version_league.Season, crowd: espn_replay.Crowd, own_numbers: bool) -> None:
+    _quiet()
     global _espn_dealt
     _espn_dealt = season, version_league.Scorings(season), crowd, own_numbers
 
@@ -540,7 +610,7 @@ def _espn_rows(options: Options, season: Season) -> tuple[Rows, Rows]:
 
     _stage(
         counts, "#795's counts", counted, _count, season, options.workers, _start_counting, (data,),
-        strict=options.strict,
+        **_modes(options),
     )  # fmt: skip
     crowd = espn_replay.Crowd(lambda: _counts_of(counts), data.table.ids)
     rows = Rows(options.out, "espn")
@@ -553,7 +623,7 @@ def _espn_rows(options: Options, season: Season) -> tuple[Rows, Rows]:
 
     _stage(
         rows, "#795's row", pending, _espn, season, options.workers, _start_espn,
-        (data, crowd, given.own_numbers), strict=options.strict,
+        (data, crowd, given.own_numbers), **_modes(options),
     )  # fmt: skip
     return counts, rows
 
@@ -567,7 +637,12 @@ def espn_stage(options: Options, season: Season) -> str:
     text = espn_package.text(
         list(rows.read()), sealed=options.open_seal, own_numbers=given.own_numbers
     )
-    return _with_failures(text, ("#795's counts", counts), ("#795's row", rows))
+    return _with_failures(
+        text,
+        ("#795's counts", counts),
+        ("#795's row", rows),
+        repeat=repeat_lines(options, "espn-counts", "espn"),
+    )
 
 
 def _espn_row(options: Options, commit: str | None, season: Season) -> str:
@@ -629,7 +704,7 @@ def _version_rows(options: Options, season: Season) -> Rows:
 
     _stage(
         rows, "question 7", pending, _version, season, options.workers, _start_version, (data,),
-        strict=options.strict,
+        **_modes(options),
     )  # fmt: skip
     return rows
 
@@ -643,7 +718,7 @@ def version_stage(options: Options, season: Season) -> str:
     text = version_report.text(
         list(rows.read()), own_numbers=given.own_numbers, sealed=options.open_seal
     )
-    text = _with_failures(text, ("question 7", rows))
+    text = _with_failures(text, ("question 7", rows), repeat=repeat_lines(options, "version"))
     return f"{text}   SHA-256 of the forecast: {sha256(given.forecast)}\n"
 
 
@@ -868,6 +943,7 @@ def smoke(options: Options, season: Season) -> str:
     lines = [f"Smoke run, {options.year}, open part: leagues finished and failed, errors only"]
     previous = logging.root.manager.disable
     logging.disable(logging.CRITICAL)  # messages of errors never reach a log
+    os.environ[SMOKE_ENV] = "1"  # ...nor a worker's, however it was started
     try:
         calls = _smoke_calls(replace(sealed_look, out=folder), season)
         for label, stems in SMOKE_STEPS:
@@ -877,20 +953,25 @@ def smoke(options: Options, season: Season) -> str:
             note = ""
             try:
                 calls[label]()
-            except TooManyFailures:
-                note = "stopped: more than 1% of its leagues failed"
             except (Exception, SystemExit) as exc:
                 found = failure(exc)[FAILED]
                 note = f"could not run: {found['type']} at {found['at']}"
             for stem in stems:
                 rows = Rows(folder, stem)
                 done, failed = len(list(rows.read())), len(rows.failures())
-                lines.append(f"{label}: {done} leagues finished, {failed} failed")
+                name = "#795's counts" if stem == "espn-counts" else label
+                lines.append(f"{name}: {done} leagues finished, {failed} failed")
                 found = Counter(f"{f['type']} at {f['at']}" for f in rows.failures())
                 lines.extend(f"  {what}: {n}" for what, n in sorted(found.items()))
+                tried = done + failed
+                if failed and failed / tried > MAX_FAILED_SHARE:
+                    lines.append(
+                        "  the real run would stop here: more than 1% of its leagues failed"
+                    )
             if note:
                 lines.append(f"  {note}")
     finally:
+        os.environ.pop(SMOKE_ENV, None)
         logging.disable(previous)
         shutil.rmtree(folder, ignore_errors=True)
     return "\n".join(lines) + "\n"
@@ -926,6 +1007,10 @@ def run(options: Options) -> str:
             f"--smoke is for the open part of {sorted(ONE_LOOK_SEASONS)}, without --open-seal"
         )
     _check_only(options)
+    if options.repeat_of is not None and (
+        not options.repeat_of.is_dir() or options.repeat_of.resolve() == options.out.resolve()
+    ):
+        raise SystemExit("--repeat-of: the folder of the stopped run, and not this run's --out")
     only = options.only_props or options.only_version
     sixth_wanted = options.props is not None and not options.only_version
     seventh_wanted = options.version is not None and not options.only_props

@@ -267,7 +267,7 @@ Each step waits for the one before it.
    open part, in a temporary folder that is always deleted. It prints only, for each stage, how
    many leagues finished and failed and each error's type and place (file and line), never a
    message, a point, a comparison or a report; logs from the workers get the same treatment.
-   It never reads a sealed league. After it, a fix may only stop a crash, rows of leagues that
+   Every stage is run to its end, and a stage that failed on more than 1% of its leagues says that the real run would have stopped there. It never reads a sealed league. After it, a fix may only stop a crash, rows of leagues that
    already worked must stay identical on 2025, and the new commit goes into #247.
 6. **The run**, once, on the sealed part. The whole output goes into #247 whatever it says.
    Its pull request takes 2026 off the `ONE_LOOK_SEASONS` list and adds the results here.
@@ -424,6 +424,22 @@ this the same day).**
   reference run; in the rehearsal any failure stops it.
 * After the pass for errors a fix may only stop a crash; rows of leagues that already worked must
   stay identical on 2025, and the new commit goes into #247.
+* **After a stop in the sealed run** (agreed by the test's owner on 23 December): the fix may only
+  stop a crash, rows of leagues that already worked must stay identical on 2025, and the new
+  commit goes into #247. The run is repeated into a **new `--out`**, with `--repeat-of <the first
+  --out>`; the first `--out` is kept and named in the report. The stop wrote no report, but the
+  saved rows hold sealed results, so nobody opens or summarises the rows of the first `--out`:
+  the fault is found from the error type and code line, and tried on 2025 or open 2026 leagues;
+  if it only shows on a sealed league, that one league may be run to reproduce the crash,
+  printing no points. The repeat uses the same leagues, seeds, inputs (same SHA-256s) and the
+  same 1% rule. After it, a program compares the rows of every league that worked in both runs
+  and prints only how many are the same and how many differ; if any differ, the report says so
+  above the verdicts and the reason goes in #247. The first run's verdict is never worked out.
+  Every stop of the first run is listed in the repeat's report with its stage, the number of
+  failed leagues and the error types, however many there are. A stop in question 6 or 7 is
+  repeated for that question alone (`--only-props` or `--only-question-7`), also into a new
+  `--out` if the code changed; questions 1 to 5 are not run again and their report stands as
+  printed (a stop in question 6 or 7 does not touch them).
 * Question 7's forecast: `panel_q7.py` now has the SHA-256
   `05e22f20d26e24156ed4b1d0be8983bf49c464333e351e995c0d78d4d30307e2` (the old one,
   `fcd4a4f4a1674436739a67cacc8378ba2d79a8716b41cce88e50fa22db4083e9`, is out of the pinned list).
