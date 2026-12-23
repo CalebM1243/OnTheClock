@@ -1,11 +1,12 @@
 /**
  * The "Phone alerts" card on the Lineup tab (docs/ALERTS.md): the steps an iPhone needs
- * first, turning this phone on and off, and a test alert.
+ * first, turning this phone on and off, a test alert, and the alerts before kickoff for
+ * the league shown.
  */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import type { LeagueFetch } from "./load";
+import type { LeagueFetch, Platform } from "./load";
 import { loadAlerts, sendAlerts, type Device, type PushBrowser } from "./phone-alerts";
 
 export interface PhoneAlertsProps {
@@ -13,6 +14,10 @@ export interface PhoneAlertsProps {
   readonly fetch: LeagueFetch;
   readonly token: string;
   readonly browser: PushBrowser;
+  /** The league shown on the tab, and whose team it is (Sleeper). */
+  readonly platform: Platform;
+  readonly leagueId: string;
+  readonly username: string | null;
 }
 
 type State =
@@ -23,7 +28,7 @@ type State =
   | { readonly kind: "install" }
   | { readonly kind: "unsupported" }
   | { readonly kind: "off"; readonly publicKey: string }
-  | { readonly kind: "on"; readonly device: Device };
+  | { readonly kind: "on"; readonly device: Device; readonly watching: boolean };
 
 export const BLOCKED =
   "Notifications are blocked for OnTheClock. Allow them in your phone's settings, then try again.";
@@ -34,7 +39,7 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   const { serverUrl, fetch, token, browser } = props;
   const answer = await loadAlerts(fetch, serverUrl, token);
   if (answer.kind !== "ok") return { kind: "hidden" };
-  const { available, reason, publicKey } = answer.status;
+  const { available, reason, publicKey, leagues } = answer.status;
   if (!available || publicKey === null) {
     return { kind: "unavailable", reason: reason ?? "Phone alerts are not set up." };
   }
@@ -44,7 +49,11 @@ async function find(props: PhoneAlertsProps): Promise<State> {
   if (device === null) return { kind: "off", publicKey };
   // The server may have lost it (another account signed in here): say "on" only if kept.
   const problem = await sendAlerts(fetch, serverUrl, token, "devices", device);
-  return problem === null ? { kind: "on", device } : { kind: "off", publicKey };
+  if (problem !== null) return { kind: "off", publicKey };
+  const watching = (leagues ?? []).some(
+    (l) => l.platform === props.platform && l.leagueId === props.leagueId,
+  );
+  return { kind: "on", device, watching };
 }
 
 function InstallSteps(): JSX.Element {
@@ -68,7 +77,7 @@ function InstallSteps(): JSX.Element {
 
 /** What the card shows and what its buttons do. */
 function usePhoneAlerts(props: PhoneAlertsProps) {
-  const { serverUrl, fetch, token, browser } = props;
+  const { serverUrl, fetch, token, browser, platform, leagueId, username } = props;
   const [state, setState] = useState<State>({ kind: "loading" });
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,13 +85,13 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
     let live = true;
     setState({ kind: "loading" });
     setNote(null);
-    void find({ serverUrl, fetch, token, browser }).then((found) => {
+    void find({ serverUrl, fetch, token, browser, platform, leagueId, username }).then((found) => {
       if (live) setState(found);
     });
     return () => {
       live = false;
     };
-  }, [serverUrl, fetch, token, browser]);
+  }, [serverUrl, fetch, token, browser, platform, leagueId, username]);
 
   const act = (work: () => Promise<void>): void => {
     setBusy(true);
@@ -91,7 +100,7 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
       .catch(() => setNote(FAILED))
       .finally(() => setBusy(false));
   };
-  const send = (path: "devices" | "devices/remove" | "test", body: object) =>
+  const send = (path: Parameters<typeof sendAlerts>[3], body: object) =>
     sendAlerts(fetch, serverUrl, token, path, body);
   const turnOn = (publicKey: string): void =>
     act(async () => {
@@ -101,7 +110,7 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
         return;
       }
       const problem = await send("devices", device);
-      if (problem === null) setState({ kind: "on", device });
+      if (problem === null) setState(await find(props));
       else setNote(problem);
     });
   const turnOff = (device: Device): void =>
@@ -118,19 +127,61 @@ function usePhoneAlerts(props: PhoneAlertsProps) {
     act(async () => {
       setNote((await send("test", { endpoint: device.endpoint })) ?? TEST_SENT);
     });
-  return { state, note, busy, turnOn, turnOff, test };
+  const show = (watching: boolean): void =>
+    setState((now) => (now.kind === "on" ? { ...now, watching } : now));
+  const watch = (on: boolean): void =>
+    act(async () => {
+      // Shown at once, and put back if the server says no.
+      show(on);
+      const problem = await send("leagues", {
+        platform,
+        leagueId,
+        username: username ?? "",
+        on,
+      });
+      if (problem !== null) {
+        setNote(problem);
+        show(!on);
+      }
+    });
+  return { state, note, busy, turnOn, turnOff, test, watch };
 }
 
 type Controls = ReturnType<typeof usePhoneAlerts>;
 
-function Switch(props: { readonly alerts: Controls }): JSX.Element | null {
+function League(props: {
+  readonly alerts: Controls;
+  readonly platform: Platform;
+  readonly watching: boolean;
+}): JSX.Element {
+  const { busy, watch } = props.alerts;
+  if (props.platform === "espn") {
+    return <p class="otl-note">Alerts before kickoff don't cover ESPN leagues yet.</p>;
+  }
+  return (
+    <label class="otl-watch">
+      <input
+        type="checkbox"
+        checked={props.watching}
+        disabled={busy}
+        onChange={(event) => watch(event.currentTarget.checked)}
+      />
+      <span>Alert me before kickoff for this league</span>
+    </label>
+  );
+}
+
+function Switch(props: {
+  readonly alerts: Controls;
+  readonly platform: Platform;
+}): JSX.Element | null {
   const { state, busy, turnOn, turnOff, test } = props.alerts;
   if (state.kind === "off") {
     return (
       <>
         <p class="otl-note">
-          Turn alerts on for this phone, then send yourself a test. Alerts before kickoff are not
-          sent yet.
+          Get a notification shortly before kickoff, only when a starter is out or a swap worth a
+          point or more is open.
         </p>
         <button
           type="button"
@@ -146,7 +197,8 @@ function Switch(props: { readonly alerts: Controls }): JSX.Element | null {
   if (state.kind !== "on") return null;
   return (
     <>
-      <p>Alerts are on for this phone. Alerts before kickoff are not sent yet.</p>
+      <p>Alerts are on for this phone.</p>
+      <League alerts={props.alerts} platform={props.platform} watching={state.watching} />
       <p class="otl-alert-actions">
         <button type="button" class="ot-btn" disabled={busy} onClick={() => test(state.device)}>
           Send a test alert
@@ -176,7 +228,7 @@ export function PhoneAlerts(props: PhoneAlertsProps): JSX.Element | null {
       {state.kind === "unsupported" && (
         <p class="otl-note">This browser can't receive alerts. Try Chrome or Safari on a phone.</p>
       )}
-      <Switch alerts={alerts} />
+      <Switch alerts={alerts} platform={props.platform} />
       {note !== null && (
         <p class="otl-note" role="status">
           {note}

@@ -22,6 +22,7 @@ from ontheclock.adapters.ratelimit import Limiter, LimiterChain, RateLimiter
 from ontheclock.adapters.sleeper import SleeperClient, SleeperDraftSource
 from ontheclock.adapters.sleeper.client import redacting_logs
 from ontheclock.adapters.sleeper.source import PollingConfig
+from ontheclock.alerts_push import loop as alert_loop
 from ontheclock.alerts_push.store import PUSH_FILE, PushStore, opened_push_store
 from ontheclock.alerts_push.webpush import Sender
 from ontheclock.api import (
@@ -77,6 +78,7 @@ from ontheclock.inseason import service as captures
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
+from ontheclock.lineups.sleeper import LineupService
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
@@ -176,7 +178,7 @@ def create_app(
             app.state.accounts = app.state.gate.accounts = accounts
             app.state.imports = imported
             try:
-                async with _phone_alerts(app, settings), serving(app):
+                async with _phone_alerts(app, settings), serving(app), _alert_loop(app):
                     yield
             finally:
                 app.state.accounts = app.state.gate.accounts = None
@@ -387,6 +389,30 @@ async def _phone_alerts(app: FastAPI, settings: Settings) -> AsyncIterator[None]
                 app.state.alerts = app.state.alerts_store = None
 
 
+def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
+    """The kickoff alerts (:mod:`ontheclock.alerts_push.loop`), once the Sleeper client
+    is up. Nothing runs when phone alerts are off."""
+    ready: alerts.Alerts | None = app.state.alerts
+    if ready is None:
+        return alert_loop.running(None)
+    service = waivers.get_waivers_of(app)
+
+    def active(account_id: int) -> bool:
+        accounts: AccountStore | None = app.state.accounts
+        account = None if accounts is None else accounts.account_by_id(account_id)
+        return account is not None and not account.disabled
+
+    return alert_loop.running(
+        alert_loop.AlertLoop(
+            ready.store,
+            ready.sender,
+            waivers.game_lines_of(app),
+            {"sleeper": alert_loop.SleeperReader(service, LineupService(service))},
+            active=active,
+        )
+    )
+
+
 def _push_subject(settings: Settings) -> str:
     """Who the push services are told is sending: this server, else the project."""
     origin = settings.public_origin
@@ -407,7 +433,7 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     def alerts_count(account_id: int) -> int:
         held = store()
-        return 0 if held is None else held.count(account_id)
+        return 0 if held is None else held.kept(account_id)
 
     def alerts_forget(account_id: int) -> int:
         held = store()
@@ -415,7 +441,7 @@ def _add_alerts_holder(app: FastAPI, holders: AccountDataHolders) -> None:
 
     holders.register(
         "phone-alerts",
-        "Phones turned on for alerts (their push addresses, encrypted)",
+        "Phone alerts: your phones and the leagues you turned on, encrypted",
         count=alerts_count,
         forget=alerts_forget,
     )

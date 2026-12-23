@@ -16,6 +16,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ontheclock.alerts_push.webpush import Subscription, VapidKey
@@ -27,6 +28,9 @@ log = logging.getLogger(__name__)
 PUSH_FILE = "phone_alerts.sqlite3"
 MAX_DEVICES = 5
 """Per account; a sixth phone takes the place of the one added longest ago."""
+MAX_LEAGUES = 10
+"""Per account."""
+SENT_KEEP_SECONDS = 14 * 24 * 3600.0
 BUSY_TIMEOUT_MS = 2000
 
 _SCHEMA = """
@@ -37,8 +41,47 @@ CREATE TABLE IF NOT EXISTS devices (
     added REAL NOT NULL,
     data BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS leagues (
+    account INTEGER NOT NULL,
+    league TEXT NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (account, league)
+);
+CREATE TABLE IF NOT EXISTS sent (
+    account INTEGER NOT NULL,
+    league TEXT NOT NULL,
+    kickoff REAL NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (account, league, kickoff)
+);
 """
 _KEY_CONTEXT = "phone-alerts\nsigning-key"
+
+
+@dataclass(frozen=True)
+class League:
+    """A league that asked for alerts."""
+
+    platform: str
+    league_id: str = field(repr=False)
+    username: str = field(default="", repr=False)
+    """Whose team (Sleeper)."""
+    teams: tuple[str, ...] = ()
+    """The NFL teams on the roster when it was last read: which kickoffs matter when
+    it can't be read."""
+    week: int = 0
+    """The NFL week of that read."""
+
+
+@dataclass(frozen=True)
+class Told:
+    """What was sent for one league's kickoff."""
+
+    count: int = 0
+    out: frozenset[str] = frozenset()
+    """The starters already named."""
+    checked: bool = False
+    """Whether the lineup was read at all while the kickoff was near."""
 
 
 class PushStore:
@@ -106,7 +149,8 @@ class PushStore:
                     return VapidKey.from_bytes(self._key.open_bytes(row[0], _KEY_CONTEXT))
                 except (SealError, ValueError):
                     log.warning("phone alerts: the signing key can't be opened; making a new one")
-                    db.execute("DELETE FROM devices")
+                    for table in ("devices", "leagues", "sent"):
+                        db.execute(f"DELETE FROM {table}")  # noqa: S608
             made = VapidKey.new()
             db.execute(
                 "INSERT OR REPLACE INTO server VALUES ('vapid', ?)",
@@ -171,6 +215,130 @@ class PushStore:
             self._erase()
         return bool(gone)
 
+    def _league_key(self, platform: str, league_id: str) -> str:
+        return self._key.tag(f"{platform}\n{league_id}")
+
+    @staticmethod
+    def _league_context(account: int, league: str) -> str:
+        return f"phone-alerts-league\n{account}\n{league}"
+
+    def watch(self, account: int, league: League) -> bool:
+        """Keep ``league`` (or what was last read of it). ``False``: the account has
+        :data:`MAX_LEAGUES` others already."""
+        tag = self._league_key(league.platform, league.league_id)
+        data = json.dumps(
+            {
+                "platform": league.platform,
+                "leagueId": league.league_id,
+                "username": league.username,
+                "teams": list(league.teams),
+                "week": league.week,
+            }
+        ).encode()
+        with self._writing() as db:
+            others = db.execute(
+                "SELECT COUNT(*) FROM leagues WHERE account = ? AND league != ?", (account, tag)
+            ).fetchone()[0]
+            if others >= MAX_LEAGUES:
+                return False
+            db.execute(
+                "INSERT OR REPLACE INTO leagues VALUES (?, ?, ?)",
+                (account, tag, self._key.seal_bytes(data, self._league_context(account, tag))),
+            )
+        return True
+
+    def remember(self, account: int, league: League) -> None:
+        """Save what was read of a league, only if it is still asked for (the person
+        may have turned it off while it was being read)."""
+        tag = self._league_key(league.platform, league.league_id)
+        with self._lock:
+            found = self._db.execute(
+                "SELECT 1 FROM leagues WHERE account = ? AND league = ?", (account, tag)
+            ).fetchone()
+        if found is not None:
+            self.watch(account, league)
+
+    def unwatch(self, account: int, platform: str, league_id: str) -> None:
+        tag = self._league_key(platform, league_id)
+        with self._writing() as db:
+            db.execute("DELETE FROM leagues WHERE account = ? AND league = ?", (account, tag))
+            db.execute("DELETE FROM sent WHERE account = ? AND league = ?", (account, tag))
+        self._erase()
+
+    def leagues(self, account: int) -> list[League]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT league, data FROM leagues WHERE account = ? ORDER BY rowid", (account,)
+            ).fetchall()
+        out: list[League] = []
+        for tag, data in rows:
+            try:
+                told = json.loads(self._key.open_bytes(data, self._league_context(account, tag)))
+                out.append(
+                    League(
+                        told["platform"],
+                        told["leagueId"],
+                        told["username"],
+                        tuple(told["teams"]),
+                        told["week"],
+                    )
+                )
+            except (SealError, ValueError, KeyError, TypeError):
+                log.warning("phone alerts: a saved league can't be opened")
+        return out
+
+    def listening(self) -> list[int]:
+        """Accounts with both a phone and a league: who the loop looks at."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT DISTINCT account FROM leagues WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        return [int(r[0]) for r in rows]
+
+    @staticmethod
+    def _told_context(account: int, league: str, kickoff: float) -> str:
+        return f"phone-alerts-sent\n{account}\n{league}\n{kickoff}"
+
+    def told(self, account: int, league: League, kickoff: float) -> Told:
+        tag = self._league_key(league.platform, league.league_id)
+        with self._lock:
+            row = self._db.execute(
+                "SELECT data FROM sent WHERE account = ? AND league = ? AND kickoff = ?",
+                (account, tag, kickoff),
+            ).fetchone()
+        if row is None:
+            return Told()
+        try:
+            data = json.loads(
+                self._key.open_bytes(row[0], self._told_context(account, tag, kickoff))
+            )
+            return Told(data["count"], frozenset(data["out"]), data["checked"])
+        except (SealError, ValueError, KeyError, TypeError):
+            # Can't tell what was sent: say nothing more rather than repeat it.
+            return Told(count=99, checked=True)
+
+    def tell(self, account: int, league: League, kickoff: float, told: Told) -> None:
+        tag = self._league_key(league.platform, league.league_id)
+        data = json.dumps(
+            {"count": told.count, "out": sorted(told.out), "checked": told.checked}
+        ).encode()
+        with self._writing() as db:
+            db.execute("DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,))
+            db.execute(
+                "INSERT OR REPLACE INTO sent VALUES (?, ?, ?, ?)",
+                (
+                    account,
+                    tag,
+                    kickoff,
+                    self._key.seal_bytes(data, self._told_context(account, tag, kickoff)),
+                ),
+            )
+
+    def kept(self, account: int) -> int:
+        """Phones and leagues kept for the account."""
+        return self.count(account) + len(self.leagues(account))
+
     def count(self, account: int) -> int:
         with self._lock:
             row = self._db.execute(
@@ -181,6 +349,8 @@ class PushStore:
     def delete_account(self, account: int) -> int:
         with self._writing() as db:
             gone = db.execute("DELETE FROM devices WHERE account = ?", (account,)).rowcount
+            gone += db.execute("DELETE FROM leagues WHERE account = ?", (account,)).rowcount
+            db.execute("DELETE FROM sent WHERE account = ?", (account,))
         self._erase()
         return gone
 

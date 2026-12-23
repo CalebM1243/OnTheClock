@@ -32,6 +32,7 @@ export interface Advice {
 export interface AlertsOut {
   readonly available: boolean;
   readonly devices: number;
+  readonly leagues: readonly WatchedOut[];
   readonly publicKey: string | null;
   readonly reason: string | null;
 }
@@ -731,6 +732,13 @@ export interface LeagueFormat {
   readonly teams: number;
 }
 
+export interface LeagueIn {
+  readonly leagueId: string;
+  readonly on: boolean;
+  readonly platform: "sleeper";
+  readonly username: string;
+}
+
 export const LeagueKind_VALUES = ["redraft", "keeper", "dynasty", "guillotine", "mock"] as const;
 export type LeagueKind = (typeof LeagueKind_VALUES)[number];
 
@@ -764,6 +772,10 @@ export interface LeaguemateReport {
   readonly seasons: number;
   readonly teamName: string;
   readonly teamSlot: number | null;
+}
+
+export interface LeaguesOut {
+  readonly leagues: readonly WatchedOut[];
 }
 
 export interface LikelyPick {
@@ -1960,6 +1972,11 @@ export interface WaiverTrend {
   readonly player: WaiverPlayer;
   readonly toIr: WaiverPlayer | null;
   readonly worthClaim: boolean;
+}
+
+export interface WatchedOut {
+  readonly leagueId: string;
+  readonly platform: "sleeper" | "espn";
 }
 
 export interface WhatIfByeOut {

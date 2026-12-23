@@ -173,6 +173,13 @@
       "title": "Devices",
       "type": "integer"
      },
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/WatchedOut"
+      },
+      "title": "Leagues",
+      "type": "array"
+     },
      "publicKey": {
       "anyOf": [
        {
@@ -200,7 +207,8 @@
      "available",
      "reason",
      "publicKey",
-     "devices"
+     "devices",
+     "leagues"
     ],
     "title": "AlertsOut",
     "type": "object"
@@ -3885,6 +3893,38 @@
     "title": "LeagueFormat",
     "type": "object"
    },
+   "LeagueIn": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "pattern": "^\\d{1,25}$",
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "platform": {
+      "const": "sleeper",
+      "title": "Platform",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "pattern": "^[A-Za-z0-9_]{0,40}$",
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId",
+     "on"
+    ],
+    "title": "LeagueIn",
+    "type": "object"
+   },
    "LeagueKind": {
     "enum": [
      "redraft",
@@ -4077,6 +4117,23 @@
      "confidenceText"
     ],
     "title": "LeaguemateReport",
+    "type": "object"
+   },
+   "LeaguesOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagues": {
+      "items": {
+       "$ref": "#/components/schemas/WatchedOut"
+      },
+      "title": "Leagues",
+      "type": "array"
+     }
+    },
+    "required": [
+     "leagues"
+    ],
+    "title": "LeaguesOut",
     "type": "object"
    },
    "LikelyPick": {
@@ -10389,6 +10446,29 @@
     "title": "WaiverTrend",
     "type": "object"
    },
+   "WatchedOut": {
+    "additionalProperties": false,
+    "properties": {
+     "leagueId": {
+      "title": "Leagueid",
+      "type": "string"
+     },
+     "platform": {
+      "enum": [
+       "sleeper",
+       "espn"
+      ],
+      "title": "Platform",
+      "type": "string"
+     }
+    },
+    "required": [
+     "platform",
+     "leagueId"
+    ],
+    "title": "WatchedOut",
+    "type": "object"
+   },
    "WhatIfByeOut": {
     "additionalProperties": false,
     "properties": {
@@ -10835,6 +10915,47 @@
      }
     },
     "summary": "Remove Device",
+    "tags": [
+     "alerts"
+    ]
+   }
+  },
+  "/api/v1/alerts/leagues": {
+   "post": {
+    "operationId": "watch_league_api_v1_alerts_leagues_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeagueIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LeaguesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Watch League",
     "tags": [
      "alerts"
     ]
