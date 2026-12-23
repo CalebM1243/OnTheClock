@@ -691,9 +691,14 @@ describe("This week when the phone wakes", () => {
   it("says so when a newer read fails, and keeps what was shown", async () => {
     let clock = NOW;
     let fail = false;
+    let holdNext: Promise<void> | null = null;
     const base = ok();
-    const fetch: LeagueFetch = (url, init) =>
-      fail && url.includes("/lineup") ? Promise.reject(new Error("offline")) : base(url, init);
+    const fetch: LeagueFetch = async (url, init) => {
+      if (holdNext !== null) await holdNext;
+      return fail && url.includes("/lineup")
+        ? Promise.reject(new Error("offline"))
+        : base(url, init);
+    };
     app(fetch, "sleeper", () => clock);
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));
     const shown = rows();
@@ -703,5 +708,14 @@ describe("This week when the phone wakes", () => {
     visibility("visible");
     await screen.findByText(/Couldn't get a newer lineup/);
     expect(rows()).toEqual(shown);
+    // Trying again: the failure notice gives way to the checking line while that read runs.
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    fail = false;
+    holdNext = hold;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText(/Checking for newer news/);
+    expect(screen.queryByText(/Couldn't get a newer lineup/)).toBeNull();
+    release();
   });
 });

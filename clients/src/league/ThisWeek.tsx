@@ -358,8 +358,14 @@ function Notices(props: { readonly lineup: Fresh; readonly advice: Fresh }): JSX
   return (
     <>
       <Freshness read={checking} what="" />
-      <Freshness read={{ ...lineup, checking: false }} what="a newer lineup" />
-      <Freshness read={{ ...advice, checking: false }} what="newer moves" />
+      <Freshness
+        read={{ ...lineup, checking: false, failed: lineup.failed && !lineup.checking }}
+        what="a newer lineup"
+      />
+      <Freshness
+        read={{ ...advice, checking: false, failed: advice.failed && !advice.checking }}
+        what="newer moves"
+      />
     </>
   );
 }
