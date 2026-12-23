@@ -1886,6 +1886,7 @@ export interface WaiverAdvice {
   readonly injuriesAt: string | null;
   readonly irReturns: readonly WaiverIrReturn[];
   readonly linesAt: string | null;
+  readonly lookAgain: string | null;
   readonly moves: readonly WaiverMove[];
   readonly newsWindow: string | null;
   readonly projectionsAt: string | null;
@@ -1927,6 +1928,7 @@ export interface WaiverIrReturn {
 
 export interface WaiverMove {
   readonly add: WaiverPlayer;
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly bid: number | null;
   readonly drop: WaiverPlayer | null;
   readonly fromNextWeek: boolean;
@@ -1956,6 +1958,7 @@ export interface WaiverPlayer {
 export interface WaiverStream {
   readonly add: WaiverPlayer;
   readonly addPoints: number;
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly bid: number | null;
   readonly current: WaiverPlayer | null;
   readonly currentPoints: number;
@@ -1967,6 +1970,7 @@ export interface WaiverStream {
  * A player being added fast across Sleeper who is free in this league.
  */
 export interface WaiverTrend {
+  readonly addable: "now" | "claim" | "no" | "unknown" | null;
   readonly adds: number;
   readonly drop: WaiverPlayer | null;
   readonly gain: number;

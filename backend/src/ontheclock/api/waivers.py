@@ -40,6 +40,7 @@ from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
 from ontheclock.trades.store import get_trade_store_of
+from ontheclock.waivers.addable import Add, look_again
 from ontheclock.waivers.elimination import (
     GuillotineView,
     guillotine_view,
@@ -92,6 +93,9 @@ class WaiverPlayer(DomainModel):
     Questionable ESPN player); ``None`` when the same."""
 
 
+AddState = Literal["now", "claim", "no", "unknown"]
+
+
 class WaiverMove(DomainModel):
     add: WaiverPlayer
     drop: WaiverPlayer | None
@@ -106,6 +110,9 @@ class WaiverMove(DomainModel):
     """A late guillotine bid: ``gain`` is over this many weeks, all that are left."""
     from_next_week: bool
     """His game this week has started: the points all come from later weeks."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class WaiverIrReturn(DomainModel):
@@ -134,6 +141,9 @@ class WaiverTrend(DomainModel):
     to_ir: WaiverPlayer | None
     over_limit: int | None = None
     """As for a move."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class WaiverAlert(DomainModel):
@@ -170,7 +180,11 @@ class WaiverStream(DomainModel):
     needs_drop: bool
     """The roster is full and no defense is there to drop: someone else must go."""
     bid: int | None
-    """0 in FAAB leagues; ``None`` in a waiver-order league."""
+    """0 in FAAB leagues; ``None`` in a waiver-order league, or when he can be added
+    now (no claim, so no bid)."""
+    addable: AddState | None = None
+    """Whether he can be added ``now``, only claimed (``claim``), not today (``no``) or
+    it can't be told (``unknown``); ``None``: not worked out."""
 
 
 class GuillotineTeam(DomainModel):
@@ -270,6 +284,9 @@ class WaiverAdvice(DomainModel):
     read, our ``own`` forecast or the season estimate (``form``)."""
     guillotine: Guillotine | None = None
     """Set for a guillotine league only."""
+    look_again: datetime | None = None
+    """Wednesday to Saturday: when on Sunday to look again (late news often changes the
+    moves)."""
 
     @classmethod
     def of(cls, advice: LiveAdvice, view: GuillotineView | None = None) -> WaiverAdvice:
@@ -278,7 +295,7 @@ class WaiverAdvice(DomainModel):
             week=advice.week,
             starters=list(advice.starters),
             roster=[_player(p) for p in advice.roster],
-            moves=[_move(m) for m in advice.moves],
+            moves=[_move(m, advice.addable) for m in advice.moves],
             budget_left=advice.budget_left,
             projections_at=advice.projections_at,
             trending=[
@@ -290,6 +307,7 @@ class WaiverAdvice(DomainModel):
                     worth_claim=t.worth_claim,
                     over_limit=t.over_limit,
                     to_ir=None if t.to_ir is None else _player(t.to_ir),
+                    addable=_addable(advice.addable, t.player.player_id),
                 )
                 for t in advice.trending
             ],
@@ -305,7 +323,9 @@ class WaiverAdvice(DomainModel):
                     points_at_stake=round(a.points_at_stake, 1),
                     action=a.action.value,
                     weeks=a.weeks,
-                    replacement=None if a.replacement is None else _move(a.replacement),
+                    replacement=None
+                    if a.replacement is None
+                    else _move(a.replacement, advice.addable),
                     adds=a.adds,
                     over_limit=a.over_limit,
                 )
@@ -331,6 +351,7 @@ async def _streamed(
     """The answer with this week's defense swaps, picked as it is asked for (a game
     may have started since the league was read)."""
     out = await _rested(WaiverAdvice.of(advice, view), advice.season, lines)
+    out = out.model_copy(update={"look_again": look_again(lines.now())})
     pool = advice.stream_pool
     if pool is None or not pool.spots or advice.season is None:
         return out
@@ -356,7 +377,8 @@ async def _streamed(
             current_points=round(s.current_points, 1),
             drop=None if s.drop is None else _player(players[s.drop]),
             needs_drop=s.drop is None and pool.full,
-            bid=None if advice.budget_left is None else 0,
+            bid=None if advice.budget_left is None or advice.addable.get(s.add) == Add.NOW else 0,
+            addable=_addable(advice.addable, s.add),
         )
         for s in found
         if s.add not in moving and s.drop not in moving
@@ -382,13 +404,20 @@ async def _rested(out: WaiverAdvice, season: int | None, lines: GameLines) -> Wa
     return out.model_copy(update={"resting": settled_notes(clubs, teams)})
 
 
-def _move(m: LiveMove) -> WaiverMove:
+def _addable(states: Mapping[str, Add], player_id: str) -> AddState | None:
+    state = states.get(player_id)
+    return None if state is None else state.value
+
+
+def _move(m: LiveMove, states: Mapping[str, Add]) -> WaiverMove:
+    state = _addable(states, m.add.player_id)
     return WaiverMove(
+        addable=state,
         add=_player(m.add),
         drop=None if m.drop is None else _player(m.drop),
         gain=round(m.gain, 1),
         weeks_left=m.weeks_left,
-        bid=m.bid,
+        bid=None if state == "now" else m.bid,
         over_limit=m.over_limit,
         to_ir=None if m.to_ir is None else _player(m.to_ir),
         from_next_week=m.from_next_week,

@@ -398,6 +398,7 @@ function MovesSection(props: {
           ))}
         </ol>
       )}
+      {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       <MovesNote moves={advice.moves} />
       {advice.hasDefenders && (
         <p class="otl-note">
@@ -408,6 +409,31 @@ function MovesSection(props: {
   );
 }
 
+const HOW_TO_ADD = {
+  now: "add now",
+  claim: "claim",
+  no: "can't be added today",
+  unknown: "check that he isn't on waivers",
+} as const;
+
+/** Whether a free player can be added at once ("" from an older answer, or when it
+ * wasn't worked out). */
+export function howToAdd(addable: WaiverMove["addable"] | undefined): string {
+  return addable ? ` · ${HOW_TO_ADD[addable]}` : "";
+}
+
+/** "Look again Sunday from 11 AM", in the reader's time zone. */
+export function lookAgainText(at: string): string {
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return "";
+  const day = when.toLocaleDateString("en-US", { weekday: "long" });
+  const time = when.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
+  });
+  return `Look again ${day} from ${time}: late news often changes this.`;
+}
+
 /** Where the moves come from: the usual helper, or the late guillotine bid rule. */
 function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Element {
   // Missing from an answer saved or served before the field existed.
@@ -416,7 +442,7 @@ function MovesNote(props: { readonly moves: readonly WaiverMove[] }): JSX.Elemen
     <p class="otl-note">
       {late
         ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
-        : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}{" "}
+        : "Moves come from projected points over the next few weeks. They are not proven to beat competitive managers' waiver moves."}{" "}
       This page never makes a claim for you. Check the news before you claim: a role can change
       overnight.
     </p>
@@ -529,6 +555,7 @@ function StreamItem(props: { readonly stream: WaiverStream }): JSX.Element {
         {stream.drop !== null && ` · drop ${playerLabel(stream.drop)}`}
         {stream.needsDrop && " · your roster is full, so drop someone to make room"}
         {stream.bid !== null && ` · bid $${stream.bid}`}
+        {howToAdd(stream.addable)}
       </span>
     </li>
   );
@@ -578,7 +605,10 @@ function TrendItem(props: { readonly trend: WaiverTrend; readonly now: number })
         <PlayerName player={trend.player} />
       </strong>
       <span class="otl-gain">{trend.adds.toLocaleString("en-US")} adds</span>
-      <span class="otl-why">{trendWorth(trend)}</span>
+      <span class="otl-why">
+        {trendWorth(trend)}
+        {howToAdd(trend.addable)}
+      </span>
       <LimitNote limit={trend.overLimit} player={trend.player} />
       <NewsAge player={trend.player} now={props.now} />
     </li>
@@ -643,6 +673,7 @@ function MoveItem(props: { readonly move: WaiverMove; readonly now: number }): J
             ? `Move ${playerLabel(move.toIr)} to IR`
             : "Into an open spot"}
         {move.bid !== null && ` · bid $${move.bid}`}
+        {howToAdd(move.addable)}
         {move.fromNextWeek && " · from next week (his game has started)"}
       </span>
       <LimitNote limit={move.overLimit} player={move.add} />

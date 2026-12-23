@@ -32,6 +32,7 @@ from ontheclock.backtest.scoring import league_scoring
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.waivers.addable import Add, add_now_first, sleeper_addable
 from ontheclock.waivers.elimination_sleeper import (
     SleeperElimination,
     elimination_state,
@@ -53,7 +54,7 @@ from ontheclock.waivers.live import (
     with_unlisted,
 )
 from ontheclock.waivers.live_form import WeeklyStatsStore, form_outlook, form_stats_of
-from ontheclock.waivers.matchup import GameLines, started_players
+from ontheclock.waivers.matchup import GameLines, WeekLines, started_players
 from ontheclock.waivers.news import CALM_SECONDS, news_window, refresh_seconds
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
 from ontheclock.waivers.rules import position_limits
@@ -320,6 +321,9 @@ class WaiverService:
             rostered = frozenset(p for t in chop.alive for p in t.players)
             mine = next((t for t in chop.alive if t.roster_id == team.get("roster_id")), None)
             budget_left = None if mine is None else mine.budget_left
+        addable, sunday = await self._addable(
+            lines, league_id, int(season), week, players, rostered, settings
+        )
         # Off the event loop: the lineup search takes a fair part of a second in big leagues.
         advice = await asyncio.to_thread(
             advise,
@@ -343,6 +347,8 @@ class WaiverService:
             open_ir=open_ir,
             started=started,
             locked=locked,
+            addable=addable,
+            add_now_first=sunday,
         )
         if chop is not None:
             advice = await self._chopped(advice, chop, league_id, league, rosters, team)
@@ -611,6 +617,44 @@ class WaiverService:
             if str(pid) in started
         }
         return started, locked
+
+    async def _addable(
+        self,
+        lines: GameLines | None,
+        league_id: str,
+        season: int,
+        week: int,
+        players: Mapping[str, LivePlayer],
+        rostered: frozenset[str],
+        settings: Mapping[str, float],
+    ) -> tuple[dict[str, Add], bool]:
+        """Who of the free players can be added now, and whether those come first (a
+        Sunday before the games). Never raises for an unreadable extra."""
+        if lines is None:
+            return {}, False
+        this = await lines.week(season, week)
+        last = await lines.week(season, week - 1) if week > 1 else None
+        weeks: list[WeekLines] | None = None
+        if this is not None and (last is not None or week == 1):
+            weeks = [w for w in (last, this) if w is not None]
+        moves = await asyncio.gather(
+            *(self._transactions(league_id, n) for n in (week - 1, week) if n >= 1)
+        )
+        transactions: list[object] | None = None
+        if all(m is not None for m in moves):
+            transactions = [move for found in moves if found is not None for move in found]
+        now = lines.now()
+        free = [p for p in players if p not in rostered]
+        teams = {p: players[p].team for p in free}
+        states = sleeper_addable(free, teams, settings, transactions, weeks, now)
+        return states, add_now_first(now, this)
+
+    async def _transactions(self, league_id: str, week: int) -> list[object] | None:
+        try:
+            found = await self._client.get_raw(f"/league/{league_id}/transactions/{week}")
+        except AdapterError:
+            return None
+        return found if isinstance(found, list) else None
 
     async def _rows(
         self,

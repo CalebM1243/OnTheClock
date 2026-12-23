@@ -1,0 +1,104 @@
+/** "Add now" or "claim" on the Waivers tab, and when to look again on Sunday. */
+import { cleanup, render, screen } from "@testing-library/preact";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { WaiverAdvice, WaiverMove, WaiverPlayer } from "../src/core/api.gen";
+import { AdviceView, howToAdd, lookAgainText } from "../src/league/Waivers";
+
+afterEach(cleanup);
+
+const PLAYER: WaiverPlayer = {
+  playerId: "9",
+  name: "Cal Pickup",
+  position: "WR",
+  team: "KC",
+  injury: null,
+  perGame: 7,
+  projected: 7,
+  updatedAt: null,
+  statusChanged: false,
+  averaged: false,
+  counted: null,
+};
+
+const MOVE: WaiverMove = {
+  add: PLAYER,
+  addable: "now",
+  drop: null,
+  gain: 7.4,
+  bid: null,
+  overLimit: null,
+  toIr: null,
+  weeksLeft: null,
+  fromNextWeek: false,
+};
+
+function view(extra: Partial<WaiverAdvice>): string {
+  const advice: WaiverAdvice = {
+    week: 16,
+    guillotine: null,
+    starters: [],
+    roster: [],
+    moves: [MOVE],
+    budgetLeft: 50,
+    projectionsAt: null,
+    resting: [],
+    trending: [],
+    trendingAt: null,
+    newsWindow: null,
+    refreshSeconds: null,
+    alerts: [],
+    irReturns: [],
+    weeklySource: "sleeper",
+    streams: [],
+    linesAt: null,
+    injuriesAt: null,
+    hasDefenders: false,
+    lookAgain: null,
+    ...extra,
+  };
+  render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
+  return screen.getByRole("heading", { name: /waiver moves/ }).parentElement?.textContent ?? "";
+}
+
+describe("how a move is made", () => {
+  it("says add now, claim, locked or unknown, and nothing from an older server", () => {
+    expect(howToAdd("now")).toBe(" · add now");
+    expect(howToAdd("claim")).toBe(" · claim");
+    expect(howToAdd("no")).toBe(" · can't be added today");
+    expect(howToAdd("unknown")).toBe(" · check that he isn't on waivers");
+    expect(howToAdd(null)).toBe("");
+    expect(howToAdd(undefined)).toBe("");
+  });
+
+  it("shows it on the move, with no bid for one added now", () => {
+    const text = view({});
+    expect(text).toContain("Into an open spot · add now");
+    expect(text).not.toContain("bid $");
+    expect(text).not.toContain("Look again");
+    expect(text).toContain("not proven to beat competitive managers");
+  });
+
+  it("keeps the bid on a claim", () => {
+    expect(view({ moves: [{ ...MOVE, addable: "claim", bid: 9 }] })).toContain("bid $9 · claim");
+  });
+});
+
+describe("look again on Sunday", () => {
+  const at = "2026-12-27T12:00:00-05:00";
+
+  it("gives the time in the reader's zone", () => {
+    const when = new Date(at);
+    const hour = when.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      ...(when.getMinutes() === 0 ? {} : { minute: "2-digit" }),
+    });
+    const day = when.toLocaleDateString("en-US", { weekday: "long" });
+    expect(lookAgainText(at)).toBe(`Look again ${day} from ${hour}: late news often changes this.`);
+    expect(lookAgainText("nonsense")).toBe("");
+  });
+
+  it("is under the moves, also when there are none", () => {
+    expect(view({ moves: [], lookAgain: at })).toContain("late news often changes this");
+  });
+});

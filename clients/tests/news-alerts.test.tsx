@@ -64,6 +64,7 @@ const OUT_ALERT: WaiverAlert = {
     weeksLeft: null,
     toIr: null,
     fromNextWeek: false,
+    addable: null,
     overLimit: null,
   },
   adds: null,
@@ -84,6 +85,7 @@ const RISING: WaiverAlert = {
 function advice(extra: Partial<WaiverAdvice> = {}): WaiverAdvice {
   return {
     week: 9,
+    lookAgain: null,
     guillotine: null,
     budgetLeft: 50,
     projectionsAt: null,

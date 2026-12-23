@@ -9922,6 +9922,18 @@
       ],
       "title": "Linesat"
      },
+     "lookAgain": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lookagain"
+     },
      "moves": {
       "items": {
        "$ref": "#/components/schemas/WaiverMove"
@@ -10163,6 +10175,23 @@
      "add": {
       "$ref": "#/components/schemas/WaiverPlayer"
      },
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
      "bid": {
       "anyOf": [
        {
@@ -10346,6 +10375,23 @@
       "title": "Addpoints",
       "type": "number"
      },
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
      "bid": {
       "anyOf": [
        {
@@ -10402,6 +10448,23 @@
     "additionalProperties": false,
     "description": "A player being added fast across Sleeper who is free in this league.",
     "properties": {
+     "addable": {
+      "anyOf": [
+       {
+        "enum": [
+         "now",
+         "claim",
+         "no",
+         "unknown"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Addable"
+     },
      "adds": {
       "title": "Adds",
       "type": "integer"
