@@ -55,6 +55,7 @@ from ontheclock.waivers.live import (
     live_players,
     trending_adds,
     with_byes,
+    with_doubts,
     with_unlisted,
 )
 from ontheclock.waivers.live_form import (
@@ -160,8 +161,12 @@ class WaiverService:
         in_season_form: bool = True,
         stand_in: StandIn | None = None,
         wednesday: WednesdayStore | None = None,
+        lines: GameLines | None = None,
     ) -> None:
+        """``lines``: the schedule, for the kickoffs that end a Questionable player's
+        doubt where a page passes none."""
         self._client = client
+        self._lines = lines
         self._stand_in = stand_in
         self._wednesday = wednesday
         """The Wednesday forecast (#723), for the owner's account only."""
@@ -218,6 +223,7 @@ class WaiverService:
         *,
         lines: GameLines | None = None,
         owner: bool = False,
+        doubt: bool = True,
     ) -> tuple[dict[str, LivePlayer], datetime | None, LiveOutlook, dict[str, Position], Source]:
         """Everyone this week's projections list, in the league's scoring, when the
         projections were read (the kept copies, as for advice), and what each player is
@@ -225,7 +231,9 @@ class WaiverService:
         player the week leaves out (a bye) is filled in as for advice, so every tab
         shows and values him. Then the positions of the others it leaves out, and
         where this week's numbers came from. ``owner``: the person asking is the
-        server's owner, who may be given the stand-in."""
+        server's owner, who may be given the stand-in. ``doubt``: mark Questionable
+        players down (:meth:`_doubted`); off for an ESPN league's trade ideas, where
+        ESPN's own read carries the doubt."""
         # Inactives are out 90 minutes before kickoff: the Lineup tab can't wait long.
         max_age = refresh_seconds(news_window(self._clock()))
         numbers = await self._numbers(season, week, owner=owner, max_age=max_age)
@@ -235,6 +243,8 @@ class WaiverService:
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
         players = await self._players_of(numbers, season, week, table)
+        if doubt:
+            players = await self._doubted(players, numbers, season, week, lines)
         rostered = [
             p
             for r in (rosters if isinstance(rosters, list) else [])
@@ -321,7 +331,8 @@ class WaiverService:
             scoring.get("rec", 0.0), scoring.get("bonus_rec_te", 0.0), table=scoring
         )
         byes = await _byes(lines, season)
-        players = with_byes(await self._players_of(numbers, season, week, table), byes)
+        players = await self._players_of(numbers, season, week, table)
+        players = with_byes(await self._doubted(players, numbers, season, week, lines), byes)
         rostered = frozenset(p for r in rosters if isinstance(r, dict) for p in _players(r))
         # Who must leave IR or may go there goes by this week's list alone.
         returning, stash, open_ir = _injured_reserve(team, settings, players)
@@ -641,6 +652,27 @@ class WaiverService:
         return await asyncio.to_thread(
             live_week, stand_in, numbers.season.rows, league_table(scoring), form, form_ppr
         )
+
+    async def _doubted(
+        self,
+        players: dict[str, LivePlayer],
+        numbers: _Numbers,
+        season: str,
+        week: int,
+        lines: GameLines | None,
+    ) -> dict[str, LivePlayer]:
+        """Questionable players marked down until the inactive list is out: Sleeper's
+        number is a healthy player's (issue #739). The stand-in's own forecast already
+        uses the injury report, so it is left as it is."""
+        if numbers.stand_in is not None or all(
+            p.status != "questionable" for p in players.values()
+        ):
+            return players
+        lines = lines or self._lines
+        games = None
+        if lines is not None and season.isdecimal():
+            games = await lines.week(int(season), week)
+        return with_doubts(players, games, numbers.read_at)
 
     async def _form(
         self, season: str, week: int, season_rows: _Kept, scoring: ScoringSettings

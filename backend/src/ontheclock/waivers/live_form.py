@@ -102,7 +102,7 @@ class LiveForm:
     def _later_per_game(self, player_id: str, *, later: bool) -> float:
         """:meth:`_per_game` with this week's projection mixed in by
         :data:`~ontheclock.waivers.form.THIS_WEEK_SHARE`. Left as it is when the
-        projection says nothing about later weeks: a tagged player's is marked down, a
+        projection says nothing about later weeks: a tagged player's was not measured, a
         bye or no projection is 0, and a player taken as healthy (:meth:`healthy`) has
         a made-up one."""
         form = self._per_game(player_id, later=later)

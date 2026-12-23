@@ -24,7 +24,6 @@ from ontheclock.league_copies import Copy, Kind
 from ontheclock.main import create_app
 from ontheclock.waivers import service as service_module
 from ontheclock.waivers.espn import (
-    ESPN_QUESTIONABLE_SHARE,
     EspnWaiverSnapshot,
     espn_advice,
 )
@@ -38,6 +37,7 @@ from ontheclock.waivers.espn_form import (
 from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Knowledge
+from ontheclock.waivers.live import QUESTIONABLE_SHARE
 from ontheclock.waivers.live_form import form_stats_of
 from ontheclock.waivers.matchup import Game, WeekLines
 from ontheclock.waivers.service import (
@@ -622,5 +622,5 @@ def test_a_questionable_kicker_is_marked_down_once_and_corrected_once() -> None:
     advice = espn_advice(_snapshot(mine, []), AT, corrected={str(KICKER): 6.5})
     kicker = next(p for p in advice.roster if p.player_id == str(KICKER))
     assert kicker.this_week == 8.0
-    assert kicker.counted == pytest.approx(8.0 * ESPN_QUESTIONABLE_SHARE)
+    assert kicker.counted == pytest.approx(8.0 * QUESTIONABLE_SHARE)
     assert kicker.per_game == 6.5
