@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -29,6 +30,10 @@ from ontheclock.inseason.seasons import (
 )
 from ontheclock.prediction.corpus import UserHasher, shard_files
 from ontheclock.prediction.forget import ForgottenList
+
+SALT_CHECK_FILE = "salt-check.txt"
+"""Kept in a seasons folder: the salt's fingerprint, so a piece made with another salt is
+refused (the same league would be kept twice under two names)."""
 
 MAX_PER_MINUTE = 900
 """Sleeper asks for under 1,000 calls a minute. The default is 600, and the PC job
@@ -75,6 +80,12 @@ def add_parser(
     seasons.add_argument("--include-dynasty", action="store_true")
     seasons.add_argument("--include-best-ball", action="store_true")
     seasons.add_argument("--salt-file", type=Path, default=default_salt)
+    seasons.add_argument(
+        "--need-salt",
+        action="store_true",
+        help="stop if the salt file (or the salt environment variable) doesn't exist, "
+        "instead of making a new one; use it from the second piece of a crawl on",
+    )
     seasons.add_argument("--forgotten", type=Path, default=default_forgotten)
 
 
@@ -109,13 +120,43 @@ def _limits(args: argparse.Namespace) -> SeasonCrawlLimits:
         raise SystemExit(str(exc)) from None
 
 
+def _check_salt(out: Path, hasher: UserHasher) -> None:
+    """Refuse a folder collected with another salt; mark one that has no mark yet."""
+    mark = out / SALT_CHECK_FILE
+    wanted = hasher.salt_check()
+    if mark.is_file():
+        if mark.read_text().strip() != wanted:
+            raise SystemExit(
+                f"{out} was collected with another salt file: pass that one with --salt-file"
+            )
+        return
+    if shard_files(out):
+        print(
+            f"warning: {out} has shards from before the salt check existed; its salt can't "
+            "be verified. Writing the check from this salt: make sure it is the one used.",
+            file=sys.stderr,
+        )
+    out.mkdir(parents=True, exist_ok=True)
+    mark.write_text(wanted + "\n")
+
+
 async def crawl(args: argparse.Namespace) -> SeasonCrawlStats:
     crawl_filter, limits = _filter(args), _limits(args)
     if args.out.exists() and not args.out.is_dir():
         raise SystemExit(f"--out must be a directory (each run adds a shard): {args.out}")
     if any(not s.name.startswith(SEASON_SHARD_PREFIX) for s in shard_files(args.out)):
         raise SystemExit(f"{args.out} holds draft corpus shards: give seasons their own folder")
+    if (
+        getattr(args, "need_salt", False)
+        and not args.salt_file.exists()
+        and not os.environ.get(UserHasher.SALT_ENV)
+    ):
+        raise SystemExit(
+            f"--need-salt: no salt file at {args.salt_file} (and no {UserHasher.SALT_ENV}); "
+            "pass the salt file of the first piece with --salt-file"
+        )
     hasher = UserHasher.from_file(args.salt_file)
+    _check_salt(args.out, hasher)  # before any call
     # Before any call: without the list, leagues of people who asked out could be kept.
     try:
         forgotten = ForgottenList.load(args.forgotten, hasher)
