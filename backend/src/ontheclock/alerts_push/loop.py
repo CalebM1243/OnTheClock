@@ -30,7 +30,7 @@ from ontheclock.alerts_push.decide import (
 )
 from ontheclock.alerts_push.names import JOINER as JOINER
 from ontheclock.alerts_push.names import TITLE_CHARS as TITLE_CHARS
-from ontheclock.alerts_push.names import clean_title
+from ontheclock.alerts_push.names import clean_title as clean_title
 from ontheclock.alerts_push.store import LOOK_EVERY_SECONDS, League, PushStore, Told
 from ontheclock.alerts_push.sunday import (
     UNCHECKED,
