@@ -404,6 +404,16 @@ def test_every_competitive_seat_counts_however_the_league_scores() -> None:
     assert len(report.seats(rows).results) == 2
 
 
+def test_the_lines_allow_for_the_replays_small_lean() -> None:
+    """Issue #834: the first step passes only above +0.3, the second above +0.1, an issue
+    about the real manager only above +0.3; the dummy keeps 0."""
+    assert report.FIRST_STEP_ABOVE == 0.3
+    assert report.SECOND_STEP_ABOVE == 0.1
+    assert report.REAL_MANAGER_ABOVE == 0.3
+    assert report.DUMMY_ABOVE == 0.0
+    assert report.KEEP_ABOVE == 1.6
+
+
 def test_each_step_reads_its_own_two_arms() -> None:
     gains = {lg.VERSION: 5.0, lg.SUN: 2.0, lg.DUMMY: -7.0, lg.REAL: 1.0, lg.OWN: 3.0}
     found = report.judge(report.seats(_made_rows(gains, noise=0.0)), own_numbers=False)
@@ -427,13 +437,16 @@ def _estimate(low: float = 1.0, high: float = 2.0) -> rg.Estimate:
     ("changed", "says", "not_said"),
     [
         ({"first": (0.0, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
-        ({"first": (0.01, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
+        ({"first": (0.3, 3.0)}, "VERDICT: NOT SHOWN. So", "VERDICT: PASS"),
+        ({"first": (0.31, 3.0)}, "VERDICT: PASS. So", "NOT SHOWN"),
         ({"first": (-1.0, 1.6)}, "the version stays on", "below +1.6"),
         ({"first": (-1.0, 1.59)}, "below +1.6", "the version stays on"),
         ({"second": (0.0, 3.0)}, "not shown, and nothing changes", "forecast held too"),
-        ({"second": (0.01, 3.0)}, "forecast held too", "nothing changes"),
+        ({"second": (0.1, 3.0)}, "not shown, and nothing changes", "forecast held too"),
+        ({"second": (0.11, 3.0)}, "forecast held too", "nothing changes"),
         ({"real": (0.0, 3.0)}, "minus the real manager", "file an issue"),
-        ({"real": (0.01, 3.0)}, "file an issue", "VOID"),
+        ({"real": (0.3, 3.0)}, "minus the real manager", "file an issue"),
+        ({"real": (0.31, 3.0)}, "above +0.3: file an issue", "VOID"),
         ({"dummy": (0.0, 3.0)}, "fails, as it must", "VOID"),
         ({"dummy": (0.01, 3.0)}, "VERDICT: VOID", "docs may say"),
     ],
@@ -460,6 +473,23 @@ def test_the_lines_that_decide(
     text = report.text(_made_rows({}, 2), own_numbers=False, sealed=False)
     assert says in text
     assert not_said not in text
+
+
+def test_the_printed_chance_to_pass_is_the_chance_above_the_new_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    first = rg.Estimate(1.0, 0.5, 1.5, 0.3)
+    at_line = f"{first.chance_above(report.FIRST_STEP_ABOVE):.0%}"
+    at_zero = f"{first.chance_above(0.0):.0%}"
+    assert at_line != at_zero
+
+    def given(_: Any, a: str, b: str) -> rg.Estimate:
+        return first if (a, b) == (lg.VERSION, lg.WED) else _estimate(-2.0, -1.0)
+
+    monkeypatch.setattr(report, "difference", given)
+    text = report.text(_made_rows({}, 2), own_numbers=False, sealed=False)
+    assert f"chance to pass on a season like this: {at_line}" in text
+    assert f"chance to pass on a season like this: {at_zero}" not in text
 
 
 # --------------------------------------------------------------------- inputs

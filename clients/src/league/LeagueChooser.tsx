@@ -274,7 +274,7 @@ function EspnChooser(props: ChooserProps): JSX.Element {
   if (leagues === null) return <p class="ots-status">Looking for your ESPN leagues…</p>;
   if (leagues.kind === "needs-key")
     return <KeyForm wrongKey={leagues.wrongKey} onKey={props.onKey} />;
-  if (leagues.kind === "problem") {
+  if (leagues.kind === "problem" || leagues.kind === "stale") {
     return (
       <p class="otd-problem" role="alert">
         {leagues.message}

@@ -10,6 +10,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { teamLabel, teamLabelFor, type TeamNames } from "./names";
 import { loadRivalries, type LeagueFetch, type LoadedRivalries, type Platform } from "./load";
 import { extremes, recordText, streakText, versus, type VersusRow } from "./rivalry";
+import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
 
 export interface RivalriesProps {
@@ -37,11 +38,11 @@ export function Rivalries(props: RivalriesProps): JSX.Element {
       live = false;
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
-  if (loaded === null) return <p class="ots-status">Reading your league's games…</p>;
+  if (loaded === null) return <Loading>Reading your league's games…</Loading>;
   if (loaded.kind === "needs-key") {
     return <NeedsKey wrongKey={loaded.wrongKey} />;
   }
-  if (loaded.kind === "problem") {
+  if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">
         <p class="otd-problem" role="alert">

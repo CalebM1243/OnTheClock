@@ -87,8 +87,9 @@ all day misses the reminder too.
 ## The Sunday waiver alert
 
 A second checkbox, **Also tell me about waiver moves on Sunday and Monday night**, off at first. Looking
-again on Sunday was worth +2.01 [+1.65, +2.38] points a week over moving only on Wednesday
-(docs/WAIVERS.md, "What the Sunday look is worth"); it is not proven to beat competitive
+again on Sunday was worth about +2 points a week over moving only on Wednesday
+(docs/WAIVERS.md, "What the Sunday look is worth", which also says how much a small lean in the
+replay lowers it); it is not proven to beat competitive
 managers.
 
 Once a week, 65 to 30 minutes before the day's first kickoff at or after 12:30 PM Eastern

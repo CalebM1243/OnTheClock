@@ -32,6 +32,10 @@ import { ALERTS_CSS, AlertsSection, type SeenStore } from "./NewsAlerts";
 import { limitText } from "./news-alerts";
 import { KeyForm } from "./NeedsKey";
 import type { LeagueAppProps, LeagueTab } from "./types";
+import { Loading } from "./Loading";
+import { Stale } from "./Stale";
+import { HowSure } from "./HowSure";
+import { More } from "./More";
 
 export interface PanelProps extends LeagueAppProps {
   readonly token: string;
@@ -166,7 +170,7 @@ export function EspnPanel(props: PanelProps): JSX.Element {
   }, [fetch, serverUrl, token, leagueId, attempt]);
 
   const retry = (): void => setAttempt((n) => n + 1);
-  if (leagues === null) return <p class="ots-status">Looking for your ESPN leagues…</p>;
+  if (leagues === null) return <Loading>Looking for your ESPN leagues…</Loading>;
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retry} />;
   }
@@ -236,7 +240,7 @@ function Body(props: {
   readonly onRetry: () => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <p class="ots-status">Reading your league…</p>;
+  if (loaded === null) return <Loading>Reading your league…</Loading>;
   if (loaded.kind === "ok")
     return (
       <AdviceView
@@ -248,6 +252,7 @@ function Body(props: {
     );
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
+  if (loaded.kind === "stale") return <Stale message={loaded.message} onAgain={props.onRetry} />;
   return (
     <div class="ots-status">
       <p class="otd-problem" role="alert">
@@ -372,15 +377,22 @@ function MovesNote(props: {
   // Missing from an answer saved or served before the field existed.
   const late = props.moves.some((move) => typeof move.weeksLeft === "number");
   return (
-    <p class="otl-note">
-      {late
-        ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1. The rule was tested on made-up leagues."
-        : props.small
-          ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
-          : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves, and are not proven to beat competitive managers'."}{" "}
-      This page never makes a claim for you. Check the news before you claim: a role can change
-      overnight.
-    </p>
+    <>
+      <HowSure what={{ tab: "waivers", lateBid: late }} />
+      <More label="How these are worked out">
+        <p class="otl-note">
+          {late
+            ? "Moves come from projected points over all the weeks left, and each one assumes you win those above it. A bid is a quarter of the money you'd have left for a player who adds 2 or more points a week, else $1."
+            : props.small
+              ? "Moves come from projected points over the next few weeks. Small gains are listed too. These moves have not been shown to beat the most active managers' own."
+              : "Moves come from projected points over the next few weeks. They are still being tested against real managers' waiver moves."}
+        </p>
+      </More>
+      <p class="otl-note">
+        This page never makes a claim for you. Check the news before you claim: a role can change
+        overnight.
+      </p>
+    </>
   );
 }
 
