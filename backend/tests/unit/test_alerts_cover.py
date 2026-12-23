@@ -459,3 +459,13 @@ def test_a_spot_emptied_after_thursday_is_told_on_sunday(store: PushStore) -> No
     world.run_to(LATE)
     spot = "Your RB spot is empty. No one on your bench can fill in: Now is free."
     assert sum(spot in b for b in world.bodies) == 1
+
+
+def test_two_empty_spots_of_one_kind_are_both_told(store: PushStore) -> None:
+    world = Sunday(store, slate(BUF=EARLY, MIA=LATE), EARLY - timedelta(minutes=60))
+    world.watch("1", Read(week([player("B", "MIA", 8.0, "Out")], ["EMPTY", "EMPTY"])))
+    world.waivers["1"] = _answer([_mv("One", team="MIA"), _mv("Two", team="MIA")])
+    world.run_to(LATE)
+    text = " ".join(world.bodies)
+    assert "One is free" in text
+    assert "Two is free" in text

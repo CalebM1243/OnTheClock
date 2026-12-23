@@ -224,7 +224,9 @@ def alert_for(
                 line += f" {text}"
             else:
                 line += f" Start {look.name(start)} (+{hole.fix.points:.1f})."
-            out[hole.player or f"empty:{hole.slot}"] = line
+            key = hole.player or f"empty:{hole.slot}"
+            # Two empty spots of one kind share a key: keep both lines.
+            out[key] = f"{out[key]} {line}" if key in out else line
             hole_of[hole.player or f"empty:{hole.slot}"] = hole.player
             if hole.fix is not None and start is not None:
                 fixable[hole.player or f"empty:{hole.slot}"] = hole.fix
