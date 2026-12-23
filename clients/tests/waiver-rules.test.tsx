@@ -125,4 +125,24 @@ describe("ESPN's locked roster spots", () => {
     screen.getByText(/No add beats your roster/);
     expect(screen.queryByText(/Look again on Tuesday/)).toBeNull();
   });
+
+  it("points at the defense when it is the only pickup", () => {
+    const stream = {
+      add: QB,
+      addPoints: 9,
+      current: null,
+      currentPoints: 0,
+      drop: null,
+      needsDrop: false,
+      bid: null,
+      addable: null,
+    };
+    const advice = { ...ADVICE, moves: [], linesAt: "2026-10-14T16:00:00Z", streams: [stream] };
+    render(<AdviceView advice={advice} now={0} onRefresh={() => {}} />);
+    screen.getByText("No other pickup is worth a claim. The defense below is worth a look.");
+    expect(screen.queryByText(/No add beats your roster/)).toBeNull();
+    cleanup();
+    render(<AdviceView advice={{ ...advice, lockHold: "ir" }} now={0} onRefresh={() => {}} />);
+    expect(screen.queryByText(/No other pickup/)).toBeNull();
+  });
 });
