@@ -88,6 +88,10 @@ class Told:
     """The starters already named."""
     checked: bool = False
     """Whether the lineup was read at all while the kickoff was near."""
+    last: float = 0.0
+    """When the last message for this kickoff went out (epoch seconds; 0 if unknown)."""
+    reminded: bool = False
+    """Whether the one reminder for this kickoff was sent."""
 
 
 class PushStore:
@@ -336,7 +340,13 @@ class PushStore:
             data = json.loads(
                 self._key.open_bytes(row[0], self._told_context(account, tag, kickoff))
             )
-            return Told(data["count"], frozenset(data["out"]), data["checked"])
+            return Told(
+                data["count"],
+                frozenset(data["out"]),
+                data["checked"],
+                float(data.get("last", 0.0)),
+                bool(data.get("reminded", False)),
+            )
         except (SealError, ValueError, KeyError, TypeError):
             # Can't tell what was sent: say nothing more rather than repeat it.
             return Told(count=99, checked=True)
@@ -344,7 +354,13 @@ class PushStore:
     def tell(self, account: int, league: League, kickoff: float, told: Told) -> None:
         tag = self._league_key(league.platform, league.league_id)
         data = json.dumps(
-            {"count": told.count, "out": sorted(told.out), "checked": told.checked}
+            {
+                "count": told.count,
+                "out": sorted(told.out),
+                "checked": told.checked,
+                "last": told.last,
+                "reminded": told.reminded,
+            }
         ).encode()
         with self._writing() as db:
             db.execute("DELETE FROM sent WHERE kickoff < ?", (self._clock() - SENT_KEEP_SECONDS,))
