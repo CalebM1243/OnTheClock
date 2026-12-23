@@ -17,7 +17,12 @@ from functools import cache
 
 from ontheclock.backtest.in_season.version.tables import EASTERN, NEVER, Table, minutes
 from ontheclock.domain.enums import Position, RosterSlot
-from ontheclock.inseason.seasons import LeagueSeason, TransactionStatus, TransactionType
+from ontheclock.inseason.seasons import (
+    LeagueSeason,
+    Transaction,
+    TransactionStatus,
+    TransactionType,
+)
 from ontheclock.waivers.helper import Helper
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.matchup import Candidate, Game, WeekLines, picks
@@ -83,8 +88,37 @@ class World:
         self.claims: defaultdict[str, list[tuple[int, int, int, bool]]] = defaultdict(list)
         """player -> ``(minute, team, bid, won)``"""
         self.clear = int(season.settings.get("waiver_clear_days") or 0) * 1440
+        done, hours, late = self._read(season)
+        done.sort(key=lambda e: e[0])
+        self.hour = hours.most_common(1)[0][0] if hours else 3
+        """The hour Eastern most claims go through."""
+        self.claims_only = late[TransactionType.WAIVER] >= 5 and late[
+            TransactionType.FREE_AGENT
+        ] < 0.1 * sum(late.values())
+        """A late pickup in this league is a claim too."""
+        self.history: dict[str, tuple[list[int], list[int | None]]] = {
+            p: ([-1], [t]) for p, t in owner.items()
+        }
+        self.drops: defaultdict[str, list[int]] = defaultdict(list)
+        for minute, move in done:
+            for player in move.drops:
+                if player not in move.adds:
+                    self._record(player, minute, None)
+                    self.drops[player].append(minute)
+            for player, team in move.adds.items():
+                self._record(player, minute, team)
+        for found in self.claims.values():
+            found.sort()
+        self._at: dict[int, dict[str, int]] = {}
+        self._waiting: dict[int, set[str]] = {}
+
+    def _read(
+        self, season: LeagueSeason
+    ) -> tuple[list[tuple[int, Transaction]], Counter[int], Counter[TransactionType]]:
+        """Note each claim once. Returns the moves that went through, the hours claims ran
+        at, and the moves made from Thursday morning on."""
         seen: set[tuple[object, ...]] = set()
-        done = []
+        done: list[tuple[int, Transaction]] = []
         hours: Counter[int] = Counter()
         late: Counter[TransactionType] = Counter()
         for week in season.weeks:
@@ -110,28 +144,7 @@ class World:
                     at = datetime.fromtimestamp(minute * 60, EASTERN)
                     if (at.weekday(), at.hour) >= (3, 6):  # Thursday 6 AM on
                         late[move.type] += 1
-        done.sort(key=lambda e: e[0])
-        self.hour = hours.most_common(1)[0][0] if hours else 3
-        """The hour Eastern most claims go through."""
-        self.claims_only = late[TransactionType.WAIVER] >= 5 and late[
-            TransactionType.FREE_AGENT
-        ] < 0.1 * sum(late.values())
-        """A late pickup in this league is a claim too."""
-        self.history: dict[str, tuple[list[int], list[int | None]]] = {
-            p: ([-1], [t]) for p, t in owner.items()
-        }
-        self.drops: defaultdict[str, list[int]] = defaultdict(list)
-        for minute, move in done:
-            for player in move.drops:
-                if player not in move.adds:
-                    self._record(player, minute, None)
-                    self.drops[player].append(minute)
-            for player, team in move.adds.items():
-                self._record(player, minute, team)
-        for found in self.claims.values():
-            found.sort()
-        self._at: dict[int, dict[str, int]] = {}
-        self._waiting: dict[int, set[str]] = {}
+        return done, hours, late
 
     def _record(self, player: str, minute: int, team: int | None) -> None:
         times, owners = self.history.setdefault(player, ([-1], [None]))

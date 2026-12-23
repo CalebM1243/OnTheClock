@@ -210,10 +210,38 @@ def build(
 
     schedule = _schedule(games, year)
     kickoffs, moments = _clock(schedule)
-    day_of: list[set[str]] = [set() for _ in range(WEEKS)]
-    for week, found in enumerate(kickoffs):
-        day_of[week] = set(found)
+    day_of = [set(found) for found in kickoffs]
+    team, reserve, inactive, gsis = _rosters(nflverse, year, ids, at, day_of)
+    report = np.full((WEEKS, n), "", object)
+    for row in _csv(nflverse, "injuries", f"injuries_{year}.csv"):
+        player = gsis.get(row["gsis_id"], "")
+        if player in index:
+            report[int(row["week"]) - 1, index[player]] = row["report_status"] or "listed"
 
+    plays = np.array([[bool(t) and t in day_of[w] for t in team[w]] for w in range(WEEKS)])
+    listed_out = np.isin(report, OUT)
+    known_out = ~plays | reserve | listed_out
+    tainted = _tainted(projection, plays, known_out, played, report, inactive, reserve, at, team)
+    by_week = tuple(
+        {p: kickoffs[w].get(team[w, i], NEVER) if team[w, i] else NEVER for i, p in enumerate(ids)}
+        for w in range(WEEKS)
+    )
+    return Table(
+        ids, index, at, team, plays, known_out, report, tainted,
+        tuple(real), by_week, moments, tuple(kickoffs),
+    )  # fmt: skip
+
+
+def _rosters(
+    nflverse: Path,
+    year: str,
+    ids: tuple[str, ...],
+    at: NDArray[np.int8],
+    day_of: Sequence[set[str]],
+) -> tuple[NDArray[np.object_], NDArray[np.bool_], NDArray[np.bool_], dict[str, str]]:
+    """By week and player: his team, on reserve, inactive; and gsis id -> player."""
+    n = len(ids)
+    index = {p: i for i, p in enumerate(ids)}
     team = np.full((WEEKS, n), "", object)
     reserve = np.zeros((WEEKS, n), bool)
     inactive = np.zeros((WEEKS, n), bool)
@@ -244,24 +272,7 @@ def build(
             if held and not team[w, i] and held not in day_of[w]:
                 team[w, i] = held
                 reserve[w, i] = reserve[w - 1, i]
-    report = np.full((WEEKS, n), "", object)
-    for row in _csv(nflverse, "injuries", f"injuries_{year}.csv"):
-        player = gsis.get(row["gsis_id"], "")
-        if player in index:
-            report[int(row["week"]) - 1, index[player]] = row["report_status"] or "listed"
-
-    plays = np.array([[bool(t) and t in day_of[w] for t in team[w]] for w in range(WEEKS)])
-    listed_out = np.isin(report, OUT)
-    known_out = ~plays | reserve | listed_out
-    tainted = _tainted(projection, plays, known_out, played, report, inactive, reserve, at, team)
-    by_week = tuple(
-        {p: kickoffs[w].get(team[w, i], NEVER) if team[w, i] else NEVER for i, p in enumerate(ids)}
-        for w in range(WEEKS)
-    )
-    return Table(
-        ids, index, at, team, plays, known_out, report, tainted,
-        tuple(real), by_week, moments, tuple(kickoffs),
-    )  # fmt: skip
+    return team, reserve, inactive, gsis
 
 
 def _tainted(
