@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -87,7 +88,12 @@ class _Client:
 
 def _service(client: _Client, now: list[float] | None = None, **kw: Any) -> WaiverService:
     clock = now or [0.0]
-    return WaiverService(client, monotonic=lambda: clock[0], **kw)  # type: ignore[arg-type]
+    return WaiverService(
+        client,  # type: ignore[arg-type]
+        monotonic=lambda: clock[0],
+        clock=lambda: datetime(2026, 12, 23, tzinfo=UTC) + timedelta(seconds=clock[0]),
+        **kw,
+    )
 
 
 # ------------------------------------------------------ equal rows keep what was built
@@ -106,7 +112,7 @@ def test_equal_rows_read_again_keep_the_stats_but_move_read_at() -> None:
         assert second.rows is first.rows  # and the old rows kept
         assert second.stable_at == first.stable_at == 0.0
         assert second.at == 31 * 60
-        assert second.read_at >= first.read_at
+        assert second.read_at > first.read_at  # it says the rows were read just now
         now[0] = 62 * 60
         client.rows = [{**ROWS[0], "stats": {"pts_std": 11.0}}]
         third = await service._rows(SEASON, 0)
