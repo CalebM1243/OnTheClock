@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 from ontheclock.adapters.espn.mapping import POSITIONS
 from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ExtensionModel
+from ontheclock.trades.tendency import Event
 from ontheclock.transactions.draft import DraftPick
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, Side
 from ontheclock.transactions.season import replacement_level
@@ -235,3 +236,16 @@ def espn_schedule(snapshot: EspnHistorySnapshot) -> Schedule:
         snapshot.regular_weeks or DEFAULT_REGULAR_WEEKS,
         snapshot.playoff_teams,
     )
+
+
+def tendency_events(snapshot: EspnHistorySnapshot) -> list[Event]:
+    """The trades and moves of the history by team number, for who tends to trade
+    (:mod:`ontheclock.trades.tendency`): nothing else of the history is kept."""
+    return [
+        Event(
+            "trade" if move.kind == "trade" else "move",
+            move.week,
+            tuple(sorted({str(side.team) for side in move.sides})),
+        )
+        for move in snapshot.moves
+    ]
