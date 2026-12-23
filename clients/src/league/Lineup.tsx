@@ -205,6 +205,13 @@ export function standingText(live: LineupLiveOut): string | null {
   return `You ${margin < 0 ? "trail" : "lead"} by ${Math.abs(margin).toFixed(1)} with ${left}.`;
 }
 
+/** What the odds leave out when the ESPN visit is older than some games. */
+function oddsScope(live: LineupLiveOut | null | undefined): string {
+  if (!live) return "";
+  if (live.unscored) return ", leaving out games that began after your visit";
+  return live.ended ? ", as of your visit (some games have ended since)" : "";
+}
+
 function Scoreboard(props: { readonly live: LineupLiveOut }): JSX.Element {
   const { live } = props;
   const read = live.asOf === null ? "" : dayAndTime(live.asOf);
@@ -287,10 +294,7 @@ function Summary(props: {
           <p class="otl-odds">
             <span class="otl-odds-number">{chance(lineup.oddsSet)}</span> to win against{" "}
             {lineup.opponent}
-            {lineup.live?.unscored === true && ", leaving out games that began after your visit"}
-            {lineup.live?.unscored === false &&
-              lineup.live.ended &&
-              ", as of your visit (some games have ended since)"}
+            {oddsScope(lineup.live)}
           </p>
           {todo && (
             <p class="otl-odds-after">
