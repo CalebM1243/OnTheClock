@@ -23,18 +23,21 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, model_validator
 
-from ontheclock.account_data import forget_if_deleted
+from ontheclock.account_data import caller_key, forget_if_deleted
 from ontheclock.accounts import Account
 from ontheclock.alerts_push.all_leagues import CARD_FRESH_SECONDS, Finder, look_failed, refresh
 from ontheclock.alerts_push.store import MAX_LEAGUES, League, PushStore, Setting
 from ontheclock.alerts_push.webpush import Delivery, PushError, Sender, Subscription
 from ontheclock.api.security import Caller, limit_client, require_token
+from ontheclock.api.turns import places_of
 from ontheclock.domain.models import DomainModel
 
 log = logging.getLogger(__name__)
 LOOK_BUDGET = 12.0
 """Looking an account's leagues up for a request is given this long (the page waits 30 s),
 then the answer goes with what was found before and the look counts as failed."""
+MAX_EXCLUDED = 200
+"""Leagues an account can leave out of "all my leagues"; past it, no more are noted."""
 
 router = APIRouter(
     prefix="/api/v1/alerts",
@@ -189,12 +192,28 @@ def _include(alerts: Alerts, account: int, league: LeagueIn, wanted: bool) -> No
     tag = alerts.store.tag_of(league.platform, league.league_id)
 
     def change(now: Setting) -> Setting:
-        left = now.excluded - {tag} if wanted else now.excluded | {tag}
+        left = now.excluded - {tag}
+        if not wanted and len(left) < MAX_EXCLUDED:
+            left |= {tag}
         name = now.username or (league.username if league.platform == "sleeper" else "")
         return replace(now, excluded=left, username=name)
 
     if alerts.store.setting(account).chosen:
         alerts.store.update_setting(account, change)
+
+
+async def _look(request: Request, alerts: Alerts, finder: Finder, account: int) -> None:
+    """Look the account's leagues up now. It takes a place like the League pages (three
+    calls to Sleeper), waiting included in :data:`LOOK_BUDGET`. Never raises."""
+    try:
+        async with (
+            asyncio.timeout(LOOK_BUDGET),
+            places_of(request.app).place(caller_key(account)),
+        ):
+            await refresh(alerts.store, finder, account)
+    except Exception:  # what was found before stays; the daily look tries again in an hour
+        log.warning("phone alerts: the leagues weren't looked up for a request")
+        await look_failed(alerts.store, account)
 
 
 @router.get("", response_model=AlertsOut)
@@ -212,12 +231,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         and time.time() - max(setting.looked, setting.tried) > CARD_FRESH_SECONDS
     ):
         # Opening the card looks again, so a league added today shows at once.
-        try:
-            async with asyncio.timeout(LOOK_BUDGET):
-                await refresh(alerts.store, alerts.finder, account.id)
-        except Exception:  # the card still opens with what was found before
-            log.warning("phone alerts: the leagues weren't looked up for the card")
-            await look_failed(alerts.store, account.id)
+        await _look(request, alerts, alerts.finder, account.id)
         setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AlertsOut(
         available=True,
@@ -254,12 +268,7 @@ async def watch_all(request: Request, body: AllIn) -> AllOut:
     if not setting.on:
         await asyncio.to_thread(alerts.store.drop_found, account.id)
     elif alerts.finder is not None:
-        try:
-            async with asyncio.timeout(LOOK_BUDGET):
-                await refresh(alerts.store, alerts.finder, account.id)
-        except Exception:  # the daily look tries again, in an hour
-            log.warning("phone alerts: the leagues weren't looked up")
-            await look_failed(alerts.store, account.id)
+        await _look(request, alerts, alerts.finder, account.id)
     setting = await asyncio.to_thread(alerts.store.setting, account.id)
     return AllOut(
         all_leagues=setting.on,
