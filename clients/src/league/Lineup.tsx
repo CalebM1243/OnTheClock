@@ -129,7 +129,12 @@ export function Lineup(props: LineupProps): JSX.Element {
   if (loaded === null) return <Loading>Working out your lineup…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale")
-    return <Stale message={loaded.message} onAgain={again} waiting={loaded.waiting === true} />;
+    return (
+      <Stale
+        message={loaded.message}
+        onAgain={loaded.over === true || loaded.waiting === true ? undefined : again}
+      />
+    );
   if (loaded.kind !== "ok") {
     return (
       <div class="ots-status">

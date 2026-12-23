@@ -729,7 +729,9 @@ describe("ESPN leagues", () => {
           : answer(409, { detail: over }),
       );
     espnApp(new Store(), fetch);
-    await waitFor(() => screen.getByText(/no more moves to show/));
+    await waitFor(() => screen.getByText(over));
+    expect(screen.queryByText(/open the league on ESPN on your computer/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
     expect(screen.queryByText("No ESPN league yet")).toBeNull();
     expect(screen.queryByText("Your last ESPN visit is more than a week old")).toBeNull();
   });

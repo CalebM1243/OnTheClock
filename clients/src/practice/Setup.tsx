@@ -53,32 +53,51 @@ function Choice<T extends string | number>(props: {
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-function SettingsFields(props: {
+/** The league's size and where in the first round the person drafts. */
+function SeatFields(props: {
   readonly settings: PracticeSettings;
+  readonly byHand: boolean;
   readonly onChange: (settings: PracticeSettings) => void;
 }): JSX.Element {
   const s = props.settings;
   const set = (change: Partial<PracticeSettings>): void => props.onChange({ ...s, ...change });
   const slots: (readonly [number, string])[] = [
-    [0, "Random"],
+    ...(props.byHand ? [] : ([[0, "Random"]] as const)),
     ...range(1, s.teams).map((n) => [n, `Pick ${n}`] as const),
   ];
   return (
-    <div class="otp-grid">
+    <>
       <Choice
         label="Teams"
         value={s.teams}
         options={range(8, 16).map((n) => [n, `${n}`] as const)}
         onChange={(teams) =>
-          set({ teams, slot: s.slot !== null && s.slot > teams ? null : s.slot })
+          set({
+            teams,
+            slot: s.slot !== null && s.slot > teams ? (props.byHand ? 1 : null) : s.slot,
+          })
         }
       />
       <Choice
         label="Your draft spot"
-        value={s.slot ?? 0}
+        value={s.slot ?? (props.byHand ? 1 : 0)}
         options={slots}
         onChange={(slot) => set({ slot: slot === 0 ? null : slot })}
       />
+    </>
+  );
+}
+
+function SettingsFields(props: {
+  readonly settings: PracticeSettings;
+  readonly byHand: boolean;
+  readonly onChange: (settings: PracticeSettings) => void;
+}): JSX.Element {
+  const s = props.settings;
+  const set = (change: Partial<PracticeSettings>): void => props.onChange({ ...s, ...change });
+  return (
+    <div class="otp-grid">
+      <SeatFields settings={s} byHand={props.byHand} onChange={props.onChange} />
       <Choice
         label="Scoring"
         value={s.scoring}
@@ -301,16 +320,133 @@ function bodyFor(
   settings: PracticeSettings,
   league: { league: string | null; team: string | null },
   espn: string | null,
+  byHand: boolean,
 ): PracticeSettings {
-  if (mode === "settings") return settings;
-  if (mode === "espn") return { ...DEFAULT_SETTINGS, espnLeague: espn ?? "" };
-  return { ...DEFAULT_SETTINGS, sleeperLeague: league.league ?? "", team: league.team ?? "" };
+  const how = byHand ? ({ mode: "byHand" } as const) : {};
+  if (mode === "settings") {
+    return { ...settings, ...how, ...(byHand ? { draftType: "snake" as const } : {}) };
+  }
+  if (mode === "espn") return { ...DEFAULT_SETTINGS, ...how, espnLeague: espn ?? "" };
+  return {
+    ...DEFAULT_SETTINGS,
+    ...how,
+    sleeperLeague: league.league ?? "",
+    team: league.team ?? "",
+  };
+}
+
+/** Who makes the other teams' picks: the computer, or the person from the real room. */
+function WhoPicks(props: {
+  readonly byHand: boolean;
+  readonly onChange: (byHand: boolean) => void;
+}): JSX.Element {
+  return (
+    <div class="otp-who">
+      <div class="otp-modes ot-seg" role="radiogroup" aria-label="Who makes the picks">
+        {(
+          [
+            [false, "Computer teams pick"],
+            [true, "I enter every pick"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            type="button"
+            key={label}
+            role="radio"
+            aria-checked={props.byHand === value}
+            class={props.byHand === value ? "otp-mode otp-on" : "otp-mode"}
+            onClick={() => props.onChange(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {props.byHand ? (
+        <p class="otp-note">
+          The backup for a draft room the page can't read, or a draft held in person. You type each
+          team's pick as it happens; the panel gives its advice on the board you make. Snake drafts
+          only.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SetupBody(props: {
+  readonly api: Client;
+  readonly mode: Mode;
+  readonly onMode: (mode: Mode) => void;
+  readonly byHand: boolean;
+  readonly onByHand: (byHand: boolean) => void;
+  readonly settings: PracticeSettings;
+  readonly onSettings: (settings: PracticeSettings) => void;
+  readonly espn: string | null;
+  readonly onEspn: (league: string | null) => void;
+  readonly onLeague: (league: string | null, team: string | null) => void;
+  readonly initialLeague: string | null;
+}): JSX.Element {
+  const { mode, byHand, settings } = props;
+  return (
+    <>
+      <div class="otp-modes ot-seg" role="radiogroup" aria-label="League">
+        {MODES.map(([m, label]) => (
+          <button
+            type="button"
+            key={m}
+            role="radio"
+            aria-checked={mode === m}
+            class={mode === m ? "otp-mode otp-on" : "otp-mode"}
+            onClick={() => props.onMode(m)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <WhoPicks byHand={byHand} onChange={props.onByHand} />
+      {mode === "settings" ? (
+        <>
+          {byHand ? null : <KindFields settings={settings} onChange={props.onSettings} />}
+          <SettingsFields settings={settings} byHand={byHand} onChange={props.onSettings} />
+        </>
+      ) : mode === "league" ? (
+        <LeagueFields api={props.api} initial={props.initialLeague} onChoose={props.onLeague} />
+      ) : (
+        <EspnFields api={props.api} chosen={props.espn} onChoose={props.onEspn} />
+      )}
+    </>
+  );
+}
+
+/** Asked before a new by-hand draft replaces the picks this browser kept. */
+function KeptConfirm(props: {
+  readonly kept: number;
+  readonly onYes: () => void;
+  readonly onNo: () => void;
+}): JSX.Element {
+  const { kept } = props;
+  return (
+    <div class="otp-confirm" role="group" aria-label="Replace the kept picks">
+      <span>
+        Your {kept} kept {kept === 1 ? "pick" : "picks"} of an unfinished draft will be dropped.
+        Start a new draft anyway?
+      </span>
+      <button type="button" class="otp-secondary" onClick={props.onYes}>
+        Yes, start a new draft
+      </button>
+      <button type="button" class="otp-secondary" onClick={props.onNo}>
+        Keep them
+      </button>
+    </div>
+  );
 }
 
 export function SetupForm(props: {
   readonly api: Client;
-  readonly onStarted: (draft: PracticeState) => void;
-  /** A Sleeper league to practice in, from the page's address. */
+  readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
+  /** Picks this browser kept of an unfinished by-hand draft (a new by-hand draft would
+   * replace them, so it asks first). */
+  readonly keptPicks?: number;
+  /** A league named by the page's address: opens on it and reads it. */
   readonly league?: string | null;
 }): JSX.Element {
   const named = props.league ? leagueIdFromInput(props.league) : null;
@@ -321,19 +457,24 @@ export function SetupForm(props: {
     team: null,
   });
   const [espn, setEspn] = useState<string | null>(null);
+  const [byHand, setByHand] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A message from before a new key no longer holds.
   useEffect(() => setProblem(null), [props.api]);
   const ready =
-    mode === "settings" ||
+    (mode === "settings" && (!byHand || settings.slot !== null)) ||
     (mode === "espn" ? espn !== null : league.league !== null && league.team !== null);
+  const [asking, setAsking] = useState(false);
+  const kept = props.keptPicks ?? 0;
   const start = async (): Promise<void> => {
+    setAsking(false);
     setBusy(true);
     setProblem(null);
-    const answer = await startPractice(props.api, bodyFor(mode, settings, league, espn));
+    const body = bodyFor(mode, settings, league, espn, byHand);
+    const answer = await startPractice(props.api, body);
     setBusy(false);
-    if (answer.ok) props.onStarted(answer.value);
+    if (answer.ok) props.onStarted(answer.value, body);
     else setProblem(answer.message);
   };
   return (
@@ -342,7 +483,9 @@ export function SetupForm(props: {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready && !busy) void start();
+        if (!ready || busy) return;
+        if (byHand && kept > 0 && !asking) setAsking(true);
+        else void start();
       }}
     >
       <p>
@@ -350,39 +493,31 @@ export function SetupForm(props: {
         the way our pick model expects people to (in an auction, they bid the way real rooms pay),
         and the panel helps you just as it does live.
       </p>
-      <div class="otp-modes ot-seg" role="radiogroup" aria-label="League">
-        {MODES.map(([m, label]) => (
-          <button
-            type="button"
-            key={m}
-            role="radio"
-            aria-checked={mode === m}
-            class={mode === m ? "otp-mode otp-on" : "otp-mode"}
-            onClick={() => setMode(m)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {mode === "settings" ? (
-        <>
-          <KindFields settings={settings} onChange={setSettings} />
-          <SettingsFields settings={settings} onChange={setSettings} />
-        </>
-      ) : mode === "league" ? (
-        <LeagueFields
-          api={props.api}
-          initial={named}
-          onChoose={(l, team) => setLeague({ league: l, team })}
-        />
-      ) : (
-        <EspnFields api={props.api} chosen={espn} onChoose={setEspn} />
-      )}
+      <SetupBody
+        api={props.api}
+        mode={mode}
+        onMode={setMode}
+        byHand={byHand}
+        onByHand={(hand) => {
+          setByHand(hand);
+          // By hand the draft spot is a fact about the real room, not a draw.
+          if (hand && settings.slot === null) setSettings({ ...settings, slot: 1 });
+        }}
+        settings={settings}
+        onSettings={setSettings}
+        espn={espn}
+        onEspn={setEspn}
+        onLeague={(l, team) => setLeague({ league: l, team })}
+        initialLeague={named}
+      />
       {problem === null ? null : (
         <div class="otd-problem" role="alert">
           {problem}
         </div>
       )}
+      {asking ? (
+        <KeptConfirm kept={kept} onYes={() => void start()} onNo={() => setAsking(false)} />
+      ) : null}
       <button type="submit" disabled={!ready || busy}>
         {busy ? "The other teams are drafting…" : "Start the practice draft"}
       </button>

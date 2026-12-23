@@ -25,6 +25,7 @@ import {
     keeperPlan,
     lineupAdvice,
     playoffOdds,
+    playoffOddsInPlayoffs,
     powerRankings,
     rivalries,
     practicePlayers,
@@ -255,6 +256,30 @@ async function oddsProblems(page, device, extremes) {
     return out;
 }
 
+/** The Playoff odds page once the playoffs have started: the chance at the title and its
+ * sentence are on a phone's first screen, with the teams still in under them. */
+async function playoffsProblems(page, device, extremes) {
+    const out = [];
+    const now = page.locator(".otl-now");
+    if ((await now.count()) !== 1)
+        return ["odds playoffs: your own chance is not stated at the top"];
+    const box = await now.boundingBox();
+    // An extreme league name fills many lines above the card: only an ordinary one must
+    // show the chance on the first screen.
+    if (!extremes && device.viewport.width <= 420 && (box === null || box.y + box.height > 664))
+        out.push("odds playoffs: the chance is not on screen without scrolling at 390 x 664");
+    const numBox = await now.locator(".otl-now-num").boundingBox();
+    if (numBox === null || numBox.height > 60)
+        out.push("odds playoffs: the big number breaks across lines");
+    if (!(await now.textContent())?.includes("to win the title, from the semifinals"))
+        out.push("odds playoffs: the big number does not say it is the title chance");
+    if ((await page.locator(".otl-bk-row").count()) !== 4)
+        out.push("odds playoffs: the teams still in are not listed");
+    if (!(await page.locator(".otl-bk-out").textContent())?.includes("out in the quarterfinals"))
+        out.push("odds playoffs: the teams out are not listed");
+    return out;
+}
+
 /** The screens: a page, what to do on it, and what shows it has its data. */
 function screens() {
     const list = [];
@@ -297,6 +322,20 @@ function screens() {
                     }
                 },
             });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-odds-playoffs${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            verify: (page, device) => playoffsProblems(page, device, extremes),
+            act: async (page) => {
+                await page.route("**/playoff-odds**", (route) =>
+                    json(route, playoffOddsInPlayoffs(extremes)),
+                );
+                await openTab(page, "Playoff odds");
+                await page.locator(".otl-bk").waitFor();
+            },
+        });
     for (const extremes of [false, true])
         list.push({
             name: `league-switch${extremes ? "-extremes" : ""}`,

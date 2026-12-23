@@ -1112,7 +1112,7 @@ async def _plain_if_finished(request: Request, caller: str, league_id: str) -> N
     await restore_kinds(request, league_id, Kind.HISTORY)
     kept = _power_store(request.app).get(caller, league_id)
     if kept is not None and kept.keep > KEEP_SECONDS:
-        final = max(kept.league.weekly, default=0)
+        final = max(kept.final_week, *kept.league.weekly, 0)
         raise HTTPException(status_code=409, detail=season_over_text(final))
 
 

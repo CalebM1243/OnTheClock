@@ -12,6 +12,7 @@ import type {
 } from "../core/api.gen";
 import { checkServerUrl } from "../core/server-url";
 import { NEEDS_HTTPS } from "../stats/load";
+import { seasonOverOf, seasonOverSentence } from "./season-over";
 
 export type LeagueFetch = (
   url: string,
@@ -30,9 +31,14 @@ export type Loaded =
   | { readonly kind: "problem"; readonly message: string }
   /** Not a failure: the answer is a week behind and only the person can bring it up to
    * date (an ESPN league has to be opened on ESPN again). Shown calmly, not in red.
-   * `waiting`: there is nothing to do but wait (the season starts with week 1), so no
-   * button either. */
-  | { readonly kind: "stale"; readonly message: string; readonly waiting?: true };
+   * `over`: the season is over; `waiting`: the season starts with week 1. Neither has
+   * anything to try again, so neither has a button. */
+  | {
+      readonly kind: "stale";
+      readonly message: string;
+      readonly over?: true;
+      readonly waiting?: true;
+    };
 
 export const LOAD_TIMEOUT_MS = 30_000;
 
@@ -51,20 +57,27 @@ const BEFORE_SEASON_DETAILS = new Set([
   "this league is not playing this season",
 ]);
 
-/** A 409's words: the calm sentence only when the server says the season hasn't begun;
- * otherwise the server's own words (the season ended, an ESPN read a week behind), which
- * ask for nothing but a look again unless the season is over. */
-export function notReady(json: unknown): { message: string; waiting: boolean } {
+/** What a 409 means: the season is over, it hasn't begun (nothing to do but wait), or
+ * the server wants a look again. */
+export interface NotReady {
+  readonly message: string;
+  readonly mode: "over" | "waiting" | "again";
+}
+
+/** A 409's words (its parsed JSON, read once): the calm sentence only when the server says
+ * the season hasn't begun; the season-over sentences as they are; otherwise the server's
+ * own words (an ESPN read a week behind), with a way to look again. */
+export function notReady(json: unknown): NotReady {
+  const over = seasonOverSentence(json);
+  if (over !== null) return { message: over, mode: "over" };
   const text = (json as { detail?: unknown } | null)?.detail;
   if (typeof text !== "string" || text === "" || text.length > 300) {
-    return { message: "The server says this isn't ready yet. Try again soon.", waiting: false };
+    return { message: "The server says this isn't ready yet. Try again soon.", mode: "again" };
   }
   const said = text.trim().toLowerCase();
-  if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, waiting: true };
-  if (BEFORE_SEASON_DETAILS.has(said)) {
-    return { message: BEFORE_WEEK_ONE, waiting: true };
-  }
-  return { message: text, waiting: /season ended/i.test(text) };
+  if (said === "this league's season is over") return { message: SEASON_OVER_TEXT, mode: "over" };
+  if (BEFORE_SEASON_DETAILS.has(said)) return { message: BEFORE_WEEK_ONE, mode: "waiting" };
+  return { message: text, mode: "again" };
 }
 const LEAGUE_ID = /^\d{6,25}$/;
 const LEAGUE_IN_LINK = /\/leagues\/(\d{6,25})(?:[/?#]|$)/;
@@ -141,10 +154,13 @@ export function loadEspnAdvice(
   timeoutMs = LOAD_TIMEOUT_MS,
 ): Promise<Loaded> {
   const path = `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/waivers`;
-  const read = async (answer: Answer, sent: string): Promise<Loaded> =>
-    answer.status === 409
-      ? { kind: "stale", message: ESPN_REOPEN }
-      : readAnswer(answer, sent, ESPN_404);
+  const read = async (answer: Answer, sent: string): Promise<Loaded> => {
+    if (answer.status !== 409) return readAnswer(answer, sent, ESPN_404);
+    const over = await seasonOverOf(answer);
+    return over !== null
+      ? { kind: "stale", message: over, over: true }
+      : { kind: "stale", message: ESPN_REOPEN };
+  };
   return request(fetchFn, baseUrl, token, path, read, timeoutMs);
 }
 
@@ -333,9 +349,9 @@ async function readAnswer(answer: Answer, token: string, notFound: string): Prom
 /** A 409 as a calm line (with a way to look again unless there is nothing to wait for). */
 export function staleFrom(json: unknown): Failure {
   const said = notReady(json);
-  return said.waiting
-    ? { kind: "stale", message: said.message, waiting: true }
-    : { kind: "stale", message: said.message };
+  if (said.mode === "over") return { kind: "stale", message: said.message, over: true };
+  if (said.mode === "waiting") return { kind: "stale", message: said.message, waiting: true };
+  return { kind: "stale", message: said.message };
 }
 
 export function failure(status: number, token: string, notFound: string): Failure {

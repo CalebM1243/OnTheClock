@@ -1,16 +1,15 @@
-/** An answer that is only out of date, not broken: plain words and a quiet button, no red. */
+/** An answer that is only out of date, not broken: plain words and a quiet button, no red.
+ * Without `onAgain` (a league whose season is over) it is a plain notice with no button. */
 import type { JSX } from "preact";
 
 export function Stale(props: {
   readonly message: string;
-  readonly onAgain?: () => void;
-  /** Nothing to do but wait (the season hasn't started): no button. */
-  readonly waiting?: boolean;
+  readonly onAgain?: (() => void) | undefined;
 }): JSX.Element {
   return (
     <div class="ots-status otl-stale">
       <p>{props.message}</p>
-      {props.waiting === true || props.onAgain === undefined ? null : (
+      {props.onAgain !== undefined && (
         <button type="button" class="ot-btn" onClick={props.onAgain}>
           Look again
         </button>

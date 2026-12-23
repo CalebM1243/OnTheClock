@@ -22,7 +22,9 @@ export const IDEAS_TIMEOUT_MS = 40_000;
 
 type Problem =
   | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string; readonly waiting?: true };
+  | { readonly kind: "problem"; readonly message: string; readonly waiting?: true }
+  /** Not a failure: the league's season is over (the server's own sentence). */
+  | { readonly kind: "over"; readonly message: string };
 
 export type LoadedTradeLeague = { readonly kind: "ok"; readonly league: TradeLeagueOut } | Problem;
 export type LoadedTradeIdeas = { readonly kind: "ok"; readonly found: TradeIdeasOut } | Problem;
@@ -92,7 +94,8 @@ function failure(status: number, sent: string, json: unknown, platform: Platform
 
 function notReadyProblem(json: unknown): Problem {
   const said = notReady(json);
-  return said.waiting
+  if (said.mode === "over") return { kind: "over", message: said.message };
+  return said.mode === "waiting"
     ? { kind: "problem", message: said.message, waiting: true }
     : { kind: "problem", message: said.message };
 }

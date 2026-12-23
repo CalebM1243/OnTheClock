@@ -67,12 +67,19 @@ function Problem(props: {
   readonly problem: Exclude<LoadedTradeLeague, { kind: "ok" }>;
   readonly onRetry: () => void;
 }): JSX.Element {
+  if (props.problem.kind === "over") {
+    return (
+      <div class="ots-status otl-stale">
+        <p>{props.problem.message}</p>
+      </div>
+    );
+  }
   const message =
     props.problem.kind === "needs-key"
       ? "Enter your access key on the Waivers tab first."
       : props.problem.message;
   if (props.problem.kind === "problem" && props.problem.waiting === true) {
-    return <Stale message={message} waiting />;
+    return <Stale message={message} />;
   }
   return (
     <div class="ots-status">
