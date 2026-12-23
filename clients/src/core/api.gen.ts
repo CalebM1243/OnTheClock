@@ -1847,6 +1847,8 @@ export interface TradeIdeasOut {
 }
 
 export interface TradeIdeasRequest {
+  readonly get: string | null;
+  readonly give: string | null;
   readonly team: string;
 }
 

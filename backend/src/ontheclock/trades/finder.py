@@ -280,12 +280,23 @@ def _shortlist(
     model: Model,
     until: float | None,
     untradeable: frozenset[str] = frozenset(),
+    named: tuple[str, str] | None = None,
 ) -> list[_Quick]:
-    """Every candidate that passes the quick value and looks real, best first."""
+    """Every candidate that passes the quick value and looks real, best first.
+    ``named``: ``("get", player)`` or ``("give", player)``: only candidates that get (or
+    give) that player, taken out before anything is valued."""
     board, expected = table.board, table.expected
     mine = board.rosters[me.team_id]
     tradeable = np.array([p not in untradeable for p in table.ids], dtype=bool)
     tradeable &= board.pos < TRADED_POSITIONS
+    wanted = -1
+    if named is not None:
+        ids = list(table.ids)
+        if named[1] not in ids or not tradeable[ids.index(named[1])]:
+            return []
+        wanted = ids.index(named[1])
+        if named[0] == "give" and wanted not in mine:
+            return []
     nobody = np.full((1, 1), NOTHING)
 
     def now(roster: Ints) -> float:
@@ -303,7 +314,15 @@ def _shortlist(
         theirs = board.rosters[team.team_id]
         if team.team_id == me.team_id or len(theirs) < MIN_ROSTER:
             continue
+        if named is not None and named[0] == "get" and wanted not in theirs:
+            continue
         gives, gets = candidates(mine[tradeable[mine]], theirs[tradeable[theirs]])
+        if named is not None:
+            side = gets if named[0] == "get" else gives
+            rows = (side == wanted).any(axis=1)
+            gives, gets = gives[rows], gets[rows]
+            if not len(gives):
+                continue
         sums = SUM_WEIGHT * (added(gets) - added(gives))
         lineup = swapped_totals(expected, board.pos, mine, gives, gets, table.wire, board.seats)
         value = lineup - base + sums
@@ -352,6 +371,8 @@ def find_trades(
     board: Outlook | None = None,
     untradeable: frozenset[str] = frozenset(),
     exclude: Collection[tuple[frozenset[str], frozenset[str]]] = (),
+    get: str | None = None,
+    give: str | None = None,
 ) -> list[Idea]:
     """The trades worth offering for ``team_id``, best first: at most
     :data:`IDEAS_SHOWN`, each with a different team. Empty when none passes or when
@@ -360,7 +381,12 @@ def find_trades(
     differs from the league's ``outlook`` (ESPN). ``untradeable``: players no idea may
     name. ``exclude``: ideas the person marked (players given, players got): never
     shown, the next one that passes takes the place (:mod:`ontheclock.trades.offers`);
-    empty, the result is as it was before."""
+    empty, the result is as it was before. ``get`` or ``give`` (not both): only ideas that
+    get, or give, that player, up to :data:`IDEAS_SHOWN` different offers even when they
+    are all with one team; every other rule is the same, and a simpler trade standing in
+    for one that drops a player you receive must still hold him."""
+    if get is not None and give is not None:
+        raise ValueError("name a player to get or to give, not both")
     me = league.team(team_id)
     if me is None:
         raise TradeError("that team is not in the league")
@@ -372,7 +398,12 @@ def find_trades(
     if len(table.board.rosters[me.team_id]) < MIN_ROSTER:
         return []
     weeks = points.window()
-    found = _shortlist(league, table, me, model or load_model(), until, untradeable)
+    named: tuple[str, str] | None = None
+    if get is not None:
+        named = ("get", get)
+    elif give is not None:
+        named = ("give", give)
+    found = _shortlist(league, table, me, model or load_model(), until, untradeable, named)
     if exclude:
         marked = set(exclude)
         found = [c for c in found if (frozenset(c.gives), frozenset(c.gets)) not in marked]
@@ -400,6 +431,8 @@ def find_trades(
             if set(quick.gets) & set(sides[0].dropped):
                 continue
         idea = Idea(quick.team.team_id, quick.team.label, sides, weeks)
+        if named is not None and named[1] not in (idea.gets if named[0] == "get" else idea.gives):
+            continue  # a stand-in for a trade that drops a player must still name him
         if (
             idea.finder_mine_per_week > 0
             and idea.mine_per_week > 0  # the number shown for the user must be a gain
@@ -409,6 +442,8 @@ def find_trades(
             passed.append(idea)
             if len(passed) == ENOUGH:
                 break
+    if named is not None:
+        return sorted(passed, key=lambda i: -i.finder_mine_per_week)[:IDEAS_SHOWN]
     shown: dict[str, Idea] = {}
     for idea in sorted(passed, key=lambda i: -i.finder_mine_per_week):
         shown.setdefault(idea.team_id, idea)

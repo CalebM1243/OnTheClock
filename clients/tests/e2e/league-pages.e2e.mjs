@@ -31,6 +31,7 @@ import {
     practiceState,
     tradeAnalysis,
     tradeIdeas,
+    tradeIdeasNamed,
     tradeIdeasWithOffers,
     tradeLeague,
     transactionsCard,
@@ -251,6 +252,26 @@ function screens() {
                 await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
                 await page.getByRole("heading", { name: "Your offers" }).waitFor();
                 await page.getByRole("button", { name: "They accepted" }).waitFor();
+            },
+        });
+    for (const extremes of [false, true])
+        list.push({
+            name: `league-trade-named${extremes ? "-extremes" : ""}`,
+            path: "/league/",
+            extremes,
+            act: async (page) => {
+                await page.route("**/trade-ideas", (route) =>
+                    route.request().postData()?.includes('"get"')
+                        ? json(route, tradeIdeasNamed(extremes))
+                        : json(route, tradeIdeas(extremes)),
+                );
+                await page.getByRole("button", { name: "Trade analyzer", exact: true }).click();
+                await page
+                    .getByRole("button", { name: /^Find offers for him/ })
+                    .first()
+                    .click();
+                await page.getByRole("heading", { name: /^Offers for / }).waitFor();
+                await page.getByRole("button", { name: "Back to the usual ideas" }).waitFor();
             },
         });
     list.push({

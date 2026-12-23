@@ -683,6 +683,7 @@ def _dropping(
     shortlist: list[_Trade],
     dropped: dict[_Trade, tuple[str, ...]],
     exclude: tuple[tuple[frozenset[str], frozenset[str]], ...] = (),
+    get: str | None = None,
 ) -> tuple[list[_Trade], list[_Trade]]:
     """The ideas, and the trades the analyzer ran on, when each trade in ``dropped``
     makes the person drop those players. ``exclude``: trades the person marked."""
@@ -709,7 +710,7 @@ def _dropping(
     monkeypatch.setattr(finder, "_table", lambda *a: table)
     monkeypatch.setattr(finder, "_shortlist", lambda *a: found)
     monkeypatch.setattr(finder, "trade_sides", sides)
-    ideas = finder.find_trades(league, "1", model=_any_model(), exclude=exclude)
+    ideas = finder.find_trades(league, "1", model=_any_model(), exclude=exclude, get=get)
     return [(i.gives, i.gets) for i in ideas], ran
 
 
@@ -974,3 +975,107 @@ def test_choosing_is_the_same_as_before_except_ideas_that_show_nothing(
         kept = [_key(i) for i in before if i.sides[0].value > 0]
         chosen = [_key(i) for i in new[team]]
         assert [k for k in chosen if k in kept] == kept
+
+
+# ------------------------------------------------------------- a player named (issue #778)
+
+
+def _named_player(league: TradeLeague, kind: str) -> str:
+    """A player the default ideas get (``kind`` "get") or give."""
+    first = finder.find_trades(league, "1", model=_any_model())[0]
+    return (first.gets if kind == "get" else first.gives)[0]
+
+
+def _named_ideas(league: TradeLeague, kind: str, player: str) -> list[finder.Idea]:
+    return finder.find_trades(
+        league,
+        "1",
+        model=_any_model(),
+        get=player if kind == "get" else None,
+        give=player if kind == "give" else None,
+    )
+
+
+@pytest.mark.parametrize("kind", ["get", "give"])
+def test_every_idea_for_a_named_player_has_him_and_passes_todays_limits(kind: str) -> None:
+    league, _ = season_league()
+    named = _named_player(league, kind)
+    ideas = _named_ideas(league, kind, named)
+    assert 1 <= len(ideas) <= finder.IDEAS_SHOWN
+    assert len({_trades([i])[0] for i in ideas}) == len(ideas)  # different offers
+    assert [i.finder_mine_per_week for i in ideas] == sorted(
+        (i.finder_mine_per_week for i in ideas), reverse=True
+    )
+    for idea in ideas:
+        assert named in (idea.gets if kind == "get" else idea.gives)
+        assert idea.mine_per_week > 0
+        assert idea.finder_mine_per_week > 0
+        assert idea.finder_theirs_per_week >= -finder.OTHER_TEAM_COST
+        assert not set(idea.gets) & set(idea.sides[0].dropped)
+        assert (len(idea.gives), len(idea.gets)) in {(1, 1), (2, 1), (1, 2)}
+        analyzed = analyze_trade(league, "1", idea.team_id, idea.gives, idea.gets)
+        assert analyzed.sides[0].value == pytest.approx(idea.sides[0].value)
+
+
+def test_offers_for_a_player_can_all_be_with_his_team() -> None:
+    league, _ = season_league()
+    named = _named_player(league, "get")
+    ideas = finder.find_trades(league, "1", model=_any_model(), get=named)
+    assert {i.team_id for i in ideas} == {
+        next(t.team_id for t in league.teams if named in t.players)
+    }
+
+
+def test_naming_nobody_gives_exactly_the_same_ideas() -> None:
+    league, _ = season_league()
+    plain = finder.find_trades(league, "1", model=_any_model())
+    again = finder.find_trades(league, "1", model=_any_model(), get=None, give=None)
+    assert _trades(again) == _trades(plain)
+
+
+def test_one_player_to_get_or_to_give_not_both() -> None:
+    league, _ = season_league()
+    with pytest.raises(ValueError, match="not both"):
+        finder.find_trades(league, "1", model=_any_model(), get="a", give="b")
+
+
+@pytest.mark.parametrize(
+    ("kind", "player"),
+    [("get", "nobody"), ("give", "nobody"), ("get", "mine"), ("give", "theirs")],
+)
+def test_a_player_who_cannot_be_part_of_such_a_trade_gives_nothing(kind: str, player: str) -> None:
+    league, _ = season_league()
+    mine, theirs = league.team("1"), league.team("2")
+    assert mine is not None
+    assert theirs is not None
+    who = {"nobody": "nobody", "mine": mine.players[0], "theirs": theirs.players[0]}[player]
+    assert _named_ideas(league, kind, who) == []
+
+
+def test_a_kicker_or_a_defense_is_not_traded() -> None:
+    league, _ = season_league()
+    theirs = league.team("2")
+    assert theirs is not None
+    kicker = next(p for p in theirs.players if league.players[p].position is Position.K)
+    assert finder.find_trades(league, "1", model=_any_model(), get=kicker) == []
+
+
+def test_a_simpler_trade_for_a_named_player_still_holds_him(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # naming "y": the trade drops y, and the simpler one (without y) must not stand in
+    assert _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)}, get="y")[0] == []
+    # naming "x": both name him; the one that drops y is replaced by the simpler one
+    assert _dropping(monkeypatch, [_TWO, _ONE], {_TWO: ("y",)}, get="x")[0] == [_ONE]
+
+
+def test_a_request_for_one_player_is_no_slower_than_the_usual_ideas() -> None:
+    league, _ = season_league(teams=10)
+    named = _named_player(league, "get")
+    model = _any_model()
+    started = time.monotonic()
+    finder.find_trades(league, "1", model=model)
+    usual = time.monotonic() - started
+    started = time.monotonic()
+    finder.find_trades(league, "1", model=model, get=named)
+    assert time.monotonic() - started <= usual * 1.5 + 0.3
