@@ -162,6 +162,8 @@ interface Capture {
   /** While a newer page leads: the feed it started. `feed` is then this page's old one,
    * only asked after, never fed or told goodbye. */
   following: string | null;
+  /** A line came since the last ask while following. */
+  heard: boolean;
   /** Every line so far (the oldest dropped past `MAX_LINES`). */
   lines: string[];
   /** Lines of `lines` the current feed has been sent. */
@@ -262,6 +264,7 @@ export class EspnRelay {
       slot: null,
       told: null,
       following: null,
+      heard: false,
       lines: [],
       sent: 0,
       busy: false,
@@ -353,6 +356,7 @@ export class EspnRelay {
         return;
       case "espnLines":
         for (const line of message.lines) capture.lines.push(line);
+        if (message.lines.length > 0) capture.heard = true;
         if (capture.lines.length > MAX_LINES) {
           const drop = capture.lines.length - MAX_LINES;
           capture.lines.splice(0, drop);
@@ -514,10 +518,18 @@ export class EspnRelay {
       capture.busy = false;
       return;
     }
-    // A following page sends nothing: an empty batch only asks whether the newer feed
-    // still leads.
-    const batch =
-      capture.following === null ? capture.lines.slice(capture.sent, capture.sent + BATCH) : [];
+    // A following page sends no lines to the feed it asks after: the ask carries only
+    // the newest line heard since the last ask (else nothing), which tells the server
+    // this page's room is alive. Heartbeats alone never move the lead from a page whose
+    // own room died.
+    const asking = capture.following !== null;
+    const newest = capture.lines.at(-1);
+    const batch = asking
+      ? capture.heard && newest !== undefined
+        ? [newest]
+        : []
+      : capture.lines.slice(capture.sent, capture.sent + BATCH);
+    capture.heard = false;
     capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
@@ -527,7 +539,7 @@ export class EspnRelay {
     );
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
-    this.sentLines(port, capture, reply, batch.length);
+    this.sentLines(port, capture, reply, asking ? 0 : batch.length);
   }
 
   /** What follows the server's answer (or none) to a batch of `count` lines. */
@@ -555,7 +567,6 @@ export class EspnRelay {
       case 403:
         // The feed was ended (the server restarted, or it was quiet too long, or the
         // newer page that led has closed): start a new one and send it everything again.
-        capture.following = null;
         this.restart(port, capture);
         return;
       case 413:

@@ -222,12 +222,22 @@ def _check_reader(request: Request, feeds: EspnFeeds, feed_id: str) -> None:
         raise HTTPException(status_code=404, detail="no such ESPN draft feed (it may have ended)")
 
 
-def _leader_of(request: Request, feeds: EspnFeeds, feed_id: str) -> EspnFeed | None:
+def _leader_of(
+    request: Request, feeds: EspnFeeds, feed_id: str, *, heard: bool = False
+) -> EspnFeed | None:
     """The open feed of the same caller that replaced ``feed_id``, if its page is still
     plainly feeding it (see :meth:`EspnDraftSource.leading`); else None, and the page
-    that asked starts a feed of its own."""
+    that asked starts a feed of its own.
+
+    Heartbeats alone never keep the lead: a page whose room connection died still
+    beats. The lead changes hands only when the leader has had no line for
+    ``quiet_seconds`` AND the asking page carries a line it just heard (``heard``).
+    Two live tabs, or a paused room (no lines anywhere), change nothing. The line itself
+    is never applied to the leader's feed."""
     newer = feeds.moved_to(feed_id)
     if newer is None or not newer.source.leading():
+        return None
+    if heard and newer.source.lines_quiet():
         return None
     caller = getattr(request.state, "caller", None)
     if isinstance(caller, Caller) and not may_read_owned(newer.owner, caller):
@@ -420,7 +430,7 @@ async def push_frames(
     batch = _parse(FrameBatch, await _body(request, MAX_FRAMES_BYTES))
     feed = feeds.get(feed_id)
     if feed is None:
-        newer = _leader_of(request, feeds, feed_id)
+        newer = _leader_of(request, feeds, feed_id, heard=bool(batch.lines))
         if newer is not None:
             # Two tabs of one account for one league: the newest leads, this older one
             # follows its feed. Only the feed id is sent, never its write key.

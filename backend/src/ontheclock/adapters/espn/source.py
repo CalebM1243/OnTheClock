@@ -224,7 +224,9 @@ class EspnDraftSource:
         self._closed = False
         self._streaming = False
         self._overflowed = False
-        self.started_at = self.last_push = self.last_heard = monotonic()
+        self.started_at = self.last_push = self.last_heard = self.last_lines = monotonic()
+        """``last_lines``: when a batch that carried lines (not just a heartbeat) was
+        last applied: a page whose room is dead still beats every 10 s."""
         """``last_heard``: when a pick line (or the room's state on join) was last read."""
         self.unreadable = 0
         """Pick lines in a row that could not be read."""
@@ -421,6 +423,8 @@ class EspnDraftSource:
                 events.extend(self.tracker.apply(each, observed_at))
         self.lines_read += read
         self.last_push = self._monotonic()
+        if batch:
+            self.last_lines = self.last_push
         self._goodbye_at = None
         if self._reported is not None:
             # Missing picks filled meanwhile must not clear what this feed reported.
@@ -465,6 +469,11 @@ class EspnDraftSource:
         ):
             return False
         return now - self.last_push < self.limits.quiet_seconds
+
+    def lines_quiet(self) -> bool:
+        """True when no batch has carried a line for ``quiet_seconds``, whatever the
+        heartbeats say: the page feeding this source hears nothing from its room."""
+        return self._monotonic() - self.last_lines >= self.limits.quiet_seconds
 
     def rematch(self, index: SleeperIndex) -> None:
         """Match the board's players again, now that Sleeper's player list is here."""

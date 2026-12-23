@@ -774,3 +774,43 @@ def test_the_older_page_gets_a_404_once_the_newer_feed_is_gone(
     with espn_api(accounts_db=path) as fresh:
         assert _frames(fresh, old, mine).status_code == 404
         assert _frames(fresh, new, mine).status_code == 404
+
+
+def _send(api: TestClient, feed: dict[str, Any], headers: dict[str, str], lines: list[str]) -> Any:
+    body = {"writeKey": feed["writeKey"], "lines": lines}
+    return api.post(f"{FEEDS}/{feed['feedId']}/frames", json=body, headers=headers)
+
+
+def test_the_lead_changes_only_when_the_leader_has_no_lines_and_the_follower_hears_one(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """A newest page whose room connection died still beats every 10 s: that must not
+    freeze the older page that hears every pick. Two live tabs and a paused room (no
+    lines anywhere) change nothing; a dead leader is replaced by a follower's line."""
+    path = tmp_path / "accounts.sqlite3"
+    (mine,) = account_headers(path, "ann")
+    quiet = 0.0
+    with espn_api(accounts_db=path) as api:
+        old = api.post(FEEDS, json=start_body(), headers=mine).json()
+        new = api.post(FEEDS, json=start_body(), headers=mine).json()
+        feed = api.app.state.espn_feeds.get(new["feedId"])  # type: ignore[attr-defined]
+        real = feed.source._monotonic
+        feed.source._monotonic = lambda: real() + quiet  # type: ignore[method-assign]
+        limit = feed.source.limits.quiet_seconds
+
+        # Two live tabs: the leader has lines, the follower asks with lines: 409.
+        quiet = limit - 5
+        assert _send(api, new, mine, ["STATE 1"]).status_code == 200
+        quiet = limit + 20
+        assert _send(api, old, mine, ["STATE 1"]).status_code == 409
+        # A paused room: nobody has lines, the follower's ask is empty: 409, as ever.
+        quiet = limit * 3
+        assert _send(api, new, mine, []).status_code == 200  # heartbeat only
+        assert _send(api, old, mine, []).status_code == 409
+        # A dead leader (heartbeats, no lines for the quiet time): an empty ask keeps
+        # following, a line it just heard takes over, and is never applied to the leader.
+        picks = feed.source.lines_read
+        taken = _send(api, old, mine, ["STATE 1"])
+        assert taken.status_code == 404
+        assert feed.source.lines_read == picks
+        assert "movedTo" not in taken.text
