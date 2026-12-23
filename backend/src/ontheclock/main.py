@@ -70,6 +70,7 @@ from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Restorer, opened_copies
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
@@ -119,6 +120,7 @@ from ontheclock.transactions.store import CardStore
 from ontheclock.waivers.espn_numbers import FOLDER as ESPN_NUMBERS_FOLDER
 from ontheclock.waivers.espn_numbers import EspnNumbers
 from ontheclock.waivers.espn_store import EspnWaiverStore
+from ontheclock.waivers.matchup import GameLines
 
 log = logging.getLogger(__name__)
 
@@ -951,7 +953,12 @@ def _capture_loop(
         max_bytes=settings.captures_max_mb * 1_000_000,
         min_free_bytes=settings.captures_min_free_mb * 1_000_000,
     )
-    loop = captures.CaptureLoop(reader, store, busy=lambda: _drafts_under_way(app))
+    loop = captures.CaptureLoop(
+        reader,
+        store,
+        busy=lambda: _drafts_under_way(app),
+        kickoffs=kickoffs_from(GameLines()),
+    )
     app.state.captures = loop
     return loop
 
