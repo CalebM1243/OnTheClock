@@ -11,6 +11,7 @@ operators). The state it keeps is in <repo>\data\tasks (git-ignored):
   removed\<task>.txt   the owner removed that task on purpose (-Action Unregister); the
                        job runner's tick leaves it removed until -Action Register by hand
   stamps\<task>.txt    what the registered task was made from (a hash of its script)
+  noted\<task>.txt    why a task was skipped (logged once, not at every tick)
   failed\<task>.txt    a registration that failed (not tried again for an hour)
   OFF                  while this file exists the tick registers no task and queues no job
 #>
@@ -101,6 +102,17 @@ function Sync-PcTasks {
         return @($lines)
     }
     $stampDir = Get-TaskStateDir $RepoRoot "stamps"
+    # A reason for skipping a task is logged once, not at every tick (the log stays quiet).
+    $sayOnce = {
+        param([string]$Name, [string]$Text)
+        $noted = Join-Path (Get-TaskStateDir $RepoRoot "noted") ("{0}.txt" -f (Get-TaskSlug $Name))
+        try {
+            if ((Test-Path -LiteralPath $noted) -and ((Get-Content -Raw -LiteralPath $noted).Trim() -eq $Text)) { return }
+            New-Item -ItemType Directory -Force -Path (Split-Path $noted -Parent) | Out-Null
+            Set-Content -LiteralPath $noted -Value $Text -Encoding ASCII
+        } catch { Write-Verbose "could not note a skip" }
+        & $say $Text
+    }
     foreach ($task in $tasks) {
         $name = [string]$task.name
         $markFailed = $null
@@ -108,16 +120,16 @@ function Sync-PcTasks {
             if (Test-TaskRemoved $RepoRoot $name) { continue }
             # The one path taken from a data file: a plain file name, never a folder or "..".
             if ([string]$task.script -notmatch '^[A-Za-z0-9-]+-task\.ps1$') {
-                & $say "task '$name' skipped: '$($task.script)' is not a plain task script file name"
+                & $sayOnce $name "task '$name' skipped: '$($task.script)' is not a plain task script file name"
                 continue
             }
             $scriptPath = Join-Path $ScriptDir ([string]$task.script)
             if (-not (Test-Path -LiteralPath $scriptPath)) {
-                & $say "task '$name' skipped: $($task.script) is not in this copy of the code"
+                & $sayOnce $name "task '$name' skipped: $($task.script) is not in this copy of the code"
                 continue
             }
             if ($task.needsToken -and -not (Test-Path -LiteralPath $TokenFile -PathType Leaf)) {
-                & $say "task '$name' skipped: it needs the models token, and none is kept here (run deploy\model-promote-task.ps1 -Action Register once)"
+                & $sayOnce $name "task '$name' skipped: it needs the models token, and none is kept here (run deploy\model-promote-task.ps1 -Action Register once)"
                 continue
             }
             $stampFile = Join-Path $stampDir ("{0}.txt" -f (Get-TaskSlug $name))
@@ -148,6 +160,7 @@ function Sync-PcTasks {
                 continue
             }
             Remove-Item -LiteralPath $failedFile -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path (Get-TaskStateDir $RepoRoot "noted") ("{0}.txt" -f (Get-TaskSlug $name))) -Force -ErrorAction SilentlyContinue
             New-Item -ItemType Directory -Force -Path $stampDir | Out-Null
             Set-Content -LiteralPath $stampFile -Value $want -Encoding ASCII
             & $say "task '$name' registered"

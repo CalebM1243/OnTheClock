@@ -68,8 +68,10 @@ try {
     $null = Invoke-Sync
     Check (($script:registered -join ",") -eq "snapshot-task.ps1,news-task.ps1") "tasks that need no token are registered once (the token tasks are skipped)"
     Check (@($script:log | Where-Object { $_ -match "model promote.*needs the models token" }).Count -eq 1) "a missing token skips that task and says so"
+    $logged = $script:log.Count
     $null = Invoke-Sync
     Check ($script:registered.Count -eq 2) "an unchanged, registered task is not touched again"
+    Check ($script:log.Count -eq $logged) "and a tick with nothing to do writes nothing to the log (a skip is told once)"
 
     Set-Content $token "x"
     $null = Invoke-Sync
