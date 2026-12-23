@@ -43,18 +43,20 @@ defaults:
     working-directory: backend
 
 jobs:
-  # The tests in two parts side by side (tests/heavy_first.py), each on its own runner: one
-  # run took up to 650 s of its 720 s limit (12-22). The first part also formats, lints
-  # and type-checks. Coverage is judged on both together, in the "coverage" job. The
-  # deploy waits for the whole run, so for every part.
+  # The tests in four parts side by side (tests/heavy_first.py), each on its own runner:
+  # two halves still ended last in 65 of 66 main runs, up to 542 of their 600 s (12-23).
+  # The first part also formats, lints and type-checks. Coverage is judged on all parts
+  # together, in the "coverage" job. The deploy waits for the whole run, so for every part.
   check:
-    name: lint, type-check, test (${{ matrix.shard }} of 2)
+    name: lint, type-check, test (${{ matrix.shard }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 14
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # The number of parts is this list: the job name, OTC_TEST_SHARD and the coverage
+        # check all read it (strategy.job-total), so they cannot drift apart.
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -103,13 +105,13 @@ jobs:
           key: mypy-${{ runner.os }}-${{ hashFiles('backend/uv.lock', 'backend/pyproject.toml') }}-${{ github.sha }}
       - name: Test
         if: steps.affected.outputs.run == 'true'
-        # Each half is about 200 to 350 s on this runner (7,900 tests, 12-22). A hung test
+        # Each part is about 140 to 330 s of testing, by the runner (12-23). A hung test
         # is still stopped by its own 30 s limit.
         timeout-minutes: 10
         # On every core; a test file stays on one worker (what its tests share is built once),
         # slowest files first (tests/heavy_first.py). The real-draft replay has its own job
         # below. Coverage (lines and branches) is 98%; the floor is 95, checked in the
-        # "coverage" job (one half alone covers less). Measuring it adds about a third, so
+        # "coverage" job (one part alone covers less). Measuring it adds about a third, so
         # a draft goes without: marking it ready runs the tests again with it, and so does
         # the push to main.
         env:
@@ -125,12 +127,17 @@ jobs:
         run: >-
           uv run pytest -n auto --dist loadfile -m "not replay and not chaos"
           $COVERAGE_FLAGS --durations=15
-      - name: Keep this half's coverage
+      - name: Say how many parts there are
+        if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
+        run: echo "${{ strategy.job-total }}" > shards-total
+      - name: Keep this part's coverage
         if: steps.affected.outputs.run == 'true' && github.event.pull_request.draft != true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: coverage-${{ matrix.shard }}
-          path: backend/.coverage.shard${{ matrix.shard }}
+          path: |
+            backend/.coverage.shard${{ matrix.shard }}
+            backend/shards-total
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -138,7 +145,7 @@ jobs:
 
   coverage:
     # Not on a draft, whose tests run without coverage: marking it ready runs this.
-    name: coverage of both halves
+    name: coverage of all parts
     needs: check
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
@@ -159,7 +166,7 @@ jobs:
       - name: Install
         if: steps.affected.outputs.run == 'true'
         run: uv sync --locked
-      - name: Fetch both halves
+      - name: Fetch every part
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -171,9 +178,11 @@ jobs:
         if: steps.affected.outputs.run == 'true'
         timeout-minutes: 3
         run: |
+          # The number of parts comes from the test job's own matrix (each part writes it).
+          expected=$(cat coverage-parts/shards-total)
           parts=$(find coverage-parts -name '.coverage.shard*' | wc -l)
-          if [ "$parts" -ne 2 ]; then
-            echo "::error::expected the coverage of 2 halves, found $parts"
+          if [ "$parts" -ne "$expected" ]; then
+            echo "::error::expected the coverage of $expected parts, found $parts"
             exit 1
           fi
           uv run coverage combine coverage-parts

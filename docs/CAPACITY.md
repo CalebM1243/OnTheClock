@@ -45,6 +45,32 @@ newer news.
 and kept: the roster plan behind the bids runs in it ([ARCHITECTURE.md](ARCHITECTURE.md),
 auction advice). On the 512 MB plan that leaves less room beside a draft rewind's worker.
 
+## Faster pick odds (issue 827, 2026-12-23)
+
+The pick odds were the biggest cost of a pick. Two changes, with the same reports (every
+report and every simulated room equal field for field on 450+ recorded boards, and in
+the tests, which keep a plain copy of the old calculation): the position part of each
+simulated pick no longer builds a mostly-empty (runs, positions, features) table, and
+the sum, rank and best player are one compiled loop (numba, loaded with the whole-draft
+planner; without it, the same steps in numpy). `NUMBA_CPU_NAME=generic`, one 2.3 GHz
+cloud core, real 2025 models, old and new run in turns on the same calls:
+
+| | Before | After |
+|---|---|---|
+| Odds for one pick, 12-team draft (mean) | 0.82 to 0.87 s | 0.29 to 0.31 s (2.7 to 2.9x) |
+| The same without numba (numpy steps only) | 0.82 to 0.87 s | 0.46 to 0.48 s (1.8x) |
+| 3 Sleeper + 9 ESPN drafts, one core, a pick every 20 s, 4 picks each: ESPN advice p50 / p90 / max | 0.32 / 0.73 / 2.9 s | 0.26 / 0.38 / 0.5 s |
+| The same, Sleeper snake advice p90 | 8.6 s | 2.5 s |
+| CPU used in that run | 0.75 | 0.37 |
+| Server memory peak | 446 MB | 355 MB (not higher) |
+
+One run each, with the timed check's own start-up slowness (every draft connecting at
+once, the test server importing the app twice, issue 826) taken out of both sides; with
+it in, both sides fire **slowAdvice**. A draft alone on the server already got advice
+on the clock in about 0.3 s from the odds of a pick earlier; the gain is for the moment
+right after your own pick and for several drafts on one core. The cost per pick above
+(about 1.2 s of odds) is now about 0.4 s.
+
 ## More than one CPU (issue 272)
 
 Advice used to run on one thread, so a second CPU did nothing for it. It now runs in

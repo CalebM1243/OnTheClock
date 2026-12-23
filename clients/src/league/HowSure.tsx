@@ -1,0 +1,37 @@
+/**
+ * One plain line saying how sure the advice on a tab is, in words that stay true: only
+ * the Sleeper lineup advice has been shown to beat the most active managers. Everything
+ * else says what it is: not proven, estimates only, or tested only on made-up leagues.
+ */
+import type { JSX } from "preact";
+
+import type { Platform } from "./load";
+
+export type Sureness =
+  | {
+      readonly tab: "lineup";
+      readonly platform: Platform | undefined;
+      readonly guillotine: boolean;
+      readonly weeklySource: string | undefined;
+    }
+  | { readonly tab: "waivers"; readonly lateBid: boolean };
+
+export function howSureText(what: Sureness): string {
+  if (what.tab === "waivers") {
+    return what.lateBid
+      ? "How sure: the bid rule was tested on made-up leagues, not yet on real ones."
+      : "How sure: not proven to beat competitive managers.";
+  }
+  // Stand-in numbers (our own estimate, or season averages) were never tested this way.
+  if (what.guillotine || what.weeklySource === "own" || what.weeklySource === "form") {
+    return "How sure: estimates only.";
+  }
+  if (what.platform === "espn") {
+    return "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.";
+  }
+  return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
+}
+
+export function HowSure(props: { readonly what: Sureness }): JSX.Element {
+  return <p class="otl-sure">{howSureText(props.what)}</p>;
+}

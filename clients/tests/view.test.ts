@@ -353,6 +353,17 @@ describe("buildView: what can be missing or wrong", () => {
     expect(buildView(stopped, 7, NOW).connection.label).toBe("Behind");
   });
 
+  it("keeps the clock when the channel stopped because the draft finished", () => {
+    const live = demoState();
+    const finished = {
+      ...live,
+      connection: { phase: "stopped", reason: "finished", detail: "" },
+    } as DraftState;
+    expect(buildView(finished, 7, NOW).clock).not.toBeNull();
+    const lost = { ...live, connection: { phase: "stopped", reason: "notFound", detail: "" } };
+    expect(buildView(lost as DraftState, 7, NOW).clock).toBeNull();
+  });
+
   it("says when the board may be behind, or is the last one seen", () => {
     const stale = withLive(demoState(), (live) => (live.snapshot.stale = true));
     expect(buildView(stale, 7, NOW).notices).toEqual([
