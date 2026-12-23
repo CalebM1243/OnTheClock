@@ -118,7 +118,8 @@ number against the one each real manager set. Its range resamples leagues and pl
 each swapped start counts against the player's own number for that week. Until 23 December
 2026 it counted against an average starter at the position, which made the range too wide
 (1.3 to 1.7 times in made-up seasons where the right width is known; now 1.2 to 1.3 times,
-so still on the careful side). The averages did not change.
+so still on the careful side). The averages did not change. On real 2022 to 2025 rosters
+of active managers the range against the manager shrinks by about an eighth.
 
 ## The backtest
 
