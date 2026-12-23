@@ -128,8 +128,9 @@ export async function call<T>(
       signal: controller.signal,
       credentials: "same-origin",
     });
-    if (await hostAnswered(answer))
-      return { ok: false, status: answer.status, message: SERVER_OFF };
+    // Status 503, not the host's 404: the page reads a 404 as "this draft is gone" (and
+    // lets a by-hand board go), and a 503 is asked again by itself.
+    if (await hostAnswered(answer)) return { ok: false, status: 503, message: SERVER_OFF };
     if (answer.status >= 200 && answer.status < 300) {
       const value = answer.status === 204 ? null : await answer.json();
       return { ok: true, value: value as T };

@@ -23,6 +23,11 @@ import { loadPower } from "../src/league/power-load";
 import { loadTradeLeague } from "../src/league/trade-load";
 import { leagueTeams } from "../src/practice/load";
 import { loadDrafts } from "../src/rewind/load";
+import { loadBoard, loadNotes } from "../src/board/load";
+import { loadValues } from "../src/dynasty/load";
+import { sayPresence } from "../src/core/presence";
+import { callShare } from "../src/extension/espn-share";
+import { loadStats } from "../src/stats/load";
 import { loadScouting } from "../src/scouting/load";
 
 const BASE = "https://otc.example.test";
@@ -76,6 +81,11 @@ const LOADERS: Record<string, (fetchFn: LeagueFetch) => Promise<unknown>> = {
       draftType: "snake",
     } as never),
 };
+
+LOADERS["stats"] = (f) => loadStats(f, BASE, KEY);
+LOADERS["draft board"] = (f) => loadBoard(f, BASE, KEY, {} as never);
+LOADERS["notes"] = (f) => loadNotes(f, BASE, KEY);
+LOADERS["dynasty values"] = (f) => loadValues(f, BASE, KEY, {} as never);
 
 const WRONG = [
   /wasn't found/i,
@@ -225,5 +235,56 @@ describe("the extension", () => {
     expect(first.text).toBe(SERVER_OFF);
     const bad502 = await checkSetup(deps(502, HOST_502_PAGE), BASE, KEY, false);
     expect(bad502.text).toBe(SERVER_OFF);
+  });
+});
+
+describe("the calls that read their own body", () => {
+  it("says the server is off for presence and for sharing an ESPN league", async () => {
+    const reply = (status: number, body: string) => () =>
+      Promise.resolve(new Response(body, { status }));
+    const presence = await sayPresence(
+      {
+        fetch: reply(404, HOST_404),
+        baseUrl: BASE,
+        token: KEY,
+        setTimeout: () => 0,
+        clearTimeout: () => undefined,
+      },
+      `draft-${"a".repeat(8)}`,
+      3,
+      "me" as never,
+    );
+    expect(presence).toEqual({ ok: false, detail: SERVER_OFF });
+    for (const fetchFn of [reply(404, HOST_404), reply(502, HOST_502_PAGE)]) {
+      const shared = await callShare(
+        { ok: true, url: BASE, token: KEY },
+        { kind: "ontheclock-espn-share", action: "status", leagueId: "123456" } as never,
+        fetchFn,
+      );
+      expect(shared).toEqual({ ok: false, problem: SERVER_OFF });
+    }
+    const ours = await callShare(
+      { ok: true, url: BASE, token: KEY },
+      { kind: "ontheclock-espn-share", action: "status", leagueId: "123456" } as never,
+      reply(404, OURS_404),
+    );
+    expect(ours).toEqual({ ok: false, problem: "League not found" });
+  });
+
+  it("says so in the key check when only the key call meets the host's 404", async () => {
+    const deps = {
+      storage: { getItem: () => Promise.resolve(null), setItem: () => Promise.resolve() },
+      requestOrigin: () => Promise.resolve(true),
+      // /healthz is ours and healthy; /api/v1/access is the host's answer.
+      fetch: (url: string) =>
+        Promise.resolve(
+          url.endsWith("/healthz")
+            ? new Response("{}", { status: 200 })
+            : new Response(HOST_404, { status: 404 }),
+        ),
+    } as never;
+    const checked = await checkSetup(deps, BASE, KEY, false);
+    expect(checked).toMatchObject({ kind: "bad", ready: false, text: SERVER_OFF });
+    expect(checked.text).not.toContain("older version");
   });
 });

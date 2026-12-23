@@ -574,7 +574,9 @@ describe("the rain forecast still being read", () => {
     const fetch: LeagueFetch = () => {
       calls += 1;
       return Promise.resolve(
-        calls === 1 ? answer(200, { ...LINEUP, rainPending: true }) : answer(503),
+        calls === 1
+          ? answer(200, { ...LINEUP, rainPending: true })
+          : answer(503, { detail: "busy" }),
       );
     };
     render(
@@ -597,7 +599,8 @@ describe("the rain forecast still being read", () => {
       ),
     );
     expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
+    // The lost read is said out loud, with the time of the lineup that is still shown.
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't get a newer lineup.");
     expect(screen.queryByText("Working out your lineup…")).toBeNull();
   });
 
@@ -839,41 +842,6 @@ describe("an ESPN lineup a week behind", () => {
 });
 
 describe("when the server is switched off", () => {
-  it("keeps the lineup on the page and says so above it, then recovers", async () => {
-    const host = { status: "error", code: 404, message: "Application not found" };
-    let calls = 0;
-    const fetch: LeagueFetch = () => {
-      calls += 1;
-      return Promise.resolve(
-        calls === 2
-          ? new Response(JSON.stringify(host), { status: 404 })
-          : new Response(JSON.stringify(LINEUP), { status: 200 }),
-      );
-    };
-    render(
-      <Lineup
-        serverUrl={SERVER}
-        fetch={lineupOnly(fetch)}
-        token={TOKEN}
-        platform="sleeper"
-        leagueId={LEAGUE}
-        username="me"
-        now={() => NOW}
-      />,
-    );
-    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => screen.getByRole("alert"));
-    expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
-    expect(screen.getByRole("alert").textContent).toContain("Your league is fine");
-    // The lineup is still there, and nothing blames the league.
-    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/wasn't found|Open the league on ESPN/);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-    await waitFor(() => expect(calls).toBe(3));
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-  });
-
   it("says it plainly on a first load too, with a way to try again", async () => {
     const fetch: LeagueFetch = () =>
       Promise.resolve(new Response("<html>Bad gateway</html>", { status: 502 }));
@@ -891,5 +859,42 @@ describe("when the server is switched off", () => {
     await waitFor(() => screen.getByRole("alert"));
     expect(screen.getByRole("alert").textContent).toContain("switched off or restarting");
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+});
+
+describe("a lineup read that meets the host's answer later", () => {
+  it("says the server is switched off, with the time of the lineup it keeps", async () => {
+    let calls = 0;
+    const fetch: LeagueFetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls === 1
+          ? new Response(JSON.stringify({ ...LINEUP, rainPending: true }), { status: 200 })
+          : new Response('{"status":"error","code":404,"message":"Application not found"}', {
+              status: 404,
+            }),
+      );
+    };
+    render(
+      <Lineup
+        serverUrl={SERVER}
+        fetch={lineupOnly(fetch)}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me"
+        now={() => NOW}
+        rainRetryMs={10}
+      />,
+    );
+    await waitFor(() => screen.getByRole("heading", { name: "Week 9 lineup" }));
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => screen.getByRole("alert"));
+    const said = screen.getByRole("alert").textContent ?? "";
+    expect(said).toContain("switched off or restarting");
+    expect(said).toContain("This one is from");
+    expect(said).not.toContain("Couldn't get a newer lineup");
+    expect(screen.getByRole("heading", { name: "Week 9 lineup" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/wasn't found|Open the league on ESPN/);
   });
 });

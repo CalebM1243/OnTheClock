@@ -315,6 +315,7 @@ export async function signIn(deps: SignInDeps): Promise<Outcome> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: answer.code, verifier }),
     });
+    if (!response.ok && (await hostAnswered(response))) return { kind: "bad", text: SERVER_OFF };
     if (!response.ok) return { kind: "bad", text: "The server refused the sign-in. Try again." };
     const body = (await response.json()) as { token?: unknown; email?: unknown };
     if (typeof body.token !== "string" || typeof body.email !== "string") {
