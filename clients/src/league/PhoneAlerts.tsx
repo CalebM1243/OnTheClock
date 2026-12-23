@@ -54,6 +54,7 @@ const FAILED = "This browser couldn't turn alerts on. Try again in a moment.";
 export const ESPN_NOTE =
   "ESPN alerts use your lineup from the last time the league was open on ESPN, and say when " +
   "that was. Open it after you change your lineup.";
+export const SATURDAY_NOTE = "Also Saturday evening, if your Sunday lineup needs a change.";
 export const TEST_SENT = "Sent. It should arrive in a few seconds.";
 
 async function find(props: PhoneAlertsProps): Promise<State> {
@@ -346,6 +347,7 @@ function Switch(props: {
         watching={state.watching}
         waivers={state.waivers}
       />
+      {(state.watching || state.all === true) && <p class="otl-note">{SATURDAY_NOTE}</p>}
       <p class="otl-alert-actions">
         <button type="button" class="ot-btn" disabled={busy} onClick={() => test(state.device)}>
           Send a test alert

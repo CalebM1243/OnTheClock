@@ -18,7 +18,7 @@ import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { practiceState, type Client, type PracticeFetch, type PracticeState } from "./load";
 import { Board } from "./Board";
-import { KeyForm } from "./KeyForm";
+import { KeyForm } from "../site/KeyForm";
 import { SetupForm } from "./Setup";
 
 export interface PracticeAppProps {
@@ -121,7 +121,7 @@ export function PracticeApp(props: PracticeAppProps): JSX.Element {
   if (draft === null) {
     return (
       <div class="ots-frame">
-        <PageHeader page="practice" title="practice" />
+        <PageHeader page="practice" />
         <div class="otp-setup-wrap">
           <SetupForm api={api} onStarted={show} />
           {refused && <KeyForm wrongKey={token !== ""} onKey={useKey} />}

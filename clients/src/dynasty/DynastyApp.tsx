@@ -12,6 +12,7 @@ import { type DynastyFetch, type LoadedValues, loadValues } from "./load";
 import { TradeBuilder } from "./TradeBuilder";
 import { ValueTables } from "./ValueTables";
 import { PageHeader } from "../site/PageHeader";
+import { KeyForm } from "../site/KeyForm";
 import { SiteFooter } from "../ui/SiteNav";
 
 export interface DynastyAppProps {
@@ -74,7 +75,7 @@ export function DynastyApp(props: DynastyAppProps): JSX.Element {
         onKey={useKey}
         onRetry={() => setAttempt((n) => n + 1)}
       />
-      <SiteFooter />
+      <SiteFooter current="/app/dynasty/" />
     </div>
   );
 }
@@ -143,41 +144,5 @@ function About(props: { readonly horizon: number; readonly season: string }): JS
         </p>
       </details>
     </section>
-  );
-}
-
-function KeyForm(props: {
-  readonly wrongKey: boolean;
-  readonly onKey: (key: string) => void;
-}): JSX.Element {
-  const [value, setValue] = useState("");
-  return (
-    <form
-      class="otd-setup"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const key = value.trim();
-        if (key !== "") props.onKey(key);
-      }}
-    >
-      <p>Dynasty trade values are open to invited users. Enter your access key.</p>
-      <label>
-        Access key
-        <input
-          type="password"
-          autocomplete="off"
-          maxLength={512}
-          value={value}
-          onInput={(event) => setValue((event.target as HTMLInputElement).value)}
-        />
-      </label>
-      {props.wrongKey && (
-        <p class="otd-problem" role="alert">
-          That key didn't work. Check you copied all of it (it starts with otc_), or ask the person
-          who invited you for a new one.
-        </p>
-      )}
-      <button type="submit">Show the values</button>
-    </form>
   );
 }

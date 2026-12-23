@@ -13,6 +13,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { TradeIdeaOut, TradeIdeasOut, TradePlayerOut } from "../core/api.gen";
 import type { LeagueFetch, Platform } from "./load";
 import { loadTradeIdeas, signed, type LoadedTradeIdeas } from "./trade-load";
+import { hasOffers, MarkButtons, OffersPanel, type OffersState } from "./TradeOffers";
 
 export interface TradeIdeasProps {
   readonly serverUrl: string;
@@ -24,23 +25,37 @@ export interface TradeIdeasProps {
   readonly teamId: string;
   /** Fills the analyzer's two sides with this idea. */
   readonly onOpen: (idea: TradeIdeaOut) => void;
+  /** What the person marked: an idea marked here is not looked up again. */
+  readonly offers: OffersState;
 }
 
 export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
   const { serverUrl, fetch, token, platform, leagueId, teamId } = props;
+  const { seen, version } = props.offers;
   const [loaded, setLoaded] = useState<LoadedTradeIdeas | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
     void loadTradeIdeas(fetch, serverUrl, token, platform, leagueId, teamId).then((r) => {
-      if (live) setLoaded(r);
+      if (!live) return;
+      setLoaded(r);
+      if (r.kind === "ok" && r.found.offers !== undefined) seen(r.found.offers);
     });
     return () => {
       live = false;
     };
-  }, [fetch, serverUrl, token, platform, leagueId, teamId, attempt]);
-  if (loaded?.kind === "ok" && loaded.found.hidden) return null;
+  }, [fetch, serverUrl, token, platform, leagueId, teamId, attempt, version, seen]);
+  if (loaded?.kind === "ok" && loaded.found.hidden) {
+    // No ideas here (after the deadline, the last weeks, dynasty): the person's open
+    // offers still need their answers.
+    if (!hasOffers(props.offers)) return null;
+    return (
+      <div class="ots-card" aria-live="polite">
+        <OffersPanel state={props.offers} alone />
+      </div>
+    );
+  }
   return (
     <section class="ots-card" aria-labelledby="otl-ideas-title" aria-live="polite">
       <h2 id="otl-ideas-title">Trades worth offering</h2>
@@ -58,8 +73,14 @@ export function TradeIdeas(props: TradeIdeasProps): JSX.Element | null {
         </>
       )}
       {loaded?.kind === "ok" && (
-        <Found found={loaded.found} platform={platform} onOpen={props.onOpen} />
+        <Found
+          found={loaded.found}
+          platform={platform}
+          onOpen={props.onOpen}
+          offers={props.offers}
+        />
       )}
+      <OffersPanel state={props.offers} />
     </section>
   );
 }
@@ -68,6 +89,7 @@ function Found(props: {
   readonly found: TradeIdeasOut;
   readonly platform: Platform;
   readonly onOpen: (idea: TradeIdeaOut) => void;
+  readonly offers: OffersState;
 }): JSX.Element {
   const { found } = props;
   if (found.unavailable !== null) return <p>{found.unavailable}</p>;
@@ -80,7 +102,13 @@ function Found(props: {
       </p>
       <ol class="otl-ideas">
         {found.ideas.map((idea) => (
-          <Idea key={idea.teamId} idea={idea} onOpen={props.onOpen} />
+          <Idea
+            key={idea.teamId}
+            idea={idea}
+            onOpen={props.onOpen}
+            offers={props.offers}
+            week={found.week}
+          />
         ))}
       </ol>
       <p class="otl-note">
@@ -105,6 +133,8 @@ function Found(props: {
 function Idea(props: {
   readonly idea: TradeIdeaOut;
   readonly onOpen: (idea: TradeIdeaOut) => void;
+  readonly offers: OffersState;
+  readonly week: number;
 }): JSX.Element {
   const { idea } = props;
   return (
@@ -128,6 +158,19 @@ function Idea(props: {
       >
         Open in the analyzer
       </button>
+      <MarkButtons
+        state={props.offers}
+        what={`${names(idea.gives)} for ${names(idea.gets)}`}
+        entry={{
+          teamId: idea.teamId,
+          label: idea.label,
+          gives: idea.gives.map((p) => p.playerId),
+          gets: idea.gets.map((p) => p.playerId),
+          week: props.week,
+          yourWeekly: idea.yourWeekly,
+          theirWeekly: idea.theirWeekly,
+        }}
+      />
     </li>
   );
 }

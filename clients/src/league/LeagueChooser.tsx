@@ -23,7 +23,7 @@ import {
   type LoadedUserLeagues,
   type Platform,
 } from "./load";
-import { KeyForm } from "./NeedsKey";
+import { KeyForm } from "../site/KeyForm";
 
 export interface ChooserProps {
   readonly serverUrl: string;

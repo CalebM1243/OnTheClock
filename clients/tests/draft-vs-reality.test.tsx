@@ -1,3 +1,4 @@
+import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -247,7 +248,7 @@ describe("draft vs reality page", () => {
       return Promise.resolve(answer(200, REPORT));
     };
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    fireEvent.click(screen.getByRole("button", { name: "Draft vs reality" }));
+    openTab("Draft vs reality");
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
     expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
   });
@@ -267,7 +268,7 @@ describe("draft vs reality page", () => {
     const fetch: LeagueFetch = (url) =>
       Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    fireEvent.click(screen.getByRole("button", { name: "Season recap" }));
+    openTab("Season recap");
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
   });

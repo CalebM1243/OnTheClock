@@ -1,28 +1,56 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SITE_PAGES, SiteNav } from "../src/ui/SiteNav";
+import { PageHeader } from "../src/site/PageHeader";
+import { ALL_PAGES, SITE_FOOTER, SITE_PAGES, SiteNav, sectionOf } from "../src/ui/SiteNav";
 
 afterEach(cleanup);
 
 describe("SiteNav", () => {
-  it.each(SITE_PAGES.map((p) => p.page))(
-    "from %s reaches every page and marks itself",
+  it("has five links: League, Draft, Prep, Results, Guide", () => {
+    expect(SITE_PAGES.map((s) => s.label)).toEqual(["League", "Draft", "Prep", "Results", "Guide"]);
+    render(<SiteNav current={null} />);
+    const links = screen.getAllByRole("link", { hidden: true });
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(SITE_PAGES.map((s) => s.href));
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(0);
+  });
+
+  it.each(ALL_PAGES.filter((p) => p.page !== "dynasty").map((p) => p.page))(
+    "from %s marks its own section",
     (current) => {
       render(<SiteNav current={current} />);
-      const links = screen.getAllByRole("link");
-      expect(links.map((a) => a.getAttribute("href"))).toEqual(SITE_PAGES.map((p) => p.href));
-      const marked = links.filter((a) => a.getAttribute("aria-current") === "page");
+      const marked = screen
+        .getAllByRole("link", { hidden: true })
+        .filter((a) => a.getAttribute("aria-current") === "page");
       expect(marked).toHaveLength(1);
-      expect(marked[0]?.getAttribute("href")).toBe(
-        SITE_PAGES.find((p) => p.page === current)?.href,
-      );
+      expect(marked[0]?.getAttribute("href")).toBe(sectionOf(current)?.href);
     },
   );
 
-  it("lists every dashboard page once, all under /app/", () => {
-    expect(new Set(SITE_PAGES.map((p) => p.href)).size).toBe(SITE_PAGES.length);
-    expect(SITE_PAGES.every((p) => p.href.startsWith("/app/") && p.href.endsWith("/"))).toBe(true);
+  it("is in no section on Dynasty (a footer page)", () => {
+    expect(sectionOf("dynasty")).toBeNull();
+    expect(sectionOf(null)).toBeNull();
+  });
+
+  it("lists every page once, all under /app/, each in one place", () => {
+    const hrefs = ALL_PAGES.map((p) => p.href);
+    expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(hrefs.every((h) => h.startsWith("/app/") && h.endsWith("/"))).toBe(true);
+    // Every footer page is a page of the site and in no section; the rest are in one.
+    for (const f of SITE_FOOTER.filter((f) => !/account|privacy|terms/.test(f.href)))
+      expect(ALL_PAGES.find((p) => p.href === f.href)).toBeDefined();
+    expect(SITE_PAGES.find((s) => s.label === "Prep")?.pages.map((p) => p.label)).toEqual([
+      "Board",
+      "Practice",
+      "Keepers",
+      "Scouting",
+      "Sheet",
+    ]);
+    expect(SITE_PAGES.find((s) => s.label === "Results")?.pages.map((p) => p.label)).toEqual([
+      "How it did",
+      "Strategies",
+      "Your past draft",
+    ]);
   });
 
   it("has one Menu button, closed by default, that opens and closes the list", () => {
@@ -94,5 +122,43 @@ describe("SiteNav", () => {
       </form>,
     );
     expect(screen.getByRole("button", { name: "Menu" }).getAttribute("type")).toBe("button");
+  });
+});
+
+describe("PageHeader", () => {
+  it("names a page of a group by the group and shows the row with its page marked", () => {
+    render(<PageHeader page="keepers" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("prep");
+    const row = screen.getByRole("navigation", { name: "Prep pages" });
+    const links = [...row.querySelectorAll("a")];
+    expect(links.map((a) => a.textContent)).toEqual([
+      "Board",
+      "Practice",
+      "Keepers",
+      "Scouting",
+      "Sheet",
+    ]);
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page")).toHaveLength(1);
+    expect(links.find((a) => a.getAttribute("aria-current") === "page")?.textContent).toBe(
+      "Keepers",
+    );
+    // The menu marks the section.
+    const menu = screen.getByRole("navigation", { name: "OnTheClock pages" });
+    expect(menu.querySelector('[aria-current="page"]')?.textContent).toBe("Prep");
+  });
+
+  it("does the same for Results, including the past-draft page", () => {
+    render(<PageHeader page="rewind" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("results");
+    const row = screen.getByRole("navigation", { name: "Results pages" });
+    expect(row.querySelector('[aria-current="page"]')?.textContent).toBe("Your past draft");
+  });
+
+  it("has no row for a single-page section or a footer page, and uses its own title", () => {
+    render(<PageHeader page="dynasty" title="dynasty" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("dynasty");
+    expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
+      "OnTheClock pages",
+    );
   });
 });
