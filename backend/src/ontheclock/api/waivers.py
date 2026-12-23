@@ -35,7 +35,8 @@ from ontheclock.api.turns import TooManyWaiting, places_of, turns_of
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.domain.models import DomainModel
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
-from ontheclock.lineups.espn import keep_espn_week
+from ontheclock.lineups.espn import espn_week, keep_espn_week
+from ontheclock.lineups.league import LineupWeek
 from ontheclock.sessions.advice import AdviceService
 from ontheclock.sessions.sheet import SHEET_SLOTS
 from ontheclock.trades.espn import espn_trade_league
@@ -825,6 +826,19 @@ def _from_sleeper(
         read_at=news.read_at,
         injuries_at=news.read_at if injuries else None,
     )
+
+
+async def espn_alert_week(
+    app: FastAPI, snapshot: EspnWaiverSnapshot, read_at: datetime, news: News | None
+) -> tuple[LineupWeek, datetime | None]:
+    """The week the Lineup tab works from, for a phone alert (docs/ALERTS.md), and when
+    the injury news in it was read (``None``: there was none)."""
+    sleeper = _from_sleeper(app, snapshot, news, read_at)
+    lines = game_lines_of(app)
+    games = await lines.week(snapshot.season, snapshot.period)
+    byes = await lines.byes(snapshot.season)
+    week = espn_week(snapshot, read_at, sleeper.statuses, byes, games, sleeper.points)
+    return week, sleeper.injuries_at
 
 
 async def current_league(

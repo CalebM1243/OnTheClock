@@ -12,7 +12,7 @@ import {
   type Device,
   type PushBrowser,
 } from "../src/league/phone-alerts";
-import { BLOCKED, PhoneAlerts, TEST_SENT } from "../src/league/PhoneAlerts";
+import { BLOCKED, ESPN_NOTE, PhoneAlerts, TEST_SENT } from "../src/league/PhoneAlerts";
 
 afterEach(cleanup);
 
@@ -158,6 +158,7 @@ describe("alerts before kickoff for the league shown", () => {
   const box = () => screen.findByRole<HTMLInputElement>("checkbox");
 
   it("turns them on and off", async () => {
+    const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
     const { fetch, sent } = server(ON);
     card(fetch, held);
     const check = await box();
@@ -168,8 +169,8 @@ describe("alerts before kickoff for the league shown", () => {
     fireEvent.click(check);
     await waitFor(() => expect(check.disabled).toBe(false));
     expect(sent.filter((s) => s.path === "/leagues").map((s) => s.body)).toEqual([
-      { platform: "sleeper", leagueId: "123456", username: "me", on: true },
-      { platform: "sleeper", leagueId: "123456", username: "me", on: false },
+      { platform: "sleeper", leagueId: "123456", username: "me", timeZone, on: true },
+      { platform: "sleeper", leagueId: "123456", username: "me", timeZone, on: false },
     ]);
   });
 
@@ -184,10 +185,10 @@ describe("alerts before kickoff for the league shown", () => {
     expect((await box()).checked).toBe(true);
   });
 
-  it("says ESPN leagues aren't covered yet", async () => {
+  it("says what ESPN alerts are checked against", async () => {
     card(server(ON).fetch, held, "espn");
-    await screen.findByText(/don't cover ESPN leagues yet/);
-    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect((await box()).checked).toBe(false);
+    expect(screen.getByText(ESPN_NOTE)).toBeTruthy();
   });
 });
 
