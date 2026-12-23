@@ -24,17 +24,19 @@ chosen on the tune part of the split; the test part is the reported number
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from ontheclock.domain.enums import Position
 from ontheclock.inseason.seasons import LeagueSeason
-from ontheclock.sealed import in_tune_part, is_sealed
+from ontheclock.sealed import in_tune_part, is_left_out
 from ontheclock.trades.analysis import SUM_WEIGHT, confidence
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.lineup import Lineups
 from ontheclock.trades.points import PlayerPoints
 from ontheclock.transactions.grade import Move, MoveKind, SeasonData, grade_move
 from ontheclock.transactions.season import season_input
+from ontheclock.waivers.form import FormWeights
 from ontheclock.waivers.knowledge import Knowledge, News
 from ontheclock.waivers.replay import NOT_ROSTER, lineup_seats
 from ontheclock.waivers.stats import SeasonStats
@@ -60,6 +62,8 @@ class SideCheck:
     real: float
     players: int = 2
     """Players who changed teams in the trade, both sides together."""
+    best: str = ""
+    """The player this side got who was expected to score most (``""``: got none)."""
 
     @property
     def blend(self) -> float:
@@ -69,6 +73,8 @@ class SideCheck:
 @dataclass(frozen=True)
 class TradeCheck:
     sides: tuple[SideCheck, SideCheck]
+    picks: int = 0
+    """Future draft picks traded along with the players."""
 
     @property
     def confidence(self) -> float:
@@ -155,7 +161,7 @@ def run_trade_backtest(
     out = TradeBacktest()
     for season in seasons:
         key = _ByLeague(season.league_hash)
-        if is_sealed(key):
+        if is_left_out(season.season, season.league_hash):
             out.skip("sealed")
             continue
         if part is not None and in_tune_part(key) != (part == "tune"):
@@ -176,7 +182,13 @@ class _ByLeague:
     draft_hash: str
 
 
-def check_season(season: LeagueSeason, stats: SeasonStats, news: News, out: TradeBacktest) -> None:
+def check_season(
+    season: LeagueSeason,
+    stats: SeasonStats,
+    news: News,
+    out: TradeBacktest,
+    form_weights: Mapping[Position, FormWeights] | None = None,
+) -> None:
     data, moves = season_input(season, stats.positions)
     regular = int(season.settings.get("playoff_week_start", 15)) - 1
     regular_data = SeasonData(
@@ -186,7 +198,7 @@ def check_season(season: LeagueSeason, stats: SeasonStats, news: News, out: Trad
         data.points,
         data.replacement,
     )
-    knowledge = Knowledge(stats, news=news)
+    knowledge = Knowledge(stats, news=news, form_weights=form_weights)
     cap = sum(1 for p in season.roster_positions if p not in NOT_ROSTER)
     for move in moves:
         if move.kind is not MoveKind.TRADE:
@@ -242,9 +254,17 @@ def _check_trade(
         after, _dropped = lineups.fit((start - side.gives) | side.gets, max(cap, len(start)))
         lineup = lineups.points(after) - lineups.points(start)
         added = sum(points.of(p) for p in side.gets) - sum(points.of(p) for p in side.gives)
+        best = max(sorted(side.gets), key=points.of, default="")
         sides.append(
             SideCheck(
-                season.league_hash, week, points.window(), lineup, added, graded.gain, players
+                season.league_hash,
+                week,
+                points.window(),
+                lineup,
+                added,
+                graded.gain,
+                players,
+                best,
             )
         )
-    return TradeCheck((sides[0], sides[1]))
+    return TradeCheck((sides[0], sides[1]), move.picks)
